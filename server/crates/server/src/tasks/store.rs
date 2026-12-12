@@ -422,6 +422,24 @@ pub async fn set_engine_job(db: &PgPool, id: i64, job: Option<&str>) -> sqlx::Re
         .map(drop)
 }
 
+/// Merges `patch` into the payload of a task and sets its media, so a resumed body skips what it already did.
+pub async fn patch_payload(
+    db: &PgPool,
+    id: i64,
+    patch: &Value,
+    media: Option<i32>,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        r#"UPDATE tasks SET payload = payload || $2, "mediaId" = COALESCE($3, "mediaId") WHERE id = $1"#,
+    )
+    .bind(id)
+    .bind(patch)
+    .bind(media)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
 pub async fn reset_recoveries(db: &PgPool, id: i64) -> sqlx::Result<()> {
     sqlx::query("UPDATE tasks SET recoveries = 0 WHERE id = $1 AND recoveries <> 0")
         .bind(id)

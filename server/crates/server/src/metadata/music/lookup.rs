@@ -208,7 +208,13 @@ pub async fn search(
         mark_artists(&st.db, &mut c.artists),
         mark_recordings(&st.db, &a, &mut c.recordings),
     )?;
-    Ok(keyed(&st, shape([json!(albums?), tracks?, artists?], c)).await)
+    let mut tracks = tracks?;
+    if crate::settings::flag(&st.db, "karaoke.enabled", false).await
+        && let Some(rows) = tracks.as_array_mut()
+    {
+        crate::karaoke::tag_tracks(&st, rows).await?;
+    }
+    Ok(keyed(&st, shape([json!(albums?), tracks, artists?], c)).await)
 }
 
 fn shape([albums, tracks, artists]: [Value; 3], c: Catalog) -> Value {
@@ -223,11 +229,24 @@ fn shape([albums, tracks, artists]: [Value; 3], c: Catalog) -> Value {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resolve {
-    kind: Kind,
-    provider: String,
-    external_id: String,
-    title: String,
-    artist: Option<String>,
+    pub(crate) kind: Kind,
+    pub(crate) provider: String,
+    pub(crate) external_id: String,
+    pub(crate) title: String,
+    pub(crate) artist: Option<String>,
+}
+
+impl Resolve {
+    /// A recording hit of `provider`.
+    pub(crate) fn recording(provider: &str, id: &str, title: &str, artist: Option<&str>) -> Self {
+        Self {
+            kind: Kind::Recording,
+            provider: provider.to_owned(),
+            external_id: id.to_owned(),
+            title: title.to_owned(),
+            artist: artist.map(str::to_owned),
+        }
+    }
 }
 
 fn named(p: Namespace, id: &str) -> Value {
@@ -243,6 +262,15 @@ pub async fn resolve(
     ValidJson(body): ValidJson<Resolve>,
 ) -> Result<Json<Value>, AppError> {
     a.require(Action::Read, Subject::Media)?;
+    Ok(Json(resolve_hit(&st, &a, &body).await?))
+}
+
+/// What `resolve` answers for `body`, for a caller that may read media.
+pub(crate) async fn resolve_hit(
+    st: &AppState,
+    a: &Authed,
+    body: &Resolve,
+) -> Result<Value, AppError> {
     let known = st.namespaces();
     let source = known
         .parse(&body.provider)
@@ -259,14 +287,14 @@ pub async fn resolve(
         .find(|p| md.of(*p).has_work(MediaKind::Album))
         .ok_or_else(miss)?;
     if source == target {
-        return Ok(Json(named(source, id)));
+        return Ok(named(source, id));
     }
     let artist = body
         .artist
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let lang = lang(&st, &a).await?;
+    let lang = lang(st, a).await?;
     if body.kind == Kind::Album {
         let found = tokio::time::timeout(
             RESOLVE_CUT,
@@ -274,7 +302,7 @@ pub async fn resolve(
         )
         .await;
         if let Ok(Ok(Some((own, MediaKind::Album)))) = found {
-            return Ok(Json(named(target, &own)));
+            return Ok(named(target, &own));
         }
     }
     let query = [Some(title), artist]
@@ -308,7 +336,7 @@ pub async fn resolve(
         alone: true,
     };
     let hits = walk_with(
-        &st,
+        st,
         [target].into_iter(),
         &search,
         Priority::Interactive,
@@ -327,5 +355,5 @@ pub async fn resolve(
             out["release"] = hit["release"].clone();
         }
     }
-    Ok(Json(out))
+    Ok(out)
 }

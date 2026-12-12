@@ -1716,6 +1716,47 @@
         }
       }
     },
+    "/api/karaoke/requests": {
+      "get": {
+        "tags": [
+          "crate::karaoke::requests"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {},
+          "403": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "crate::karaoke::requests"
+        ],
+        "operationId": "create",
+        "responses": {
+          "200": {},
+          "202": {},
+          "400": {},
+          "403": {},
+          "404": {},
+          "409": {},
+          "429": {}
+        }
+      }
+    },
+    "/api/karaoke/requests/{id}": {
+      "delete": {
+        "tags": [
+          "crate::karaoke::requests"
+        ],
+        "operationId": "cancel",
+        "responses": {
+          "204": {},
+          "403": {},
+          "404": {},
+          "409": {}
+        }
+      }
+    },
     "/api/karaoke/status": {
       "get": {
         "tags": [
