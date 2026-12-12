@@ -1,0 +1,84 @@
+{
+  "ignore": [
+    "$..createdAt"
+  ],
+  "name": "karaoke-requests-list",
+  "seed": "karaoke",
+  "steps": [
+    {
+      "as": "admin",
+      "expect": {
+        "body": {
+          "data": [
+            {
+              "approvalId": null,
+              "artist": "Sample Artist",
+              "by": {
+                "userId": 1,
+                "username": "admin"
+              },
+              "error": null,
+              "id": 1,
+              "itemId": 7,
+              "mediaId": null,
+              "partyId": null,
+              "progress": null,
+              "source": {
+                "itemId": 7
+              },
+              "state": "searching",
+              "title": "Sample Song",
+              "warning": null
+            },
+            {
+              "approvalId": null,
+              "artist": "Sample Artist",
+              "by": {
+                "userId": 1,
+                "username": "admin"
+              },
+              "error": null,
+              "id": 2,
+              "itemId": 8,
+              "mediaId": null,
+              "partyId": null,
+              "progress": null,
+              "source": {
+                "artist": "Sample Artist",
+                "externalId": "r1",
+                "provider": "sample",
+                "title": "Other Song"
+              },
+              "state": "ready",
+              "title": "Other Song",
+              "warning": "no_lyrics"
+            },
+            {
+              "approvalId": null,
+              "artist": null,
+              "by": {
+                "userId": 1,
+                "username": "admin"
+              },
+              "error": "no_source",
+              "id": 3,
+              "itemId": 9,
+              "mediaId": null,
+              "partyId": null,
+              "progress": null,
+              "source": {
+                "itemId": 9
+              },
+              "state": "failed",
+              "title": "Third Song",
+              "warning": null
+            }
+          ]
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/karaoke/requests"
+    }
+  ]
+}
