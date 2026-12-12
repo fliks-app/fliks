@@ -908,9 +908,8 @@ mod tests {
     #[test]
     fn delivery_is_direct_or_absent() {
         let reg = Registry::default();
-        let bad = process(json!([]));
+        let mut bad = process(json!([]));
         assert!(reg.validate("p", &bad).is_ok());
-        let mut bad = bad;
         bad["acquisition"] = json!({"delivery": "fast"});
         assert_eq!(
             reg.validate("p", &bad).err().unwrap().reason,
@@ -940,9 +939,9 @@ mod tests {
         assert!(reg.is_direct("acme.direct"));
         reg.withdraw("acme.direct", true);
         assert!(reg.is_direct("acme.direct"));
-        reg.withdraw("acme.direct", false);
-        assert!(!reg.is_direct("acme.direct"));
         reg.install_declarations("acme.direct", &json!({"acquisition": {}}), &d);
+        assert!(!reg.is_direct("acme.direct"));
+        reg.withdraw("acme.direct", false);
         assert!(!reg.is_direct("acme.direct"));
     }
 

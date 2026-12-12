@@ -153,4 +153,23 @@ final class PartyEventTests: XCTestCase {
         XCTAssertEqual(merged.filter(\.isPending).count, 1)
         XCTAssertEqual(KaraokeRequest.merging(merged, row(3, "searching")).count, 3)
     }
+
+    func testStatusTextShowsPercentOnlyWhileWorking() {
+        func row(_ state: String, _ progress: Int?) -> KaraokeRequest {
+            try! JSONDecoder().decode(KaraokeRequest.self, from: Data(#"{"id":1,"partyId":1,"title":"t","by":{"username":"a"},"state":"\#(state)","progress":\#(progress.map(String.init) ?? "null")}"#.utf8))
+        }
+        let word = { (s: String) in tr("karaoke.request.state.\(s)") }
+        XCTAssertEqual(row("downloading", 40).statusText, "\(word("downloading")) 40 %")
+        XCTAssertEqual(row("preparing", 7).statusText, "\(word("preparing")) 7 %")
+        XCTAssertEqual(row("downloading", nil).statusText, word("downloading"))
+        XCTAssertEqual(row("searching", 40).statusText, word("searching"))
+    }
+
+    @MainActor
+    func testRequestEventIsIgnoredWithoutAParty() {
+        let service = PartyService.shared
+        let row = try! JSONDecoder().decode(KaraokeRequest.self, from: Data(#"{"id":1,"partyId":1,"title":"t","by":{"username":"a"},"state":"searching","progress":null}"#.utf8))
+        service.handle(.karaokeRequest(row))
+        XCTAssertTrue(service.karaokeRequests.isEmpty)
+    }
 }
