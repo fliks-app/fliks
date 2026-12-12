@@ -1,5 +1,5 @@
 //! Sing requests (`docs/spec/karaoke.md` rules 44-49): one gesture per song, from a search hit to a prepared
-//! track in the party's programme. A request is a `KaraokeRequest` task (`tasks.md` rule 10g).
+//! track in the party's programme. A request is a `KaraokeRequest` task (`tasks.md` rule 10i).
 use super::{disabled, jobs, refusal, run::Opts, store};
 use crate::{
     acquisition::sweep::{Ask, Outcome},
@@ -46,11 +46,16 @@ const POLL: Duration = Duration::from_secs(2);
 const APPROVAL_POLL: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(10);
 const RETRIES: u32 = 3;
+/// How often a track no transfer covers is acquired again.
+const REACQUIRE: Duration = Duration::from_secs(30);
 /// How long a track may have neither a file nor an open transfer.
 const NO_TRANSFER: Duration = Duration::from_secs(15 * 60);
 /// How long an ended request is still listed.
 const LISTED_AFTER_END: &str = "10 minutes";
 const STEPS: [&str; 4] = ["searching", "approval", "downloading", "preparing"];
+/// Activity renders a task's step and failure from these translation keys.
+const STEP_KEY: &str = "tasks.step.KaraokeRequest.";
+const ERROR_KEY: &str = "tasks.error.karaoke.";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -125,6 +130,7 @@ pub fn dedupe_key(p: &Value) -> Option<String> {
 
 /// Codes a row may end with; anything else reads as `failed`.
 fn code_of(key: &str) -> &str {
+    let key = key.strip_prefix(ERROR_KEY).unwrap_or(key);
     const CODES: [&str; 6] = [
         "not_found",
         "no_source",
@@ -148,7 +154,7 @@ fn state_of(state: TaskState, step: Option<&str>) -> &'static str {
         TaskState::Cancelled => "cancelled",
         _ => STEPS
             .into_iter()
-            .find(|s| Some(*s) == step)
+            .find(|s| step.and_then(|k| k.strip_prefix(STEP_KEY)) == Some(*s))
             .unwrap_or("searching"),
     }
 }
@@ -243,27 +249,34 @@ fn is_adder(a: &Authed) -> bool {
     a.perms.can(Action::Create, &Subject::Media)
 }
 
+/// Getting a song into the library takes Create Media or Create Request.
+fn require_wanting(a: &Authed) -> Result<(), AppError> {
+    if is_adder(a) || a.perms.can(Action::Create, &Subject::FliksRequest) {
+        Ok(())
+    } else {
+        Err(AppError::forbidden("Forbidden resource"))
+    }
+}
+
 /// A catalog hit's library is known before the 202: a user's own pick, or the only one that takes albums.
-async fn check_library(
+async fn resolve_library(
     st: &AppState,
     a: &Authed,
     library: Option<i32>,
     folder: Option<i32>,
-) -> Result<(), AppError> {
+) -> Result<i32, AppError> {
     if is_adder(a) {
         crate::media::service::resolve_target(st, a, MediaKind::Album, library, folder)
             .await
-            .map(drop)
+            .map(|t| t.id)
     } else if let Some(l) = library {
         crate::libraries::accessible_library_ids(&st.db, a)
             .await?
             .contains(&l)
-            .then_some(())
+            .then_some(l)
             .ok_or_else(|| AppError::not_found(format!("Library #{l} not found")))
     } else {
-        crate::requests::flow::resolve_sole_library(st, a, MediaKind::Album)
-            .await
-            .map(drop)
+        crate::requests::flow::resolve_sole_library(st, a, MediaKind::Album).await
     }
 }
 
@@ -291,16 +304,19 @@ pub async fn create(
     }
     let me = a.user.id;
     let source = source_of(&b)?;
+    let mut library = None;
     let (title, artist) = match b.item_id {
         Some(item) => {
             crate::music::assert_track(&st, &a, item).await?;
+            // A track without a file is grabbed, which takes what a catalog hit takes.
+            if store::track_file(&st.db, item).await?.is_none() {
+                require_wanting(&a)?;
+            }
             title_of(&st, item).await?
         }
         None => {
-            if !is_adder(&a) && !a.perms.can(Action::Create, &Subject::FliksRequest) {
-                return Err(AppError::forbidden("Forbidden resource"));
-            }
-            check_library(&st, &a, b.library_id, b.folder_id).await?;
+            require_wanting(&a)?;
+            library = Some(resolve_library(&st, &a, b.library_id, b.folder_id).await?);
             (
                 source["title"].as_str().unwrap_or_default().to_owned(),
                 source["artist"].as_str().map(str::to_owned),
@@ -317,7 +333,7 @@ pub async fn create(
     };
     let payload = json!({
         "userId": me, "partyId": b.party_id, "source": source, "title": title, "artist": artist,
-        "libraryId": b.library_id, "folderId": b.folder_id,
+        "libraryId": library, "folderId": b.folder_id,
     });
     // Count and queue under one lock, so concurrent requests cannot pass the cap together.
     let _held = st.karaoke.sing.lock(me).await;
@@ -369,7 +385,7 @@ pub struct ListQuery {
     party_id: Option<i32>,
 }
 
-#[utoipa::path(get, path = "/api/karaoke/requests", responses((status = 200), (status = 403)))]
+#[utoipa::path(get, path = "/api/karaoke/requests", responses((status = 200), (status = 403), (status = 404)))]
 pub async fn list(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
@@ -378,7 +394,7 @@ pub async fn list(
     a.require(Action::Read, Subject::Media)?;
     let me = a.user.id;
     if let Some(p) = q.party_id {
-        party::is_host(&st, me, p)
+        party::assert_member(&st, me, p)
             .await
             .map_err(PartyError::into_app)?;
     }
@@ -436,7 +452,7 @@ pub async fn cancel(
 
 /// A body's failure by code.
 fn fail(code: &str) -> TaskError {
-    TaskError::Failed(code.to_owned())
+    TaskError::Failed(format!("{ERROR_KEY}{code}"))
 }
 
 /// The lookup that went wrong, by how a request would answer it.
@@ -488,10 +504,14 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         lyrics: None,
     };
     run.state("searching").await;
+    run.alive()?;
     let item = run.find_item().await?;
+    run.alive()?;
     run.start_lyrics(item);
     let item = run.fetch_file(item).await?;
+    run.alive()?;
     run.prepare(item).await?;
+    run.alive()?;
     run.insert(item).await?;
     Ok(Some(json!({"state": "ready"})))
 }
@@ -520,7 +540,7 @@ impl<'a> Run<'a> {
 
     async fn state(&mut self, state: &'static str) {
         self.ctx.report(0, None);
-        self.ctx.step(state);
+        self.ctx.step(format!("{STEP_KEY}{state}"));
         self.said = (state, None);
         self.announce().await;
     }
@@ -535,6 +555,14 @@ impl<'a> Run<'a> {
         self.announce().await;
     }
 
+    /// A step boundary: a stopped request does nothing more.
+    fn alive(&self) -> Result<(), TaskError> {
+        if self.ctx.cancel.is_cancelled() {
+            return Err(TaskError::Cancelled);
+        }
+        Ok(())
+    }
+
     async fn nap(&self, d: Duration) -> Result<(), TaskError> {
         tokio::select! {
             () = self.ctx.cancel.cancelled() => Err(TaskError::Cancelled),
@@ -543,6 +571,7 @@ impl<'a> Run<'a> {
     }
 
     async fn patch(&self, patch: Value, media: Option<i32>) -> Result<(), TaskError> {
+        self.ctx.reset_recoveries().await?;
         task_store::patch_payload(&self.st().db, self.ctx.row.id, &patch, media).await?;
         Ok(())
     }
@@ -622,6 +651,7 @@ impl<'a> Run<'a> {
     async fn want(&mut self) -> Result<i32, TaskError> {
         let p = self.payload().await?;
         let named = self.named().await?;
+        self.alive()?;
         self.patch(json!({"recording": named.recording}), None)
             .await?;
         let st = self.st();
@@ -663,17 +693,17 @@ impl<'a> Run<'a> {
         let approval = match p["approvalId"].as_i64() {
             Some(id) => Some(id as i32),
             None => {
-                let library = match p["libraryId"].as_i64() {
-                    Some(l) => l as i32,
-                    None => {
-                        crate::requests::flow::resolve_sole_library(st, &self.who, MediaKind::Album)
-                            .await
-                            .map_err(|e| want_failure(&e))?
-                    }
-                };
-                let profile = audio_profile(st, library)
-                    .await?
+                let library = p["libraryId"]
+                    .as_i64()
+                    .and_then(|l| i32::try_from(l).ok())
                     .ok_or_else(|| fail("failed"))?;
+                let profile = crate::profiles::resolve_audio_quality_profile_id(
+                    &st.db,
+                    crate::libraries::default_quality_profile(&st.db, library).await?,
+                )
+                .await
+                .map_err(|e| want_failure(&e))?
+                .ok_or_else(|| fail("failed"))?;
                 let mut body = json!({
                     "mediaType": "album", "externalId": named.album, "title": p["title"],
                     "recordings": [named.recording],
@@ -686,12 +716,16 @@ impl<'a> Run<'a> {
                 }
                 let dto = crate::requests::dto::create_request(&st.namespaces(), body, false)
                     .map_err(|e| want_failure(&e))?;
+                let key = dto.key();
                 match crate::requests::flow::create(st, &self.who, dto).await {
                     Ok(row) if row["status"] == "pending" => row["id"].as_i64().map(|i| i as i32),
                     Ok(_) => None,
                     Err(e) if e.status() == StatusCode::FORBIDDEN => return Err(fail("quota")),
-                    // Already wanted or held: the track is looked up below.
-                    Err(e) if e.status() == StatusCode::CONFLICT => None,
+                    // Already requested: wait on the pending request that covers it, else the track is
+                    // looked up below.
+                    Err(e) if e.status() == StatusCode::CONFLICT => {
+                        crate::requests::flow::pending_cover(st, &key, &named.recording).await?
+                    }
                     Err(e) => return Err(want_failure(&e)),
                 }
             }
@@ -700,12 +734,14 @@ impl<'a> Run<'a> {
             self.patch(json!({"approvalId": id}), None).await?;
             self.state("approval").await;
             loop {
-                match crate::requests::flow::status_of(&st.db, id).await? {
-                    Some(s) if s == "pending" => self.nap(APPROVAL_POLL).await?,
-                    Some(s) if s == "failed" => return Err(fail("failed")),
-                    Some(s) if s == "declined" || s == "removed" => return Err(fail("declined")),
+                match crate::requests::flow::status_of(&st.db, id)
+                    .await?
+                    .as_deref()
+                {
+                    Some("pending") => self.nap(APPROVAL_POLL).await?,
+                    Some("failed") => return Err(fail("failed")),
+                    Some("declined" | "removed") | None => return Err(fail("declined")),
                     Some(_) => break,
-                    None => return Err(fail("declined")),
                 }
             }
             self.state("searching").await;
@@ -736,12 +772,14 @@ impl<'a> Run<'a> {
         }
         let media = self.row().await?.media_id.ok_or_else(|| fail("failed"))?;
         let since = Utc::now() - chrono::Duration::minutes(1);
+        self.alive()?;
         self.acquire(media, item).await?;
         self.state("downloading").await;
         let recording = self.payload().await?["recording"]
             .as_str()
             .map(str::to_owned);
         let mut idle = Instant::now();
+        let mut asked = Instant::now();
         loop {
             let st = self.st();
             if store::track_file(&st.db, item).await?.is_some() {
@@ -766,9 +804,17 @@ impl<'a> Run<'a> {
                 }
                 Some((_, progress)) => {
                     idle = Instant::now();
-                    self.progress((progress * 100.0).round() as u64).await;
+                    // 0 is a provider that reports no progress: no percent shows.
+                    if progress > 0.0 {
+                        self.progress((progress * 100.0).round() as u64).await;
+                    }
                 }
                 None if idle.elapsed() > NO_TRANSFER => return Err(fail("download_failed")),
+                // A transfer of another track holds the source: ask again once it lets go.
+                None if asked.elapsed() > REACQUIRE => {
+                    self.acquire(media, item).await?;
+                    asked = Instant::now();
+                }
                 None => {}
             }
             self.nap(POLL).await?;
@@ -801,11 +847,20 @@ impl<'a> Run<'a> {
                 | Outcome::Kept(_)
                 | Outcome::TimedOut(_)
                 | Outcome::Skipped("in flight") => return Ok(()),
-                Outcome::NoRelease | Outcome::Skipped(_) => return Err(fail("no_source")),
-                Outcome::Busy | Outcome::Cooling(_) | Outcome::Error(_) if attempt == RETRIES => {
+                // The dispatcher may start before the providers have booted.
+                Outcome::Busy
+                | Outcome::Cooling(_)
+                | Outcome::Error(_)
+                | Outcome::Skipped("no provider")
+                    if attempt == RETRIES =>
+                {
                     return Err(fail("no_source"));
                 }
-                Outcome::Busy | Outcome::Cooling(_) | Outcome::Error(_) => self.nap(RETRY).await?,
+                Outcome::Busy
+                | Outcome::Cooling(_)
+                | Outcome::Error(_)
+                | Outcome::Skipped("no provider") => self.nap(RETRY).await?,
+                Outcome::NoRelease | Outcome::Skipped(_) => return Err(fail("no_source")),
             }
         }
         Err(fail("no_source"))
@@ -850,8 +905,15 @@ impl<'a> Run<'a> {
 
     /// Step 5: into the party's programme as the requester; without a party the creating device queues it.
     async fn insert(&mut self, item: i32) -> Result<(), TaskError> {
-        if let Some(h) = self.lyrics.take() {
-            let _ = tokio::time::timeout(Duration::from_secs(20), h).await;
+        if let Some(mut h) = self.lyrics.take() {
+            tokio::select! {
+                () = self.ctx.cancel.cancelled() => {
+                    h.abort();
+                    return Err(TaskError::Cancelled);
+                }
+                _ = tokio::time::timeout(Duration::from_secs(20), &mut h) => {}
+            }
+            self.alive()?;
             if self.warning.is_none()
                 && crate::lyrics::store::list(&self.st().db, item)
                     .await?
@@ -881,23 +943,12 @@ impl<'a> Run<'a> {
     }
 }
 
-/// The audio quality profile a request asks for: the library's default when it is an audio one, else the first.
-async fn audio_profile(st: &AppState, library: i32) -> sqlx::Result<Option<i32>> {
-    sqlx::query_scalar(
-        r#"SELECT q.id FROM quality_profiles q WHERE q.family = 'audio'
-           ORDER BY q.id = (SELECT "defaultQualityProfileId" FROM libraries WHERE id = $1) DESC, q.id LIMIT 1"#,
-    )
-    .bind(library)
-    .fetch_optional(&st.db)
-    .await
-}
-
 async fn ready(st: &AppState, item: i32) -> sqlx::Result<bool> {
     Ok(store::ready_tracks(&st.db, &[item]).await?.contains(&item))
 }
 
 /// The newest open transfer of the track, or a failed one since `since`: its state and progress (0 to 1).
-async fn transfer(
+pub(super) async fn transfer(
     st: &AppState,
     media: i32,
     item: i32,
@@ -905,7 +956,7 @@ async fn transfer(
 ) -> sqlx::Result<Option<(String, f64)>> {
     sqlx::query_as(
         r#"SELECT state, progress FROM acquisition_queue
-           WHERE "mediaId" = $1 AND $2 = ANY("itemIds") AND "deletedAt" IS NULL
+           WHERE "mediaId" = $1 AND ("itemIds" IS NULL OR $2 = ANY("itemIds")) AND "deletedAt" IS NULL
              AND ("finishedAt" IS NULL OR (state = 'failed' AND "finishedAt" >= $3))
            ORDER BY id DESC LIMIT 1"#,
     )
@@ -923,7 +974,10 @@ mod tests {
     #[test]
     fn the_wire_state_follows_the_task_until_it_ends() {
         assert_eq!(
-            state_of(TaskState::Running, Some("downloading")),
+            state_of(
+                TaskState::Running,
+                Some("tasks.step.KaraokeRequest.downloading")
+            ),
             "downloading"
         );
         assert_eq!(state_of(TaskState::Queued, None), "searching");

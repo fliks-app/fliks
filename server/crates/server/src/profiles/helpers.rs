@@ -1,6 +1,7 @@
 //! Functions the other S5 services call (`profiles.md` rules 31-34).
 use super::db;
 use crate::http::AppError;
+use fliks_domain::media::family::Family;
 use sqlx::PgPool;
 
 type Res<T> = Result<T, AppError>;
@@ -48,6 +49,21 @@ pub async fn resolve_quality_profile_id_for_import(
         return Ok(Some(p.id));
     }
     Ok(db::quality_first_id(db).await?)
+}
+
+/// The library default when it is still an audio profile, else the lowest audio id.
+pub async fn resolve_audio_quality_profile_id(
+    db: &PgPool,
+    library_default: Option<i32>,
+) -> Res<Option<i32>> {
+    if let Some(id) = library_default
+        && let Some(p) = db::quality_find(db, id).await?
+        && p.family == "audio"
+    {
+        return Ok(Some(p.id));
+    }
+    let all = db::quality_list(db, Family::Audio).await?;
+    Ok(all.iter().map(|p| p.id).min())
 }
 
 pub async fn resolve_language_profile_id_for_import(

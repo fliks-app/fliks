@@ -1,6 +1,7 @@
 //! A sing request of a user who cannot add media waits for an approver (`karaoke.md` rule 46).
 use crate::{
     karaoke,
+    karaoke::requests,
     metadata::music::tests::{GROUP, RELEASE},
     requests::track_tests::ctx,
 };
@@ -75,4 +76,60 @@ async fn a_catalog_hit_without_media_create_waits_for_approval_then_goes_on(pool
         after["itemId"].is_i64(),
         "the approved track is found: {after}"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_pending_request_that_covers_the_recording_is_the_one_to_wait_on(pool: sqlx::PgPool) {
+    let c = ctx(pool).await;
+    let app = c.app.clone();
+    let body = json!({"mediaType": "album", "externalId": GROUP, "title": "Alpha", "recordings": [ONE],
+                      "wants": [{"family": "audio", "qualityProfileId": 1}]});
+    let (s, made) = call(&app, &c.user, "POST", "/api/requests", body).await;
+    assert_eq!(s, 201, "{made}");
+    let key = crate::requests::TitleKey {
+        media_type: fliks_domain::media::kind::MediaKind::Album,
+        provider: fliks_domain::external_id::Namespace::MUSICBRAINZ,
+        external_id: GROUP.into(),
+    };
+    let found = crate::requests::flow::pending_cover(&c.st, &key, ONE).await;
+    assert_eq!(found.unwrap(), made["id"].as_i64().map(|i| i as i32));
+    let other =
+        crate::requests::flow::pending_cover(&c.st, &key, "22222222-2222-4222-8222-222222222222")
+            .await;
+    assert_eq!(other.unwrap(), None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_transfer_of_the_whole_album_or_the_track_covers_it_but_not_another_track(
+    pool: sqlx::PgPool,
+) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (91, 'L91', '["album"]');
+           INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (910, 'Sample Album', 1973, 'album', 91, 'a');
+           INSERT INTO editions (id, "mediaId", family, "trackCount", "discCount") VALUES (910, 910, 'audio', 2, 1);
+           INSERT INTO items (id, "mediaId", "editionId", title) VALUES (911, 910, 910, 'A'), (912, 910, 910, 'B');"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let since = chrono::Utc::now() - chrono::Duration::minutes(1);
+    let held = |ids: Option<Vec<i32>>| {
+        sqlx::query(
+            r#"INSERT INTO acquisition_queue ("pluginId", "ref", "mediaId", "itemIds", "sourceId", "sourceName",
+                 title, quality, method, state) VALUES ('p', 'r', 910, $1, 's', 'S', 't', 'FLAC', 'manual', 'active')"#,
+        )
+        .bind(ids)
+        .execute(&c.pool)
+    };
+    let probe = |item| requests::transfer(&c.st, 910, item, since);
+    held(Some(vec![911])).await.unwrap();
+    assert!(probe(911).await.unwrap().is_some());
+    assert!(probe(912).await.unwrap().is_none());
+    sqlx::query("DELETE FROM acquisition_queue")
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    held(None).await.unwrap();
+    assert!(probe(912).await.unwrap().is_some());
 }

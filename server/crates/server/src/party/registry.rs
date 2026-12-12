@@ -702,10 +702,15 @@ pub async fn notify_updated(st: &AppState, row: &Row) -> sqlx::Result<()> {
         st.hub.emit(ev);
         return Ok(());
     }
+    st.hub.emit_to_users(&members_of(st, row).await?, ev);
+    Ok(())
+}
+
+/// The owner and every guest of a party.
+pub async fn members_of(st: &AppState, row: &Row) -> sqlx::Result<Vec<i32>> {
     let mut users = db::guest_ids(&st.db, row.id).await?;
     users.push(row.owner_id);
-    st.hub.emit_to_users(&users, ev);
-    Ok(())
+    Ok(users)
 }
 
 /// Sets `ended`, tells the members, drops the machine, the proposals and the chat, and refreshes
