@@ -1162,6 +1162,7 @@
     "zone_provider": "Nicht in Ihrer Bibliothek",
     "filter_music": "Musik",
     "partial": "Einige Anbieter haben nicht rechtzeitig geantwortet.",
+    "not_in_catalog": "Nicht im Katalog gefunden",
     "scope_video": "Video",
     "scope_people": "Mitglieder",
     "kind_all": "Alle",

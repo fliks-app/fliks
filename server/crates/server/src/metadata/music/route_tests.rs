@@ -9,9 +9,15 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const OWNED: &str = "11111111-1111-4111-8111-111111111111";
+const CATALOG: &str = "fliks.sample:cat";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 
 async fn ctx(pool: &PgPool, fake: MusicFake) -> (Router, String) {
+    ctx_with(pool, fake, None).await
+}
+
+/// `extra` is a search-only provider in a plugin namespace.
+async fn ctx_with(pool: &PgPool, fake: MusicFake, extra: Option<MusicFake>) -> (Router, String) {
     crate::db::migrate(pool).await.unwrap();
     let st = AppState::new(
         pool.clone(),
@@ -19,6 +25,13 @@ async fn ctx(pool: &PgPool, fake: MusicFake) -> (Router, String) {
         "0123456789abcdef0123456789abcdef",
     );
     st.metadata.add_plugin(Arc::new(fake));
+    if let Some(extra) = extra {
+        st.plugins.namespaces.edit(|k| {
+            k.declare(CATALOG, "Catalog", "^[0-9]+$", "preserve");
+        });
+        *extra.key.lock_clean() = st.namespaces().parse(CATALOG);
+        st.metadata.add_plugin(Arc::new(extra));
+    }
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO users (id, username, "isAdmin") VALUES (1, 'admin', true);
            INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'M', '["album"]');
@@ -238,4 +251,114 @@ async fn the_album_detail_lists_its_release_its_versions_and_the_tracks_it_share
         (&track["hasFile"], &track["mediaFileId"]),
         (&json!(true), &json!(1))
     );
+}
+
+async fn post(app: &Router, t: &str, uri: &str, body: Value) -> (u16, Value) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("x-fliks-kinds", "album")
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {t}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status().as_u16();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let v = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, v)
+}
+
+fn search_only() -> MusicFake {
+    let f = MusicFake::default();
+    f.no_work.store(true, std::sync::atomic::Ordering::SeqCst);
+    *f.targeted.lock_clean() = vec![
+        json!({"hitType": "album", "externalId": "5", "title": "Own (Deluxe)", "artists": [{"name": "Ana"}]}),
+        json!({"hitType": "artist", "externalId": "7", "name": "Ana", "imageUrl": "https://img.example/a.jpg"}),
+        json!({"hitType": "recording", "externalId": "9", "title": "One", "artists": ["Ana"],
+               "album": {"externalId": "5", "title": "Own (Deluxe)"}}),
+    ];
+    f
+}
+
+async fn credit_ana(pool: &PgPool) {
+    sqlx::raw_sql(
+        r#"INSERT INTO media_credits ("mediaId", "personId", role, position) VALUES (10, 1, 'artist', 0);
+           INSERT INTO item_credits ("itemId", "personId", role, position) VALUES (1, 1, 'artist', 0)"#,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_music_search_answers_the_library_and_one_catalog_call_with_marks_by_title(
+    pool: PgPool,
+) {
+    let (app, t) = ctx_with(&pool, fake(), Some(search_only())).await;
+    credit_ana(&pool).await;
+    let (s, v) = get(&app, &t, "/api/music/search?q=own").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["library"]["albums"][0]["id"], 10);
+    assert!(v["library"]["artists"].is_array() && v["library"]["tracks"].is_array());
+    assert_eq!(v["catalogFailed"], false);
+    assert_eq!(v["provider"], CATALOG);
+    let c = &v["catalog"];
+    assert_eq!(
+        (
+            c["albums"][0]["resolve"].as_bool(),
+            c["albums"][0]["existingMediaId"].as_i64()
+        ),
+        (Some(true), Some(10))
+    );
+    assert_eq!(c["artists"][0]["personId"], 1);
+    assert!(c["artists"][0]["imageUrl"].is_string());
+    assert_eq!(
+        (
+            c["recordings"][0]["trackId"].as_i64(),
+            c["recordings"][0]["state"].as_str()
+        ),
+        (Some(1), Some("owned"))
+    );
+    let (_, v) = get(&app, &t, "/api/music/search?q=own&catalog=0").await;
+    assert_eq!(
+        v["catalog"],
+        json!({"albums": [], "artists": [], "recordings": []})
+    );
+    assert_eq!(v["library"]["albums"][0]["id"], 10);
+}
+
+#[sqlx::test(migrations = false)]
+async fn resolve_moves_a_search_only_hit_to_the_namespace_that_serves_the_page(pool: PgPool) {
+    let f = fake();
+    *f.found.lock_clean() = vec![
+        json!({"externalId": GROUP, "title": "Own", "mediaType": "album", "artists": [{"name": "Ana"}]}),
+    ];
+    let (app, t) = ctx_with(&pool, f, Some(search_only())).await;
+    let body = |kind: &str, title: &str| json!({"kind": kind, "provider": CATALOG, "externalId": "5", "title": title, "artist": "Ana"});
+    let (s, v) = post(
+        &app,
+        &t,
+        "/api/music/resolve",
+        body("album", "Own (Deluxe)"),
+    )
+    .await;
+    assert_eq!(
+        (s, &v),
+        (
+            200,
+            &json!({"provider": "musicbrainz", "externalId": GROUP})
+        ),
+        "{v}"
+    );
+    let (s, v) = post(&app, &t, "/api/music/resolve", body("album", "Nothing")).await;
+    assert_eq!((s, v["message"].as_str()), (404, Some("Not found")));
+    let (s, _) = post(&app, &t, "/api/music/resolve", body("sing", "Own")).await;
+    assert_eq!(s, 400);
 }

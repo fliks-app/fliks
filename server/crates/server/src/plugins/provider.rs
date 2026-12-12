@@ -489,9 +489,12 @@ impl MetadataProvider for PluginProvider {
     fn supports(&self, kind: MediaKind) -> bool {
         self.block.kinds.iter().any(|(k, caps)| {
             *k == kind
-                && caps
-                    .iter()
-                    .any(|c| !matches!(c.as_str(), "scene" | "lyrics" | "images" | "imageBytes"))
+                && caps.iter().any(|c| {
+                    !matches!(
+                        c.as_str(),
+                        "scene" | "lyrics" | "images" | "imageBytes" | "musicSearch"
+                    )
+                })
         })
     }
 
@@ -826,6 +829,10 @@ impl MetadataProvider for PluginProvider {
 
     fn has_search(&self, kind: MediaKind) -> bool {
         self.declares(Some(kind), "search")
+    }
+
+    fn has_work(&self, kind: MediaKind) -> bool {
+        self.declares(Some(kind), "work")
     }
 
     fn has_target_search(&self, target: Target) -> bool {

@@ -29,6 +29,12 @@ export function rowState(h: { state?: HitState | null; requestStatus?: string | 
   }
 }
 
+/** A provider hit the library does not hold, whose provider cannot serve its page. */
+export const needsResolve = (i: MusicItem) => !!(i.recording ?? i.album ?? i.artist)?.resolve && i.mediaId == null && i.personId == null;
+
+/** The key of a provider hit's row: `r` recording, `a` album, `x` artist. */
+export const hitItemKey = (prefix: 'r' | 'a' | 'x', h: { provider: string; externalId: string }) => `${prefix}:${h.provider}:${h.externalId}`;
+
 /** A row or a card of the music results: a library entry or a provider hit, with its state. */
 export interface MusicItem {
   key: string;
@@ -77,7 +83,7 @@ export function musicItems(s: MusicSources): MusicItems {
     const shown = s.localTracks.some((t) => t.itemId === r.trackId || (t.mediaId === r.existingMediaId && t.title.toLowerCase() === r.title.toLowerCase()));
     if (shown) continue;
     tracks.push({
-      key: `r:${r.provider}:${r.externalId}`, kind: 'track', title: r.title, subtitle: [r.artists.join(', '), r.album.title].filter(Boolean).join(' · '),
+      key: hitItemKey('r', r), kind: 'track', title: r.title, subtitle: [r.artists.join(', '), r.album.title].filter(Boolean).join(' · '),
       cover: r.album.posterUrl, durationSeconds: r.durationMs ? r.durationMs / 1000 : null, state: rowState(r), mediaId: r.existingMediaId, itemId: r.trackId, recording: r,
     });
   }
@@ -88,7 +94,7 @@ export function musicItems(s: MusicSources): MusicItems {
   const held = new Set(s.localAlbums.map((m) => m.id));
   for (const h of s.albumHits) {
     if (h.existingMediaId != null && held.has(h.existingMediaId)) continue;
-    albums.push({ key: `a:${h.provider}:${h.externalId}`, kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h });
+    albums.push({ key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h });
   }
 
   const localIds = new Set(s.localArtists.map((a) => a.id));
@@ -97,7 +103,7 @@ export function musicItems(s: MusicSources): MusicItems {
   }));
   for (const a of s.artistHits) {
     if (a.personId != null && localIds.has(a.personId)) continue;
-    artists.push({ key: `x:${a.provider}:${a.externalId}`, kind: 'artist', title: a.name, subtitle: a.disambiguation ?? '', cover: null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.personId, artist: a });
+    artists.push({ key: hitItemKey('x', a), kind: 'artist', title: a.name, subtitle: a.disambiguation ?? '', cover: a.imageUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.personId, artist: a });
   }
   return { tracks, albums, artists };
 }

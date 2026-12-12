@@ -2,6 +2,8 @@
 //! releases, which never deletes anything a provider stops listing.
 pub mod aliases;
 pub(crate) mod apply;
+pub(crate) mod catalog;
+pub mod lookup;
 pub mod people;
 mod release;
 #[cfg(test)]

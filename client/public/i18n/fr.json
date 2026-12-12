@@ -1162,6 +1162,7 @@
     "zone_provider": "Hors de votre bibliothèque",
     "filter_music": "Musique",
     "partial": "Certains fournisseurs n'ont pas répondu à temps.",
+    "not_in_catalog": "Introuvable dans le catalogue",
     "top_result": "Meilleur résultat",
     "titles": "Titres",
     "see_all": "Tout voir",

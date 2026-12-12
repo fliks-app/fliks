@@ -1162,6 +1162,7 @@
     "zone_provider": "Not in your library",
     "filter_music": "Music",
     "partial": "Some providers did not answer in time.",
+    "not_in_catalog": "Not found in the catalog",
     "top_result": "Top result",
     "titles": "Titles",
     "see_all": "See all",
