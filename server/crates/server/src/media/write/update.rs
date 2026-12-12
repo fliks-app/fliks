@@ -588,6 +588,7 @@ pub async fn grab_best(
         manual: true,
         replace,
         pick,
+        ..Default::default()
     };
     let user = a.user_id();
     // The request's own scope, echoed so the client matches the outcome to its call.
