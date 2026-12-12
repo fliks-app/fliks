@@ -74,7 +74,7 @@ export class KaraokeRequestsService {
     });
     inject(SseService).karaokeEvents.subscribe((e) => {
       if (e.type === 'sse.connected') {
-        if (this.loaded) void this.refresh();
+        if (this.loaded || this.stored().length) void this.refresh();
       } else if (e.type === 'karaoke.request_changed') {
         this.upsert(e as unknown as KaraokeRequest, true);
       }
@@ -88,10 +88,13 @@ export class KaraokeRequestsService {
   /** Reads the requests of the scope, then queues the solo songs that got ready while nobody listened. */
   async refresh(): Promise<void> {
     this.loaded = true;
+    const scope = this.partyId();
     try {
-      const rows = await this.api.requests(this.partyId() ?? undefined);
-      this.list.set(rows);
-      for (const r of rows) if (r.state === 'ready') this.queueOwn(r);
+      const rows = await this.api.requests(scope ?? undefined);
+      if (scope !== this.partyId()) return;
+      const ended = new Map(this.list().filter((r) => ENDED.has(r.state)).map((r) => [r.id, r]));
+      this.list.set(rows.map((r) => (ended.has(r.id) && !ENDED.has(r.state) ? ended.get(r.id)! : r)));
+      for (const r of this.list()) if (r.state === 'ready') this.queueOwn(r);
     } catch {
       /* the next event or open reads again */
     }

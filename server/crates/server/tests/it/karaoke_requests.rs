@@ -448,6 +448,66 @@ async fn a_stopped_request_never_enters_the_programme(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_stop_that_lands_while_the_song_goes_in_removes_it_again(pool: PgPool) {
+    let c = ctx(&pool, true).await;
+    let party = c.party(false).await;
+    let gate = fliks_server::party::hold(&c.st, party as i32).await;
+    let (_, row) = c
+        .call(
+            "POST",
+            "/api/karaoke/requests",
+            &c.bob,
+            Some(json!({"itemId": 1, "partyId": party})),
+        )
+        .await;
+    let id = row["id"].as_i64().unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let uri = format!("/api/karaoke/requests/{id}");
+    assert_eq!(c.call("DELETE", &uri, &c.bob, None).await.0, 204);
+    drop(gate);
+    let end = c.settled(id, &c.bob, Some(party)).await;
+    let added: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM watch_party_items WHERE "partyId" = $1 AND "itemId" = 1"#,
+    )
+    .bind(party as i32)
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap();
+    assert_eq!((end["state"].clone(), added), (json!("cancelled"), 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_grabbed_its_track_too_often_ends_download_failed(pool: PgPool) {
+    let c = ctx(&pool, false).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO items (id, "mediaId", "editionId", title) VALUES (3, 10, 1, 'Bare Song');
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "durationMs") VALUES (3, 10, 1, 3, 200000);"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    let (s, row) = c
+        .call(
+            "POST",
+            "/api/karaoke/requests",
+            &c.admin,
+            Some(json!({"itemId": 3})),
+        )
+        .await;
+    assert_eq!(s, 202);
+    let id = row["id"].as_i64().unwrap();
+    tasks::store::patch_payload(&c.st.db, id, &json!({"itemId": 3, "grabs": 4}), Some(10))
+        .await
+        .unwrap();
+    tasks::spawn(&c.st);
+    let end = c.settled(id, &c.admin, None).await;
+    assert_eq!(
+        (end["state"].clone(), end["error"].clone()),
+        (json!("failed"), json!("download_failed"))
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_track_without_stems_ends_ready_with_the_original_and_a_warning(pool: PgPool) {
     let c = ctx(&pool, true).await;
     let (s, row) = c
