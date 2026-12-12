@@ -6784,7 +6784,8 @@
       "storage_full": "O espaço do karaoke está cheio.",
       "unavailable": "Este servidor não consegue preparar karaoke.",
       "disabled": "O karaoke está desativado.",
-      "realign_running": "Já está em curso uma ressincronização."
+      "realign_running": "Já está em curso uma ressincronização.",
+      "request_busy": "Outra música já está a ser preparada."
     },
     "retry": "Preparar de novo",
     "stage_separate": "A separar a voz · {{pct}} %",
@@ -6796,7 +6797,7 @@
     "remove_message": "A voz separada e a letra gerada desta faixa são eliminadas, e uma preparação em curso para.",
     "up_next": "A seguir",
     "request": {
-      "title": "Adicionar uma música",
+      "title": "Cantar uma música",
       "placeholder": "Música ou artista",
       "empty": "Nenhuma música encontrada",
       "prepared": "Pronta",
@@ -6808,8 +6809,8 @@
       "state": {
         "searching": "A procurar",
         "approval": "À espera de aprovação",
-        "downloading": "A transferir {{pct}} %",
-        "preparing": "A preparar {{pct}} %",
+        "downloading": "A transferir",
+        "preparing": "A preparar",
         "ready": "Pronta",
         "failed": "Falhou",
         "cancelled": "Cancelada"
@@ -6825,7 +6826,8 @@
       "warning": {
         "no_lyrics": "Sem letra",
         "no_stems": "Toca o original"
-      }
+      },
+      "cancel": "Cancelar pedido"
     },
     "play_original": "Reproduzir o original",
     "upcoming_ready": "Karaoke pronto",

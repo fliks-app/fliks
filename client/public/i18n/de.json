@@ -6784,7 +6784,8 @@
       "storage_full": "Der Karaoke-Speicher ist voll.",
       "unavailable": "Dieser Server kann kein Karaoke vorbereiten.",
       "disabled": "Karaoke ist ausgeschaltet.",
-      "realign_running": "Eine Neusynchronisierung läuft bereits."
+      "realign_running": "Eine Neusynchronisierung läuft bereits.",
+      "request_busy": "Ein anderes Lied wird bereits vorbereitet."
     },
     "retry": "Erneut vorbereiten",
     "stage_separate": "Stimme wird getrennt · {{pct}} %",
@@ -6796,7 +6797,7 @@
     "remove_message": "Die getrennte Stimme und der erzeugte Text dieses Titels werden gelöscht, eine laufende Vorbereitung endet.",
     "up_next": "Als Nächstes",
     "request": {
-      "title": "Song hinzufügen",
+      "title": "Ein Lied singen",
       "placeholder": "Song oder Interpret",
       "empty": "Keine Songs gefunden",
       "prepared": "Bereit",
@@ -6808,8 +6809,8 @@
       "state": {
         "searching": "Suche",
         "approval": "Wartet auf Genehmigung",
-        "downloading": "Download {{pct}} %",
-        "preparing": "Vorbereitung {{pct}} %",
+        "downloading": "Download",
+        "preparing": "Vorbereitung",
         "ready": "Bereit",
         "failed": "Fehlgeschlagen",
         "cancelled": "Abgebrochen"
@@ -6825,7 +6826,8 @@
       "warning": {
         "no_lyrics": "Kein Text",
         "no_stems": "Spielt das Original"
-      }
+      },
+      "cancel": "Anfrage abbrechen"
     },
     "play_original": "Original abspielen",
     "upcoming_ready": "Karaoke bereit",
