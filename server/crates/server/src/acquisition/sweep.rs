@@ -536,7 +536,7 @@ impl Plugins {
         &self,
         tg: &t::Target,
         replace: bool,
-        routes: &[(String, String, Option<String>)],
+        routes: &[Route],
         tally: &mut Tally,
         searching: &mut Option<events::SearchGuard>,
     ) -> (Vec<Offer>, bool) {
@@ -554,7 +554,10 @@ impl Plugins {
             .scope
             .first()
             .map_or((None, None), |u| (u.group_id, u.item_id));
-        *searching = Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+        if searching.is_none() {
+            *searching =
+                Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+        }
         let mut query = vec![(
             "family".to_owned(),
             fliks_domain::media::family::Family::from(tg.family)
