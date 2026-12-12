@@ -20,7 +20,7 @@ const row = (over: Partial<KaraokeRequest> = {}): KaraokeRequest => ({
   error: null, warning: null, approvalId: null, source: { provider: 'deezer', externalId: 'x', title: 'Song' }, createdAt: '2026-12-12T10:00:00Z', ...over,
 });
 
-function setup(party: { id: number } | null = null) {
+function setup(party: { id: number } | null = null, programme: object = {}) {
   const events = new Subject<{ type: string }>();
   const api = {
     createRequest: vi.fn(async (b: object) => row({ ...b } as Partial<KaraokeRequest>)),
@@ -38,7 +38,7 @@ function setup(party: { id: number } | null = null) {
       { provide: RequestsService, useValue: { approve } },
       { provide: AudioPlayerService, useValue: player },
       { provide: AuthService, useValue: { user: signal({ id: 1 }), hasPermission: () => true } },
-      { provide: PartyService, useValue: { active: () => !!party, party: () => party } },
+      { provide: PartyService, useValue: { active: () => !!party, party: () => party, ...programme } },
       { provide: SseService, useValue: { karaokeEvents: events } },
       { provide: ToastService, useValue: toast },
       { provide: TranslateService, useValue: { instant: (k: string, p?: { title: string }) => (k.startsWith('karaoke.request.error.no_source') ? 'No source' : `${k}${p?.title ?? ''}`) } },
@@ -51,6 +51,19 @@ function setup(party: { id: number } | null = null) {
 describe('KaraokeRequestsService', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => vi.restoreAllMocks());
+
+  it('lists the next programme rows with their singers, then the pending requests', async () => {
+    const r = (itemId: number, title: string, addedBy: number) => ({ mediaId: 1, itemId, title, addedBy, hidden: false });
+    const { svc } = setup({ id: 7 }, {
+      isHost: () => true,
+      item: () => ({ mediaId: 1, itemId: 1 }),
+      programme: () => [r(1, 'Now', 5), r(2, 'Next', 6)],
+      userName: (id: number) => (id === 6 ? 'Bo' : 'Ana'),
+    });
+    await svc.request({ itemId: 5 });
+    svc.list.update((l) => l.map((x) => ({ ...x, partyId: 7, state: 'preparing' as const, progress: 30 })));
+    expect(svc.upNext().map((x) => [x.title, x.singer])).toEqual([['Next', 'Bo'], ['Song', 'me']]);
+  });
 
   it('sends the request with the party and lists it as pending', async () => {
     const { svc, api } = setup({ id: 7 });

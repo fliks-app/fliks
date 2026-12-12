@@ -82,7 +82,14 @@
     return !state.sender || state.sender === senderId;
   }
 
-  const api = { createAssembler, activeIndex, segments, createClock, claim, owns };
+  /** One strip entry: `title · singer`, then the percent of a request on its way, or an ellipsis while it waits. */
+  function upNextText(row) {
+    const head = row.singer ? `${row.title} · ${row.singer}` : String(row.title);
+    if (!row.state) return head;
+    return `${head} · ${typeof row.progress === 'number' ? `${Math.round(row.progress)}%` : '…'}`;
+  }
+
+  const api = { upNextText, createAssembler, activeIndex, segments, createClock, claim, owns };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FliksLyrics = api;
 })(typeof self !== 'undefined' ? self : this);
