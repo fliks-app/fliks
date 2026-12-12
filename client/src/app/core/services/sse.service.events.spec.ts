@@ -98,7 +98,7 @@ describe('SseService against the server fixture', () => {
   // Fixture frames nothing subscribes to through `on()`: shown by the service itself, a signal, a table's own refresh list or a plugin prefix.
   const UNSUBSCRIBED = new Set([
     'acquisition.grab-best', 'acquisition.queue', 'download.progress', 'import.failed', 'karaoke.job_changed',
-    'karaoke.model_changed', 'likes.changed', 'markers.season.completed', 'media.file_changed',
+    'karaoke.model_changed', 'karaoke.request_changed', 'likes.changed', 'markers.season.completed', 'media.file_changed',
     'media.files.delete_failed', 'media.move.failed', 'metadata.started', 'notification', 'optimize.job_changed',
     'optimize.job_progress', 'optimize.node_state', 'optimize.queue_changed', 'orphan_import.completed', 'pairing.cancelled',
     'pairing.requested', 'party.closed', 'party.invited', 'party.members', 'party.message', 'party.programme',

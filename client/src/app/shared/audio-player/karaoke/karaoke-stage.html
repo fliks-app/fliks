@@ -39,11 +39,27 @@
     <div class="flex-1"></div>
   }
 
-  @if (upNext().length) {
-    <div class="flex shrink-0 flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-sm text-base-content/60" data-testid="karaoke-up-next">
-      <span class="font-semibold">{{ 'karaoke.up_next' | translate }}</span>
+  @if (upNext().length || inviteQr()) {
+    <div class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-base-content/60" data-testid="karaoke-up-next">
+      @if (upNext().length) {
+        <span class="font-semibold">{{ 'karaoke.up_next' | translate }}</span>
+      }
       @for (r of upNext(); track $index) {
-        <span class="max-w-full truncate">{{ r.title }}@if (r.singer) { <span class="text-base-content"> · {{ r.singer }}</span> }</span>
+        <span class="flex max-w-full items-center gap-1">
+          <span class="truncate">{{ r.title }}@if (r.singer) { <span class="text-base-content"> · {{ r.singer }}</span> }</span>
+          @if (r.request; as q) {
+            <span class="badge badge-ghost tabular-nums" data-testid="karaoke-request-state">{{ 'karaoke.request.state.' + q.state | translate: { pct: q.progress ?? 0 } }}</span>
+            @if (!tv() && q.state === 'approval' && requests.canApprove()) {
+              <button type="button" class="btn btn-xs" (click)="requests.approve(q)" data-testid="karaoke-request-approve">{{ 'karaoke.request.approve' | translate }}</button>
+            }
+          }
+        </span>
+      }
+      @if (inviteQr(); as qr) {
+        <span class="flex items-center gap-2" data-testid="karaoke-invite-qr">
+          <img [src]="qr" alt="" class="h-20 w-20 rounded bg-white" />
+          <span>{{ 'karaoke.request.scan' | translate }}</span>
+        </span>
       }
     </div>
   }
@@ -212,6 +228,11 @@
     <button type="button" class="btn btn-sm min-w-28 gap-1 rounded-full max-sm:btn-circle max-sm:min-w-0 short:btn-circle short:min-w-0 compact:sm:btn-circle compact:sm:min-w-0" [attr.aria-label]="(karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate" [class.btn-primary]="!karaoke.singing()" [class.btn-error]="karaoke.singing()" [attr.aria-pressed]="karaoke.singing()" [disabled]="karaoke.starting()" (click)="toggleSinging()" data-testid="karaoke-sing">
       <svg [lucideIcon]="icons.Mic" class="h-4 w-4"></svg>
       <span class="max-sm:hidden short:hidden compact:sm:hidden">{{ (karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate }}</span>
+    </button>
+  }
+  @if (requests.enabled() && !tv()) {
+    <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="karaoke-add-song">
+      <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
     </button>
   }
   <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="openSettings()" [attr.aria-label]="'karaoke.settings' | translate" data-testid="karaoke-settings">

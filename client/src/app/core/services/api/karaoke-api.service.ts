@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
-import type { KaraokeItemState, KaraokeLanguage, KaraokeModel, KaraokeModels, KaraokeStaleCount, KaraokeStalePage, KaraokeStatus, StemKind } from './karaoke.models';
+import type { KaraokeItemState, KaraokeRequest, KaraokeRequestBody, KaraokeLanguage, KaraokeModel, KaraokeModels, KaraokeStaleCount, KaraokeStalePage, KaraokeStatus, StemKind } from './karaoke.models';
 
 @Injectable({ providedIn: 'root' })
 export class KaraokeApiService {
@@ -66,6 +66,20 @@ export class KaraokeApiService {
 
   remove(itemId: number): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/items/${itemId}/karaoke`));
+  }
+
+  /** A duplicate of an active request answers with the existing row. */
+  createRequest(body: KaraokeRequestBody): Promise<KaraokeRequest> {
+    return firstValueFrom(this.http.post<KaraokeRequest>('/api/karaoke/requests', body));
+  }
+
+  async requests(partyId?: number): Promise<KaraokeRequest[]> {
+    const params: Record<string, number> = partyId === undefined ? {} : { partyId };
+    return (await firstValueFrom(this.http.get<{ data: KaraokeRequest[] }>('/api/karaoke/requests', { ...this.quiet, params }))).data;
+  }
+
+  cancelRequest(id: number): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/karaoke/requests/${id}`));
   }
 
   /** The CD+G graphics of a track's file, with the same credential rules as a stem. */
