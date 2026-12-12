@@ -1,4 +1,4 @@
-//! Wire events (`docs/spec/events-hub.md`, Events): the 72 `SseEvent` types, the 12 `DomainEvent`
+//! Wire events (`docs/spec/events-hub.md`, Events): the 76 `SseEvent` types, the 12 `DomainEvent`
 //! types and the plugin envelope. Field names and omission rules follow `JSON.stringify` of the 4.x objects.
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

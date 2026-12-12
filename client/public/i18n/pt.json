@@ -6783,7 +6783,7 @@
       "unavailable": "Este servidor não consegue preparar karaoke.",
       "disabled": "O karaoke está desativado.",
       "realign_running": "Já está em curso uma ressincronização.",
-      "request_busy": "Outra música já está a ser preparada."
+      "request_busy": "Demasiadas músicas em espera."
     },
     "retry": "Preparar de novo",
     "stage_separate": "A separar a voz · {{pct}} %",

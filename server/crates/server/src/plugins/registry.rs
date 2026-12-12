@@ -941,6 +941,11 @@ mod tests {
         assert!(reg.is_direct("acme.direct"));
         reg.install_declarations("acme.direct", &json!({"acquisition": {}}), &d);
         assert!(!reg.is_direct("acme.direct"));
+        reg.install_declarations(
+            "acme.direct",
+            &json!({"acquisition": {"delivery": "direct"}}),
+            &d,
+        );
         reg.withdraw("acme.direct", false);
         assert!(!reg.is_direct("acme.direct"));
     }

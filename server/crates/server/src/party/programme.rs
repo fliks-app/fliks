@@ -166,11 +166,17 @@ pub async fn remove_item(
     SessionAuthed(a): SessionAuthed,
     PathParams((id, item_id)): PathParams<(i32, i32)>,
 ) -> R<Json<PartyDto>> {
+    let row = remove_for(&st, &a, id, item_id).await?;
+    Ok(Json(dto(&st, &row, a.user.id, true).await?))
+}
+
+/// Takes the upcoming row of `item_id` out of party `id` as `a` (the rules of `remove_item`).
+pub async fn remove_for(st: &AppState, a: &Authed, id: i32, item_id: i32) -> R<super::db::Row> {
     let me = a.user.id;
-    let mut row = member_row(&st, id, me).await?;
+    let mut row = member_row(st, id, me).await?;
     require_open(&row)?;
-    let _held = hold(&st, id).await;
-    row = row_of(&st, id).await?;
+    let _held = hold(st, id).await;
+    row = row_of(st, id).await?;
     let rows = db::programme_rows(&st.db, id).await?;
     let at = rows
         .iter()
@@ -183,12 +189,11 @@ pub async fn remove_item(
     if playing == Some(at) {
         return Err(fail(StatusCode::CONFLICT, "party.error_item_playing"));
     }
-    if host_of(&st, &row) != me
-        && (rows[at].added_by != Some(me) || playing.is_some_and(|p| at < p))
+    if host_of(st, &row) != me && (rows[at].added_by != Some(me) || playing.is_some_and(|p| at < p))
     {
         return Err(fail(StatusCode::FORBIDDEN, "party.error_not_author"));
     }
     let item = rows[at].item.clone();
-    edit_held(&st, &a, &mut row, Edit::Remove(item)).await?;
-    Ok(Json(dto(&st, &row, me, true).await?))
+    edit_held(st, a, &mut row, Edit::Remove(item)).await?;
+    Ok(row)
 }

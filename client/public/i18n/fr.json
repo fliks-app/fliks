@@ -6783,7 +6783,7 @@
       "unavailable": "Ce serveur ne peut pas préparer de karaoké.",
       "disabled": "Le karaoké est désactivé.",
       "realign_running": "Une resynchronisation est déjà en cours.",
-      "request_busy": "Un autre titre est déjà en préparation."
+      "request_busy": "Trop de titres en attente."
     },
     "retry": "Préparer à nouveau",
     "stage_separate": "Séparation de la voix · {{pct}} %",

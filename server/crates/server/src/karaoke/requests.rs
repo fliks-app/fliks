@@ -48,6 +48,8 @@ const RETRY: Duration = Duration::from_secs(10);
 const RETRIES: u32 = 3;
 /// How often a track no transfer covers is acquired again.
 const REACQUIRE: Duration = Duration::from_secs(30);
+/// How many times one request grabs its track, restarts included.
+const MAX_GRABS: u64 = 4;
 /// How long a track may have neither a file nor an open transfer.
 const NO_TRANSFER: Duration = Duration::from_secs(15 * 60);
 /// How long an ended request is still listed.
@@ -311,6 +313,9 @@ pub async fn create(
             // A track without a file is grabbed, which takes what a catalog hit takes.
             if store::track_file(&st.db, item).await?.is_none() {
                 require_wanting(&a)?;
+                if !is_adder(&a) {
+                    library = Some(resolve_library(&st, &a, b.library_id, b.folder_id).await?);
+                }
             }
             title_of(&st, item).await?
         }
@@ -588,6 +593,7 @@ impl<'a> Run<'a> {
             Some(i) => i32::try_from(i).map_err(|_| fail("not_found"))?,
             None => self.want().await?,
         };
+        let item = self.request_bare(item, &p).await?;
         crate::music::assert_track(self.st(), &self.who, item)
             .await
             .map_err(|_| fail("not_found"))?;
@@ -597,6 +603,33 @@ impl<'a> Run<'a> {
             .await?;
         self.patch(json!({"itemId": item}), Some(media)).await?;
         Ok(item)
+    }
+
+    /// A library track without a file, asked by someone who cannot add media, is requested like a catalog hit.
+    async fn request_bare(&mut self, item: i32, p: &Value) -> Result<i32, TaskError> {
+        let st = self.st();
+        if is_adder(&self.who)
+            || p["source"]["itemId"].is_null()
+            || store::track_file(&st.db, item).await?.is_some()
+        {
+            return Ok(item);
+        }
+        let named: Option<(String, String)> = sqlx::query_as(
+            r#"SELECT td."recordingMbid"::text, e.value FROM track_details td
+                 JOIN media_external_ids e ON e."mediaId" = td."mediaId" AND e.kind = 'album' AND e.provider = 'musicbrainz'
+                WHERE td."itemId" = $1 AND td."recordingMbid" IS NOT NULL LIMIT 1"#,
+        )
+        .bind(item)
+        .fetch_optional(&st.db)
+        .await?;
+        let (recording, album) = named.ok_or_else(|| fail("no_source"))?;
+        self.patch(json!({"recording": recording}), None).await?;
+        let named = Named {
+            provider: "musicbrainz".to_owned(),
+            recording,
+            album,
+        };
+        self.request_track(&named, p).await
     }
 
     async fn named(&self) -> Result<Named, TaskError> {
@@ -770,10 +803,11 @@ impl<'a> Run<'a> {
         if store::track_file(&st.db, item).await?.is_some() {
             return Ok(item);
         }
-        let media = self.row().await?.media_id.ok_or_else(|| fail("failed"))?;
-        let since = Utc::now() - chrono::Duration::minutes(1);
+        let row = self.row().await?;
+        let media = row.media_id.ok_or_else(|| fail("failed"))?;
+        let since = row.created_at;
         self.alive()?;
-        self.acquire(media, item).await?;
+        self.grab(media, item).await?;
         self.state("downloading").await;
         let recording = self.payload().await?["recording"]
             .as_str()
@@ -812,13 +846,23 @@ impl<'a> Run<'a> {
                 None if idle.elapsed() > NO_TRANSFER => return Err(fail("download_failed")),
                 // A transfer of another track holds the source: ask again once it lets go.
                 None if asked.elapsed() > REACQUIRE => {
-                    self.acquire(media, item).await?;
+                    self.grab(media, item).await?;
                     asked = Instant::now();
                 }
                 None => {}
             }
             self.nap(POLL).await?;
         }
+    }
+
+    /// An acquisition counted in the payload: a transfer that keeps closing without the file ends the request.
+    async fn grab(&self, media: i32, item: i32) -> Result<(), TaskError> {
+        let grabs = self.payload().await?["grabs"].as_u64().unwrap_or(0);
+        if grabs >= MAX_GRABS {
+            return Err(fail("download_failed"));
+        }
+        self.patch(json!({"grabs": grabs + 1}), None).await?;
+        self.acquire(media, item).await
     }
 
     /// One fast acquisition of the track (rule 45): a busy or erroring provider is retried, a source-less one ends.
@@ -936,6 +980,11 @@ impl<'a> Run<'a> {
             item_id: Some(item),
         };
         match party::add_for(self.st(), &self.who, party, vec![row], Where::Last).await {
+            Ok(_) if self.ctx.cancel.is_cancelled() => {
+                // A stop that landed after the last check: the song does not stay.
+                let _ = party::remove_for(self.st(), &self.who, party, item).await;
+                Err(TaskError::Cancelled)
+            }
             Ok(_) => Ok(()),
             Err(e) if e.code() == "party.error_in_programme" => Ok(()),
             Err(e) => Err(TaskError::Failed(e.code())),
@@ -947,7 +996,7 @@ async fn ready(st: &AppState, item: i32) -> sqlx::Result<bool> {
     Ok(store::ready_tracks(&st.db, &[item]).await?.contains(&item))
 }
 
-/// The newest open transfer of the track, or a failed one since `since`: its state and progress (0 to 1).
+/// The newest open transfer of the track, or a failed one touched since `since`: its state and progress (0 to 1).
 pub(super) async fn transfer(
     st: &AppState,
     media: i32,
@@ -957,7 +1006,8 @@ pub(super) async fn transfer(
     sqlx::query_as(
         r#"SELECT state, progress FROM acquisition_queue
            WHERE "mediaId" = $1 AND ("itemIds" IS NULL OR $2 = ANY("itemIds")) AND "deletedAt" IS NULL
-             AND ("finishedAt" IS NULL OR (state = 'failed' AND "finishedAt" >= $3))
+             AND (CASE WHEN state IN ('failed', 'import_failed') THEN "updatedAt" >= $3 AND ("finishedAt" IS NULL OR "finishedAt" >= $3)
+                       ELSE "finishedAt" IS NULL END)
            ORDER BY id DESC LIMIT 1"#,
     )
     .bind(media)
@@ -990,6 +1040,7 @@ mod tests {
     #[test]
     fn only_known_codes_reach_the_wire() {
         assert_eq!(code_of("no_source"), "no_source");
+        assert_eq!(code_of("tasks.error.karaoke.no_source"), "no_source");
         assert_eq!(code_of("party.error_ended"), "party.error_ended");
         assert_eq!(code_of("connection reset"), "failed");
     }

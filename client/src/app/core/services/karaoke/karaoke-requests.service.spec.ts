@@ -23,6 +23,7 @@ const row = (over: Partial<KaraokeRequest> = {}): KaraokeRequest => ({
 
 function setup(party: { id: number } | null = null, programme: object = {}, rows: KaraokeRequest[] = []) {
   const events = new Subject<{ type: string }>();
+  const current = signal(party);
   const api = {
     createRequest: vi.fn(async (b: object) => row({ ...b } as Partial<KaraokeRequest>)),
     requests: vi.fn(async (_p?: number) => rows),
@@ -40,14 +41,14 @@ function setup(party: { id: number } | null = null, programme: object = {}, rows
       { provide: RequestsService, useValue: { approve } },
       { provide: AudioPlayerService, useValue: player },
       { provide: AuthService, useValue: { user: signal({ id: 1 }), hasPermission: () => true } },
-      { provide: PartyService, useValue: { active: () => !!party, party: () => party, ...programme } },
+      { provide: PartyService, useValue: { active: () => !!current(), party: () => current(), ...programme } },
       { provide: SseService, useValue: { karaokeEvents: events } },
       { provide: ToastService, useValue: toast },
       { provide: TranslateService, useValue: { instant: (k: string, p?: { title: string }) => (k.startsWith('karaoke.request.error.no_source') ? 'No source' : k.startsWith('karaoke.request.warning.') ? 'No lyrics' : `${k}${p?.title ?? ''}`) } },
       { provide: KaraokeService, useValue: { status: signal({ enabled: true }) } },
     ],
   });
-  return { svc: TestBed.inject(KaraokeRequestsService), events, api, player, toast, approve };
+  return { svc: TestBed.inject(KaraokeRequestsService), events, api, player, toast, approve, current };
 }
 
 describe('KaraokeRequestsService', () => {
@@ -177,5 +178,52 @@ describe('KaraokeRequestsService', () => {
     await svc.cancel(svc.list()[0]);
     expect(api.cancelRequest).toHaveBeenCalledWith(1);
     expect(svc.list()[0].state).toBe('cancelled');
+  });
+
+  it('lists at most three pending requests in Up next', () => {
+    const { svc } = setup();
+    svc.list.set([1, 2, 3, 4, 5].map((id) => row({ id, title: `S${id}` })));
+    expect(svc.upNext().map((x) => x.title)).toEqual(['S1', 'S2', 'S3']);
+  });
+
+  it('rereads when the party changes once loaded', async () => {
+    const { svc, api, current } = setup();
+    await svc.refresh();
+    current.set({ id: 7 });
+    TestBed.tick();
+    await vi.waitFor(() => expect(api.requests).toHaveBeenLastCalledWith(7));
+  });
+
+  it('rereads on reconnect for a solo request made from a stage never opened', async () => {
+    const { svc, events, api } = setup();
+    await svc.request({ provider: 'deezer', externalId: 'x', title: 'Song' });
+    events.next({ type: 'sse.connected' });
+    await vi.waitFor(() => expect(api.requests).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps a ready row over the answer of a late POST', async () => {
+    const { svc, events, api } = setup();
+    let answer!: (r: KaraokeRequest) => void;
+    api.createRequest.mockReturnValueOnce(new Promise<KaraokeRequest>((r) => (answer = r)));
+    const made = svc.request({ provider: 'deezer', externalId: 'x', title: 'Song' });
+    await vi.waitFor(() => expect(api.createRequest).toHaveBeenCalled());
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', itemId: 9 }) } as never);
+    answer(row({ state: 'searching' }));
+    await made;
+    expect(svc.list()[0].state).toBe('ready');
+  });
+
+  it('keeps an ended row over a refresh answer and drops an answer of another scope', async () => {
+    const { svc, events, api, current } = setup(null, {}, [row({ state: 'preparing' })]);
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', itemId: 9 }) } as never);
+    await svc.refresh();
+    expect(svc.list()[0].state).toBe('ready');
+    let slow!: (r: KaraokeRequest[]) => void;
+    api.requests.mockReturnValueOnce(new Promise<KaraokeRequest[]>((r) => (slow = r)));
+    const reading = svc.refresh();
+    current.set({ id: 7 });
+    slow([row({ id: 2, state: 'preparing' })]);
+    await reading;
+    expect(svc.list().some((r) => r.id === 2)).toBe(false);
   });
 });

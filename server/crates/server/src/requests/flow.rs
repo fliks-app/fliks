@@ -1698,7 +1698,9 @@ pub(crate) async fn pending_cover(
     key: &TitleKey,
     recording: &str,
 ) -> sqlx::Result<Option<i32>> {
-    let held = db::active_adds(&st.db, key).await?;
+    let mut conn = st.db.acquire().await?;
+    let keys = db::title_keys(&mut conn, key).await?;
+    let held = db::active_adds_of(&mut conn, &keys).await?;
     Ok(held
         .into_iter()
         .find(|r| {

@@ -29,6 +29,7 @@ async fn call(app: &Router, tok: &str, method: &str, uri: &str, body: Value) -> 
 }
 
 async fn row(app: &Router, tok: &str, id: i64, until: impl Fn(&Value) -> bool) -> Value {
+    let mut last = Value::Null;
     for _ in 0..150 {
         let (_, list) = call(app, tok, "GET", "/api/karaoke/requests", json!(null)).await;
         let r = list["data"]
@@ -39,9 +40,10 @@ async fn row(app: &Router, tok: &str, id: i64, until: impl Fn(&Value) -> bool) -
         if until(&r) {
             return r;
         }
+        last = r;
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("request {id} never reached the state");
+    panic!("request {id} never reached the state: {last}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -79,6 +81,39 @@ async fn a_catalog_hit_without_media_create_waits_for_approval_then_goes_on(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_library_track_without_a_file_waits_for_approval_like_a_catalog_hit(pool: sqlx::PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO app_settings (key, value) VALUES ('karaoke.enabled', 'true');
+           INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (910, 'Alpha', 1999, 'album', 1, 'a');
+           INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES (910, 'album', 'musicbrainz', '5b11f4ce-a62d-471e-81fc-a69a8278c7da');
+           INSERT INTO editions (id, "mediaId", family, "trackCount", "discCount") VALUES (910, 910, 'audio', 1, 1);
+           INSERT INTO items (id, "mediaId", "editionId", title) VALUES (911, 910, 910, 'One');
+           UPDATE items SET monitored = false WHERE id = 911;
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "recordingMbid") VALUES (911, 910, 1, 1, '11111111-1111-4111-8111-111111111111');"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let app = c
+        .app
+        .clone()
+        .merge(karaoke::router().with_state(c.st.clone()));
+    let (s, made) = call(
+        &app,
+        &c.user,
+        "POST",
+        "/api/karaoke/requests",
+        json!({"itemId": 911}),
+    )
+    .await;
+    assert_eq!(s, 202, "{made}");
+    let id = made["id"].as_i64().unwrap();
+    let waiting = row(&app, &c.user, id, |r| r["state"] == "approval").await;
+    assert!(waiting["approvalId"].is_i64(), "{waiting}");
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_pending_request_that_covers_the_recording_is_the_one_to_wait_on(pool: sqlx::PgPool) {
     let c = ctx(pool).await;
     let app = c.app.clone();
@@ -97,6 +132,57 @@ async fn a_pending_request_that_covers_the_recording_is_the_one_to_wait_on(pool:
         crate::requests::flow::pending_cover(&c.st, &key, "22222222-2222-4222-8222-222222222222")
             .await;
     assert_eq!(other.unwrap(), None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_pending_request_on_another_id_of_the_album_is_adopted(pool: sqlx::PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (910, 'Alpha', 1999, 'album', 1, 'a');
+           INSERT INTO album_details ("mediaId", "primaryType", "releaseGroupMbid") VALUES (910, 'album', '5b11f4ce-a62d-471e-81fc-a69a8278c7da');
+           INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES (910, 'album', 'musicbrainz', 'b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d');"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let body = json!({"mediaType": "album", "externalId": GROUP, "title": "Alpha", "recordings": [ONE],
+                      "wants": [{"family": "audio", "qualityProfileId": 1}]});
+    let (s, made) = call(&c.app, &c.user, "POST", "/api/requests", body).await;
+    assert_eq!(s, 201, "{made}");
+    let release = crate::requests::TitleKey {
+        media_type: fliks_domain::media::kind::MediaKind::Album,
+        provider: fliks_domain::external_id::Namespace::MUSICBRAINZ,
+        external_id: RELEASE.into(),
+    };
+    let found = crate::requests::flow::pending_cover(&c.st, &release, ONE).await;
+    assert_eq!(found.unwrap(), made["id"].as_i64().map(|i| i as i32));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failed_transfer_older_than_the_request_does_not_end_it(pool: sqlx::PgPool) {
+    let c = ctx(pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (910, 'Alpha', 1999, 'album', 1, 'a');
+           INSERT INTO acquisition_queue ("pluginId", "ref", "mediaId", "itemIds", "sourceId", "sourceName", title, quality,
+             method, state, "updatedAt") VALUES ('p', 'old', 910, NULL, 's', 'S', 't', 'FLAC', 'manual', 'import_failed',
+             now() - interval '1 day')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let start = chrono::Utc::now() - chrono::Duration::minutes(1);
+    assert!(
+        requests::transfer(&c.st, 910, 911, start)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query(r#"UPDATE acquisition_queue SET "updatedAt" = now()"#)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let hit = requests::transfer(&c.st, 910, 911, start).await.unwrap();
+    assert_eq!(hit.map(|t| t.0).as_deref(), Some("import_failed"));
 }
 
 #[sqlx::test(migrations = false)]
