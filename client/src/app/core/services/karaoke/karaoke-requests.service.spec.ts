@@ -1,0 +1,124 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
+import { Subject } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KaraokeApiService } from '../api/karaoke-api.service';
+import type { KaraokeRequest } from '../api/karaoke.models';
+import { MusicApiService } from '../api/music-api.service';
+import { RequestsService } from '../api/requests.service';
+import { AudioPlayerService } from '../audio-player/audio-player.service';
+import { AuthService } from '../auth.service';
+import { PartyService } from '../party/party.service';
+import { SseService } from '../sse.service';
+import { ToastService } from '../toast.service';
+import { KaraokeRequestsService } from './karaoke-requests.service';
+import { KaraokeService } from './karaoke.service';
+
+const row = (over: Partial<KaraokeRequest> = {}): KaraokeRequest => ({
+  id: 1, partyId: null, itemId: null, mediaId: null, title: 'Song', artist: null, by: { userId: 1, username: 'me' }, state: 'searching', progress: null,
+  error: null, warning: null, approvalId: null, source: { provider: 'deezer', externalId: 'x', title: 'Song' }, createdAt: '2026-12-12T10:00:00Z', ...over,
+});
+
+function setup(party: { id: number } | null = null) {
+  const events = new Subject<{ type: string }>();
+  const api = {
+    createRequest: vi.fn(async (b: object) => row({ ...b } as Partial<KaraokeRequest>)),
+    requests: vi.fn(async (_p?: number) => [] as KaraokeRequest[]),
+    cancelRequest: vi.fn(async () => undefined),
+  };
+  const player = { enqueueTracks: vi.fn() };
+  const music = { trackRequests: vi.fn(async (ids: number[]) => ids.map((itemId) => ({ itemId }))) };
+  const toast = { success: vi.fn(), warning: vi.fn() };
+  const approve = vi.fn(async () => ({}));
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: KaraokeApiService, useValue: api },
+      { provide: MusicApiService, useValue: music },
+      { provide: RequestsService, useValue: { approve } },
+      { provide: AudioPlayerService, useValue: player },
+      { provide: AuthService, useValue: { user: signal({ id: 1 }), hasPermission: () => true } },
+      { provide: PartyService, useValue: { active: () => !!party, party: () => party } },
+      { provide: SseService, useValue: { karaokeEvents: events } },
+      { provide: ToastService, useValue: toast },
+      { provide: TranslateService, useValue: { instant: (k: string, p?: { title: string }) => (k.startsWith('karaoke.request.error.no_source') ? 'No source' : `${k}${p?.title ?? ''}`) } },
+      { provide: KaraokeService, useValue: { status: signal({ enabled: true }) } },
+    ],
+  });
+  return { svc: TestBed.inject(KaraokeRequestsService), events, api, player, toast, approve };
+}
+
+describe('KaraokeRequestsService', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends the request with the party and lists it as pending', async () => {
+    const { svc, api } = setup({ id: 7 });
+    await svc.request({ itemId: 5 }, 2);
+    svc.list.update((l) => l.map((r) => ({ ...r, itemId: 5, source: { itemId: 5 } })));
+    expect(api.createRequest).toHaveBeenCalledWith({ itemId: 5, partyId: 7, libraryId: 2 });
+    expect(svc.pending()).toHaveLength(1);
+    expect(svc.activeFor({ itemId: 5 })).toBeDefined();
+  });
+
+  it('upserts the rows the event stream sends', () => {
+    const { svc, events } = setup();
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'downloading', progress: 10 }) } as never);
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'downloading', progress: 40 }) } as never);
+    expect(svc.list()).toHaveLength(1);
+    expect(svc.list()[0].progress).toBe(40);
+  });
+
+  it('rereads on reconnect once loaded', async () => {
+    const { svc, events, api } = setup();
+    events.next({ type: 'sse.connected' });
+    expect(api.requests).not.toHaveBeenCalled();
+    await svc.refresh();
+    events.next({ type: 'sse.connected' });
+    expect(api.requests).toHaveBeenCalledTimes(2);
+  });
+
+  it('queues the track on this device when its own solo request is ready, once', async () => {
+    const { svc, events, player, toast } = setup();
+    await svc.request({ provider: 'deezer', externalId: 'x', title: 'Song' });
+    const ready = { type: 'karaoke.request_changed', ...row({ state: 'ready', itemId: 9 }) } as never;
+    events.next(ready);
+    events.next(ready);
+    await vi.waitFor(() => expect(player.enqueueTracks).toHaveBeenCalledWith([{ itemId: 9 }], 'last'));
+    expect(player.enqueueTracks).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the queue to the server in a party', async () => {
+    const { svc, events, player, toast } = setup({ id: 7 });
+    await svc.request({ itemId: 9 });
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', itemId: 9, partyId: 7 }) } as never);
+    expect(toast.success).toHaveBeenCalled();
+    expect(player.enqueueTracks).not.toHaveBeenCalled();
+  });
+
+  it('warns with a retry on a failure, and the retry sends a fresh request of the source', async () => {
+    const { svc, events, toast, api } = setup();
+    const failed = row({ state: 'failed', error: 'no_source' });
+    events.next({ type: 'karaoke.request_changed', ...failed } as never);
+    expect(toast.warning).toHaveBeenCalledWith('Song: No source', 8000, expect.objectContaining({ run: expect.any(Function) }));
+    toast.warning.mock.calls[0][2].run();
+    await vi.waitFor(() => expect(api.createRequest).toHaveBeenCalledWith(expect.objectContaining({ provider: 'deezer', externalId: 'x' })));
+  });
+
+  it('stays quiet about another user\'s request', () => {
+    const { events, toast } = setup();
+    events.next({ type: 'karaoke.request_changed', ...row({ state: 'ready', by: { userId: 2, username: 'Bo' } }) } as never);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('cancels and approves through their endpoints', async () => {
+    const { svc, api, approve } = setup();
+    svc.list.set([row({ state: 'approval', approvalId: 33 })]);
+    await svc.approve(svc.list()[0]);
+    expect(approve).toHaveBeenCalledWith(33, {});
+    await svc.cancel(svc.list()[0]);
+    expect(api.cancelRequest).toHaveBeenCalledWith(1);
+    expect(svc.list()[0].state).toBe('cancelled');
+  });
+});

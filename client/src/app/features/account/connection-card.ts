@@ -15,7 +15,7 @@ import {
 import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
-import qrcode from 'qrcode-generator';
+import { qrDataUrl } from '../../core/utils/qr';
 import type { AccountLinkConfigPage } from '@fliks/plugin-ui';
 import { DeviceStart, LinkStatus, PluginLinksApiService } from '../../core/services/api/plugin-links-api.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
@@ -53,10 +53,7 @@ export class ConnectionCardComponent implements OnInit {
   readonly qr = computed(() => {
     const url = this.device()?.verificationUrl;
     if (!url) return '';
-    const code = qrcode(0, 'M');
-    code.addData(url);
-    code.make();
-    return `data:image/svg+xml,${encodeURIComponent(code.createSvgTag({ cellSize: 4, margin: 16, scalable: true }))}`;
+    return qrDataUrl(url);
   });
 
   private timer: ReturnType<typeof setTimeout> | undefined;

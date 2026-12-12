@@ -6793,6 +6793,38 @@
     "remove_title": "Supprimer les données karaoké de ce titre ?",
     "remove_message": "La voix séparée et les paroles générées de ce titre sont supprimées, et une préparation en cours s'arrête.",
     "up_next": "À suivre",
+    "request": {
+      "title": "Ajouter un titre",
+      "placeholder": "Titre ou artiste",
+      "empty": "Aucun titre trouvé",
+      "prepared": "Prêt",
+      "not_prepared": "Non préparé",
+      "ready": "{{title}} est prêt",
+      "retry": "Réessayer",
+      "approve": "Approuver",
+      "scan": "Scannez pour ajouter des titres",
+      "state": {
+        "searching": "Recherche",
+        "approval": "En attente d'approbation",
+        "downloading": "Téléchargement {{pct}} %",
+        "preparing": "Préparation {{pct}} %",
+        "ready": "Prêt",
+        "failed": "Échec",
+        "cancelled": "Annulé"
+      },
+      "error": {
+        "not_found": "Titre introuvable",
+        "no_source": "Aucune source trouvée",
+        "download_failed": "Téléchargement échoué",
+        "declined": "Refusé",
+        "quota": "Limite de demandes atteinte",
+        "failed": "Échec"
+      },
+      "warning": {
+        "no_lyrics": "Pas de paroles",
+        "no_stems": "Joue l'original"
+      }
+    },
     "play_original": "Écouter l'original",
     "upcoming_ready": "Karaoké prêt",
     "upcoming_preparing": "Karaoké en préparation, {{pct}} %",
