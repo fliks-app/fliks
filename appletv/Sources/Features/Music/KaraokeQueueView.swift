@@ -35,7 +35,7 @@ struct KaraokeQueueView: View {
                     Text(tr("party.programme")).font(.headline)
                     HStack(spacing: 40) {
                         ForEach(rows) { row in entry(row.shownTitle, singer(row)) }
-                        ForEach(requests) { r in entry(r.title, r.by.username, r.statusText) }
+                        ForEach(requests.prefix(3)) { r in entry(r.title, r.by.username, r.statusText) }
                     }
                 }
                 if let qr {

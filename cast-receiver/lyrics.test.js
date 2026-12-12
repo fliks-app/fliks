@@ -1,7 +1,7 @@
 // Run: node --test cast-receiver/lyrics.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { upNextText, createAssembler, activeIndex, segments, createClock, claim, owns } = require('./lyrics.js');
+const { applyUpNext, releaseUpNext, upNextText, createAssembler, activeIndex, segments, createClock, claim, owns } = require('./lyrics.js');
 
 test('joins parts, ignores an older seq', () => {
   const add = createAssembler();
@@ -67,4 +67,19 @@ test('the strip belongs to its first sender until it disconnects', () => {
   assert.equal(owns(state, 'b'), false);
   state.sender = null;
   assert.equal(owns(state, 'b'), true);
+});
+
+test('up_next: owner, empty rows release, cap and disconnect', () => {
+  const st = { sender: null };
+  const m = (rows) => ({ kind: 'up_next', rows });
+  assert.equal(applyUpNext(st, 'a', m([])).length, 0);
+  assert.equal(st.sender, null);
+  assert.equal(applyUpNext(st, 'b', m([1, 2, 3, 4, 5, 6, 7, 8])).length, 6);
+  assert.equal(st.sender, 'b');
+  assert.equal(applyUpNext(st, 'a', m([1])), null);
+  assert.equal(applyUpNext(st, 'b', { kind: 'x' }), null);
+  assert.equal(releaseUpNext(st, 'a'), false);
+  assert.equal(releaseUpNext(st, 'b'), true);
+  assert.equal(st.sender, null);
+  assert.equal(applyUpNext(st, 'a', m([1])).length, 1);
 });
