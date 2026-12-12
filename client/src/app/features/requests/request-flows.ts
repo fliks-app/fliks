@@ -8,7 +8,7 @@ import type { MediaType } from '../../core/enums/media-type.enum';
 import type { WantSpec } from '../../core/services/api/wants-api.service';
 import type { LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { kindOf, mediaDetailLink, wantFamiliesOf } from '../../core/media-kinds';
-import { defaultFolderId } from '../../shared/components/library-folder-select/library-folder-select';
+import { defaultFolderId } from '../../shared/components/library-folder-select/default-folder';
 import type { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
 import type { RequestEditModalComponent } from './request-edit-modal/request-edit-modal.component';
 

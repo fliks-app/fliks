@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeRequest, KaraokeRequestSource } from '../api/karaoke.models';
 import { LibrariesApiService } from '../api/libraries-api.service';
@@ -32,11 +33,12 @@ export class KaraokeRequestsService {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly karaoke = inject(KaraokeService);
+  private readonly serverVersion = inject(ServerVersionService);
 
   readonly list = signal<KaraokeRequest[]>([]);
   /** The search sheet, opened from the stage and the queue panel. */
   readonly searchOpen = signal(false);
-  readonly enabled = computed(() => !!this.karaoke.status()?.enabled);
+  readonly enabled = computed(() => !!this.karaoke.status()?.enabled && this.serverVersion.supports(SERVER_SINCE.karaokeRequests));
   /** The party the requests belong to, null when singing alone. */
   readonly partyId = computed(() => (this.party.active() ? (this.party.party()?.id ?? null) : null));
   /** Requests of this scope still on their way to the queue. */

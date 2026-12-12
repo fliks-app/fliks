@@ -688,7 +688,9 @@
     <div class="modal-backdrop" (click)="audio.collapse()"></div>
   </dialog>
 }
-<app-karaoke-search />
+@defer (when requests.searchOpen()) {
+  <app-karaoke-search />
+}
 @if (party.active() && party.party(); as p) {
   <app-party-invite [view]="p" [button]="false" (updated)="party.applySnapshot($event)" />
 }

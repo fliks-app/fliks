@@ -68,7 +68,7 @@ export class KaraokeApiService {
     return firstValueFrom(this.http.delete<void>(`/api/items/${itemId}/karaoke`));
   }
 
-  /** A duplicate of an active request answers with the existing row. */
+  /** Served from `SERVER_SINCE.karaokeRequests`. A duplicate of an active request answers with the existing row. */
   createRequest(body: KaraokeRequestBody): Promise<KaraokeRequest> {
     return firstValueFrom(this.http.post<KaraokeRequest>('/api/karaoke/requests', body));
   }
