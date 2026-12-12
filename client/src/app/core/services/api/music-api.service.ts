@@ -1,8 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { abortable } from '../../utils/abortable';
 import type { Media } from './media.service';
+import type { ArtistHit, RecordingHit, SearchHit } from './metadata.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { MusicTrackRequest } from '../audio-player/music-queue';
 import { trackRowRequest } from '../../../features/music/music-utils';
@@ -18,6 +20,20 @@ import type {
   TracksQuery,
   WorkRecording,
 } from './music.models';
+
+export interface MusicSearchResult {
+  library: { albums: Media[]; tracks: TrackRow[]; artists: MusicPersonRow[] };
+  catalog: { albums: SearchHit[]; artists: ArtistHit[]; recordings: RecordingHit[] };
+  provider: string | null;
+  catalogFailed: boolean;
+}
+
+export interface ResolvedHit {
+  provider: string;
+  externalId: string;
+  album?: { provider: string; externalId: string };
+  release?: { externalId: string; title: string } | null;
+}
 
 @Injectable({ providedIn: 'root' })
 export class MusicApiService {
@@ -43,6 +59,17 @@ export class MusicApiService {
     let params = new HttpParams().set('role', role);
     for (const [k, v] of Object.entries(q)) if (v !== undefined) params = params.set(k, String(v));
     return abortable(this.http.get<MusicPersonRow[]>('/api/persons', { params }), signal);
+  }
+
+  /** The library and the catalog of the music search, in one request. */
+  search(q: string, opts: { limit: number; catalog: boolean }, signal?: AbortSignal): Promise<MusicSearchResult> {
+    const params = new HttpParams().set('q', q).set('limit', opts.limit).set('catalog', opts.catalog ? 1 : 0);
+    return abortable(this.http.get<MusicSearchResult>('/api/music/search', { params }), signal);
+  }
+
+  /** The same item in a namespace that serves its page; 404 when the catalog does not know it. */
+  resolve(body: { kind: 'album' | 'artist' | 'recording'; provider: string; externalId: string; title: string; artist?: string }): Promise<ResolvedHit> {
+    return firstValueFrom(this.http.post<ResolvedHit>('/api/music/resolve', body, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
   }
 
   /** The library person of an artist a provider found, created when new. */

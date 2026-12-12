@@ -40,6 +40,14 @@ describe('musicItems', () => {
   });
 });
 
+describe('artist cards', () => {
+  it('use the provider image as cover when there is one', () => {
+    const a = { provider: 'mb', externalId: 'p', name: 'Sample Artist', personId: null } as ArtistHit;
+    const items = musicItems(src({ artistHits: [{ ...a, imageUrl: 'img.jpg' }, { ...a, externalId: 'q' }] }));
+    expect(items.artists.map((i) => i.cover)).toEqual(['img.jpg', null]);
+  });
+});
+
 describe('topResult', () => {
   const items = musicItems(
     src({

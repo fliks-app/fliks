@@ -18,13 +18,12 @@ const SCOPE_KEY = 'fliks-search-scope';
 
 /** What one search asks: the library and the providers, each of its own kinds. */
 export type SearchSource =
-  | 'media' | 'tracks' | 'artists' | 'authors' | 'series' | 'persons' | 'people'
-  | 'movie' | 'tv' | 'book' | 'album' | 'artist' | 'recording';
+  | 'media' | 'music' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book';
 
 export type MoreList = 'media' | 'video' | 'discover';
 
-export const LOCAL_SOURCES: SearchSource[] = ['media', 'tracks', 'artists', 'authors', 'series', 'persons'];
-export const PROVIDER_SOURCES: SearchSource[] = ['movie', 'tv', 'book', 'album', 'artist', 'recording'];
+export const LOCAL_SOURCES: SearchSource[] = ['media', 'music', 'authors', 'series', 'persons'];
+export const PROVIDER_SOURCES: SearchSource[] = ['music', 'movie', 'tv', 'book'];
 
 @Injectable({ providedIn: 'root' })
 export class SearchStateService {
@@ -38,6 +37,8 @@ export class SearchStateService {
   private readonly persistScope = effect(() => localStorage.setItem(SCOPE_KEY, this.scope()));
   /** The library zone: media rows of every kind, tracks, artists, authors and book series. */
   readonly localResults = signal<Media[]>([]);
+  /** The library albums of the music search. */
+  readonly localAlbums = signal<Media[]>([]);
   readonly localTracks = signal<TrackRow[]>([]);
   readonly localArtists = signal<MusicPersonRow[]>([]);
   readonly localAuthors = signal<PersonListItem[]>([]);
@@ -193,7 +194,7 @@ export class SearchStateService {
 
   /** Empties every zone and its pending marks. */
   clearResults() {
-    for (const l of [this.localResults, this.localTracks, this.localArtists, this.localAuthors, this.localSeries, this.localPersons, this.peopleResults]) (l as WritableSignal<unknown[]>).set([]);
+    for (const l of [this.localResults, this.localAlbums, this.localTracks, this.localArtists, this.localAuthors, this.localSeries, this.localPersons, this.peopleResults]) (l as WritableSignal<unknown[]>).set([]);
     for (const l of [this.movieHits, this.seriesHits, this.bookHits, this.albumHits, this.artistHits, this.recordingHits]) (l as WritableSignal<unknown[]>).set([]);
     this.moreVideoHits.set([]);
     this.canMore.update((s) => new Set([...s].filter((k) => k === 'discover')));
