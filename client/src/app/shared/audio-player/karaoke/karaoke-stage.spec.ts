@@ -60,7 +60,7 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({ karaoke: { tonics_major: 'C Db D Eb E F F# G Ab A Bb B', tonics_minor: 'Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm' } }) } } }),
       { provide: AudioPlayerService, useValue: audio },
       { provide: KaraokeService, useValue: karaoke },
-      { provide: KaraokeRequestsService, useValue: { pending: signal(opts.pending ?? []), upNext: signal((opts.pending ?? []).map((r: any) => ({ title: r.title, singer: '', request: r }))), enabled: signal(true), canApprove: signal(true), refresh: vi.fn(), openSearch: vi.fn(), approve: vi.fn() } },
+      { provide: KaraokeRequestsService, useValue: { pending: signal(opts.pending ?? []), upNext: signal((opts.pending ?? []).map((r: any) => ({ title: r.title, singer: '', request: r }))), enabled: signal(true), canApprove: signal(true), canCancel: (r: any) => r.by.userId === 2, stateLabel: (r: any) => `karaoke.request.state.${r.state}`, refresh: vi.fn(), openSearch: vi.fn(), approve: vi.fn(), cancel: vi.fn() } },
       { provide: KaraokeRelayService, useValue: { open: vi.fn(), close: vi.fn() } },
       { provide: PartyService, useValue: { active: signal(false), isHost: signal(false), programme: signal([]), item: signal(null), userName: () => '', ...opts.party } },
       { provide: DeviceService, useValue: { isTv: signal(opts.tv ?? false), isTouch: signal(false), isPhone: signal(false) } },
@@ -166,12 +166,18 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(text).toContain('karaoke.request.state.approval');
     expect(text).toContain('karaoke.request.state.downloading');
     expect(el.querySelectorAll('[data-testid="karaoke-request-approve"]')).toHaveLength(1);
+    expect(el.querySelectorAll('[data-testid="karaoke-request-cancel"]')).toHaveLength(2);
   });
 
   it('shows the invite QR on the TV display of a party, and no add button', () => {
     const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: 'tok' }), inviteLink: (t: string) => `https://x/party/${t}` } });
     expect(el.querySelector('[data-testid="karaoke-invite-qr"] img')).not.toBeNull();
     expect(el.querySelector('[data-testid="karaoke-add-song"]')).toBeNull();
+  });
+
+  it('hides the QR without an invite token', () => {
+    const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: null }), inviteLink: () => '' } });
+    expect(el.querySelector('[data-testid="karaoke-invite-qr"]')).toBeNull();
   });
 
   it('offers the add button off the TV', () => {

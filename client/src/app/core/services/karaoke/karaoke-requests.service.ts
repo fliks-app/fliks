@@ -1,12 +1,14 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeRequest, KaraokeRequestSource } from '../api/karaoke.models';
+import { LibrariesApiService } from '../api/libraries-api.service';
 import { MusicApiService } from '../api/music-api.service';
 import { RequestsService } from '../api/requests.service';
 import { AudioPlayerService } from '../audio-player/audio-player.service';
 import { AuthService } from '../auth.service';
 import { sameItem } from '../party/party-item';
+import { preselect } from '../../../shared/components/add-dialog/add-plan';
 import { PartyService } from '../party/party.service';
 import { SseService } from '../sse.service';
 import { ToastService } from '../toast.service';
@@ -14,6 +16,7 @@ import { KaraokeService } from './karaoke.service';
 
 const LOCAL_KEY = 'karaoke.requests.local';
 const UP_NEXT = 3;
+const ENDED = new Set<KaraokeRequest['state']>(['ready', 'failed', 'cancelled']);
 const ACTIVE = new Set<KaraokeRequest['state']>(['searching', 'approval', 'downloading', 'preparing']);
 
 /** Sing requests of the signed-in user, or of the joined party: one gesture adds a song and queues it once ready. */
@@ -21,6 +24,7 @@ const ACTIVE = new Set<KaraokeRequest['state']>(['searching', 'approval', 'downl
 export class KaraokeRequestsService {
   private readonly api = inject(KaraokeApiService);
   private readonly music = inject(MusicApiService);
+  private readonly libraries = inject(LibrariesApiService);
   private readonly requestsApi = inject(RequestsService);
   private readonly player = inject(AudioPlayerService);
   private readonly auth = inject(AuthService);
@@ -52,12 +56,22 @@ export class KaraokeRequestsService {
           .map((r) => ({ title: r.title, singer: this.party.userName(r.addedBy) })),
       );
     }
-    return [...queued, ...this.pending().map((r) => ({ title: r.title, singer: this.party.active() ? r.by.username : '', request: r }))];
+    return [...queued, ...this.pending().slice(0, UP_NEXT).map((r) => ({ title: r.title, singer: this.party.active() ? r.by.username : '', request: r }))];
   });
   readonly canApprove = computed(() => this.auth.hasPermission('requests.manage'));
   private loaded = false;
+  private scope = this.partyId();
 
   constructor() {
+    if (this.stored().length) void this.refresh();
+    effect(() => {
+      const scope = this.partyId();
+      untracked(() => {
+        if (scope === this.scope) return;
+        this.scope = scope;
+        if (this.loaded) void this.refresh();
+      });
+    });
     inject(SseService).karaokeEvents.subscribe((e) => {
       if (e.type === 'sse.connected') {
         if (this.loaded) void this.refresh();
@@ -71,18 +85,22 @@ export class KaraokeRequestsService {
     this.searchOpen.set(true);
   }
 
-  /** Reads the requests of the scope, on stage or party open. */
+  /** Reads the requests of the scope, then queues the solo songs that got ready while nobody listened. */
   async refresh(): Promise<void> {
     this.loaded = true;
     try {
-      this.list.set(await this.api.requests(this.partyId() ?? undefined));
+      const rows = await this.api.requests(this.partyId() ?? undefined);
+      this.list.set(rows);
+      for (const r of rows) if (r.state === 'ready') this.queueOwn(r);
     } catch {
       /* the next event or open reads again */
     }
   }
 
-  async request(source: KaraokeRequestSource, libraryId?: number): Promise<KaraokeRequest> {
+  /** A catalog song goes to the user's preferred album library. */
+  async request(source: KaraokeRequestSource): Promise<KaraokeRequest> {
     const partyId = this.partyId() ?? undefined;
+    const libraryId = 'itemId' in source ? undefined : preselect(await this.libraries.listMine(), 'album')?.id;
     const row = await this.api.createRequest({ ...source, partyId, libraryId });
     if (partyId === undefined) this.remember(row.id, true);
     this.upsert(row, true);
@@ -103,6 +121,16 @@ export class KaraokeRequestsService {
     if (row.approvalId !== null) await this.requestsApi.approve(row.approvalId, {});
   }
 
+  /** The state word, with the percentage once the server reports one. */
+  stateLabel(r: KaraokeRequest): string {
+    const word = this.translate.instant(`karaoke.request.state.${r.state}`) as string;
+    return r.progress !== null && (r.state === 'downloading' || r.state === 'preparing') ? `${word} ${r.progress} %` : word;
+  }
+
+  canCancel(r: KaraokeRequest): boolean {
+    return r.by.userId === this.auth.user()?.id;
+  }
+
   /** The request a search hit is already covered by. */
   activeFor(source: KaraokeRequestSource): KaraokeRequest | undefined {
     return this.pending().find((r) => ('itemId' in source ? r.itemId === source.itemId : 'itemId' in r.source ? false : r.source.provider === source.provider && r.source.externalId === source.externalId));
@@ -110,6 +138,10 @@ export class KaraokeRequestsService {
 
   private upsert(row: KaraokeRequest, announce: boolean): void {
     const prev = this.list().find((r) => r.id === row.id);
+    if (prev && ENDED.has(prev.state) && !ENDED.has(row.state)) {
+      if (prev.state === 'ready') this.queueOwn(prev);
+      return;
+    }
     this.list.update((l) => (prev ? l.map((r) => (r.id === row.id ? row : r)) : [...l, row]));
     if (announce && prev?.state !== row.state && row.by.userId === this.auth.user()?.id) this.onEnded(row);
   }
@@ -120,7 +152,7 @@ export class KaraokeRequestsService {
       const ready = this.translate.instant('karaoke.request.ready', { title: row.title }) as string;
       if (warning) this.toast.warning(`${ready} ${warning}`);
       else this.toast.success(ready);
-      if (this.remember(row.id, false) && row.itemId !== null) void this.queueLocally(row.itemId);
+      this.queueOwn(row);
     } else if (row.state === 'failed') {
       this.remember(row.id, false);
       const code = row.error ?? 'failed';
@@ -134,19 +166,22 @@ export class KaraokeRequestsService {
     return t === key ? '' : t;
   }
 
-  /** Without a party the creating device queues the track itself. */
-  private async queueLocally(itemId: number): Promise<void> {
-    this.player.enqueueTracks(await this.music.trackRequests([itemId]), 'last');
+  /** Without a party the creating device queues the track itself, once. */
+  private queueOwn(row: KaraokeRequest): void {
+    if (this.remember(row.id, false) && row.itemId !== null) void this.music.trackRequests([row.itemId]).then((t) => this.player.enqueueTracks(t, 'last'));
+  }
+
+  private stored(): number[] {
+    try {
+      return JSON.parse(sessionStorage.getItem(LOCAL_KEY) ?? '[]') as number[];
+    } catch {
+      return [];
+    }
   }
 
   /** Ids created on this device without a party, kept for the tab's life; returns whether `id` was one. */
   private remember(id: number, add: boolean): boolean {
-    let ids: number[] = [];
-    try {
-      ids = JSON.parse(sessionStorage.getItem(LOCAL_KEY) ?? '[]') as number[];
-    } catch {
-      /* corrupt or unavailable: starts empty */
-    }
+    let ids = this.stored();
     const had = ids.includes(id);
     if (add === had) return had;
     ids = add ? [...ids, id] : ids.filter((i) => i !== id);
