@@ -155,6 +155,7 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
     second["ui"]["contributions"] = json!([]);
     second["ui"]["configPages"] = json!([]);
     second["jobs"] = json!([]);
+    second["acquisition"]["delivery"] = json!("direct");
     let patched = patch(&w, A.as_bytes(), B.as_bytes());
     for (manifest, wasm) in [(&m, &w), (&second, &patched)] {
         let pack = pack(manifest, "0.1.0", wasm, None);
@@ -266,12 +267,37 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
         manual: true,
         replace: None,
         pick: Some((A.into(), release("p", 1))),
+        ..Default::default()
     };
     assert_eq!(
         h.st.plugins.acquire_with(&t1, &pick).await,
         Outcome::Grabbed(A.into())
     );
     assert_eq!(grabbed(&h, A, 1).await.unwrap()["sourceTitle"], "p");
+
+    // A fast ask settles for the direct provider before searching the others, and falls back to them.
+    forget(&h).await;
+    sqlx::query("DELETE FROM app_settings WHERE key LIKE 'plugin.%.searched'")
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    offer(&h, A, json!([release("a", 9)])).await;
+    offer(&h, B, json!([release("b", 1)])).await;
+    let fast = Ask {
+        fast: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        h.st.plugins.acquire_with(&t1, &fast).await,
+        Outcome::Grabbed(B.into())
+    );
+    assert_eq!(searched(&h, A).await, "");
+    forget(&h).await;
+    offer(&h, B, json!([])).await;
+    assert_eq!(
+        h.st.plugins.acquire_with(&t1, &fast).await,
+        Outcome::Grabbed(A.into())
+    );
 
     // Two sweeps of one media grab it once: the claim spans the in-flight check and the grab.
     forget(&h).await;
@@ -503,6 +529,7 @@ async fn a_replace_removes_only_the_row_it_names() {
         manual: true,
         replace: Some(old),
         pick: None,
+        ..Default::default()
     };
     // One replacing grab whose answer carries `answer` as its `ref`, and the removal it led to.
     let grab = async |answer: &str| {
@@ -669,6 +696,7 @@ async fn a_replace_acts_for_the_want_of_its_row_only() {
         manual: true,
         replace: Some(row_id(&h, "ebook").await),
         pick: None,
+        ..Default::default()
     };
 
     // The audiobook grab replaces nothing: the transfers in flight hold it off, the ebook row stays.

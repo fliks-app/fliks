@@ -145,6 +145,8 @@ entry, declare `acquisition.queueActions` in the manifest, each a `POST` route o
 the core calls it as the system with `{ref}` (`{ref, blocklist}` for `remove`, `{ref, files}` for
 `manualImport`) and the next `queue.set` shows the result. `importReport` answers
 `{files: [{path, size, verdict: imported|refused|skipped, reason}], log: [string]}`.
+A provider that delivers from its own source, with no indexer or download client, declares
+`acquisition.delivery: "direct"`: a sing request tries it before the others.
 
 **`ui.configPages[]`** declares a page, discriminated on `kind`:
 
