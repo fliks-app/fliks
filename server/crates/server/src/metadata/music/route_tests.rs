@@ -267,10 +267,12 @@ async fn post(app: &Router, t: &str, uri: &str, body: Value) -> (u16, Value) {
     let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
+    let v = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, v)
 }
 
 fn search_only() -> MusicFake {
