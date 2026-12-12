@@ -6795,6 +6795,38 @@
     "remove_title": "Karaoke-Daten dieses Titels löschen?",
     "remove_message": "Die getrennte Stimme und der erzeugte Text dieses Titels werden gelöscht, eine laufende Vorbereitung endet.",
     "up_next": "Als Nächstes",
+    "request": {
+      "title": "Song hinzufügen",
+      "placeholder": "Song oder Interpret",
+      "empty": "Keine Songs gefunden",
+      "prepared": "Bereit",
+      "not_prepared": "Nicht vorbereitet",
+      "ready": "{{title}} ist bereit",
+      "retry": "Erneut versuchen",
+      "approve": "Genehmigen",
+      "scan": "Scannen, um Songs hinzuzufügen",
+      "state": {
+        "searching": "Suche",
+        "approval": "Wartet auf Genehmigung",
+        "downloading": "Download {{pct}} %",
+        "preparing": "Vorbereitung {{pct}} %",
+        "ready": "Bereit",
+        "failed": "Fehlgeschlagen",
+        "cancelled": "Abgebrochen"
+      },
+      "error": {
+        "not_found": "Song nicht gefunden",
+        "no_source": "Keine Quelle gefunden",
+        "download_failed": "Download fehlgeschlagen",
+        "declined": "Abgelehnt",
+        "quota": "Anfragelimit erreicht",
+        "failed": "Fehlgeschlagen"
+      },
+      "warning": {
+        "no_lyrics": "Kein Text",
+        "no_stems": "Spielt das Original"
+      }
+    },
     "play_original": "Original abspielen",
     "upcoming_ready": "Karaoke bereit",
     "upcoming_preparing": "Karaoke wird vorbereitet, {{pct}} %",

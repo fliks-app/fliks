@@ -4,12 +4,14 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import type { AudioOutput } from '../../../core/services/audio-player/audio-output';
+import type { KaraokeRequest } from '../../../core/services/api/karaoke.models';
 import type { StructuredLyrics } from '../../../core/services/api/lyrics.models';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { GUIDE_VOCAL_LEVEL, type StemMode } from '../../../core/services/audio-player/stem-mix';
 import { DeviceService } from '../../../core/services/device.service';
 import { GUIDE_MIN, MIX_KEY, MODES, readMix, type SavedMix } from '../../../core/services/karaoke/karaoke-mix';
 import { KaraokeRelayService } from '../../../core/services/karaoke/karaoke-relay.service';
+import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
 import { KaraokeService, type BoardRow } from '../../../core/services/karaoke/karaoke.service';
 import { intoRange, laneNotes, laneRange } from '../../../core/services/karaoke/pitch-lane';
 import { SURE_KEY, SURE_TEMPO, fitsVoice, keyName, noteName } from '../../../core/services/karaoke/key-analysis';
@@ -17,6 +19,7 @@ import { TOLERANCE, foldedDistance, type Difficulty } from '../../../core/servic
 import { GOLD, SINGER_COLOURS, singerStyle } from '../../../core/services/karaoke/singer-style';
 import { PartyService } from '../../../core/services/party/party.service';
 import { sameItem } from '../../../core/services/party/party-item';
+import { qrDataUrl } from '../../../core/utils/qr';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
 import { CdgCanvasComponent } from '../cdg/cdg-canvas';
 import { LyricsViewComponent } from '../lyrics/lyrics-view';
@@ -49,6 +52,7 @@ export class KaraokeStageComponent {
   private readonly translate = inject(TranslateService);
   private readonly relay = inject(KaraokeRelayService);
   private readonly party = inject(PartyService);
+  protected readonly requests = inject(KaraokeRequestsService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('lane');
   private readonly primary = viewChild.required<ElementRef<HTMLElement>>('primary');
   private readonly settings = viewChild.required<ElementRef<HTMLDialogElement>>('settings');
@@ -119,17 +123,27 @@ export class KaraokeStageComponent {
   });
   protected readonly hasLines = computed(() => this.doc().line.length > 0);
   protected readonly lineSeek = computed(() => this.seekable() && !this.party.active());
-  /** The next programme rows with their singers, on the party's display. */
+  /** The next programme rows on the party's display, then the requests still on their way, with their singers. */
   protected readonly upNext = computed(() => {
-    if (!this.party.active() || !this.party.isHost()) return [];
-    const rows = this.party.programme();
-    const now = this.party.item();
-    const at = now ? rows.findIndex((r) => sameItem(r, now)) : -1;
-    return rows
-      .slice(at + 1)
-      .filter((r) => !r.hidden)
-      .slice(0, UP_NEXT)
-      .map((r) => ({ title: r.title, singer: this.party.userName(r.addedBy) }));
+    const queued: { title: string; singer: string; request?: KaraokeRequest }[] = [];
+    if (this.party.active() && this.party.isHost()) {
+      const rows = this.party.programme();
+      const now = this.party.item();
+      const at = now ? rows.findIndex((r) => sameItem(r, now)) : -1;
+      queued.push(
+        ...rows
+          .slice(at + 1)
+          .filter((r) => !r.hidden)
+          .slice(0, UP_NEXT)
+          .map((r) => ({ title: r.title, singer: this.party.userName(r.addedBy) })),
+      );
+    }
+    return [...queued, ...this.requests.pending().map((r) => ({ title: r.title, singer: this.party.active() ? r.by.username : '', request: r }))];
+  });
+  /** The party's invite link as a QR code, on the TV display where guests scan it to add songs. */
+  protected readonly inviteQr = computed(() => {
+    const link = this.tv() && this.party.active() ? this.party.inviteLink(this.party.party()?.inviteToken ?? null) : '';
+    return link ? qrDataUrl(link) : '';
   });
 
   protected readonly difficulties = DIFFICULTIES;
@@ -169,6 +183,7 @@ export class KaraokeStageComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     const timer = setInterval(() => this.refresh(), RESULTS_MS);
+    void this.requests.refresh();
     afterNextRender(() => {
       const ro = new ResizeObserver(([e]) => {
         this.size = { w: e.contentRect.width, h: e.contentRect.height };

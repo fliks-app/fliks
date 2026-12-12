@@ -177,3 +177,32 @@ export interface KaraokeJobChanged {
   stage?: KaraokeStage;
   progress?: number;
 }
+
+export type KaraokeRequestState = 'searching' | 'approval' | 'downloading' | 'preparing' | 'ready' | 'failed' | 'cancelled';
+
+/** What a sing request names: a library track, or a catalog hit the server adds first. */
+export type KaraokeRequestSource =
+  | { itemId: number }
+  | { provider: string; externalId: string; albumExternalId?: string; releaseId?: string; title: string; artist?: string };
+
+/** `POST /api/karaoke/requests`: the source plus where the song goes. */
+export type KaraokeRequestBody = KaraokeRequestSource & { partyId?: number; libraryId?: number; folderId?: number };
+
+/** One sing request, also the payload of the `karaoke.request_changed` SSE event. */
+export interface KaraokeRequest {
+  id: number;
+  partyId: number | null;
+  itemId: number | null;
+  mediaId: number | null;
+  title: string;
+  artist: string | null;
+  by: { userId: number; username: string };
+  state: KaraokeRequestState;
+  progress: number | null;
+  /** Failure code, for `karaoke.request.error.<code>`. */
+  error: string | null;
+  warning: 'no_lyrics' | 'no_stems' | null;
+  approvalId: number | null;
+  source: KaraokeRequestSource;
+  createdAt: string;
+}

@@ -1,0 +1,40 @@
+<dialog #dialog class="modal" [class.modal-bottom]="bottom()" (close)="onClosed()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="karaoke-search">
+  <div class="modal-box flex max-h-[80vh] flex-col gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-lg font-bold">{{ 'karaoke.request.title' | translate }}</h3>
+      <button type="button" class="btn btn-ghost btn-circle btn-sm" (click)="close()" [attr.aria-label]="'karaoke.close' | translate">
+        <svg [lucideIcon]="icons.X" class="h-5 w-5"></svg>
+      </button>
+    </div>
+    <input
+      type="search"
+      class="input w-full"
+      autofocus
+      [value]="query()"
+      (input)="onInput($any($event.target).value)"
+      [attr.placeholder]="'karaoke.request.placeholder' | translate"
+      [attr.aria-label]="'karaoke.request.placeholder' | translate"
+      data-testid="karaoke-search-input"
+    />
+    <ul class="scroll-ring-safe flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+      @for (i of rows(); track i.key) {
+        <li>
+          <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left enabled:cursor-pointer enabled:hover:bg-base-200" [disabled]="busy(i)" (click)="pick(i)" data-testid="karaoke-search-row">
+            <span class="min-w-0 flex-1">
+              <span class="block truncate">{{ i.title }}</span>
+              <span class="block truncate text-sm text-base-content/60">{{ i.subtitle }}</span>
+            </span>
+            @if (chip(i); as label) {
+              <span class="badge badge-ghost shrink-0 tabular-nums">{{ label }}</span>
+            }
+          </button>
+        </li>
+      } @empty {
+        @if (result() && !loading()) {
+          <li class="px-2 py-3 text-sm text-base-content/60" data-testid="karaoke-search-empty">{{ 'karaoke.request.empty' | translate }}</li>
+        }
+      }
+    </ul>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button tabindex="-1">{{ 'karaoke.close' | translate }}</button></form>
+</dialog>

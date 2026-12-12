@@ -47,6 +47,11 @@
     <h3 class="menu-title flex items-center gap-2 px-0">
       <svg [lucideIcon]="icons.ListMusic" class="h-4 w-4"></svg>
       {{ 'music_player.queue' | translate }}
+      @if (canAddSong()) {
+        <button type="button" class="btn btn-ghost btn-circle btn-xs ml-auto" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="queue-add-song">
+        <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
+      </button>
+      }
     </h3>
     <ng-container *ngTemplateOutlet="queueList" />
   </section>
@@ -635,9 +640,16 @@
           </button>
         } @else {
           <h3 animate.enter="fade-up-in" class="text-xl font-bold">{{ 'music_player.queue' | translate }}</h3>
-          @if (!queueLocked()) {
-            <button animate.enter="fade-up-in" type="button" class="btn btn-sm rounded-full" (click)="queueEditing.set(true)" data-testid="queue-edit">{{ 'music_player.queue_edit' | translate }}</button>
-          }
+          <span class="flex items-center gap-1">
+            @if (canAddSong()) {
+              <button animate.enter="fade-up-in" type="button" class="btn btn-ghost btn-circle btn-sm" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="queue-add-song">
+                <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
+              </button>
+            }
+            @if (!queueLocked()) {
+              <button animate.enter="fade-up-in" type="button" class="btn btn-sm rounded-full" (click)="queueEditing.set(true)" data-testid="queue-edit">{{ 'music_player.queue_edit' | translate }}</button>
+            }
+          </span>
         }
       </div>
       <ng-container *ngTemplateOutlet="queueList" />
@@ -676,6 +688,7 @@
     <div class="modal-backdrop" (click)="audio.collapse()"></div>
   </dialog>
 }
+<app-karaoke-search />
 @if (party.active() && party.party(); as p) {
   <app-party-invite [view]="p" [button]="false" (updated)="party.applySnapshot($event)" />
 }

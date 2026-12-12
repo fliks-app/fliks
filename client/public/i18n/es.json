@@ -6795,6 +6795,38 @@
     "remove_title": "¿Eliminar los datos de karaoke de esta pista?",
     "remove_message": "Se eliminan la voz separada y la letra generada de esta pista, y una preparación en curso se detiene.",
     "up_next": "A continuación",
+    "request": {
+      "title": "Añadir una canción",
+      "placeholder": "Canción o artista",
+      "empty": "No se encontraron canciones",
+      "prepared": "Lista",
+      "not_prepared": "No preparada",
+      "ready": "{{title}} está lista",
+      "retry": "Reintentar",
+      "approve": "Aprobar",
+      "scan": "Escanea para añadir canciones",
+      "state": {
+        "searching": "Buscando",
+        "approval": "Esperando aprobación",
+        "downloading": "Descargando {{pct}} %",
+        "preparing": "Preparando {{pct}} %",
+        "ready": "Lista",
+        "failed": "Error",
+        "cancelled": "Cancelada"
+      },
+      "error": {
+        "not_found": "Canción no encontrada",
+        "no_source": "No se encontró ninguna fuente",
+        "download_failed": "Error de descarga",
+        "declined": "Rechazada",
+        "quota": "Límite de solicitudes alcanzado",
+        "failed": "Error"
+      },
+      "warning": {
+        "no_lyrics": "Sin letra",
+        "no_stems": "Suena el original"
+      }
+    },
     "play_original": "Reproducir el original",
     "upcoming_ready": "Karaoke listo",
     "upcoming_preparing": "Karaoke en preparación, {{pct}} %",

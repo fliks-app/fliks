@@ -20,6 +20,7 @@ import {
   SPEEDS,
   type AudioBookmark,
 } from '../../core/services/audio-player/audio-player.service';
+import { KaraokeRequestsService } from '../../core/services/karaoke/karaoke-requests.service';
 import { KaraokeService } from '../../core/services/karaoke/karaoke.service';
 import type { SingKind } from '../../core/services/karaoke/karaoke-prep';
 import type { AudioOutput } from '../../core/services/audio-player/audio-output';
@@ -50,6 +51,7 @@ import { SwipeRemoveDirective } from '../directives/swipe-remove.directive';
 import { coverTint } from '../utils/cover-tint';
 import { SwipeTrackComponent } from './swipe-track';
 import { KaraokeBoardComponent } from './karaoke/karaoke-board';
+import { KaraokeSearchComponent } from './karaoke/karaoke-search';
 import { KaraokeWaitComponent } from './karaoke/karaoke-wait';
 import { LyricsPanelComponent } from './lyrics/lyrics-panel';
 import { TvRowDirective } from '../directives/tv-row.directive';
@@ -113,6 +115,7 @@ function writeFlag(key: string, on: boolean): void {
     LyricsPanelComponent,
     KaraokeWaitComponent,
     KaraokeBoardComponent,
+    KaraokeSearchComponent,
     TvRowDirective,
     PlayerBarComponent,
     TvSectionDirective, LucideDynamicIcon],
@@ -265,6 +268,8 @@ export class AudioPlayerComponent {
   /** The side column fills the height and scrolls itself: the lyrics, or the inline queue. */
   protected readonly panelFills = computed(() => this.lyricsShown() || this.queueInline());
   protected readonly karaoke = inject(KaraokeService);
+  protected readonly requests = inject(KaraokeRequestsService);
+  protected readonly canAddSong = computed(() => this.requests.enabled() && !this.isTv());
   /** The mounted lyrics panel: the translation entries read its state. */
   protected readonly lyricsPanel = viewChild(LyricsPanelComponent);
   /** What the menu still offers while driving another device: lyrics layers and editing, the party. */
