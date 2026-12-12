@@ -98,10 +98,10 @@ import os
     var openProposals: [PartyProposal] {
         proposals.filter { p in !queue.contains { $0.sameEntry(as: p.item) } }
     }
-    /// The rows after the playing one, at most the next three: what the karaoke stage lists with their singers.
     /// Requests of this party; the pending ones show under the karaoke stage.
     private(set) var karaokeRequests: [KaraokeRequest] = []
     var pendingRequests: [KaraokeRequest] { karaokeRequests.filter(\.isPending) }
+    /// The rows after the playing one, at most the next three: what the karaoke stage lists with their singers.
     var upNext: [PartyItem] {
         PartyItem.upNext(after: live?.item, in: queue)
     }
@@ -455,6 +455,7 @@ import os
         reset()
         applySnapshot(dto)
         clock.start()
+        Task { await loadKaraokeRequests() }
         Task {
             struct Catalog: Decodable { let defaults: [String] }
             if let catalog: Catalog = try? await APIClient.shared.get("/api/parties/reactions"), !catalog.defaults.isEmpty {
@@ -473,6 +474,7 @@ import os
         reactions = []
         queue = []
         proposals = []
+        karaokeRequests = []
         sheet = nil
         leaveConfirm = false
         lastRev = 0
@@ -536,9 +538,9 @@ import os
             let dto: Party = try await APIClient.shared.post("/api/parties/\(id)/join", body: Body(deviceId: deviceId))
             // A restarted server counts revisions and messages from scratch.
             lastRev = 0
-            Task { await loadKaraokeRequests() }
             messages = []
             applySnapshot(dto)
+            Task { await loadKaraokeRequests() }
             onRejoined?()
         } catch APIError.badStatus(let code, let message) where [403, 404, 409].contains(code) && message != "party.error_no_connection" {
             closed(reason: code == 403 ? "kicked" : "host_ended")
@@ -609,7 +611,7 @@ import os
         case .invited:
             break
         case let .karaokeRequest(row):
-            guard row.partyId == party?.id else { return }
+            guard let id = party?.id, row.partyId == id else { return }
             karaokeRequests = KaraokeRequest.merging(karaokeRequests, row)
         case let .state(e):
             guard e.partyId == party?.id else { return }

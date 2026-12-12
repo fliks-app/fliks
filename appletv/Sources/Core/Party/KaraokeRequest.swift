@@ -16,7 +16,9 @@ struct KaraokeRequest: Decodable, Identifiable, Equatable {
 
     /// The state in words, with its percent while one is known.
     var statusText: String {
-        trp("karaoke.request.state.\(state)", ["pct": progress.map(String.init) ?? ""])
+        let word = tr("karaoke.request.state.\(state)")
+        guard let progress, state == "downloading" || state == "preparing" else { return word }
+        return "\(word) \(progress) %"
     }
 
     /// `row` replaces the request of the same id, else joins the list.
