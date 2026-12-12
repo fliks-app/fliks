@@ -413,6 +413,20 @@ pub(crate) async fn want_recording(
     a: &Authed,
     v: Value,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
+    let (media, item) = want_recording_item(st, a, v).await?;
+    search_added(st, media).await;
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({"mediaId": media, "itemId": item})),
+    ))
+}
+
+/// `want_recording` as `(media, item)`, without the search on add: a sing request acquires the track itself.
+pub(crate) async fn want_recording_item(
+    st: &AppState,
+    a: &Authed,
+    v: Value,
+) -> Result<(i32, i32), AppError> {
     let b = Body::new(v, &WANT_FIELDS)?;
     let name = b.required(b.str("provider")?, "provider", "must be a string")?;
     let recording = b.required(b.str("externalId")?, "externalId", "must be a string")?;
@@ -477,11 +491,7 @@ pub(crate) async fn want_recording(
             want_new(st, &c, recording).await?
         }
     };
-    search_added(st, media).await;
-    Ok((
-        StatusCode::CREATED,
-        Json(serde_json::json!({"mediaId": media, "itemId": item})),
-    ))
+    Ok((media, item))
 }
 
 /// Creates the album a recording is wanted on and wants it (rule 73): `c.id` is the release it names, or the

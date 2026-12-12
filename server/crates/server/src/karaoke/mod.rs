@@ -4,6 +4,9 @@ mod background;
 pub mod cdg;
 pub mod jobs;
 pub mod remote;
+pub mod requests;
+#[cfg(test)]
+mod requests_tests;
 pub mod run;
 pub mod stale;
 pub mod store;
@@ -149,6 +152,8 @@ pub struct Shared {
     pub(crate) realigning: AtomicBool,
     /// Marked chains wait for `jobs::resume`: at start, and after a next step could not be read.
     pub(crate) resume: AtomicBool,
+    /// Held by a user's sing request while it is counted and queued (rule 47).
+    pub(crate) sing: crate::ingest::KeyedLocks<i32>,
 }
 
 /// The engine's models, cached until the next model event or adoption: the engine stats every file.
@@ -185,6 +190,7 @@ impl Default for Shared {
             kick: Notify::new(),
             realigning: AtomicBool::new(false),
             resume: AtomicBool::new(true),
+            sing: crate::ingest::KeyedLocks::default(),
         }
     }
 }
@@ -203,6 +209,7 @@ pub fn router() -> Router<AppState> {
             "/api/karaoke/models/{id}",
             axum::routing::delete(delete_model),
         )
+        .merge(requests::router())
         .route("/api/karaoke/languages", get(aligner::languages))
         .route(
             "/api/karaoke/realign",
@@ -517,24 +524,22 @@ async fn state_of(st: &AppState, a: &Authed, item: i32) -> Result<Value, AppErro
     Ok(out)
 }
 
-/// Sets `karaoke` on each track of an album detail: its active job, `ready` when its stems exist, else null.
-pub(crate) async fn tag_tracks(st: &AppState, album: &mut Value) -> sqlx::Result<()> {
-    let ids: Vec<i32> = album["tracks"]
-        .as_array()
-        .into_iter()
-        .flatten()
+/// Sets `karaoke` on each track value: its active job, `ready` when its stems exist, else null.
+pub(crate) async fn tag_tracks(st: &AppState, tracks: &mut [Value]) -> sqlx::Result<()> {
+    let ids: Vec<i32> = tracks
+        .iter()
         .filter_map(|t| t["itemId"].as_i64().map(|i| i as i32))
         .collect();
     let ready: HashSet<i32> = store::ready_tracks(&st.db, &ids)
         .await?
         .into_iter()
         .collect();
-    tag(album, &jobs::active_items(&st.db, &ids).await?, &ready);
+    tag(tracks, &jobs::active_items(&st.db, &ids).await?, &ready);
     Ok(())
 }
 
-fn tag(album: &mut Value, active: &HashMap<i32, jobs::Active>, ready: &HashSet<i32>) {
-    for t in album["tracks"].as_array_mut().into_iter().flatten() {
+fn tag(tracks: &mut [Value], active: &HashMap<i32, jobs::Active>, ready: &HashSet<i32>) {
+    for t in tracks {
         let id = t["itemId"].as_i64().map(|i| i as i32);
         t["karaoke"] = match id.and_then(|i| active.get(&i)) {
             Some(a) => json!({"state": a.state(), "stage": a.stage(), "progress": a.progress}),
@@ -828,10 +833,14 @@ mod tests {
             progress: Some(40.0),
         };
         let active = HashMap::from([(1, queued), (2, running)]);
-        let mut album =
-            json!({"tracks": [{"itemId": 1}, {"itemId": 2}, {"itemId": 3}, {"itemId": 4}]});
-        tag(&mut album, &active, &HashSet::from([2, 3]));
-        let tag = |i: usize| album["tracks"][i]["karaoke"].clone();
+        let mut tracks = vec![
+            json!({"itemId": 1}),
+            json!({"itemId": 2}),
+            json!({"itemId": 3}),
+            json!({"itemId": 4}),
+        ];
+        tag(&mut tracks, &active, &HashSet::from([2, 3]));
+        let tag = |i: usize| tracks[i]["karaoke"].clone();
         assert_eq!(
             tag(0),
             json!({"state": "queued", "stage": null, "progress": null})

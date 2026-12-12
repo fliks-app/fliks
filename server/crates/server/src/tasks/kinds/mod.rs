@@ -16,6 +16,7 @@ mod comics;
 mod email;
 mod import;
 mod importers;
+mod karaoke;
 mod livetv;
 mod lyrics;
 mod media;
@@ -255,6 +256,7 @@ fn registry() -> &'static Registry {
             email::kinds(),
             lyrics::kinds(),
             subtitles::kinds(),
+            karaoke::kinds(),
         ]
         .concat();
         for k in kinds.iter_mut().filter(|k| BULK_ACTIVITY.contains(&k.name)) {

@@ -85,6 +85,25 @@ pub enum PartyError {
     Bare(StatusCode, Value),
 }
 
+impl PartyError {
+    /// The code a failure carries as `message`.
+    pub fn code(&self) -> String {
+        match self {
+            Self::App(e) => e.text(),
+            Self::Extra(_, key, ..) => (*key).to_owned(),
+            Self::Bare(..) => "failed".to_owned(),
+        }
+    }
+
+    pub fn into_app(self) -> AppError {
+        match self {
+            Self::App(e) => e,
+            Self::Extra(s, key, ..) => AppError::with_message(s, key),
+            Self::Bare(s, _) => AppError::with_message(s, "failed"),
+        }
+    }
+}
+
 impl From<AppError> for PartyError {
     fn from(e: AppError) -> Self {
         Self::App(e)

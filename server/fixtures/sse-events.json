@@ -65,6 +65,7 @@
   {"error":"x","state":"down","tokenId":1,"type":"optimize.node_state"},
   {"model":{"id":"m"},"type":"karaoke.model_changed"},
   {"itemId":1,"progress":0.5,"stage":"s","state":"running","type":"karaoke.job_changed"},
+  {"approvalId":null,"artist":null,"by":{"userId":4,"username":"u"},"createdAt":"2026-01-01T00:00:00Z","error":null,"id":1,"itemId":2,"mediaId":3,"partyId":null,"progress":40,"source":{"itemId":2},"state":"downloading","title":"t","type":"karaoke.request_changed","warning":null},
   {"files":2,"leftover":0,"mediaId":1,"title":"t","type":"media.move.completed"},
   {"error":"e","mediaId":1,"title":"t","type":"media.move.failed"},
   {"epoch":1,"itemId":2,"ownerTargetId":null,"state":"playing","type":"session.changed"},

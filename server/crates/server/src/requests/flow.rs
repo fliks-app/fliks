@@ -154,7 +154,7 @@ pub async fn gate(st: &AppState, a: &Authed, id: i32) -> Res<db::Req> {
     Ok(row)
 }
 
-pub(super) async fn resolve_sole_library(
+pub(crate) async fn resolve_sole_library(
     st: &AppState,
     a: &Authed,
     media_type: MediaKind,
@@ -1685,6 +1685,14 @@ async fn pending_row(st: &AppState, a: &Authed, id: i32) -> Res<db::Req> {
         return Err(AppError::conflict("Request is not pending"));
     }
     Ok(row)
+}
+
+/// The status of request `id`; `None` when it is gone.
+pub(crate) async fn status_of(db: &sqlx::PgPool, id: i32) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT status::text FROM requests WHERE id = $1")
+        .bind(id)
+        .fetch_optional(db)
+        .await
 }
 
 /// `wholeAlbum` widens a track request of an album to the whole album (rule 52); the edits are rule 23's.
