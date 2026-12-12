@@ -7534,7 +7534,8 @@
       "separate": "Karaoke separation",
       "align": "Karaoke lyrics sync",
       "melody": "Karaoke melody",
-      "WatchSync": "Watched folder import"
+      "WatchSync": "Watched folder import",
+      "KaraokeRequest": "Sing request"
     },
     "stop": {
       "not_active": "The task already ended.",
@@ -7589,6 +7590,14 @@
         "unknown": "The job failed. {{reason}}",
         "lease_lost": "The worker stopped answering while it held the job. {{reason}}",
         "hardware": "The GPU encode failed. {{reason}}"
+      },
+      "karaoke": {
+        "not_found": "Song not found",
+        "no_source": "No source for this song",
+        "download_failed": "Download failed",
+        "declined": "Request declined",
+        "quota": "Request quota reached",
+        "failed": "Failed"
       }
     },
     "wait": {
@@ -7626,6 +7635,12 @@
       "SubtitleTranslate": {
         "waiting": "Waiting for a translation slot",
         "translating": "Translating"
+      },
+      "KaraokeRequest": {
+        "searching": "Searching",
+        "approval": "Waiting for approval",
+        "downloading": "Downloading",
+        "preparing": "Preparing"
       }
     },
     "category": {
@@ -7636,7 +7651,8 @@
       "maintenance": "Maintenance",
       "acquisition": "Downloads",
       "optimize": "Optimization",
-      "other": "Other"
+      "other": "Other",
+      "karaoke": "Karaoke"
     },
     "skipped": {
       "incomplete": "The file is not complete yet",

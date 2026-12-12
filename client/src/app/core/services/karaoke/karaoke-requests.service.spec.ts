@@ -139,6 +139,14 @@ describe('KaraokeRequestsService', () => {
     expect(player.enqueueTracks).not.toHaveBeenCalled();
   });
 
+  it('keeps its list when the party reads 404', async () => {
+    const { svc, api } = setup({ id: 7 }, {}, [row({ state: 'preparing' })]);
+    await svc.refresh();
+    api.requests.mockRejectedValueOnce({ status: 404 });
+    await svc.refresh();
+    expect(svc.list()).toHaveLength(1);
+  });
+
   it('keeps an ended row over an older answer', async () => {
     const { svc, events } = setup();
     await svc.request({ provider: 'deezer', externalId: 'x', title: 'Song' });

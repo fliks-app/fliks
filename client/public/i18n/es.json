@@ -7534,7 +7534,8 @@
       "separate": "Separación de karaoke",
       "align": "Sincronización de letras de karaoke",
       "melody": "Melodía de karaoke",
-      "WatchSync": "Importación de una carpeta vigilada"
+      "WatchSync": "Importación de una carpeta vigilada",
+      "KaraokeRequest": "Petición de canción"
     },
     "stop": {
       "not_active": "La tarea ya terminó.",
@@ -7589,6 +7590,14 @@
         "unknown": "El trabajo falló. {{reason}}",
         "lease_lost": "El worker dejó de responder mientras tenía la tarea. {{reason}}",
         "hardware": "La codificación por GPU falló. {{reason}}"
+      },
+      "karaoke": {
+        "not_found": "Canción no encontrada",
+        "no_source": "Sin fuente para esta canción",
+        "download_failed": "Descarga fallida",
+        "declined": "Petición rechazada",
+        "quota": "Cuota de peticiones alcanzada",
+        "failed": "Falló"
       }
     },
     "wait": {
@@ -7626,6 +7635,12 @@
       "SubtitleTranslate": {
         "waiting": "Esperando un turno de traducción",
         "translating": "Traduciendo"
+      },
+      "KaraokeRequest": {
+        "searching": "Buscando",
+        "approval": "Esperando aprobación",
+        "downloading": "Descargando",
+        "preparing": "Preparando"
       }
     },
     "category": {
@@ -7636,7 +7651,8 @@
       "maintenance": "Mantenimiento",
       "acquisition": "Descargas",
       "optimize": "Optimización",
-      "other": "Otro"
+      "other": "Otro",
+      "karaoke": "Karaoke"
     },
     "skipped": {
       "incomplete": "El archivo aún no está completo",

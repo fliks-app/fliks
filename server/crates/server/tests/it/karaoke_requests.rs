@@ -300,7 +300,7 @@ async fn only_a_member_lists_a_party_and_only_the_requester_or_host_stops_a_requ
     let (s, e) = c.call("GET", &uri, &eve, None).await;
     assert_eq!(
         (s, e["message"].clone()),
-        (403, json!("party.error_not_member"))
+        (404, json!("party.error_not_found"))
     );
     let (s, _) = c
         .call("DELETE", &format!("/api/karaoke/requests/{id}"), &eve, None)
@@ -381,4 +381,85 @@ async fn the_routes_refuse_what_the_caller_may_not_ask(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(post(json!({"itemId": 1}), c.admin.clone()).await.0, 409);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_track_without_a_file_takes_what_a_catalog_hit_takes(pool: PgPool) {
+    let c = ctx(&pool, false).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO items (id, "mediaId", "editionId", title) VALUES (3, 10, 1, 'Bare Song');
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "durationMs") VALUES (3, 10, 1, 3, 200000);"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    let post = |t: String, item: i64| {
+        let c = &c;
+        async move {
+            c.call(
+                "POST",
+                "/api/karaoke/requests",
+                &t,
+                Some(json!({"itemId": item})),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(post(c.bob.clone(), 3).await, 403);
+    assert_eq!(post(c.bob.clone(), 2).await, 202);
+    assert_eq!(post(c.admin.clone(), 3).await, 202);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_stopped_request_never_enters_the_programme(pool: PgPool) {
+    let c = ctx(&pool, true).await;
+    let party = c.party(false).await;
+    let (_, row) = c
+        .call(
+            "POST",
+            "/api/karaoke/requests",
+            &c.bob,
+            Some(json!({"itemId": 1, "partyId": party})),
+        )
+        .await;
+    let id = row["id"].as_i64().unwrap();
+    let (stopped, _) = c
+        .call(
+            "DELETE",
+            &format!("/api/karaoke/requests/{id}"),
+            &c.bob,
+            None,
+        )
+        .await;
+    let end = c.settled(id, &c.bob, Some(party)).await;
+    let added: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM watch_party_items WHERE "partyId" = $1 AND "itemId" = 1"#,
+    )
+    .bind(party as i32)
+    .fetch_one(&c.st.db)
+    .await
+    .unwrap();
+    // A stop that lands after the song went in answers 409 and the request stays ready.
+    match stopped {
+        204 => assert_eq!((end["state"].clone(), added), (json!("cancelled"), 0)),
+        _ => assert_eq!((end["state"].clone(), added), (json!("ready"), 1)),
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_track_without_stems_ends_ready_with_the_original_and_a_warning(pool: PgPool) {
+    let c = ctx(&pool, true).await;
+    let (s, row) = c
+        .call(
+            "POST",
+            "/api/karaoke/requests",
+            &c.bob,
+            Some(json!({"itemId": 2})),
+        )
+        .await;
+    assert_eq!(s, 202);
+    let done = c.settled(row["id"].as_i64().unwrap(), &c.bob, None).await;
+    assert_eq!(done["state"], "ready");
+    assert_eq!(done["warning"], "no_stems");
 }

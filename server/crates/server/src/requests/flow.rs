@@ -1689,10 +1689,25 @@ async fn pending_row(st: &AppState, a: &Authed, id: i32) -> Res<db::Req> {
 
 /// The status of request `id`; `None` when it is gone.
 pub(crate) async fn status_of(db: &sqlx::PgPool, id: i32) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar("SELECT status::text FROM requests WHERE id = $1")
-        .bind(id)
-        .fetch_optional(db)
-        .await
+    Ok(db::find(db, id).await?.map(|r| r.status))
+}
+
+/// The pending request that already asks for `recording` of the album `key`.
+pub(crate) async fn pending_cover(
+    st: &AppState,
+    key: &TitleKey,
+    recording: &str,
+) -> sqlx::Result<Option<i32>> {
+    let held = db::active_adds(&st.db, key).await?;
+    Ok(held
+        .into_iter()
+        .find(|r| {
+            r.status == "pending"
+                && r.recordings
+                    .as_ref()
+                    .is_none_or(|t| t.iter().any(|x| x == recording))
+        })
+        .map(|r| r.id))
 }
 
 /// `wholeAlbum` widens a track request of an album to the whole album (rule 52); the edits are rule 23's.

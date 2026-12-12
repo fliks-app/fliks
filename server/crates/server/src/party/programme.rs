@@ -62,36 +62,30 @@ async fn gate_of(st: &AppState, row: &super::db::Row, me: i32) -> R<Gate> {
     })
 }
 
-/// The party for a member; someone else gets 403 `party.error_not_member`.
-async fn member_of(st: &AppState, me: i32, id: i32) -> R<super::db::Row> {
-    row_of(st, id).await?;
-    member_row(st, id, me).await.map_err(|e| {
-        if e.code() == "party.error_not_found" {
-            fail(StatusCode::FORBIDDEN, "party.error_not_member")
-        } else {
-            e
-        }
-    })
-}
-
 /// Whether `me` may add to the open party `id`: a member, the host or under policy `everyone`.
 pub async fn check_add(st: &AppState, me: i32, id: i32) -> R<Gate> {
-    let row = member_of(st, me, id).await?;
+    let row = member_row(st, id, me).await?;
     require_open(&row)?;
     gate_of(st, &row, me).await
 }
 
-/// Whether `me` hosts party `id`; not a member of it is an error.
+/// Whether `me` hosts party `id`; not a member of it is the 404 of an unknown party.
 pub async fn is_host(st: &AppState, me: i32, id: i32) -> R<bool> {
-    let row = member_of(st, me, id).await?;
+    let row = member_row(st, id, me).await?;
     Ok(host_of(st, &row) == me)
+}
+
+/// `me` is a member of party `id`, else the 404 of an unknown party.
+pub async fn assert_member(st: &AppState, me: i32, id: i32) -> R<()> {
+    member_row(st, id, me).await.map(drop)
 }
 
 /// The owner and every guest of the party.
 pub async fn audience(st: &AppState, id: i32) -> sqlx::Result<Vec<i32>> {
-    let mut users = db::guest_ids(&st.db, id).await?;
-    users.extend(db::get(&st.db, id).await?.map(|r| r.owner_id));
-    Ok(users)
+    match db::get(&st.db, id).await? {
+        Some(row) => super::registry::members_of(st, &row).await,
+        None => Ok(vec![]),
+    }
 }
 
 /// Adds rows right after the playing one or at the end; a member of a party that takes turns has
