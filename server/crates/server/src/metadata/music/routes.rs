@@ -21,7 +21,7 @@ use fliks_domain::{
 use serde_json::{Value, json};
 
 pub fn routes(r: Router<AppState>) -> Router<AppState> {
-    r.route(
+    super::lookup::routes(r).route(
         "/api/metadata/{provider}/album/{externalId}",
         get(preview_album),
     )
@@ -155,11 +155,15 @@ fn text(v: &Value, k: &str) -> Option<String> {
 /// An artist hit (`docs/spec/metadata.md` rule 52); `None` for a record with no id the namespace accepts or no name.
 pub(crate) fn artist_hit(known: &Namespaces, p: Namespace, v: &Value) -> Option<Value> {
     let id = known.normalize(p, &text(v, "externalId")?)?;
-    Some(json!({
+    let mut h = json!({
         "provider": p.as_str(), "externalId": id, "name": text(v, "name")?,
         "sortName": text(v, "sortName"), "disambiguation": text(v, "disambiguation"),
         "artistType": text(v, "artistType"), "country": text(v, "country"), "personId": null,
-    }))
+    });
+    if let Some(img) = text(v, "imageUrl") {
+        h["imageUrl"] = img.into();
+    }
+    Some(h)
 }
 
 /// A recording hit with its release group as an album hit and the release it is on, when the provider names one;
