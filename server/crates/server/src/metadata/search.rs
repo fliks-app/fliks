@@ -277,6 +277,9 @@ pub(crate) async fn mark_existing(
             h["existingMediaType"] = found.map_or(Value::Null, |_| kind.as_str().into());
         }
     }
+    if kind == MediaKind::Album {
+        super::music::catalog::mark_albums_by_title(db, a, hits).await?;
+    }
     mark_state(db, a, kind, hits, &refs).await
 }
 
@@ -502,6 +505,17 @@ fn target_hit(
         None => hit(known, kind, p, v),
         Some(Target::Artist) => super::music::routes::artist_hit(known, p, v),
         Some(Target::Recording) => super::music::routes::recording_hit(known, p, v),
+        Some(Target::All) => {
+            let ty = v["hitType"].as_str()?;
+            let mut h = match ty {
+                "album" => hit(known, MediaKind::Album, p, v),
+                "artist" => super::music::routes::artist_hit(known, p, v),
+                "recording" => super::music::routes::recording_hit(known, p, v),
+                _ => None,
+            }?;
+            h["hitType"] = ty.into();
+            Some(h)
+        }
     }
 }
 
@@ -516,6 +530,8 @@ async fn mark_target(
         None => mark_existing(db, a, kind, hits).await,
         Some(Target::Artist) => mark_artists(db, hits).await,
         Some(Target::Recording) => mark_recordings(db, a, hits).await,
+        // Marked per kind by the music search, which splits the hits first.
+        Some(Target::All) => Ok(()),
     }
 }
 
@@ -564,7 +580,7 @@ fn target(kind: MediaKind, raw: Option<&str>) -> Result<Option<Target>, AppError
 }
 
 /// The cache key of `docs/spec/metadata.md` rule 11.
-fn cache_key(
+pub(crate) fn cache_key(
     s: &Search<'_>,
     target: Option<Target>,
     (named, pinned): (Option<Namespace>, Option<Namespace>),
@@ -596,7 +612,7 @@ fn cache_key(
 }
 
 /// Sets `personId` of each artist hit: the person holding its id, or an alias of it.
-async fn mark_artists(db: &PgPool, hits: &mut [Value]) -> Result<(), AppError> {
+pub(crate) async fn mark_artists(db: &PgPool, hits: &mut [Value]) -> Result<(), AppError> {
     let ids: Vec<(String, String)> = hits
         .iter()
         .filter_map(|h| {
@@ -618,29 +634,40 @@ async fn mark_artists(db: &PgPool, hits: &mut [Value]) -> Result<(), AppError> {
     .bind(&vs)
     .fetch_all(db)
     .await?;
-    for h in hits {
+    for h in hits.iter_mut() {
         let (p, v) = (h["provider"].as_str(), h["externalId"].as_str());
         h["personId"] = held
             .iter()
             .find(|(_, hp, hv)| Some(hp.as_str()) == p && Some(hv.as_str()) == v)
             .map_or(Value::Null, |(id, _, _)| (*id).into());
     }
-    Ok(())
+    super::music::catalog::mark_artists_by_name(db, hits).await
 }
 
 /// Marks the release group of each recording hit like an album hit, and the track a readable library holds
 /// of it: `existingMediaId` (its album), `state` and, once it has a part, `trackId`.
-async fn mark_recordings(db: &PgPool, a: &impl Caller, hits: &mut [Value]) -> Result<(), AppError> {
+pub(crate) async fn mark_recordings(
+    db: &PgPool,
+    a: &impl Caller,
+    hits: &mut [Value],
+) -> Result<(), AppError> {
     let mut albums: Vec<Value> = hits.iter_mut().map(|h| h["album"].take()).collect();
+    for (a, h) in albums.iter_mut().zip(hits.iter()) {
+        if h["resolve"] == true {
+            a["resolve"] = true.into();
+        }
+    }
     mark_existing(db, a, MediaKind::Album, &mut albums).await?;
     for (h, album) in hits.iter_mut().zip(albums) {
         h["album"] = album;
     }
     let ids: Vec<&str> = hits
         .iter()
+        .filter(|h| h["provider"] == Namespace::MUSICBRAINZ.as_str())
         .filter_map(|h| h["externalId"].as_str())
+        .filter(|id| ExternalProvider::MusicBrainz.normalize(id).is_some())
         .collect();
-    let held: Vec<(i32, i32, String, bool, bool, bool)> = if ids.is_empty() {
+    let mut held: Vec<(i32, i32, String, bool, bool, bool)> = if ids.is_empty() {
         vec![]
     } else {
         let vis = visibility(db, a).await?;
@@ -666,8 +693,9 @@ async fn mark_recordings(db: &PgPool, a: &impl Caller, hits: &mut [Value]) -> Re
         .fetch_all(db)
         .await?
     };
+    held.extend(super::music::catalog::tracks_by_title(db, a, hits).await?);
     let asked = recording_requests(db, a, hits).await?;
-    for h in hits {
+    for h in hits.iter_mut() {
         let id = h["externalId"].as_str().map(str::to_owned);
         let id = id.as_deref();
         let row = held.iter().find(|r| Some(r.2.as_str()) == id);
@@ -779,7 +807,7 @@ pub(crate) async fn walk_with(
     let serving = if how.alone { vec![] } else { md.serving(kind) };
     for p in first.chain(serving) {
         let usable = md.available(p)
-            && md.of(p).supports(kind)
+            && (how.target == Some(Target::All) || md.of(p).supports(kind))
             && how.target.map_or_else(
                 || md.of(p).has_search(kind),
                 |t| md.of(p).has_target_search(t),
@@ -806,9 +834,16 @@ pub(crate) async fn walk_with(
         };
         match r {
             Ok(r) => {
+                let resolve = kind == MediaKind::Album && !provider.has_work(kind);
                 let hits: Vec<Value> = r
                     .iter()
                     .filter_map(|v| target_hit(&known, kind, p, how.target, v))
+                    .map(|mut h| {
+                        if resolve {
+                            h["resolve"] = true.into();
+                        }
+                        h
+                    })
                     .collect();
                 if !hits.is_empty() {
                     return Ok(Found {
@@ -864,8 +899,43 @@ fn rank_books(hits: &mut [Value], title: &str, author: Option<&str>, year: Optio
 
 #[cfg(test)]
 mod tests {
-    use super::rank_books;
+    use super::{Target, rank_books, target_hit};
+    use fliks_domain::{external_id::Namespace, external_id::Namespaces, media::kind::MediaKind};
     use serde_json::json;
+
+    #[test]
+    fn a_music_search_record_takes_the_shape_of_its_hit_type_and_keeps_it() {
+        let known = Namespaces::default();
+        let one = |v| {
+            target_hit(
+                &known,
+                MediaKind::Album,
+                Namespace::MUSICBRAINZ,
+                Some(Target::All),
+                &v,
+            )
+        };
+        let id = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
+        let album =
+            one(json!({"hitType": "album", "externalId": id, "title": "Sample Album"})).unwrap();
+        assert_eq!(
+            (album["hitType"].as_str(), album["mediaType"].as_str()),
+            (Some("album"), Some("album"))
+        );
+        let artist = one(json!({"hitType": "artist", "externalId": id, "name": "Sample Artist", "imageUrl": "https://img.example/a.jpg"})).unwrap();
+        assert_eq!(
+            (artist["hitType"].as_str(), artist["imageUrl"].as_str()),
+            (Some("artist"), Some("https://img.example/a.jpg"))
+        );
+        let rec = one(json!({"hitType": "recording", "externalId": id, "title": "Sample Track", "artists": ["Sample Artist"],
+                             "album": {"externalId": id, "title": "Sample Album"}})).unwrap();
+        assert_eq!(
+            (rec["hitType"].as_str(), rec["album"]["title"].as_str()),
+            (Some("recording"), Some("Sample Album"))
+        );
+        assert!(one(json!({"hitType": "playlist", "externalId": id, "title": "x"})).is_none());
+        assert!(one(json!({"externalId": id, "title": "x"})).is_none());
+    }
 
     #[test]
     fn book_hits_rank_by_title_author_and_year_ties_in_provider_order() {
