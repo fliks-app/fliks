@@ -575,6 +575,29 @@ body.lyrics-on .music-track {
   mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
 }
 
+.up-next {
+  position: fixed;
+  left: 50%;
+  right: 6%;
+  bottom: 4vh;
+  z-index: 111;
+  color: #ecf9ff;
+  font-size: 2.6vh;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+  pointer-events: none;
+}
+
+.up-next.show {
+  opacity: 0.7;
+}
+
+.up-next div {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .lyrics.show {
   opacity: 1;
 }

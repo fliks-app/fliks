@@ -5,6 +5,7 @@ import { LyricsApiService } from './api/lyrics-api.service';
 import { AudioPlayerService } from './audio-player/audio-player.service';
 import { CastLyricsRelayService } from './cast-lyrics-relay.service';
 import { CastService } from './cast.service';
+import { KaraokeRequestsService } from './karaoke/karaoke-requests.service';
 import { KaraokeService } from './karaoke/karaoke.service';
 
 const main = (id: number, cued: boolean) => ({
@@ -24,6 +25,7 @@ describe('CastLyricsRelayService', () => {
         { provide: LyricsApiService, useValue: { get: async () => ({ structuredLyrics: [main(1, false), main(2, true)] }) } },
         { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }), stemMode: signal('original') } },
         { provide: CastService, useValue: { isConnected: signal(true), sendFliks: (m: never) => sent.push(m) } },
+        { provide: KaraokeRequestsService, useValue: { upNext: signal([]) } },
         { provide: KaraokeService, useValue: { stage, prepared: new Subject<number>() } },
       ],
     });
@@ -43,6 +45,7 @@ describe('CastLyricsRelayService', () => {
         { provide: LyricsApiService, useValue: { get } },
         { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }) } },
         { provide: CastService, useValue: { isConnected: signal(true), sendFliks: (m: never) => sent.push(m) } },
+        { provide: KaraokeRequestsService, useValue: { upNext: signal([]) } },
         { provide: KaraokeService, useValue: { stage: signal(false), prepared } },
       ],
     });
@@ -61,6 +64,7 @@ describe('CastLyricsRelayService', () => {
         { provide: LyricsApiService, useValue: { get } },
         { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }) } },
         { provide: CastService, useValue: { isConnected: signal(true), sendFliks: () => undefined } },
+        { provide: KaraokeRequestsService, useValue: { upNext: signal([]) } },
         { provide: KaraokeService, useValue: { stage: signal(false), prepared: new Subject<number>() } },
       ],
     });
@@ -69,5 +73,28 @@ describe('CastLyricsRelayService', () => {
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
     relay.resend();
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+
+  it('sends the up next rows with the request state, and an empty list to clear', async () => {
+    const upNext = signal<unknown[]>([{ title: 'A', singer: 'Bo', request: { state: 'downloading', progress: 40 } }, { title: 'B', singer: '' }]);
+    const sent: Array<{ kind: string; rows?: unknown[] }> = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: LyricsApiService, useValue: { get: async () => ({ structuredLyrics: [] }) } },
+        { provide: AudioPlayerService, useValue: { musicMode: signal(true), track: signal({ itemId: 7 }) } },
+        { provide: CastService, useValue: { isConnected: signal(true), sendFliks: (m: never) => sent.push(m) } },
+        { provide: KaraokeRequestsService, useValue: { upNext } },
+        { provide: KaraokeService, useValue: { stage: signal(false), prepared: new Subject<number>() } },
+      ],
+    });
+    TestBed.inject(CastLyricsRelayService);
+    TestBed.tick();
+    expect(sent.find((m) => m.kind === 'up_next')?.rows).toEqual([
+      { title: 'A', singer: 'Bo', state: 'downloading', progress: 40 },
+      { title: 'B', singer: '' },
+    ]);
+    upNext.set([]);
+    TestBed.tick();
+    expect(sent.filter((m) => m.kind === 'up_next').at(-1)?.rows).toEqual([]);
   });
 });

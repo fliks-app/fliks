@@ -60,7 +60,7 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({ karaoke: { tonics_major: 'C Db D Eb E F F# G Ab A Bb B', tonics_minor: 'Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm' } }) } } }),
       { provide: AudioPlayerService, useValue: audio },
       { provide: KaraokeService, useValue: karaoke },
-      { provide: KaraokeRequestsService, useValue: { pending: signal(opts.pending ?? []), enabled: signal(true), canApprove: signal(true), refresh: vi.fn(), openSearch: vi.fn(), approve: vi.fn() } },
+      { provide: KaraokeRequestsService, useValue: { pending: signal(opts.pending ?? []), upNext: signal((opts.pending ?? []).map((r: any) => ({ title: r.title, singer: '', request: r }))), enabled: signal(true), canApprove: signal(true), refresh: vi.fn(), openSearch: vi.fn(), approve: vi.fn() } },
       { provide: KaraokeRelayService, useValue: { open: vi.fn(), close: vi.fn() } },
       { provide: PartyService, useValue: { active: signal(false), isHost: signal(false), programme: signal([]), item: signal(null), userName: () => '', ...opts.party } },
       { provide: DeviceService, useValue: { isTv: signal(opts.tv ?? false), isTouch: signal(false), isPhone: signal(false) } },
@@ -156,23 +156,6 @@ describe('KaraokeStageComponent mix bar', () => {
     const { el } = create(undefined, { canShiftKey: false });
     expect(el.querySelector<HTMLButtonElement>('[aria-label="karaoke.key_up"]')!.disabled).toBe(true);
     expect(el.querySelector('[data-testid="karaoke-key-hint"]')!.textContent).toContain('karaoke.key_not_here');
-  });
-
-  it('lists the next programme rows with their singers on the party display', () => {
-    const row = (itemId: number, title: string, addedBy: number) => ({ mediaId: 1, itemId, title, addedBy, hidden: false });
-    const { el } = create(undefined, {
-      party: {
-        active: signal(true),
-        isHost: signal(true),
-        item: signal({ mediaId: 1, itemId: 1 }),
-        programme: signal([row(1, 'Now', 5), row(2, 'Next', 6), row(3, 'Later', 5)]),
-        userName: (id: number) => (id === 6 ? 'Bo' : 'Ana'),
-      },
-    });
-    const text = el.querySelector('[data-testid="karaoke-up-next"]')!.textContent!;
-    expect(text).toContain('Next');
-    expect(text).toContain('Bo');
-    expect(text).not.toContain('Now');
   });
 
   it('shows the pending requests after the programme with their state, and Approve for a manager', () => {

@@ -19,7 +19,7 @@ const context = cast.framework.CastReceiverContext.getInstance();
 const playerManager = context.getPlayerManager();
 const { EdlSkipPolicy, MuteGate, decodeWire } = self.FliksEdl;
 const { activeCue, cueText, bandGeometry } = self.FliksCues;
-const { createAssembler, activeIndex, segments, createClock, claim, owns } = self.FliksLyrics;
+const { upNextText, createAssembler, activeIndex, segments, createClock, claim, owns } = self.FliksLyrics;
 
 // Receiver → sender bus. A fatal player error is forwarded here so web
 // senders can recover (refresh the live-session sid) or toast. Keep in
@@ -969,6 +969,15 @@ context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (e
     lyricsState.sender = null;
     dropLyrics();
   }
+});
+
+// The sender's `up_next` rows (programme and sing requests) form a strip under the lyrics; empty rows clear it.
+const upNextEl = document.getElementById('up-next');
+context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
+  const msg = event.data;
+  if (!msg || msg.kind !== 'up_next' || !Array.isArray(msg.rows)) return;
+  upNextEl.replaceChildren(...msg.rows.slice(0, 3).map((row) => Object.assign(document.createElement('div'), { textContent: upNextText(row) })));
+  upNextEl.classList.toggle('show', msg.rows.length > 0);
 });
 
 // --- Up next ----------------------------------------------------------------
