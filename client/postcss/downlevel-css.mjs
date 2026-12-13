@@ -1,5 +1,6 @@
 /**
- * Run the TV downlevel pipeline over a Tailwind-emitted stylesheet.
+ * Run the TV downlevel pipeline over a Tailwind-emitted stylesheet
+ * (Tizen package, and the webOS legacy stylesheet).
  *
  * Tizen 6.5 / webOS 6 ship Chromium ~85, which predates:
  *  - cascade layers (Chrome 99)
@@ -21,18 +22,14 @@
  */
 import postcss from 'postcss';
 import presetEnv from 'postcss-preset-env';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const clientRoot = resolve(here, '..');
 const require = createRequire(import.meta.url);
 
-const unwrapLayers = require(resolve(clientRoot, 'postcss/unwrap-layers.cjs'));
-const stripUnsupportedSelectors = require(resolve(clientRoot, 'postcss/strip-unsupported-selectors.cjs'));
-const tvFallbacks = require(resolve(clientRoot, 'postcss/tv-fallbacks.cjs'));
-const tvColorMixAlpha = require(resolve(clientRoot, 'postcss/tv-color-mix-alpha.cjs'));
+const unwrapLayers = require('./unwrap-layers.cjs');
+const stripUnsupportedSelectors = require('./strip-unsupported-selectors.cjs');
+const tvFallbacks = require('./tv-fallbacks.cjs');
+const tvColorMixAlpha = require('./tv-color-mix-alpha.cjs');
 
 const processor = postcss([
   // preset-env skips any colour with a `none` component (Tailwind's greys); outside
@@ -94,4 +91,31 @@ const processor = postcss([
 export const downlevelCss = async (css, from) => {
   const result = await processor.process(css, { from, to: from, map: false });
   return result.css;
+};
+
+// Tokens the pipeline must have folded, flattened or dropped; a survivor means a new Tailwind
+// feature slipped through. A bare color-mix is not listed: its @supports fallback is kept on purpose.
+const UNSAFE_TOKENS = [
+  [
+    /color-mix\(\s*(?:in\s+[\w-]+\s*,\s*)?var\(\s*--color-[\w-]+\s*\)\s+[\d.]+%\s*,\s*(?:transparent|#0000|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\))\s*\)/,
+    'alpha variant left on color-mix — `tv-color-mix-alpha` should have made it rgba()',
+  ],
+  [/[;{](?:translate|rotate|scale):/, 'individual transform property — should fold into `transform`'],
+  // The lookbehind skips Tailwind's escaped container-query classes (`.\@container`, `.\@md\:…`).
+  [/(?<!\\)@container[\s({]/, '@container query'],
+  [/(?<!\\)@starting-style[\s{]/, '@starting-style'],
+  [/\d(?:cqi|cqw|cqh|cqb)\b/, 'container-query length unit'],
+  [/:where\(/, ':where()'],
+  [/\binfinity\b/, "`infinity` in calc — `rounded-full` should have folded to a finite length"],
+];
+
+/** Throws when Chromium-85-unsafe CSS survived `downlevelCss`, so a broken TV package never ships. */
+export const assertDownlevelled = (css, file) => {
+  for (const [re, label] of UNSAFE_TOKENS) {
+    const m = css.match(re);
+    if (m) {
+      const ctx = css.slice(Math.max(0, m.index - 50), m.index + 60);
+      throw new Error(`Chromium-85-unsafe CSS survived downlevel in ${file}: ${label}\n  …${ctx}…`);
+    }
+  }
 };
