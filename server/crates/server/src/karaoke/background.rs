@@ -28,14 +28,22 @@ pub async fn separates_here(st: &AppState) -> bool {
         && !st.karaoke.stopped.load(Ordering::Relaxed)
 }
 
-/// Rule 16, minus the budget: the pass runs (queue pause and window included) and a worker, remote or
-/// this server's, takes its separations.
-pub async fn allowed(st: &AppState) -> bool {
+/// A worker, remote or this server's, takes unattended separations.
+async fn separations_taken(st: &AppState) -> bool {
+    separates_here(st).await || super::remote::eligible_workers(st).await > 0
+}
+
+/// Rule 16, minus the budget and the workers: the pass runs (queue pause and window included).
+async fn runs(st: &AppState) -> bool {
     settings::flag(&st.db, "karaoke.enabled", false).await
         && settings::flag(&st.db, "karaoke.background", true).await
         && super::caps(st).await.separate
         && matches!(crate::queue::settings::load(&st.db).await, Ok(q) if !q.paused && q.open_now())
-        && (separates_here(st).await || super::remote::eligible_workers(st).await > 0)
+}
+
+/// Rule 16, minus the budget: the pass runs and a worker takes its separations.
+pub async fn allowed(st: &AppState) -> bool {
+    runs(st).await && separations_taken(st).await
 }
 
 pub fn spawn(st: &AppState) {
@@ -118,7 +126,13 @@ fn restart(k: &Shared) {
 
 /// Rules 16 and 17: keeps [`PER_WAKE`] unattended chains queued; how many it queued.
 async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
-    if !allowed(st).await {
+    if !runs(st).await {
+        return Ok(0);
+    }
+    // Without a worker for separations the pass still aligns lyrics that came after the stems.
+    let separate = separations_taken(st).await;
+    let sync = super::caps(st).await.align;
+    if !separate && !sync {
         return Ok(0);
     }
     let Some(current) = super::remote::current_model(st).await else {
@@ -134,14 +148,17 @@ async fn pass(st: &AppState) -> Result<usize, sqlx::Error> {
     .bind(jobs::ATTENDED)
     .fetch_one(&st.db)
     .await?;
-    let sync = super::caps(st).await.align;
     let mut queued = 0;
-    for item in store::unprepared(&st.db, &skip_list(&st.karaoke), PER_WAKE, &current, sync).await?
-    {
+    let skip = skip_list(&st.karaoke);
+    for item in store::unprepared(&st.db, &skip, PER_WAKE, &current, separate, sync).await? {
         if active >= PER_WAKE || store::total(&st.db).await? >= budget / 10 * 9 {
             break;
         }
-        match jobs::enqueue(st, item, Opts::ALL, jobs::BACKGROUND, None, None, false).await {
+        let opts = Opts {
+            separate,
+            ..Opts::ALL
+        };
+        match jobs::enqueue(st, item, opts, jobs::BACKGROUND, None, None, false).await {
             Start::Queued => {
                 active += 1;
                 queued += 1;
@@ -359,7 +376,7 @@ fn next_in_queue(q: &QueueState) -> Vec<i32> {
 pub(super) async fn realign(st: AppState, items: Vec<aligner::Stale>) {
     let batch = chrono::Utc::now().timestamp_millis();
     // Stems are separated again only where some worker may separate in the background.
-    let separate = (separates_here(&st).await || super::remote::eligible_workers(&st).await > 0)
+    let separate = separations_taken(&st).await
         && store::total(&st.db).await.unwrap_or(i64::MAX) < super::budget_bytes(&st).await / 10 * 9;
     for stale in items {
         let item = stale.item;

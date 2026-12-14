@@ -707,14 +707,14 @@ async fn the_background_pass_skips_a_track_with_both_imported_stems(pool: PgPool
     let (_app, st, _t) = ctx(&pool).await;
     second_track(&st).await;
     assert_eq!(
-        store::unprepared(&st.db, &[], 20, &m(), false)
+        store::unprepared(&st.db, &[], 20, &m(), true, false)
             .await
             .unwrap(),
         [2, 1]
     );
     import_row(&st, 1, "vocals", "import").await;
     assert_eq!(
-        store::unprepared(&st.db, &[], 20, &m(), false)
+        store::unprepared(&st.db, &[], 20, &m(), true, false)
             .await
             .unwrap(),
         [2, 1],
@@ -722,13 +722,13 @@ async fn the_background_pass_skips_a_track_with_both_imported_stems(pool: PgPool
     );
     import_row(&st, 1, "instrumental", "import").await;
     assert_eq!(
-        store::unprepared(&st.db, &[], 20, &m(), false)
+        store::unprepared(&st.db, &[], 20, &m(), true, false)
             .await
             .unwrap(),
         [2]
     );
     assert_eq!(
-        store::unprepared(&st.db, &[2], 20, &m(), false)
+        store::unprepared(&st.db, &[2], 20, &m(), true, false)
             .await
             .unwrap(),
         Vec::<i32>::new()
@@ -738,17 +738,42 @@ async fn the_background_pass_skips_a_track_with_both_imported_stems(pool: PgPool
     }
     // Stems of another model come after tracks with none; those of the current model are done.
     assert_eq!(
-        store::unprepared(&st.db, &[], 20, &m(), false)
+        store::unprepared(&st.db, &[], 20, &m(), true, false)
             .await
             .unwrap(),
         [2]
     );
     assert!(
-        store::unprepared(&st.db, &[], 20, &want("ultrastar", "1"), false)
+        store::unprepared(&st.db, &[], 20, &want("ultrastar", "1"), true, false)
             .await
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_separations_the_pass_still_aligns_lyrics_that_came_after_the_stems(pool: PgPool) {
+    let (_app, st, _t) = ctx(&pool).await;
+    second_track(&st).await;
+    for kind in store::KINDS {
+        import_row(&st, 1, kind, "import").await;
+    }
+    let want = m();
+    let unprepared = |separate, sync| store::unprepared(&st.db, &[], 20, &want, separate, sync);
+    assert!(
+        unprepared(false, true).await.unwrap().is_empty(),
+        "no lyrics yet"
+    );
+    sqlx::query(
+        r#"INSERT INTO lyrics ("itemId", kind, lang, sync, source, doc)
+           VALUES (1, 'main', 'und', 'line', 'provider:lrclib', '{"agents":[],"lines":[]}')"#,
+    )
+    .execute(&st.db)
+    .await
+    .unwrap();
+    assert_eq!(unprepared(false, true).await.unwrap(), [1]);
+    assert_eq!(unprepared(true, true).await.unwrap(), [2, 1]);
+    assert!(unprepared(false, false).await.unwrap().is_empty());
 }
 
 #[sqlx::test(migrations = false)]
@@ -1015,21 +1040,21 @@ async fn a_track_already_valid_discards_the_uploads(pool: PgPool) {
 async fn a_track_with_a_queued_or_leased_separation_is_not_unprepared(pool: PgPool) {
     let (_app, st, _t) = ctx(&pool).await;
     assert_eq!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap(),
         [1]
     );
     let job = separate_lease(&st).await;
     assert!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap()
             .is_empty()
     );
     end_as(&st, job, "failed", json!({})).await;
     assert_eq!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap(),
         [1]
@@ -1105,13 +1130,13 @@ async fn a_failed_separation_sticks_and_a_stale_queued_one_is_dropped(pool: PgPo
     )
     .await;
     assert!(
-        store::unprepared(&st.db, &[], 10, &want("m", "2"), false)
+        store::unprepared(&st.db, &[], 10, &want("m", "2"), true, false)
             .await
             .unwrap()
             .is_empty()
     );
     assert_eq!(
-        store::unprepared(&st.db, &[], 10, &want("m", "3"), false)
+        store::unprepared(&st.db, &[], 10, &want("m", "3"), true, false)
             .await
             .unwrap(),
         [1]
@@ -1152,7 +1177,7 @@ async fn a_track_with_two_versions_is_prepared_and_reported_on_its_newest_file(p
         (&json!("none"), &json!(2))
     );
     assert_eq!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap(),
         [1]
@@ -1164,7 +1189,7 @@ async fn a_track_with_two_versions_is_prepared_and_reported_on_its_newest_file(p
     let (_, body) = call(&app, &t, "GET", "/api/items/1/karaoke", None).await;
     assert_eq!(json_of(&body)["state"], "ready");
     assert!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap()
             .is_empty()
@@ -1212,7 +1237,7 @@ async fn a_failed_step_is_kept_reported_and_left_out_of_the_pass_until_a_delete(
     let (_, body) = call(&app, &reader, "GET", "/api/items/1/karaoke", None).await;
     assert_eq!(json_of(&body)["error"], json!({"code": "failed"}));
     assert!(
-        store::unprepared(&st.db, &[], 10, &m(), false)
+        store::unprepared(&st.db, &[], 10, &m(), true, false)
             .await
             .unwrap()
             .is_empty()
