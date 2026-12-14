@@ -97,6 +97,7 @@ struct Tables {
     webhooks: HashMap<String, Vec<(String, String)>>,
     pickers: HashMap<String, Value>,
     queue_actions: HashMap<String, Value>,
+    direct: BTreeSet<String>,
     players: HashMap<String, String>,
     jobs: HashMap<String, Vec<Job>>,
 }
@@ -159,6 +160,11 @@ impl Registry {
             id,
             manifest["acquisition"].get("queueActions").cloned(),
         );
+        if manifest["acquisition"]["delivery"] == "direct" {
+            t.direct.insert(id.to_owned());
+        } else {
+            t.direct.remove(id);
+        }
         set_or_remove(
             &mut t.players,
             id,
@@ -200,6 +206,7 @@ impl Registry {
             t.permissions.remove(id);
             t.pickers.remove(id);
             t.queue_actions.remove(id);
+            t.direct.remove(id);
             t.players.remove(id);
         }
     }
@@ -236,6 +243,11 @@ impl Registry {
     pub fn queue_action_of(&self, id: &str, action: &str) -> Option<String> {
         let t = self.r();
         Some(t.queue_actions.get(id)?.get(action)?.as_str()?.to_owned())
+    }
+
+    /// Whether the provider delivers from its own source (`acquisition.delivery` is `direct`).
+    pub fn is_direct(&self, id: &str) -> bool {
+        self.r().direct.contains(id)
     }
 
     /// Every plugin declaring `ui.releasePicker`, by id.
@@ -325,6 +337,7 @@ impl Registry {
         };
         validate_release_picker(m, &routes_json)?;
         validate_queue_actions(m, &routes_json)?;
+        validate_delivery(m)?;
         validate_player(m, &routes_json)?;
         validate_account_links(m, &routes_json)?;
         validate_page_file_actions(m, &routes_json)?;
@@ -516,6 +529,17 @@ fn validate_queue_actions(m: &Value, routes: &[Value]) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+fn validate_delivery(m: &Value) -> Result<(), Fail> {
+    match m["acquisition"].get("delivery") {
+        None => Ok(()),
+        Some(v) if v == "direct" => Ok(()),
+        Some(_) => Err(fail(
+            "invalid-acquisition-delivery",
+            "acquisition.delivery must be \"direct\"",
+        )),
+    }
 }
 
 fn validate_player(m: &Value, routes: &[Value]) -> Result<(), Fail> {
@@ -879,6 +903,51 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn delivery_is_direct_or_absent() {
+        let reg = Registry::default();
+        let mut bad = process(json!([]));
+        assert!(reg.validate("p", &bad).is_ok());
+        bad["acquisition"] = json!({"delivery": "fast"});
+        assert_eq!(
+            reg.validate("p", &bad).err().unwrap().reason,
+            "invalid-acquisition-delivery"
+        );
+        assert!(validate_delivery(&json!({})).is_ok());
+        assert!(validate_delivery(&json!({"acquisition": {"delivery": "direct"}})).is_ok());
+        let f = validate_delivery(&json!({"acquisition": {"delivery": "fast"}})).unwrap_err();
+        assert_eq!(f.reason, "invalid-acquisition-delivery");
+        assert!(f.detail.contains("acquisition.delivery"));
+    }
+
+    #[test]
+    fn direct_ids_follow_the_declarations() {
+        let reg = Registry::default();
+        let d = Declared {
+            routes: vec![],
+            permissions: BTreeSet::new(),
+            webhooks: vec![],
+            jobs: vec![],
+        };
+        reg.install_declarations(
+            "acme.direct",
+            &json!({"acquisition": {"delivery": "direct"}}),
+            &d,
+        );
+        assert!(reg.is_direct("acme.direct"));
+        reg.withdraw("acme.direct", true);
+        assert!(reg.is_direct("acme.direct"));
+        reg.install_declarations("acme.direct", &json!({"acquisition": {}}), &d);
+        assert!(!reg.is_direct("acme.direct"));
+        reg.install_declarations(
+            "acme.direct",
+            &json!({"acquisition": {"delivery": "direct"}}),
+            &d,
+        );
+        reg.withdraw("acme.direct", false);
+        assert!(!reg.is_direct("acme.direct"));
     }
 
     #[test]

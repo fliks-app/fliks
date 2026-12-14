@@ -217,6 +217,8 @@ pub struct Ask {
     pub manual: bool,
     pub replace: Option<i32>,
     pub pick: Option<(String, Value)>,
+    /// Settles for a provider that delivers from its own source (manifest `acquisition.delivery`) before any other.
+    pub fast: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -285,6 +287,20 @@ fn level(tg: &t::Target) -> &'static str {
         Some(u) if u.item_id.is_some() => "item",
         Some(_) => "group",
     }
+}
+
+type Route = (String, String, Option<String>);
+
+/// The routes searched in turn: a fast ask asks the direct ones first, then the rest; else all at once.
+fn phases(routes: Vec<Route>, fast: bool, direct: impl Fn(&str) -> bool) -> Vec<Vec<Route>> {
+    if !fast {
+        return vec![routes];
+    }
+    let (first, rest): (Vec<_>, Vec<_>) = routes.into_iter().partition(|r| direct(&r.0));
+    [first, rest]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect()
 }
 
 /// A picker route with the target's ids in place of its parameters.
@@ -520,7 +536,7 @@ impl Plugins {
         &self,
         tg: &t::Target,
         replace: bool,
-        routes: &[(String, String, Option<String>)],
+        routes: &[Route],
         tally: &mut Tally,
         searching: &mut Option<events::SearchGuard>,
     ) -> (Vec<Offer>, bool) {
@@ -538,7 +554,10 @@ impl Plugins {
             .scope
             .first()
             .map_or((None, None), |u| (u.group_id, u.item_id));
-        *searching = Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+        if searching.is_none() {
+            *searching =
+                Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+        }
         let mut query = vec![(
             "family".to_owned(),
             fliks_domain::media::family::Family::from(tg.family)
@@ -639,14 +658,47 @@ impl Plugins {
         if routes.is_empty() {
             return Outcome::Skipped("no provider");
         }
-        let (offers, busy) = match &ask.pick {
-            Some((id, release)) => ((vec![(id.clone(), vec![release.clone()])]), false),
-            None => {
-                self.search(tg, replace.is_some(), &routes, tally, searching)
-                    .await
+        let mut busy = false;
+        let phases = phases(routes, ask.fast && ask.pick.is_none(), |id| {
+            self.registry.is_direct(id)
+        });
+        for phase in &phases {
+            let (offers, b) = match &ask.pick {
+                Some((id, release)) => ((vec![(id.clone(), vec![release.clone()])]), false),
+                None => {
+                    self.search(tg, replace.is_some(), phase, tally, searching)
+                        .await
+                }
+            };
+            busy |= b;
+            if let Some(out) = self
+                .grab_offers(app, tg, ask, replace, phase, offers, tally, &mut busy)
+                .await
+            {
+                return out;
             }
-        };
-        let mut busy = busy;
+        }
+        match (busy, tally.cooling) {
+            (true, _) => Outcome::Busy,
+            (false, Some(at)) => Outcome::Cooling(at),
+            (false, None) => Outcome::NoRelease,
+        }
+    }
+
+    /// Grabs the best of `offers` (at most `TRIES`): `Some` when the target is settled (grabbed, timed out, in
+    /// flight), `None` when every grab was refused.
+    #[allow(clippy::too_many_arguments)]
+    async fn grab_offers(
+        &self,
+        app: &AppState,
+        tg: &t::Target,
+        ask: &Ask,
+        replace: Option<i32>,
+        routes: &[Route],
+        offers: Vec<Offer>,
+        tally: &mut Tally,
+        busy: &mut bool,
+    ) -> Option<Outcome> {
         for (id, release) in merge(offers).into_iter().take(TRIES) {
             let Some(grab) = routes.iter().find(|r| r.0 == id).and_then(|r| r.2.clone()) else {
                 continue;
@@ -695,28 +747,28 @@ impl Plugins {
                 Ok(answer) => {
                     tracing::info!("acquisition: \"{}\" grabbed at \"{id}\"", tg.title);
                     let Some(row) = replace else {
-                        return Outcome::Grabbed(id);
+                        return Some(Outcome::Grabbed(id));
                     };
                     let new = answer["ref"].as_str().filter(|r| !r.is_empty());
                     let gone = super::queue_routes::replace(app, row, media, &id, new).await;
                     if let Err(e) = &gone {
                         tracing::warn!("acquisition: removing replaced row {row} failed: {e:?}");
                     }
-                    return match gone {
+                    return Some(match gone {
                         Ok(true) => Outcome::Grabbed(id),
                         _ => Outcome::Kept(id),
-                    };
+                    });
                 }
                 Err(RouteError::TimedOut) => {
                     tracing::warn!(
                         "acquisition: grab of \"{}\" at \"{id}\" timed out, left alone",
                         release["title"]
                     );
-                    return Outcome::TimedOut(id);
+                    return Some(Outcome::TimedOut(id));
                 }
-                Err(RouteError::InFlight) => return Outcome::Skipped("in flight"),
+                Err(RouteError::InFlight) => return Some(Outcome::Skipped("in flight")),
                 Err(e) => {
-                    busy |= matches!(e, RouteError::Busy | RouteError::Unavailable);
+                    *busy |= matches!(e, RouteError::Busy | RouteError::Unavailable);
                     if let RouteError::Cooling(at) = e {
                         tally.cool(at);
                     }
@@ -727,11 +779,7 @@ impl Plugins {
                 }
             }
         }
-        match (busy, tally.cooling) {
-            (true, _) => Outcome::Busy,
-            (false, Some(at)) => Outcome::Cooling(at),
-            (false, None) => Outcome::NoRelease,
-        }
+        None
     }
 
     /// One pass over the wanted targets `media` names, each within its scope (every target when `None`): the
@@ -1160,6 +1208,27 @@ mod tests {
             "tie: provider order"
         );
         assert_eq!(order(vec![tie, a])[0], "b:b1");
+    }
+
+    #[test]
+    fn a_fast_ask_searches_the_direct_routes_first() {
+        let r = |id: &str| (id.to_owned(), String::new(), None);
+        let routes = vec![r("slow"), r("acme.direct")];
+        let direct = |id: &str| id == "acme.direct";
+        let ids = |p: Vec<Vec<Route>>| -> Vec<Vec<String>> {
+            p.into_iter()
+                .map(|v| v.into_iter().map(|r| r.0).collect())
+                .collect()
+        };
+        assert_eq!(
+            ids(phases(routes.clone(), true, direct)),
+            [vec!["acme.direct"], vec!["slow"]]
+        );
+        assert_eq!(ids(phases(routes.clone(), false, direct)).len(), 1);
+        assert_eq!(
+            ids(phases(routes[..1].to_vec(), true, direct)),
+            [vec!["slow"]]
+        );
     }
 
     #[test]

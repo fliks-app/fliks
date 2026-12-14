@@ -185,6 +185,7 @@ export class KaraokeService {
       untracked(() => void this.loadUpcoming(ids));
     });
     inject(SseService).karaokeEvents.subscribe((e) => {
+      if (e.type === 'karaoke.request_changed') return;
       const id = this.itemId();
       const j = e as unknown as KaraokeJobChanged;
       if (e.type === 'sse.connected') {

@@ -17,7 +17,7 @@ pub mod services;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod track_tests;
+pub(crate) mod track_tests;
 
 use crate::{events::ExternalId, state::AppState};
 use axum::{

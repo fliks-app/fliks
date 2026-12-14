@@ -7,6 +7,7 @@ import type { StructuredLyrics } from '../../../core/services/api/lyrics.models'
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { DeviceService } from '../../../core/services/device.service';
 import { KaraokeRelayService } from '../../../core/services/karaoke/karaoke-relay.service';
+import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
 import { KaraokeService } from '../../../core/services/karaoke/karaoke.service';
 import { PartyService } from '../../../core/services/party/party.service';
 import { KaraokeStageComponent } from './karaoke-stage';
@@ -15,7 +16,7 @@ function remoteOutput(mode: string, level: number) {
   return { stemMode: signal(mode), vocalLevel: signal(level), stemsAvailable: signal(true), pitch: signal(0), position: signal(0), duration: signal(0), playing: signal(false), buffering: signal(false), rate: signal(1), setStemMode: vi.fn(), setVocalLevel: vi.fn(), setPitch: vi.fn() };
 }
 
-function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: boolean; party?: object; item?: object; voice?: object; canEdit?: boolean } = {}) {
+function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: boolean; party?: object; item?: object; voice?: object; canEdit?: boolean; pending?: object[]; tv?: boolean } = {}) {
   const audio = {
     canShiftKey: signal(opts.canShiftKey ?? true),
     stemMode: signal('original'),
@@ -60,9 +61,10 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({ karaoke: { tonics_major: 'C Db D Eb E F F# G Ab A Bb B', tonics_minor: 'Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm' } }) } } }),
       { provide: AudioPlayerService, useValue: audio },
       { provide: KaraokeService, useValue: karaoke },
+      { provide: KaraokeRequestsService, useValue: { pending: signal(opts.pending ?? []), upNext: signal((opts.pending ?? []).map((r: any) => ({ title: r.title, singer: '', request: r }))), enabled: signal(true), canApprove: signal(true), canCancel: (r: any) => r.by.userId === 2, stateLabel: (r: any) => `karaoke.request.state.${r.state}`, refresh: vi.fn(), openSearch: vi.fn(), approve: vi.fn(), cancel: vi.fn() } },
       { provide: KaraokeRelayService, useValue: { open: vi.fn(), close: vi.fn() } },
       { provide: PartyService, useValue: { active: signal(false), isHost: signal(false), programme: signal([]), item: signal(null), userName: () => '', ...opts.party } },
-      { provide: DeviceService, useValue: { isTv: signal(false), isTouch: signal(false), isPhone: signal(false) } },
+      { provide: DeviceService, useValue: { isTv: signal(opts.tv ?? false), isTouch: signal(false), isPhone: signal(false) } },
     ],
   });
   const f = TestBed.createComponent(KaraokeStageComponent);
@@ -157,21 +159,31 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(el.querySelector('[data-testid="karaoke-key-hint"]')!.textContent).toContain('karaoke.key_not_here');
   });
 
-  it('lists the next programme rows with their singers on the party display', () => {
-    const row = (itemId: number, title: string, addedBy: number) => ({ mediaId: 1, itemId, title, addedBy, hidden: false });
-    const { el } = create(undefined, {
-      party: {
-        active: signal(true),
-        isHost: signal(true),
-        item: signal({ mediaId: 1, itemId: 1 }),
-        programme: signal([row(1, 'Now', 5), row(2, 'Next', 6), row(3, 'Later', 5)]),
-        userName: (id: number) => (id === 6 ? 'Bo' : 'Ana'),
-      },
-    });
+  it('shows the pending requests after the programme with their state, and Approve for a manager', () => {
+    const request = { id: 1, state: 'approval', progress: null, title: 'Wanted', by: { userId: 2, username: 'Bo' }, approvalId: 9 };
+    const { el } = create(undefined, { pending: [request, { ...request, id: 2, state: 'downloading', progress: 40, title: 'Coming' }] });
     const text = el.querySelector('[data-testid="karaoke-up-next"]')!.textContent!;
-    expect(text).toContain('Next');
-    expect(text).toContain('Bo');
-    expect(text).not.toContain('Now');
+    expect(text).toContain('Wanted');
+    expect(text).toContain('karaoke.request.state.approval');
+    expect(text).toContain('karaoke.request.state.downloading');
+    expect(el.querySelectorAll('[data-testid="karaoke-request-approve"]')).toHaveLength(1);
+    expect(el.querySelectorAll('[data-testid="karaoke-request-cancel"]')).toHaveLength(2);
+  });
+
+  it('shows the invite QR on the TV display of a party, and no add button', () => {
+    const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: 'tok' }), inviteLink: (t: string) => `https://x/party/${t}` } });
+    expect(el.querySelector('[data-testid="karaoke-invite-qr"] img')).not.toBeNull();
+    expect(el.querySelector('[data-testid="karaoke-add-song"]')).toBeNull();
+  });
+
+  it('hides the QR without an invite token', () => {
+    const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: null }), inviteLink: () => '' } });
+    expect(el.querySelector('[data-testid="karaoke-invite-qr"]')).toBeNull();
+  });
+
+  it('offers the add button off the TV', () => {
+    const { el } = create();
+    expect(el.querySelector('[data-testid="karaoke-add-song"]')).not.toBeNull();
   });
 
   it('shows what a key shift lands on, its doubt and whether it fits the voice', () => {

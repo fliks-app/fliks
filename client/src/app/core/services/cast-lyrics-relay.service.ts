@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { LyricsApiService } from './api/lyrics-api.service';
 import { AudioPlayerService } from './audio-player/audio-player.service';
+import { KaraokeRequestsService } from './karaoke/karaoke-requests.service';
 import { KaraokeService } from './karaoke/karaoke.service';
 import { CastService } from './cast.service';
 import { chunkLyrics } from './cast-lyrics';
@@ -13,6 +14,7 @@ export class CastLyricsRelayService {
   private readonly audio = inject(AudioPlayerService);
   private readonly cast = inject(CastService);
   private readonly karaoke = inject(KaraokeService);
+  private readonly requests = inject(KaraokeRequestsService);
   private seq = 0;
   /** Each push rebuilds the receiver's lyrics: only a new track or a karaoke switch sends one. */
   private readonly itemId = computed(() => (this.cast.isConnected() && this.audio.musicMode() ? this.audio.track()?.itemId : undefined));
@@ -22,6 +24,16 @@ export class CastLyricsRelayService {
       const itemId = this.itemId();
       const karaoke = this.karaoke.stage();
       untracked(() => void this.push(itemId, karaoke));
+    });
+    // The receiver's strip under the lyrics, only while the karaoke stage is up; empty rows clear it.
+    effect(() => {
+      const connected = this.cast.isConnected();
+      const rows = !this.karaoke.stage() ? [] : this.requests.upNext().map(({ title, singer, request }) => ({
+        title,
+        singer,
+        ...(request ? { state: request.state, ...(request.progress !== null ? { progress: request.progress } : {}) } : {}),
+      }));
+      if (connected) untracked(() => this.cast.sendFliks({ kind: 'up_next', rows }));
     });
     // A preparation that ends writes the generated lyrics the receiver should show.
     this.karaoke.prepared.subscribe((id) => {

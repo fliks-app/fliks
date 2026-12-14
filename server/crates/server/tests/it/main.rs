@@ -27,6 +27,7 @@ mod importers;
 mod item_pairs;
 mod items;
 mod karaoke;
+mod karaoke_requests;
 mod kobo;
 mod kosync;
 mod libraries;

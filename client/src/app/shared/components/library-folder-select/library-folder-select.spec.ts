@@ -2,7 +2,8 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
-import { LibraryFolderSelectComponent, defaultFolderId } from './library-folder-select';
+import { LibraryFolderSelectComponent } from './library-folder-select';
+import { defaultFolderId } from './default-folder';
 
 function render(folders: { id: number; name: string; freeSpace?: number | null }[]) {
   TestBed.configureTestingModule({

@@ -133,4 +133,43 @@ final class PartyEventTests: XCTestCase {
         let party = try JSONDecoder.fliks.decode(Party.self, from: Data(json.utf8))
         XCTAssertEqual(party.proposals?.count, 1)
     }
+
+    func testKaraokeRequestEventAndItsStatus() {
+        let json = #"{"type":"karaoke.request_changed","id":4,"partyId":5,"itemId":null,"mediaId":null,"title":"Song","artist":null,"by":{"userId":1,"username":"a"},"state":"downloading","progress":40,"error":null,"warning":null,"approvalId":null,"source":{"itemId":9},"createdAt":"2026-12-01T10:00:00.000Z"}"#
+        guard case let .karaokeRequest(r)? = decode(json) else { return XCTFail("not a request event") }
+        XCTAssertEqual(r.id, 4)
+        XCTAssertEqual(r.by.username, "a")
+        XCTAssertTrue(r.isPending)
+        XCTAssertEqual(r.progress, 40)
+        XCTAssertEqual(r.state, "downloading")
+    }
+
+    func testRequestsMergeById() {
+        func row(_ id: Int, _ state: String) -> KaraokeRequest {
+            try! JSONDecoder().decode(KaraokeRequest.self, from: Data(#"{"id":\#(id),"partyId":1,"title":"t","by":{"username":"a"},"state":"\#(state)","progress":null}"#.utf8))
+        }
+        let merged = KaraokeRequest.merging([row(1, "searching"), row(2, "preparing")], row(1, "ready"))
+        XCTAssertEqual(merged.map(\.state), ["ready", "preparing"])
+        XCTAssertEqual(merged.filter(\.isPending).count, 1)
+        XCTAssertEqual(KaraokeRequest.merging(merged, row(3, "searching")).count, 3)
+    }
+
+    func testStatusTextShowsPercentOnlyWhileWorking() {
+        func row(_ state: String, _ progress: Int?) -> KaraokeRequest {
+            try! JSONDecoder().decode(KaraokeRequest.self, from: Data(#"{"id":1,"partyId":1,"title":"t","by":{"username":"a"},"state":"\#(state)","progress":\#(progress.map(String.init) ?? "null")}"#.utf8))
+        }
+        let word = { (s: String) in tr("karaoke.request.state.\(s)") }
+        XCTAssertEqual(row("downloading", 40).statusText, "\(word("downloading")) 40 %")
+        XCTAssertEqual(row("preparing", 7).statusText, "\(word("preparing")) 7 %")
+        XCTAssertEqual(row("downloading", nil).statusText, word("downloading"))
+        XCTAssertEqual(row("searching", 40).statusText, word("searching"))
+    }
+
+    @MainActor
+    func testRequestEventIsIgnoredWithoutAParty() {
+        let service = PartyService.shared
+        let row = try! JSONDecoder().decode(KaraokeRequest.self, from: Data(#"{"id":1,"partyId":1,"title":"t","by":{"username":"a"},"state":"searching","progress":null}"#.utf8))
+        service.handle(.karaokeRequest(row))
+        XCTAssertTrue(service.karaokeRequests.isEmpty)
+    }
 }

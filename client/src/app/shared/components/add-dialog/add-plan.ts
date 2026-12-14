@@ -3,7 +3,7 @@ import type { LibrarySummary } from '../../../core/services/api/libraries-api.se
 import type { FliksRequestRow, FliksRequestStatus, TitleKey } from '../../../core/services/api/requests.service';
 import type { WantSpec } from '../../../core/services/api/wants-api.service';
 import { kindOf } from '../../../core/media-kinds';
-import { defaultFolderId } from '../library-folder-select/library-folder-select';
+import { defaultFolderId } from '../library-folder-select/default-folder';
 
 /** What a page asks the dialog to add: a provider hit of any kind. */
 export interface AddRequest {

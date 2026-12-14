@@ -98,6 +98,9 @@ import os
     var openProposals: [PartyProposal] {
         proposals.filter { p in !queue.contains { $0.sameEntry(as: p.item) } }
     }
+    /// Requests of this party; the pending ones show under the karaoke stage.
+    private(set) var karaokeRequests: [KaraokeRequest] = []
+    var pendingRequests: [KaraokeRequest] { karaokeRequests.filter(\.isPending) }
     /// The rows after the playing one, at most the next three: what the karaoke stage lists with their singers.
     var upNext: [PartyItem] {
         PartyItem.upNext(after: live?.item, in: queue)
@@ -452,6 +455,7 @@ import os
         reset()
         applySnapshot(dto)
         clock.start()
+        Task { await loadKaraokeRequests() }
         Task {
             struct Catalog: Decodable { let defaults: [String] }
             if let catalog: Catalog = try? await APIClient.shared.get("/api/parties/reactions"), !catalog.defaults.isEmpty {
@@ -470,6 +474,7 @@ import os
         reactions = []
         queue = []
         proposals = []
+        karaokeRequests = []
         sheet = nil
         leaveConfirm = false
         lastRev = 0
@@ -535,6 +540,7 @@ import os
             lastRev = 0
             messages = []
             applySnapshot(dto)
+            Task { await loadKaraokeRequests() }
             onRejoined?()
         } catch APIError.badStatus(let code, let message) where [403, 404, 409].contains(code) && message != "party.error_no_connection" {
             closed(reason: code == 403 ? "kicked" : "host_ended")
@@ -582,6 +588,13 @@ import os
         Task { await loadQueue(id) }
     }
 
+    func loadKaraokeRequests() async {
+        guard let id = party?.id else { return }
+        guard let page: KaraokeRequest.Page = try? await APIClient.shared.get("/api/karaoke/requests", query: ["partyId": String(id)]),
+              party?.id == id else { return }
+        karaokeRequests = page.data
+    }
+
     private func loadQueue(_ id: Int) async {
         let items: [PartyItem]? = try? await APIClient.shared.get("/api/parties/\(id)/queue")
         if party?.id == id { queue = items ?? [] }
@@ -597,6 +610,9 @@ import os
             if partyId == party?.id, lobby { Task { await refetch() } }
         case .invited:
             break
+        case let .karaokeRequest(row):
+            guard let id = party?.id, row.partyId == id else { return }
+            karaokeRequests = KaraokeRequest.merging(karaokeRequests, row)
         case let .state(e):
             guard e.partyId == party?.id else { return }
             // The host's start is not announced to members: the first event after it reveals it.

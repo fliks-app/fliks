@@ -56,6 +56,7 @@ export const SERVER_SINCE = {
   libraryWatch: '7.5.0',
   // First release serving the admin dashboard routes (QoE history, health, transcoder load, media egress).
   dashboard: '7.5.0',
+  karaokeRequests: '7.7.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

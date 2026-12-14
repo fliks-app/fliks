@@ -82,7 +82,29 @@
     return !state.sender || state.sender === senderId;
   }
 
-  const api = { createAssembler, activeIndex, segments, createClock, claim, owns };
+  /** One strip entry: `title · singer`, then the percent of a request on its way, or an ellipsis while it waits. */
+  function upNextText(row) {
+    const title = row?.title ?? '';
+    const head = row?.singer ? `${title} · ${row.singer}` : String(title);
+    if (!row?.state) return head;
+    return `${head} · ${typeof row.progress === 'number' ? `${Math.round(row.progress)}%` : '…'}`;
+  }
+
+  /** Rows to show for an `up_next` message (capped at 6), or null when ignored; empty rows release the strip. */
+  function applyUpNext(state, senderId, msg) {
+    if (!msg || msg.kind !== 'up_next' || !Array.isArray(msg.rows) || !owns(state, senderId)) return null;
+    state.sender = msg.rows.length ? senderId : null;
+    return msg.rows.slice(0, 6);
+  }
+
+  /** Clears the strip when its owner disconnects; true when it did. */
+  function releaseUpNext(state, senderId) {
+    if (senderId !== state.sender) return false;
+    state.sender = null;
+    return true;
+  }
+
+  const api = { applyUpNext, releaseUpNext, upNextText, createAssembler, activeIndex, segments, createClock, claim, owns };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FliksLyrics = api;
 })(typeof self !== 'undefined' ? self : this);

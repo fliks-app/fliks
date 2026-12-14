@@ -1,4 +1,4 @@
-//! Wire events (`docs/spec/events-hub.md`, Events): the 71 `SseEvent` types, the 12 `DomainEvent`
+//! Wire events (`docs/spec/events-hub.md`, Events): the 76 `SseEvent` types, the 12 `DomainEvent`
 //! types and the plugin envelope. Field names and omission rules follow `JSON.stringify` of the 4.x objects.
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -410,6 +410,12 @@ pub enum SseEvent {
         stage: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         progress: Option<Num>,
+    },
+    /// A sing request's whole row (`docs/spec/karaoke.md` rule 48).
+    #[serde(rename = "karaoke.request_changed")]
+    KaraokeRequestChanged {
+        #[serde(flatten)]
+        request: serde_json::Map<String, Value>,
     },
     #[serde(rename = "activity.changed")]
     ActivityChanged {},
@@ -1062,6 +1068,7 @@ mod tests {
             OptimizeNodeState => json!({"type":"optimize.node_state","tokenId":1,"state":"down","error":"x"}),
             KaraokeModelChanged => json!({"type":"karaoke.model_changed","model":{"id":"m"}}),
             KaraokeJobChanged => json!({"type":"karaoke.job_changed","itemId":1,"state":"running","stage":"s","progress":0.5}),
+            KaraokeRequestChanged => json!({"type":"karaoke.request_changed","id":1,"partyId":null,"itemId":2,"mediaId":3,"title":"t","artist":null,"by":{"userId":4,"username":"u"},"state":"downloading","progress":40,"error":null,"warning":null,"approvalId":null,"source":{"itemId":2},"createdAt":"2026-01-01T00:00:00Z"}),
             MediaMoveCompleted => json!({"type":"media.move.completed","mediaId":1,"title":"t","files":2,"leftover":0}),
             MediaMoveFailed => json!({"type":"media.move.failed","mediaId":1,"title":"t","error":"e"}),
             SessionChanged => json!({"type":"session.changed","epoch":1,"itemId":2,"state":"playing","ownerTargetId":null}),

@@ -251,7 +251,9 @@ pub(crate) async fn full_detail(
         media["podcast"] = podcasts::detail(&st.db, id, a.user_id(), vis, &acq).await?;
     } else if media["type"] == MediaKind::Album.as_str() {
         let mut album = music::detail(&st.db, id, a.user_id(), vis, &acq).await?;
-        crate::karaoke::tag_tracks(st, &mut album).await?;
+        if let Some(tracks) = album["tracks"].as_array_mut() {
+            crate::karaoke::tag_tracks(st, tracks).await?;
+        }
         album["versions"] = crate::metadata::music::versions(st, id, vis).await?.into();
         media["album"] = album;
     }

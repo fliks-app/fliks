@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     http::{
-        auth::SessionAuthed,
+        auth::{Authed, SessionAuthed},
         validate::{PathParams, ValidJson},
     },
     state::AppState,
@@ -19,7 +19,7 @@ use axum::{
     http::StatusCode,
     routing::{delete, post},
 };
-use fliks_domain::party::{Item, Policy, Rule, same_row};
+use fliks_domain::party::{Item, Policy, Rule, Where, same_row};
 
 const DEFAULT_QUEUE_CAP: usize = 2;
 
@@ -42,6 +42,52 @@ async fn queue_cap(st: &AppState) -> usize {
         .clamp(1, 20)
 }
 
+/// What a user may do to a party's programme.
+pub struct Gate {
+    pub host: bool,
+    /// The caller's additions go by turn.
+    pub rotation: bool,
+    pub cap: usize,
+}
+
+async fn gate_of(st: &AppState, row: &super::db::Row, me: i32) -> R<Gate> {
+    let host = host_of(st, row) == me;
+    if !host && row.policy != Policy::Everyone {
+        return Err(fail(StatusCode::FORBIDDEN, "party.error_host_only"));
+    }
+    Ok(Gate {
+        host,
+        rotation: !host && row.rotation,
+        cap: queue_cap(st).await,
+    })
+}
+
+/// Whether `me` may add to the open party `id`: a member, the host or under policy `everyone`.
+pub async fn check_add(st: &AppState, me: i32, id: i32) -> R<Gate> {
+    let row = member_row(st, id, me).await?;
+    require_open(&row)?;
+    gate_of(st, &row, me).await
+}
+
+/// Whether `me` hosts party `id`; not a member of it is the 404 of an unknown party.
+pub async fn is_host(st: &AppState, me: i32, id: i32) -> R<bool> {
+    let row = member_row(st, id, me).await?;
+    Ok(host_of(st, &row) == me)
+}
+
+/// `me` is a member of party `id`, else the 404 of an unknown party.
+pub async fn assert_member(st: &AppState, me: i32, id: i32) -> R<()> {
+    member_row(st, id, me).await.map(drop)
+}
+
+/// The owner and every guest of the party.
+pub async fn audience(st: &AppState, id: i32) -> sqlx::Result<Vec<i32>> {
+    match db::get(&st.db, id).await? {
+        Some(row) => super::registry::members_of(st, &row).await,
+        None => Ok(vec![]),
+    }
+}
+
 /// Adds rows right after the playing one or at the end; a member of a party that takes turns has
 /// them placed by turn, within `karaoke.queue_cap` upcoming rows.
 #[utoipa::path(post, path = "/api/parties/{id}/programme/items", responses((status = 200)))]
@@ -51,44 +97,66 @@ pub async fn add_items(
     PathParams(id): PathParams<i32>,
     ValidJson(b): ValidJson<AddIn>,
 ) -> R<Json<PartyDto>> {
-    let me = a.user.id;
     if b.items.is_empty() || b.items.len() > MAX_PROGRAMME {
         return Err(fail(StatusCode::BAD_REQUEST, "party.error_invalid_item"));
     }
-    let mut row = member_row(&st, id, me).await?;
-    require_open(&row)?;
-    let _held = hold(&st, id).await;
-    row = row_of(&st, id).await?;
-    let host = host_of(&st, &row) == me;
-    if !host && row.policy != Policy::Everyone {
-        return Err(fail(StatusCode::FORBIDDEN, "party.error_host_only"));
-    }
-    let rule = if !host && row.rotation {
-        Rule::Turns {
-            cap: queue_cap(&st).await,
-        }
-    } else {
-        Rule::At(b.place)
-    };
     let items = b.items.into_iter().map(Item::from).collect();
-    edit_held(&st, &a, &mut row, Edit::Add(items, rule)).await?;
-    Ok(Json(dto(&st, &row, me, true).await?))
+    let row = add_for(&st, &a, id, items, b.place).await?;
+    Ok(Json(dto(&st, &row, a.user.id, true).await?))
+}
+
+/// What `POST /programme/items` does for `a`; a sing request calls it as its requester once the song is ready.
+pub async fn add_for(
+    st: &AppState,
+    a: &Authed,
+    id: i32,
+    items: Vec<Item>,
+    place: Where,
+) -> R<super::db::Row> {
+    let me = a.user.id;
+    let mut row = member_row(st, id, me).await?;
+    require_open(&row)?;
+    let _held = hold(st, id).await;
+    row = row_of(st, id).await?;
+    let gate = gate_of(st, &row, me).await?;
+    let rule = if gate.rotation {
+        Rule::Turns { cap: gate.cap }
+    } else {
+        Rule::At(place)
+    };
+    edit_held(st, a, &mut row, Edit::Add(items, rule)).await?;
+    Ok(row)
+}
+
+/// How many upcoming rows `me` added to party `id`.
+pub async fn upcoming_by(st: &AppState, id: i32, me: i32) -> sqlx::Result<usize> {
+    let (_, rows) = upcoming_rows(st, id).await?;
+    Ok(rows.iter().filter(|r| r.added_by == Some(me)).count())
 }
 
 /// The playing item (while live) and the items of the programme after its row (all of them before
 /// the start), in order.
 pub async fn upcoming_items(st: &AppState, party: i32) -> sqlx::Result<(Option<i32>, Vec<i32>)> {
+    let (current, rows) = upcoming_rows(st, party).await?;
+    let ids = rows.iter().filter_map(|r| r.item.item_id).collect();
+    Ok((current.and_then(|c| c.item_id), ids))
+}
+
+async fn upcoming_rows(
+    st: &AppState,
+    party: i32,
+) -> sqlx::Result<(Option<Item>, Vec<db::QueueRow>)> {
     let Some(row) = super::db::get(&st.db, party).await? else {
         return Ok((None, vec![]));
     };
-    let rows = super::db::programme_rows(&st.db, party).await?;
+    let mut rows = super::db::programme_rows(&st.db, party).await?;
     let current = (row.status == "live").then(|| row.item()).flatten();
     let from = current
         .as_ref()
         .and_then(|c| rows.iter().position(|r| same_row(&r.item, c)))
         .map_or(0, |i| i + 1);
-    let ids = rows[from..].iter().filter_map(|r| r.item.item_id).collect();
-    Ok((current.and_then(|c| c.item_id), ids))
+    rows.drain(..from);
+    Ok((current, rows))
 }
 
 /// The host removes any row but the playing one; a member removes the upcoming rows they added.
@@ -98,11 +166,17 @@ pub async fn remove_item(
     SessionAuthed(a): SessionAuthed,
     PathParams((id, item_id)): PathParams<(i32, i32)>,
 ) -> R<Json<PartyDto>> {
+    let row = remove_for(&st, &a, id, item_id).await?;
+    Ok(Json(dto(&st, &row, a.user.id, true).await?))
+}
+
+/// Takes the upcoming row of `item_id` out of party `id` as `a` (the rules of `remove_item`).
+pub async fn remove_for(st: &AppState, a: &Authed, id: i32, item_id: i32) -> R<super::db::Row> {
     let me = a.user.id;
-    let mut row = member_row(&st, id, me).await?;
+    let mut row = member_row(st, id, me).await?;
     require_open(&row)?;
-    let _held = hold(&st, id).await;
-    row = row_of(&st, id).await?;
+    let _held = hold(st, id).await;
+    row = row_of(st, id).await?;
     let rows = db::programme_rows(&st.db, id).await?;
     let at = rows
         .iter()
@@ -115,12 +189,11 @@ pub async fn remove_item(
     if playing == Some(at) {
         return Err(fail(StatusCode::CONFLICT, "party.error_item_playing"));
     }
-    if host_of(&st, &row) != me
-        && (rows[at].added_by != Some(me) || playing.is_some_and(|p| at < p))
+    if host_of(st, &row) != me && (rows[at].added_by != Some(me) || playing.is_some_and(|p| at < p))
     {
         return Err(fail(StatusCode::FORBIDDEN, "party.error_not_author"));
     }
     let item = rows[at].item.clone();
-    edit_held(&st, &a, &mut row, Edit::Remove(item)).await?;
-    Ok(Json(dto(&st, &row, me, true).await?))
+    edit_held(st, a, &mut row, Edit::Remove(item)).await?;
+    Ok(row)
 }

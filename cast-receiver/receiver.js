@@ -19,7 +19,7 @@ const context = cast.framework.CastReceiverContext.getInstance();
 const playerManager = context.getPlayerManager();
 const { EdlSkipPolicy, MuteGate, decodeWire } = self.FliksEdl;
 const { activeCue, cueText, bandGeometry } = self.FliksCues;
-const { createAssembler, activeIndex, segments, createClock, claim, owns } = self.FliksLyrics;
+const { applyUpNext, releaseUpNext, upNextText, createAssembler, activeIndex, segments, createClock, claim, owns } = self.FliksLyrics;
 
 // Receiver → sender bus. A fatal player error is forwarded here so web
 // senders can recover (refresh the live-session sid) or toast. Keep in
@@ -969,6 +969,21 @@ context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (e
     lyricsState.sender = null;
     dropLyrics();
   }
+});
+
+// The sender's `up_next` rows (programme and sing requests) form a strip under the lyrics; empty rows clear it.
+const upNextEl = document.getElementById('up-next');
+const upNextState = { sender: null };
+function setUpNext(rows) {
+  upNextEl.replaceChildren(...rows.map((row) => Object.assign(document.createElement('div'), { textContent: upNextText(row) })));
+  upNextEl.classList.toggle('show', rows.length > 0);
+}
+context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
+  const rows = applyUpNext(upNextState, event.senderId, event.data);
+  if (rows) setUpNext(rows);
+});
+context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (event) => {
+  if (releaseUpNext(upNextState, event.senderId)) setUpNext([]);
 });
 
 // --- Up next ----------------------------------------------------------------

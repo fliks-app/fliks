@@ -1,8 +1,6 @@
 import SwiftUI
 import os
 import UIKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
 /// Quick-connect pairing: the user types the code shown here on a signed-in device.
 /// Polls every 2s until the server flips the pairing to approved/denied/expired.
@@ -143,14 +141,5 @@ struct QuickConnectView: View {
         if !Task.isCancelled, viewState == .waiting {
             viewState = .expired
         }
-    }
-
-    private func qrImage(_ string: String) -> Image? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(string.utf8)
-        let context = CIContext()
-        guard let output = filter.outputImage,
-              let cg = context.createCGImage(output, from: output.extent) else { return nil }
-        return Image(decorative: cg, scale: 1)
     }
 }

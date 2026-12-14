@@ -6784,7 +6784,8 @@
       "storage_full": "Lo spazio del karaoke è pieno.",
       "unavailable": "Questo server non può preparare il karaoke.",
       "disabled": "Il karaoke è disattivato.",
-      "realign_running": "Una risincronizzazione è già in corso."
+      "realign_running": "Una risincronizzazione è già in corso.",
+      "request_busy": "Troppi brani in attesa."
     },
     "retry": "Prepara di nuovo",
     "stage_separate": "Separazione della voce · {{pct}} %",
@@ -6795,6 +6796,39 @@
     "remove_title": "Eliminare i dati del karaoke di questo brano?",
     "remove_message": "La voce separata e il testo generato di questo brano vengono eliminati, e una preparazione in corso si ferma.",
     "up_next": "A seguire",
+    "request": {
+      "title": "Canta un brano",
+      "placeholder": "Brano o artista",
+      "empty": "Nessun brano trovato",
+      "prepared": "Pronto",
+      "not_prepared": "Non preparato",
+      "ready": "{{title}} è pronto",
+      "retry": "Riprova",
+      "approve": "Approva",
+      "scan": "Scansiona per aggiungere brani",
+      "state": {
+        "searching": "Ricerca",
+        "approval": "In attesa di approvazione",
+        "downloading": "Download",
+        "preparing": "Preparazione",
+        "ready": "Pronto",
+        "failed": "Non riuscito",
+        "cancelled": "Annullato"
+      },
+      "error": {
+        "not_found": "Brano non trovato",
+        "no_source": "Nessuna fonte trovata",
+        "download_failed": "Download non riuscito",
+        "declined": "Rifiutato",
+        "quota": "Limite di richieste raggiunto",
+        "failed": "Non riuscito"
+      },
+      "warning": {
+        "no_lyrics": "Nessun testo",
+        "no_stems": "Suona l'originale"
+      },
+      "cancel": "Annulla richiesta"
+    },
     "play_original": "Riproduci l'originale",
     "upcoming_ready": "Karaoke pronto",
     "upcoming_preparing": "Karaoke in preparazione, {{pct}} %",
@@ -7500,7 +7534,8 @@
       "separate": "Separazione karaoke",
       "align": "Sincronizzazione dei testi karaoke",
       "melody": "Melodia karaoke",
-      "WatchSync": "Importazione di una cartella sorvegliata"
+      "WatchSync": "Importazione di una cartella sorvegliata",
+      "KaraokeRequest": "Richiesta di canzone"
     },
     "stop": {
       "not_active": "L'attività è già terminata.",
@@ -7555,6 +7590,14 @@
         "unknown": "Il lavoro non è riuscito. {{reason}}",
         "lease_lost": "Il worker ha smesso di rispondere mentre teneva il processo. {{reason}}",
         "hardware": "La codifica GPU non è riuscita. {{reason}}"
+      },
+      "karaoke": {
+        "not_found": "Canzone non trovata",
+        "no_source": "Nessuna fonte per questa canzone",
+        "download_failed": "Download non riuscito",
+        "declined": "Richiesta rifiutata",
+        "quota": "Quota di richieste raggiunta",
+        "failed": "Non riuscito"
       }
     },
     "wait": {
@@ -7592,6 +7635,12 @@
       "SubtitleTranslate": {
         "waiting": "In attesa di uno slot di traduzione",
         "translating": "Traduzione in corso"
+      },
+      "KaraokeRequest": {
+        "searching": "Ricerca",
+        "approval": "In attesa di approvazione",
+        "downloading": "Download",
+        "preparing": "Preparazione"
       }
     },
     "category": {
@@ -7602,7 +7651,8 @@
       "maintenance": "Manutenzione",
       "acquisition": "Download",
       "optimize": "Ottimizzazione",
-      "other": "Altro"
+      "other": "Altro",
+      "karaoke": "Karaoke"
     },
     "skipped": {
       "incomplete": "Il file non è ancora completo",

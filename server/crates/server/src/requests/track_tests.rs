@@ -15,14 +15,15 @@ const THREE: &str = "33333333-3333-4333-8333-333333333333";
 const LOST: &str = "44444444-4444-4444-8444-444444444444";
 const BONUS_RELEASE: &str = "55555555-5555-4555-8555-555555555555";
 
-struct Ctx {
-    app: Router,
-    pool: PgPool,
-    admin: String,
-    user: String,
+pub(crate) struct Ctx {
+    pub(crate) app: Router,
+    pub(crate) st: AppState,
+    pub(crate) pool: PgPool,
+    pub(crate) admin: String,
+    pub(crate) user: String,
 }
 
-async fn ctx(pool: PgPool) -> Ctx {
+pub(crate) async fn ctx(pool: PgPool) -> Ctx {
     crate::db::migrate(&pool).await.unwrap();
     let st = AppState::new(
         pool.clone(),
@@ -79,7 +80,10 @@ async fn ctx(pool: PgPool) -> Ctx {
     Ctx {
         admin: session::token(&st, 1, "admin").await,
         user: session::token(&st, 2, "user").await,
-        app: media::router().merge(super::router()).with_state(st),
+        app: media::router()
+            .merge(super::router())
+            .with_state(st.clone()),
+        st,
         pool,
     }
 }

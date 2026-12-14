@@ -6784,7 +6784,8 @@
       "storage_full": "Der Karaoke-Speicher ist voll.",
       "unavailable": "Dieser Server kann kein Karaoke vorbereiten.",
       "disabled": "Karaoke ist ausgeschaltet.",
-      "realign_running": "Eine Neusynchronisierung läuft bereits."
+      "realign_running": "Eine Neusynchronisierung läuft bereits.",
+      "request_busy": "Zu viele Lieder warten."
     },
     "retry": "Erneut vorbereiten",
     "stage_separate": "Stimme wird getrennt · {{pct}} %",
@@ -6795,6 +6796,39 @@
     "remove_title": "Karaoke-Daten dieses Titels löschen?",
     "remove_message": "Die getrennte Stimme und der erzeugte Text dieses Titels werden gelöscht, eine laufende Vorbereitung endet.",
     "up_next": "Als Nächstes",
+    "request": {
+      "title": "Ein Lied singen",
+      "placeholder": "Song oder Interpret",
+      "empty": "Keine Songs gefunden",
+      "prepared": "Bereit",
+      "not_prepared": "Nicht vorbereitet",
+      "ready": "{{title}} ist bereit",
+      "retry": "Erneut versuchen",
+      "approve": "Genehmigen",
+      "scan": "Scannen, um Songs hinzuzufügen",
+      "state": {
+        "searching": "Suche",
+        "approval": "Wartet auf Genehmigung",
+        "downloading": "Download",
+        "preparing": "Vorbereitung",
+        "ready": "Bereit",
+        "failed": "Fehlgeschlagen",
+        "cancelled": "Abgebrochen"
+      },
+      "error": {
+        "not_found": "Song nicht gefunden",
+        "no_source": "Keine Quelle gefunden",
+        "download_failed": "Download fehlgeschlagen",
+        "declined": "Abgelehnt",
+        "quota": "Anfragelimit erreicht",
+        "failed": "Fehlgeschlagen"
+      },
+      "warning": {
+        "no_lyrics": "Kein Text",
+        "no_stems": "Spielt das Original"
+      },
+      "cancel": "Anfrage abbrechen"
+    },
     "play_original": "Original abspielen",
     "upcoming_ready": "Karaoke bereit",
     "upcoming_preparing": "Karaoke wird vorbereitet, {{pct}} %",
@@ -7500,7 +7534,8 @@
       "separate": "Karaoke-Trennung",
       "align": "Karaoke-Textsynchronisierung",
       "melody": "Karaoke-Melodie",
-      "WatchSync": "Import eines überwachten Ordners"
+      "WatchSync": "Import eines überwachten Ordners",
+      "KaraokeRequest": "Songwunsch"
     },
     "stop": {
       "not_active": "Die Aufgabe ist bereits beendet.",
@@ -7555,6 +7590,14 @@
         "unknown": "Der Auftrag ist fehlgeschlagen. {{reason}}",
         "lease_lost": "Der Worker antwortete nicht mehr, während er die Aufgabe hielt. {{reason}}",
         "hardware": "Die GPU-Kodierung ist fehlgeschlagen. {{reason}}"
+      },
+      "karaoke": {
+        "not_found": "Song nicht gefunden",
+        "no_source": "Keine Quelle für diesen Song",
+        "download_failed": "Download fehlgeschlagen",
+        "declined": "Anfrage abgelehnt",
+        "quota": "Anfragelimit erreicht",
+        "failed": "Fehlgeschlagen"
       }
     },
     "wait": {
@@ -7592,6 +7635,12 @@
       "SubtitleTranslate": {
         "waiting": "Wartet auf einen Übersetzungsplatz",
         "translating": "Übersetzung läuft"
+      },
+      "KaraokeRequest": {
+        "searching": "Suche",
+        "approval": "Warten auf Freigabe",
+        "downloading": "Download",
+        "preparing": "Vorbereitung"
       }
     },
     "category": {
@@ -7602,7 +7651,8 @@
       "maintenance": "Wartung",
       "acquisition": "Downloads",
       "optimize": "Optimierung",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "karaoke": "Karaoke"
     },
     "skipped": {
       "incomplete": "Die Datei ist noch nicht vollständig",
