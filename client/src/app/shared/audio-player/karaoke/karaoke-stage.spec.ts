@@ -40,6 +40,7 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     micIssue: signal(null),
     difficulty: signal('medium'),
     showLane: signal(true),
+    settingsOpen: signal(false),
     latencyMs: signal(0),
     status: signal({ pitchShift: true }),
     store: { singers: () => [], frames: () => [] },
@@ -170,20 +171,14 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(el.querySelectorAll('[data-testid="karaoke-request-cancel"]')).toHaveLength(2);
   });
 
-  it('shows the invite QR on the TV display of a party, and no add button', () => {
+  it('shows the invite QR on the TV display of a party', () => {
     const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: 'tok' }), inviteLink: (t: string) => `https://x/party/${t}` } });
     expect(el.querySelector('[data-testid="karaoke-invite-qr"] img')).not.toBeNull();
-    expect(el.querySelector('[data-testid="karaoke-add-song"]')).toBeNull();
   });
 
   it('hides the QR without an invite token', () => {
     const { el } = create(undefined, { tv: true, party: { active: signal(true), party: signal({ inviteToken: null }), inviteLink: () => '' } });
     expect(el.querySelector('[data-testid="karaoke-invite-qr"]')).toBeNull();
-  });
-
-  it('offers the add button off the TV', () => {
-    const { el } = create();
-    expect(el.querySelector('[data-testid="karaoke-add-song"]')).not.toBeNull();
   });
 
   it('shows what a key shift lands on, its doubt and whether it fits the voice', () => {

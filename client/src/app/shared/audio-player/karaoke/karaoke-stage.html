@@ -69,49 +69,8 @@
     </div>
   }
 
-  <div class="scroll-ring-safe flex shrink-0 items-center justify-center gap-2 px-1 py-1 max-sm:flex-nowrap short:flex-nowrap sm:flex-wrap compact:sm:flex-nowrap" appTvSection data-testid="karaoke-controls">
-    <div class="flex min-w-0 items-center gap-2 rounded-full bg-base-200 p-1 max-sm:flex-1 short:flex-1 compact:sm:flex-1" role="group" [attr.aria-label]="'karaoke.mix' | translate">
-      <div class="join shrink-0">
-        @for (m of modes; track m) {
-          <button
-            type="button"
-            class="btn btn-sm join-item"
-            [class.btn-primary]="stemMode() === m"
-            [attr.aria-pressed]="stemMode() === m"
-            [disabled]="m !== 'original' && !stemsAvailable()"
-            (click)="setMode(m)"
-            [attr.data-testid]="'karaoke-mode-' + m"
-          >
-            @if (m === 'instrumental') {
-              <span class="max-sm:hidden short:hidden compact:sm:hidden">{{ 'karaoke.mode_instrumental' | translate }}</span>
-              <span class="sm:hidden short:inline compact:sm:inline">{{ 'karaoke.mode_instrumental_short' | translate }}</span>
-            } @else {
-              {{ 'karaoke.mode_' + m | translate }}
-            }
-          </button>
-        }
-      </div>
-      <input
-        type="range"
-        class="range range-primary range-xs min-w-0 flex-1 transition-opacity sm:w-36 sm:flex-none short:w-auto short:flex-1 compact:sm:w-auto compact:sm:flex-1"
-        [class.opacity-40]="stemMode() !== 'guide'"
-        min="0"
-        max="100"
-        step="5"
-        data-testid="karaoke-vocal-level"
-        [attr.aria-label]="'karaoke.vocal_level' | translate"
-        [value]="sliderValue()"
-        [disabled]="!stemsAvailable()"
-        (input)="setGuide(+$any($event.target).value / 100)"
-      />
-    </div>
-    <ng-container [ngTemplateOutlet]="actions" />
-  </div>
-  @if (pitch() !== 0) {
-    <p class="shrink-0 text-center text-sm text-base-content/60" data-testid="karaoke-key-stems-off">{{ 'karaoke.key_stems_off' | translate }}</p>
-  }
 
-  <dialog #settings class="modal" [class.modal-bottom]="sheet()" [class.modal-end]="!sheet()" data-testid="karaoke-settings-sheet" [attr.aria-label]="'karaoke.settings' | translate">
+  <dialog #settings class="modal" [class.modal-bottom]="sheet()" [class.modal-end]="!sheet()" data-testid="karaoke-settings-sheet" [attr.aria-label]="'karaoke.settings' | translate" (close)="karaoke.settingsOpen.set(false)">
     <div class="modal-box flex flex-col gap-4" [class.w-[360px]]="!sheet()">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-lg font-bold">{{ 'karaoke.settings' | translate }}</h3>
@@ -120,6 +79,37 @@
         </button>
       </div>
       <div class="scroll-ring-safe flex flex-col gap-4" appTvSection>
+        <div class="flex flex-col gap-2" role="group" [attr.aria-label]="'karaoke.mix' | translate">
+          <span class="text-sm font-semibold">{{ 'karaoke.mix' | translate }}</span>
+          <div class="join w-full">
+            @for (m of modes; track m) {
+              <button
+                type="button"
+                class="btn btn-sm join-item flex-1"
+                [class.btn-primary]="stemMode() === m"
+                [attr.aria-pressed]="stemMode() === m"
+                [disabled]="m !== 'original' && !stemsAvailable()"
+                (click)="setMode(m)"
+                [attr.data-testid]="'karaoke-mode-' + m"
+              >
+                {{ 'karaoke.mode_' + m | translate }}
+              </button>
+            }
+          </div>
+          <input
+            type="range"
+            class="range range-primary range-xs w-full transition-opacity"
+            [class.opacity-40]="stemMode() !== 'guide'"
+            min="0"
+            max="100"
+            step="5"
+            data-testid="karaoke-vocal-level"
+            [attr.aria-label]="'karaoke.vocal_level' | translate"
+            [value]="sliderValue()"
+            [disabled]="!stemsAvailable()"
+            (input)="setGuide(+$any($event.target).value / 100)"
+          />
+        </div>
         <div class="flex items-center justify-between gap-3">
           <span class="text-sm font-semibold">{{ 'karaoke.difficulty' | translate }}</span>
           <div class="join" role="group" [attr.aria-label]="'karaoke.difficulty' | translate">
@@ -226,22 +216,3 @@
     <form method="dialog" class="modal-backdrop"><button tabindex="-1">{{ 'karaoke.close' | translate }}</button></form>
   </dialog>
 </div>
-
-<ng-template #actions>
-<div class="flex items-center gap-1 rounded-full bg-base-200 p-1">
-  @if (canSing) {
-    <button type="button" class="btn btn-sm min-w-28 gap-1 rounded-full max-sm:btn-circle max-sm:min-w-0 short:btn-circle short:min-w-0 compact:sm:btn-circle compact:sm:min-w-0" [attr.aria-label]="(karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate" [class.btn-primary]="!karaoke.singing()" [class.btn-error]="karaoke.singing()" [attr.aria-pressed]="karaoke.singing()" [disabled]="karaoke.starting()" (click)="toggleSinging()" data-testid="karaoke-sing">
-      <svg [lucideIcon]="icons.Mic" class="h-4 w-4"></svg>
-      <span class="max-sm:hidden short:hidden compact:sm:hidden">{{ (karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate }}</span>
-    </button>
-  }
-  @if (requests.enabled() && !tv()) {
-    <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="requests.openSearch()" [attr.aria-label]="'karaoke.request.title' | translate" data-testid="karaoke-add-song">
-      <svg [lucideIcon]="icons.ListPlus" class="h-5 w-5"></svg>
-    </button>
-  }
-  <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="openSettings()" [attr.aria-label]="'karaoke.settings' | translate" data-testid="karaoke-settings">
-    <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
-  </button>
-</div>
-</ng-template>
