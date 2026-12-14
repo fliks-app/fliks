@@ -459,13 +459,14 @@ pub async fn total(db: &PgPool) -> sqlx::Result<i64> {
     .await
 }
 
-/// Rule 16: tracks with no karaoke job running, lacking a stem current for `want` ([`Stems::stale`]),
-/// then with `sync` those with lyrics and no word timing.
+/// Rule 16: tracks with no karaoke job running, with `separate` those lacking a stem current for `want`
+/// ([`Stems::stale`]), then with `sync` those with lyrics and no word timing.
 pub async fn unprepared(
     db: &PgPool,
     skip: &[i32],
     limit: i64,
     want: &Stamp,
+    separate: bool,
     sync: bool,
 ) -> sqlx::Result<Vec<i32>> {
     let profile = super::remote::profile_of(want);
@@ -481,7 +482,7 @@ pub async fn unprepared(
              WHERE i.id <> ALL($1)
                AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k."mediaFileId" = f.file
                                AND k.kind IN ('separate', 'align', 'melody') AND k.state IN ('queued', 'running'))) t
-           WHERE (held < {kinds}
+           WHERE ($8 AND held < {kinds}
                   AND NOT EXISTS (SELECT 1 FROM karaoke_steps j WHERE j."mediaFileId" = t.file AND j.kind = 'separate'
                                   AND j.outcome = 'failed' AND j.payload ->> 'profile' = $3))
               OR (held >= {kinds} AND $6
@@ -502,6 +503,7 @@ pub async fn unprepared(
     .bind(&want.version)
     .bind(sync)
     .bind(want.revision as i32)
+    .bind(separate)
     .fetch_all(db)
     .await
 }
