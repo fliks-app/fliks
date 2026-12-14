@@ -798,12 +798,12 @@ async fn one_ocr_run_per_source_track_even_when_requested_twice_at_once(pool: Pg
     codes.sort();
     assert_eq!(codes, [201, 409], "{a:?} {b:?}");
     // A placeholder deleted while its run is in flight leaves no row and no file behind.
+    // The row is written before the task ends, and a request in between is still a 409.
+    let key = json!({"fileId": c.file, "stream": 2});
     until("the first run finished", || async {
-        sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM subtitle_files WHERE "providerType" = 'ocr' AND status = 'downloaded'"#)
-            .fetch_one(&c.pool)
+        !crate::tasks::is_active(&c.st, "SubtitleOcr", &key)
             .await
             .unwrap()
-            == 1
     })
     .await;
     sqlx::query(r#"DELETE FROM subtitle_files WHERE "providerType" = 'ocr'"#)
