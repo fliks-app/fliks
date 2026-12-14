@@ -56,6 +56,7 @@ fn title_year(name: &str) -> (String, Option<i32>) {
         && let Some(inner) = name[open + 1..].strip_suffix(')')
         && inner.len() == 4
         && let Ok(year) = inner.parse::<i32>()
+        && crate::media::YEAR_RANGE.contains(&year)
         && !name[..open].trim().is_empty()
     {
         return (name[..open].trim().to_owned(), Some(year));
@@ -141,6 +142,11 @@ mod tests {
         assert_eq!(album_of_path("01.mp3"), AlbumGuess::default());
         assert_eq!(title_year("Vol (2) (x)"), ("Vol (2) (x)".into(), None));
         assert_eq!(title_year("(1999)"), ("(1999)".into(), None));
+        assert_eq!(
+            title_year("Ouverture (1812)"),
+            ("Ouverture (1812)".into(), None)
+        );
+        assert_eq!(title_year("Late (2101)"), ("Late (2101)".into(), None));
     }
 
     #[test]

@@ -88,9 +88,8 @@ pub struct Sample {
     pub release: Option<String>,
 }
 
-/// One probe of a file, `rel` its path under the library folder: the album record the scan and the
-/// creation of an unmatched album read. The path fills what the tags lack; an `anchored` album folder
-/// named `Artist/Album (Year)` wins over the tags.
+/// One probe of a file, `rel` its path under the library folder: the album record of the scan and of the
+/// creation. The path fills what the tags lack; an `anchored` `Artist/Album (Year)` folder wins.
 pub async fn sample(st: &AppState, path: &Path, rel: Option<&str>, anchored: bool) -> Sample {
     let t = match probe(st, path, false).await {
         Ok(p) => TrackTags::read(&p.info, &separators_of(st).await, stem(&file_name(path))),
@@ -125,14 +124,21 @@ pub async fn sample(st: &AppState, path: &Path, rel: Option<&str>, anchored: boo
     }
 }
 
-/// The key that tells the albums of a folder apart and the disc of a file: one probe of it.
-pub async fn album_key(st: &AppState, path: &Path, rel: &str) -> (Option<String>, Option<i32>) {
-    let Ok(p) = probe(st, path, false).await else {
-        return (None, None);
+/// What the tags of a file say of its album, for the grouping: one probe of it.
+pub async fn group_entry(
+    st: &AppState,
+    path: &Path,
+    rel: &str,
+) -> fliks_domain::music::group::Entry {
+    let mut e = fliks_domain::music::group::Entry {
+        rel: rel.to_owned(),
+        ..Default::default()
     };
-    let t = TrackTags::read(&p.info, &Separators::default(), stem(&file_name(path)))
-        .with_folder_disc(rel);
-    (t.album_key(), t.disc)
+    if let Ok(p) = probe(st, path, false).await {
+        let t = TrackTags::read(&p.info, &Separators::default(), stem(&file_name(path)));
+        (e.album, e.artist) = (t.album.clone(), t.group_artist());
+    }
+    e
 }
 
 /// The most frequent value, the first on a tie.
@@ -908,18 +914,16 @@ async fn album_facts(
     Ok(())
 }
 
-/// The cover of an audio file not imported yet, `root` the library folder it sits under when known: the
-/// folder's image, else the embedded picture.
+/// The cover of an audio file not imported yet, `root` the library folder it sits under when known (else
+/// the filesystem root): the folder's image, else the embedded picture.
 pub async fn file_cover(path: &Path, root: Option<&Path>) -> Option<Vec<u8>> {
-    let (p, root) = (path.to_path_buf(), root.map(Path::to_path_buf));
+    let (p, root) = (
+        path.to_path_buf(),
+        root.unwrap_or(Path::new("/")).to_path_buf(),
+    );
     tokio::task::spawn_blocking(move || {
-        let sidecar = match &root {
-            Some(r) => crate::ingest::fsx::rel_under(r, &p).and_then(|rel| sidecar_cover(r, &rel)),
-            None => p
-                .parent()
-                .and_then(|d| dir_cover(d, &fliks_domain::music::path::ALBUM_SIDECARS)),
-        };
-        sidecar.or_else(|| embedded_picture(&p))
+        let rel = crate::ingest::fsx::rel_under(&root, &p)?;
+        sidecar_cover(&root, &rel).or_else(|| embedded_picture(&p))
     })
     .await
     .ok()

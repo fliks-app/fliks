@@ -85,13 +85,14 @@ pub(super) fn parse_relink(v: Value, prefix: &str) -> Result<RelinkDto, AppError
                 v => v.as_f64(),
             };
             Some(
-                n.filter(|n| n.fract() == 0.0 && (1888.0..=2100.0).contains(n))
-                    .map(|n| n as i32)
-                    .ok_or_else(|| {
-                        AppError::bad_request(vec![format!(
-                            "{prefix}year must not be less than 1888"
-                        )])
-                    })?,
+                n.filter(|n| {
+                    let r = fliks_domain::media::YEAR_RANGE;
+                    n.fract() == 0.0 && (f64::from(*r.start())..=f64::from(*r.end())).contains(n)
+                })
+                .map(|n| n as i32)
+                .ok_or_else(|| {
+                    AppError::bad_request(vec![format!("{prefix}year must not be less than 1888")])
+                })?,
             )
         }
     };

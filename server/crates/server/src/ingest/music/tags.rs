@@ -112,6 +112,13 @@ fn year_of(date: Option<&str>) -> Option<i32> {
     date?.get(..4)?.parse().ok()
 }
 
+fn line(list: &[Named]) -> String {
+    list.iter()
+        .map(|n| n.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 impl TrackTags {
     /// `stem` is the file name without its extension: the title and the number of a file with no tags.
     pub fn read(info: &MediaInfo, seps: &Separators, stem: &str) -> Self {
@@ -204,18 +211,17 @@ impl TrackTags {
             .join(", ")
     }
 
-    /// The key that tells the albums of a folder apart: the release, else the album and the album artist
-    /// tag, empty when absent (never the track artist: a compilation stays one album).
-    pub fn album_key(&self) -> Option<String> {
-        self.release.clone().or_else(|| {
-            let norm = fliks_domain::music::matcher::normalize;
-            let artist: Vec<&str> = self.album_artists.iter().map(|n| n.name.as_str()).collect();
-            Some(format!(
-                "{}|{}",
-                norm(self.album.as_deref()?),
-                norm(&artist.join(", "))
-            ))
-        })
+    /// The artist that tells albums of one title apart: the album artist tag, else the track artist unless
+    /// the track is a compilation's; empty when none.
+    pub fn group_artist(&self) -> String {
+        match (
+            self.album_artists.is_empty(),
+            self.compilation || self.various,
+        ) {
+            (false, _) => line(&self.album_artists),
+            (true, false) => line(&self.artists),
+            (true, true) => String::new(),
+        }
     }
 
     /// The disc and its title from the folder a file sits in, when the tags name none.
@@ -416,7 +422,10 @@ mod tests {
         let b = TrackTags::of(&b, None, &Separators::default(), "y");
         let album = AlbumTags::of(&[a.clone(), b.clone()]);
         assert!(album.compilation && album.artist.is_empty() && album.artists.is_empty());
-        assert_eq!(a.album_key(), b.album_key());
+        assert_eq!(
+            (a.group_artist(), b.group_artist()),
+            (String::new(), String::new())
+        );
         let plain = TrackTags::of(&tags(), None, &Separators::default(), "x");
         let album = AlbumTags::of(&[plain]);
         assert!(!album.compilation);

@@ -361,15 +361,34 @@ fn walk_dir(
 /// `Author/Series/Title/CD1/part`: the root, four folders, then the file.
 const BOOK_DEPTH: usize = 4;
 
-fn progress(ctx: &TaskCtx, root: &str, current: usize, total: usize) {
-    ctx.st.hub.emit_task(SseEvent::TaskProgress {
-        command: "OrphanScan".into(),
-        current: Num(current as f64),
-        total: Num(total as f64),
-        message: root.to_owned(),
-        subject: None,
-    });
-    ctx.report(current as u64, Some(total as u64));
+/// The `OrphanScan` counter: files of every kind walked out of `total`, sent on each 25th.
+struct Progress<'a> {
+    ctx: &'a TaskCtx,
+    root: &'a str,
+    done: usize,
+    total: usize,
+}
+
+impl Progress<'_> {
+    fn emit(&self) {
+        let (current, total) = (self.done, self.total);
+        self.ctx.st.hub.emit_task(SseEvent::TaskProgress {
+            command: "OrphanScan".into(),
+            current: Num(current as f64),
+            total: Num(total as f64),
+            message: self.root.to_owned(),
+            subject: None,
+        });
+        self.ctx.report(current as u64, Some(total as u64));
+    }
+
+    fn advance(&mut self, files: usize) {
+        let before = self.done;
+        self.done += files;
+        if self.done / 25 != before / 25 {
+            self.emit();
+        }
+    }
 }
 
 /// What one folder walk found.
@@ -522,15 +541,19 @@ async fn scan_under(
         + music_files.len()
         + podcast_files.len()
         + 1;
-    progress(ctx, root, 0, total);
+    let mut progress = Progress {
+        ctx,
+        root,
+        done: 0,
+        total,
+    };
+    progress.emit();
     let root_p = Path::new(root);
     let mut groups: Vec<Group> = vec![];
     let mut group_at: HashMap<String, usize> = HashMap::new();
     let mut orphan_count = 0;
-    for (i, abs) in unlinked.iter().enumerate() {
-        if (i + 1) % 25 == 0 {
-            progress(ctx, root, i + 1, total);
-        }
+    for abs in &unlinked {
+        progress.advance(1);
         let name = file_name(abs);
         let abs_s = abs.to_string_lossy().into_owned();
         let (nums, rel, named, explicit) = episode_of(root_p, abs);
@@ -623,6 +646,7 @@ async fn scan_under(
     .await;
     orphan_count += works.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(works);
+    progress.advance(book_files.len());
     let volumes = comic_groups(
         root_p,
         folder_id,
@@ -633,8 +657,10 @@ async fn scan_under(
     .await;
     orphan_count += volumes.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(volumes);
+    progress.advance(comic_files.len());
     let albums = music_groups(
         st,
+        &mut progress,
         root_p,
         folder_id,
         &suggested(st, provider, MediaKind::Album),
@@ -654,7 +680,8 @@ async fn scan_under(
     .await;
     orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(shows);
-    progress(ctx, root, total, total);
+    progress.done = total;
+    progress.emit();
     Scanned {
         groups,
         skipped,
@@ -881,6 +908,7 @@ const MUSIC_PROBES: usize = 4;
 /// the files at the root one per album their tags name. Only albums with a file still unlinked are listed.
 async fn music_groups(
     st: &AppState,
+    progress: &mut Progress<'_>,
     root: &Path,
     folder_id: Option<i32>,
     provider: &str,
@@ -897,18 +925,18 @@ async fn music_groups(
     for chunk in all.chunks(MUSIC_PROBES) {
         entries.extend(
             futures_util::future::join_all(chunk.iter().map(|(rel, abs)| async move {
-                let (key, disc) = match is_linked(linked, abs) {
-                    false => music::album_key(st, abs, rel).await,
-                    true => (None, None),
-                };
-                fliks_domain::music::group::Entry {
-                    rel: (*rel).clone(),
-                    key,
-                    disc,
+                match is_linked(linked, abs) {
+                    false => music::group_entry(st, abs, rel).await,
+                    true => fliks_domain::music::group::Entry {
+                        rel: (*rel).clone(),
+                        linked: true,
+                        ..Default::default()
+                    },
                 }
             }))
             .await,
         );
+        progress.advance(chunk.len());
     }
     let mut out = vec![];
     for album in fliks_domain::music::group::group(&entries) {
@@ -1554,6 +1582,9 @@ async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     else {
         return Ok(());
     };
+    if d.media_type == MediaKind::Album {
+        d.reorganize = false;
+    }
     if matches!(d.media_type, MediaKind::Book | MediaKind::Album) {
         return Ok(());
     }

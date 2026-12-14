@@ -852,7 +852,7 @@ pub(super) async fn find_or_create_unmatched(
                     return Err(outside());
                 }
             }
-            // An album's cover is read once its files are settled: embedded first, then the folder's.
+            // An album's cover is read once its files are settled: the folder's first, then the embedded one.
             let artwork = match d.media_type {
                 MediaKind::Album => mw::Artwork::default(),
                 _ => group.artwork().await,

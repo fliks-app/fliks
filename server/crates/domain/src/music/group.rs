@@ -1,14 +1,15 @@
 //! Audio files into album candidates (`docs/spec/music.md`, section Grouping). Pure.
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A file of the scan, `/`-separated relative to its folder root, with the album its tags name.
-#[derive(Debug, Clone)]
+/// A file of the scan, `/`-separated relative to its folder root, with what its tags say of its album.
+#[derive(Debug, Clone, Default)]
 pub struct Entry {
     pub rel: String,
-    /// The release id, else the normalised album and album artist tag: albums of one folder are told apart by it.
-    pub key: Option<String>,
-    /// The disc the tags (else the disc folder) name.
-    pub disc: Option<i32>,
+    pub album: Option<String>,
+    /// The album artist tag, else the track artist unless the track is a compilation's: empty when none.
+    pub artist: String,
+    /// The file already belongs to an album: its folder is never split.
+    pub linked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,26 +152,39 @@ fn natural(s: &str) -> Vec<(u64, String)> {
     out
 }
 
-/// A key made of an album title (`album|artist`), not of a release id.
-fn is_title_key(key: &str) -> bool {
-    key.contains('|')
+/// The title as albums are told apart: a disc suffix (`(Disc 1)`, `[CD2]`, `- Disc 1`) off, normalised.
+fn title_key(album: &str) -> String {
+    let base = disc_name(album).and_then(|d| d.base);
+    super::matcher::normalize(base.as_deref().unwrap_or(album))
 }
 
-/// A folder holds one album unless its tags name several; then, as at the root, one album per key.
-/// Sibling folders whose tags name the same release, or the same title and artist on distinct discs,
-/// are one album whatever their names.
+#[derive(Default)]
+struct Folder {
+    titles: BTreeSet<String>,
+    linked: bool,
+}
+
+/// One album per folder, disc folders merged; split by title only when none of its files is linked
+/// (the root: title and artist).
 pub fn group(entries: &[Entry]) -> Vec<Album> {
-    let mut info: BTreeMap<String, (BTreeSet<&str>, BTreeSet<i32>)> = BTreeMap::new();
+    let title = |e: &Entry| e.album.as_deref().map(title_key).filter(|t| !t.is_empty());
+    let mut info: BTreeMap<String, Folder> = BTreeMap::new();
     for e in entries {
-        let i = info.entry(album_dir(&e.rel)).or_default();
-        i.0.extend(e.key.as_deref());
-        i.1.extend(e.disc);
+        let f = info.entry(album_dir(&e.rel)).or_default();
+        f.titles.extend(title(e));
+        f.linked |= e.linked;
     }
-    let split = |dir: &str| dir.is_empty() || info[dir].0.len() > 1;
+    let split = |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && !info[dir].linked);
     let mut by: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
     for e in entries {
         let dir = album_dir(&e.rel);
-        let key = if split(&dir) { e.key.clone() } else { None };
+        let key = match (split(&dir), title(e)) {
+            (true, Some(t)) if dir.is_empty() => {
+                Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
+            }
+            (true, t) => t,
+            _ => None,
+        };
         by.entry((dir, key)).or_default().push(e.rel.clone());
     }
     let dirs: BTreeSet<String> = by.keys().map(|(d, _)| d.clone()).collect();
@@ -180,8 +194,7 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         .filter(|(_, n)| *n)
         .map(|(d, _)| d)
         .collect();
-    let mut out: Vec<Album> = by
-        .into_iter()
+    by.into_iter()
         .map(|((dir, key), mut files)| {
             files.sort_by_key(|f| natural(f));
             // `0` follows `/`: the range holds exactly the folders below `dir`.
@@ -198,66 +211,25 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
                 anchored,
             }
         })
-        .collect();
-    let mut siblings: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
-    for (i, a) in out.iter().enumerate() {
-        if let Some((keys, _)) = info.get(&a.dir).filter(|_| !split(&a.dir))
-            && let Some(k) = keys.iter().next()
-        {
-            let parent = a.dir.rsplit_once('/').map_or("", |(p, _)| p);
-            siblings.entry((parent, k)).or_default().push(i);
-        }
-    }
-    let mut gone = vec![];
-    let mut merged: Vec<(usize, Vec<usize>, String)> = vec![];
-    for ((_, key), idx) in siblings {
-        let discs: Vec<&BTreeSet<i32>> = idx.iter().map(|&i| &info[&out[i].dir].1).collect();
-        let total: usize = discs.iter().map(|d| d.len()).sum();
-        let distinct = discs.iter().all(|d| !d.is_empty())
-            && total
-                == discs
-                    .iter()
-                    .flat_map(|d| d.iter())
-                    .collect::<BTreeSet<_>>()
-                    .len();
-        if idx.len() > 1 && (!is_title_key(key) || distinct) {
-            merged.push((idx[0], idx[1..].to_vec(), key.to_owned()));
-        }
-    }
-    for (first, rest, key) in merged {
-        let mut files = std::mem::take(&mut out[first].files);
-        for i in rest {
-            files.append(&mut out[i].files);
-            gone.push(i);
-        }
-        files.sort_by_key(|f| natural(f));
-        let a = &mut out[first];
-        (a.files, a.key, a.anchored) = (files, Some(key), false);
-    }
-    let mut i = 0;
-    out.retain(|_| {
-        i += 1;
-        !gone.contains(&(i - 1))
-    });
-    out
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn e(rel: &str, key: Option<&str>) -> Entry {
+    fn e(rel: &str, album: Option<&str>) -> Entry {
         Entry {
             rel: rel.into(),
-            key: key.map(str::to_owned),
-            disc: None,
+            album: album.map(str::to_owned),
+            ..Default::default()
         }
     }
 
-    fn ed(rel: &str, key: &str, disc: i32) -> Entry {
+    fn by(rel: &str, album: &str, artist: &str) -> Entry {
         Entry {
-            disc: Some(disc),
-            ..e(rel, Some(key))
+            artist: artist.into(),
+            ..e(rel, Some(album))
         }
     }
 
@@ -370,6 +342,53 @@ mod tests {
     }
 
     #[test]
+    fn disc_suffixes_of_the_tags_never_split_a_folder() {
+        let a = group(&[
+            e("Ana/Alpha/1.mp3", Some("Alpha (Disc 1)")),
+            e("Ana/Alpha/2.mp3", Some("Alpha [CD2]")),
+            e("Ana/Alpha/3.mp3", Some("Alpha - Disc 3")),
+            e("Ana/Alpha/4.mp3", Some("Alpha")),
+        ]);
+        assert_eq!((a.len(), a[0].key.clone(), a[0].anchored), (1, None, true));
+    }
+
+    #[test]
+    fn partial_album_artists_never_split_a_folder() {
+        let a = group(&[
+            by("Ana/Alpha/1.mp3", "Alpha", "Ana"),
+            e("Ana/Alpha/2.mp3", Some("Alpha")),
+            by("Ana/Alpha/3.mp3", "Alpha", "Ana Bo"),
+        ]);
+        assert_eq!(a.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_with_a_linked_file_is_never_split() {
+        let linked = Entry {
+            linked: true,
+            ..e("Ana/Alpha/1.mp3", None)
+        };
+        let a = group(&[
+            linked,
+            e("Ana/Alpha/2.mp3", Some("Beta")),
+            e("Ana/Alpha/3.mp3", Some("Gamma")),
+        ]);
+        assert_eq!((a.len(), a[0].anchored), (1, true));
+    }
+
+    #[test]
+    fn the_root_tells_greatest_hits_of_two_artists_apart_but_not_a_compilation() {
+        let a = group(&[
+            by("a.mp3", "Greatest Hits", "Ana"),
+            by("b.mp3", "Greatest Hits", "Bo"),
+            by("c.mp3", "Greatest Hits", "Ana"),
+        ]);
+        assert_eq!(a.len(), 2);
+        let a = group(&[by("a.mp3", "Hits", ""), by("b.mp3", "Hits", "")]);
+        assert_eq!(a.len(), 1);
+    }
+
+    #[test]
     fn marker_last_disc_folders_stand_for_their_base_name() {
         let a = group(&[
             e("Ana/A - Disc 1/1.mp3", None),
@@ -389,33 +408,18 @@ mod tests {
     }
 
     #[test]
-    fn sibling_folders_of_one_release_or_of_distinct_discs_merge() {
+    fn plain_album_folders_never_merge_whatever_their_tags() {
+        let rel = |p: &str| Entry {
+            artist: "Ana".into(),
+            ..e(p, Some("Alpha"))
+        };
         let a = group(&[
-            e("Ana/Alpha (A)/1.mp3", Some("r1")),
-            e("Ana/Alpha (B)/1.mp3", Some("r1")),
-            ed("Ana/Beta one/1.mp3", "beta|ana", 1),
-            ed("Ana/Beta two/1.mp3", "beta|ana", 2),
-            ed("Ana/Gamma one/1.mp3", "gamma|ana", 1),
-            ed("Ana/Gamma two/1.mp3", "gamma|ana", 1),
-            e("Ana/Delta one/1.mp3", Some("delta|ana")),
-            e("Ana/Delta two/1.mp3", Some("delta|ana")),
+            rel("Ana/Alpha/CD1/01.flac"),
+            rel("Ana/Alpha/CD2/01.flac"),
+            rel("Ana/Beta/01.mp3"),
         ]);
-        let mut names: Vec<_> = a
-            .iter()
-            .map(|x| (x.dir.as_str(), x.files.len(), x.anchored))
-            .collect();
-        names.sort();
-        assert_eq!(
-            names,
-            [
-                ("Ana/Alpha (A)", 2, false),
-                ("Ana/Beta one", 2, false),
-                ("Ana/Delta one", 1, true),
-                ("Ana/Delta two", 1, true),
-                ("Ana/Gamma one", 1, true),
-                ("Ana/Gamma two", 1, true),
-            ]
-        );
+        let got: Vec<_> = a.iter().map(|x| (x.dir.as_str(), x.files.len())).collect();
+        assert_eq!(got, [("Ana/Alpha", 2), ("Ana/Beta", 1)]);
     }
 
     #[test]
