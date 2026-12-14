@@ -28,6 +28,8 @@ const DISC_WORDS: [&str; 5] = ["cd", "disc", "disk", "disque", "digital media"];
 struct DiscName {
     number: Option<i32>,
     title: Option<String>,
+    /// The album name of a marker-last folder (`Album - Disc 1` is `Album`); none for a bare marker.
+    base: Option<String>,
 }
 
 fn disc_number(digits: &str) -> Option<i32> {
@@ -53,6 +55,7 @@ fn disc_name(seg: &str) -> Option<DiscName> {
             return Some(DiscName {
                 number: disc_number(&rest[..n]),
                 title: Some(title.to_owned()).filter(|t| !t.is_empty()),
+                base: None,
             });
         }
     }
@@ -70,6 +73,11 @@ fn disc_name(seg: &str) -> Option<DiscName> {
         .then(|| DiscName {
             number: disc_number(&body[body.len() - n..]),
             title: None,
+            base: Some(
+                s[..head.len()]
+                    .trim_end_matches(|c: char| c.is_whitespace() || "-_.:([".contains(c))
+                    .to_owned(),
+            ),
         })
     })
 }
@@ -78,14 +86,30 @@ pub fn is_disc_folder(seg: &str) -> bool {
     disc_name(seg).is_some()
 }
 
+/// The folder of a file with its bare disc folders (`CD 1`, `Disc 2 - Bonus`) off, and whether it is a
+/// name no folder holds: a marker-last folder (`Album - Disc 1`) stands for its base name (`Album`).
+fn album_dir_of(rel: &str) -> (String, bool) {
+    let mut segs: Vec<String> = rel.split('/').map(str::to_owned).collect();
+    segs.pop();
+    let mut named = false;
+    while let Some(d) = segs.last().and_then(|s| disc_name(s)) {
+        match d.base {
+            Some(base) => {
+                *segs.last_mut().expect("non-empty") = base;
+                named = true;
+                break;
+            }
+            None => {
+                segs.pop();
+            }
+        }
+    }
+    (segs.join("/"), named)
+}
+
 /// The folder of a file, the disc folders off.
 pub fn album_dir(rel: &str) -> String {
-    let mut segs: Vec<&str> = rel.split('/').collect();
-    segs.pop();
-    while segs.last().is_some_and(|s| is_disc_folder(s)) {
-        segs.pop();
-    }
-    segs.join("/")
+    album_dir_of(rel).0
 }
 
 fn innermost_disc(rel: &str) -> Option<DiscName> {
@@ -150,12 +174,19 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         by.entry((dir, key)).or_default().push(e.rel.clone());
     }
     let dirs: BTreeSet<String> = by.keys().map(|(d, _)| d.clone()).collect();
+    let named: BTreeSet<String> = entries
+        .iter()
+        .map(|e| album_dir_of(&e.rel))
+        .filter(|(_, n)| *n)
+        .map(|(d, _)| d)
+        .collect();
     let mut out: Vec<Album> = by
         .into_iter()
         .map(|((dir, key), mut files)| {
             files.sort_by_key(|f| natural(f));
             // `0` follows `/`: the range holds exactly the folders below `dir`.
             let anchored = !split(&dir)
+                && !named.contains(&dir)
                 && dirs
                     .range(format!("{dir}/")..format!("{dir}0"))
                     .next()
@@ -326,7 +357,8 @@ mod tests {
         ] {
             assert!(!is_disc_folder(n), "{n}");
         }
-        assert_eq!(album_dir("Ana/Album - Disc 1/a.mp3"), "Ana");
+        assert_eq!(album_dir("Ana/Album - Disc 1/a.mp3"), "Ana/Album");
+        assert_eq!(album_dir("Ana/Album/Disc 2 - Bonus/a.mp3"), "Ana/Album");
         assert_eq!(disc_of_folder("x/Album CD2/a.mp3"), Some(2));
         assert_eq!(disc_of_folder("x/Digital Media 03/a.mp3"), Some(3));
         assert_eq!(
@@ -335,6 +367,25 @@ mod tests {
         );
         assert_eq!(disc_title_of_folder("x/Disc 2/a.mp3"), None);
         assert_eq!(disc_title_of_folder("x/Album CD2/a.mp3"), None);
+    }
+
+    #[test]
+    fn marker_last_disc_folders_stand_for_their_base_name() {
+        let a = group(&[
+            e("Ana/A - Disc 1/1.mp3", None),
+            e("Ana/A - Disc 2/1.mp3", None),
+            e("Ana/B - Disc 1/1.mp3", None),
+        ]);
+        let got: Vec<_> = a
+            .iter()
+            .map(|x| (x.dir.as_str(), x.files.len(), x.anchored))
+            .collect();
+        assert_eq!(got, [("Ana/A", 2, false), ("Ana/B", 1, false)]);
+        let a = group(&[e("Ana/A CD1/1.mp3", None), e("Ana/A CD2/1.mp3", None)]);
+        assert_eq!(
+            (a.len(), a[0].dir.as_str(), a[0].files.len()),
+            (1, "Ana/A", 2)
+        );
     }
 
     #[test]

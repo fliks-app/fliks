@@ -874,6 +874,9 @@ async fn podcast_groups(
         .collect()
 }
 
+/// The tag probes of a scan in flight at once.
+const MUSIC_PROBES: usize = 4;
+
 /// The albums the audio files make: a folder with its disc folders is one unless its tags name several,
 /// the files at the root one per album their tags name. Only albums with a file still unlinked are listed.
 async fn music_groups(
@@ -888,17 +891,24 @@ async fn music_groups(
         .iter()
         .filter_map(|p| Some((fsx::rel_under(root, p)?, *p)))
         .collect();
+    // The engine probe is the cheapest tag read; a few at once keep a large library's scan short.
+    let all: Vec<(&String, &&PathBuf)> = by_rel.iter().collect();
     let mut entries = vec![];
-    for (rel, abs) in &by_rel {
-        let (key, disc) = match is_linked(linked, *abs) {
-            false => music::album_key(st, abs, rel).await,
-            true => (None, None),
-        };
-        entries.push(fliks_domain::music::group::Entry {
-            rel: rel.clone(),
-            key,
-            disc,
-        });
+    for chunk in all.chunks(MUSIC_PROBES) {
+        entries.extend(
+            futures_util::future::join_all(chunk.iter().map(|(rel, abs)| async move {
+                let (key, disc) = match is_linked(linked, abs) {
+                    false => music::album_key(st, abs, rel).await,
+                    true => (None, None),
+                };
+                fliks_domain::music::group::Entry {
+                    rel: (*rel).clone(),
+                    key,
+                    disc,
+                }
+            }))
+            .await,
+        );
     }
     let mut out = vec![];
     for album in fliks_domain::music::group::group(&entries) {
