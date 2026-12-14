@@ -36,6 +36,10 @@
       },
       "expect": {
         "body": {
+          "acquisition": {
+            "lastSearch": null,
+            "transfer": null
+          },
           "addedById": 1,
           "additionalFanartUrls": [],
           "ageRating": null,
