@@ -132,6 +132,8 @@ export class KaraokeService {
   readonly micIssue = signal<'denied' | 'unavailable' | null>(null);
   readonly latencyMs = signal(Number(readStored(LATENCY_KEY)) || 0);
   readonly difficulty = signal<Difficulty>(['easy', 'medium', 'hard'].includes(readStored(DIFFICULTY_KEY) ?? '') ? (readStored(DIFFICULTY_KEY) as Difficulty) : 'medium');
+  /** The stage's settings sheet, opened from the player menu. */
+  readonly settingsOpen = signal(false);
   /** The pitch lane on the stage. */
   readonly showLane = signal(readFlag(LANE_KEY, true));
   readonly board = signal<Board | null>(null);
@@ -426,6 +428,11 @@ export class KaraokeService {
     this.flushTimer = null;
     this.pending = [];
     this.singing.set(false);
+  }
+
+  toggleSinging(): void {
+    if (this.singing()) this.stopSinging();
+    else void this.startSinging();
   }
 
   private flush(): void {

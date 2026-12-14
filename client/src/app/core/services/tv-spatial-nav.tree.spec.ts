@@ -101,6 +101,22 @@ describe('TvSpatialNavService tree', () => {
     el.getBoundingClientRect = () => ({ left, top, width: 100, height: 40, right: left + 100, bottom: top + 40, x: left, y: top, toJSON: () => ({}) });
   };
 
+  it('bridges Up to the narrow row right above rather than a wide one further up', () => {
+    const nav = TestBed.inject(TvSpatialNavService) as unknown as Nav;
+    const wide = (el: HTMLElement, top: number) => {
+      el.getBoundingClientRect = () => ({ left: 0, top, width: 2000, height: 40, right: 2000, bottom: top + 40, x: 0, y: top, toJSON: () => ({}) });
+    };
+    const hero = row(-300);
+    wide(hero.row, -300);
+    const tabs = row(0);
+    const cards = row(100);
+    wide(cards.row, 100);
+    document.body.append(hero.row, tabs.row, cards.row);
+    for (const r of [hero.row, tabs.row, cards.row]) nav.registerContainer(r, { orientation: 'horizontal' });
+
+    expect(nav.findNeighborInTree(cards.button, 'up')).toBe(tabs.button);
+  });
+
   it('enters a row below a wide item on its leftmost card, below a card on the card under it', () => {
     const nav = TestBed.inject(TvSpatialNavService) as unknown as Nav;
     const section = document.body.appendChild(document.createElement('div'));
@@ -299,6 +315,21 @@ describe('TvSpatialNavService tree', () => {
       nav.scrollToFocus(el, getComputedStyle(el));
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
       expect(el.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('leaves the page put for a card already in view', () => {
+      const nav = TestBed.inject(TvSpatialNavService) as unknown as Nav;
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 300 });
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      const cards = document.body.appendChild(box(document.createElement('div'), 0, 40));
+      cards.setAttribute('data-scroller', '');
+      cards.scrollTo = vi.fn();
+      const el = cards.appendChild(box(document.createElement('button'), 0, 40));
+      el.style.scrollMarginTop = '24px';
+      nav.scrollToFocus(el, getComputedStyle(el));
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(scrollBy).not.toHaveBeenCalled();
     });
   });
 });

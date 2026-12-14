@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -34,7 +33,7 @@ const MAX_OFFSET_MS = 60000;
 /** The karaoke view: lyrics with word fill, the reference melody as a pitch lane, live scores, the mix bar and the settings. */
 @Component({
   selector: 'app-karaoke-stage',
-  imports: [NgTemplateOutlet, TranslatePipe, TvSectionDirective, LyricsViewComponent, CdgCanvasComponent, LucideDynamicIcon],
+  imports: [TranslatePipe, TvSectionDirective, LyricsViewComponent, CdgCanvasComponent, LucideDynamicIcon],
   templateUrl: './karaoke-stage.html',
 })
 export class KaraokeStageComponent {
@@ -52,7 +51,7 @@ export class KaraokeStageComponent {
   protected readonly requests = inject(KaraokeRequestsService);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('lane');
   private readonly primary = viewChild.required<ElementRef<HTMLElement>>('primary');
-  private readonly settings = viewChild.required<ElementRef<HTMLDialogElement>>('settings');
+  private readonly settings = viewChild<ElementRef<HTMLDialogElement>>('settings');
 
   readonly doc = input.required<StructuredLyrics>();
   /** Another device's session the stage follows; the local player when absent. */
@@ -179,6 +178,13 @@ export class KaraokeStageComponent {
       if (this.keyTimer) clearTimeout(this.keyTimer);
       cancelAnimationFrame(this.frame);
       this.relay.close('display');
+      this.karaoke.settingsOpen.set(false);
+    });
+    effect(() => {
+      const dialog = this.settings()?.nativeElement;
+      if (!dialog || this.karaoke.settingsOpen() === dialog.open) return;
+      if (dialog.open) dialog.close();
+      else dialog.showModal();
     });
     effect(() => {
       if (this.party.active() && this.party.isHost()) untracked(() => this.relay.open('display'));
@@ -229,17 +235,8 @@ export class KaraokeStageComponent {
     this.remember('guide');
   }
 
-  protected openSettings(): void {
-    this.settings().nativeElement.showModal();
-  }
-
   protected closeSettings(): void {
-    this.settings().nativeElement.close();
-  }
-
-  protected toggleSinging(): void {
-    if (this.karaoke.singing()) this.karaoke.stopSinging();
-    else void this.karaoke.startSinging();
+    this.karaoke.settingsOpen.set(false);
   }
 
   protected calibrate(): void {

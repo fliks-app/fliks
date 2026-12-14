@@ -212,7 +212,7 @@
                   </button>
                 }
               }
-              @if (hasLyrics() && !isTv()) {
+              @if (hasLyrics()) {
                 <button type="button" class="dropdown-item" [attr.aria-pressed]="lyricsHuge()" (click)="closeMenu(); toggleLyricsHuge()" data-testid="lyrics-huge">
                   <svg [lucideIcon]="icons.Type" class="h-4 w-4"></svg>
                   <span class="min-w-0 flex-1 truncate text-left">{{ 'lyrics.huge' | translate }}</span>
@@ -228,6 +228,12 @@
                   @if (karaoke.showLane()) {
                     <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
                   }
+                </button>
+              }
+              @if (karaoke.stage() && lyricsShown()) {
+                <button type="button" class="dropdown-item" (click)="closeMenu(); karaoke.settingsOpen.set(true)" data-testid="karaoke-settings">
+                  <svg [lucideIcon]="icons.SlidersHorizontal" class="h-4 w-4"></svg>
+                  <span class="min-w-0 flex-1 truncate text-left">{{ 'karaoke.settings' | translate }}</span>
                 </button>
               }
               @if (canEditLyrics) {
@@ -270,7 +276,7 @@
       </div>
 
       <div class="flex min-h-0 flex-1 flex-col gap-4 scroll-ring-safe sm:flex-row short:col-start-1 short:row-start-2 tv:gap-12" [class.overflow-hidden]="panelFills()" [class.overflow-y-auto]="!panelFills()" [class.short:min-h-0]="panelFills()" appTvSection>
-        <div class="player-cover-col fade-up-in flex shrink-0 flex-col items-center justify-center gap-3 max-sm:flex-1 sm:w-64 tv:w-[22rem]" [class.hidden]="lyricsShown() && !isTv()">
+        <div class="player-cover-col fade-up-in flex shrink-0 flex-col items-center justify-center gap-3 max-sm:flex-1 sm:w-64 tv:w-72" [class.hidden]="lyricsShown() && !isTv()">
           <div data-morph="cover" class="player-cover relative flex aspect-square w-full max-w-80 items-center justify-center overflow-hidden rounded-xl bg-base-300 text-base-content/20 short:max-w-32 sm:max-w-64 tv:max-w-none">
             @if (t.coverUrl | resolveUrl: 'medium'; as cover) {
               @if (!coverFailed()) {
@@ -483,14 +489,15 @@
         </button>
       </div>
       </div>
-      <div class="flex items-center gap-1" [class]="isTv() ? 'col-start-3 justify-self-end' : fullscreen() ? 'xl:not-short:col-start-3 xl:not-short:justify-self-end' : ''" appTvRow>
+      <!-- On a shared row the device menu takes the left column, the actions the right one. -->
+      <div class="flex items-center gap-1" [class]="isTv() ? 'contents' : fullscreen() ? 'xl:not-short:contents' : ''">
         @if (!isTv() && (playingOn.canPick() || deviceMenu()?.shown())) {
-          <app-dropdown-menu #deviceMenu placement="top-start">
+          <app-dropdown-menu #deviceMenu placement="top-start" [class]="fullscreen() ? 'xl:not-short:col-start-1 xl:not-short:row-start-1 xl:not-short:justify-self-start' : ''">
             <app-device-chip trigger (click)="refreshDevices()" />
             <app-remote-picker-list class="max-w-sm" [card]="true" [transferOnly]="true" />
           </app-dropdown-menu>
         }
-        <span class="flex-1"></span>
+      <div class="ml-auto flex items-center gap-1" [class]="isTv() ? 'col-start-3' : fullscreen() ? 'xl:not-short:col-start-3 xl:not-short:row-start-1' : ''" appTvRow>
         @if (showVolume()) {
           <button type="button" class="btn btn-ghost btn-circle" (click)="audio.toggleMute()" [attr.aria-label]="'player.volume' | translate" data-testid="audio-mute">
             @if (audio.muted() || audio.volume() === 0) {
@@ -510,6 +517,12 @@
             (input)="audio.setVolume(+$any($event.target).value)"
             data-testid="audio-volume"
           />
+        }
+        @if (karaoke.stage() && karaoke.canSing) {
+          @let singTip = (karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate;
+          <button type="button" class="btn btn-ghost btn-circle tooltip tooltip-left" [class.text-error]="karaoke.singing()" [attr.aria-pressed]="karaoke.singing()" [disabled]="karaoke.starting()" (click)="karaoke.toggleSinging()" [attr.aria-label]="singTip" [attr.data-tip]="singTip" data-testid="karaoke-sing">
+            <svg [lucideIcon]="icons.Mic" class="h-5 w-5"></svg>
+          </button>
         }
         @if (karaoke.singKind(); as kind) {
           @let label = singKeys[kind] | translate: { pct: karaoke.prepPct() };
@@ -573,6 +586,7 @@
         }
       </div>
       </div>
+      </div>
       } @else {
       <div class="flex items-center justify-center gap-1 sm:gap-3" appTvRow>
         <button type="button" class="btn btn-ghost btn-circle" (click)="local.previousChapter()" [attr.aria-label]="'audio_player.previous_chapter' | translate">
@@ -626,7 +640,7 @@
 
 @if (asSheet()) {
   <app-bottom-sheet [open]="sheetOpen()" [fullHeight]="true" [showBackdrop]="false" (closed)="audio.collapse()">
-    <div class="flex min-h-0 flex-1 flex-col px-4 pb-4 tv:px-[var(--page-p)] tv:py-[calc(var(--page-p)/2)]" [style.background]="backdrop()">
+    <div class="flex min-h-0 flex-1 flex-col px-4 pb-4 tv:px-16 tv:py-9" [style.background]="backdrop()">
       <ng-container *ngTemplateOutlet="full" />
     </div>
   </app-bottom-sheet>
