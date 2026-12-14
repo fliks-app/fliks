@@ -33,7 +33,7 @@
   }
   @if (hasLines()) {
     <div class="flex min-h-24 flex-1 flex-col justify-center short:min-h-24" data-relayout="karaoke-lines">
-      <app-lyrics-view class="block h-full sm:h-80 sm:max-h-full lg:h-full" [doc]="doc()" [large]="true" [output]="output()" [seekable]="lineSeek()" />
+      <app-lyrics-view class="block h-full sm:h-80 sm:max-h-full" [class.lg:h-full]="!tv()" [doc]="doc()" [large]="true" [output]="output()" [seekable]="lineSeek()" />
     </div>
   } @else if (!cdgFile()) {
     <div class="flex-1"></div>

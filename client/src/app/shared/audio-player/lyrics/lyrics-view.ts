@@ -73,7 +73,8 @@ export class LyricsViewComponent {
   private placed = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => cancelAnimationFrame(this.frame));
     effect(() => {
       this.audio.playing();
       this.audio.buffering();
@@ -94,6 +95,12 @@ export class LyricsViewComponent {
       const onManual = () => this.onManualScroll();
       box.addEventListener('wheel', onManual, { passive: true });
       box.addEventListener('touchmove', onManual, { passive: true });
+      // A resize or a new text size moves the lines under a fixed scrollTop.
+      const ro = new ResizeObserver(() => this.scrollToLine(untracked(this.first), 'instant'));
+      ro.observe(box);
+      const row = box.querySelector('[data-line]');
+      if (row) ro.observe(row);
+      destroyRef.onDestroy(() => ro.disconnect());
     });
     effect(() => {
       const i = this.first();

@@ -358,8 +358,8 @@
       }
       <ng-template #trackMeta>
         <div class="flex w-full items-center gap-3">
-          @if (lyricsShown()) {
-            <div animate.enter="fade-up-in" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-300 text-base-content/20 sm:h-20 sm:w-20">
+          @if (lyricsShown() && !isTv()) {
+            <div animate.enter="fade-up-in" data-morph="cover" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-300 text-base-content/20 sm:h-20 sm:w-20 short:h-14 short:w-14 compact:sm:h-14 compact:sm:w-14">
               @if (t.coverUrl | resolveUrl: 'thumb'; as cover) {
                 @if (!coverFailed()) {
                   <img [cachedSrc]="cover" alt="" class="h-full w-full object-cover" (error)="coverFailed.set(true)" />
@@ -426,9 +426,9 @@
       <!-- Outside TV the device menu offers it; a TV player has no device menu. -->
       @let canListenHere = isTv() && remoteView() && !parkedView() && !remoteSelected() && sync.canPlayHere();
       <!-- TV and the wide fullscreen player: the actions share the transport row, leaving the height to the lyrics. -->
-      <div [class]="isTv() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center' : fullscreen() ? 'contents xl:grid xl:grid-cols-[1fr_minmax(0,24rem)_1fr] xl:items-center' : 'contents'">
+      <div [class]="isTv() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center' : fullscreen() ? 'contents xl:not-short:grid xl:not-short:grid-cols-[1fr_minmax(0,24rem)_1fr] xl:not-short:items-center' : 'contents'">
       <!-- Elsewhere the button and the transport make a grid of their own, above the actions. -->
-      <div [class]="isTv() ? 'contents' : fullscreen() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center xl:contents' : 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center'">
+      <div [class]="isTv() ? 'contents' : fullscreen() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center xl:not-short:contents' : 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center'">
       @if (canListenHere) {
         <button type="button" animate.enter="fade-up-in" class="btn btn-primary col-start-1 row-start-1 justify-self-start" (click)="listenHere()" data-testid="audio-listen-here">
           <app-device-icon icon="tv" />
@@ -478,7 +478,7 @@
         </button>
       </div>
       </div>
-      <div class="flex items-center gap-1" [class]="isTv() ? 'col-start-3 justify-self-end' : fullscreen() ? 'xl:col-start-3 xl:justify-self-end' : ''" appTvRow>
+      <div class="flex items-center gap-1" [class]="isTv() ? 'col-start-3 justify-self-end' : fullscreen() ? 'xl:not-short:col-start-3 xl:not-short:justify-self-end' : ''" appTvRow>
         @if (!isTv() && (playingOn.canPick() || deviceMenu()?.shown())) {
           <app-dropdown-menu #deviceMenu placement="top-start">
             <app-device-chip trigger (click)="refreshDevices()" />

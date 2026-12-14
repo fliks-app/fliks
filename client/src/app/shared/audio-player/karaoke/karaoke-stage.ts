@@ -291,7 +291,7 @@ export class KaraokeStageComponent {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.paint(ctx, w, h, this.colours.ink, this.colours.primary);
     }
-    if (this.audio.playing()) this.frame = requestAnimationFrame(() => this.draw());
+    if (this.audio.playing() && this.karaoke.showLane()) this.frame = requestAnimationFrame(() => this.draw());
   }
 
   private paint(ctx: CanvasRenderingContext2D, w: number, h: number, ink: string, primary: string): void {
