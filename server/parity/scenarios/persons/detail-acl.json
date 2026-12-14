@@ -27,6 +27,10 @@
               "createdAt": "2026-01-01T00:00:00.000Z",
               "id": 1,
               "media": {
+                "acquisition": {
+                  "lastSearch": null,
+                  "transfer": null
+                },
                 "addedById": null,
                 "additionalFanartUrls": [],
                 "ageRating": null,
@@ -100,6 +104,10 @@
               "createdAt": "2026-01-01T00:00:00.000Z",
               "id": 3,
               "media": {
+                "acquisition": {
+                  "lastSearch": null,
+                  "transfer": null
+                },
                 "addedById": null,
                 "additionalFanartUrls": [],
                 "ageRating": null,
@@ -176,6 +184,10 @@
               "id": 5,
               "job": "Director",
               "media": {
+                "acquisition": {
+                  "lastSearch": null,
+                  "transfer": null
+                },
                 "addedById": null,
                 "additionalFanartUrls": [],
                 "ageRating": null,
