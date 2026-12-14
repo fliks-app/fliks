@@ -13,7 +13,7 @@ pub const EXPORT: &str = "fliks:plugin/metadata-provider@3.0.0";
 /// The kinds of work a provider may serve (the documented set of the WIT `kind`).
 pub const KINDS: [&str; 6] = ["movie", "series", "book", "comic", "album", "podcast"];
 /// The capabilities a kind lists, one per `metadata-provider` function family.
-pub const CAPABILITIES: [&str; 18] = [
+pub const CAPABILITIES: [&str; 19] = [
     "search",
     "work",
     "children",
@@ -32,6 +32,7 @@ pub const CAPABILITIES: [&str; 18] = [
     "artistSearch",
     "recordingSearch",
     "recordingReleases",
+    "musicSearch",
 ];
 /// The resources `snapshotTtlSecs` may name.
 pub const RESOURCES: [&str; 8] = [
@@ -265,7 +266,11 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
                         matches!(
                             c.as_str(),
                             Some(
-                                "lyrics" | "artistSearch" | "recordingSearch" | "recordingReleases"
+                                "lyrics"
+                                    | "artistSearch"
+                                    | "recordingSearch"
+                                    | "recordingReleases"
+                                    | "musicSearch"
                             )
                         )
                     })
@@ -273,7 +278,7 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
         })
     {
         return Err(
-            "provider.kinds: lyrics, artistSearch, recordingSearch and recordingReleases go under album only",
+            "provider.kinds: lyrics, artistSearch, recordingSearch, recordingReleases and musicSearch go under album only",
         );
     }
     // A show has a search, a work record, its episodes as children and images; nothing else applies to it.

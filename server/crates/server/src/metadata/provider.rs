@@ -96,6 +96,8 @@ pub struct ImageCandidate {
 pub enum Target {
     Artist,
     Recording,
+    /// Albums, artists and recordings in one call; each record names its kind in `hitType`.
+    All,
 }
 
 impl Target {
@@ -103,6 +105,7 @@ impl Target {
         match self {
             Self::Artist => "artist",
             Self::Recording => "recording",
+            Self::All => "all",
         }
     }
 
@@ -111,6 +114,7 @@ impl Target {
         match self {
             Self::Artist => "artistSearch",
             Self::Recording => "recordingSearch",
+            Self::All => "musicSearch",
         }
     }
 }
@@ -236,6 +240,10 @@ pub trait MetadataProvider: Send + Sync {
     ) -> Call<'a, Credits>;
     /// Whether `search` is answered for `kind`.
     fn has_search(&self, _kind: MediaKind) -> bool {
+        true
+    }
+    /// Whether `fetch_work` answers for `kind`: the provider can serve the page of its own hits.
+    fn has_work(&self, _kind: MediaKind) -> bool {
         true
     }
     /// Whether `search_target` is answered for `target`.

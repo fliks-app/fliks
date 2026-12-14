@@ -52,6 +52,8 @@ export interface SearchHit {
   /** Podcast hits only. */
   author?: string | null;
   episodeCount?: number | null;
+  /** The provider cannot serve the page: resolve it first. */
+  resolve?: boolean;
 }
 
 /** A video title as the lists and details answer it. */
@@ -73,6 +75,9 @@ export interface ArtistHit {
   artistType: string | null;
   country: string | null;
   personId: number | null;
+  imageUrl?: string | null;
+  /** The provider cannot serve the page: resolve it first. */
+  resolve?: boolean;
 }
 
 /** A recording the music provider found, with the album it is listed under; `existingMediaId` is the album of the track the library holds, `trackId` that track once it plays. */
@@ -90,6 +95,8 @@ export interface RecordingHit {
   /** The status of the caller's newest request covering this recording. */
   requestStatus?: FliksRequestStatus | null;
   trackId: number | null;
+  /** The provider cannot serve the page: resolve it first. */
+  resolve?: boolean;
 }
 
 export interface SearchOptions {

@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
@@ -15,6 +15,7 @@ import { holdsPermission } from '../../core/permissions';
 import { AuthService } from '../../core/services/auth.service';
 import { RequestsService } from '../../core/services/api/requests.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
+import { ToastService } from '../../core/services/toast.service';
 import { SearchStateService } from '../../core/services/search-state.service';
 
 const hit = (extra: Partial<SearchHit> = {}): SearchHit =>
@@ -23,6 +24,7 @@ const hit = (extra: Partial<SearchHit> = {}): SearchHit =>
 function setup(perms: string[] = ['media.create'], auto = perms.includes('media.create') ? ['movie', 'series', 'book', 'album'] : []) {
   const navigate = vi.fn();
   const resolveArtist = vi.fn(async () => ({ id: 77 }));
+  const resolve = vi.fn(async () => ({ provider: 'musicbrainz', externalId: 'g' }));
   const playTracks = vi.fn(async () => undefined);
   const albumTracks = vi.fn(async () => [{ itemId: 3 }, { itemId: 4 }]);
   TestBed.configureTestingModule({
@@ -36,14 +38,14 @@ function setup(perms: string[] = ['media.create'], auto = perms.includes('media.
       { provide: AuthService, useValue: { sharingDisabled: () => false, hasPermission: (p: string) => holdsPermission(perms, p) } },
       { provide: ScrollMemoryService, useValue: { activate: vi.fn(), restore: vi.fn(), deactivateIf: vi.fn() } },
       { provide: RequestsService, useValue: { autoKinds: signal(new Set(auto)), canAdd: signal(holdsPermission(perms, 'requests.create')) } },
-      { provide: MusicApiService, useValue: { resolveArtist } },
+      { provide: MusicApiService, useValue: { resolveArtist, resolve } },
       { provide: AudioPlayerService, useValue: { playTracks } },
       { provide: MusicDownloadsService, useValue: { albumTracks } },
     ],
   });
   TestBed.overrideComponent(SearchComponent, { set: { template: '', imports: [] } });
   const fixture = TestBed.createComponent(SearchComponent);
-  return { c: fixture.componentInstance, state: TestBed.inject(SearchStateService), navigate, resolveArtist, playTracks, albumTracks };
+  return { c: fixture.componentInstance, state: TestBed.inject(SearchStateService), navigate, resolveArtist, resolve, playTracks, albumTracks };
 }
 
 describe('SearchComponent hits', () => {
@@ -87,7 +89,7 @@ describe('SearchComponent hits', () => {
 
   const rec = (id: string, album: SearchHit, extra: Partial<RecordingHit> = {}) =>
     ({ provider: 'musicbrainz', externalId: id, title: id, artists: ['A'], durationMs: null, album, existingMediaId: null, state: null, trackId: null, ...extra }) as RecordingHit;
-  type View = { music(): { tracks: { state: string; key: string }[] }; addItem(i: object): void; onAdded(r: object): void; onCancelled(): void; openItem(i: object): Promise<void> };
+  type View = { music(): { tracks: { state: string; key: string }[]; albums: object[] }; addItem(i: object): void; onAdded(r: object): void; onCancelled(): void; openItem(i: object): Promise<void> };
 
   it('shows a track pending at once, then back to add when the add is cancelled', () => {
     const { c, state } = setup();
@@ -164,6 +166,30 @@ describe('SearchComponent hits', () => {
     await v.openItem(artists[1]!);
     expect(resolveArtist).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenLastCalledWith(['/artists', 5]);
+  });
+
+  it('resolves a search-only album before opening it, once, and swaps it into the results', async () => {
+    const { c, state, navigate, resolve } = setup();
+    state.query.set('x');
+    state.albumHits.set([hit({ mediaType: 'album', provider: 'acme', externalId: 'd1', title: 'Sample Album', artists: ['Sample Artist'], resolve: true })]);
+    const v = c as unknown as View;
+    await v.openItem(v.music().albums[0]!);
+    expect(resolve).toHaveBeenCalledWith({ kind: 'album', provider: 'acme', externalId: 'd1', title: 'Sample Album', artist: 'Sample Artist' });
+    expect(navigate).toHaveBeenCalledWith(['/add/album', 'musicbrainz', 'g'], { queryParams: undefined });
+    await v.openItem(v.music().albums[0]!);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays put and says so when the catalog does not know the album', async () => {
+    const { c, state, navigate, resolve } = setup();
+    resolve.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    state.query.set('x');
+    state.albumHits.set([hit({ mediaType: 'album', provider: 'acme', externalId: 'd1', resolve: true })]);
+    const v = c as unknown as View;
+    await v.openItem(v.music().albums[0]!);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledOnce();
   });
 
   it('shows a first page of the books and albums of the providers, then all on Show more', () => {

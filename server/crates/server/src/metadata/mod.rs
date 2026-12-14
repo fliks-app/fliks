@@ -126,6 +126,20 @@ impl Metadata {
         ids.iter().filter_map(ready).collect()
     }
 
+    /// The available plugins that declare `musicSearch`, in registration order: independent of the album order.
+    pub fn music_search_providers(&self) -> Vec<Namespace> {
+        let d = self.dynamic.read_clean();
+        d.added
+            .iter()
+            .filter(|id| {
+                d.providers
+                    .get(*id)
+                    .is_some_and(|p| p.available() && p.has_target_search(Target::All))
+            })
+            .copied()
+            .collect()
+    }
+
     /// The registry key of the plugin whose `seriesNamespaces` list `series`, available or not.
     pub fn plugin_of(&self, series: Namespace) -> Option<Namespace> {
         let d = self.dynamic.read_clean();

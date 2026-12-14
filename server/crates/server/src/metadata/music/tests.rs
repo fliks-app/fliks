@@ -38,6 +38,10 @@ pub(crate) struct MusicFake {
     pub lyrics_down: std::sync::atomic::AtomicBool,
     /// The registry key; the MusicBrainz one when none.
     pub key: Mutex<Option<Namespace>>,
+    /// What `search_target` answers for `musicSearch`; the provider declares it only when set.
+    pub targeted: Mutex<Vec<Value>>,
+    /// Declares no `work`: a search-only provider.
+    pub no_work: std::sync::atomic::AtomicBool,
 }
 
 impl MusicFake {
@@ -59,6 +63,22 @@ impl MetadataProvider for MusicFake {
     }
     fn has_persons(&self) -> bool {
         false
+    }
+    fn has_work(&self, _: MediaKind) -> bool {
+        !self.no_work.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn has_target_search(&self, t: crate::metadata::Target) -> bool {
+        t == crate::metadata::Target::All && !self.targeted.lock_clean().is_empty()
+    }
+    fn search_target<'a>(
+        &'a self,
+        _: crate::metadata::Target,
+        _: &'a Search<'a>,
+        _: &'a Resolved,
+        _: Priority,
+    ) -> Call<'a, Vec<Value>> {
+        let r = self.targeted.lock_clean().clone();
+        Box::pin(async move { Ok(r) })
     }
     fn serves_persons_of(&self, _: MediaKind, ns: Namespace) -> bool {
         ns == Namespace::MUSICBRAINZ

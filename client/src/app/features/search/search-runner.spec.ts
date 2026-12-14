@@ -42,10 +42,13 @@ function setup(delay = 0) {
     metadata: {
       searchAnswer,
       search: (k: string, q: string, o: unknown, s?: AbortSignal) => searchAnswer(k, q, o, s).then((a) => (a as { hits: unknown[] }).hits),
-      searchArtists: (_q: string, _o: unknown, s?: AbortSignal) => ask('artist', s),
-      searchRecordings: (_q: string, _o: unknown, s?: AbortSignal) => ask('recording', s),
     } as never,
-    music: { tracks: (_q: unknown, s?: AbortSignal) => ask('tracks', s), people: (_r: string, _q: unknown, s?: AbortSignal) => ask('artists', s) } as never,
+    music: {
+      search: (q: string, o: unknown, s?: AbortSignal) => {
+        (calls['music'] ??= []).push([q, o]);
+        return ask('music', s);
+      },
+    } as never,
     books: { persons: (_q: unknown, s?: AbortSignal) => ask('authors', s), collections: (_q: unknown, s?: AbortSignal) => ask('series', s) } as never,
     social: { searchUsers: (_q: string, s?: AbortSignal) => ask('people', s) } as never,
     persons: { search: (_q: string, s?: AbortSignal) => ask('persons', s) } as never,
@@ -60,7 +63,7 @@ describe('SearchRunner', () => {
   it('starts the library and the provider calls of the All chip together', () => {
     const { runner, asked } = setup();
     runner.run('matrix', 'all', { external: true, people: false, mediaParams: {} });
-    expect(Object.keys(asked).sort()).toEqual(['album', 'artist', 'artists', 'book', 'media', 'movie', 'persons', 'recording', 'series', 'tracks']);
+    expect(Object.keys(asked).sort()).toEqual(['book', 'media', 'movie', 'music', 'persons', 'series']);
   });
 
   it('lets each section land on its own while the others are pending', async () => {
@@ -86,10 +89,55 @@ describe('SearchRunner', () => {
     expect(state.movieHits().map((h) => h.externalId)).toEqual(['new']);
   });
 
+  const answer = (extra: object = {}) => ({
+    library: { albums: [{ id: 1, title: 'Sample Album' }], tracks: [{ itemId: 2 }], artists: [{ id: 3, name: 'Sample Artist' }] },
+    catalog: { albums: [hit('a')], artists: [{ provider: 'p', externalId: 'x' }], recordings: [{ provider: 'p', externalId: 'r' }] },
+    provider: 'p',
+    catalogFailed: false,
+    ...extra,
+  });
+
+  it('asks the music scope in one request and fills every list from it', async () => {
+    const { runner, asked, calls, state } = setup(350);
+    runner.run('sample', 'music', { external: true, people: false, mediaParams: {} });
+    expect(Object.keys(asked)).toEqual(['music']);
+    expect(calls['music']).toEqual([['sample', { limit: 10, catalog: true }]]);
+    expect(state.pending().has('music')).toBe(true);
+    asked['music']![0]!.resolve(answer());
+    await vi.waitFor(() => expect(state.albumHits()).toHaveLength(1));
+    expect(state.localAlbums().map((m) => m.title)).toEqual(['Sample Album']);
+    expect(state.localTracks()).toHaveLength(1);
+    expect(state.localArtists()).toHaveLength(1);
+    expect(state.artistHits()).toHaveLength(1);
+    expect(state.recordingHits()).toHaveLength(1);
+    expect(state.pending().size).toBe(0);
+    expect(state.failed().size).toBe(0);
+  });
+
+  it('skips the catalog when external search is off or the query is short, and widens a kind tab', () => {
+    const a = setup();
+    a.runner.run('sample', 'music-tracks', { external: false, people: false, mediaParams: {} });
+    expect(a.calls['music']).toEqual([['sample', { limit: 25, catalog: false }]]);
+    TestBed.resetTestingModule();
+    const b = setup();
+    b.runner.run('s', 'music', { external: true, people: false, mediaParams: {} });
+    expect(b.calls['music']![0]![1]).toMatchObject({ catalog: false });
+  });
+
+  it('lists only the kind of a tab, and flags a catalog that failed', async () => {
+    const { runner, asked, state } = setup();
+    runner.run('sample', 'music-artists', { external: true, people: false, mediaParams: {} });
+    asked['music']![0]!.resolve(answer({ catalogFailed: true }));
+    await vi.waitFor(() => expect(state.artistHits()).toHaveLength(1));
+    expect(state.albumHits()).toEqual([]);
+    expect(state.localTracks()).toEqual([]);
+    expect(state.failed().has('music')).toBe(true);
+  });
+
   it('asks the providers from two characters and never when external search is off', () => {
     const one = setup();
     one.runner.run('a', 'all', { external: true, people: false, mediaParams: {} });
-    expect(Object.keys(one.asked).sort()).toEqual(['artists', 'media', 'persons', 'tracks']);
+    expect(Object.keys(one.asked).sort()).toEqual(['media', 'music', 'persons']);
     TestBed.resetTestingModule();
     const off = setup();
     off.runner.run('matrix', 'movie', { external: false, people: false, mediaParams: {} });

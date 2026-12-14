@@ -11,17 +11,29 @@ import { splitYear } from './search-query';
 
 /** What each scope asks of the library and the providers, and the library kinds it lists. */
 export const SOURCES: Record<SearchScope, { local: SearchSource[]; provider: SearchSource[]; types?: MediaType[] }> = {
-  all: { local: ['media', 'tracks', 'artists', 'persons', 'people'], provider: ['movie', 'tv', 'book', 'album', 'artist', 'recording'] },
+  all: { local: ['media', 'music', 'persons', 'people'], provider: ['movie', 'tv', 'book'] },
   video: { local: ['media', 'persons'], provider: ['movie', 'tv'], types: ['movie', 'series'] },
   movie: { local: ['media'], provider: ['movie'], types: ['movie'] },
   series: { local: ['media'], provider: ['tv'], types: ['series'] },
   book: { local: ['media', 'authors', 'series'], provider: ['book'], types: ['book'] },
-  music: { local: ['media', 'tracks', 'artists'], provider: ['album', 'artist', 'recording'], types: ['album'] },
-  'music-tracks': { local: ['tracks'], provider: ['recording'] },
-  'music-artists': { local: ['artists'], provider: ['artist'] },
-  'music-albums': { local: ['media'], provider: ['album'], types: ['album'] },
+  music: { local: ['music'], provider: [] },
+  'music-tracks': { local: ['music'], provider: [] },
+  'music-artists': { local: ['music'], provider: [] },
+  'music-albums': { local: ['music'], provider: [] },
   people: { local: ['people'], provider: [] },
 };
+
+type MusicKind = 'tracks' | 'albums' | 'artists';
+
+/** The kinds of the music search a scope lists; the other kinds of the one response are dropped. */
+export const MUSIC_KINDS: Partial<Record<SearchScope, MusicKind[]>> = {
+  all: ['tracks', 'albums', 'artists'], music: ['tracks', 'albums', 'artists'],
+  'music-tracks': ['tracks'], 'music-albums': ['albums'], 'music-artists': ['artists'],
+};
+
+/** A kind tab lists more rows than the music overview. */
+const MUSIC_LIMIT = 10;
+const MUSIC_TAB_LIMIT = 25;
 
 /** The provider calls start from this many characters; the library from one. */
 export const PROVIDER_MIN_CHARS = 2;
@@ -109,10 +121,22 @@ export class SearchRunner {
     s.failed.set(new Set());
     this.dropOthers([...local, ...provider]);
 
+    const kinds = MUSIC_KINDS[scope] ?? [];
+    const pick = <T>(kind: MusicKind, rows: T[]): T[] => (kinds.includes(kind) ? rows : []);
+    const musicJob = async () => {
+      const r = await music.search(q, { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, catalog: opts.external && q.length >= PROVIDER_MIN_CHARS }, signal);
+      if (signal.aborted) return;
+      s.localAlbums.set(pick('albums', r.library.albums));
+      s.localTracks.set(pick('tracks', r.library.tracks));
+      s.localArtists.set(pick('artists', r.library.artists));
+      s.albumHits.set(pick('albums', r.catalog.albums));
+      s.recordingHits.set(pick('tracks', r.catalog.recordings));
+      s.artistHits.set(pick('artists', r.catalog.artists));
+      if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music'));
+    };
     const jobs: [SearchSource, (() => Promise<void>)][] = [
       ['media', async () => s.localResults.set(await this.libraryRows(q, scope, opts.mediaParams, mediaSignal))],
-      ['tracks', async () => s.localTracks.set(await music.tracks({ q, limit: 12 }, signal))],
-      ['artists', async () => s.localArtists.set(await music.people('artist', { q, limit: 12 }, signal))],
+      ['music', musicJob],
       ['authors', async () => s.localAuthors.set(await books.persons({ role: 'author', q, limit: 12 }, signal))],
       ['series', async () => s.localSeries.set(await books.collections({ kind: 'book', q, limit: 12 }, signal))],
       ['persons', async () => s.localPersons.set(await persons.search(q, signal))],
@@ -120,9 +144,6 @@ export class SearchRunner {
       ['movie', async () => s.movieHits.set(await hits('movie', 'movie'))],
       ['tv', async () => s.seriesHits.set(await hits('tv', 'series'))],
       ['book', async () => s.bookHits.set(await metadata.search('book', q, {}, signal))],
-      ['album', async () => s.albumHits.set(await metadata.search('album', q, {}, signal))],
-      ['artist', async () => s.artistHits.set(await metadata.searchArtists(q, {}, signal))],
-      ['recording', async () => s.recordingHits.set(await metadata.searchRecordings(q, {}, signal))],
     ];
     const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k));
     s.pending.set(new Set(asked.map(([k]) => k)));
@@ -249,11 +270,12 @@ export class SearchRunner {
   /** A scope change empties the sources the new scope does not ask. */
   private dropOthers(keep: SearchSource[]): void {
     const s = this.d.state;
-    const lists: Record<SearchSource, { set(v: never[]): void }> = {
-      media: s.localResults, tracks: s.localTracks, artists: s.localArtists, authors: s.localAuthors, series: s.localSeries, persons: s.localPersons, people: s.peopleResults,
-      movie: s.movieHits, tv: s.seriesHits, book: s.bookHits, album: s.albumHits, artist: s.artistHits, recording: s.recordingHits,
+    const lists: Partial<Record<SearchSource, { set(v: never[]): void }>> = {
+      media: s.localResults, authors: s.localAuthors, series: s.localSeries, persons: s.localPersons, people: s.peopleResults,
+      movie: s.movieHits, tv: s.seriesHits, book: s.bookHits,
     };
     for (const [k, l] of Object.entries(lists)) if (!keep.includes(k as SearchSource)) l.set([]);
+    if (!keep.includes('music')) for (const l of [s.localAlbums, s.localTracks, s.localArtists, s.albumHits, s.artistHits, s.recordingHits]) l.set([]);
   }
 }
 
