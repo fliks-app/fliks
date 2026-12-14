@@ -1,7 +1,7 @@
 //! The tags of one audio file as the music ingest reads them (`docs/spec/music.md`, section Tags). Pure.
 use fliks_domain::{
     external_id::ExternalProvider,
-    music::{provider::VARIOUS_ARTISTS, split::split},
+    music::{path::stem_parts, provider::VARIOUS_ARTISTS, split::split},
 };
 use fliks_engine_core::api::{MediaInfo, MediaTags};
 use serde_json::Value;
@@ -107,22 +107,16 @@ fn named(
     (out, dropped)
 }
 
-/// `01 - Title`, `1. Title`, `02_Title`: the number and the title of a file stem.
-pub fn stem_parts(stem: &str) -> (Option<i32>, String) {
-    let digits = stem.bytes().take_while(u8::is_ascii_digit).count();
-    if (1..=3).contains(&digits) {
-        let rest = &stem[digits..];
-        let title = rest.trim_start_matches(|c: char| c.is_whitespace() || "._-)".contains(c));
-        if title.len() < rest.len() && !title.is_empty() {
-            return (stem[..digits].parse().ok(), title.trim().to_owned());
-        }
-    }
-    (None, stem.trim().to_owned())
-}
-
 /// Year, from an `originalDate` text when the year tag is missing.
 fn year_of(date: Option<&str>) -> Option<i32> {
     date?.get(..4)?.parse().ok()
+}
+
+fn line(list: &[Named]) -> String {
+    list.iter()
+        .map(|n| n.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl TrackTags {
@@ -133,7 +127,7 @@ impl TrackTags {
     }
 
     pub fn of(t: &MediaTags, duration: Option<f64>, seps: &Separators, stem: &str) -> Self {
-        let (stem_number, stem_title) = stem_parts(stem);
+        let stem = stem_parts(stem);
         let (album_artists, various) = named(
             &t.album_artists,
             t.album_artist.as_deref(),
@@ -150,7 +144,7 @@ impl TrackTags {
             title: t
                 .title
                 .clone()
-                .or(Some(stem_title).filter(|s| !s.is_empty())),
+                .or(Some(stem.title).filter(|s| !s.is_empty())),
             album: t.album.clone(),
             artists: named(
                 &t.artists,
@@ -170,10 +164,10 @@ impl TrackTags {
             genres: split(&genres, &seps.genres),
             year: int(t.year).or_else(|| year_of(original.as_deref())),
             original_date: original,
-            disc: int(t.disc),
+            disc: int(t.disc).or(stem.disc),
             disc_total: int(t.disc_total),
             disc_title: t.disc_subtitle.clone(),
-            track: int(t.track).or(stem_number),
+            track: int(t.track).or(stem.track),
             recording: mbid(t.musicbrainz_recording_id.as_deref()),
             release_track: mbid(t.musicbrainz_track_id.as_deref()),
             release: mbid(t.musicbrainz_release_id.as_deref()),
@@ -217,15 +211,27 @@ impl TrackTags {
             .join(", ")
     }
 
-    /// The key that tells the albums of a folder at the root apart: the release, else album and artist.
-    pub fn album_key(&self) -> Option<String> {
-        AlbumTags::of(std::slice::from_ref(self)).key()
+    /// The artist that tells albums of one title apart: the album artist tag, else the track artist unless
+    /// the track is a compilation's; empty when none.
+    pub fn group_artist(&self) -> String {
+        match (
+            self.album_artists.is_empty(),
+            self.compilation || self.various,
+        ) {
+            (false, _) => line(&self.album_artists),
+            (true, false) => line(&self.artists),
+            (true, true) => String::new(),
+        }
     }
 
-    /// The disc of the folder a file sits in, when the tags name none.
+    /// The disc and its title from the folder a file sits in, when the tags name none.
     pub fn with_folder_disc(mut self, rel: &str) -> Self {
+        use fliks_domain::music::group::{disc_of_folder, disc_title_of_folder};
         if self.disc.is_none() {
-            self.disc = fliks_domain::music::group::disc_of_folder(rel);
+            self.disc = disc_of_folder(rel);
+        }
+        if self.disc_title.is_none() {
+            self.disc_title = disc_title_of_folder(rel);
         }
         self
     }
@@ -236,7 +242,7 @@ impl TrackTags {
 }
 
 /// What the tags of an album's files say about the album, read by one rule everywhere: the record, the
-/// identification, the grouping at a library root and the settle.
+/// identification, the settle.
 #[derive(Debug, Clone, Default)]
 pub struct AlbumTags {
     pub album: Option<String>,
@@ -308,18 +314,6 @@ impl AlbumTags {
             .collect::<Vec<_>>()
             .join(", ")
     }
-
-    /// The key that tells the albums of a folder at the root apart: the release, else the album and its artist.
-    pub fn key(&self) -> Option<String> {
-        self.release.clone().or_else(|| {
-            let norm = fliks_domain::music::matcher::normalize;
-            Some(format!(
-                "{}|{}",
-                norm(self.album.as_deref()?),
-                norm(&self.artist)
-            ))
-        })
-    }
 }
 
 /// Lyrics never reach `streamInfo`: the probe answer minus `tags.lyrics` and `tags.syncedLyrics`
@@ -387,9 +381,16 @@ mod tests {
             "07 - Night Ride",
         );
         assert_eq!((t.title.as_deref(), t.track), (Some("Night Ride"), Some(7)));
-        assert_eq!(stem_parts("1999"), (None, "1999".into()));
-        assert_eq!(stem_parts("Intro"), (None, "Intro".into()));
-        assert_eq!(stem_parts("12. Coda"), (Some(12), "Coda".into()));
+        let t = TrackTags::of(
+            &MediaTags::default(),
+            None,
+            &Separators::default(),
+            "02-05 - Night Ride",
+        );
+        assert_eq!(
+            (t.title.as_deref(), t.disc, t.track),
+            (Some("Night Ride"), Some(2), Some(5))
+        );
     }
 
     #[test]
@@ -421,7 +422,10 @@ mod tests {
         let b = TrackTags::of(&b, None, &Separators::default(), "y");
         let album = AlbumTags::of(&[a.clone(), b.clone()]);
         assert!(album.compilation && album.artist.is_empty() && album.artists.is_empty());
-        assert_eq!(a.album_key(), b.album_key());
+        assert_eq!(
+            (a.group_artist(), b.group_artist()),
+            (String::new(), String::new())
+        );
         let plain = TrackTags::of(&tags(), None, &Separators::default(), "x");
         let album = AlbumTags::of(&[plain]);
         assert!(!album.compilation);

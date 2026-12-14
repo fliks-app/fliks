@@ -44,6 +44,8 @@ const PROVIDER_CUT: Duration = Duration::from_secs(3);
 
 /// Names the registry key of the provider that answered a search.
 const PROVIDER_HEADER: HeaderName = HeaderName::from_static("x-fliks-provider");
+/// `1` on an answer a failed or slow provider degraded: an empty one is then no proof of "no result".
+pub(crate) const DEGRADED_HEADER: HeaderName = HeaderName::from_static("x-fliks-degraded");
 
 /// The kind a search segment names.
 pub(crate) fn segment_kind(seg: &str) -> Option<MediaKind> {
@@ -409,16 +411,13 @@ pub async fn search_hits(
         return none();
     }
     let book = kind == MediaKind::Book;
-    let (title, author, isbn, language) = if book {
-        (
-            field("title"),
-            field("author"),
-            field("isbn"),
-            field("language"),
-        )
+    let album = kind == MediaKind::Album;
+    let (title, isbn, language) = if book {
+        (field("title"), field("isbn"), field("language"))
     } else {
-        (None, None, None, None)
+        (None, None, None)
     };
+    let author = field("author").filter(|_| book || album);
     let query = Some(given)
         .filter(|g| !g.is_empty())
         .or_else(|| {
@@ -451,7 +450,8 @@ pub async fn search_hits(
     let search = Search {
         kind,
         query: &query,
-        year: wanted_year,
+        // An album is ranked by its year below, never filtered by it at the provider.
+        year: wanted_year.filter(|_| !album),
         title: title.as_deref(),
         author: author.as_deref(),
         author_id: None,
@@ -464,6 +464,7 @@ pub async fn search_hits(
     let pinned = pinned.filter(|_| !alone);
     let key = cache_key(&search, target, (named, pinned), &lang.tmdb_locale);
     let cached = super::search_cache::enabled().then(|| md.search_cache.get(&key, Instant::now()));
+    let mut degraded = false;
     let (mut hits, answered_by) = match cached.flatten() {
         Some(found) => found,
         None => {
@@ -479,6 +480,7 @@ pub async fn search_hits(
                 let wanted = title.as_deref().unwrap_or(&query);
                 rank_books(&mut found.hits, wanted, author.as_deref(), wanted_year);
             }
+            degraded = found.degraded;
             let answer = (found.hits, found.provider);
             if super::search_cache::enabled() && !found.degraded {
                 md.search_cache.put(key, answer.clone(), Instant::now());
@@ -486,8 +488,14 @@ pub async fn search_hits(
             answer
         }
     };
+    if album && target.is_none() {
+        rank_albums(&mut hits, &query, author.as_deref(), wanted_year);
+    }
     mark_target(&st.db, &a, kind, target, &mut hits).await?;
     let mut headers = HeaderMap::new();
+    if degraded {
+        headers.insert(DEGRADED_HEADER, HeaderValue::from_static("1"));
+    }
     if let Some(p) = answered_by.and_then(|p| HeaderValue::from_str(p.as_str()).ok()) {
         headers.insert(PROVIDER_HEADER, p);
     }
@@ -897,11 +905,57 @@ fn rank_books(hits: &mut [Value], title: &str, author: Option<&str>, year: Optio
     });
 }
 
+/// Album hits closest first by title, artist and year, as the identification ranks them; ties keep the
+/// provider's order.
+fn rank_albums(hits: &mut [Value], title: &str, artist: Option<&str>, year: Option<i64>) {
+    let year = year.and_then(|y| i32::try_from(y).ok());
+    hits.sort_by_cached_key(|v| {
+        let artists = v["artists"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        let hit_year = v["year"].as_i64().and_then(|y| i32::try_from(y).ok());
+        let d = fliks_domain::music::matcher::album_distance(
+            title,
+            artist.unwrap_or_default(),
+            year,
+            (v["title"].as_str().unwrap_or_default(), &artists, hit_year),
+        );
+        // Fixed point: `f64` is no `Ord`.
+        (d * 1e6) as i64
+    });
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Target, rank_books, target_hit};
+    use super::{Target, rank_albums, rank_books, target_hit};
     use fliks_domain::{external_id::Namespace, external_id::Namespaces, media::kind::MediaKind};
     use serde_json::json;
+
+    #[test]
+    fn albums_are_ranked_by_title_artist_and_year() {
+        let mut hits = vec![
+            json!({"title": "Alpha", "artists": ["Zed"], "year": 1999}),
+            json!({"title": "Alpha", "artists": ["Ana"], "year": 2010}),
+            json!({"title": "Alpha", "artists": ["Ana"], "year": 1999}),
+        ];
+        rank_albums(&mut hits, "Alpha", Some("Ana"), Some(1999));
+        let order: Vec<_> = hits
+            .iter()
+            .map(|h| {
+                (
+                    h["artists"][0].as_str().unwrap(),
+                    h["year"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(order, [("Ana", 1999), ("Ana", 2010), ("Zed", 1999)]);
+    }
 
     #[test]
     fn a_music_search_record_takes_the_shape_of_its_hit_type_and_keeps_it() {

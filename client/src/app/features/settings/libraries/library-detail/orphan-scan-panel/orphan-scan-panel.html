@@ -100,11 +100,11 @@
                         [ngModel]="vm.query" (ngModelChange)="edit(i, { query: $event })"
                         (keydown.enter)="search(i)" />
                     </label>
-                    @if (vm.group.mediaType === 'book') {
+                    @if (fromFileKind(vm.group)) {
                       <input type="text" class="input input-bordered input-sm w-48"
                         [ngModel]="vm.author" (ngModelChange)="edit(i, { author: $event })"
                         (keydown.enter)="search(i)"
-                        [placeholder]="'settings.libraries.scan_author_placeholder' | translate" />
+                        [placeholder]="(vm.group.mediaType === 'album' ? 'settings.libraries.scan_artist_placeholder' : 'settings.libraries.scan_author_placeholder') | translate" />
                     }
                     <input type="number" class="input input-bordered input-sm w-24"
                       [ngModel]="vm.year" (ngModelChange)="edit(i, { year: $event })"
@@ -120,7 +120,14 @@
                   }
 
                   @if (vm.searched && vm.results.length === 0 && !vm.searching) {
-                    <p class="text-sm text-base-content/60 italic">{{ 'settings.libraries.scan_no_match' | translate }}</p>
+                    @if (vm.searchFailed || vm.degraded) {
+                      <p class="text-sm text-warning flex items-center gap-2">
+                        {{ 'settings.libraries.scan_search_failed' | translate }}
+                        <button type="button" class="btn btn-xs btn-ghost" (click)="search(i)">{{ 'common.retry' | translate }}</button>
+                      </p>
+                    } @else {
+                      <p class="text-sm text-base-content/60 italic">{{ 'settings.libraries.scan_no_match' | translate }}</p>
+                    }
                   }
 
                   <div class="flex flex-col gap-1 max-h-60 overflow-auto">
@@ -136,9 +143,9 @@
                             <svg [lucideIcon]="icons.Check" class="h-3 w-3"></svg>
                           </span>
                         }
-                        @if (vm.group.mediaType === 'book') {
+                        @if (fromFileKind(vm.group)) {
                           <div class="h-14 min-w-9 rounded bg-base-300 shrink-0 overflow-hidden">
-                            <img [src]="bookCover(vm.group) | resolveUrl" alt="" loading="lazy"
+                            <img [src]="fileCover(vm.group) | resolveUrl" alt="" loading="lazy"
                               class="h-14 w-auto" (error)="$any($event.target).hidden = true" />
                           </div>
                           <div class="min-w-0">
@@ -186,7 +193,7 @@
                             }
                           </div>
                           <div class="text-sm text-base-content/60">
-                            @if (r.authors?.length) { {{ r.authors!.join(', ') }} · }
+                            @if (r.authors?.length || r.artists?.length) { {{ (r.authors?.length ? r.authors! : r.artists!).join(', ') }} · }
                             @if (r.year) { {{ r.year }} · } {{ r.provider | uppercase }}
                             @if (r.existingMediaId) {
                               · <span class="text-warning">{{ 'settings.libraries.scan_already' | translate }}</span>

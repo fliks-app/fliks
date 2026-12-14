@@ -785,7 +785,15 @@ pub(super) async fn find_or_create_unmatched(
         |r| PathBuf::from(resolve(&crate::libraries::sanitize_path(r), "/")),
     );
     let tagged = match d.media_type {
-        MediaKind::Album => crate::ingest::music::sample(st, &sample).await,
+        MediaKind::Album => Some(
+            crate::ingest::music::sample(
+                st,
+                &sample,
+                fsx::rel_under(&root, &sample).as_deref(),
+                !d.folder_name.is_empty(),
+            )
+            .await,
+        ),
         _ => None,
     };
     let group = record::Group {
@@ -844,7 +852,7 @@ pub(super) async fn find_or_create_unmatched(
                     return Err(outside());
                 }
             }
-            // An album's cover is read once its files are settled: embedded first, then the folder's.
+            // An album's cover is read once its files are settled: the folder's first, then the embedded one.
             let artwork = match d.media_type {
                 MediaKind::Album => mw::Artwork::default(),
                 _ => group.artwork().await,
@@ -864,7 +872,7 @@ pub(super) async fn find_or_create_unmatched(
                     library_default_language: lib.dl,
                     record,
                     lock_title: typed.is_some(),
-                    lock_year: d.year.is_some(),
+                    lock_year: d.year.is_some_and(|y| Some(i64::from(y)) != guessed_year),
                     wants: disk_wants(d),
                     artwork,
                 },

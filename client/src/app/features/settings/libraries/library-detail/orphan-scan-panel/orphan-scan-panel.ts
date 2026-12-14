@@ -37,14 +37,14 @@ import { KIND_REGISTRY, kindOf } from '../../../../../core/media-kinds';
 const PAGE_SIZE = 20;
 const SEARCH_CONCURRENCY = 8;
 
-/** The ISBN or ASIN the files of a book name: the settle identifies the book from it. */
+/** The ISBN or ASIN of a book, or the MusicBrainz id of an album, its files name: the settle identifies it from it. */
 export function bookFileId(group: OrphanGroup): OrphanFileId | undefined {
-  return group.fileIds.find((f) => f.provider === 'isbn' || f.provider === 'asin');
+  return group.fileIds.find((f) => ['isbn', 'asin', 'musicbrainz'].includes(f.provider));
 }
 
-/** A book is identified from its file at settle, with a confidence floor, unless a hit is picked. */
+/** A book or an album is identified from its files at settle, with a confidence floor, unless a hit is picked. */
 function identifiesFromFile(group: OrphanGroup): boolean {
-  return group.mediaType === 'book';
+  return group.mediaType === 'book' || group.mediaType === 'album';
 }
 
 /** Whether a search hit is the title one of the file ids names. */
@@ -66,7 +66,7 @@ function unsearchable(vm: GroupVM): boolean {
 interface GroupVM {
   group: OrphanGroup;
   query: string;
-  /** Books only: narrows the search. */
+  /** Books and albums: narrows the search (the artist, for an album). */
   author: string;
   year: number | null;
   results: SearchHit[];
@@ -79,8 +79,10 @@ interface GroupVM {
   done: boolean;
   /** The user chose the selected row: an import keeps it instead of choosing again. */
   chosen: boolean;
-  /** Every provider failed: shown as no result, never linked unmatched from here. */
+  /** Every provider failed: never linked unmatched from here. */
   searchFailed: boolean;
+  /** A provider failed before the answer: an empty one is not a "no result". */
+  degraded: boolean;
   error: string;
   collapsed: boolean;
 }
@@ -243,6 +245,7 @@ export class OrphanScanPanelComponent {
           done: false,
           chosen: false,
           searchFailed: false,
+          degraded: false,
           error: '',
           collapsed: false,
         })),
@@ -352,6 +355,7 @@ export class OrphanScanPanelComponent {
       fromFile: identifiesFromFile(this.groups()[index].group),
       chosen: false,
       searchFailed: false,
+      degraded: false,
       searched: false,
       searching: false,
     });
@@ -370,11 +374,11 @@ export class OrphanScanPanelComponent {
     const stale = () => generation !== this.scanGeneration || this.latestSearch.get(index) !== seq;
     try {
       const provider = vm.group.suggestedProvider;
-      const author = vm.group.mediaType === 'book' ? vm.author.trim() || undefined : undefined;
-      const results = await this.metadata.search(vm.group.mediaType, query, { year: vm.year ?? undefined, provider, author });
+      const author = identifiesFromFile(vm.group) ? vm.author.trim() || undefined : undefined;
+      const { hits: results, degraded } = await this.metadata.searchAnswer(vm.group.mediaType, query, { year: vm.year ?? undefined, provider, author });
       if (stale()) return;
 
-      // Auto-select the match a file id names; a book is identified from its file.
+      // Auto-select the match a file id names; a book or an album is identified from its files.
       const auto = results.find((r) => namesHit(vm.group.fileIds, r));
       const fromFile = !!auto || identifiesFromFile(vm.group);
       // The row the user sees selected is the row an import uses.
@@ -382,6 +386,7 @@ export class OrphanScanPanelComponent {
         results,
         searching: false,
         searched: true,
+        degraded,
         pick: auto ?? (fromFile ? null : (results[0] ?? null)),
         fromFile,
         chosen: false,
@@ -402,9 +407,10 @@ export class OrphanScanPanelComponent {
 
   readonly key = searchResultKey;
   protected readonly bookFileId = bookFileId;
+  protected readonly fromFileKind = identifiesFromFile;
 
   /** The cover the group's first file carries, if it has one. */
-  protected bookCover(group: OrphanGroup): string {
+  protected fileCover(group: OrphanGroup): string {
     return `/api/imports/orphans/cover?path=${encodeURIComponent(group.files[0].filePath)}`;
   }
 

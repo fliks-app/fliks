@@ -52,7 +52,7 @@ const scanResult = (
     folderName,
     guessTitle: folderName,
     guessYear: 2001,
-    ...(mediaType === 'book' ? { guessAuthors: ['Author One'] } : {}),
+    ...(mediaType === 'book' || mediaType === 'album' ? { guessAuthors: ['Author One'] } : {}),
     fileIds,
     suggestedProvider: 'tmdb',
     files: [
@@ -116,17 +116,24 @@ function setup(
 }
 
 type KindSearch = { searchMovie: (...a: never[]) => unknown; searchTv: (...a: never[]) => unknown };
-const withSearchByKind = (m: KindSearch) =>
-  ({
+const withSearchByKind = (m: KindSearch) => {
+  const search = (kind: string, query: never, opts?: { year?: number; provider?: string; author?: string }) =>
+    (kind === 'series' ? m.searchTv : m.searchMovie)(
+      query,
+      opts?.year as never,
+      opts?.provider as never,
+      opts?.author as never,
+    );
+  return {
     ...m,
-    search: (kind: string, query: never, opts?: { year?: number; provider?: string; author?: string }) =>
-      (kind === 'series' ? m.searchTv : m.searchMovie)(
-        query,
-        opts?.year as never,
-        opts?.provider as never,
-        opts?.author as never,
-      ),
-  }) as unknown as MetadataService;
+    search,
+    searchAnswer: async (...a: Parameters<typeof search>) => ({
+      hits: await search(...a),
+      provider: null,
+      degraded: false,
+    }),
+  } as unknown as MetadataService;
+};
 
 describe('OrphanScanPanelComponent skipped files', () => {
   it('lists the files the scan skipped under a collapsed summary', async () => {
@@ -227,6 +234,16 @@ describe('OrphanScanPanelComponent.importAll', () => {
     await panel.autoImportAll();
     expect(relinked[0].externalId).toBeUndefined();
     expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('identifies an album from its files, searching with its artist and picking no hit', async () => {
+    const searchMovie = vi.fn(() => Promise.resolve([result(11, 'First')]));
+    const { panel } = setup(['Alpha'], { searchMovie }, [], 'album');
+    await panel.scanPath('/medias', ['album'], 'musicbrainz');
+
+    expect(searchMovie).toHaveBeenCalledWith('Alpha', 2001, 'tmdb', 'Author One');
+    expect(panel.groups()[0].pick).toBeNull();
+    expect(panel.groups()[0].fromFile).toBe(true);
   });
 
   it('keeps the file-id choice on autoImportAll and on re-clicking the identify option', async () => {

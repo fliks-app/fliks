@@ -249,6 +249,7 @@ pub fn apply(
             CONTENT_LENGTH,
             ETAG,
             HeaderName::from_static("x-fliks-provider"),
+            HeaderName::from_static("x-fliks-degraded"),
         ]);
     // Media and downloads stay byte-for-byte: already compressed, or served with a length and ranges.
     let compress = DefaultPredicate::new()

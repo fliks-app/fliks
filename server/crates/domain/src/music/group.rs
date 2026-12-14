@@ -1,12 +1,15 @@
 //! Audio files into album candidates (`docs/spec/music.md`, section Grouping). Pure.
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A file of the scan, `/`-separated relative to its folder root, with the album its tags name.
-#[derive(Debug, Clone)]
+/// A file of the scan, `/`-separated relative to its folder root, with what its tags say of its album.
+#[derive(Debug, Clone, Default)]
 pub struct Entry {
     pub rel: String,
-    /// Normalised album and album artist, or the release id: files of the root are told apart by it.
-    pub key: Option<String>,
+    pub album: Option<String>,
+    /// The album artist tag, else the track artist unless the track is a compilation's: empty when none.
+    pub artist: String,
+    /// The file already belongs to an album: its folder is never split.
+    pub linked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,32 +23,110 @@ pub struct Album {
     pub anchored: bool,
 }
 
-/// `CD1`, `Disc 2`, `Disk 1`, `Disque 1`, any case, the space optional.
-pub fn is_disc_folder(seg: &str) -> bool {
-    let s = seg.to_lowercase();
-    ["cd", "disc", "disk", "disque"].iter().any(|p| {
-        s.strip_prefix(p)
-            .is_some_and(|n| !n.trim().is_empty() && n.trim().bytes().all(|b| b.is_ascii_digit()))
+const DISC_WORDS: [&str; 5] = ["cd", "disc", "disk", "disque", "digital media"];
+
+/// A disc folder name read: its number (when it fits 1 to 999) and the title that follows the marker.
+struct DiscName {
+    number: Option<i32>,
+    title: Option<String>,
+    /// The album name of a marker-last folder (`Album - Disc 1` is `Album`); none for a bare marker.
+    base: Option<String>,
+}
+
+fn disc_number(digits: &str) -> Option<i32> {
+    digits.parse().ok().filter(|d| (1..=999).contains(d))
+}
+
+/// `CD1`, `Disc 2 - Bonus`, `Digital Media 1` (the marker first, the space optional), or the marker last
+/// (`Album - Disc 1`, `Album CD2`), any case. `vol`, `part` and `act` are no disc marker.
+fn disc_name(seg: &str) -> Option<DiscName> {
+    let s = seg.trim();
+    let lower = s.to_ascii_lowercase();
+    let digits_of = |t: &str| t.bytes().take_while(u8::is_ascii_digit).count();
+    for w in DISC_WORDS {
+        let Some(rest) = lower.strip_prefix(w) else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        let n = digits_of(rest);
+        let after = &rest[n..];
+        if n > 0 && after.chars().next().is_none_or(|c| !c.is_alphanumeric()) {
+            let title = s[s.len() - after.len()..]
+                .trim_matches(|c: char| c.is_whitespace() || "-_.:()[]".contains(c));
+            return Some(DiscName {
+                number: disc_number(&rest[..n]),
+                title: Some(title.to_owned()).filter(|t| !t.is_empty()),
+                base: None,
+            });
+        }
+    }
+    let body = lower.trim_end_matches([')', ']']).trim_end();
+    let n = body.bytes().rev().take_while(u8::is_ascii_digit).count();
+    let before = body[..body.len() - n].trim_end();
+    DISC_WORDS.iter().find_map(|w| {
+        let head = before.strip_suffix(w)?;
+        (n > 0
+            && head
+                .chars()
+                .next_back()
+                .is_some_and(|c| !c.is_alphanumeric())
+            && !head.trim().is_empty())
+        .then(|| DiscName {
+            number: disc_number(&body[body.len() - n..]),
+            title: None,
+            base: Some(
+                s[..head.len()]
+                    .trim_end_matches(|c: char| c.is_whitespace() || "-_.:([".contains(c))
+                    .to_owned(),
+            ),
+        })
     })
+}
+
+pub fn is_disc_folder(seg: &str) -> bool {
+    disc_name(seg).is_some()
+}
+
+/// The folder of a file with its bare disc folders (`CD 1`, `Disc 2 - Bonus`) off, and whether it is a
+/// name no folder holds: a marker-last folder (`Album - Disc 1`) stands for its base name (`Album`).
+fn album_dir_of(rel: &str) -> (String, bool) {
+    let mut segs: Vec<String> = rel.split('/').map(str::to_owned).collect();
+    segs.pop();
+    let mut named = false;
+    while let Some(d) = segs.last().and_then(|s| disc_name(s)) {
+        match d.base {
+            Some(base) => {
+                *segs.last_mut().expect("non-empty") = base;
+                named = true;
+                break;
+            }
+            None => {
+                segs.pop();
+            }
+        }
+    }
+    (segs.join("/"), named)
 }
 
 /// The folder of a file, the disc folders off.
 pub fn album_dir(rel: &str) -> String {
-    let mut segs: Vec<&str> = rel.split('/').collect();
+    album_dir_of(rel).0
+}
+
+fn innermost_disc(rel: &str) -> Option<DiscName> {
+    let mut segs: Vec<&str> = rel.split(['/', '\\']).collect();
     segs.pop();
-    while segs.last().is_some_and(|s| is_disc_folder(s)) {
-        segs.pop();
-    }
-    segs.join("/")
+    disc_name(segs.pop()?)
 }
 
 /// The number of the innermost disc folder above a file (`CD 2/01.flac` is 2), when it has one.
 pub fn disc_of_folder(rel: &str) -> Option<i32> {
-    let mut segs: Vec<&str> = rel.split(['/', '\\']).collect();
-    segs.pop();
-    let seg = segs.pop().filter(|s| is_disc_folder(s))?;
-    let n: String = seg.chars().filter(char::is_ascii_digit).collect();
-    n.parse().ok().filter(|d| (1..=999).contains(d))
+    innermost_disc(rel)?.number
+}
+
+/// What follows the marker of the innermost disc folder (`Disc 2 - Bonus` is `Bonus`), when it has one.
+pub fn disc_title_of_folder(rel: &str) -> Option<String> {
+    innermost_disc(rel)?.title
 }
 
 /// Digit runs compare as numbers, so `2` sorts before `10`.
@@ -71,20 +152,54 @@ fn natural(s: &str) -> Vec<(u64, String)> {
     out
 }
 
-/// A folder holds one album, whatever its tags say; the files at the root make one album per key.
+/// The title as albums are told apart: a disc suffix (`(Disc 1)`, `[CD2]`, `- Disc 1`) off, normalised.
+fn title_key(album: &str) -> String {
+    let base = disc_name(album).and_then(|d| d.base);
+    super::matcher::normalize(base.as_deref().unwrap_or(album))
+}
+
+#[derive(Default)]
+struct Folder {
+    titles: BTreeSet<String>,
+    linked: bool,
+}
+
+/// One album per folder, disc folders merged; split by title only when none of its files is linked
+/// (the root: title and artist).
 pub fn group(entries: &[Entry]) -> Vec<Album> {
+    let title = |e: &Entry| e.album.as_deref().map(title_key).filter(|t| !t.is_empty());
+    let mut info: BTreeMap<String, Folder> = BTreeMap::new();
+    for e in entries {
+        let f = info.entry(album_dir(&e.rel)).or_default();
+        f.titles.extend(title(e));
+        f.linked |= e.linked;
+    }
+    let split = |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && !info[dir].linked);
     let mut by: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
     for e in entries {
         let dir = album_dir(&e.rel);
-        let key = if dir.is_empty() { e.key.clone() } else { None };
+        let key = match (split(&dir), title(e)) {
+            (true, Some(t)) if dir.is_empty() => {
+                Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
+            }
+            (true, t) => t,
+            _ => None,
+        };
         by.entry((dir, key)).or_default().push(e.rel.clone());
     }
     let dirs: BTreeSet<String> = by.keys().map(|(d, _)| d.clone()).collect();
+    let named: BTreeSet<String> = entries
+        .iter()
+        .map(|e| album_dir_of(&e.rel))
+        .filter(|(_, n)| *n)
+        .map(|(d, _)| d)
+        .collect();
     by.into_iter()
         .map(|((dir, key), mut files)| {
             files.sort_by_key(|f| natural(f));
             // `0` follows `/`: the range holds exactly the folders below `dir`.
-            let anchored = !dir.is_empty()
+            let anchored = !split(&dir)
+                && !named.contains(&dir)
                 && dirs
                     .range(format!("{dir}/")..format!("{dir}0"))
                     .next()
@@ -103,10 +218,18 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
 mod tests {
     use super::*;
 
-    fn e(rel: &str, key: Option<&str>) -> Entry {
+    fn e(rel: &str, album: Option<&str>) -> Entry {
         Entry {
             rel: rel.into(),
-            key: key.map(str::to_owned),
+            album: album.map(str::to_owned),
+            ..Default::default()
+        }
+    }
+
+    fn by(rel: &str, album: &str, artist: &str) -> Entry {
+        Entry {
+            artist: artist.into(),
+            ..e(rel, Some(album))
         }
     }
 
@@ -146,6 +269,157 @@ mod tests {
         let ana = a.iter().find(|x| x.dir == "Ana").unwrap();
         let alpha = a.iter().find(|x| x.dir == "Ana/Alpha").unwrap();
         assert!(!ana.anchored && alpha.anchored);
+    }
+
+    #[test]
+    fn a_folder_naming_several_albums_splits_and_keeps_its_untagged_files_together() {
+        let a = group(&[
+            e("Ana/a.mp3", Some("alpha")),
+            e("Ana/b.mp3", Some("beta")),
+            e("Ana/c.mp3", Some("alpha")),
+            e("Ana/d.mp3", None),
+            e("Ana/e.mp3", None),
+            e("Bo/a.mp3", Some("alpha")),
+            e("Bo/b.mp3", Some("alpha")),
+            e("Bo/c.mp3", None),
+            e("Cy/a.mp3", None),
+        ]);
+        let ana: Vec<_> = a.iter().filter(|x| x.dir == "Ana").collect();
+        assert_eq!(ana.len(), 3);
+        assert!(ana.iter().all(|x| !x.anchored));
+        let keys: Vec<_> = ana.iter().map(|x| x.key.as_deref()).collect();
+        assert_eq!(keys, [None, Some("alpha"), Some("beta")]);
+        assert_eq!(ana[0].files, ["Ana/d.mp3", "Ana/e.mp3"]);
+        assert_eq!(ana[1].files, ["Ana/a.mp3", "Ana/c.mp3"]);
+        let bo: Vec<_> = a.iter().filter(|x| x.dir == "Bo").collect();
+        assert_eq!(
+            (bo.len(), bo[0].key.clone(), bo[0].anchored),
+            (1, None, true)
+        );
+        assert_eq!(a.iter().filter(|x| x.dir == "Cy").count(), 1);
+    }
+
+    #[test]
+    fn disc_folders_of_one_album_stay_one_album_whatever_the_disc_tags() {
+        let a = group(&[
+            e("Ana/Alpha/CD 1/01.mp3", Some("alpha")),
+            e("Ana/Alpha/CD 2/01.mp3", Some("alpha")),
+        ]);
+        assert_eq!((a.len(), a[0].files.len(), a[0].anchored), (1, 2, true));
+    }
+
+    #[test]
+    fn disc_markers_end_or_start_the_folder_name_but_vol_part_act_are_none() {
+        for n in [
+            "CD1",
+            "Disc 2",
+            "Disk 1",
+            "Disque 1",
+            "Disc 2 - Bonus",
+            "Digital Media 1",
+            "Album - Disc 1",
+            "Album CD2",
+            "Album (Disc 2)",
+            "Album [CD 1]",
+        ] {
+            assert!(is_disc_folder(n), "{n}");
+        }
+        for n in [
+            "CDs", "Vol 2", "Part 2", "Act 1", "Abcd2", "Disc", "Album 2",
+        ] {
+            assert!(!is_disc_folder(n), "{n}");
+        }
+        assert_eq!(album_dir("Ana/Album - Disc 1/a.mp3"), "Ana/Album");
+        assert_eq!(album_dir("Ana/Album/Disc 2 - Bonus/a.mp3"), "Ana/Album");
+        assert_eq!(disc_of_folder("x/Album CD2/a.mp3"), Some(2));
+        assert_eq!(disc_of_folder("x/Digital Media 03/a.mp3"), Some(3));
+        assert_eq!(
+            disc_title_of_folder("x/Disc 2 - Bonus/a.mp3").as_deref(),
+            Some("Bonus")
+        );
+        assert_eq!(disc_title_of_folder("x/Disc 2/a.mp3"), None);
+        assert_eq!(disc_title_of_folder("x/Album CD2/a.mp3"), None);
+    }
+
+    #[test]
+    fn disc_suffixes_of_the_tags_never_split_a_folder() {
+        let a = group(&[
+            e("Ana/Alpha/1.mp3", Some("Alpha (Disc 1)")),
+            e("Ana/Alpha/2.mp3", Some("Alpha [CD2]")),
+            e("Ana/Alpha/3.mp3", Some("Alpha - Disc 3")),
+            e("Ana/Alpha/4.mp3", Some("Alpha")),
+        ]);
+        assert_eq!((a.len(), a[0].key.clone(), a[0].anchored), (1, None, true));
+    }
+
+    #[test]
+    fn partial_album_artists_never_split_a_folder() {
+        let a = group(&[
+            by("Ana/Alpha/1.mp3", "Alpha", "Ana"),
+            e("Ana/Alpha/2.mp3", Some("Alpha")),
+            by("Ana/Alpha/3.mp3", "Alpha", "Ana Bo"),
+        ]);
+        assert_eq!(a.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_with_a_linked_file_is_never_split() {
+        let linked = Entry {
+            linked: true,
+            ..e("Ana/Alpha/1.mp3", None)
+        };
+        let a = group(&[
+            linked,
+            e("Ana/Alpha/2.mp3", Some("Beta")),
+            e("Ana/Alpha/3.mp3", Some("Gamma")),
+        ]);
+        assert_eq!((a.len(), a[0].anchored), (1, true));
+    }
+
+    #[test]
+    fn the_root_tells_greatest_hits_of_two_artists_apart_but_not_a_compilation() {
+        let a = group(&[
+            by("a.mp3", "Greatest Hits", "Ana"),
+            by("b.mp3", "Greatest Hits", "Bo"),
+            by("c.mp3", "Greatest Hits", "Ana"),
+        ]);
+        assert_eq!(a.len(), 2);
+        let a = group(&[by("a.mp3", "Hits", ""), by("b.mp3", "Hits", "")]);
+        assert_eq!(a.len(), 1);
+    }
+
+    #[test]
+    fn marker_last_disc_folders_stand_for_their_base_name() {
+        let a = group(&[
+            e("Ana/A - Disc 1/1.mp3", None),
+            e("Ana/A - Disc 2/1.mp3", None),
+            e("Ana/B - Disc 1/1.mp3", None),
+        ]);
+        let got: Vec<_> = a
+            .iter()
+            .map(|x| (x.dir.as_str(), x.files.len(), x.anchored))
+            .collect();
+        assert_eq!(got, [("Ana/A", 2, false), ("Ana/B", 1, false)]);
+        let a = group(&[e("Ana/A CD1/1.mp3", None), e("Ana/A CD2/1.mp3", None)]);
+        assert_eq!(
+            (a.len(), a[0].dir.as_str(), a[0].files.len()),
+            (1, "Ana/A", 2)
+        );
+    }
+
+    #[test]
+    fn plain_album_folders_never_merge_whatever_their_tags() {
+        let rel = |p: &str| Entry {
+            artist: "Ana".into(),
+            ..e(p, Some("Alpha"))
+        };
+        let a = group(&[
+            rel("Ana/Alpha/CD1/01.flac"),
+            rel("Ana/Alpha/CD2/01.flac"),
+            rel("Ana/Beta/01.mp3"),
+        ]);
+        let got: Vec<_> = a.iter().map(|x| (x.dir.as_str(), x.files.len())).collect();
+        assert_eq!(got, [("Ana/Alpha", 2), ("Ana/Beta", 1)]);
     }
 
     #[test]

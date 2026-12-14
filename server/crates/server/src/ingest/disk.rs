@@ -361,15 +361,34 @@ fn walk_dir(
 /// `Author/Series/Title/CD1/part`: the root, four folders, then the file.
 const BOOK_DEPTH: usize = 4;
 
-fn progress(ctx: &TaskCtx, root: &str, current: usize, total: usize) {
-    ctx.st.hub.emit_task(SseEvent::TaskProgress {
-        command: "OrphanScan".into(),
-        current: Num(current as f64),
-        total: Num(total as f64),
-        message: root.to_owned(),
-        subject: None,
-    });
-    ctx.report(current as u64, Some(total as u64));
+/// The `OrphanScan` counter: files of every kind walked out of `total`, sent on each 25th.
+struct Progress<'a> {
+    ctx: &'a TaskCtx,
+    root: &'a str,
+    done: usize,
+    total: usize,
+}
+
+impl Progress<'_> {
+    fn emit(&self) {
+        let (current, total) = (self.done, self.total);
+        self.ctx.st.hub.emit_task(SseEvent::TaskProgress {
+            command: "OrphanScan".into(),
+            current: Num(current as f64),
+            total: Num(total as f64),
+            message: self.root.to_owned(),
+            subject: None,
+        });
+        self.ctx.report(current as u64, Some(total as u64));
+    }
+
+    fn advance(&mut self, files: usize) {
+        let before = self.done;
+        self.done += files;
+        if self.done / 25 != before / 25 {
+            self.emit();
+        }
+    }
 }
 
 /// What one folder walk found.
@@ -516,16 +535,25 @@ async fn scan_under(
         .into_iter()
         .filter(|p| !is_linked(linked, *p))
         .collect();
-    let total = unlinked.len() + 1;
-    progress(ctx, root, 0, total);
+    let total = unlinked.len()
+        + book_files.len()
+        + comic_files.len()
+        + music_files.len()
+        + podcast_files.len()
+        + 1;
+    let mut progress = Progress {
+        ctx,
+        root,
+        done: 0,
+        total,
+    };
+    progress.emit();
     let root_p = Path::new(root);
     let mut groups: Vec<Group> = vec![];
     let mut group_at: HashMap<String, usize> = HashMap::new();
     let mut orphan_count = 0;
-    for (i, abs) in unlinked.iter().enumerate() {
-        if (i + 1) % 25 == 0 {
-            progress(ctx, root, i + 1, total);
-        }
+    for abs in &unlinked {
+        progress.advance(1);
         let name = file_name(abs);
         let abs_s = abs.to_string_lossy().into_owned();
         let (nums, rel, named, explicit) = episode_of(root_p, abs);
@@ -618,6 +646,7 @@ async fn scan_under(
     .await;
     orphan_count += works.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(works);
+    progress.advance(book_files.len());
     let volumes = comic_groups(
         root_p,
         folder_id,
@@ -628,8 +657,10 @@ async fn scan_under(
     .await;
     orphan_count += volumes.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(volumes);
+    progress.advance(comic_files.len());
     let albums = music_groups(
         st,
+        &mut progress,
         root_p,
         folder_id,
         &suggested(st, provider, MediaKind::Album),
@@ -649,7 +680,8 @@ async fn scan_under(
     .await;
     orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(shows);
-    progress(ctx, root, total, total);
+    progress.done = total;
+    progress.emit();
     Scanned {
         groups,
         skipped,
@@ -869,10 +901,14 @@ async fn podcast_groups(
         .collect()
 }
 
-/// The albums the audio files make: a folder with its disc folders is one, the files at the root one per
-/// album their tags name. Only albums with a file still unlinked are listed.
+/// The tag probes of a scan in flight at once.
+const MUSIC_PROBES: usize = 4;
+
+/// The albums the audio files make: a folder with its disc folders is one unless its tags name several,
+/// the files at the root one per album their tags name. Only albums with a file still unlinked are listed.
 async fn music_groups(
     st: &AppState,
+    progress: &mut Progress<'_>,
     root: &Path,
     folder_id: Option<i32>,
     provider: &str,
@@ -883,18 +919,24 @@ async fn music_groups(
         .iter()
         .filter_map(|p| Some((fsx::rel_under(root, p)?, *p)))
         .collect();
+    // The engine probe is the cheapest tag read; a few at once keep a large library's scan short.
+    let all: Vec<(&String, &&PathBuf)> = by_rel.iter().collect();
     let mut entries = vec![];
-    for (rel, abs) in &by_rel {
-        let key = match fliks_domain::music::group::album_dir(rel).is_empty()
-            && !is_linked(linked, *abs)
-        {
-            true => music::album_key(st, abs).await,
-            false => None,
-        };
-        entries.push(fliks_domain::music::group::Entry {
-            rel: rel.clone(),
-            key,
-        });
+    for chunk in all.chunks(MUSIC_PROBES) {
+        entries.extend(
+            futures_util::future::join_all(chunk.iter().map(|(rel, abs)| async move {
+                match is_linked(linked, abs) {
+                    false => music::group_entry(st, abs, rel).await,
+                    true => fliks_domain::music::group::Entry {
+                        rel: (*rel).clone(),
+                        linked: true,
+                        ..Default::default()
+                    },
+                }
+            }))
+            .await,
+        );
+        progress.advance(chunk.len());
     }
     let mut out = vec![];
     for album in fliks_domain::music::group::group(&entries) {
@@ -920,8 +962,15 @@ async fn music_groups(
                 episode_end: None,
             });
         }
-        let sample = music::sample(st, Path::new(&file_entries[0].file_path)).await;
-        let (title, year) = record::title_year(sample.as_ref().map(|s| &s.record));
+        let first = Path::new(&file_entries[0].file_path);
+        let sample = music::sample(
+            st,
+            first,
+            fsx::rel_under(root, first).as_deref(),
+            album.anchored,
+        )
+        .await;
+        let (title, year) = record::title_year(Some(&sample.record));
         let folder = album.dir.rsplit('/').next().unwrap_or_default().to_owned();
         out.push(Group {
             folder_id,
@@ -938,14 +987,14 @@ async fn music_groups(
             },
             guess_title: title.unwrap_or(folder),
             guess_year: year,
-            guess_authors: sample
-                .as_ref()
-                .map(|s| s.artist.clone())
+            guess_authors: Some(sample.artist.clone())
                 .filter(|a| !a.is_empty())
                 .into_iter()
                 .collect(),
             file_ids: sample
-                .and_then(|s| s.release.or(s.release_group))
+                .release
+                .clone()
+                .or(sample.release_group.clone())
                 .map(|id| record::FileId {
                     provider: "musicbrainz",
                     external_id: id,
@@ -1102,7 +1151,7 @@ pub async fn preview(
     ))
 }
 
-/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book file not imported yet.
+/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book or audio file not imported yet.
 #[utoipa::path(get, path = "/api/imports/orphans/cover", responses((status = 200), (status = 404)))]
 pub async fn cover(
     State(st): State<AppState>,
@@ -1117,11 +1166,19 @@ pub async fn cover(
         .filter(|p| Path::new(p).is_absolute())
         .ok_or_else(none)?;
     let real = dunce::canonicalize(&path).map_err(|_| none())?;
-    if !books::is_book_file(&file_name(&real)) || !may_read(&st, &a, &real).await? {
+    let name = file_name(&real);
+    let audio = music::is_music_file(&name);
+    if !(audio || books::is_book_file(&name)) || !may_read(&st, &a, &real).await? {
         return Err(none());
     }
-    let bytes = books::file_cover(&real).await.ok_or_else(none)?;
-    let mime = image::guess_format(&bytes).map_or("application/octet-stream", |f| f.to_mime_type());
+    let bytes = match audio {
+        true => music::file_cover(&real, library_root(&st, &real).await.as_deref()).await,
+        false => books::file_cover(&real).await,
+    }
+    .ok_or_else(none)?;
+    let mime = image::guess_format(&bytes)
+        .map_err(|_| none())?
+        .to_mime_type();
     Ok((
         [
             (CONTENT_TYPE, mime),
@@ -1130,6 +1187,19 @@ pub async fn cover(
         bytes,
     )
         .into_response())
+}
+
+/// The library folder a path sits under, none for a folder no library holds.
+async fn library_root(st: &AppState, real: &Path) -> Option<PathBuf> {
+    let roots: Vec<String> = sqlx::query_scalar(r#"SELECT path FROM library_folders"#)
+        .fetch_all(&st.db)
+        .await
+        .ok()?;
+    roots
+        .iter()
+        .filter_map(|r| dunce::canonicalize(resolve(r, "/")).ok())
+        .filter(|r| real.starts_with(r))
+        .max_by_key(|r| r.as_os_str().len())
 }
 
 /// A settings manager previews any folder (rule 71); anyone else reads under a library they can access.
@@ -1502,8 +1572,8 @@ pub fn batch_ended(
     })
 }
 
-/// Rule 73: an `auto` video or comic with no id takes the closest hit (`best_hit`); a book is identified
-/// from its file at settle, and no hit above the floor leaves the item unmatched. A failed search skips it.
+/// Rule 73: an `auto` video or comic with no id takes the closest hit (`best_hit`); a book or an album is identified
+/// from its files at settle, and no hit above the floor leaves the item unmatched. A failed search skips it.
 async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     let Some(title) = d
         .title
@@ -1512,7 +1582,10 @@ async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     else {
         return Ok(());
     };
-    if d.media_type == MediaKind::Book {
+    if d.media_type == MediaKind::Album {
+        d.reorganize = false;
+    }
+    if matches!(d.media_type, MediaKind::Book | MediaKind::Album) {
         return Ok(());
     }
     let named = d.provider.as_deref().and_then(|n| st.namespaces().parse(n));
