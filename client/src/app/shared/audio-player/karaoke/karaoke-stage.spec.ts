@@ -38,6 +38,7 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     starting: signal(false),
     micIssue: signal(null),
     difficulty: signal('medium'),
+    showLane: signal(true),
     latencyMs: signal(0),
     status: signal({ pitchShift: true }),
     store: { singers: () => [], frames: () => [] },
