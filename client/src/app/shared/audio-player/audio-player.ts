@@ -68,6 +68,7 @@ const SLEEP_STEPS = [5, 10, 15, 30, 45, 60];
 
 const FULLSCREEN_KEY = 'fliks.audioPlayer.fullscreen';
 const LYRICS_KEY = 'fliks.audioPlayer.lyrics';
+const LYRICS_HUGE_KEY = 'fliks.audioPlayer.lyricsHuge';
 
 function readFlag(key: string): boolean {
   try {
@@ -248,6 +249,7 @@ export class AudioPlayerComponent {
 
   /** The Lyrics toggle, remembered across tracks and visits. */
   protected readonly lyricsOn = signal(readFlag(LYRICS_KEY));
+  protected readonly lyricsHuge = signal(readFlag(LYRICS_HUGE_KEY));
   /** Whether the playing track has lyrics; keeps the previous track's answer until this one's arrives. */
   protected readonly hasLyrics = signal<boolean | null>(null);
   /** The edit tools of the lyrics panel, opened from the menu. */
@@ -304,6 +306,7 @@ export class AudioPlayerComponent {
     });
     effect(() => writeFlag(FULLSCREEN_KEY, this.fullscreen()));
     effect(() => writeFlag(LYRICS_KEY, this.lyricsOn()));
+    effect(() => writeFlag(LYRICS_HUGE_KEY, this.lyricsHuge()));
   }
 
   /** The sheet slides over the bar, which stays under it: it follows `open` with no morph. */
@@ -333,6 +336,20 @@ export class AudioPlayerComponent {
     relayout(this.dialog()?.nativeElement ?? null, () => {
       this.lyricsEdit.set(false);
       this.lyricsOn.set(!this.lyricsShown());
+      return this.rendered();
+    });
+  }
+
+  protected toggleLyricsHuge(): void {
+    relayout(this.dialog()?.nativeElement ?? null, () => {
+      this.lyricsHuge.set(!this.lyricsHuge());
+      return this.rendered();
+    });
+  }
+
+  protected toggleLane(): void {
+    relayout(this.dialog()?.nativeElement ?? null, () => {
+      this.karaoke.toggleLane();
       return this.rendered();
     });
   }

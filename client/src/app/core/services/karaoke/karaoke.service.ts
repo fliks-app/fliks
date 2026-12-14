@@ -11,7 +11,7 @@ import { AuthService } from '../auth.service';
 import { DeviceService } from '../device.service';
 import { PartyService } from '../party/party.service';
 import { SseService } from '../sse.service';
-import { readStored, writeStored } from '../../utils/local-flag';
+import { readFlag, readStored, writeFlag, writeStored } from '../../utils/local-flag';
 import type { Difficulty, PitchFrame } from './karaoke-score';
 import { FrameStore, calibrate, scoreAll, type SingerResult } from './karaoke-session';
 import { failureText } from './karaoke-failure';
@@ -24,6 +24,7 @@ import { MAX_FRAMES_PER_BATCH, encodeBatch } from './pitch-frames';
 
 const LATENCY_KEY = 'karaoke.latency';
 const DIFFICULTY_KEY = 'karaoke.difficulty';
+const LANE_KEY = 'fliks.karaoke.lane';
 const FLUSH_MS = 250;
 /** Above the 200 ms steps webOS reports currentTime in, so only a real jump re-anchors the clock. */
 const REANCHOR_DRIFT_MS = 250;
@@ -131,6 +132,8 @@ export class KaraokeService {
   readonly micIssue = signal<'denied' | 'unavailable' | null>(null);
   readonly latencyMs = signal(Number(readStored(LATENCY_KEY)) || 0);
   readonly difficulty = signal<Difficulty>(['easy', 'medium', 'hard'].includes(readStored(DIFFICULTY_KEY) ?? '') ? (readStored(DIFFICULTY_KEY) as Difficulty) : 'medium');
+  /** The pitch lane on the stage. */
+  readonly showLane = signal(readFlag(LANE_KEY, true));
   readonly board = signal<Board | null>(null);
   private readonly voice = new VoiceRange();
   /** The range this device's singer sang in, learned from the mic; null until enough was sung. */
@@ -428,6 +431,11 @@ export class KaraokeService {
     if (!this.pending.length) return;
     const batch = this.pending.splice(0, MAX_FRAMES_PER_BATCH);
     this.relay.send(encodeBatch(batch));
+  }
+
+  toggleLane(): void {
+    this.showLane.set(!this.showLane());
+    writeFlag(LANE_KEY, this.showLane());
   }
 
   setDifficulty(d: Difficulty): void {

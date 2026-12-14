@@ -6578,6 +6578,7 @@
     "filter_monitored": "Überwacht"
   },
   "lyrics": {
+    "huge": "Liedtext vergrößern",
     "edit": "Songtext bearbeiten",
     "title": "Songtext",
     "none": "Kein Songtext für diesen Titel.",
@@ -6606,6 +6607,7 @@
     "keep_sync": "Diese Synchronisierung behalten"
   },
   "karaoke": {
+    "pitch_lane": "Notenspur",
     "title": "Karaoke",
     "recompute": "Neu berechnen",
     "recompute_melody": "Melodie",

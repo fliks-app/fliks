@@ -25,15 +25,15 @@
   }
   </div>
 
-  <canvas #lane class="h-24 w-full shrink-0 text-base-content" [class.sm:h-40]="!tv()" [class.compact:sm:h-28]="!tv()" [class.short:h-12]="!tv()" [class.short:sm:h-12]="!tv()" aria-hidden="true" data-testid="karaoke-lane"></canvas>
+  <canvas #lane data-relayout="lane" class="h-24 w-full shrink-0 text-base-content" [class.hidden]="!karaoke.showLane()" [class.sm:h-40]="!tv()" [class.compact:sm:h-28]="!tv()" [class.short:h-12]="!tv()" [class.short:sm:h-12]="!tv()" aria-hidden="true" data-testid="karaoke-lane"></canvas>
   <span #primary class="hidden text-primary" aria-hidden="true"></span>
 
   @if (cdgFile(); as file) {
     <app-cdg-canvas class="mx-auto block min-h-0 w-full max-w-3xl" [class.flex-1]="!hasLines()" [fileId]="file" [output]="output()" data-testid="karaoke-stage-cdg" />
   }
   @if (hasLines()) {
-    <div class="flex min-h-24 flex-1 flex-col justify-center short:min-h-24">
-      <app-lyrics-view class="block h-full sm:h-80 sm:max-h-full" [doc]="doc()" [large]="true" [output]="output()" [seekable]="lineSeek()" />
+    <div class="flex min-h-24 flex-1 flex-col justify-center short:min-h-24" data-relayout="karaoke-lines">
+      <app-lyrics-view class="block h-full sm:h-80 sm:max-h-full lg:h-full" [doc]="doc()" [large]="true" [output]="output()" [seekable]="lineSeek()" />
     </div>
   } @else if (!cdgFile()) {
     <div class="flex-1"></div>

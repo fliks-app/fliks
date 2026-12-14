@@ -6578,6 +6578,7 @@
     "filter_monitored": "Monitorate"
   },
   "lyrics": {
+    "huge": "Ingrandisci testo",
     "edit": "Modifica il testo",
     "title": "Testo",
     "none": "Nessun testo per questo brano.",
@@ -6606,6 +6607,7 @@
     "keep_sync": "Mantieni questa sincronizzazione"
   },
   "karaoke": {
+    "pitch_lane": "Barra delle note",
     "title": "Karaoke",
     "recompute": "Ricalcola",
     "recompute_melody": "Melodia",
