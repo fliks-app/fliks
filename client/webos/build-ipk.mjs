@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, relative } from 'node:path';
+import { downlevelCss, assertDownlevelled } from '../postcss/downlevel-css.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientRoot = resolve(here, '..');
@@ -27,6 +28,24 @@ if (!existsSync(distBrowser)) {
 const stage = resolve(clientRoot, 'dist/webos-stage');
 execSync(`rm -rf "${stage}" && mkdir -p "${stage}"`, { stdio: 'inherit' });
 execSync(`cp -R "${distBrowser}/." "${stage}/"`, { stdio: 'inherit' });
+
+// TVs older than Chromium 111 (webOS 6 to 24) can't parse the modern sheet: give them the Tizen
+// downlevel. `document.write` keeps the link parser-inserted, so it still blocks the first render.
+const indexPath = resolve(stage, 'index.html');
+const index = readFileSync(indexPath, 'utf8');
+const link = index.match(/<link rel="stylesheet" href="(styles-[^"]+)\.css">/);
+if (!link) {
+  console.error('[webos] no styles-*.css <link> in index.html');
+  process.exit(1);
+}
+const [tag, name] = link;
+const legacy = await downlevelCss(readFileSync(resolve(stage, `${name}.css`), 'utf8'), `${name}.css`);
+assertDownlevelled(legacy, `${name}.legacy.css`);
+writeFileSync(resolve(stage, `${name}.legacy.css`), legacy);
+const loader =
+  `<script>document.write('<link rel="stylesheet" href="${name}' + ` +
+  `(CSS.supports('color', 'oklch(0 0 0)') ? '' : '.legacy') + '.css">');</script>`;
+writeFileSync(indexPath, index.replace(tag, loader));
 
 // Sync appinfo.json's version with package.json so a single `npm version
 // patch` keeps both Capacitor / Tizen / webOS aligned without touching
