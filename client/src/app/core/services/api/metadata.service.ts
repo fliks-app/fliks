@@ -253,13 +253,13 @@ export class MetadataService {
     return (await this.searchAnswer(kind, q, opts, signal)).hits;
   }
 
-  /** The hits with the registry key of the provider that answered, which a later page pins; null when none did or an older server. */
-  async searchAnswer(kind: MediaType, q: string, opts: SearchOptions = {}, signal?: AbortSignal): Promise<{ hits: SearchHit[]; provider: string | null }> {
+  /** The hits with the registry key of the provider that answered, which a later page pins; null when none did or an older server. `degraded`: a provider failed first, so an empty answer is not a proof of no result. */
+  async searchAnswer(kind: MediaType, q: string, opts: SearchOptions = {}, signal?: AbortSignal): Promise<{ hits: SearchHit[]; provider: string | null; degraded: boolean }> {
     const res = await abortable(
       this.http.get<SearchHit[]>(`/api/metadata/search/${kindOf(kind).providerSegment}`, { ...this.searchRequest(q, opts), observe: 'response' }),
       signal,
     );
-    return { hits: res.body ?? [], provider: res.headers.get('X-Fliks-Provider') };
+    return { hits: res.body ?? [], provider: res.headers.get('X-Fliks-Provider'), degraded: res.headers.get('X-Fliks-Degraded') === '1' };
   }
 
   searchArtists(q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
