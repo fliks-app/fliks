@@ -6578,6 +6578,7 @@
     "filter_monitored": "Monitored"
   },
   "lyrics": {
+    "huge": "Larger lyrics",
     "edit": "Edit lyrics",
     "title": "Lyrics",
     "none": "No lyrics for this track.",
@@ -6606,6 +6607,7 @@
     "keep_sync": "Keep this sync"
   },
   "karaoke": {
+    "pitch_lane": "Note lane",
     "mix": "Sound mix",
     "mode_original": "Original",
     "mode_guide": "Guide",

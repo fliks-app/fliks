@@ -6578,6 +6578,7 @@
     "filter_monitored": "Vigiladas"
   },
   "lyrics": {
+    "huge": "Ampliar letra",
     "edit": "Editar la letra",
     "title": "Letra",
     "none": "No hay letra para esta pista.",
@@ -6606,6 +6607,7 @@
     "keep_sync": "Conservar esta sincronización"
   },
   "karaoke": {
+    "pitch_lane": "Barra de notas",
     "title": "Karaoke",
     "recompute": "Recalcular",
     "recompute_melody": "Melodía",

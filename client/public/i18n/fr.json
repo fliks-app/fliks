@@ -6578,6 +6578,7 @@
     "filter_monitored": "Surveillées"
   },
   "lyrics": {
+    "huge": "Agrandir les paroles",
     "edit": "Modifier les paroles",
     "title": "Paroles",
     "none": "Aucune parole pour ce titre.",
@@ -6606,6 +6607,7 @@
     "keep_sync": "Garder cette synchro"
   },
   "karaoke": {
+    "pitch_lane": "Bande des notes",
     "mix": "Mixage du son",
     "mode_original": "Original",
     "mode_guide": "Guide",

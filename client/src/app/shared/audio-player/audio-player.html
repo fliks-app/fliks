@@ -145,7 +145,7 @@
 
 <ng-template #full>
   @if (audio.uiTrack(); as t) {
-    <div class="flex min-h-0 flex-1 flex-col gap-4 short:grid short:grid-cols-[minmax(0,1fr)_minmax(15rem,21rem)] short:grid-rows-[auto_minmax(0,1fr)] short:gap-x-4 short:gap-y-1" [class.compact:gap-2]="lyricsShown()" data-testid="audio-full">
+    <div class="flex min-h-0 flex-1 flex-col gap-4 short:grid short:grid-cols-[minmax(0,1fr)_minmax(15rem,21rem)] short:grid-rows-[auto_minmax(0,1fr)] short:gap-x-4 short:gap-y-1" [class.compact:gap-2]="lyricsShown()" [class.lyrics-huge]="lyricsHuge()" data-testid="audio-full">
       <div class="flex items-center gap-1 short:col-start-1 short:row-start-1">
         <button type="button" class="btn btn-ghost btn-circle" (click)="audio.collapse()" [attr.aria-label]="'audio_player.collapse' | translate">
           <svg [lucideIcon]="icons.ChevronDown" class="h-6 w-6"></svg>
@@ -207,6 +207,24 @@
                   </button>
                 }
               }
+              @if (hasLyrics() && !isTv()) {
+                <button type="button" class="dropdown-item" [attr.aria-pressed]="lyricsHuge()" (click)="closeMenu(); toggleLyricsHuge()" data-testid="lyrics-huge">
+                  <svg [lucideIcon]="icons.Type" class="h-4 w-4"></svg>
+                  <span class="min-w-0 flex-1 truncate text-left">{{ 'lyrics.huge' | translate }}</span>
+                  @if (lyricsHuge()) {
+                    <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
+                  }
+                </button>
+              }
+              @if (karaoke.stage() && lyricsShown()) {
+                <button type="button" class="dropdown-item" [attr.aria-pressed]="karaoke.showLane()" (click)="closeMenu(); toggleLane()" data-testid="karaoke-lane-toggle">
+                  <svg [lucideIcon]="icons.AudioLines" class="h-4 w-4"></svg>
+                  <span class="min-w-0 flex-1 truncate text-left">{{ 'karaoke.pitch_lane' | translate }}</span>
+                  @if (karaoke.showLane()) {
+                    <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
+                  }
+                </button>
+              }
               @if (canEditLyrics) {
                 <button type="button" class="dropdown-item" (click)="editLyrics(); closeMenu()" data-testid="lyrics-edit">
                   <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
@@ -247,7 +265,7 @@
       </div>
 
       <div class="flex min-h-0 flex-1 flex-col gap-4 scroll-ring-safe sm:flex-row short:col-start-1 short:row-start-2 tv:gap-12" [class.overflow-hidden]="panelFills()" [class.overflow-y-auto]="!panelFills()" [class.short:min-h-0]="panelFills()" appTvSection>
-        <div class="player-cover-col fade-up-in flex shrink-0 flex-col items-center justify-center gap-3 max-sm:flex-1 sm:w-64 tv:w-[22rem]" [class.max-sm:hidden]="lyricsShown()" [class.short:hidden]="lyricsShown()">
+        <div class="player-cover-col fade-up-in flex shrink-0 flex-col items-center justify-center gap-3 max-sm:flex-1 sm:w-64 tv:w-[22rem]" [class.hidden]="lyricsShown() && !isTv()">
           <div data-morph="cover" class="player-cover relative flex aspect-square w-full max-w-80 items-center justify-center overflow-hidden rounded-xl bg-base-300 text-base-content/20 short:max-w-32 sm:max-w-64 tv:max-w-none">
             @if (t.coverUrl | resolveUrl: 'medium'; as cover) {
               @if (!coverFailed()) {
@@ -340,8 +358,8 @@
       }
       <ng-template #trackMeta>
         <div class="flex w-full items-center gap-3">
-          @if (lyricsShown()) {
-            <div animate.enter="fade-up-in" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-300 text-base-content/20 sm:hidden">
+          @if (lyricsShown() && !isTv()) {
+            <div animate.enter="fade-up-in" data-morph="cover" class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-base-300 text-base-content/20 sm:h-20 sm:w-20 short:h-14 short:w-14 compact:sm:h-14 compact:sm:w-14">
               @if (t.coverUrl | resolveUrl: 'thumb'; as cover) {
                 @if (!coverFailed()) {
                   <img [cachedSrc]="cover" alt="" class="h-full w-full object-cover" (error)="coverFailed.set(true)" />
@@ -407,10 +425,10 @@
       @if (audio.musicMode()) {
       <!-- Outside TV the device menu offers it; a TV player has no device menu. -->
       @let canListenHere = isTv() && remoteView() && !parkedView() && !remoteSelected() && sync.canPlayHere();
-      <!-- TV: the actions share the transport row, leaving the height to the lyrics. -->
-      <div [class]="isTv() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center' : 'contents'">
+      <!-- TV and the wide fullscreen player: the actions share the transport row, leaving the height to the lyrics. -->
+      <div [class]="isTv() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center' : fullscreen() ? 'contents xl:not-short:grid xl:not-short:grid-cols-[1fr_minmax(0,24rem)_1fr] xl:not-short:items-center' : 'contents'">
       <!-- Elsewhere the button and the transport make a grid of their own, above the actions. -->
-      <div [class]="isTv() ? 'contents' : 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center'">
+      <div [class]="isTv() ? 'contents' : fullscreen() ? 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center xl:not-short:contents' : 'grid grid-cols-[1fr_minmax(0,24rem)_1fr] items-center'">
       @if (canListenHere) {
         <button type="button" animate.enter="fade-up-in" class="btn btn-primary col-start-1 row-start-1 justify-self-start" (click)="listenHere()" data-testid="audio-listen-here">
           <app-device-icon icon="tv" />
@@ -460,7 +478,7 @@
         </button>
       </div>
       </div>
-      <div class="flex items-center gap-1" [class.col-start-3]="isTv()" [class.justify-self-end]="isTv()" appTvRow>
+      <div class="flex items-center gap-1" [class]="isTv() ? 'col-start-3 justify-self-end' : fullscreen() ? 'xl:not-short:col-start-3 xl:not-short:justify-self-end' : ''" appTvRow>
         @if (!isTv() && (playingOn.canPick() || deviceMenu()?.shown())) {
           <app-dropdown-menu #deviceMenu placement="top-start">
             <app-device-chip trigger (click)="refreshDevices()" />
