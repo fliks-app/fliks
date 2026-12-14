@@ -38,6 +38,28 @@ impl Group<'_> {
     }
 }
 
+/// The sidecar poster of a video file not imported yet, `root` the library folder it sits under when known: its
+/// own folder's (`<name>-poster.*`, then `poster.*`, `folder.*`...), else its show folder's above a season folder.
+/// The library root's own images are no one's.
+pub async fn video_poster(file: &Path, root: Option<&Path>) -> Option<PathBuf> {
+    let dir = file.parent()?;
+    let at_root = root.is_some_and(|r| r == dir);
+    let movie = Group {
+        kind: MediaKind::Movie,
+        root: root.unwrap_or(dir),
+        dir,
+        sample: file,
+        at_root,
+    };
+    if let Some(p) = movie.artwork().await.poster {
+        return Some(p);
+    }
+    let show = dir
+        .parent()
+        .filter(|d| !at_root && root.is_none_or(|r| *d != r))?;
+    local_artwork(show, None, false).await.poster
+}
+
 /// The first of `cands` that `names` holds as an image (`<cand>.jpg|jpeg|png|webp`, any case), in `dir`.
 pub(crate) fn find_image<S: AsRef<str>>(
     dir: &Path,

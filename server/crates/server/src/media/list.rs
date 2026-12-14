@@ -166,8 +166,10 @@ fn push_scope(
         None => {}
     }
     if p.unidentified {
+        // An album is identified by its MusicBrainz release: one held by another id, or still to review, is not.
         qb.push(
-            " AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x.\"mediaId\" = media.id)",
+            " AND NOT EXISTS (SELECT 1 FROM media_external_ids x WHERE x.\"mediaId\" = media.id \
+             AND (media.type <> 'album' OR x.provider = 'musicbrainz'))",
         );
     }
     match p

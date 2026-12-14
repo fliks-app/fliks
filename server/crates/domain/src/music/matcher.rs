@@ -84,7 +84,10 @@ pub struct LocalTrack {
 pub struct Local {
     pub album: String,
     pub artist: String,
+    /// The pressing's year.
     pub year: Option<i32>,
+    /// The year of the album's first release, when the files say it.
+    pub original_year: Option<i32>,
     pub media: Option<String>,
     pub label: Option<String>,
     pub catalog: Option<String>,
@@ -110,6 +113,8 @@ pub struct Remote {
     pub album: String,
     pub artist: String,
     pub year: Option<i32>,
+    /// The year of the release group's first release.
+    pub first_year: Option<i32>,
     pub country: Option<String>,
     pub media: Option<String>,
     pub label: Option<String>,
@@ -403,6 +408,9 @@ pub fn score(local: &Local, remote: &Remote, cfg: &Config) -> Scored {
     if let (Some(a), Some(b)) = (local.year, remote.year) {
         p.add(W_YEAR, f64::from((a - b).abs()) / 4.0);
     }
+    if let (Some(a), Some(b)) = (local.original_year, remote.first_year) {
+        p.add(W_YEAR, f64::from((a - b).abs()) / 4.0);
+    }
     match (&local.media, &remote.media) {
         (Some(a), Some(b)) => p.add(W_MEDIA, f64::from(!a.eq_ignore_ascii_case(b))),
         _ => {
@@ -472,7 +480,7 @@ pub fn score(local: &Local, remote: &Remote, cfg: &Config) -> Scored {
 pub fn album_distance(
     album: &str,
     artist: &str,
-    year: Option<i32>,
+    (year, original): (Option<i32>, Option<i32>),
     hit: (&str, &str, Option<i32>),
 ) -> f64 {
     let mut p = Penalties::default();
@@ -480,8 +488,10 @@ pub fn album_distance(
     if !artist.is_empty() && !hit.1.is_empty() {
         p.text(W_ARTIST, artist, hit.1);
     }
-    // A pressing never predates the group's first release, but may follow it by decades.
-    if let (Some(a), Some(b)) = (year, hit.2) {
+    // An original year is the group's first release; a pressing never predates it but may follow by decades.
+    if let (Some(a), Some(b)) = (original, hit.2) {
+        p.add(W_YEAR, f64::from((a - b).abs()) / 4.0);
+    } else if let (Some(a), Some(b)) = (year, hit.2) {
         p.add(W_YEAR, f64::from((b - a).max(0)) / 4.0);
     }
     p.distance()
@@ -762,9 +772,12 @@ mod tests {
     #[test]
     fn a_reissue_year_after_the_first_release_costs_nothing_in_a_search_hit() {
         let hit = ("Alpha", "Ana", Some(1995));
-        let later = album_distance("Alpha", "Ana", Some(2009), hit);
+        let later = album_distance("Alpha", "Ana", (Some(2009), None), hit);
         assert_eq!(later, 0.0);
-        assert!(album_distance("Alpha", "Ana", Some(1980), hit) > later);
+        assert!(album_distance("Alpha", "Ana", (Some(1980), None), hit) > later);
+        let exact = album_distance("Alpha", "Ana", (Some(2009), Some(1995)), hit);
+        assert_eq!(exact, 0.0);
+        assert!(album_distance("Alpha", "Ana", (Some(1995), Some(2009)), hit) > exact);
     }
 
     #[test]

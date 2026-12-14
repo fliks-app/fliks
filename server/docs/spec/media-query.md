@@ -81,7 +81,7 @@ Every route requires a credential (JWT or API key) and the policy `ability.can(A
     | `qualityProfileId` | truthy | `w."qualityProfileId" = $n` (the video want, `items.md` rule 29) | |
     | `languageProfileId` | truthy | `media."languageProfileId" = $n` | |
     | `missing` | `!== undefined` | rule 22 | |
-    | `unidentified` | `=== true` | `NOT EXISTS (SELECT 1 FROM media_external_ids WHERE "mediaId" = media.id)` | identified means any external id (`external-ids.md` rule 7); an empty `imdbId` is not stored, so it does not count |
+    | `unidentified` | `=== true` | `NOT EXISTS (SELECT 1 FROM media_external_ids WHERE "mediaId" = media.id [AND provider = 'musicbrainz' for an album])` | identified means any external id (`external-ids.md` rule 7), but an album is identified by its `musicbrainz` id only (one held under another provider, or an identification left to review, is unidentified); an empty `imdbId` is not stored, so it does not count |
     | `letter` | truthy | rule 23 | |
     | `countries` | `length > 0` | `EXISTS (SELECT 1 FROM <MDT> d WHERE jsonb_exists_any(d."productionCountries", $n))` | any listed country (OR); `<MDT>` = the media's `movie_details` or `series_details` row (`media-details.md` rule 12), so other kinds never match |
     | `originalLanguages` | `length > 0` | `EXISTS (SELECT 1 FROM <MDT> d WHERE d."originalLanguage" = ANY($n))` | any (OR) |

@@ -89,14 +89,38 @@ pub struct Sample {
 }
 
 /// One probe of a file, `rel` its path under the library folder: the album record of the scan and of the
-/// creation. The path fills what the tags lack; an `anchored` `Artist/Album (Year)` folder wins.
-pub async fn sample(st: &AppState, path: &Path, rel: Option<&str>, anchored: bool) -> Sample {
+/// creation. The path fills what the tags lack; an `anchored` `Artist/Album (Year)` folder wins. A `single`
+/// loose track is an album named by the track, its artist the folder's when the tags credit none.
+pub async fn sample(
+    st: &AppState,
+    path: &Path,
+    rel: Option<&str>,
+    (anchored, single): (bool, bool),
+) -> Sample {
     let t = match probe(st, path, false).await {
         Ok(p) => TrackTags::read(&p.info, &separators_of(st).await, stem(&file_name(path))),
         Err(_) => TrackTags::default(),
     };
     let album = AlbumTags::of(std::slice::from_ref(&t));
     let mut record = album_record(std::slice::from_ref(&t));
+    if single {
+        let title = t
+            .title
+            .clone()
+            .unwrap_or_else(|| stem(&file_name(path)).to_owned());
+        record.insert("title".into(), title.into());
+        let credited = album.credited_line();
+        let artist = Some(credited)
+            .filter(|a| !a.is_empty())
+            .or_else(|| rel.and_then(fliks_domain::music::path::single_artist))
+            .unwrap_or_default();
+        return Sample {
+            record,
+            artist,
+            release_group: t.release_group.clone(),
+            release: t.release.clone(),
+        };
+    }
     let guess = rel.map(album_of_path).unwrap_or_default();
     let folder = anchored && guess.follows_naming();
     if let Some(title) = guess
@@ -163,10 +187,10 @@ pub(super) fn most_common<T: Clone + Eq + std::hash::Hash>(
 pub fn album_record(tags: &[TrackTags]) -> Record {
     let a = AlbumTags::of(tags);
     let mut m = Record::new();
-    if let Some(t) = a.album {
+    if let Some(t) = a.album.clone() {
         m.insert("title".into(), t.into());
     }
-    if let Some(y) = a.year {
+    if let Some(y) = a.displayed_year() {
         m.insert("year".into(), y.into());
     }
     if !a.genres.is_empty() {
@@ -198,6 +222,25 @@ pub async fn stored_tags(st: &AppState, media: i32) -> sqlx::Result<Vec<(i32, St
 
 fn empty_info() -> fliks_engine_core::api::MediaInfo {
     serde_json::from_value(json!({"video": [], "audio": [], "subtitles": []})).expect("static")
+}
+
+/// What a curated album's tags (MusicBrainz ids in most of its files: Picard, beets) hold that a provider's
+/// values never replace: its titles, credits, numbers and, when the tags name it, its first release date.
+pub struct Curated {
+    pub first_release: bool,
+}
+
+pub async fn curated(st: &AppState, media: i32) -> Option<Curated> {
+    let all = stored_tags(st, media).await.ok()?;
+    let with_ids = all
+        .iter()
+        .filter(|(_, _, t)| {
+            t.release.is_some() || t.release_group.is_some() || t.recording.is_some()
+        })
+        .count();
+    (with_ids * 2 > all.len()).then(|| Curated {
+        first_release: all.iter().any(|(_, _, t)| t.original_date.is_some()),
+    })
 }
 
 /// The file record of a media: what the tags of its files say, no probe.
@@ -863,29 +906,27 @@ async fn album_facts(
     .execute(&mut *c)
     .await?;
     if !identified && !tags.is_empty() {
-        let primary = tags.iter().find_map(|t| {
-            let ty = t
-                .release_type
-                .as_deref()?
-                .split(['/', ';', ','])
-                .next()?
-                .trim()
-                .to_lowercase();
-            provider::PRIMARY_TYPES.iter().find(|k| **k == ty).copied()
-        });
+        let (primary, mut secondary) = tags
+            .iter()
+            .find_map(|t| t.release_type.as_deref().map(provider::release_types))
+            .unwrap_or_default();
         let album = AlbumTags::of(tags);
         let compilation = album.compilation;
+        if compilation && !secondary.contains(&"compilation") {
+            secondary.push("compilation");
+        }
         let first = tags
             .iter()
             .filter_map(|t| provider::partial_date(t.original_date.as_deref()?))
             .min();
         sqlx::query(
-            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3
-               WHERE "mediaId" = $1"#,
+            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3,
+                 "secondaryTypes" = $4 WHERE "mediaId" = $1"#,
         )
         .bind(media)
         .bind(primary)
         .bind(compilation)
+        .bind(&secondary)
         .execute(&mut *c)
         .await?;
         crate::metadata::music::apply::set_first_release(&mut *c, media, first).await?;
@@ -990,18 +1031,29 @@ async fn cover(st: &AppState, media: i32) {
 }
 
 /// Settles an album once its post-import work is done: its file record merged, its identification while it
-/// holds no id, then the cover (the folder's first, then the embedded one: the engine can hold that job a whole playback).
-pub async fn settled(st: &AppState, media: i32) {
+/// holds no id, then the cover (the folder's first, then the embedded one: the engine can hold that job a whole
+/// playback). False when the identification met a provider outage and asked to run again.
+pub async fn settled(st: &AppState, media: i32) -> bool {
+    let mut complete = true;
     if let Err(e) = crate::media::service::fields::merge_unmatched(st, media).await {
         tracing::warn!("Post-import[album #{media}]: file merge failed: {e}");
     }
     match identify::identify_media(st, media).await {
-        Ok(identify::Outcome::Merged(into)) => return cover(st, into).await,
+        Ok(identify::Outcome::Merged(into)) => {
+            cover(st, into).await;
+            return true;
+        }
         Ok(_) => {}
-        Err(e) => tracing::warn!(
-            "Post-import[album #{media}]: identification failed: {}",
-            e.text()
-        ),
+        Err(e) => {
+            tracing::warn!(
+                "Post-import[album #{media}]: identification failed: {}",
+                e.text()
+            );
+            if identify::is_outage(&e) {
+                st.ingest.settle.schedule(st, media).await;
+                complete = false;
+            }
+        }
     }
     cover(st, media).await;
     crate::lyrics::providers::enqueue_missing(st, Some(media)).await;
@@ -1010,6 +1062,7 @@ pub async fn settled(st: &AppState, media: i32) {
     {
         tracing::warn!("Post-import[album #{media}]: tags not written: {e}");
     }
+    complete
 }
 
 #[cfg(test)]

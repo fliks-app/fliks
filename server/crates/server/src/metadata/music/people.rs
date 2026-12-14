@@ -73,6 +73,8 @@ async fn find_or_create(
                           OR EXISTS (SELECT 1 FROM item_credits c WHERE c."personId" = p.id))
                      AND ($3::text IS NULL OR NOT EXISTS (SELECT 1 FROM person_external_ids x
                                       WHERE x."personId" = p.id AND x.provider = $2 AND x.value <> $3))
+                     AND NOT EXISTS (SELECT 1 FROM person_external_ids x
+                                      WHERE x."personId" = p.id AND x.provider IN ('tmdb', 'tvdb'))
                    ORDER BY p.id LIMIT 1"#,
             )
             .bind(name)

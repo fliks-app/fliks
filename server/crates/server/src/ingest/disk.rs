@@ -967,7 +967,7 @@ async fn music_groups(
             st,
             first,
             fsx::rel_under(root, first).as_deref(),
-            album.anchored,
+            (album.anchored, album.single),
         )
         .await;
         let (title, year) = record::title_year(Some(&sample.record));
@@ -1151,7 +1151,8 @@ pub async fn preview(
     ))
 }
 
-/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book or audio file not imported yet.
+/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book or audio file, the sidecar poster of a
+/// video file, not imported yet.
 #[utoipa::path(get, path = "/api/imports/orphans/cover", responses((status = 200), (status = 404)))]
 pub async fn cover(
     State(st): State<AppState>,
@@ -1167,13 +1168,16 @@ pub async fn cover(
         .ok_or_else(none)?;
     let real = dunce::canonicalize(&path).map_err(|_| none())?;
     let name = file_name(&real);
-    let audio = music::is_music_file(&name);
-    if !(audio || books::is_book_file(&name)) || !may_read(&st, &a, &real).await? {
+    let (audio, video) = (music::is_music_file(&name), super::is_video(&name));
+    if !(audio || video || books::is_book_file(&name)) || !may_read(&st, &a, &real).await? {
         return Err(none());
     }
-    let bytes = match audio {
-        true => music::file_cover(&real, library_root(&st, &real).await.as_deref()).await,
-        false => books::file_cover(&real).await,
+    let bytes = if audio {
+        music::file_cover(&real, library_root(&st, &real).await.as_deref()).await
+    } else if video {
+        sidecar_poster(&real, library_root(&st, &real).await.as_deref()).await
+    } else {
+        books::file_cover(&real).await
     }
     .ok_or_else(none)?;
     let mime = image::guess_format(&bytes)
@@ -1187,6 +1191,16 @@ pub async fn cover(
         bytes,
     )
         .into_response())
+}
+
+/// The bytes of a video's sidecar poster, a file over 16 MiB left unread.
+async fn sidecar_poster(video: &Path, root: Option<&Path>) -> Option<Vec<u8>> {
+    let poster = record::video_poster(video, root).await?;
+    let big = tokio::fs::metadata(&poster).await.ok()?.len() > 16 << 20;
+    if big {
+        return None;
+    }
+    tokio::fs::read(poster).await.ok()
 }
 
 /// The library folder a path sits under, none for a folder no library holds.

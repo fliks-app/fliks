@@ -23,6 +23,24 @@ pub const SECONDARY_TYPES: [&str; 12] = [
     "demo",
     "field recording",
 ];
+/// The types a `releasetype` tag names (`album; live`, `Album/Compilation`): the first primary type and every
+/// secondary one, in the tag's order.
+pub fn release_types(tag: &str) -> (Option<&'static str>, Vec<&'static str>) {
+    let mut primary = None;
+    let mut secondary: Vec<&'static str> = vec![];
+    for part in tag.split(['/', ';', ',']) {
+        let t = part.trim().to_lowercase();
+        if let Some(p) = PRIMARY_TYPES.iter().find(|k| **k == t) {
+            primary = primary.or(Some(*p));
+        } else if let Some(s) = SECONDARY_TYPES.iter().find(|k| **k == t)
+            && !secondary.contains(s)
+        {
+            secondary.push(s);
+        }
+    }
+    (primary, secondary)
+}
+
 pub const STATUSES: [&str; 7] = [
     "official",
     "promotion",

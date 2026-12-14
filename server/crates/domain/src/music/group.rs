@@ -21,6 +21,18 @@ pub struct Album {
     pub files: Vec<String>,
     /// No other album holds this folder or one below it: the media is named by its folder.
     pub anchored: bool,
+    /// One loose track: an album of its own, named by the track (`music.md`, Grouping).
+    pub single: bool,
+}
+
+/// The folders whose loose tracks are singles whatever sits beside them.
+const SINGLE_DIRS: [&str; 2] = ["singles", "eps"];
+const SINGLE_KEY: &str = "single|";
+
+/// A folder named `Singles` or `EPs` (any case).
+pub fn is_singles_dir(dir: &str) -> bool {
+    let name = dir.rsplit('/').next().unwrap_or_default().trim();
+    SINGLE_DIRS.iter().any(|d| name.eq_ignore_ascii_case(d))
 }
 
 const DISC_WORDS: [&str; 5] = ["cd", "disc", "disk", "disque", "digital media"];
@@ -175,10 +187,27 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         f.linked |= e.linked;
     }
     let split = |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && !info[dir].linked);
+    // A folder holds albums when a folder below it is not a `Singles` or `EPs` one.
+    let holds_albums = |dir: &str| {
+        let below = |d: &&String| {
+            let inside = if dir.is_empty() {
+                !d.is_empty()
+            } else {
+                d.starts_with(&format!("{dir}/"))
+            };
+            inside && !is_singles_dir(d)
+        };
+        info.keys().any(|d| below(&d))
+    };
     let mut by: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
     for e in entries {
         let dir = album_dir(&e.rel);
+        let single = !e.linked
+            && !info[&dir].linked
+            && title(e).is_none()
+            && (is_singles_dir(&dir) || holds_albums(&dir));
         let key = match (split(&dir), title(e)) {
+            _ if single => Some(format!("{SINGLE_KEY}{}", e.rel)),
             (true, Some(t)) if dir.is_empty() => {
                 Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
             }
@@ -197,8 +226,10 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
     by.into_iter()
         .map(|((dir, key), mut files)| {
             files.sort_by_key(|f| natural(f));
+            let single = key.as_deref().is_some_and(|k| k.starts_with(SINGLE_KEY));
             // `0` follows `/`: the range holds exactly the folders below `dir`.
-            let anchored = !split(&dir)
+            let anchored = !single
+                && !split(&dir)
                 && !named.contains(&dir)
                 && dirs
                     .range(format!("{dir}/")..format!("{dir}0"))
@@ -209,6 +240,7 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
                 key,
                 files,
                 anchored,
+                single,
             }
         })
         .collect()
@@ -267,6 +299,7 @@ mod tests {
         assert_eq!(root.len(), 2);
         assert!(root.iter().all(|x| !x.anchored));
         let ana = a.iter().find(|x| x.dir == "Ana").unwrap();
+        assert!(ana.single);
         let alpha = a.iter().find(|x| x.dir == "Ana/Alpha").unwrap();
         assert!(!ana.anchored && alpha.anchored);
     }
@@ -420,6 +453,28 @@ mod tests {
         ]);
         let got: Vec<_> = a.iter().map(|x| (x.dir.as_str(), x.files.len())).collect();
         assert_eq!(got, [("Ana/Alpha", 2), ("Ana/Beta", 1)]);
+    }
+
+    #[test]
+    fn loose_tracks_beside_album_folders_and_in_singles_folders_are_one_single_each() {
+        let a = group(&[
+            e("Ana/one.mp3", None),
+            e("Ana/two.mp3", None),
+            e("Ana/Alpha/01.mp3", None),
+            e("Bo/Singles/x.mp3", None),
+            e("Bo/Singles/y.mp3", None),
+            e("Bo/EPs/z.mp3", Some("zed")),
+            e("Cy/1.mp3", None),
+            e("Cy/2.mp3", None),
+        ]);
+        let singles: Vec<_> = a.iter().filter(|x| x.single).collect();
+        assert_eq!(singles.len(), 4);
+        assert!(singles.iter().all(|x| x.files.len() == 1 && !x.anchored));
+        let cy = a.iter().find(|x| x.dir == "Cy").unwrap();
+        assert_eq!((cy.files.len(), cy.single, cy.anchored), (2, false, true));
+        let tagged = a.iter().find(|x| x.dir == "Bo/EPs").unwrap();
+        assert!(!tagged.single);
+        assert!(is_singles_dir("Bo/SINGLES") && !is_singles_dir("Bo/Singles Collection"));
     }
 
     #[test]

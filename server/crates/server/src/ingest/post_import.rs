@@ -542,10 +542,7 @@ async fn settle(st: &AppState, media_id: i32, task: i64) -> bool {
         .and_then(|t| MediaKind::parse(&t));
     match book {
         Some(MediaKind::Book) => return super::books::settled(st, media_id).await,
-        Some(MediaKind::Album) => {
-            super::music::settled(st, media_id).await;
-            return true;
-        }
+        Some(MediaKind::Album) => return super::music::settled(st, media_id).await,
         Some(MediaKind::Podcast) => return true,
         Some(MediaKind::Comic) => {
             if let Err(e) = crate::media::service::fields::merge_unmatched(st, media_id).await {
