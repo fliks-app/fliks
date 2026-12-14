@@ -116,10 +116,8 @@ async fn forget(h: &H) {
 
 /// Holds off the scheduled sweep, which the first hour mark after boot runs over every target:
 /// these tests count each search the provider sees.
-fn hold_scheduled_sweep(h: &H) -> fliks_server::plugins::Claim {
-    h.st.jobs
-        .claim("AcquisitionSweep")
-        .expect("no sweep running")
+async fn hold_scheduled_sweep(h: &H) {
+    h.set("scheduler.AcquisitionSweep.enabled", "false").await;
 }
 
 async fn target(h: &H, media: u32) -> Target {
@@ -143,7 +141,7 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
         return;
     };
     let h = harness(&s, "sweep", |_| {}).await;
-    let _tick = hold_scheduled_sweep(&h);
+    hold_scheduled_sweep(&h).await;
     allow_unsigned(&h).await;
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id", "policy": "read:Settings"}),
@@ -390,11 +388,11 @@ async fn the_core_ranks_every_provider_and_grabs_at_the_best() {
 async fn series(
     tag: &str,
     tune: impl Fn(&mut HostConfig) + Send + Sync + 'static,
-) -> Option<(H, Scratch, Vec<i32>, fliks_server::plugins::Claim)> {
+) -> Option<(H, Scratch, Vec<i32>)> {
     let (mut m, w) = fixture()?;
     let s = Scratch::create(tag).await?;
     let h = harness(&s, tag, tune).await;
-    let tick = hold_scheduled_sweep(&h);
+    hold_scheduled_sweep(&h).await;
     allow_unsigned(&h).await;
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id/items/:itemId", "policy": "read:Settings"}),
@@ -427,7 +425,7 @@ async fn series(
         .fetch_all(&s.pool)
         .await
         .unwrap();
-    Some((h, s, items, tick))
+    Some((h, s, items))
 }
 
 async fn item_grabbed(h: &H, media: i32, item: i32) -> bool {
@@ -444,7 +442,7 @@ async fn item_grabbed(h: &H, media: i32, item: i32) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_unit_ask_searches_and_grabs_only_that_episode() {
-    let Some((h, s, items, _tick)) = series("sweep_unit", |_| {}).await else {
+    let Some((h, s, items)) = series("sweep_unit", |_| {}).await else {
         return;
     };
     offer(&h, A, json!([release("a", 3)])).await;
@@ -480,7 +478,7 @@ async fn setting(h: &H, key: &str) -> Option<Value> {
 /// A replacing grab (`plugins.md` rule 68) removes the row it names, once, on proof of another transfer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replace_removes_only_the_row_it_names() {
-    let Some((h, s, items, _tick)) = series("sweep_replace", |_| {}).await else {
+    let Some((h, s, items)) = series("sweep_replace", |_| {}).await else {
         return;
     };
     let sql = async |q: &'static str| {
@@ -598,11 +596,11 @@ async fn a_replace_removes_only_the_row_it_names() {
 
 /// A book with an ebook and an audiobook want, and an album of three wanted tracks and one unwanted, behind
 /// one provider of both kinds that removes queue rows.
-async fn book_and_album(tag: &str) -> Option<(H, Scratch, fliks_server::plugins::Claim)> {
+async fn book_and_album(tag: &str) -> Option<(H, Scratch)> {
     let (mut m, w) = fixture()?;
     let s = Scratch::create(tag).await?;
     let h = harness(&s, tag, |_| {}).await;
-    let tick = hold_scheduled_sweep(&h);
+    hold_scheduled_sweep(&h).await;
     allow_unsigned(&h).await;
     m["routes"].as_array_mut().unwrap().extend([
         json!({"method": "GET", "path": "/search/:id", "policy": "read:Settings"}),
@@ -637,7 +635,7 @@ async fn book_and_album(tag: &str) -> Option<(H, Scratch, fliks_server::plugins:
     .unwrap();
     offer(&h, A, json!([release("a", 3)])).await;
     h.set(&format!("plugin.{A}.ref"), "new").await;
-    Some((h, s, tick))
+    Some((h, s))
 }
 
 async fn row_id(h: &H, r#ref: &str) -> i32 {
@@ -651,7 +649,7 @@ async fn row_id(h: &H, r#ref: &str) -> i32 {
 /// A replace acts for the want of its row only (`plugins.md` rule 68): a book's other want grabs as a plain one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replace_acts_for_the_want_of_its_row_only() {
-    let Some((h, s, _tick)) = book_and_album("sweep_replace_want").await else {
+    let Some((h, s)) = book_and_album("sweep_replace_want").await else {
         return;
     };
     let sql = async |q: &'static str| {
@@ -713,7 +711,7 @@ async fn a_replace_acts_for_the_want_of_its_row_only() {
 /// A replace over every track of an album acts for its row's track only: the others grab as plain ones.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replace_over_an_album_acts_for_the_track_of_its_row() {
-    let Some((h, s, _tick)) = book_and_album("sweep_replace_album").await else {
+    let Some((h, s)) = book_and_album("sweep_replace_album").await else {
         return;
     };
     queue_set(&h, A, 6, &["one", "two"]).await;
@@ -762,7 +760,7 @@ async fn a_replace_over_an_album_acts_for_the_track_of_its_row() {
 /// A provider cooling answers 503: the target is asked again at the instant, and only that target.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cooling_unit_ask_is_asked_again_for_its_own_target() {
-    let Some((h, s, items, _tick)) = series("sweep_cooling", |_| {}).await else {
+    let Some((h, s, items)) = series("sweep_cooling", |_| {}).await else {
         return;
     };
     offer(&h, A, json!([release("a", 3)])).await;
@@ -796,7 +794,7 @@ async fn a_cooling_unit_ask_is_asked_again_for_its_own_target() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_busy_unit_ask_is_retried_for_its_own_target() {
     // One instance and no queue: a search while another call runs finds the provider busy.
-    let Some((h, s, items, _tick)) = series("sweep_busy", |c| {
+    let Some((h, s, items)) = series("sweep_busy", |c| {
         c.http_max = 1;
         c.http_queue = 0;
     })
@@ -866,7 +864,7 @@ fn searching_seen(rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<Bus>>
 /// The searching entry shows while a target is searched and clears when the run ends, whatever its outcome.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_search_shows_as_searching_and_clears_on_success_nothing_found_skip_and_cooling() {
-    let Some((h, s, _, _)) = series("sweep_searching", |_| {}).await else {
+    let Some((h, s, _)) = series("sweep_searching", |_| {}).await else {
         return;
     };
     let tg = target(&h, 3).await;
