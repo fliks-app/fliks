@@ -38,6 +38,23 @@ impl Group<'_> {
     }
 }
 
+/// The first of `cands` that `names` holds as an image (`<cand>.jpg|jpeg|png|webp`, any case), in `dir`.
+pub(crate) fn find_image<S: AsRef<str>>(
+    dir: &Path,
+    names: &[String],
+    cands: &[S],
+) -> Option<PathBuf> {
+    cands.iter().find_map(|c| {
+        ["jpg", "jpeg", "png", "webp"].iter().find_map(|e| {
+            let want = format!("{}.{e}", c.as_ref()).to_lowercase();
+            names
+                .iter()
+                .find(|n| n.to_lowercase() == want)
+                .map(|n| dir.join(n))
+        })
+    })
+}
+
 /// One `readdir`, case-insensitive, read only.
 async fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> Artwork {
     let mut names = vec![];
@@ -46,17 +63,7 @@ async fn local_artwork(dir: &Path, base: Option<&str>, base_only: bool) -> Artwo
             names.extend(e.file_name().into_string().ok());
         }
     }
-    let pick = |cands: Vec<String>| {
-        cands.iter().find_map(|c| {
-            ["jpg", "jpeg", "png", "webp"].iter().find_map(|e| {
-                let want = format!("{c}.{e}").to_lowercase();
-                names
-                    .iter()
-                    .find(|n| n.to_lowercase() == want)
-                    .map(|n| dir.join(n))
-            })
-        })
-    };
+    let pick = |cands: Vec<String>| find_image(dir, &names, &cands);
     let with = |suffix: &str, generic: &[&str]| -> Vec<String> {
         let mut v: Vec<String> = base.map(|b| format!("{b}-{suffix}")).into_iter().collect();
         if !base_only {

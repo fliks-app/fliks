@@ -32,6 +32,7 @@ use crate::{
 use fliks_domain::{
     media::{MUSIC_EXTS, family::Family},
     music::{
+        path::album_of_path,
         provider::{self, STATUSES},
         split::{ARTIST_SEPARATORS, GENRE_SEPARATORS, separators},
     },
@@ -87,23 +88,51 @@ pub struct Sample {
     pub release: Option<String>,
 }
 
-/// One probe of a file: the album record the scan and the creation of an unmatched album read.
-pub async fn sample(st: &AppState, path: &Path) -> Option<Sample> {
-    let p = probe(st, path, false).await.ok()?;
-    let seps = separators_of(st).await;
-    let t = TrackTags::read(&p.info, &seps, stem(&file_name(path)));
-    Some(Sample {
-        record: album_record(std::slice::from_ref(&t)),
-        artist: AlbumTags::of(std::slice::from_ref(&t)).credited_line(),
+/// One probe of a file, `rel` its path under the library folder: the album record the scan and the
+/// creation of an unmatched album read. The path fills what the tags lack; an `anchored` album folder
+/// named `Artist/Album (Year)` wins over the tags.
+pub async fn sample(st: &AppState, path: &Path, rel: Option<&str>, anchored: bool) -> Sample {
+    let t = match probe(st, path, false).await {
+        Ok(p) => TrackTags::read(&p.info, &separators_of(st).await, stem(&file_name(path))),
+        Err(_) => TrackTags::default(),
+    };
+    let album = AlbumTags::of(std::slice::from_ref(&t));
+    let mut record = album_record(std::slice::from_ref(&t));
+    let guess = rel.map(album_of_path).unwrap_or_default();
+    let folder = anchored && guess.follows_naming();
+    if let Some(title) = guess
+        .title
+        .filter(|_| folder || !record.contains_key("title"))
+    {
+        record.insert("title".into(), title.into());
+    }
+    if let Some(year) = guess
+        .year
+        .filter(|_| folder || !record.contains_key("year"))
+    {
+        record.insert("year".into(), year.into());
+    }
+    let credited = album.credited_line();
+    let artist = match guess.artist {
+        Some(a) if folder || (credited.is_empty() && !album.compilation) => a,
+        _ => credited,
+    };
+    Sample {
+        record,
+        artist,
         release_group: t.release_group.clone(),
         release: t.release.clone(),
-    })
+    }
 }
 
-/// The key that tells the albums of a folder at the root apart: one probe of the file.
-pub async fn album_key(st: &AppState, path: &Path) -> Option<String> {
-    let p = probe(st, path, false).await.ok()?;
-    TrackTags::read(&p.info, &Separators::default(), stem(&file_name(path))).album_key()
+/// The key that tells the albums of a folder apart and the disc of a file: one probe of it.
+pub async fn album_key(st: &AppState, path: &Path, rel: &str) -> (Option<String>, Option<i32>) {
+    let Ok(p) = probe(st, path, false).await else {
+        return (None, None);
+    };
+    let t = TrackTags::read(&p.info, &Separators::default(), stem(&file_name(path)))
+        .with_folder_disc(rel);
+    (t.album_key(), t.disc)
 }
 
 /// The most frequent value, the first on a tie.
@@ -879,7 +908,54 @@ async fn album_facts(
     Ok(())
 }
 
-/// A cover picture beside the tracks: `cover.*`, `folder.*`, `front.*` in the album folder (not the root).
+/// The cover of an audio file not imported yet, `root` the library folder it sits under when known: the
+/// folder's image, else the embedded picture.
+pub async fn file_cover(path: &Path, root: Option<&Path>) -> Option<Vec<u8>> {
+    let (p, root) = (path.to_path_buf(), root.map(Path::to_path_buf));
+    tokio::task::spawn_blocking(move || {
+        let sidecar = match &root {
+            Some(r) => crate::ingest::fsx::rel_under(r, &p).and_then(|rel| sidecar_cover(r, &rel)),
+            None => p
+                .parent()
+                .and_then(|d| dir_cover(d, &fliks_domain::music::path::ALBUM_SIDECARS)),
+        };
+        sidecar.or_else(|| embedded_picture(&p))
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// The first image of the folders `cover_dirs` names for the file at `rel` under `root`.
+fn sidecar_cover(root: &Path, rel: &str) -> Option<Vec<u8>> {
+    fliks_domain::music::path::cover_dirs(rel)
+        .into_iter()
+        .find_map(|(dir, bases)| dir_cover(&root.join(dir), bases))
+}
+
+/// An image named `bases` in `dir`, a file over 16 MiB skipped by its size before it is read.
+fn dir_cover(dir: &Path, bases: &[&str]) -> Option<Vec<u8>> {
+    let names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    let f = super::record::find_image(dir, &names, bases)?;
+    std::fs::metadata(&f)
+        .is_ok_and(|m| m.len() <= 16 << 20)
+        .then(|| std::fs::read(f).ok())?
+}
+
+fn embedded_picture(path: &Path) -> Option<Vec<u8>> {
+    use lofty::file::TaggedFileExt;
+    let tagged = lofty::read_from_path(path).ok()?;
+    let pics = tagged.tags().iter().flat_map(|t| t.pictures());
+    pics.min_by_key(|p| p.pic_type() != lofty::picture::PictureType::CoverFront)
+        .map(|p| p.data().to_vec())
+}
+
+/// A cover picture beside the tracks: the album folder's `cover.*`, `folder.*`, `front.*` or `album.*`, else
+/// the folder above's `cover.*` or `front.*` (never the library root).
 pub async fn folder_cover(st: &AppState, media: i32) -> Option<Vec<u8>> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         r#"SELECT lf.path, f."relativePath" FROM media_files f JOIN library_folders lf ON lf.id = f."folderId"
@@ -889,63 +965,28 @@ pub async fn folder_cover(st: &AppState, media: i32) -> Option<Vec<u8>> {
     .fetch_all(&st.db)
     .await
     .ok()?;
-    let mut dirs: Vec<PathBuf> = vec![];
-    for (root, rel) in rows {
-        let Some(dir) = PathBuf::from(&root)
-            .join(rel.replace('\\', "/"))
-            .parent()
-            .map(Path::to_path_buf)
-        else {
-            continue;
-        };
-        for d in [Some(dir.clone()), dir.parent().map(Path::to_path_buf)]
-            .into_iter()
-            .flatten()
-        {
-            if d.starts_with(&root) && d != Path::new(&root) && !dirs.contains(&d) {
-                dirs.push(d);
-            }
-        }
-    }
     tokio::task::spawn_blocking(move || {
-        for d in dirs {
-            let names: Vec<String> = std::fs::read_dir(&d)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter_map(|e| e.file_name().into_string().ok())
-                .collect();
-            for base in ["cover", "folder", "front", "album"] {
-                for ext in ["jpg", "jpeg", "png", "webp"] {
-                    let want = format!("{base}.{ext}");
-                    if let Some(n) = names.iter().find(|n| n.to_lowercase() == want)
-                        && std::fs::metadata(d.join(n)).is_ok_and(|m| m.len() <= 16 << 20)
-                        && let Ok(bytes) = std::fs::read(d.join(n))
-                    {
-                        return Some(bytes);
-                    }
-                }
-            }
-        }
-        None
+        rows.iter()
+            .find_map(|(root, rel)| sidecar_cover(Path::new(root), &rel.replace('\\', "/")))
     })
     .await
     .ok()
     .flatten()
 }
 
-/// The embedded cover, else the folder's, replacing a poster only a provider wrote.
+/// The folder's cover, else the embedded one (it takes no poster a file wrote), replacing a poster only a
+/// provider wrote.
 async fn cover(st: &AppState, media: i32) {
-    super::books::embedded_cover(st, media).await;
     if super::books::cover_open(&st.db, media, true).await
         && let Some(bytes) = folder_cover(st, media).await
     {
         super::books::store_cover_over(st, media, &bytes, true).await;
     }
+    super::books::embedded_cover(st, media).await;
 }
 
 /// Settles an album once its post-import work is done: its file record merged, its identification while it
-/// holds no id, then the cover (embedded first, then the folder's: the engine can hold that job a whole playback).
+/// holds no id, then the cover (the folder's first, then the embedded one: the engine can hold that job a whole playback).
 pub async fn settled(st: &AppState, media: i32) {
     if let Err(e) = crate::media::service::fields::merge_unmatched(st, media).await {
         tracing::warn!("Post-import[album #{media}]: file merge failed: {e}");
