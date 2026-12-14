@@ -377,11 +377,14 @@ export class TvSpatialNavService {
     const row = el.closest<HTMLElement>('[data-scroller]');
     if (scrollers.length) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     else if (!rowSnapPending(el)) {
-      // An element of the first screen brings the page back to the very top instead of a partial `nearest` scroll.
-      if (fitsAtPageTop(el.getBoundingClientRect(), window.scrollY)) {
+      // A hidden element of the first screen brings the page back to the very top instead of a partial `nearest` scroll.
+      // A card already on screen leaves the page put, as its row's snap does.
+      const r = el.getBoundingClientRect();
+      const visible = r.top >= 0 && r.bottom <= window.innerHeight;
+      if (!visible && fitsAtPageTop(r, window.scrollY)) {
         if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else if (row) this.revealInPage(el, style);
-      else el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      } else if (!row) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      else if (!visible) this.revealInPage(el, style);
     }
     this.scrollEdgeToFocus(el, scrollers);
     // Last so it wins: on the TV WebView smooth scrollIntoView leaves a horizontal scroller untouched, stranding focus off-card.
@@ -716,17 +719,16 @@ export class TvSpatialNavService {
   ): ContainerNode | null {
     if (dir !== 'up' && dir !== 'down') return null;
     const fromRect = from.el.getBoundingClientRect();
-    const fromCx = fromRect.left + fromRect.width / 2;
     const fromCy = fromRect.top + fromRect.height / 2;
 
     let best: ContainerNode | null = null;
     let bestScore = Infinity;
+    let bestCentre = Infinity;
     for (const c of this.containers.values()) {
       if (c === from || this.findParentContainer(c.el)) continue;
       // The rail sits beside the page: up and down never reach it.
       if (c.el.hasAttribute('data-tv-nav') || !isRendered(c.el)) continue;
       const r = c.el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       // Center in direction AND extending past the source: catches overlapping regions an edge check misses.
       const inDirection =
@@ -734,11 +736,14 @@ export class TvSpatialNavService {
           ? cy > fromCy && r.bottom > fromRect.bottom
           : cy < fromCy && r.top < fromRect.top;
       if (!inDirection) continue;
-      const dx = Math.abs(cx - fromCx);
-      const dy = Math.abs(cy - fromCy);
+      // Edge gaps, not centres: a narrow row right above (tabs) beats a wide one further up.
+      const dx = Math.max(0, r.left - fromRect.right, fromRect.left - r.right);
+      const dy = dir === 'down' ? Math.max(0, r.top - fromRect.bottom) : Math.max(0, fromRect.top - r.bottom);
       const score = dy + 2 * dx;
-      if (score < bestScore) {
+      const centre = Math.abs(cy - fromCy);
+      if (score < bestScore || (score === bestScore && centre < bestCentre)) {
         bestScore = score;
+        bestCentre = centre;
         best = c;
       }
     }

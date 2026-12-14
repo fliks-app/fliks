@@ -2,9 +2,6 @@
 body.tv {
   /* Slight scale-up of base text for legibility from the couch */
   font-size: 18px;
-  /* Viewport-relative so it holds across the logical widths the different
-     TV WebViews report. */
-  --page-p: 4vw;
 }
 /* webOS and Tizen 9 lay out at 1920 instead of the 1280 the UI is sized for: scale the root font (rem-based sizing follows).
    Not `zoom`: it doesn't divide viewport units, so `min-h-screen` boxes overflow. Keyed on viewport, not OS. */
