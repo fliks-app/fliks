@@ -13,12 +13,15 @@ import { ResolveUrlPipe } from '../../../../core/pipes/resolve-url.pipe';
 import {
   MetadataService,
   SearchHit,
+  hitCredits,
+  searchAuthor,
   searchResultIds,
   searchResultKey,
 } from '../../../../core/services/api/metadata.service';
 import { MediaService } from '../../../../core/services/api/media.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import type { MediaType } from '../../../../core/enums/media-type.enum';
+import { SearchUnavailableComponent } from '../../../../shared/components/search-unavailable/search-unavailable';
 import { ModalHeaderComponent } from '../../../../shared/components/modal-header';
 import { ModalComponent } from '../../../../shared/components/modal';
 import { TvSelectDirective } from '../../../../shared/directives/tv-select.directive';
@@ -33,6 +36,8 @@ export interface IdentifyModalConfig {
   tmdbId: number | null;
   tvdbId: number | null;
   imdbId: string | null;
+  /** An album's first artist, to narrow the search. */
+  artist?: string;
 }
 
 /** A result identifies by its provider and external id; a video also sends the ids it carries. */
@@ -50,6 +55,7 @@ const IDS_KINDS: MediaType[] = ['movie', 'series'];
     TranslatePipe,
     FormsModule,
     ResolveUrlPipe,
+    SearchUnavailableComponent,
   ],
   templateUrl: './media-detail-identify-modal.component.html',
 })
@@ -67,6 +73,7 @@ export class MediaDetailIdentifyModalComponent {
   readonly config = signal<IdentifyModalConfig | null>(null);
   readonly formTitle = signal('');
   readonly formYear = signal<number | null>(null);
+  readonly formArtist = signal('');
   readonly formImdbId = signal('');
   readonly formTmdbId = signal<number | null>(null);
   readonly formTvdbId = signal<number | null>(null);
@@ -76,11 +83,16 @@ export class MediaDetailIdentifyModalComponent {
 
   readonly searching = signal(false);
   readonly searched = signal(false);
+  /** A provider failed before the answer: an empty one is not a "no result". */
+  readonly degraded = signal(false);
   readonly results = signal<SearchHit[]>([]);
   /** Key of the result being applied, or 'ids' for the typed-ids button. */
   readonly applyingKey = signal<string | null>(null);
 
   readonly key = searchResultKey;
+  readonly credits = hitCredits;
+  /** Only an album is narrowed by its artist. */
+  readonly takesArtist = computed(() => this.config()?.mediaType === 'album');
 
   /** The typed TMDB, TVDB and IMDb ids only name a movie or a series. */
   readonly takesIds = computed(() => IDS_KINDS.includes(this.config()?.mediaType as MediaType));
@@ -89,11 +101,13 @@ export class MediaDetailIdentifyModalComponent {
     this.config.set(config);
     this.formTitle.set(config.title);
     this.formYear.set(config.year);
+    this.formArtist.set(config.artist ?? '');
     this.formImdbId.set(config.imdbId ?? '');
     this.formTmdbId.set(config.tmdbId);
     this.formTvdbId.set(config.tvdbId);
     this.results.set([]);
     this.searched.set(false);
+    this.degraded.set(false);
     this.formProvider.set('');
     this.providers.set([]);
     void this.metadata
@@ -116,10 +130,16 @@ export class MediaDetailIdentifyModalComponent {
     try {
       const title = this.formTitle().trim();
       const year = this.formYear();
-      const found = title
-        ? await this.metadata.search(cfg.mediaType, title, { year: year ?? undefined, provider: this.formProvider() || undefined, mediaId: cfg.mediaId })
-        : [];
-      this.results.set(found);
+      const answer = title
+        ? await this.metadata.searchAnswer(cfg.mediaType, title, {
+            year: year ?? undefined,
+            provider: this.formProvider() || undefined,
+            mediaId: cfg.mediaId,
+            author: searchAuthor(cfg.mediaType, this.formArtist()),
+          })
+        : { hits: [], degraded: false };
+      this.results.set(answer.hits);
+      this.degraded.set(answer.degraded);
       this.searched.set(true);
     } finally {
       this.searching.set(false);

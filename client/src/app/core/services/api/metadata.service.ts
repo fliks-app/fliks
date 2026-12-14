@@ -99,6 +99,20 @@ export interface RecordingHit {
   resolve?: boolean;
 }
 
+/** Books and albums narrow a search by their author or artist. */
+export function takesAuthor(kind: MediaType): boolean {
+  return kind === 'book' || kind === 'album';
+}
+
+export function searchAuthor(kind: MediaType, author: string): string | undefined {
+  return takesAuthor(kind) ? author.trim() || undefined : undefined;
+}
+
+/** The authors or artists of a hit, for its credit line; '' when it has none. */
+export function hitCredits(hit: Pick<SearchHit, 'authors' | 'artists'>): string {
+  return (hit.authors?.length ? hit.authors : (hit.artists ?? [])).join(', ');
+}
+
 export interface SearchOptions {
   year?: number;
   provider?: string;

@@ -3,7 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
-import { OrphanScanPanelComponent } from './orphan-scan-panel';
+import { OrphanScanPanelComponent, groupFileId } from './orphan-scan-panel';
 import {
   ImportsApiService,
   OrphanFileId,
@@ -261,6 +261,29 @@ describe('OrphanScanPanelComponent.importAll', () => {
     await panel.autoImportAll();
     expect(relinked[0].externalId).toBe('22');
     expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('shows a movie its nfo named as the file card and imports its first hit', async () => {
+    const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '99' }]);
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+    const vm = panel.groups()[0];
+
+    expect(vm.fromFile).toBe(true);
+    expect(vm.pick?.externalId).toBe('11');
+    expect(groupFileId(vm.group)).toEqual({ provider: 'tmdb', externalId: '99' });
+    await panel.autoImportAll();
+    expect(relinked[0]).toMatchObject({ provider: 'tmdb', externalId: '11' });
+    expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('keeps a movie with no nfo id a plain search, imported by its title with auto', async () => {
+    const { panel, relinked } = setup(['Alpha'], { searchMovie: () => Promise.resolve([]) });
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+
+    expect(panel.groups()[0].fromFile).toBe(false);
+    expect(groupFileId(panel.groups()[0].group)).toBeUndefined();
+    await panel.autoImportAll();
+    expect(relinked[0]).toMatchObject({ title: 'Alpha', auto: true, provider: 'tmdb' });
   });
 
   it('keeps an explicit pick over the first result', async () => {
