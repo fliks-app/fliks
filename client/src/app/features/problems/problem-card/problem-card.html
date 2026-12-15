@@ -86,7 +86,7 @@
 
       <div class="flex items-center gap-2 text-sm text-base-content/60">
         @if (row().user; as u) {
-          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-6 h-6 text-xs" />
+          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-7 h-7 text-sm" />
           <span class="text-base-content/80">{{ u.username }}</span>
         } @else {
           <span class="text-base-content/80">{{ 'problems.card.system' | translate }}</span>
@@ -148,7 +148,7 @@
     @for (c of detail()?.comments ?? []; track c.id) {
       <li class="flex items-start gap-3 text-sm">
         @if (c.user; as u) {
-          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-8 h-8 text-xs" />
+          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-8 h-8 text-sm" />
         } @else {
           <span class="flex w-8 h-8 shrink-0 items-center justify-center rounded-full bg-base-300">
             <svg [lucideIcon]="icons.Server" class="h-4 w-4"></svg>
