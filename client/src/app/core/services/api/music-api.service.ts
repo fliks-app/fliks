@@ -15,6 +15,7 @@ import type {
   AlbumPreviewTrack,
   ArtistCard,
   ArtistDiscography,
+  SimilarArtist,
   ComposerWork,
   Discography,
   MusicPersonRow,
@@ -116,6 +117,13 @@ export class MusicApiService {
   async artistDiscography(provider: string, externalId: string): Promise<ArtistDiscography> {
     const url = `${await this.artistUrl(provider, externalId)}/discography`;
     return firstValueFrom(this.http.get<ArtistDiscography>(url, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
+  }
+
+  /** Artists close to a MusicBrainz artist; empty on a server without discovery, never a toast. */
+  async similarArtists(mbid: string): Promise<SimilarArtist[]> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.similarArtists))) return [];
+    const url = `${await this.artistUrl('musicbrainz', mbid)}/similar`;
+    return firstValueFrom(this.http.get<SimilarArtist[]>(url, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
   }
 
   private async artistUrl(provider: string, externalId: string): Promise<string> {

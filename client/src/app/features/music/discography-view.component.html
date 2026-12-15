@@ -38,4 +38,8 @@
   <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
 }
 
+@if (similarOf(); as mbid) {
+  <app-similar-artists [mbid]="mbid" />
+}
+
 <app-add-dialog (done)="onAdded()" />

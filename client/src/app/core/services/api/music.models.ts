@@ -245,6 +245,16 @@ export interface ArtistDiscography {
   popular: PopularTrack[];
 }
 
+/** An artist the catalog finds close to another; `resolve` when its provider cannot serve the page itself. */
+export interface SimilarArtist {
+  name: string;
+  provider: string;
+  externalId: string;
+  imageUrl: string | null;
+  personId: number | null;
+  resolve: boolean;
+}
+
 /** One of the artist's most listened recordings; `track` is the owned copy, null when the library has none. */
 export interface PopularTrack {
   recordingId: string;

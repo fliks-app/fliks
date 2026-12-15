@@ -22,7 +22,7 @@
     </div>
   } @else if (page(); as p) {
     @if (discography(); as d) {
-      <app-discography-view [albums]="d.albums" [popular]="d.popular" [provider]="p.artist.provider" />
+      <app-discography-view [albums]="d.albums" [popular]="d.popular" [provider]="p.artist.provider" [similarOf]="p.artist.provider === 'musicbrainz' ? p.artist.externalId : null" />
     } @else if (discographyFailed()) {
       <div class="flex items-center gap-3 text-sm text-base-content/70" data-testid="discography-failed">
         <span>{{ 'music.discography_failed' | translate }}</span>

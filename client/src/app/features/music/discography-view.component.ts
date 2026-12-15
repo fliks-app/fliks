@@ -9,6 +9,7 @@ import { AddDialogComponent } from '../../shared/components/add-dialog/add-dialo
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
 import { PopularTracksComponent } from './popular-tracks.component';
+import { SimilarArtistsComponent } from './similar-artists.component';
 import { rowState, type RowState } from '../search/music-rows';
 import { DISCOGRAPHY_TABS, albumSubtitle, type DiscographyTab, discographyTabs } from './music-utils';
 
@@ -17,7 +18,7 @@ type Group = CatalogAlbum & { versions: number };
 /** A provider artist's popular tracks and discography by release type; held albums open in the library, the others in the catalog. */
 @Component({
   selector: 'app-discography-view',
-  imports: [TranslatePipe, AddDialogComponent, PopularTracksComponent, MediaCardComponent, MediaGridComponent, LucideDynamicIcon],
+  imports: [TranslatePipe, AddDialogComponent, PopularTracksComponent, SimilarArtistsComponent, MediaCardComponent, MediaGridComponent, LucideDynamicIcon],
   templateUrl: './discography-view.component.html',
 })
 export class DiscographyViewComponent {
@@ -30,6 +31,8 @@ export class DiscographyViewComponent {
   readonly albums = input.required<CatalogAlbum[]>();
   readonly popular = input<PopularTrack[]>([]);
   readonly provider = input('musicbrainz');
+  /** The MusicBrainz id whose similar artists show below. */
+  readonly similarOf = input<string | null>(null);
 
   protected readonly canRequest = this.requests.canAdd;
   protected readonly auto = computed(() => this.requests.autoKinds().has('album'));
