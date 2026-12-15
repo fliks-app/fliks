@@ -3721,6 +3721,18 @@
         }
       }
     },
+    "/api/metadata/{provider}/artist/{externalId}": {
+      "get": {
+        "tags": [
+          "metadata::catalog"
+        ],
+        "summary": "`GET /api/metadata/{provider}/artist/{externalId}` (`docs/spec/persons.md` Catalog).",
+        "operationId": "artist",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/metadata/{provider}/book/{externalId}": {
       "get": {
         "tags": [
@@ -3763,6 +3775,18 @@
           "metadata"
         ],
         "operationId": "details_movie",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/metadata/{provider}/person/{externalId}": {
+      "get": {
+        "tags": [
+          "metadata::catalog"
+        ],
+        "summary": "`GET /api/metadata/{provider}/person/{externalId}?name=` (`docs/spec/persons.md` Catalog).",
+        "operationId": "person",
         "responses": {
           "200": {}
         }

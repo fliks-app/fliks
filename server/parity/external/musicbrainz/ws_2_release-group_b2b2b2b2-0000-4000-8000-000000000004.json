@@ -1,0 +1,27 @@
+{
+  "id": "b2b2b2b2-0000-4000-8000-000000000004",
+  "title": "Parity EP",
+  "primary-type": "EP",
+  "secondary-types": [],
+  "first-release-date": "2003-09-09",
+  "disambiguation": "",
+  "artist-credit": [
+    {
+      "name": "Parity Artist",
+      "joinphrase": "",
+      "artist": {
+        "id": "a1a1a1a1-0000-4000-8000-000000000001",
+        "name": "Parity Artist",
+        "sort-name": "Artist, Parity",
+        "disambiguation": "",
+        "type": "Group"
+      }
+    }
+  ],
+  "releases": [
+    {
+      "id": "c3c3c3c3-0000-4000-8000-000000000041",
+      "title": "Parity EP"
+    }
+  ]
+}

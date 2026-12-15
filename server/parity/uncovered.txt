@@ -30,7 +30,6 @@ GET /api/media-files/{}/stems/{}
 GET /api/media/{}/music/candidates
 GET /api/media/sync-queue
 GET /api/me/plugin-links
-GET /api/metadata/{}/album/{}
 GET /api/metadata/{}/book/{}
 GET /api/metadata/{}/book/{}/series
 GET /api/metadata/{}/series/{}

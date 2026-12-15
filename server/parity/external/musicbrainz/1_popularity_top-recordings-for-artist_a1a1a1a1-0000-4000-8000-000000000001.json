@@ -1,0 +1,38 @@
+[
+  {
+    "recording_mbid": "d4d4d4d4-0000-4000-8000-000000000011",
+    "recording_name": "Parity Track One",
+    "release_name": "Parity Album",
+    "release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_id": 1,
+    "length": 180000,
+    "total_listen_count": 900,
+    "total_user_count": 80,
+    "artist_name": "Parity Artist"
+  },
+  {
+    "recording_mbid": "d4d4d4d4-0000-4000-8000-000000000012",
+    "recording_name": "Parity Track Two",
+    "release_name": "Parity Album",
+    "release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_id": 1,
+    "length": 200000,
+    "total_listen_count": 700,
+    "total_user_count": 80,
+    "artist_name": "Parity Artist"
+  },
+  {
+    "recording_mbid": "d4d4d4d4-0000-4000-8000-000000000013",
+    "recording_name": "Parity Track Three",
+    "release_name": "Parity Album",
+    "release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_release_mbid": "c3c3c3c3-0000-4000-8000-000000000011",
+    "caa_id": 1,
+    "length": 240000,
+    "total_listen_count": 500,
+    "total_user_count": 80,
+    "artist_name": "Parity Artist"
+  }
+]

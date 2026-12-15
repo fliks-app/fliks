@@ -9,7 +9,7 @@ use crate::{
         list::{fold, letter_filter},
     },
     metadata::{
-        Credits, Metadata, PersonDetails, Upstream,
+        Credits, MetaError, Metadata, PersonDetails, Upstream, artist_details,
         books::{ANCHOR, author_works, routes::hit as book_hit},
         mark_existing,
         music::aliases::Moved,
@@ -165,53 +165,19 @@ where
     Ok((v, other))
 }
 
-/// A MusicBrainz artist: the provider keyed by `musicbrainz` answers the whole record, the next providers
-/// of `metadata.provider_order.album` that serve its ids fill a missing image or biography.
 /// The MusicBrainz artist `mbid` as its providers describe it.
 pub async fn provider_artist(st: &AppState, mbid: &str) -> Result<PersonDetails, AppError> {
     let lang = st.metadata.lang.resolve(None).await?;
-    music_details(&st.metadata, &lang, mbid)
+    artist_details(&st.metadata, &lang, mbid, Priority::Interactive)
         .await
-        .map_err(|e| AppError::with_message(StatusCode::BAD_GATEWAY, e))
+        .map_err(|e| AppError::with_message(StatusCode::BAD_GATEWAY, meta_reason(e)))
 }
 
-async fn music_details(
-    md: &Metadata,
-    lang: &Resolved,
-    mbid: &str,
-) -> Result<PersonDetails, String> {
-    let mut providers = md
-        .person_providers(MediaKind::Album, Namespace::MUSICBRAINZ)
-        .into_iter();
-    let first = providers
-        .next()
-        .ok_or("no provider serves MusicBrainz artists")?;
-    let ask = |pr: Namespace| async move {
-        md.of(pr)
-            .fetch_person(mbid, lang, Priority::Interactive)
-            .await
-    };
-    let mut d = ask(first)
-        .await
-        .map_err(|e| format!("{}: {e}", first.as_str()))?;
-    let missing = |s: &Option<String>| s.as_deref().is_none_or(str::is_empty);
-    for pr in providers {
-        if !missing(&d.avatar_url) && !missing(&d.biography) {
-            break;
-        }
-        match ask(pr).await {
-            Ok(f) => {
-                if missing(&d.avatar_url) {
-                    d.avatar_url = f.avatar_url;
-                }
-                if missing(&d.biography) {
-                    d.biography = f.biography;
-                }
-            }
-            Err(e) => tracing::warn!("person fill from {}: {e}", pr.as_str()),
-        }
+fn meta_reason(e: MetaError) -> String {
+    match e {
+        MetaError::Upstream(u) => u.to_string(),
+        MetaError::Db(e) => e.to_string(),
     }
-    Ok(d)
 }
 
 async fn try_refresh(
@@ -232,7 +198,9 @@ async fn try_refresh(
         .map_err(|(pr, e)| format!("{}: {e}", pr.as_str()))?
         .0
     } else if let Some(mbid) = &p.musicbrainz {
-        music_details(md, lang, mbid).await?
+        artist_details(md, lang, mbid, Priority::Interactive)
+            .await
+            .map_err(meta_reason)?
     } else {
         return Ok(());
     };
@@ -384,7 +352,7 @@ pub async fn detail(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppErro
 }
 
 /// Rule 20: each credit gets the owned media of its `(type, id)` the caller can read, else `null`.
-async fn link_credits(
+pub(crate) async fn link_credits(
     st: &AppState,
     a: &Authed,
     served: Namespace,
@@ -498,15 +466,25 @@ pub async fn bibliography(st: &AppState, a: &Authed, id: i32) -> Result<Value, A
     .bind(id)
     .fetch_optional(&st.db)
     .await?;
-    let md = &st.metadata;
-    let (Some(olid), true) = (
-        olid,
-        md.available(ANCHOR) && md.of(ANCHOR).has_search(MediaKind::Book),
-    ) else {
+    let Some(olid) = olid else {
         return Ok(json!([]));
     };
+    Ok(Value::Array(author_hits(st, a, &p.name, &olid).await?))
+}
+
+/// The books of the author `olid` the anchor provider lists, marked held; none when it cannot search.
+pub(crate) async fn author_hits(
+    st: &AppState,
+    a: &Authed,
+    name: &str,
+    olid: &str,
+) -> Result<Vec<Value>, AppError> {
+    let md = &st.metadata;
+    if !(md.available(ANCHOR) && md.of(ANCHOR).has_search(MediaKind::Book)) {
+        return Ok(vec![]);
+    }
     let lang = md.lang.resolve(None).await?;
-    let works = author_works(st, &lang, &p.name, Some(&olid), Priority::Interactive)
+    let works = author_works(st, &lang, name, Some(olid), Priority::Interactive)
         .await
         .map_err(|e| unavailable("search", ANCHOR, &e))?;
     let known = st.namespaces();
@@ -515,7 +493,7 @@ pub async fn bibliography(st: &AppState, a: &Authed, id: i32) -> Result<Value, A
         .filter_map(|r| book_hit(&known, ANCHOR, &Value::Object(r)))
         .collect();
     mark_existing(&st.db, a, MediaKind::Book, &mut hits).await?;
-    Ok(Value::Array(hits))
+    Ok(hits)
 }
 
 /// `books-api.md` A9: the people credited in `role` (`author` or `narrator`) on readable books.
@@ -793,77 +771,40 @@ async fn popular(
     vis: &Visibility,
     top: &[Value],
 ) -> Result<Vec<Value>, AppError> {
-    let owned: Vec<(String, i32)> = if top.is_empty() {
-        sqlx::query_as(
-            r#"SELECT td."recordingMbid"::text, i.id FROM track_details td
-               JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
-               JOIN editions e ON e.id = i."editionId"
-               WHERE td.popularity IS NOT NULL AND td."recordingMbid" IS NOT NULL
-                 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
-                 AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
-                 AND (EXISTS (SELECT 1 FROM item_credits c WHERE c."itemId" = i.id AND c.role = 'artist'
-                               AND c."personId" = $1)
-                      OR EXISTS (SELECT 1 FROM media_credits c WHERE c."mediaId" = m.id AND c.role = 'artist'
-                                  AND c."editionId" IS NULL AND c."personId" = $1))
-               ORDER BY td.popularity DESC, i.id LIMIT 10"#,
-        )
-        .bind(person)
-        .bind(&vis.libs)
-        .bind(vis.max_age)
-        .bind(vis.unrated)
-        .fetch_all(&st.db)
-        .await?
-    } else {
-        let ids: Vec<String> = top
-            .iter()
-            .filter_map(|t| t["recordingId"].as_str())
-            .filter_map(|r| fliks_domain::external_id::ExternalProvider::MusicBrainz.normalize(r))
-            .collect();
-        sqlx::query_as(
-            r#"SELECT DISTINCT ON (td."recordingMbid") td."recordingMbid"::text, i.id FROM track_details td
-               JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
-               JOIN editions e ON e.id = i."editionId"
-               WHERE td."recordingMbid" = ANY($1::uuid[])
-                 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
-                 AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
-               ORDER BY td."recordingMbid", i.id"#,
-        )
-        .bind(&ids)
-        .bind(&vis.libs)
-        .bind(vis.max_age)
-        .bind(vis.unrated)
-        .fetch_all(&st.db)
-        .await?
-    };
+    if !top.is_empty() {
+        return crate::metadata::top_tracks(st, a, vis, top).await;
+    }
+    let owned: Vec<(String, i32)> = sqlx::query_as(
+        r#"SELECT td."recordingMbid"::text, i.id FROM track_details td
+           JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
+           JOIN editions e ON e.id = i."editionId"
+           WHERE td.popularity IS NOT NULL AND td."recordingMbid" IS NOT NULL
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
+             AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
+             AND (EXISTS (SELECT 1 FROM item_credits c WHERE c."itemId" = i.id AND c.role = 'artist'
+                           AND c."personId" = $1)
+                  OR EXISTS (SELECT 1 FROM media_credits c WHERE c."mediaId" = m.id AND c.role = 'artist'
+                              AND c."editionId" IS NULL AND c."personId" = $1))
+           ORDER BY td.popularity DESC, i.id LIMIT 10"#,
+    )
+    .bind(person)
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
+    .fetch_all(&st.db)
+    .await?;
     let items: Vec<i32> = owned.iter().map(|(_, i)| *i).collect();
     let rows = crate::media::music::track_rows(&st.db, Some(a.user.id), vis, &items).await?;
-    let track_of = |recording: &str| {
-        let item = owned.iter().find(|(r, _)| r == recording)?.1;
-        rows.iter().find(|r| r["itemId"] == item).cloned()
-    };
-    if top.is_empty() {
-        return Ok(owned
-            .iter()
-            .filter_map(|(recording, _)| {
-                let t = track_of(recording)?;
-                Some(json!({
-                    "recordingId": recording, "title": t["title"],
-                    "durationMs": t["durationSeconds"].as_f64().map(|s| (s * 1000.0).round() as i64),
-                    "listenCount": null, "albumExternalId": null, "albumTitle": t["albumTitle"],
-                    "coverUrl": t["posterUrl"], "track": t,
-                }))
-            })
-            .collect());
-    }
-    Ok(top
+    Ok(owned
         .iter()
-        .map(|t| {
-            let recording = t["recordingId"].as_str().unwrap_or_default();
-            json!({
-                "recordingId": recording, "title": t["title"], "durationMs": t["durationMs"],
-                "listenCount": t["listenCount"], "albumExternalId": t["albumExternalId"],
-                "albumTitle": t["albumTitle"], "coverUrl": t["coverUrl"], "track": track_of(recording),
-            })
+        .filter_map(|(recording, item)| {
+            let t = rows.iter().find(|r| r["itemId"] == *item)?.clone();
+            Some(json!({
+                "recordingId": recording, "title": t["title"],
+                "durationMs": t["durationSeconds"].as_f64().map(|s| (s * 1000.0).round() as i64),
+                "listenCount": null, "albumExternalId": null, "albumTitle": t["albumTitle"],
+                "coverUrl": t["posterUrl"], "track": t,
+            }))
         })
         .collect())
 }
