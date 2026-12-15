@@ -440,6 +440,12 @@ fn only(hits: Vec<Value>) -> MusicFake {
 }
 
 fn album_hit(id: &str, title: &str, artists: Value) -> Value {
+    let artists: Vec<Value> = artists
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| json!({"name": n}))
+        .collect();
     json!({"hitType": "album", "externalId": id, "title": title, "artists": artists})
 }
 
@@ -449,7 +455,10 @@ async fn bob_token(pool: &PgPool) -> String {
         Config::from_lookup(|_| None),
         "0123456789abcdef0123456789abcdef",
     );
-    sqlx::raw_sql(r#"INSERT INTO users (id, username, "isAdmin") VALUES (2, 'bob', false)"#)
+    sqlx::raw_sql(
+        r#"INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);
+           INSERT INTO users (id, username, "isAdmin", "roleId") VALUES (2, 'bob', false, 1)"#,
+    )
         .execute(pool)
         .await
         .unwrap();
@@ -519,12 +528,22 @@ async fn a_user_without_the_library_gets_no_marks(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn resolve_prefers_the_recording_on_the_named_album_and_checks_the_id(pool: PgPool) {
     let f = fake();
-    *f.targeted.lock_clean() = vec![];
     let rec = |id: &str, album: &str, title: &str| {
         json!({"externalId": id, "title": "One", "artists": ["Ana"], "hitType": "recording",
                "album": {"externalId": album, "title": title, "primaryType": "album"}})
     };
-    *f.found.lock_clean() = vec![rec("r1", "g1", "Compilation"), rec("r2", "g2", "Alpha")];
+    *f.targeted.lock_clean() = vec![
+        rec(
+            "44444444-4444-4444-8444-444444444441",
+            "55555555-5555-4555-8555-555555555551",
+            "Compilation",
+        ),
+        rec(
+            "44444444-4444-4444-8444-444444444442",
+            "55555555-5555-4555-8555-555555555552",
+            "Alpha",
+        ),
+    ];
     let (app, t) = ctx_with(&pool, f, Some(search_only())).await;
     let body = |album: Value, id: &str| json!({"kind": "recording", "provider": CATALOG, "externalId": id, "title": "One", "artist": "Ana", "album": album});
     let (s, v) = post(
@@ -535,7 +554,10 @@ async fn resolve_prefers_the_recording_on_the_named_album_and_checks_the_id(pool
     )
     .await;
     assert_eq!(s, 200, "{v}");
-    assert_eq!(v["externalId"], "r2", "{v}");
+    assert_eq!(
+        v["externalId"], "44444444-4444-4444-8444-444444444442",
+        "{v}"
+    );
     assert_eq!(v["album"]["title"], "Alpha", "{v}");
     let (s, _) = post(&app, &t, "/api/music/resolve", body(json!(null), "nope")).await;
     assert_eq!(s, 400);

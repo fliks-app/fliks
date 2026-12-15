@@ -234,7 +234,7 @@ async fn half_held_album(c: &crate::requests::track_tests::Ctx, release_id: bool
            UPDATE items SET monitored = false WHERE id = 911;
            INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "recordingMbid") VALUES
              (911, 910, 1, 1, '{ONE}'), (912, 910, 1, 2, '{TWO}');
-           INSERT INTO media_files (id, "mediaId", "relativePath", size, quality) VALUES (910, 910, '2.flac', 1, 'FLAC');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality) VALUES (910, 910, (SELECT min(id) FROM library_folders), '2.flac', 1, 'FLAC');
            INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (912, 910, 910, 0, 0);"#,
         ids = if release_id {
             format!(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES (910, 'album', 'musicbrainz', '{RELEASE}');"#)

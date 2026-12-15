@@ -70,7 +70,9 @@ impl MetadataProvider for MusicFake {
         !self.no_work.load(std::sync::atomic::Ordering::SeqCst)
     }
     fn has_target_search(&self, t: crate::metadata::Target) -> bool {
-        t == crate::metadata::Target::All && !self.targeted.lock_clean().is_empty()
+        let searchable = t == crate::metadata::Target::All
+            || !self.no_work.load(std::sync::atomic::Ordering::SeqCst);
+        searchable && !self.targeted.lock_clean().is_empty()
     }
     fn search_target<'a>(
         &'a self,

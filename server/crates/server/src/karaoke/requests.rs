@@ -401,7 +401,10 @@ pub async fn create(
         ),
         None => None,
     };
-    if let (Some(item), Some(p)) = (b.item_id, b.party_id) {
+    // A track still to download has no file to open: its members are vetted when it enters the programme.
+    if let (Some(item), Some(p)) = (b.item_id, b.party_id)
+        && store::track_file(&st.db, item).await?.is_some()
+    {
         let row = Item {
             media_id: media_of(&st, item).await?,
             media_file_id: None,
