@@ -6,6 +6,7 @@ const plugin = vi.hoisted(() => ({
   getSubtitleTracks: vi.fn(() => Promise.resolve({ tracks: [] as unknown[] })),
   selectSubtitleTrack: vi.fn((_options: unknown) => Promise.resolve()),
   load: vi.fn((_options: unknown) => Promise.resolve()),
+  stop: vi.fn(() => Promise.resolve()),
   setCrop: vi.fn(() => Promise.resolve()),
   setFillScreen: vi.fn(() => Promise.resolve()),
   setSubtitleStyle: vi.fn(() => Promise.resolve()),
@@ -174,6 +175,27 @@ describe('NativeEngine audio tracks across loads', () => {
     await engine.load('https://x/master.m3u8');
 
     expect(engine.getAudioTracks()).toEqual([]);
+    await engine.destroy();
+  });
+});
+
+describe('NativeEngine position across an unload', () => {
+  it('drops a tick the bridge queued before the stop, until the next load', async () => {
+    const engine = new NativeEngine();
+    await engine.init(document.createElement('div'));
+    const seen: number[] = [];
+    engine.on('timeUpdate', (e) => seen.push(e.position));
+    const tick = (position: number) =>
+      window.dispatchEvent(new CustomEvent('nativePlayerTimeUpdate', { detail: { position, duration: 3000, buffered: 0 } }));
+
+    void engine.unload();
+    tick(2186);
+    expect(seen).toEqual([]);
+    expect(engine.currentTime).toBe(0);
+
+    await engine.load('https://x/next.mkv');
+    tick(0.5);
+    expect(seen).toEqual([0.5]);
     await engine.destroy();
   });
 });
