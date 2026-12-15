@@ -6,7 +6,7 @@
 ARG ENGINE_IMAGE=ghcr.io/fliks-app/engine:1.52.1@sha256:0ffcc3326a2de3465c322d799878940acc6190e9d6762b1575b0eaa25827f4c1
 
 # --- Stage 1: Build client ---
-FROM node:26.14.0-alpine AS client-build
+FROM node:26.15.0-alpine AS client-build
 WORKDIR /app
 COPY client/package.json client/package-lock.json ./
 COPY client/scripts/patch-daisyui.mjs scripts/
