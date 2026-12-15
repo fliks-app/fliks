@@ -310,9 +310,11 @@ export class OrphanScanPanelComponent {
   private relinkBody(
     libraryId: number,
     vm: GroupVM,
-    pick: Pick<SearchHit, 'externalId' | 'provider'> | null,
+    chosen: Pick<SearchHit, 'externalId' | 'provider'> | null,
   ): RelinkOrphansBody {
     const group = vm.group;
+    // A video's nfo id identifies it like a book's ISBN does.
+    const pick = chosen ?? (settlesFromFile(group) ? null : (groupFileId(group) ?? null));
     return {
       libraryId,
       type: group.mediaType,
@@ -403,7 +405,7 @@ export class OrphanScanPanelComponent {
         searching: false,
         searched: true,
         degraded,
-        pick: auto ?? (settlesFromFile(vm.group) ? null : (results[0] ?? null)),
+        pick: auto ?? (identifiesFromFile(vm.group) ? null : (results[0] ?? null)),
         fromFile,
         chosen: false,
       });
@@ -561,7 +563,7 @@ export class OrphanScanPanelComponent {
   }
 
   private batchBody(libraryId: number, vm: GroupVM): RelinkOrphansBody {
-    if (vm.chosen || vm.pick || (vm.fromFile && settlesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
+    if (vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
     const fileId = vm.group.fileIds.find((f) => f.provider === vm.group.suggestedProvider);
     if (fileId) return this.relinkBody(libraryId, vm, fileId);
     return {

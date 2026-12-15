@@ -1151,8 +1151,7 @@ pub async fn preview(
     ))
 }
 
-/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book or audio file, the sidecar poster of a
-/// video file, not imported yet.
+/// `GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book, audio or video file not imported yet.
 #[utoipa::path(get, path = "/api/imports/orphans/cover", responses((status = 200), (status = 404)))]
 pub async fn cover(
     State(st): State<AppState>,

@@ -263,17 +263,24 @@ describe('OrphanScanPanelComponent.importAll', () => {
     expect(relinked[0].auto).toBeUndefined();
   });
 
-  it('shows a movie its nfo named as the file card and imports its first hit', async () => {
+  it('shows a movie its nfo named as the file card and imports it with the nfo id', async () => {
     const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '99' }]);
     await panel.scanPath('/medias', ['movie'], 'tmdb');
     const vm = panel.groups()[0];
 
     expect(vm.fromFile).toBe(true);
-    expect(vm.pick?.externalId).toBe('11');
+    expect(vm.pick).toBeNull();
     expect(groupFileId(vm.group)).toEqual({ provider: 'tmdb', externalId: '99' });
     await panel.autoImportAll();
-    expect(relinked[0]).toMatchObject({ provider: 'tmdb', externalId: '11' });
+    expect(relinked[0]).toMatchObject({ provider: 'tmdb', externalId: '99' });
     expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('links a movie its nfo named by that id, not by its first hit', async () => {
+    const { panel, linked } = setup(['Alpha'], {}, [{ provider: 'imdb', externalId: 'tt0000099' }]);
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+    await panel.link(0);
+    expect(linked[0]).toMatchObject({ provider: 'imdb', externalId: 'tt0000099' });
   });
 
   it('keeps a movie with no nfo id a plain search, imported by its title with auto', async () => {

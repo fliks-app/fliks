@@ -1278,7 +1278,7 @@
         "tags": [
           "crate::ingest::disk"
         ],
-        "summary": "`GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book or audio file not imported yet.",
+        "summary": "`GET /api/imports/orphans/cover?path=` (rule 107): the cover of a book, audio or video file not imported yet.",
         "operationId": "cover",
         "responses": {
           "200": {},
