@@ -1161,10 +1161,11 @@
     "clear": "Effacer",
     "zone_library": "Dans votre bibliothèque",
     "zone_provider": "Hors de votre bibliothèque",
+    "zone_catalog": "Catalogue",
+    "scope_podcast": "Podcasts",
     "filter_music": "Musique",
     "partial": "Certains fournisseurs n'ont pas répondu à temps.",
     "not_in_catalog": "Introuvable dans le catalogue",
-    "top_result": "Meilleur résultat",
     "titles": "Titres",
     "see_all": "Tout voir",
     "catalog_unavailable": "Catalogue indisponible",
@@ -1332,7 +1333,6 @@
     "filter_production": "Producteurs"
   },
   "person_detail": {
-    "local_credits": "Dans ma bibliothèque",
     "all_credits": "Toute la filmographie",
     "as_actor": "En tant qu'acteur",
     "as_crew": "En tant qu'équipe technique",
@@ -5977,9 +5977,7 @@
   "podcast": {
     "add_title": "Ajouter un podcast",
     "add": "Ajouter",
-    "open": "Ouvrir",
     "search_placeholder": "Rechercher ou coller l'adresse du flux",
-    "no_results": "Aucun podcast trouvé.",
     "no_provider": "Aucun plugin de podcasts n'est installé. Installez-en un depuis le catalogue de plugins pour ajouter des podcasts.",
     "open_catalogue": "Ouvrir le catalogue de plugins",
     "latest": "Dernier épisode",
@@ -6089,7 +6087,6 @@
     "no_entries": "Aucune entrée",
     "standalone": "Autres œuvres",
     "bibliography": "Autres œuvres de cet auteur",
-    "add": "Ajouter",
     "no_works": "Aucune œuvre dans la bibliothèque"
   },
   "books_search": {
@@ -6537,7 +6534,6 @@
     "preview_failed": "Impossible de charger cet album",
     "open_in_library": "Ouvrir dans votre bibliothèque",
     "load_failed": "Impossible de charger cette page",
-    "discography_partial": "Le fournisseur n'a pas répondu : les albums absents de votre bibliothèque manquent",
     "works": "Œuvres",
     "no_works": "Aucune œuvre",
     "recording_count_one": "{{count}} enregistrement",
@@ -6576,6 +6572,8 @@
     "version_count_other": "{{count}} versions",
     "orphan_files": "Fichiers hors release",
     "other_versions": "Autres versions",
+    "full_discography": "Discographie complète",
+    "all_editions": "Toutes les éditions",
     "confirm_delete_shared_one": "Supprimer « {{title}} » de la bibliothèque ? {{count}} piste d'un autre album joue ces fichiers et sera de nouveau recherchée. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",
     "confirm_delete_shared_other": "Supprimer « {{title}} » de la bibliothèque ? {{count}} pistes d'autres albums jouent ces fichiers et seront de nouveau recherchées. Les fichiers associés seront aussi supprimés du disque. Cette action est irréversible.",
     "add_album": "Ajouter l'album",

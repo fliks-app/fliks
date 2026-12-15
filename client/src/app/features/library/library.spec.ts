@@ -16,6 +16,7 @@ import { SocialApiService } from '../../core/services/api/social-api.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { ProfilesService } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
+import { SearchStateService } from '../../core/services/search-state.service';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import { bookListInfoFixture, collectionSummaryFixture, personListItemFixture } from '../../testing/books.fixtures';
 import { BackgroundService } from '../../core/services/background.service';
@@ -586,6 +587,15 @@ describe('LibraryComponent: book library', () => {
     expect(books).toHaveBeenCalledWith({ libraryId: 1, kind: 'book' });
     component.openSeries(10);
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/collections', 10]);
+  });
+
+  it('opens search scoped to podcasts to add one', () => {
+    const { component } = createHarness();
+    component.library.set(library(['podcast']));
+    (component as unknown as { addPodcast(): void }).addPodcast();
+    expect(TestBed.inject(SearchStateService).scope()).toBe('podcast');
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/search']);
+    expect(localStorage.getItem('fliks-add-library-podcast')).toBe('1');
   });
 
   it('folds the footer counters per kind', () => {

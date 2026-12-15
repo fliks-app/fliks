@@ -1,0 +1,30 @@
+<div class="flex flex-col gap-6 pt-4">
+  @if (head(); as h) {
+    <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero">
+      @if (subtitle()) {
+        <p class="text-sm text-base-content/60">{{ subtitle() }}</p>
+      }
+      @if (page(); as p) {
+        <div headerActions class="flex flex-wrap items-center gap-2">
+          @if (p.artist.personId; as id) {
+            <a class="btn btn-primary btn-sm" [routerLink]="['/artists', id]" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
+          }
+          <app-follow-toggle kind="person" role="artist" [targetId]="p.artist.personId" [resolveTarget]="resolve" (targetResolved)="onResolved($event)" />
+        </div>
+      }
+    </app-person-header>
+  }
+
+  @if (failed()) {
+    <div role="alert" class="alert alert-error" data-testid="preview-failed">
+      <span>{{ 'music.load_failed' | translate }}</span>
+      <button type="button" class="btn btn-sm" (click)="load()">{{ 'common.retry' | translate }}</button>
+    </div>
+  } @else if (page(); as p) {
+    <app-discography-view [albums]="p.albums" [popular]="p.popular" [provider]="p.artist.provider" />
+  } @else {
+    <div class="flex justify-center py-12" data-testid="preview-loading">
+      <span class="loading loading-spinner loading-lg"></span>
+    </div>
+  }
+</div>

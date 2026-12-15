@@ -1,0 +1,49 @@
+@if (rows().length) {
+  <section data-testid="popular">
+    <h2 class="text-lg font-semibold mb-3">{{ 'music.popular' | translate }}</h2>
+    <ol class="flex flex-col gap-1 max-w-3xl scroll-ring-safe">
+      @for (p of rows(); track p.recordingId) {
+        <li class="flex items-center gap-1 rounded-lg pe-1 hover:bg-base-200" data-testid="popular-track">
+          @if (p.track; as t) {
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="!t.hasFile" [attr.aria-label]="'music.play_track' | translate: { title: p.title }" (click)="play(p)">
+              <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
+            </button>
+          } @else {
+            <div class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 opacity-50">
+              <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
+            </div>
+            @if (wantable()) {
+              <span class="flex size-8 shrink-0 items-center justify-center" data-testid="track-state">
+                @if (isAsked(p)) {
+                  <svg [lucideIcon]="icons.Clock" class="size-5 text-base-content/60" role="img" [attr.aria-label]="(auto() ? 'music.status_searching' : 'music.status_requested') | translate" data-testid="track-wanted"></svg>
+                } @else if (p.albumExternalId && canRequest()) {
+                  <button type="button" class="flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-base-300 focus-visible:outline-2" (click)="want(p)" [attr.aria-label]="(auto() ? 'music.add_track' : 'music.request_track') | translate" data-testid="add-track">
+                    <svg [lucideIcon]="icons.Plus" class="size-5"></svg>
+                  </button>
+                }
+              </span>
+            }
+          }
+        </li>
+      }
+    </ol>
+    @if (rows().length < tracks().length) {
+      <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="shown.set(10)">{{ 'common.show_more' | translate }}</button>
+    }
+  </section>
+}
+
+<ng-template #line let-p>
+  <app-track-line [title]="p.title" [subtitle]="p.albumTitle" [durationSeconds]="p.durationMs ? p.durationMs / 1000 : null">
+    <span lead class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
+      <svg [lucideIcon]="icons.Music" class="size-4 text-base-content/40"></svg>
+      @if (p.coverUrl) {
+        <img [cachedSrc]="p.coverUrl | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
+      }
+    </span>
+  </app-track-line>
+</ng-template>
+
+@if (wantable()) {
+  <app-add-dialog (done)="onAdded()" />
+}

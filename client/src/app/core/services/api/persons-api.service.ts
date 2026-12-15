@@ -5,6 +5,8 @@ import { firstValueFrom } from 'rxjs';
 import { abortable } from '../../utils/abortable';
 import { Media } from './media.service';
 import type { MediaType } from '../../enums/media-type.enum';
+import type { BookSearchResult } from './books.models';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 export interface Person {
   id: number;
@@ -20,6 +22,8 @@ export interface Person {
   knownForDepartment: string | null;
   departments: string[];
   metadataRefreshedAt: string | null;
+  /** Only the detail route answers them. */
+  externalIds?: { provider: string; value: string }[];
 }
 
 export interface PersonDetail {
@@ -38,7 +42,7 @@ export interface PersonMediaCredit {
 }
 
 export interface PersonProviderCreditItem {
-  externalId: number;
+  externalId: string | number;
   title: string;
   mediaType: MediaType;
   character?: string;
@@ -52,10 +56,23 @@ export interface PersonProviderCreditItem {
   mediaId: number | null;
 }
 
-export interface PersonProviderCredits {
-  provider: string | null;
+// GET /api/metadata/{provider}/person/{externalId}
+export interface PersonPage {
+  person: {
+    provider: string;
+    externalId: string;
+    name: string;
+    avatarUrl: string | null;
+    biography: string | null;
+    birthday: string | null;
+    deathday: string | null;
+    placeOfBirth: string | null;
+    knownForDepartment: string | null;
+    personId: number | null;
+  };
   cast: PersonProviderCreditItem[];
   crew: PersonProviderCreditItem[];
+  works: BookSearchResult[];
 }
 
 export interface PersonsFilter {
@@ -68,6 +85,7 @@ export interface PersonsFilter {
 @Injectable({ providedIn: 'root' })
 export class PersonsApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
 
   /** The server pages a search 50 at a time by default; `letter` and `department` filter before the page is cut. */
   search(q: string, signal?: AbortSignal, filter: PersonsFilter = {}) {
@@ -82,11 +100,10 @@ export class PersonsApiService {
     );
   }
 
-  getProviderCredits(id: number) {
-    return firstValueFrom(
-      this.http.get<PersonProviderCredits>(
-        `/api/persons/${id}/provider-credits`,
-      ),
-    );
+  /** A provider's person page; `name` is required by openlibrary. Nothing is written to the library. */
+  async personPage(provider: string, externalId: string, name?: string | null): Promise<PersonPage> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.catalogPages))) throw new Error('catalog pages unsupported');
+    const params = name ? new HttpParams().set('name', name) : undefined;
+    return firstValueFrom(this.http.get<PersonPage>(`/api/metadata/${encodeURIComponent(provider)}/person/${encodeURIComponent(externalId)}`, { params }));
   }
 }

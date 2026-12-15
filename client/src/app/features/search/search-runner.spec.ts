@@ -66,6 +66,15 @@ describe('SearchRunner', () => {
     expect(Object.keys(asked).sort()).toEqual(['book', 'media', 'movie', 'music', 'persons', 'series']);
   });
 
+  it('asks the podcast providers for the podcast scope and tags the hits', async () => {
+    const { runner, asked, state } = setup();
+    runner.run('show', 'podcast', { external: true, people: false, mediaParams: {} });
+    expect(Object.keys(asked).sort()).toEqual(['media', 'podcast']);
+    asked['podcast']![0]!.resolve([{ provider: 'p', externalId: '1', title: 'S' }]);
+    await new Promise((r) => setTimeout(r));
+    expect(state.podcastHits().map((h) => h.mediaType)).toEqual(['podcast']);
+  });
+
   it('lets each section land on its own while the others are pending', async () => {
     const { runner, asked, state } = setup();
     runner.run('matrix', 'all', { external: true, people: false, mediaParams: {} });

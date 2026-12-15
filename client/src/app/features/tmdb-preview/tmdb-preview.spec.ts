@@ -36,7 +36,7 @@ describe('TmdbPreviewComponent shell', () => {
 
   it('hands the body the route and the card seed, and names the navbar after the seed on the first frame', () => {
     history.replaceState({ preview: { externalId: '5', title: 'Seeded', posterUrl: '/p.jpg' } }, '');
-    const { fixture } = create({ tmdbId: '5' });
+    const { fixture } = create({ externalId: '5' });
     const body = fixture.debugElement.query((d) => d.componentInstance instanceof StubBody).componentInstance as StubBody;
     expect(body.provider()).toBe('tmdb');
     expect(body.externalId()).toBe('5');
@@ -53,7 +53,7 @@ describe('TmdbPreviewComponent shell', () => {
   });
 
   it('lets the body name the navbar and set the backdrop, and hands the backdrop back when the page goes', () => {
-    const { fixture, background } = create({ tmdbId: '5' });
+    const { fixture, background } = create({ externalId: '5' });
     const body = fixture.debugElement.query((d) => d.componentInstance instanceof StubBody).componentInstance as StubBody;
     body.host.setTitle('Loaded', '/logo.png');
     body.host.setBackground('/fanart.jpg', { blur: true });

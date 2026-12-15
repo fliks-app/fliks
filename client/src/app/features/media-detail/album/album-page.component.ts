@@ -352,18 +352,23 @@ export class AlbumPageComponent {
   /** The release's own label, only when the group has several releases. */
   protected readonly versionLabel = computed(() => versionChip(this.release()?.disambiguation, this.album()?.versions.length ?? 0));
 
-  /** A held version is its album page; a missing one opens its release preview. */
+  /** The held versions of the group, each its album page. */
   protected readonly otherVersions = computed(() =>
     (this.album()?.versions ?? [])
-      .filter((v) => v.mediaId !== this.media().id)
+      .filter((v) => v.mediaId != null && v.mediaId !== this.media().id)
       .map((v) => ({
         id: v.releaseId,
         title: v.disambiguation ?? this.translate.instant('music.version_standard'),
         subtitle: versionMeta(v, this.tracksText(v.trackCount)),
-        link: v.mediaId != null ? mediaDetailLink('album', v.mediaId) : ['/add/album', 'musicbrainz', v.releaseId],
-        missing: v.mediaId == null,
+        link: mediaDetailLink('album', v.mediaId!),
       })),
   );
+
+  /** The catalog page of the album's group. */
+  protected readonly allEditions = computed(() => {
+    const group = this.album()?.releaseGroupId;
+    return group ? ['/discover/album', 'musicbrainz', group] : null;
+  });
 
   private request(t: Track) {
     const m = this.media();

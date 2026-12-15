@@ -47,7 +47,6 @@ GET /api/parties/ice
 GET /api/parties/{}/karaoke/ws
 GET /api/parties/{}/queue
 GET /api/parties/reactions
-GET /api/persons/{}/bibliography
 GET /api/persons/{}/discography
 GET /api/persons/{}/follow
 GET /api/playback/recently-played

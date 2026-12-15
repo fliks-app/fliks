@@ -16,6 +16,7 @@ export const SOURCES: Record<SearchScope, { local: SearchSource[]; provider: Sea
   movie: { local: ['media'], provider: ['movie'], types: ['movie'] },
   series: { local: ['media'], provider: ['tv'], types: ['series'] },
   book: { local: ['media', 'authors', 'series'], provider: ['book'], types: ['book'] },
+  podcast: { local: ['media'], provider: ['podcast'], types: ['podcast'] },
   music: { local: ['music'], provider: [] },
   'music-tracks': { local: ['music'], provider: [] },
   'music-artists': { local: ['music'], provider: [] },
@@ -144,6 +145,7 @@ export class SearchRunner {
       ['movie', async () => s.movieHits.set(await hits('movie', 'movie'))],
       ['tv', async () => s.seriesHits.set(await hits('tv', 'series'))],
       ['book', async () => s.bookHits.set(await metadata.search('book', q, {}, signal))],
+      ['podcast', async () => s.podcastHits.set((await metadata.search('podcast', q, {}, signal)).map((h) => ({ ...h, mediaType: 'podcast' as const })))],
     ];
     const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k));
     s.pending.set(new Set(asked.map(([k]) => k)));
@@ -272,7 +274,7 @@ export class SearchRunner {
     const s = this.d.state;
     const lists: Partial<Record<SearchSource, { set(v: never[]): void }>> = {
       media: s.localResults, authors: s.localAuthors, series: s.localSeries, persons: s.localPersons, people: s.peopleResults,
-      movie: s.movieHits, tv: s.seriesHits, book: s.bookHits,
+      movie: s.movieHits, tv: s.seriesHits, book: s.bookHits, podcast: s.podcastHits,
     };
     for (const [k, l] of Object.entries(lists)) if (!keep.includes(k as SearchSource)) l.set([]);
     if (!keep.includes('music')) for (const l of [s.localAlbums, s.localTracks, s.localArtists, s.albumHits, s.artistHits, s.recordingHits]) l.set([]);

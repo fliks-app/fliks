@@ -29,8 +29,8 @@ export function rowState(h: { state?: HitState | null; requestStatus?: string | 
   }
 }
 
-/** A provider hit the library does not hold, whose provider cannot serve its page. */
-export const needsResolve = (i: MusicItem) => !!(i.recording ?? i.album ?? i.artist)?.resolve && i.mediaId == null && i.personId == null;
+/** A provider hit whose provider cannot serve its page; an album or track the library holds opens there instead. */
+export const needsResolve = (i: MusicItem) => !!(i.recording ?? i.album ?? i.artist)?.resolve && (i.artist != null || i.mediaId == null);
 
 /** The key of a provider hit's row: `r` recording, `a` album, `x` artist. */
 export const hitItemKey = (prefix: 'r' | 'a' | 'x', h: { provider: string; externalId: string }) => `${prefix}:${h.provider}:${h.externalId}`;
@@ -54,17 +54,6 @@ export interface MusicItem {
   personId?: number | null;
 }
 
-export interface MusicSources {
-  localTracks: TrackRow[];
-  recordings: RecordingHit[];
-  localAlbums: Media[];
-  albumHits: SearchHit[];
-  localArtists: MusicPersonRow[];
-  artistHits: ArtistHit[];
-  /** The caller's album request is approved at once. */
-  autoAlbum?: boolean;
-}
-
 export interface MusicItems {
   tracks: MusicItem[];
   albums: MusicItem[];
@@ -73,43 +62,34 @@ export interface MusicItems {
 
 const albumLine = (h: SearchHit) => [h.artists?.join(', '), h.year].filter(Boolean).join(' · ');
 
-/** Library entries first, then the provider hits the library does not already show. */
-export function musicItems(s: MusicSources): MusicItems {
-  const tracks: MusicItem[] = s.localTracks.map((t) => ({
-    key: `t:${t.itemId}`, kind: 'track', title: t.title, subtitle: [artistLine(t.artists), t.albumTitle].filter(Boolean).join(' · '),
-    cover: t.posterUrl, durationSeconds: t.durationSeconds, state: t.hasFile ? 'owned' : 'pending', mediaId: t.mediaId, itemId: t.itemId,
-  }));
-  for (const r of s.recordings) {
-    const shown = s.localTracks.some((t) => t.itemId === r.trackId || (t.mediaId === r.existingMediaId && t.title.toLowerCase() === r.title.toLowerCase()));
-    if (shown) continue;
-    tracks.push({
-      key: hitItemKey('r', r), kind: 'track', title: r.title, subtitle: [r.artists.join(', '), r.album.title].filter(Boolean).join(' · '),
-      cover: r.album.posterUrl, durationSeconds: r.durationMs ? r.durationMs / 1000 : null, state: rowState(r), mediaId: r.existingMediaId, itemId: r.trackId, recording: r,
-    });
-  }
-
-  const albums: MusicItem[] = s.localAlbums.map((m) => ({
-    key: `m:${m.id}`, kind: 'album', title: m.title, subtitle: m.year ? String(m.year) : '', cover: m.posterUrl, durationSeconds: null, state: 'owned', mediaId: m.id, itemId: null,
-  }));
-  const held = new Set(s.localAlbums.map((m) => m.id));
-  for (const h of s.albumHits) {
-    if (h.existingMediaId != null && held.has(h.existingMediaId)) continue;
-    albums.push({ key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h });
-  }
-
-  const localIds = new Set(s.localArtists.map((a) => a.id));
-  const artists: MusicItem[] = s.localArtists.map((a) => ({
-    key: `p:${a.id}`, kind: 'artist', title: a.name, subtitle: '', cover: a.avatarUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.id,
-  }));
-  for (const a of s.artistHits) {
-    if (a.personId != null && localIds.has(a.personId)) continue;
-    artists.push({ key: hitItemKey('x', a), kind: 'artist', title: a.name, subtitle: a.disambiguation ?? '', cover: a.imageUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.personId, artist: a });
-  }
-  return { tracks, albums, artists };
+/** What the library holds: every row is owned or, for a track without its file, wanted. */
+export function libraryItems(s: { tracks: TrackRow[]; albums: Media[]; artists: MusicPersonRow[] }): MusicItems {
+  return {
+    tracks: s.tracks.map((t) => ({
+      key: `t:${t.itemId}`, kind: 'track', title: t.title, subtitle: [artistLine(t.artists), t.albumTitle].filter(Boolean).join(' · '),
+      cover: t.posterUrl, durationSeconds: t.durationSeconds, state: t.hasFile ? 'owned' : 'pending', mediaId: t.mediaId, itemId: t.itemId,
+    })),
+    albums: s.albums.map((m) => ({
+      key: `m:${m.id}`, kind: 'album', title: m.title, subtitle: m.year ? String(m.year) : '', cover: m.posterUrl, durationSeconds: null, state: 'owned', mediaId: m.id, itemId: null,
+    })),
+    artists: s.artists.map((a) => ({
+      key: `p:${a.id}`, kind: 'artist', title: a.name, subtitle: '', cover: a.avatarUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.id,
+    })),
+  };
 }
 
-/** The artist named like the query, else the album titled like it, else the first track. */
-export function topResult(q: string, items: MusicItems): MusicItem | null {
-  const same = (i: MusicItem) => i.title.trim().toLowerCase() === q.trim().toLowerCase();
-  return items.artists.find(same) ?? items.albums.find(same) ?? items.tracks[0] ?? null;
+/** What the providers know, with the library's mark on the hits it holds. */
+export function catalogItems(s: { recordings: RecordingHit[]; albums: SearchHit[]; artists: ArtistHit[]; autoAlbum?: boolean }): MusicItems {
+  return {
+    tracks: s.recordings.map((r) => ({
+      key: hitItemKey('r', r), kind: 'track', title: r.title, subtitle: [r.artists.join(', '), r.album.title].filter(Boolean).join(' · '),
+      cover: r.album.posterUrl, durationSeconds: r.durationMs ? r.durationMs / 1000 : null, state: rowState(r), mediaId: r.existingMediaId, itemId: r.trackId, recording: r,
+    })),
+    albums: s.albums.map((h) => ({
+      key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h,
+    })),
+    artists: s.artists.map((a) => ({
+      key: hitItemKey('x', a), kind: 'artist', title: a.name, subtitle: a.disambiguation ?? '', cover: a.imageUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.personId, artist: a,
+    })),
+  };
 }

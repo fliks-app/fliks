@@ -24,6 +24,12 @@
         </p>
       }
       <app-follow-toggle headerActions kind="person" [targetId]="id" />
+      @if (catalog(); as c) {
+        <a headerActions class="btn btn-sm gap-2" [routerLink]="c.commands" [queryParams]="c.queryParams" data-testid="see-in-catalog">
+          <svg [lucideIcon]="icons.Globe" class="size-4"></svg>
+          {{ (bookRole ? 'books_people.bibliography' : 'person_detail.all_credits') | translate }}
+        </a>
+      }
       @if (canEdit()) {
         <button headerActions type="button" class="btn btn-sm gap-2" data-testid="edit-person" (click)="edit()">
           <svg [lucideIcon]="icons.Pencil" class="size-4"></svg>
@@ -35,16 +41,43 @@
     @if (bookRole; as role) {
       <app-person-books [personId]="id" [role]="role" />
     } @else {
-      <div role="tablist" class="tabs tabs-border">
-        <a role="tab" class="tab" routerLink="./" routerLinkActive="tab-active" [routerLinkActiveOptions]="{ exact: true }">
-          {{ 'person_detail.local_credits' | translate }}
-        </a>
-        <a role="tab" class="tab" routerLink="./filmography" routerLinkActive="tab-active">
-          {{ 'person_detail.all_credits' | translate }}
-        </a>
-      </div>
-
-      <router-outlet />
+      @if (d.cast.length > 0) {
+        <div>
+          <h2 class="text-lg font-semibold mb-3">{{ 'person_detail.as_actor' | translate }}</h2>
+          <div class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+            @for (c of d.cast; track c.id) {
+              <app-media-card
+                [imageUrl]="c.media.posterUrl"
+                [fanartUrl]="c.media.fanartUrl"
+                [title]="c.media.title"
+                [subtitle]="c.character"
+                [rating]="c.media.rating"
+                [link]="(c.media.type | mediaLink: c.media.id)"
+              />
+            }
+          </div>
+        </div>
+      }
+      @if (d.crew.length > 0) {
+        <div>
+          <h2 class="text-lg font-semibold mb-3">{{ 'person_detail.as_crew' | translate }}</h2>
+          <div class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
+            @for (c of d.crew; track c.id) {
+              <app-media-card
+                [imageUrl]="c.media.posterUrl"
+                [fanartUrl]="c.media.fanartUrl"
+                [title]="c.media.title"
+                [subtitle]="c.job"
+                [rating]="c.media.rating"
+                [link]="(c.media.type | mediaLink: c.media.id)"
+              />
+            }
+          </div>
+        </div>
+      }
+      @if (d.cast.length === 0 && d.crew.length === 0) {
+        <p class="text-base-content/60 text-center py-6">{{ 'person_detail.no_local_credits' | translate }}</p>
+      }
     }
   </div>
 }

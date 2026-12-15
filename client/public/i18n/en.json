@@ -1161,10 +1161,11 @@
     "clear": "Clear",
     "zone_library": "In your library",
     "zone_provider": "Not in your library",
+    "zone_catalog": "Catalog",
+    "scope_podcast": "Podcasts",
     "filter_music": "Music",
     "partial": "Some providers did not answer in time.",
     "not_in_catalog": "Not found in the catalog",
-    "top_result": "Top result",
     "titles": "Titles",
     "see_all": "See all",
     "catalog_unavailable": "Catalog unavailable",
@@ -1332,7 +1333,6 @@
     "filter_production": "Producers"
   },
   "person_detail": {
-    "local_credits": "In my library",
     "all_credits": "Full filmography",
     "as_actor": "As an actor",
     "as_crew": "As crew",
@@ -5977,9 +5977,7 @@
   "podcast": {
     "add_title": "Add podcast",
     "add": "Add",
-    "open": "Open",
     "search_placeholder": "Search or paste a feed address",
-    "no_results": "No podcast found.",
     "no_provider": "No podcast plugin is installed. Install one from the plugin catalog to add podcasts.",
     "open_catalogue": "Open the plugin catalog",
     "latest": "Latest episode",
@@ -6089,7 +6087,6 @@
     "no_entries": "No entries",
     "standalone": "Other works",
     "bibliography": "More by this author",
-    "add": "Add",
     "no_works": "No works in the library"
   },
   "books_search": {
@@ -6537,7 +6534,6 @@
     "preview_failed": "Could not load this album",
     "open_in_library": "Open in your library",
     "load_failed": "Could not load this page",
-    "discography_partial": "The provider did not answer: the albums outside your library are missing",
     "works": "Works",
     "no_works": "No works yet",
     "recording_count_one": "{{count}} recording",
@@ -6576,6 +6572,8 @@
     "version_count_other": "{{count}} versions",
     "orphan_files": "Files outside the release",
     "other_versions": "Other versions",
+    "full_discography": "Full discography",
+    "all_editions": "All editions",
     "confirm_delete_shared_one": "Delete \"{{title}}\" from the library? {{count}} track of another album plays these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
     "confirm_delete_shared_other": "Delete \"{{title}}\" from the library? {{count}} tracks of other albums play these files and will be wanted again. The associated files will also be deleted from disk. This action is irreversible.",
     "add_album": "Add the album",

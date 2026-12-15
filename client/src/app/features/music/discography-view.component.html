@@ -1,0 +1,41 @@
+<app-popular-tracks [tracks]="popular()" [provider]="provider()" [wantable]="true" />
+
+@if (filled().length) {
+  <section data-testid="discography">
+    <h2 class="text-lg font-semibold mb-3">{{ 'music.discography' | translate }}</h2>
+    @if (filled().length > 1) {
+      <div class="flex flex-wrap gap-2 mb-4 scroll-ring-safe" data-testid="discography-tabs">
+        @for (t of filled(); track t) {
+          <button type="button" class="btn btn-sm" [class.btn-primary]="t === tab()" [attr.aria-pressed]="t === tab()" (click)="pick(t)">
+            {{ 'music.tab_' + (t === 'singles' ? 'singles_eps' : t === 'other' ? 'live_other' : t) | translate }}
+          </button>
+        }
+      </div>
+    }
+    <app-media-grid>
+      @for (a of shown(); track a.releaseGroupId ?? a.externalId ?? a.title) {
+        <app-media-card
+          [square]="true"
+          kind="album"
+          [imageUrl]="a.posterUrl"
+          [title]="a.title"
+          [subtitle]="albumLabel(a)"
+          [badge]="badge(a)"
+          [hideStatusBar]="true"
+          [link]="link(a)"
+        >
+          @if (state(a) === 'add' && canRequest()) {
+            <button cardCaption type="button" class="btn btn-xs btn-outline mt-1 gap-1" data-testid="add-album" (click)="wantAlbum(a)">
+              <svg [lucideIcon]="icons.Plus" class="size-3.5"></svg>
+              {{ (auto() ? 'music.add_album' : 'music.request_album') | translate }}
+            </button>
+          }
+        </app-media-card>
+      }
+    </app-media-grid>
+  </section>
+} @else {
+  <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
+}
+
+<app-add-dialog (done)="onAdded()" />
