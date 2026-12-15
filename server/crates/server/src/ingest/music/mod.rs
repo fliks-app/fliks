@@ -86,6 +86,11 @@ pub struct Sample {
     pub artist: String,
     pub release_group: Option<String>,
     pub release: Option<String>,
+    /// The tagged album artists, in order.
+    pub credits: Vec<Named>,
+    pub track: String,
+    pub compilation: bool,
+    pub primary: Option<&'static str>,
 }
 
 /// The folders directly under the one `rel` sits in (disc folders left out) that hold music or a disc folder.
@@ -134,6 +139,14 @@ pub async fn sample(
     };
     let album = AlbumTags::of(std::slice::from_ref(&t));
     let mut record = album_record(std::slice::from_ref(&t));
+    let facts = (
+        album.artists.clone(),
+        t.title.clone().unwrap_or_default(),
+        album.compilation,
+        t.release_type
+            .as_deref()
+            .and_then(|r| provider::release_types(r).0),
+    );
     let single = match (single, rel) {
         (Some(s), _) => s,
         (None, Some(rel)) if t.album.is_none() => {
@@ -168,6 +181,10 @@ pub async fn sample(
             artist,
             release_group: t.release_group.clone(),
             release: t.release.clone(),
+            credits: facts.0,
+            track: facts.1,
+            compilation: facts.2,
+            primary: facts.3,
         };
     }
     let guess = rel.map(album_of_path).unwrap_or_default();
@@ -194,6 +211,10 @@ pub async fn sample(
         artist,
         release_group: t.release_group.clone(),
         release: t.release.clone(),
+        credits: facts.0,
+        track: facts.1,
+        compilation: facts.2,
+        primary: facts.3,
     }
 }
 
@@ -646,7 +667,7 @@ async fn edition_for(c: &mut PgConnection, media: i32, t: &TrackTags) -> sqlx::R
     .await
 }
 
-fn credited(n: &Named) -> Credited {
+pub(crate) fn credited(n: &Named) -> Credited {
     Credited {
         name: n.name.clone(),
         mbid: n.mbid.clone(),

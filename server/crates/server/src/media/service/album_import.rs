@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     http::{AppError, auth::Authed},
+    ingest::music::identify::Outcome,
     libraries::{Visibility, paths_visible},
     media::{
         external_ids::{self, Link},
@@ -27,6 +28,7 @@ use fliks_domain::{
         wants::{WantSpec, parse_wants_profiled},
     },
     metadata::{language::Resolved, limiter::Priority},
+    music::matcher::normalize,
     naming,
 };
 use serde_json::Value;
@@ -215,8 +217,7 @@ pub(crate) async fn create_album_or_held(
     create_from(st, c, &src, &lang, monitored).await
 }
 
-/// The album of `library` that already is the release `src` (its id, or an alias of a merged one), or a
-/// release of the same group with the same recordings.
+/// The album of `library` that is the release `src` (id, alias, group and recordings, or an adopted unidentified one).
 async fn held_release(st: &AppState, src: &Source, library: i32) -> Result<Option<i32>, AppError> {
     if let Some(held) = aliases::album_of(&st.db, src.release()).await? {
         let own: Option<Option<i32>> =
@@ -237,22 +238,146 @@ async fn held_release(st: &AppState, src: &Source, library: i32) -> Result<Optio
         .collect();
     recordings.sort_unstable();
     recordings.dedup();
-    if recordings.is_empty() {
+    if !recordings.is_empty() {
+        let same: Option<i32> = sqlx::query_scalar(
+            r#"SELECT m.id FROM media m JOIN album_details ad ON ad."mediaId" = m.id
+                WHERE m.type = 'album' AND m."libraryId" = $1 AND ad."releaseGroupMbid" = $2::uuid
+                  AND (SELECT COALESCE(array_agg(DISTINCT td."recordingMbid"::text ORDER BY td."recordingMbid"::text),
+                                       '{}') FROM track_details td
+                        WHERE td."mediaId" = m.id AND td."recordingMbid" IS NOT NULL) = $3
+                ORDER BY m.id LIMIT 1"#,
+        )
+        .bind(library)
+        .bind(&src.fetched.album.external_id)
+        .bind(&recordings)
+        .fetch_optional(&st.db)
+        .await?;
+        if same.is_some() {
+            return Ok(same);
+        }
+    }
+    let album = &src.fetched.album;
+    let Some(artist) = album.artists.first() else {
+        return Ok(None);
+    };
+    let wanted = Wanted {
+        artist: &artist.name,
+        title: &album.title,
+        year: album.year,
+        release: Some(src.release()),
+        group: Some(&album.external_id),
+        primary: album.primary_type,
+        compilation: album.is_compilation,
+        tracks: src
+            .edition
+            .tracks
+            .iter()
+            .map(|t| normalize(&t.title))
+            .collect(),
+        adopt: true,
+    };
+    let Some(held) = album_titled(&st.db, library, &wanted).await? else {
+        return Ok(None);
+    };
+    let out = crate::ingest::music::identify::identify(
+        st,
+        held,
+        Some(src.release()),
+        Priority::Interactive,
+        true,
+    )
+    .await?;
+    Ok(match out {
+        Outcome::Applied => Some(held),
+        Outcome::Merged(into) => Some(into),
+        Outcome::Review(_) | Outcome::Nothing => None,
+    })
+}
+
+/// What a new album's files or release say of it, to find the album the library already holds.
+pub(crate) struct Wanted<'a> {
+    pub artist: &'a str,
+    pub title: &'a str,
+    pub year: Option<i32>,
+    pub release: Option<&'a str>,
+    pub group: Option<&'a str>,
+    pub primary: Option<&'a str>,
+    pub compilation: bool,
+    /// Normalised titles of the incoming tracks.
+    pub tracks: Vec<String>,
+    /// An unidentified album a release adopts (a filed track in common), else a file's placement.
+    pub adopt: bool,
+}
+
+type Candidate = (
+    i32,
+    String,
+    Option<i32>,
+    Option<String>,
+    bool,
+    Option<String>,
+    Option<String>,
+    Vec<String>,
+    Vec<String>,
+);
+
+/// The one album of `library` that is `w` (same first artist and title, no conflicting id, type or years), else none.
+pub(crate) async fn album_titled(
+    db: &sqlx::PgPool,
+    library: i32,
+    w: &Wanted<'_>,
+) -> Result<Option<i32>, sqlx::Error> {
+    let (title, tracks) = (normalize(w.title), &w.tracks);
+    if title.is_empty() || w.compilation || w.artist.trim().is_empty() {
         return Ok(None);
     }
-    Ok(sqlx::query_scalar(
-        r#"SELECT m.id FROM media m JOIN album_details ad ON ad."mediaId" = m.id
-            WHERE m.type = 'album' AND m."libraryId" = $1 AND ad."releaseGroupMbid" = $2::uuid
-              AND (SELECT COALESCE(array_agg(DISTINCT td."recordingMbid"::text ORDER BY td."recordingMbid"::text),
-                                   '{}') FROM track_details td
-                    WHERE td."mediaId" = m.id AND td."recordingMbid" IS NOT NULL) = $3
-            ORDER BY m.id LIMIT 1"#,
+    let rows: Vec<Candidate> = sqlx::query_as(
+        r#"SELECT m.id, m.title, m.year, ad."primaryType", COALESCE(ad."isCompilation", false),
+                  ad."releaseGroupMbid"::text,
+                  (SELECT e.value FROM media_external_ids e
+                    WHERE e."mediaId" = m.id AND e.kind = 'album' AND e.provider = 'musicbrainz' LIMIT 1),
+                  COALESCE((SELECT array_agg(i.title::text) FROM items i JOIN track_details td ON td."itemId" = i.id
+                             WHERE td."mediaId" = m.id AND i.title IS NOT NULL), '{}'),
+                  COALESCE((SELECT array_agg(i.title::text) FROM items i JOIN track_details td ON td."itemId" = i.id
+                             WHERE td."mediaId" = m.id AND i.title IS NOT NULL
+                               AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)), '{}')
+           FROM media m JOIN media_credits c ON c."mediaId" = m.id AND c.role = 'artist' AND c.position = 0
+                        AND c."editionId" IS NULL
+                JOIN persons p ON p.id = c."personId"
+                LEFT JOIN album_details ad ON ad."mediaId" = m.id
+           WHERE m."libraryId" = $1 AND m.type = 'album' AND name_key(p.name) = name_key($2)
+             AND ($3 OR COALESCE(m."folderName", '') <> '')
+           ORDER BY m.id"#,
     )
     .bind(library)
-    .bind(&src.fetched.album.external_id)
-    .bind(&recordings)
-    .fetch_optional(&st.db)
-    .await?)
+    .bind(w.artist)
+    .bind(w.adopt)
+    .fetch_all(db)
+    .await?;
+    let shares = |held: &[String]| held.iter().any(|t| tracks.contains(&normalize(t)));
+    let mut found =
+        rows.into_iter()
+            .filter(|(_, t, year, primary, comp, group, release, all, filed)| {
+                normalize(t) == title
+                    && !comp
+                    && !(w.adopt && release.is_some())
+                    && !(w.release.is_some()
+                        && release.is_some()
+                        && release.as_deref() != w.release)
+                    && !(w.group.is_some() && group.is_some() && group.as_deref() != w.group)
+                    && !(w.primary.is_some()
+                        && primary.is_some()
+                        && primary.as_deref() != w.primary)
+                    && if w.adopt {
+                        shares(filed)
+                    } else {
+                        year.zip(w.year).is_none_or(|(a, b)| a == b) || shares(all)
+                    }
+            });
+    Ok(match (found.next(), found.next()) {
+        (Some(one), None) => Some(one.0),
+        _ => None,
+    })
 }
 
 /// Creates the album that is the release `src`, with its edition and tracks (monitored as the album is); a
