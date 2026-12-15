@@ -171,17 +171,17 @@ async fn create_gates_duplicates_and_cap(pool: PgPool) {
     );
     assert_eq!(report(&c, &c.rep, 10, json!({"kind": "nope"})).await.0, 400);
     sqlx::query(
-        r#"INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (13, 'Disc', 'album', 1, 'd')"#,
+        r#"INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (13, 'Strip', 'comic', 1, 'd')"#,
     )
     .execute(&c.pool)
     .await
     .unwrap();
     assert_eq!(
-        report(&c, &c.rep, 13, json!({"kind": "subtitles"})).await.0,
+        report(&c, &c.rep, 13, json!({"kind": "audio"})).await.0,
         400
     );
     assert_eq!(
-        report(&c, &c.rep, 13, json!({"kind": "audio"})).await.0,
+        report(&c, &c.rep, 13, json!({"kind": "other"})).await.0,
         201
     );
     assert_eq!(
