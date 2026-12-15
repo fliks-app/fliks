@@ -13,7 +13,8 @@ import type {
   AlbumCandidate,
   AlbumPreview,
   AlbumPreviewTrack,
-  ArtistPage,
+  ArtistCard,
+  ArtistDiscography,
   ComposerWork,
   Discography,
   MusicPersonRow,
@@ -105,10 +106,20 @@ export class MusicApiService {
     return firstValueFrom(this.http.get<AlbumPreview>(`/api/metadata/${encodeURIComponent(provider)}/album/${encodeURIComponent(externalId)}`));
   }
 
-  /** A provider's artist page: biography, albums and popular tracks, nothing written to the library. */
-  async artistPage(provider: string, externalId: string): Promise<ArtistPage> {
+  /** A provider's artist card: name, biography and the library person holding it, nothing written to the library. */
+  async artistCard(provider: string, externalId: string): Promise<ArtistCard> {
+    return firstValueFrom(this.http.get<ArtistCard>(await this.artistUrl(provider, externalId)));
+  }
+
+  /** The artist's albums and popular tracks; its failure is shown in place, so it raises no toast. */
+  async artistDiscography(provider: string, externalId: string): Promise<ArtistDiscography> {
+    const url = `${await this.artistUrl(provider, externalId)}/discography`;
+    return firstValueFrom(this.http.get<ArtistDiscography>(url, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
+  }
+
+  private async artistUrl(provider: string, externalId: string): Promise<string> {
     if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.catalogPages))) throw new Error('catalog pages unsupported');
-    return firstValueFrom(this.http.get<ArtistPage>(`/api/metadata/${encodeURIComponent(provider)}/artist/${encodeURIComponent(externalId)}`));
+    return `/api/metadata/${encodeURIComponent(provider)}/artist/${encodeURIComponent(externalId)}`;
   }
 
   /** The tracklist of the release an album added to the library would be (the id names a release or its group). */

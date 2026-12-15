@@ -25,6 +25,10 @@ use serde_json::{Value, json};
 
 pub fn routes(r: Router<AppState>) -> Router<AppState> {
     r.route("/api/metadata/{provider}/artist/{externalId}", get(artist))
+        .route(
+            "/api/metadata/{provider}/artist/{externalId}/discography",
+            get(artist_discography),
+        )
         .route("/api/metadata/{provider}/person/{externalId}", get(person))
 }
 
@@ -134,10 +138,8 @@ async fn top_tracks(
         .collect())
 }
 
-/// `GET /api/metadata/{provider}/artist/{externalId}` (`docs/spec/persons.md` Catalog).
-#[utoipa::path(get, path = "/api/metadata/{provider}/artist/{externalId}", responses((status = 200)))]
-pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
-    a.require(Action::Read, Subject::Media)?;
+/// The MusicBrainz namespace and normalised id of an artist route.
+fn artist_ids(st: &AppState, ids: Ids) -> Result<(Namespace, String), AppError> {
     let PathParams((name, id)) = ids?;
     let known = st.namespaces();
     let ns = known
@@ -147,14 +149,18 @@ pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     let mbid = known
         .normalize(ns, &id)
         .ok_or_else(|| AppError::bad_request("externalId is not a provider id"))?;
+    Ok((ns, mbid))
+}
+
+/// `GET /api/metadata/{provider}/artist/{externalId}` (`docs/spec/persons.md` Catalog).
+#[utoipa::path(get, path = "/api/metadata/{provider}/artist/{externalId}", responses((status = 200)))]
+pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
+    a.require(Action::Read, Subject::Media)?;
+    let (ns, mbid) = artist_ids(&st, ids)?;
     let lang = lang(&st, &a).await?;
-    let md = &st.metadata;
-    let (details, credits) = tokio::join!(
-        artist_details(md, &lang, &mbid, Priority::Interactive),
-        first_artist_credits(md, &lang, &mbid)
-    );
-    let details = details.map_err(|e| meta_fail(ns, e))?;
-    let credits = credits.map_err(|e| meta_fail(e.0, e.1))?;
+    let details = artist_details(&st.metadata, &lang, &mbid, Priority::Interactive)
+        .await
+        .map_err(|e| meta_fail(ns, e))?;
     let name = details
         .name
         .as_deref()
@@ -168,6 +174,18 @@ pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     })];
     mark_artists(&st.db, &mut artist).await?;
     let [artist] = artist;
+    Ok(keyed(&st, json!({"artist": artist})).await)
+}
+
+/// `GET /api/metadata/{provider}/artist/{externalId}/discography` (`docs/spec/persons.md` Catalog).
+#[utoipa::path(get, path = "/api/metadata/{provider}/artist/{externalId}/discography", responses((status = 200)))]
+pub async fn artist_discography(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
+    a.require(Action::Read, Subject::Media)?;
+    let (ns, mbid) = artist_ids(&st, ids)?;
+    let lang = lang(&st, &a).await?;
+    let credits = first_artist_credits(&st.metadata, &lang, &mbid)
+        .await
+        .map_err(|e| meta_fail(e.0, e.1))?;
     let mut albums: Vec<Value> = fliks_domain::music::provider::albums(&credits.albums)
         .kept
         .into_iter()
@@ -201,7 +219,7 @@ pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     let popular = top_tracks(&st, &a, &vis, &credits.top_recordings).await?;
     Ok(keyed(
         &st,
-        json!({"artist": artist, "albums": albums, "popular": popular}),
+        json!({"albums": albums, "popular": popular}),
     )
     .await)
 }

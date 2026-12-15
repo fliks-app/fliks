@@ -21,7 +21,20 @@
       <button type="button" class="btn btn-sm" (click)="load()">{{ 'common.retry' | translate }}</button>
     </div>
   } @else if (page(); as p) {
-    <app-discography-view [albums]="p.albums" [popular]="p.popular" [provider]="p.artist.provider" />
+    @if (discography(); as d) {
+      <app-discography-view [albums]="d.albums" [popular]="d.popular" [provider]="p.artist.provider" />
+    } @else if (discographyFailed()) {
+      <div class="flex items-center gap-3 text-sm text-base-content/70" data-testid="discography-failed">
+        <span>{{ 'music.discography_failed' | translate }}</span>
+        <button type="button" class="btn btn-sm" (click)="loadDiscography()">{{ 'common.retry' | translate }}</button>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-3 animate-pulse" data-testid="discography-skeleton">
+        <div class="h-6 w-40 rounded bg-base-300"></div>
+        <div class="h-24 rounded bg-base-300"></div>
+        <div class="h-24 rounded bg-base-300"></div>
+      </div>
+    }
   } @else {
     <div class="flex justify-center py-12" data-testid="preview-loading">
       <span class="loading loading-spinner loading-lg"></span>

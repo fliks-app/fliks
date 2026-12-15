@@ -2,13 +2,13 @@ import { Component, OnInit, computed, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MusicApiService } from '../../../../core/services/api/music-api.service';
-import type { ArtistPage } from '../../../../core/services/api/music.models';
+import type { ArtistCard, ArtistDiscography } from '../../../../core/services/api/music.models';
 import { FollowToggleComponent } from '../../../../shared/components/follow-toggle/follow-toggle';
 import { PersonHeaderComponent } from '../../../../shared/components/person-header/person-header';
 import { DiscographyViewComponent } from '../../../music/discography-view.component';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 
-/** The catalog page of an artist a provider knows: biography, popular tracks and discography; reading it writes nothing. */
+/** The catalog page of an artist a provider knows: the card first, then the discography in its own request; reading it writes nothing. */
 @Component({
   selector: 'app-artist-preview',
   imports: [RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent],
@@ -22,8 +22,10 @@ export class ArtistPreviewComponent implements OnInit {
   readonly externalId = input.required<string>();
   readonly seed = input<PreviewSeed | null>(null);
 
-  protected readonly page = signal<ArtistPage | null>(null);
+  protected readonly page = signal<ArtistCard | null>(null);
   protected readonly failed = signal(false);
+  protected readonly discography = signal<ArtistDiscography | null>(null);
+  protected readonly discographyFailed = signal(false);
   protected readonly head = computed(() => {
     const a = this.page()?.artist;
     const s = this.seed();
@@ -51,16 +53,26 @@ export class ArtistPreviewComponent implements OnInit {
     const s = this.seed();
     if (s) this.host.setTitle(s.title);
     void this.load();
+    void this.loadDiscography();
   }
 
   protected async load(): Promise<void> {
     this.failed.set(false);
     try {
-      const p = await this.music.artistPage(this.provider(), this.externalId());
+      const p = await this.music.artistCard(this.provider(), this.externalId());
       this.page.set(p);
       this.host.setTitle(p.artist.name);
     } catch {
       this.failed.set(true);
+    }
+  }
+
+  protected async loadDiscography(): Promise<void> {
+    this.discographyFailed.set(false);
+    try {
+      this.discography.set(await this.music.artistDiscography(this.provider(), this.externalId()));
+    } catch {
+      this.discographyFailed.set(true);
     }
   }
 }

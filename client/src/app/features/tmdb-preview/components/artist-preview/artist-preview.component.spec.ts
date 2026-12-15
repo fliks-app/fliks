@@ -22,9 +22,15 @@ const album = (o: object) => ({
 
 const page = (personId: number | null) => ({
   artist: { provider: 'musicbrainz', externalId: 'a1', name: 'Ana', sortName: null, disambiguation: null, artistType: 'Group', biography: 'Bio', imageUrl: null, personId },
+});
+
+const discography = () => ({
   albums: [album({ title: 'Held', releaseGroupId: 'g1', existingMediaId: 7, mediaId: 7, owned: true, state: 'owned' }), album({ title: 'Other', releaseGroupId: 'g2' })],
   popular: [],
 });
+
+const CARD = '/api/metadata/musicbrainz/artist/a1';
+const DISCO = `${CARD}/discography`;
 
 function setup() {
   TestBed.configureTestingModule({
@@ -62,7 +68,8 @@ describe('ArtistPreviewComponent', () => {
   it('links a held album to the library and the others to the catalog, and opens the library artist', async () => {
     const { fixture, http } = setup();
     await settle(fixture);
-    http.expectOne('/api/metadata/musicbrainz/artist/a1').flush(page(5));
+    http.expectOne(CARD).flush(page(5));
+    http.expectOne(DISCO).flush(discography());
     const el = await settle(fixture);
     const hrefs = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/artists/5');
@@ -74,9 +81,10 @@ describe('ArtistPreviewComponent', () => {
   it('shows no add button for an album already requested', async () => {
     const { fixture, http } = setup();
     await settle(fixture);
-    const p = page(5);
+    const p = discography();
     p.albums[1] = album({ title: 'Other', releaseGroupId: 'g2', requestStatus: 'pending' });
-    http.expectOne('/api/metadata/musicbrainz/artist/a1').flush(p);
+    http.expectOne(CARD).flush(page(5));
+    http.expectOne(DISCO).flush(p);
     const el = await settle(fixture);
     expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(0);
   });
@@ -84,7 +92,8 @@ describe('ArtistPreviewComponent', () => {
   it('offers no library link while the artist is not in the library', async () => {
     const { fixture, http } = setup();
     await settle(fixture);
-    http.expectOne('/api/metadata/musicbrainz/artist/a1').flush(page(null));
+    http.expectOne(CARD).flush(page(null));
+    http.expectOne(DISCO).flush(discography());
     const el = await settle(fixture);
     expect([...el.querySelectorAll('a')].some((a) => a.getAttribute('href')?.startsWith('/artists/'))).toBe(false);
   });
@@ -92,8 +101,26 @@ describe('ArtistPreviewComponent', () => {
   it('offers a retry when the page fails', async () => {
     const { fixture, http } = setup();
     await settle(fixture);
-    http.expectOne('/api/metadata/musicbrainz/artist/a1').flush('x', { status: 500, statusText: 'err' });
+    http.expectOne(CARD).flush('x', { status: 500, statusText: 'err' });
+    http.expectOne(DISCO).flush(discography());
     const el = await settle(fixture);
     expect(el.querySelector('[data-testid="preview-failed"]')).not.toBeNull();
+  });
+
+  it('shows the header and a retry in the discography only when the discography fails', async () => {
+    const { fixture, http } = setup();
+    await settle(fixture);
+    http.expectOne(CARD).flush(page(5));
+    let el = await settle(fixture);
+    expect(el.querySelector('[data-testid="discography-skeleton"]')).not.toBeNull();
+    http.expectOne(DISCO).flush('x', { status: 503, statusText: 'err' });
+    el = await settle(fixture);
+    expect(el.textContent).toContain('Ana');
+    expect(el.querySelector('[data-testid="preview-failed"]')).toBeNull();
+    (el.querySelector('[data-testid="discography-failed"] button') as HTMLButtonElement).click();
+    http.expectOne(DISCO).flush(discography());
+    el = await settle(fixture);
+    expect(el.querySelector('[data-testid="discography-failed"]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(1);
   });
 });

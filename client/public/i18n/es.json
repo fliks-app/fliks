@@ -6532,6 +6532,7 @@
     "preview_failed": "No se pudo cargar este álbum",
     "open_in_library": "Abrir en tu biblioteca",
     "load_failed": "No se pudo cargar esta página",
+    "discography_failed": "No se pudo cargar la discografía",
     "works": "Obras",
     "no_works": "Aún no hay obras",
     "recording_count_one": "{{count}} grabación",

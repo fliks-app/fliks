@@ -372,6 +372,10 @@ async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_record
         ),
         (Some("Ana"), Some(1))
     );
+    assert!(v["albums"].is_null() && v["popular"].is_null());
+    let (s, v) = get(&app, &t, &format!("{uri}/discography")).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(v["artist"].is_null());
     let al = v["albums"].as_array().unwrap();
     assert_eq!(al.len(), 2);
     assert_eq!(
@@ -395,6 +399,8 @@ async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_record
             .unwrap(),
         1
     );
+    let (s, _) = get(&app, &t, "/api/metadata/tmdb/artist/1/discography").await;
+    assert_eq!(s, 400);
     let (s, _) = get(&app, &t, "/api/metadata/tmdb/artist/1").await;
     assert_eq!(s, 400);
     let (s, _) = get(&app, &t, "/api/metadata/musicbrainz/artist/nope").await;
