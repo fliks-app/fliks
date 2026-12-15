@@ -289,7 +289,7 @@ export interface ListRequestsParams {
 
 /** The add page of a request's title, for a request whose media is not in the library yet. */
 export function requestAddLink(r: FliksRequestRow): (string | number)[] {
-  const base = ['/add', kindOf(r.mediaType).providerSegment];
+  const base = ['/discover', kindOf(r.mediaType).providerSegment];
   return [...base, r.provider ?? 'tmdb', r.externalId ?? r.tmdbId ?? ''];
 }
 

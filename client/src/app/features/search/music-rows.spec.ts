@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtistHit, RecordingHit, SearchHit } from '../../core/services/api/metadata.service';
-import { musicItems, rowState, topResult, type MusicSources } from './music-rows';
+import { catalogItems, libraryItems, needsResolve, rowState } from './music-rows';
 
 const album = (id: string, extra: Partial<SearchHit> = {}) =>
   ({ provider: 'mb', externalId: id, mediaType: 'album', title: id, year: null, posterUrl: null, existingMediaId: null, ...extra }) as SearchHit;
 const rec = (id: string, extra: Partial<RecordingHit> = {}) =>
   ({ provider: 'mb', externalId: id, title: id, artists: [], durationMs: null, album: album('g'), existingMediaId: null, state: null, trackId: null, ...extra }) as RecordingHit;
-const src = (extra: Partial<MusicSources> = {}): MusicSources => ({ localTracks: [], recordings: [], localAlbums: [], albumHits: [], localArtists: [], artistHits: [], ...extra });
 
 describe('rowState', () => {
   it('maps the library state, then the request of the caller', () => {
@@ -21,45 +20,47 @@ describe('rowState', () => {
   });
 });
 
-describe('musicItems', () => {
-  it('keeps a hit the library already shows out of the list', () => {
-    const items = musicItems(
-      src({
-        localTracks: [{ itemId: 4, mediaId: 9, title: 'One', artists: [], albumTitle: 'A', hasFile: true, durationSeconds: 1, posterUrl: null } as never],
-        recordings: [rec('a', { existingMediaId: 9, trackId: 4 }), rec('b')],
-        localAlbums: [{ id: 9, title: 'A', year: 2000, posterUrl: null } as never],
-        albumHits: [album('x', { existingMediaId: 9 }), album('y')],
-        localArtists: [{ id: 3, name: 'N', avatarUrl: null } as never],
-        artistHits: [{ provider: 'mb', externalId: 'p', name: 'N', personId: 3 } as ArtistHit, { provider: 'mb', externalId: 'q', name: 'M', personId: null } as ArtistHit],
-      }),
-    );
-    expect(items.tracks.map((t) => t.title)).toEqual(['One', 'b']);
-    expect(items.albums.map((a) => a.key)).toEqual(['m:9', 'a:mb:y']);
-    expect(items.artists.map((a) => a.title)).toEqual(['N', 'M']);
-    expect(items.tracks[0]!.state).toBe('owned');
+describe('libraryItems', () => {
+  it('lists what the library holds, a track without its file as wanted', () => {
+    const items = libraryItems({
+      tracks: [
+        { itemId: 4, mediaId: 9, title: 'One', artists: [], albumTitle: 'A', hasFile: true, durationSeconds: 1, posterUrl: null } as never,
+        { itemId: 5, mediaId: 9, title: 'Two', artists: [], albumTitle: 'A', hasFile: false, durationSeconds: 1, posterUrl: null } as never,
+      ],
+      albums: [{ id: 9, title: 'A', year: 2000, posterUrl: null } as never],
+      artists: [{ id: 3, name: 'N', avatarUrl: null } as never],
+    });
+    expect(items.tracks.map((t) => t.state)).toEqual(['owned', 'pending']);
+    expect(items.albums.map((a) => a.key)).toEqual(['m:9']);
+    expect(items.artists.map((a) => a.personId)).toEqual([3]);
   });
 });
 
-describe('artist cards', () => {
-  it('use the provider image as cover when there is one', () => {
+describe('catalogItems', () => {
+  it('marks the hits the library holds and keeps the others to add', () => {
+    const items = catalogItems({
+      recordings: [rec('a', { existingMediaId: 9, state: 'owned' }), rec('b')],
+      albums: [album('x', { existingMediaId: 9, state: 'owned' }), album('y')],
+      artists: [{ provider: 'mb', externalId: 'p', name: 'N', personId: 3 } as ArtistHit],
+    });
+    expect(items.tracks.map((t) => [t.title, t.state])).toEqual([['a', 'owned'], ['b', 'add']]);
+    expect(items.albums.map((a) => [a.key, a.mediaId])).toEqual([['a:mb:x', 9], ['a:mb:y', null]]);
+    expect(items.artists[0]!.personId).toBe(3);
+  });
+
+  it('uses the provider image as artist cover when there is one', () => {
     const a = { provider: 'mb', externalId: 'p', name: 'Sample Artist', personId: null } as ArtistHit;
-    const items = musicItems(src({ artistHits: [{ ...a, imageUrl: 'img.jpg' }, { ...a, externalId: 'q' }] }));
+    const items = catalogItems({ recordings: [], albums: [], artists: [{ ...a, imageUrl: 'img.jpg' }, { ...a, externalId: 'q' }] });
     expect(items.artists.map((i) => i.cover)).toEqual(['img.jpg', null]);
   });
 });
 
-describe('topResult', () => {
-  const items = musicItems(
-    src({
-      recordings: [rec('first'), rec('Second')],
-      albumHits: [album('Abbey')],
-      artistHits: [{ provider: 'mb', externalId: 'p', name: 'Abbey', personId: null } as ArtistHit],
-    }),
-  );
-  it('prefers the artist named like the query, then the album, then the first track', () => {
-    expect(topResult(' abbey ', items)?.kind).toBe('artist');
-    expect(topResult('abbey', { ...items, artists: [] })?.kind).toBe('album');
-    expect(topResult('zzz', items)?.title).toBe('first');
-    expect(topResult('zzz', { tracks: [], albums: items.albums, artists: [] })).toBeNull();
+describe('needsResolve', () => {
+  const [artist] = catalogItems({ recordings: [], albums: [], artists: [{ provider: 'dz', externalId: '1', name: 'N', personId: 3, resolve: true } as ArtistHit] }).artists;
+  const [held, open] = catalogItems({ recordings: [], albums: [album('h', { existingMediaId: 9, resolve: true }), album('o', { resolve: true })], artists: [] }).albums;
+  it('asks an artist hit even when held, an album only when the library does not hold it', () => {
+    expect(needsResolve(artist!)).toBe(true);
+    expect(needsResolve(held!)).toBe(false);
+    expect(needsResolve(open!)).toBe(true);
   });
 });

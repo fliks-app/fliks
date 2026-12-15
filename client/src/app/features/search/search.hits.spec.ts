@@ -23,7 +23,6 @@ const hit = (extra: Partial<SearchHit> = {}): SearchHit =>
 
 function setup(perms: string[] = ['media.create'], auto = perms.includes('media.create') ? ['movie', 'series', 'book', 'album'] : []) {
   const navigate = vi.fn();
-  const resolveArtist = vi.fn(async () => ({ id: 77 }));
   const resolve = vi.fn(async () => ({ provider: 'musicbrainz', externalId: 'g' }));
   const playTracks = vi.fn(async () => undefined);
   const albumTracks = vi.fn(async () => [{ itemId: 3 }, { itemId: 4 }]);
@@ -38,14 +37,14 @@ function setup(perms: string[] = ['media.create'], auto = perms.includes('media.
       { provide: AuthService, useValue: { sharingDisabled: () => false, hasPermission: (p: string) => holdsPermission(perms, p) } },
       { provide: ScrollMemoryService, useValue: { activate: vi.fn(), restore: vi.fn(), deactivateIf: vi.fn() } },
       { provide: RequestsService, useValue: { autoKinds: signal(new Set(auto)), canAdd: signal(holdsPermission(perms, 'requests.create')) } },
-      { provide: MusicApiService, useValue: { resolveArtist, resolve } },
+      { provide: MusicApiService, useValue: { resolve } },
       { provide: AudioPlayerService, useValue: { playTracks } },
       { provide: MusicDownloadsService, useValue: { albumTracks } },
     ],
   });
   TestBed.overrideComponent(SearchComponent, { set: { template: '', imports: [] } });
   const fixture = TestBed.createComponent(SearchComponent);
-  return { c: fixture.componentInstance, state: TestBed.inject(SearchStateService), navigate, resolveArtist, resolve, playTracks, albumTracks };
+  return { c: fixture.componentInstance, state: TestBed.inject(SearchStateService), navigate, resolve, playTracks, albumTracks };
 }
 
 describe('SearchComponent hits', () => {
@@ -82,25 +81,25 @@ describe('SearchComponent hits', () => {
 
   it('links a hit to its add preview, or to the library page of the title it holds', () => {
     const { c } = setup();
-    expect(c.externalLink(hit({ provider: 'tvdb', externalId: '9' }))).toEqual(['/add/movie', 'tvdb', '9']);
-    expect(c.externalLink(hit({ mediaType: 'album', provider: 'musicbrainz', externalId: 'g' }))).toEqual(['/add/album', 'musicbrainz', 'g']);
+    expect(c.externalLink(hit({ provider: 'tvdb', externalId: '9' }))).toEqual(['/discover/movie', 'tvdb', '9']);
+    expect(c.externalLink(hit({ mediaType: 'album', provider: 'musicbrainz', externalId: 'g' }))).toEqual(['/discover/album', 'musicbrainz', 'g']);
     expect(c.externalLink(hit({ existingMediaId: 4, mediaType: 'book' }))).toEqual(['/books', '4']);
   });
 
   const rec = (id: string, album: SearchHit, extra: Partial<RecordingHit> = {}) =>
     ({ provider: 'musicbrainz', externalId: id, title: id, artists: ['A'], durationMs: null, album, existingMediaId: null, state: null, trackId: null, ...extra }) as RecordingHit;
-  type View = { music(): { tracks: { state: string; key: string }[]; albums: object[] }; addItem(i: object): void; onAdded(r: object): void; onCancelled(): void; openItem(i: object): Promise<void> };
+  type View = { musicCatalog(): { tracks: { state: string; key: string }[]; albums: object[]; artists: object[] }; addItem(i: object): void; onAdded(r: object): void; onCancelled(): void; openItem(i: object): Promise<void> };
 
   it('shows a track pending at once, then back to add when the add is cancelled', () => {
     const { c, state } = setup();
     state.query.set('x');
     state.recordingHits.set([rec('r', hit({ mediaType: 'album' }))]);
     const v = c as unknown as View;
-    expect(v.music().tracks[0]!.state).toBe('add');
-    v.addItem(v.music().tracks[0]!);
-    expect(v.music().tracks[0]!.state).toBe('pending');
+    expect(v.musicCatalog().tracks[0]!.state).toBe('add');
+    v.addItem(v.musicCatalog().tracks[0]!);
+    expect(v.musicCatalog().tracks[0]!.state).toBe('pending');
     v.onCancelled();
-    expect(v.music().tracks[0]!.state).toBe('add');
+    expect(v.musicCatalog().tracks[0]!.state).toBe('add');
   });
 
   it('flips a track to wanted once it is added', () => {
@@ -108,10 +107,10 @@ describe('SearchComponent hits', () => {
     state.query.set('x');
     state.recordingHits.set([rec('r', hit({ mediaType: 'album' }))]);
     const v = c as unknown as View;
-    v.addItem(v.music().tracks[0]!);
+    v.addItem(v.musicCatalog().tracks[0]!);
     v.onAdded({ status: 'approved', mediaId: 31, recordings: ['r'] });
     expect(state.recordingHits()[0]).toMatchObject({ existingMediaId: 31, state: 'wanted' });
-    expect(v.music().tracks[0]!.state).toBe('pending');
+    expect(v.musicCatalog().tracks[0]!.state).toBe('pending');
   });
 
   it('marks a track requested for a caller who cannot add', () => {
@@ -119,7 +118,7 @@ describe('SearchComponent hits', () => {
     state.query.set('x');
     state.recordingHits.set([rec('r', hit({ mediaType: 'album' }))]);
     const v = c as unknown as View;
-    v.addItem(v.music().tracks[0]!);
+    v.addItem(v.musicCatalog().tracks[0]!);
     v.onAdded({ status: 'pending', mediaId: null, recordings: ['r'] });
     expect(state.recordingHits()[0]!.requestStatus).toBe('pending');
   });
@@ -131,7 +130,7 @@ describe('SearchComponent hits', () => {
     state.albumHits.set([album]);
     state.recordingHits.set([rec('a', album), rec('b', album)]);
     const v = c as unknown as View;
-    v.addItem(v.music().tracks[0]!);
+    v.addItem(v.musicCatalog().tracks[0]!);
     v.onAdded({ status: 'approved', mediaId: 32 });
     expect(state.recordingHits().map((r) => r.existingMediaId)).toEqual([32, 32]);
     expect(state.albumHits()[0]).toMatchObject({ existingMediaId: 32, state: 'wanted' });
@@ -146,26 +145,51 @@ describe('SearchComponent hits', () => {
       rec('n', album, { release: { externalId: 'rel', title: 'T' } }),
     ]);
     const v = c as unknown as View;
-    await v.openItem(v.music().tracks[0]!);
+    await v.openItem(v.musicCatalog().tracks[0]!);
     expect(albumTracks).toHaveBeenCalledWith(9);
     expect(playTracks).toHaveBeenCalledWith([{ itemId: 3 }, { itemId: 4 }], 1);
-    await v.openItem(v.music().tracks[1]!);
-    expect(navigate).toHaveBeenCalledWith(['/add/album', 'musicbrainz', 'rel'], { queryParams: { track: 'n' } });
+    await v.openItem(v.musicCatalog().tracks[1]!);
+    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'rel'], { queryParams: { track: 'n' } });
   });
 
-  it('opens a provider artist through the person it resolves, once, then straight for a known one', async () => {
-    const { c, state, navigate, resolveArtist } = setup();
+  it('opens a provider artist on its catalog page, creating no person', async () => {
+    const { c, state, navigate } = setup();
     state.query.set('x');
     const a = { provider: 'musicbrainz', externalId: 'x', name: 'N', sortName: null, personId: null } as ArtistHit;
     state.artistHits.set([a, { ...a, externalId: 'z', personId: 5 }]);
-    const v = c as unknown as View & { music(): { artists: object[]; tracks: [] } };
-    const artists = (c as unknown as { music(): { artists: object[] } }).music().artists;
-    await v.openItem(artists[0]!);
-    expect(resolveArtist).toHaveBeenCalledWith({ provider: 'musicbrainz', externalId: 'x' });
-    expect(navigate).toHaveBeenCalledWith(['/artists', 77]);
-    await v.openItem(artists[1]!);
-    expect(resolveArtist).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenLastCalledWith(['/artists', 5]);
+    const v = c as unknown as View;
+    await v.openItem(v.musicCatalog().artists[0]!);
+    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'x']);
+    await v.openItem(v.musicCatalog().artists[1]!);
+    expect(navigate).toHaveBeenLastCalledWith(['/discover/artist', 'musicbrainz', 'z']);
+  });
+
+  it('resolves a search-only artist to its MusicBrainz page, even when the library holds it', async () => {
+    const { c, state, navigate, resolve } = setup();
+    state.query.set('x');
+    state.artistHits.set([{ provider: 'deezer', externalId: '7', name: 'N', sortName: null, personId: 5, resolve: true } as ArtistHit]);
+    const v = c as unknown as View;
+    await v.openItem(v.musicCatalog().artists[0]!);
+    expect(resolve).toHaveBeenCalledWith({ kind: 'artist', provider: 'deezer', externalId: '7', title: 'N', artist: undefined });
+    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'g']);
+  });
+
+  it('opens a library artist on its library page', async () => {
+    const { c, state, navigate } = setup();
+    state.query.set('x');
+    state.localArtists.set([{ id: 3, name: 'N', avatarUrl: null } as never]);
+    const v = c as unknown as { musicLibrary(): { artists: object[] }; openItem(i: object): Promise<void> };
+    await v.openItem(v.musicLibrary().artists[0]!);
+    expect(navigate).toHaveBeenCalledWith(['/artists', 3]);
+  });
+
+  it('keeps a held podcast out of the catalog list and badges it', () => {
+    const { c, state } = setup();
+    const held = hit({ mediaType: 'podcast', existingMediaId: 4 });
+    state.podcastHits.set([held, hit({ mediaType: 'podcast', externalId: '2' })]);
+    expect(state.podcastsToAdd().map((h) => h.externalId)).toEqual(['2']);
+    expect(state.podcastsHeld()).toEqual([held]);
+    expect(c.cardStatus(held)).toBe('library');
   });
 
   it('resolves a search-only album before opening it, once, and swaps it into the results', async () => {
@@ -173,10 +197,10 @@ describe('SearchComponent hits', () => {
     state.query.set('x');
     state.albumHits.set([hit({ mediaType: 'album', provider: 'acme', externalId: 'd1', title: 'Sample Album', artists: ['Sample Artist'], resolve: true })]);
     const v = c as unknown as View;
-    await v.openItem(v.music().albums[0]!);
+    await v.openItem(v.musicCatalog().albums[0]!);
     expect(resolve).toHaveBeenCalledWith({ kind: 'album', provider: 'acme', externalId: 'd1', title: 'Sample Album', artist: 'Sample Artist' });
-    expect(navigate).toHaveBeenCalledWith(['/add/album', 'musicbrainz', 'g'], { queryParams: undefined });
-    await v.openItem(v.music().albums[0]!);
+    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'g'], { queryParams: undefined });
+    await v.openItem(v.musicCatalog().albums[0]!);
     expect(resolve).toHaveBeenCalledTimes(1);
   });
 
@@ -187,7 +211,7 @@ describe('SearchComponent hits', () => {
     state.query.set('x');
     state.albumHits.set([hit({ mediaType: 'album', provider: 'acme', externalId: 'd1', resolve: true })]);
     const v = c as unknown as View;
-    await v.openItem(v.music().albums[0]!);
+    await v.openItem(v.musicCatalog().albums[0]!);
     expect(navigate).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledOnce();
   });

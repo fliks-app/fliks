@@ -42,8 +42,8 @@ describe('cache.interceptor — what may be cached', () => {
     expect(isCacheable('/api/playlists/2/items')).toBe(true);
     expect(isCacheable('/api/likes')).toBe(true);
     expect(isCacheable('/api/persons/7/discography')).toBe(false);
-    expect(isCacheable('/api/persons/7/provider-credits')).toBe(false);
-    expect(isCacheable('/api/persons/7/bibliography')).toBe(false);
+    expect(isCacheable('/api/metadata/musicbrainz/artist/abc')).toBe(false);
+    expect(isCacheable('/api/metadata/tmdb/person/5')).toBe(false);
     expect(isCacheable('/api/playlists/2/export.m3u')).toBe(false);
     expect(isCacheable('/api/requests')).toBe(false);
     expect(isCacheable('/api/counts')).toBe(false);

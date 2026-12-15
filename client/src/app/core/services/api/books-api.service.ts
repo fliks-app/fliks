@@ -39,12 +39,6 @@ export class BooksApiService {
     return firstValueFrom(this.http.get<PersonWorks>(`/api/persons/${id}/works`, { params: { role }, ...(quiet && { context: QUIET }) }));
   }
 
-  personBibliography(id: number) {
-    return firstValueFrom(this.http.get<BookSearchResult[]>(`/api/persons/${id}/bibliography`, {
-        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
-      }));
-  }
-
   preview(provider: string, externalId: string) {
     return firstValueFrom(this.http.get<BookPreview>(`/api/metadata/${provider}/book/${externalId}`));
   }

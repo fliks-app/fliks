@@ -52,7 +52,8 @@ const EXCLUDED_PATTERNS = [
   /\/api\/media\/\d+\/subtitles\/search/,
   // These carry existingMediaId (library state): caching pins a title to "not in the library" after it was added.
   /^\/api\/metadata\/(search|trending|popular|upcoming|discover)\//,
-  /^\/api\/persons\/\d+\/(provider-credits|bibliography|discography)/,
+  /^\/api\/metadata\/[^/]+\/(artist|person)\//,
+  /^\/api\/persons\/\d+\/discography/,
   /^\/api\/playlists\/\d+\/export\.m3u/,
   // Derived from profiles and jobs, which change under other prefixes: a stale count would size a rewrite.
   /^\/api\/libraries\/\d+\/optimize\//,

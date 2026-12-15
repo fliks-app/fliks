@@ -101,6 +101,7 @@ export function askNothing(req: AddRequest, c: Choices): boolean {
   const fit = compatible(c.libraries, req.kind);
   if (req.kind === 'album') return fit.length > 0 && c.wantQuality.length > 0 && (fit.length === 1 || fit.some((l) => l.id === lastLibrary('album')));
   if (fit.length !== 1) return false;
+  if (req.kind === 'podcast') return true;
   const d = profileDefaults(fit[0], c);
   if (req.kind === 'movie') return d.quality != null;
   if (req.kind === 'book') return d.want != null;

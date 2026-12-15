@@ -14,6 +14,7 @@ import type { BookSeriesOf, SeriesListing } from '../../../core/services/api/boo
 import { MetadataService } from '../../../core/services/api/metadata.service';
 import { formatDuration } from '../../../features/music/music-utils';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
+import { PodcastApiService } from '../../../core/services/api/podcast-api.service';
 import { ProfilesService } from '../../../core/services/api/profiles.service';
 import { extractMessage } from '../../../core/interceptors/error.interceptor';
 import { RequestsService, type CreateRequestBody, type CreateSeriesRequestBody, type FliksRequestStatus, type RequestAllowance } from '../../../core/services/api/requests.service';
@@ -56,6 +57,7 @@ export class AddDialogComponent {
   private readonly metadata = inject(MetadataService);
   private readonly books = inject(BooksApiService);
   private readonly music = inject(MusicApiService);
+  private readonly podcasts = inject(PodcastApiService);
   private readonly requestsApi = inject(RequestsService);
   private readonly push = inject(PushService);
   private readonly router = inject(Router);
@@ -142,6 +144,7 @@ export class AddDialogComponent {
   protected readonly canSubmit = computed(() => {
     if (this.allowance()?.blocked) return false;
     if (this.busy() || this.loading() || this.noLibrary() || this.seasonsLoading() || this.nothingPicked()) return false;
+    if (this.kind() === 'podcast') return true;
     if (this.isVideo()) return !this.canChoose() || this.qualityId() != null;
     if (this.kind() === 'book') return this.wantsReady();
     return this.audioQualityId() != null;
@@ -149,6 +152,7 @@ export class AddDialogComponent {
   protected readonly titleKey = computed(() => {
     const r = this.req();
     if (!r) return 'discover.add_title';
+    if (r.kind === 'podcast') return 'podcast.add_title';
     if (this.kind() === 'album') {
       const track = !!r.recording;
       return this.auto() ? (track ? 'discover.add_track' : 'discover.add_music') : track ? 'discover.request_track' : 'discover.request_music';
@@ -156,6 +160,7 @@ export class AddDialogComponent {
     return this.auto() ? 'discover.add_title' : 'discover.request_title';
   });
   protected readonly confirmKey = computed(() => {
+    if (this.kind() === 'podcast') return 'podcast.add';
     if (this.seriesMode()) return this.auto() ? 'add_dialog.add_volumes' : 'add_dialog.request_volumes';
     if (this.auto()) return 'discover.add_to_library';
     if (this.hasSeasons()) return 'discover.select_seasons';
@@ -404,7 +409,7 @@ export class AddDialogComponent {
     const r = this.req();
     if (!r || !this.canSubmit()) return;
     this.busy.set(true);
-    const byImport = this.requestsApi.addsByImport();
+    const byImport = this.requestsApi.addsByImport() || r.kind === 'podcast';
     try {
       let row: { status: FliksRequestStatus; mediaId: number | null };
       let collectionId: number | null = null;
@@ -465,6 +470,8 @@ export class AddDialogComponent {
         const monitoredRecordings = this.recordings(r);
         return (await this.music.importAlbum({ provider: r.provider, externalId: r.externalId, wants: this.audioWants(), ...place, ...(monitoredRecordings ? { monitoredRecordings } : {}) })).id;
       }
+      case 'podcast':
+        return (await this.podcasts.add(r.provider, r.externalId, this.libraryId() ?? undefined)).id;
       default: {
         const saved = await this.metadata.importMedia({
           type: r.kind,

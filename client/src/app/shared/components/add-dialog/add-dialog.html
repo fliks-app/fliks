@@ -98,7 +98,7 @@
           </select>
         </label>
       }
-      @if (canChoose()) {
+      @if (canChoose() && kind() !== 'podcast') {
       <app-library-folder-select [folders]="folders()" [(folderId)]="folderId" />
       }
       @if (canChoose() && isVideo() && choices().quality.length > 1 && !qualityLocked()) {

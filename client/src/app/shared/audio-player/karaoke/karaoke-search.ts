@@ -5,7 +5,7 @@ import { MusicApiService, type MusicSearchResult } from '../../../core/services/
 import type { KaraokeRequestSource } from '../../../core/services/api/karaoke.models';
 import { DeviceService } from '../../../core/services/device.service';
 import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
-import { musicItems, type MusicItem } from '../../../features/search/music-rows';
+import { catalogItems, libraryItems, type MusicItem } from '../../../features/search/music-rows';
 import { icons } from '../../icons';
 
 const DEBOUNCE_MS = 300;
@@ -47,7 +47,12 @@ export class KaraokeSearchComponent {
   protected rows(): MusicItem[] {
     const r = this.result();
     if (!r) return [];
-    return musicItems({ localTracks: r.library.tracks, recordings: r.catalog.recordings, localAlbums: [], albumHits: [], localArtists: [], artistHits: [] }).tracks;
+    const shown = (rec: (typeof r.catalog.recordings)[number]) =>
+      r.library.tracks.some((t) => t.itemId === rec.trackId || (t.mediaId === rec.existingMediaId && t.title.toLowerCase() === rec.title.toLowerCase()));
+    return [
+      ...libraryItems({ tracks: r.library.tracks, albums: [], artists: [] }).tracks,
+      ...catalogItems({ recordings: r.catalog.recordings.filter((rec) => !shown(rec)), albums: [], artists: [] }).tracks,
+    ];
   }
 
   protected onInput(value: string): void {

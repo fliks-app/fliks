@@ -93,9 +93,14 @@ describe('AlbumPageComponent', () => {
     const { el } = setup([track(1)]);
     expect(el.querySelector('[data-testid="version"]')!.textContent).toContain('Deluxe');
     const cards = [...el.querySelectorAll('[data-testid="versions"] app-media-card')];
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(1);
     expect(el.querySelector('[data-testid="versions"]')!.textContent).toContain('music.version_standard');
-    expect(el.querySelector('[data-testid="versions"]')!.textContent).toContain('Live');
+    expect(el.querySelector('[data-testid="versions"]')!.textContent).not.toContain('Live');
+  });
+
+  it('links the catalog album page of its group once', () => {
+    const { el } = setup([track(1)], [], { album: { ...album([track(1)]), releaseGroupId: 'g1' } } as Partial<Media>);
+    expect(el.querySelector('[data-testid="all-editions"]')!.getAttribute('href')).toBe('/discover/album/musicbrainz/g1');
   });
 
   it('hides the version chip and the versions row for a release alone in its group', () => {

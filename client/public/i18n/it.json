@@ -1161,13 +1161,14 @@
     "clear": "Cancella",
     "zone_library": "Nella tua libreria",
     "zone_provider": "Fuori dalla tua libreria",
+    "zone_catalog": "Catalogo",
+    "scope_podcast": "Podcast",
     "filter_music": "Musica",
     "partial": "Alcuni fornitori non hanno risposto in tempo.",
     "not_in_catalog": "Non trovato nel catalogo",
     "scope_video": "Video",
     "scope_people": "Membri",
     "kind_all": "Tutti",
-    "top_result": "Risultato migliore",
     "titles": "Titoli",
     "see_all": "Vedi tutto",
     "catalog_unavailable": "Catalogo non disponibile",
@@ -1332,7 +1333,6 @@
     "filter_production": "Produttori"
   },
   "person_detail": {
-    "local_credits": "Nella mia libreria",
     "all_credits": "Tutta la filmografia",
     "as_actor": "Come attore",
     "as_crew": "Come troupe tecnica",
@@ -5977,9 +5977,7 @@
   "podcast": {
     "add_title": "Aggiungi podcast",
     "add": "Aggiungi",
-    "open": "Apri",
     "search_placeholder": "Cerca o incolla l'indirizzo del feed",
-    "no_results": "Nessun podcast trovato.",
     "no_provider": "Nessun plugin per i podcast è installato. Installane uno dal catalogo dei plugin per aggiungere podcast.",
     "open_catalogue": "Apri il catalogo dei plugin",
     "latest": "Ultimo episodio",
@@ -6089,7 +6087,6 @@
     "no_entries": "Nessuna voce",
     "standalone": "Altre opere",
     "bibliography": "Altre opere di questo autore",
-    "add": "Aggiungi",
     "no_works": "Nessuna opera nella libreria"
   },
   "books_search": {
@@ -6535,7 +6532,6 @@
     "preview_failed": "Impossibile caricare questo album",
     "open_in_library": "Apri nella tua libreria",
     "load_failed": "Impossibile caricare questa pagina",
-    "discography_partial": "Il provider non ha risposto: mancano gli album non presenti nella tua libreria",
     "works": "Opere",
     "no_works": "Ancora nessuna opera",
     "recording_count_one": "{{count}} registrazione",
@@ -6576,6 +6572,8 @@
     "version_count_other": "{{count}} versioni",
     "orphan_files": "File fuori dalla release",
     "other_versions": "Altre versioni",
+    "full_discography": "Discografia completa",
+    "all_editions": "Tutte le edizioni",
     "confirm_delete_shared_one": "Eliminare «{{title}}» dalla libreria? {{count}} traccia di un altro album riproduce questi file e verrà cercata di nuovo. Anche i file associati verranno eliminati dal disco. Questa azione è irreversibile.",
     "confirm_delete_shared_other": "Eliminare «{{title}}» dalla libreria? {{count}} tracce di altri album riproducono questi file e verranno cercate di nuovo. Anche i file associati verranno eliminati dal disco. Questa azione è irreversibile.",
     "add_album": "Aggiungi l'album",

@@ -44,22 +44,4 @@
   } @else {
     <p class="text-base-content/60 text-center py-6">{{ 'books_people.no_works' | translate }}</p>
   }
-
-  @if (missing().length > 0) {
-    <div>
-      <h2 class="text-lg font-semibold mb-3">{{ 'books_people.bibliography' | translate }}</h2>
-      <app-media-grid>
-        @for (c of missing(); track c.provider + c.externalId) {
-          <app-media-card
-            [imageUrl]="c.posterUrl"
-            [title]="c.title"
-            [subtitle]="'books_people.add' | translate"
-            badge="missing"
-            [hideStatusBar]="true"
-            [link]="['/add/book', c.provider, c.externalId]"
-          />
-        }
-      </app-media-grid>
-    </div>
-  }
 }

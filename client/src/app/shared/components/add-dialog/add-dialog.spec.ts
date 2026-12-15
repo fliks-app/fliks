@@ -10,6 +10,7 @@ import { BooksApiService } from '../../../core/services/api/books-api.service';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
 import { MetadataService } from '../../../core/services/api/metadata.service';
+import { PodcastApiService } from '../../../core/services/api/podcast-api.service';
 import { ProfilesService } from '../../../core/services/api/profiles.service';
 import { RequestsService, type FliksRequestRow, type RequestAllowance } from '../../../core/services/api/requests.service';
 import { PushService } from '../../../core/services/push.service';
@@ -31,7 +32,7 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
 type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean; albumTracks?: number };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
-  const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], import: [], book: [], album: [], want: [] };
+  const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], import: [], podcast: [], book: [], album: [], want: [] };
   const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
   const ask = vi.fn();
   const show = vi.fn();
@@ -97,6 +98,7 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
           create: async (b: unknown) => (calls['request']!.push(b), { mediaId: 41, status: o.status ?? (auto.size ? 'approved' : 'pending'), absorbed: [] }),
         },
       },
+      { provide: PodcastApiService, useValue: { add: async (...a: unknown[]) => (calls['podcast']!.push(a), { id: 45 }) } },
       { provide: AuthService, useValue: { hasPermission: (p: string) => perms.includes(p) } },
       { provide: ToastService, useValue: toast },
       { provide: PushService, useValue: { askInContext: ask } },
@@ -284,6 +286,15 @@ describe('AddDialogComponent', () => {
     await manager.cmp.add(movie);
     manager.fixture.detectChanges();
     expect((manager.fixture.nativeElement as HTMLElement).querySelector('app-library-folder-select')).not.toBeNull();
+  });
+
+  it('adds a podcast by import into the only library that takes it, with no request', async () => {
+    const { cmp, calls, done, show } = setup([lib(1, ['podcast'])], ['media.create'], { auto: [] });
+    await cmp.add({ kind: 'podcast', provider: 'itunes', externalId: '9', title: 'P' });
+    expect(show).not.toHaveBeenCalled();
+    expect(calls['request']).toEqual([]);
+    expect(calls['podcast']).toEqual([['itunes', '9', 1]]);
+    expect(done).toEqual([{ status: 'approved', mediaId: 45 }]);
   });
 
   it('adds a book with a text want on the first text profile', async () => {
