@@ -1,0 +1,31 @@
+{
+  "engine": "down",
+  "ignore": [
+    "$..updatedAt",
+    "$..createdAt"
+  ],
+  "name": "persons-artist-discography",
+  "seed": "metadata",
+  "steps": [
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/persons/11/discography"
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/tracks?personId=11&sortBy=popularity&sortOrder=desc"
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/tracks?personId=12"
+    },
+    {
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/tracks?personId=11&sortBy=plays&sortOrder=desc&q=guest"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -27,6 +27,9 @@ export class PopularTracksComponent {
 
   readonly tracks = input.required<PopularTrack[]>();
   readonly wantable = input(false);
+  /** The "see all" button hands over to the page's full list instead of showing ten. */
+  readonly seeAll = input(false);
+  readonly seeAllClick = output<void>();
   readonly provider = input('musicbrainz');
 
   protected readonly canRequest = this.requests.canAdd;

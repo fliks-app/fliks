@@ -25,11 +25,17 @@
         <li class="flex items-center gap-1 rounded-lg pe-1 hover:bg-base-200" data-testid="track-row">
           <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="!r.hasFile" [attr.aria-label]="'music.play_track' | translate: { title: r.title }" (click)="play(i)">
             <app-track-line [title]="r.title" [itemId]="r.itemId" [subtitle]="line(r.artists)" [explicit]="r.explicit" [durationSeconds]="r.durationSeconds">
-              <svg lead [lucideIcon]="icons.Play" class="size-4 shrink-0 text-base-content/50"></svg>
+              <span lead class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
+                <svg [lucideIcon]="icons.Music" class="size-4 text-base-content/40"></svg>
+                @if (r.posterUrl) {
+                  <img [cachedSrc]="r.posterUrl | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
+                }
+              </span>
               @if (!r.hasFile) {
                 <span class="badge badge-ghost badge-sm">{{ 'music.missing' | translate }}</span>
               }
               <span class="hidden sm:inline min-w-0 max-w-48 truncate text-sm text-base-content/60">{{ r.albumTitle }}</span>
+              <span class="hidden sm:inline w-10 text-right text-sm tabular-nums text-base-content/60" [attr.aria-label]="'music.plays_count' | translatePlural: r.playCount" data-testid="plays">{{ r.playCount || '' }}</span>
             </app-track-line>
           </button>
           <button #more type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="openMenu(r, more)" data-testid="track-menu">

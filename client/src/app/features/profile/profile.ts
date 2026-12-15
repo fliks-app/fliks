@@ -1,6 +1,5 @@
 import {
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
@@ -53,7 +52,6 @@ export class ProfileComponent {
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly navbar = inject(NavbarService);
-  private readonly destroyRef = inject(DestroyRef);
   protected readonly ctx = inject(ProfileContextService);
 
   private readonly editor = viewChild(AvatarEditorComponent);
@@ -73,10 +71,7 @@ export class ProfileComponent {
       const name = this.profile()?.username;
       if (name) this.navbar.setPageTitle(name);
     });
-    this.navbar.showBackButton.set(true);
-    this.destroyRef.onDestroy(() => {
-      this.navbar.showBackButton.set(false);
-    });
+    this.navbar.useBackButton();
   }
 
   async follow(): Promise<void> {

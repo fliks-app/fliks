@@ -1,30 +1,42 @@
 <div class="flex flex-col gap-6">
-  <button type="button" (click)="goBack()" class="btn btn-sm btn-ghost gap-1 self-start">
-    <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
-    {{ 'common.back' | translate }}
-  </button>
-
   @if (head(); as h) {
     <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero" [viewTransitionName]="'person-avatar-' + id()">
-      @if (subtitle()) {
-        <p class="text-sm text-base-content/60">{{ subtitle() }}</p>
+      @if (data(); as d) {
+        <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70" data-testid="artist-meta">
+          @if (typeKey(); as k) {
+            <span class="badge badge-ghost" data-testid="artist-type">{{ k | translate }}</span>
+          }
+          @if (d.artist.disambiguation) {
+            <span class="text-sm text-base-content/60">{{ d.artist.disambiguation }}</span>
+          }
+          @if (held().length) {
+            <span>{{ 'music.album_count' | translatePlural: held().length }}</span>
+          }
+          @if (stats(); as st) {
+            @if (st.trackCount) {
+              <span>{{ 'music.track_count' | translatePlural: st.trackCount }}</span>
+              <span>{{ duration() }}</span>
+            }
+          }
+        </p>
       }
       @if (data(); as d) {
         <div headerActions class="flex flex-wrap items-center gap-2">
+          @if (stats()?.trackCount) {
+            <app-play-shuffle-buttons (toggle)="play()" (shuffled)="shuffled()" />
+            <app-music-download-button [tracks]="trackRequests" [showLabel]="true" buttonClass="btn btn-outline" iconClass="size-4" />
+          }
           <app-follow-toggle kind="person" role="artist" [targetId]="d.artist.id" />
           @if (canEdit()) {
-            <button type="button" class="btn btn-sm gap-2" data-testid="edit-artist" (click)="edit()">
-              <svg [lucideIcon]="icons.Pencil" class="size-4"></svg>
-              {{ 'media_detail.edit_details' | translate }}
+            <button type="button" class="btn btn-ghost btn-circle" data-testid="edit-artist" [attr.aria-label]="'media_detail.edit_details' | translate" [title]="'media_detail.edit_details' | translate" (click)="edit()">
+              <svg [lucideIcon]="icons.Pencil" class="size-5"></svg>
             </button>
           }
           @if (catalog(); as c) {
-            <a class="btn btn-sm gap-2" [routerLink]="c.commands" data-testid="see-in-catalog">
-              <svg [lucideIcon]="icons.Globe" class="size-4"></svg>
-              {{ 'music.full_discography' | translate }}
+            <a class="btn btn-ghost btn-circle" [routerLink]="c.commands" data-testid="see-in-catalog" [attr.aria-label]="'music.full_discography' | translate" [title]="'music.full_discography' | translate">
+              <svg [lucideIcon]="icons.Globe" class="size-5"></svg>
             </a>
           }
-          <app-music-download-button [tracks]="tracks" [showLabel]="true" buttonClass="btn btn-sm gap-2" />
         </div>
       }
     </app-person-header>
@@ -53,31 +65,66 @@
       </app-media-grid>
     </section>
   } @else if (data(); as d) {
-    <app-popular-tracks [tracks]="d.popular" />
-
-    @if (filled().length) {
-      <section data-testid="discography">
-        <h2 class="text-lg font-semibold mb-3">{{ 'music.discography' | translate }}</h2>
-        @if (filled().length > 1) {
-          <div class="flex flex-wrap gap-2 mb-4 scroll-ring-safe" data-testid="discography-tabs">
-            @for (t of filled(); track t) {
-              <button type="button" class="btn btn-sm" [class.btn-primary]="t === tab()" [attr.aria-pressed]="t === tab()" (click)="pick(t)">
-                {{ 'music.tab_' + (t === 'singles' ? 'singles_eps' : t === 'other' ? 'live_other' : t) | translate }}
-              </button>
-            }
-          </div>
+    @if (pageTabs().length) {
+      <nav appTvRow role="tablist" class="media-tabs overflow-x-auto py-2 -my-2 px-2 -mx-2" data-testid="artist-tabs">
+        @for (t of pageTabs(); track t) {
+          <button type="button" role="tab" class="media-tab" [attr.aria-selected]="t === pageTab()" (click)="pickTab(t)">
+            {{ 'music.tab_' + (t === 'appears' ? 'appears_on' : t) | translate }}
+          </button>
         }
-        <app-media-grid>
-          @for (c of cards(); track c.album.mediaId) {
-            @let a = c.album;
-            <app-media-card [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="a.posterUrl" [title]="a.title" [subtitle]="albumLabel(a)" [link]="['/albums', '' + a.mediaId]" />
-          }
-        </app-media-grid>
-      </section>
+      </nav>
+    } @else {
+      <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
     }
 
-    @if (!filled().length) {
-      <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
+    @switch (pageTab()) {
+      @case ('overview') {
+        <app-popular-tracks [tracks]="d.popular" [seeAll]="canSeeAllTracks()" (seeAllClick)="pickTab('tracks')" />
+        @if (allCards().length) {
+          <app-horizontal-scroller [title]="'music.tab_albums' | translate" data-testid="albums-row">
+            <button scrollerActions type="button" class="btn btn-ghost btn-sm" (click)="pickTab('albums')">{{ 'music.see_all' | translate }}</button>
+            @for (c of rowCards(allCards()); track c.album.mediaId) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: c }" />
+            }
+          </app-horizontal-scroller>
+        }
+        @if (appearsCards().length) {
+          <app-horizontal-scroller [title]="'music.tab_appears_on' | translate" data-testid="appears-row">
+            <button scrollerActions type="button" class="btn btn-ghost btn-sm" (click)="pickTab('appears')">{{ 'music.see_all' | translate }}</button>
+            @for (c of rowCards(appearsCards()); track c.album.mediaId) {
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: c }" />
+            }
+          </app-horizontal-scroller>
+        }
+      }
+      @case ('tracks') {
+        <app-music-tracks [personId]="id()" defaultSort="popularity" />
+      }
+      @case ('albums') {
+        <section data-testid="discography">
+          @if (filled().length > 1) {
+            <div class="flex flex-wrap gap-2 mb-4 scroll-ring-safe" data-testid="discography-tabs">
+              @for (t of filled(); track t) {
+                <button type="button" class="btn btn-sm" [class.btn-primary]="t === tab()" [attr.aria-pressed]="t === tab()" (click)="pick(t)">
+                  {{ 'music.tab_' + (t === 'singles' ? 'singles_eps' : t === 'other' ? 'live_other' : t) | translate }}
+                </button>
+              }
+            </div>
+          }
+          <app-media-grid>
+            @for (c of cards(); track c.album.mediaId) {
+              <ng-container *ngTemplateOutlet="card; context: { $implicit: c }" />
+            }
+          </app-media-grid>
+        </section>
+      }
+      @case ('appears') {
+        <app-media-grid data-testid="appears-on">
+          @for (c of appearsCards(); track c.album.mediaId) {
+            <ng-container *ngTemplateOutlet="card; context: { $implicit: c }" />
+          }
+        </app-media-grid>
+      }
     }
   } @else if (failed()) {
     <div role="alert" class="alert alert-error" data-testid="discography-failed">
@@ -86,3 +133,11 @@
     </div>
   }
 </div>
+
+<ng-template #card let-c>
+  <app-media-card [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="c.album.posterUrl" [title]="c.album.title" [subtitle]="albumLabel(c.album)" [link]="['/albums', '' + c.album.mediaId]" />
+</ng-template>
+
+<ng-template #row let-c>
+  <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="c.album.posterUrl" [title]="c.album.title" [subtitle]="albumLabel(c.album)" [link]="['/albums', '' + c.album.mediaId]" />
+</ng-template>

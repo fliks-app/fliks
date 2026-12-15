@@ -56,3 +56,25 @@ SELECT setval('media_id_seq', (SELECT max(id) FROM media));
 SELECT setval('media_files_id_seq', (SELECT max(id) FROM media_files));
 SELECT setval('items_id_seq', (SELECT max(id) FROM items));
 SELECT setval('editions_id_seq', (SELECT max(id) FROM editions));
+
+-- Artist page: the artist is an album artist of album 201 (popularity set) and only a track artist on compilation 202.
+INSERT INTO persons (id, "createdAt", "updatedAt", name) VALUES (12, '2026-01-01', '2026-01-01', 'Parity Various');
+SELECT setval('persons_id_seq', 12);
+INSERT INTO media (id, "createdAt", "updatedAt", title, year, type, "folderName", "libraryId") VALUES
+ (202, '2026-01-01', '2026-01-01', 'Parity Mixtape', 2005, 'album', 'Parity Mixtape', 1);
+INSERT INTO album_details ("mediaId", "primaryType", "secondaryTypes") VALUES (202, 'album', ARRAY['compilation']);
+INSERT INTO editions (id, "createdAt", "updatedAt", "mediaId", family, format) VALUES (202, '2026-01-01', '2026-01-01', 202, 'audio', 'flac');
+INSERT INTO items (id, "createdAt", "updatedAt", "mediaId", "editionId", title) VALUES (202, '2026-01-01', '2026-01-01', 202, 202, 'Parity Guest Track');
+INSERT INTO track_details ("itemId", "mediaId", position, "discNumber", "trackNumber") VALUES (202, 202, 1, 1, 1);
+INSERT INTO media_files (id, "createdAt", "updatedAt", "mediaId", "folderId", "relativePath", size, quality, "streamInfo") VALUES
+ (202, '2026-01-01', '2026-01-01', 202, (SELECT min(id) FROM library_folders WHERE "libraryId" = 1), 'parity-guest-track.flac', 1, 'FLAC', '{"durationSeconds": 120}');
+INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (202, 202, 202, 0, 0);
+INSERT INTO media_credits (id, "createdAt", "updatedAt", role, position, "mediaId", "personId") VALUES
+ (101, '2026-01-01', '2026-01-01', 'artist', 0, 201, 11), (102, '2026-01-01', '2026-01-01', 'artist', 0, 202, 12);
+SELECT setval('media_credits_id_seq', 102);
+INSERT INTO item_credits ("itemId", "personId", role, "position") VALUES (202, 11, 'artist', 0);
+UPDATE track_details SET popularity = 90 WHERE "itemId" = 201;
+SELECT setval('media_id_seq', (SELECT max(id) FROM media));
+SELECT setval('media_files_id_seq', (SELECT max(id) FROM media_files));
+SELECT setval('items_id_seq', (SELECT max(id) FROM items));
+SELECT setval('editions_id_seq', (SELECT max(id) FROM editions));

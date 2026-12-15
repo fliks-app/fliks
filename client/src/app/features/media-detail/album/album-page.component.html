@@ -25,16 +25,7 @@
   <ng-container ngProjectAs="[heroActions]">
     @if (desktop()) {
       @if (playable().length) {
-        <button type="button" class="btn btn-primary" autofocus (click)="togglePlay()" data-testid="play">
-          @if (albumPlaying()) {
-            <svg [lucideIcon]="icons.Pause" class="size-4" fill="currentColor"></svg>{{ 'audio_player.pause' | translate }}
-          } @else {
-            <svg [lucideIcon]="icons.Play" class="size-4" fill="currentColor"></svg>{{ 'music.play' | translate }}
-          }
-        </button>
-        <button type="button" class="btn btn-outline" [class.text-primary]="player.shuffle()" [attr.aria-pressed]="player.shuffle()" (click)="player.setShuffle(!player.shuffle())" data-testid="shuffle">
-          <svg [lucideIcon]="icons.Shuffle" class="size-4"></svg>{{ 'music.shuffle' | translate }}
-        </button>
+        <app-play-shuffle-buttons [playing]="albumPlaying()" (toggle)="togglePlay()" />
         <app-music-download-button [tracks]="albumSource" [itemIds]="playableIds()" [showLabel]="true" buttonClass="btn btn-outline" iconClass="size-4" />
       }
       <ng-container *ngTemplateOutlet="addAll; context: { compact: false }" />

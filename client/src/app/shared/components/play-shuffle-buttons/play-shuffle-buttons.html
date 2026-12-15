@@ -1,0 +1,10 @@
+<button type="button" class="btn btn-primary" autofocus (click)="toggle.emit()" data-testid="play">
+  @if (playing()) {
+    <svg [lucideIcon]="icons.Pause" class="size-4" fill="currentColor"></svg>{{ 'audio_player.pause' | translate }}
+  } @else {
+    <svg [lucideIcon]="icons.Play" class="size-4" fill="currentColor"></svg>{{ 'music.play' | translate }}
+  }
+</button>
+<button type="button" class="btn btn-outline" [class.text-primary]="player.shuffle()" [attr.aria-pressed]="player.shuffle()" (click)="shuffle()" data-testid="shuffle">
+  <svg [lucideIcon]="icons.Shuffle" class="size-4"></svg>{{ 'music.shuffle' | translate }}
+</button>

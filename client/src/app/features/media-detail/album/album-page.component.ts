@@ -11,6 +11,7 @@ import { AddToPlaylistService } from '../../../core/services/add-to-playlist.ser
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import type { KaraokeJobChanged } from '../../../core/services/api/karaoke.models';
 import { SseService } from '../../../core/services/sse.service';
+import { PlayShuffleButtonsComponent } from '../../../shared/components/play-shuffle-buttons/play-shuffle-buttons';
 import { MusicDownloadsService } from '../../../core/services/music-downloads.service';
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { MediaService, type Media } from '../../../core/services/api/media.service';
@@ -64,7 +65,7 @@ interface DiscView {
   imports: [
     ModalComponent,
     AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
-    ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon],
+    ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, PlayShuffleButtonsComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },
 })

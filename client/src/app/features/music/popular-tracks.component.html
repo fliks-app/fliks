@@ -27,7 +27,9 @@
         </li>
       }
     </ol>
-    @if (rows().length < tracks().length) {
+    @if (seeAll()) {
+      <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="seeAllClick.emit()">{{ 'music.see_all' | translate }}</button>
+    } @else if (rows().length < tracks().length) {
       <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="shown.set(10)">{{ 'common.show_more' | translate }}</button>
     }
   </section>

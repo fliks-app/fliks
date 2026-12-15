@@ -2,12 +2,6 @@
   <app-row-skeleton [rows]="3" [tall]="true" />
 } @else if (detail(); as d) {
   <div class="flex flex-col gap-6">
-    <!-- Back -->
-    <button type="button" (click)="goBack()" class="btn btn-sm btn-ghost gap-1 self-start">
-      <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
-      {{ 'persons.title' | translate }}
-    </button>
-
     <app-person-header [name]="d.person.name" [avatarUrl]="d.person.avatarUrl" [biography]="d.person.biography">
       @if (d.person.knownForDepartment) {
         <span class="badge badge-ghost">{{ d.person.knownForDepartment }}</span>
