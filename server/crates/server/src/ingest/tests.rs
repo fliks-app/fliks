@@ -6757,6 +6757,36 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_transfer_joins_the_album_of_the_same_artist_and_title_whatever_its_year(
+        pool: PgPool,
+    ) {
+        let c = ctx_music(pool, None).await;
+        let l = album_lib(&c).await;
+        let url = "/api/imports/library/orphans/relink";
+        let mut ids = vec![];
+        for (n, year) in [(1, 1999), (2, 2009)] {
+            c.fake.script(
+                "POST",
+                "/v1/probe",
+                vec![track("T", n, 1, json!({"year": year}))],
+            );
+            let src = c.dir.join(format!("dl/{n}.flac"));
+            touch(&src, b"x");
+            let body = json!({"libraryId": l, "type": "album", "folderName": "dl", "transfer": "copy",
+                "files": [{"filePath": src}]});
+            let (s, r) = call(&c, "POST", url, &c.admin, body).await;
+            assert_eq!(s, 201, "{r}");
+            ids.push(r["mediaId"].clone());
+        }
+        assert_eq!(ids[0], ids[1]);
+        assert_eq!(
+            count(&c, "SELECT count(*) FROM media WHERE type = 'album'").await,
+            1
+        );
+        assert_eq!(count(&c, "SELECT count(DISTINCT regexp_replace(\"relativePath\", '/[^/]*$', '')) FROM media_files").await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn the_scan_lists_albums_by_folder_and_the_relink_creates_an_unmatched_one_from_the_tags(
         pool: PgPool,
     ) {

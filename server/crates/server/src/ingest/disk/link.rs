@@ -869,6 +869,39 @@ async fn existing_unmatched(
     })
 }
 
+/// The album of the library that already is `title` by `artist` (year ignored), anchored by a folder the
+/// transfer then fills; an album holding a provider id is another release when the tags name one.
+async fn album_of_title(
+    db: &sqlx::PgPool,
+    library: i32,
+    artist: Option<&str>,
+    title: &str,
+    tagged_release: bool,
+) -> Result<Option<i32>, sqlx::Error> {
+    use fliks_domain::music::matcher::normalize;
+    let (artist, title) = (normalize(artist.unwrap_or_default()), normalize(title));
+    if artist.is_empty() || title.is_empty() {
+        return Ok(None);
+    }
+    let rows: Vec<(i32, String, String, bool)> = sqlx::query_as(
+        r#"SELECT m.id, m.title, p.name,
+                  EXISTS (SELECT 1 FROM media_external_ids e WHERE e."mediaId" = m.id AND e.kind = 'album')
+           FROM media m JOIN media_credits c ON c."mediaId" = m.id AND c.role = 'artist' AND c.position = 0
+                JOIN persons p ON p.id = c."personId"
+           WHERE m."libraryId" = $1 AND m.type = 'album' AND COALESCE(m."folderName", '') <> ''
+           ORDER BY m.id"#,
+    )
+    .bind(library)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .find(|(_, t, a, identified)| {
+            normalize(a) == artist && normalize(t) == title && !(tagged_release && *identified)
+        })
+        .map(|r| r.0))
+}
+
 /// `findOrCreateUnmatched` (rules 79-81) under the `(library, type, folder)` lock.
 pub(super) async fn find_or_create_unmatched(
     st: &AppState,
@@ -949,6 +982,10 @@ pub(super) async fn find_or_create_unmatched(
                 .await?
                 .unwrap_or(false);
         existing = same.then_some(held);
+    }
+    if existing.is_none() && d.transfer.is_some() && d.media_type == MediaKind::Album {
+        let release = tagged.as_ref().and_then(|s| s.release.as_deref());
+        existing = album_of_title(&st.db, lib.id, artist, &title, release.is_some()).await?;
     }
     let (id, created) = match existing {
         Some(id) => (id, false),
