@@ -793,7 +793,6 @@ interface music-discovery {
   }
   /// A json list of `{ title, recordingId?, isrc?, externalId?, durationMs?, albumTitle?, coverUrl?, listenCount? }`,
   /// best first, at most `limit`. Declared with `topTracks`.
-  /// Since fliks 7.8.0.
   top-tracks: func(artist: artist-ref, limit: u32) -> result<json, provider-error>;
   /// A json list of `{ name, mbid?, externalId?, imageUrl?, score? }`, closest first, at most `limit`. Declared with
   /// `similarArtists`.

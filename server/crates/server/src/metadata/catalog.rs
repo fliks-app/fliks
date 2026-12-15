@@ -102,6 +102,14 @@ async fn first_artist_credits(
     ))))
 }
 
+type OwnedRow = (
+    i32,
+    Option<String>,
+    Option<i32>,
+    Option<String>,
+    Option<String>,
+);
+
 /// The top tracks of the artist `mbid` from the discovery providers; none when it has no name or no provider answers.
 async fn top_tracks_of(st: &AppState, lang: &Resolved, mbid: &str) -> Walked<Vec<TopTrack>> {
     match artist_ref(st, lang, mbid).await {
@@ -142,7 +150,7 @@ async fn popular(
         .filter_map(|t| t.recording_id.clone())
         .collect();
     let isrcs: Vec<String> = found.items.iter().filter_map(|t| t.isrc.clone()).collect();
-    let rows: Vec<(i32, Option<String>, Option<i32>, Option<String>, Option<String>)> =
+    let rows: Vec<OwnedRow> =
         sqlx::query_as(
             r#"SELECT i.id, i.title, td."durationMs", td."recordingMbid"::text, td.isrc
                FROM track_details td JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
