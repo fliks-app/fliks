@@ -26,9 +26,6 @@ async function create(structuredLyrics: unknown[] = [], state: KaraokeItemState 
     readyFlash: signal(false),
     cdgFile: signal<number | null>(state?.cdg ? state.fileId : null),
     prepared: new Subject<number>(),
-    singing: signal(true),
-    starting: signal(false),
-    stopSinging: vi.fn(),
     prepare: vi.fn(),
     remove: vi.fn(),
     enter: vi.fn(),
@@ -78,21 +75,6 @@ describe('LyricsPanelComponent karaoke', () => {
     session.singKind.set('exit');
     f.detectChanges();
     expect(el.querySelector('[data-testid="karaoke-failed"]')!.textContent).toContain('no model');
-  });
-
-  it('keeps the mic across tracks and stops it with the stage', async () => {
-    const { f, session } = await create();
-    session.stage.set(true);
-    f.detectChanges();
-    session.stopSinging.mockClear();
-    f.componentRef.setInput('itemId', 8);
-    f.detectChanges();
-    await f.whenStable();
-    expect(session.stopSinging).not.toHaveBeenCalled();
-    session.stage.set(false);
-    f.detectChanges();
-    await f.whenStable();
-    expect(session.stopSinging).toHaveBeenCalled();
   });
 
   it('draws the MP3+G graphics of a track without lyrics', async () => {

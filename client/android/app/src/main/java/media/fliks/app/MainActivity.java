@@ -50,7 +50,6 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ImmersivePlugin.class);
         registerPlugin(OrientationPlugin.class);
-        registerPlugin(KaraokeMicPlugin.class);
         registerPlugin(PipPlugin.class);
         registerPlugin(PosturePlugin.class);
         registerPlugin(HdrPlugin.class);

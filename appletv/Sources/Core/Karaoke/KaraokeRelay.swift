@@ -1,11 +1,10 @@
 import Foundation
 
-/// The party's karaoke relay socket in the display role: singers' pitch batches arrive stamped with their
-/// user id. Only the party host may open it; the socket is not resumed, so each redial mints a fresh ticket.
+/// The party's karaoke relay socket in the display role, which keeps the server preparing the next songs.
+/// Only the party host may open it; the socket is not resumed, so each redial mints a fresh ticket.
 @MainActor final class KaraokeRelay {
     static let retry: Duration = .seconds(2)
 
-    var onBatch: ((Int, [PitchFrame]) -> Void)?
     private var task: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
 
@@ -42,9 +41,7 @@ import Foundation
         let ws = URLSession.shared.webSocketTask(with: url)
         socket = ws
         ws.resume()
-        while !Task.isCancelled, let message = try? await ws.receive() {
-            if case .string(let text) = message, let m = decodeRelayed(text) { onBatch?(m.userId, m.frames) }
-        }
+        while !Task.isCancelled, (try? await ws.receive()) != nil {}
         ws.cancel(with: .goingAway, reason: nil)
     }
 }

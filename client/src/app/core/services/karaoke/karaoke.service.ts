@@ -3,62 +3,34 @@ import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeItemState, KaraokeJobChanged, KaraokeStatus } from '../api/karaoke.models';
-import type { StructuredLyrics } from '../api/lyrics.models';
 import type { AudioOutput } from '../audio-player/audio-output';
 import { AudioPlayerService, WIRE_QUEUE_MAX } from '../audio-player/audio-player.service';
 import { RemoteAudioOutput } from '../audio-player/remote-audio-output';
 import { AuthService } from '../auth.service';
-import { DeviceService } from '../device.service';
-import { PartyService } from '../party/party.service';
 import { SseService } from '../sse.service';
-import { readFlag, readStored, writeFlag, writeStored } from '../../utils/local-flag';
-import type { Difficulty, PitchFrame } from './karaoke-score';
-import { FrameStore, calibrate, scoreAll, type SingerResult } from './karaoke-session';
+import { readFlag, writeFlag } from '../../utils/local-flag';
 import { failureText } from './karaoke-failure';
 import { singKind, stemsReady, weightedProgress } from './karaoke-prep';
 import { readMix } from './karaoke-mix';
-import { VoiceRange } from './key-analysis';
 import { KaraokeRelayService } from './karaoke-relay.service';
-import { MicCapture } from './mic-capture';
-import { MAX_FRAMES_PER_BATCH, encodeBatch } from './pitch-frames';
 
-const LATENCY_KEY = 'karaoke.latency';
-const DIFFICULTY_KEY = 'karaoke.difficulty';
 const LANE_KEY = 'fliks.karaoke.lane';
-const FLUSH_MS = 250;
 /** Above the 200 ms steps webOS reports currentTime in, so only a real jump re-anchors the clock. */
 const REANCHOR_DRIFT_MS = 250;
 /** Share of the gap to the reported position closed per update: drift is absorbed without a visible step. */
 const SLEW = 0.1;
-/** A playhead this far behind the last frame started another take: the frames after it are dropped. */
-const RETAKE_MS = 2000;
 const READY_FLASH_MS = 6000;
-const BOARD_MS = 15000;
 const UPCOMING = 5;
-const LATENCY_STEP_MS = 10;
 
-export interface BoardRow extends SingerResult {
-  name: string;
-}
-
-export interface Board {
-  title: string;
-  rows: BoardRow[];
-}
-
-/** Karaoke of the displayed track: its preparation, the stage, this device's mic out as pitch frames over the party relay, the singers' frames in, scores. */
+/** Karaoke of the displayed track: its preparation, the stage and its melody lane. */
 @Injectable({ providedIn: 'root' })
 export class KaraokeService {
   private readonly api = inject(KaraokeApiService);
   private readonly local = inject(AudioPlayerService);
   private readonly remoteOut = inject(RemoteAudioOutput);
-  private readonly relay = inject(KaraokeRelayService);
-  private readonly party = inject(PartyService);
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
-  private readonly device = inject(DeviceService);
 
-  readonly store = new FrameStore();
   /** The karaoke view of the full player: state of the playback session, so every device showing it agrees. A stem mode lasts as long. */
   readonly stage = computed(() => this.audio.karaokeStage?.() ?? false);
   readonly status = signal<KaraokeStatus | null>(null);
@@ -126,33 +98,16 @@ export class KaraokeService {
     }
     return out;
   });
-  readonly singing = signal(false);
-  /** The mic is being opened: the permission prompt can keep it pending for seconds. */
-  readonly starting = signal(false);
-  readonly micIssue = signal<'denied' | 'unavailable' | null>(null);
-  readonly latencyMs = signal(Number(readStored(LATENCY_KEY)) || 0);
-  readonly difficulty = signal<Difficulty>(['easy', 'medium', 'hard'].includes(readStored(DIFFICULTY_KEY) ?? '') ? (readStored(DIFFICULTY_KEY) as Difficulty) : 'medium');
   /** The stage's settings sheet, opened from the player menu. */
   readonly settingsOpen = signal(false);
   /** The pitch lane on the stage. */
   readonly showLane = signal(readFlag(LANE_KEY, true));
-  readonly board = signal<Board | null>(null);
-  private readonly voice = new VoiceRange();
-  /** The range this device's singer sang in, learned from the mic; null until enough was sung. */
-  readonly voiceRange = signal(this.voice.range());
-
-  private readonly capture = new MicCapture();
-  private pending: PitchFrame[] = [];
-  private flushTimer: ReturnType<typeof setInterval> | null = null;
-  private startGen = 0;
   private anchor = { pos: 0, at: 0 };
   private anchoredState: { playing: boolean; rate: number; itemId: number | undefined } | null = null;
   private statusLoad: Promise<void> | null = null;
   private stateRun = 0;
   private jobKey = '';
   private readyTimer: ReturnType<typeof setTimeout> | null = null;
-  private boardTimer: ReturnType<typeof setTimeout> | null = null;
-  private finishedFor: number | undefined;
   private readonly upcomingKeys = new Map<number, string>();
 
   /** What the full player shows: another device's session in remote view, else the local player. */
@@ -161,14 +116,9 @@ export class KaraokeService {
   }
 
   constructor() {
-    this.relay.received.subscribe(({ userId, frames }) => this.ingest(userId, frames));
     effect(() => {
       this.audio.track()?.itemId;
-      untracked(() => {
-        this.store.clear();
-        this.finishedFor = undefined;
-        void this.loadStatus();
-      });
+      untracked(() => void this.loadStatus());
     });
     effect(() => {
       const id = this.itemId();
@@ -211,7 +161,6 @@ export class KaraokeService {
           this.anchor = { pos: now + (pos - now) * SLEW, at: performance.now() };
           return;
         }
-        if (prev?.itemId === state.itemId && pos < now - RETAKE_MS) this.store.truncate(pos);
         this.anchoredState = state;
         this.anchor = { pos, at: performance.now() };
       });
@@ -378,126 +327,8 @@ export class KaraokeService {
     return this.anchor.pos + (this.audio.playing() ? (performance.now() - this.anchor.at) * this.audio.rate() : 0);
   }
 
-  get canSing(): boolean {
-    return !this.device.isTv() && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== 'undefined';
-  }
-
-  private ingest(userId: number, frames: readonly PitchFrame[]): void {
-    if (!frames.length) return;
-    const key = this.audio.pitch?.() ?? 0;
-    this.store.add(userId, frames.map((f) => ({ ...f, key })));
-  }
-
-  async startSinging(): Promise<void> {
-    const me = this.auth.user()?.id;
-    if (this.singing() || this.starting() || me == null || !this.canSing) return;
-    this.micIssue.set(null);
-    this.starting.set(true);
-    const gen = this.startGen;
-    try {
-      await this.capture.start((raw) => {
-        const lag = this.latencyMs();
-        const f = { ...raw, t: raw.t - lag, lag };
-        // No echo cancelling: only Instrumental keeps the record's voice out of the learned range.
-        if (f.midi !== null && this.audio.stemMode?.() === 'instrumental' && this.voice.add(f.midi)) this.voiceRange.set(this.voice.range());
-        this.ingest(me, [f]);
-        this.pending.push(f);
-        if (this.pending.length >= MAX_FRAMES_PER_BATCH) this.flush();
-      }, () => this.mediaMs());
-      if (gen !== this.startGen) {
-        this.capture.stop();
-        return;
-      }
-      if (this.party.party() && !this.relay.isDisplay()) this.relay.open('singer');
-      this.flushTimer = setInterval(() => this.flush(), FLUSH_MS);
-      this.singing.set(true);
-    } catch (err) {
-      if (gen === this.startGen) this.micIssue.set(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'unavailable');
-    } finally {
-      this.starting.set(false);
-    }
-  }
-
-  stopSinging(): void {
-    this.startGen++;
-    this.capture.stop();
-    this.voice.save();
-    this.voiceRange.set(this.voice.range());
-    this.relay.close('singer');
-    if (this.flushTimer) clearInterval(this.flushTimer);
-    this.flushTimer = null;
-    this.pending = [];
-    this.singing.set(false);
-  }
-
-  toggleSinging(): void {
-    if (this.singing()) this.stopSinging();
-    else void this.startSinging();
-  }
-
-  private flush(): void {
-    if (!this.pending.length) return;
-    const batch = this.pending.splice(0, MAX_FRAMES_PER_BATCH);
-    this.relay.send(encodeBatch(batch));
-  }
-
   toggleLane(): void {
     this.showLane.set(!this.showLane());
     writeFlag(LANE_KEY, this.showLane());
-  }
-
-  setDifficulty(d: Difficulty): void {
-    this.difficulty.set(d);
-    writeStored(DIFFICULTY_KEY, d);
-  }
-
-  /** This device's capture delay, removed from its frames as they are captured, so every display scores them alike. */
-  setLatency(ms: number): void {
-    const v = Math.round(Math.min(2000, Math.max(-2000, ms)));
-    this.latencyMs.set(v);
-    writeStored(LATENCY_KEY, String(v));
-  }
-
-  nudgeLatency(steps: number): void {
-    this.setLatency(this.latencyMs() + steps * LATENCY_STEP_MS);
-  }
-
-  /** Sets the capture delay from this device's take as it was stamped; false when too few notes matched. */
-  calibrate(doc: StructuredLyrics): boolean {
-    const me = this.auth.user()?.id;
-    const raw = me == null ? [] : this.store.frames(me).map((f) => ({ ...f, t: f.t + (f.lag ?? 0) }));
-    const ms = calibrate(doc, raw);
-    if (ms === null) return false;
-    this.setLatency(ms);
-    return true;
-  }
-
-  results(doc: StructuredLyrics): BoardRow[] {
-    return scoreAll(doc, this.store, this.difficulty(), undefined, this.audio.pitch?.() ?? 0).map((r) => ({ ...r, name: this.nameOf(r.userId) }));
-  }
-
-  /** Ends the song for the scoreboard, once per track: nothing is shown when nobody sang. */
-  finish(doc: StructuredLyrics, title: string): void {
-    const id = this.audio.track()?.itemId;
-    if (id === undefined || this.finishedFor === id) return;
-    const rows = this.results(doc).sort((a, b) => b.score - a.score);
-    if (!rows.length) return;
-    this.finishedFor = id;
-    this.board.set({ title, rows });
-    if (this.boardTimer) clearTimeout(this.boardTimer);
-    this.boardTimer = setTimeout(() => this.dismissBoard(), BOARD_MS);
-  }
-
-  dismissBoard(): void {
-    if (this.boardTimer) clearTimeout(this.boardTimer);
-    this.boardTimer = null;
-    this.board.set(null);
-  }
-
-  private nameOf(userId: number): string {
-    return (
-      this.party.members().find((m) => m.userId === userId)?.username ??
-      (this.auth.user()?.id === userId ? this.auth.user()!.username : this.translate.instant('karaoke.singer', { n: userId }))
-    );
   }
 }

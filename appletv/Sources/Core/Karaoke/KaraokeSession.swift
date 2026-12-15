@@ -15,47 +15,28 @@ enum KaraokeMode: String, CaseIterable {
     }
 }
 
-/// Karaoke on the playing track: the stems follow the music player's clock, the singers' pitch frames
-/// (relayed by the party socket) are scored against the lyrics' reference melody.
+/// Karaoke on the playing track: the stems follow the music player's clock.
 @MainActor @Observable final class KaraokeSession {
     enum Phase: Equatable { case loading, unavailable, preparing(stage: String?, progress: Double?), failed, ready }
 
     private(set) var phase = Phase.loading
     private(set) var mode = KaraokeMode.original
     private(set) var vocalLevel: Float = 1
-    private(set) var results: [SingerResult] = []
-    /// The pitch class last sung by each singer, for the lane.
-    private(set) var live: [Int: Double] = [:]
-    private(set) var difficulty = Difficulty(rawValue: UserDefaults.standard.string(forKey: "karaoke.difficulty") ?? "") ?? .medium
-    /// The capture delay of the phones, in ms.
-    private(set) var latencyMs = UserDefaults.standard.double(forKey: "karaoke.latency")
     /// The track has stems to mix; false for an MP3+G pair, which plays as it is.
     private(set) var hasStems = false
     /// The `.cdg` graphics of the track.
     private(set) var cdg: Data?
     /// False once the server cannot change the key (503).
     private(set) var keyAvailable = true
-    /// True when the last calibration found too few notes to measure.
-    private(set) var calibrationFailed = false
-    /// True while the TV hosts a party whose phones can sing.
-    private(set) var relayOpen = false
 
     private let player = MusicPlayer.shared
     private let mixer = KaraokeMixer()
-    private var store = FrameStore()
-    private var lyrics: StructuredLyrics?
     private var loop: Task<Void, Never>?
     private let relay = KaraokeRelay()
 
-    func attach(lyrics: StructuredLyrics?) { self.lyrics = lyrics }
-
     /// Loads the track's karaoke state, preparing it when it has no stems yet.
-    func open(itemId: Int, lyrics: StructuredLyrics?) async {
-        self.lyrics = lyrics
+    func open(itemId: Int) async {
         phase = .loading
-        store.clear()
-        results = []
-        live = [:]
         openRelay()
         guard await KaraokeAPI.status()?.ready == true, var state = await KaraokeAPI.state(itemId: itemId) else { return phase = .unavailable }
         if state.cdg == true, let token = await AuthService.shared.ensureStreamToken(mediaFileId: state.fileId) {
@@ -96,37 +77,11 @@ enum KaraokeMode: String, CaseIterable {
         return data
     }
 
-    /// Only the party host's display takes the phones' pitch frames.
+    /// Only the party host's display holds the relay socket.
     private func openRelay() {
         let party = PartyService.shared
         guard party.isHost, let id = party.party?.id else { return }
-        relay.onBatch = { [weak self] id, frames in self?.ingest(frames, singerId: id) }
         relay.open(partyId: id)
-        relayOpen = true
-    }
-
-    func setDifficulty(_ d: Difficulty) {
-        difficulty = d
-        UserDefaults.standard.set(d.rawValue, forKey: "karaoke.difficulty")
-        rescore()
-    }
-
-    func setLatency(_ ms: Double) {
-        latencyMs = ms
-        UserDefaults.standard.set(ms, forKey: "karaoke.latency")
-        rescore()
-    }
-
-    /// Sets the capture delay from the take with the most frames; false when too few notes matched.
-    @discardableResult func calibrate() -> Bool {
-        let best = store.singers.max { store.frames($0).count < store.frames($1).count }
-        guard let lyrics, let best, let ms = lyrics.calibrate(frames: store.frames(best)) else {
-            calibrationFailed = true
-            return false
-        }
-        calibrationFailed = false
-        setLatency(ms.rounded())
-        return true
     }
 
     /// Moves the track to another key at the same position; the stems are dropped while it is not 0.
@@ -154,21 +109,8 @@ enum KaraokeMode: String, CaseIterable {
         applyMix()
     }
 
-    /// A batch of a singer's phone, from the relay.
-    func ingest(_ frames: [PitchFrame], singerId: Int) {
-        guard !frames.isEmpty else { return }
-        store.add(singerId, frames)
-        live[singerId] = frames.last?.midi.map { ($0.truncatingRemainder(dividingBy: 12) + 12).truncatingRemainder(dividingBy: 12) }
-        rescore()
-    }
-
-    private func rescore() {
-        if let lyrics { results = scoreAll(lyrics, store: store, difficulty: difficulty, latencyMs: latencyMs) }
-    }
-
     func close() {
         relay.close()
-        relayOpen = false
         if player.pitch != 0 { Task { _ = await player.setPitch(0) } }
         loop?.cancel()
         mixer.stop()

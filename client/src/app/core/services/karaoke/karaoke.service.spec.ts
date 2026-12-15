@@ -5,30 +5,18 @@ import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KaraokeApiService } from '../api/karaoke-api.service';
 import type { KaraokeItemState } from '../api/karaoke.models';
-import type { LyricsCue, StructuredLyrics } from '../api/lyrics.models';
 import { AudioPlayerService } from '../audio-player/audio-player.service';
 import { RemoteAudioOutput } from '../audio-player/remote-audio-output';
 import { AuthService } from '../auth.service';
-import { PartyService } from '../party/party.service';
-import { DeviceService } from '../device.service';
 import { SseService } from '../sse.service';
 import { KaraokeRelayService } from './karaoke-relay.service';
 import { KaraokeService } from './karaoke.service';
-import { MicCapture } from './mic-capture';
 
-const cue = (start: number, end: number, pitch: number): LyricsCue => ({ start, end, value: 'x', byteStart: 0, byteEnd: 1, pitch });
-const doc = {
-  id: 1, kind: 'main', lang: 'en', synced: true, offset: 0, displayArtist: '', displayTitle: '', source: 's', reviewed: false, preferred: true, line: [],
-  agents: [{ id: 'v1', role: 'main' }],
-  cueLine: [{ index: 0, agentId: 'v1', start: 0, end: 1000, value: 'x', cue: [cue(0, 1000, 60)] }],
-} as StructuredLyrics;
-const take = (midi: number | null) => Array.from({ length: 50 }, (_, i) => ({ t: i * 20, midi }));
 const stem = { size: 1, durationMs: 1, contentType: 'audio/ogg' };
 const state = (s: Partial<KaraokeItemState> = {}): KaraokeItemState => ({ state: 'none', fileId: 9, stems: {}, lyrics: false, melody: false, cdg: false, stale: [], ...s });
 const ready = state({ state: 'ready', stems: { instrumental: stem, vocals: stem } });
 
-function setup(isTv = true, opts: { status?: object; item?: KaraokeItemState } = {}) {
-  const received = new Subject<{ userId: number; frames: { t: number; midi: number | null }[] }>();
+function setup(opts: { status?: object; item?: KaraokeItemState } = {}) {
   const events = new Subject<{ type: string }>();
   const track = signal<{ itemId: number } | null>({ itemId: 1 });
   const pitch = signal(0);
@@ -65,14 +53,12 @@ function setup(isTv = true, opts: { status?: object; item?: KaraokeItemState } =
       { provide: RemoteAudioOutput, useValue: remote },
       { provide: KaraokeApiService, useValue: api },
       { provide: SseService, useValue: { karaokeEvents: events } },
-      { provide: KaraokeRelayService, useValue: { received, open: vi.fn(), close: vi.fn(), send: vi.fn() } },
-      { provide: DeviceService, useValue: { isTv: () => isTv } },
-      { provide: PartyService, useValue: { party: signal(null), members: signal([{ userId: 5, username: 'Ana' }]) } },
+      { provide: KaraokeRelayService, useValue: { open: vi.fn(), close: vi.fn() } },
       { provide: AuthService, useValue: { user: signal({ id: 1, username: 'me' }), hasPermission: () => true } },
       { provide: TranslateService, useValue: { instant: (k: string, p: { n: number }) => `${k}${p?.n ?? ''}` } },
     ],
   });
-  return { karaoke: TestBed.inject(KaraokeService), received, track, pitch, remoteView, remote, local, api, events, can, queue, queueIndex, repeat };
+  return { karaoke: TestBed.inject(KaraokeService), track, pitch, remoteView, remote, local, api, events, can, queue, queueIndex, repeat };
 }
 
 /** Lets the status and the item state land. */
@@ -86,14 +72,11 @@ async function settle(k: KaraokeService) {
 describe('KaraokeService', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('follows the displayed output for the media time and the key', () => {
-    const { karaoke, received, remoteView } = setup();
+  it('follows the displayed output for the media time', () => {
+    const { karaoke, remoteView } = setup();
     remoteView.set(true);
     TestBed.tick();
     expect(Math.round(karaoke.mediaMs() / 1000)).toBe(90);
-    received.next({ userId: 5, frames: take(65) });
-    remoteView.set(false);
-    expect(karaoke.results(doc)[0].score).toBe(10000);
   });
 
   describe('media clock', () => {
@@ -146,64 +129,6 @@ describe('KaraokeService', () => {
     });
   });
 
-  it('scores a frame against the key it was sung in, not the key now', () => {
-    const { karaoke, received, pitch } = setup();
-    pitch.set(2);
-    received.next({ userId: 5, frames: take(62) });
-    pitch.set(0);
-    expect(karaoke.results(doc)[0].score).toBe(10000);
-  });
-
-  it('scores the frames a peer sends over the channel, under that member', () => {
-    const { karaoke, received } = setup();
-    received.next({ userId: 5, frames: take(60) });
-    const [row] = karaoke.results(doc);
-    expect([row.userId, row.name, row.score]).toEqual([5, 'Ana', 10000]);
-  });
-
-  it('ignores an empty batch', () => {
-    const { karaoke, received } = setup();
-    received.next({ userId: 5, frames: [] });
-    expect(karaoke.results(doc)).toEqual([]);
-  });
-
-  it('shows a scoreboard once per track, best first, and keeps the take when it is dismissed', () => {
-    const { karaoke, received } = setup();
-    received.next({ userId: 5, frames: take(60) });
-    received.next({ userId: 6, frames: take(null) });
-    karaoke.finish(doc, 'Song');
-    karaoke.finish(doc, 'Other');
-    expect(karaoke.board()?.title).toBe('Song');
-    expect(karaoke.board()?.rows.map((r) => r.userId)).toEqual([5, 6]);
-    karaoke.dismissBoard();
-    karaoke.finish(doc, 'Song');
-    expect(karaoke.board()).toBeNull();
-    expect(karaoke.results(doc)).toHaveLength(2);
-  });
-
-  it('removes this device latency from its frames as they are captured, and calibrates from the stamps as taken', async () => {
-    vi.stubGlobal('AudioWorkletNode', class {});
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => undefined } });
-    let frame!: (f: { t: number; midi: number | null }) => void;
-    vi.spyOn(MicCapture.prototype, 'start').mockImplementation(async (cb) => void (frame = cb));
-    vi.spyOn(MicCapture.prototype, 'stop').mockImplementation(() => undefined);
-    const { karaoke } = setup(false);
-    karaoke.setLatency(100);
-    await karaoke.startSinging();
-    frame({ t: 1000, midi: 60 });
-    expect(karaoke.store.frames(1).map((f) => f.t)).toEqual([900]);
-    karaoke.nudgeLatency(-2);
-    expect(karaoke.latencyMs()).toBe(80);
-    const doc3 = { ...doc, cueLine: [{ index: 0, start: 0, end: 5000, value: 'x', cue: [cue(2000, 2400, 60), cue(4000, 4400, 60), cue(6000, 6400, 60)] }] } as StructuredLyrics;
-    for (const at of [2150, 4150, 6150]) for (let k = 0; k < 5; k++) frame({ t: at + k * 20, midi: 60 });
-    expect(karaoke.calibrate(doc3)).toBe(true);
-    expect(karaoke.latencyMs()).toBe(150);
-    karaoke.calibrate(doc3);
-    expect(karaoke.latencyMs()).toBe(150);
-    karaoke.stopSinging();
-    vi.unstubAllGlobals();
-  });
-
   describe('track state', () => {
     it('prepares an unprepared track from the Sing button', async () => {
       const { karaoke, api } = setup();
@@ -214,7 +139,7 @@ describe('KaraokeService', () => {
     });
 
     it('enters with a quiet preparation that marks the stems sung, and leaves through the stage alone', async () => {
-      const { karaoke, api, local } = setup(true, { item: ready });
+      const { karaoke, api, local } = setup({ item: ready });
       await settle(karaoke);
       expect(karaoke.singKind()).toBe('enter');
       karaoke.sing();
@@ -233,7 +158,7 @@ describe('KaraokeService', () => {
 
     it('applies this browser preset only on the device that enters', async () => {
       localStorage.setItem('fliks.karaoke.mix', JSON.stringify({ mode: 'guide', guide: 0.4 }));
-      const { karaoke, local } = setup(true, { item: ready });
+      const { karaoke, local } = setup({ item: ready });
       await settle(karaoke);
       local.karaokeStage.set(true);
       TestBed.tick();
@@ -245,7 +170,7 @@ describe('KaraokeService', () => {
     });
 
     it('follows the stage of the displayed output', async () => {
-      const { karaoke, local, remote, remoteView } = setup(true, { item: ready });
+      const { karaoke, local, remote, remoteView } = setup({ item: ready });
       remote.karaokeStage.set(true);
       expect(karaoke.stage()).toBe(false);
       remoteView.set(true);
@@ -256,7 +181,7 @@ describe('KaraokeService', () => {
     });
 
     it('offers the exit of an open stage while its track has no stems, and closes it', async () => {
-      const { karaoke, local } = setup(true, { item: state({ state: 'queued' }) });
+      const { karaoke, local } = setup({ item: state({ state: 'queued' }) });
       await settle(karaoke);
       local.karaokeStage.set(true);
       expect(karaoke.singKind()).toBe('exit');
@@ -265,13 +190,13 @@ describe('KaraokeService', () => {
     });
 
     it('enters as soon as both stems exist while the lyrics steps still run', async () => {
-      const { karaoke } = setup(true, { item: state({ state: 'running', stage: 'align', progress: 10, stems: ready.stems }) });
+      const { karaoke } = setup({ item: state({ state: 'running', stage: 'align', progress: 10, stems: ready.stems }) });
       await settle(karaoke);
       expect(karaoke.singKind()).toBe('enter');
     });
 
     it('drives the displayed device in remote view, and hides Sing where it cannot apply stems', async () => {
-      const { karaoke, remote, local, remoteView, can } = setup(true, { item: ready });
+      const { karaoke, remote, local, remoteView, can } = setup({ item: ready });
       remoteView.set(true);
       await settle(karaoke);
       karaoke.sing();
@@ -289,7 +214,7 @@ describe('KaraokeService', () => {
     });
 
     it("pokes the local player at each step of its track's job but the separation's progress", async () => {
-      const { karaoke, local, events } = setup(true, { item: ready });
+      const { karaoke, local, events } = setup({ item: ready });
       await settle(karaoke);
       local.refreshStems.mockClear();
       const job = (state: string, stage?: string) => events.next({ type: 'karaoke.job_changed', itemId: 1, state, stage, progress: 10 } as never);
@@ -302,7 +227,7 @@ describe('KaraokeService', () => {
 
     describe('upcoming', () => {
       it('lists the next five distinct entries, wraps with repeat all, none with repeat one', async () => {
-        const { karaoke, local, queue, queueIndex, repeat } = setup(true, { item: ready });
+        const { karaoke, local, queue, queueIndex, repeat } = setup({ item: ready });
         await settle(karaoke);
         expect(karaoke.upcoming()).toEqual([]);
         local.karaokeStage.set(true);
@@ -322,7 +247,7 @@ describe('KaraokeService', () => {
       });
 
       it('loads their state and follows their jobs', async () => {
-        const { karaoke, local, api, events } = setup(true, { item: ready });
+        const { karaoke, local, api, events } = setup({ item: ready });
         await settle(karaoke);
         api.itemState.mockResolvedValue(state({ state: 'queued' }));
         local.karaokeStage.set(true);
@@ -337,7 +262,7 @@ describe('KaraokeService', () => {
     });
 
     it('draws the MP3+G graphics without a separation model', async () => {
-      const { karaoke } = setup(true, { status: { ready: false }, item: state({ cdg: true }) });
+      const { karaoke } = setup({ status: { ready: false }, item: state({ cdg: true }) });
       await settle(karaoke);
       expect(karaoke.cdgFile()).toBe(9);
       expect(karaoke.singKind()).toBeNull();
@@ -345,7 +270,7 @@ describe('KaraokeService', () => {
     });
 
     it('follows the job: progress in place, a new stage reloads, stems flash ready and the local player looks them up', async () => {
-      const { karaoke, api, events, local } = setup(true, { item: state({ state: 'running', stage: 'separate', progress: 0 }) });
+      const { karaoke, api, events, local } = setup({ item: state({ state: 'running', stage: 'separate', progress: 0 }) });
       await settle(karaoke);
       api.itemState.mockClear();
       events.next({ type: 'karaoke.job_changed', itemId: 1, state: 'running', stage: 'separate', progress: 40 } as never);
@@ -357,31 +282,5 @@ describe('KaraokeService', () => {
       await vi.waitFor(() => expect(karaoke.readyFlash()).toBe(true));
       expect(local.refreshStems).toHaveBeenCalled();
     });
-  });
-
-  it('calibrates from the local take, and refuses one with too few notes', () => {
-    const { karaoke } = setup();
-    expect(karaoke.calibrate(doc)).toBe(false);
-  });
-
-  it('releases a mic whose start was still pending when singing stopped', async () => {
-    vi.stubGlobal('AudioWorkletNode', class {});
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => undefined } });
-    let open!: () => void;
-    const started = vi.spyOn(MicCapture.prototype, 'start').mockImplementation(() => new Promise<void>((r) => (open = r)));
-    const stopped = vi.spyOn(MicCapture.prototype, 'stop').mockImplementation(() => undefined);
-    const { karaoke } = setup(false);
-    const first = karaoke.startSinging();
-    void karaoke.startSinging();
-    expect(started).toHaveBeenCalledTimes(1);
-    expect(karaoke.starting()).toBe(true);
-    karaoke.stopSinging();
-    stopped.mockClear();
-    open();
-    await first;
-    expect(stopped).toHaveBeenCalledTimes(1);
-    expect(karaoke.singing()).toBe(false);
-    expect(karaoke.starting()).toBe(false);
-    vi.unstubAllGlobals();
   });
 });

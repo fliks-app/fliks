@@ -50,7 +50,6 @@ import { DropListSettleDirective } from '../directives/drop-list-settle.directiv
 import { SwipeRemoveDirective } from '../directives/swipe-remove.directive';
 import { coverTint } from '../utils/cover-tint';
 import { SwipeTrackComponent } from './swipe-track';
-import { KaraokeBoardComponent } from './karaoke/karaoke-board';
 import { KaraokeSearchComponent } from './karaoke/karaoke-search';
 import { KaraokeWaitComponent } from './karaoke/karaoke-wait';
 import { LyricsPanelComponent } from './lyrics/lyrics-panel';
@@ -114,7 +113,6 @@ function writeFlag(key: string, on: boolean): void {
     CachedSrcDirective,
     LyricsPanelComponent,
     KaraokeWaitComponent,
-    KaraokeBoardComponent,
     KaraokeSearchComponent,
     TvRowDirective,
     PlayerBarComponent,

@@ -417,7 +417,6 @@
       @if (audio.musicMode()) {
         <app-karaoke-wait [output]="remoteView() ? audio : null" />
       }
-      <app-karaoke-board />
       <div class="flex flex-col gap-1" appTvRow>
         <app-seekbar
           [variant]="isTv() ? 'player' : 'cast'"
@@ -517,12 +516,6 @@
             (input)="audio.setVolume(+$any($event.target).value)"
             data-testid="audio-volume"
           />
-        }
-        @if (karaoke.stage() && karaoke.canSing) {
-          @let singTip = (karaoke.singing() ? 'karaoke.stop' : 'karaoke.sing') | translate;
-          <button type="button" class="btn btn-ghost btn-circle tooltip tooltip-left" [class.text-error]="karaoke.singing()" [attr.aria-pressed]="karaoke.singing()" [disabled]="karaoke.starting()" (click)="karaoke.toggleSinging()" [attr.aria-label]="singTip" [attr.data-tip]="singTip" data-testid="karaoke-sing">
-            <svg [lucideIcon]="icons.Mic" class="h-5 w-5"></svg>
-          </button>
         }
         @if (karaoke.singKind(); as kind) {
           @let label = singKeys[kind] | translate: { pct: karaoke.prepPct() };
