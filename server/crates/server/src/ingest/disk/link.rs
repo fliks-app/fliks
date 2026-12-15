@@ -951,12 +951,13 @@ pub(super) async fn find_or_create_unmatched(
             .unwrap_or_default(),
     };
     let key = match credits.first().filter(|_| transfer_of_album) {
-        Some(a) => format!(
-            "{}:album:{}:{}",
-            lib.id,
-            normalize(&a.name),
-            normalize(&title)
-        ),
+        Some(a) => {
+            let artist: String = sqlx::query_scalar("SELECT name_key($1)")
+                .bind(&a.name)
+                .fetch_one(&st.db)
+                .await?;
+            format!("{}:album:{artist}:{}", lib.id, normalize(&title))
+        }
         None => format!("{}:{}:{folder}", lib.id, d.media_type),
     };
     let _lock = st.ingest.unmatched.lock(key.clone()).await;

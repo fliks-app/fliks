@@ -7,7 +7,6 @@ use super::{
 };
 use crate::{
     http::{AppError, auth::Authed},
-    ingest::music::identify::Outcome,
     libraries::{Visibility, paths_visible},
     media::{
         external_ids::{self, Link},
@@ -217,7 +216,7 @@ pub(crate) async fn create_album_or_held(
     create_from(st, c, &src, &lang, monitored).await
 }
 
-/// The album of `library` that is the release `src` (id, alias, group and recordings, or an adopted unidentified one).
+/// The album of `library` that already is the release `src` (its id or an alias, or a same-group twin by recordings).
 async fn held_release(st: &AppState, src: &Source, library: i32) -> Result<Option<i32>, AppError> {
     if let Some(held) = aliases::album_of(&st.db, src.release()).await? {
         let own: Option<Option<i32>> =
@@ -256,9 +255,14 @@ async fn held_release(st: &AppState, src: &Source, library: i32) -> Result<Optio
             return Ok(same);
         }
     }
+    Ok(None)
+}
+
+/// Folds the unidentified album of `library` that holds a track of the new album `media` into it.
+async fn adopt_unidentified(st: &AppState, media: i32, src: &Source, library: i32, prio: Priority) {
     let album = &src.fetched.album;
     let Some(artist) = album.artists.first() else {
-        return Ok(None);
+        return;
     };
     let wanted = Wanted {
         artist: &artist.name,
@@ -276,22 +280,15 @@ async fn held_release(st: &AppState, src: &Source, library: i32) -> Result<Optio
             .collect(),
         adopt: true,
     };
-    let Some(held) = album_titled(&st.db, library, &wanted).await? else {
-        return Ok(None);
+    let held = match album_titled(&st.db, library, &wanted).await {
+        Ok(Some(held)) if held != media => held,
+        Ok(_) => return,
+        Err(e) => return tracing::warn!("album #{media}: unidentified twin not looked up: {e}"),
     };
-    let out = crate::ingest::music::identify::identify(
-        st,
-        held,
-        Some(src.release()),
-        Priority::Interactive,
-        true,
-    )
-    .await?;
-    Ok(match out {
-        Outcome::Applied => Some(held),
-        Outcome::Merged(into) => Some(into),
-        Outcome::Review(_) | Outcome::Nothing => None,
-    })
+    let release = Some(src.release());
+    if let Err(e) = crate::ingest::music::identify::identify(st, held, release, prio, true).await {
+        tracing::warn!("album #{held}: not folded into #{media}: {}", e.text());
+    }
 }
 
 /// What a new album's files or release say of it, to find the album the library already holds.
@@ -309,17 +306,18 @@ pub(crate) struct Wanted<'a> {
     pub adopt: bool,
 }
 
-type Candidate = (
-    i32,
-    String,
-    Option<i32>,
-    Option<String>,
-    bool,
-    Option<String>,
-    Option<String>,
-    Vec<String>,
-    Vec<String>,
-);
+#[derive(sqlx::FromRow)]
+struct Candidate {
+    id: i32,
+    title: String,
+    year: Option<i32>,
+    primary: Option<String>,
+    compilation: bool,
+    group: Option<String>,
+    release: Option<String>,
+    all: Vec<String>,
+    filed: Vec<String>,
+}
 
 /// The one album of `library` that is `w` (same first artist and title, no conflicting id, type or years), else none.
 pub(crate) async fn album_titled(
@@ -332,15 +330,15 @@ pub(crate) async fn album_titled(
         return Ok(None);
     }
     let rows: Vec<Candidate> = sqlx::query_as(
-        r#"SELECT m.id, m.title, m.year, ad."primaryType", COALESCE(ad."isCompilation", false),
-                  ad."releaseGroupMbid"::text,
+        r#"SELECT m.id, m.title, m.year, ad."primaryType" AS "primary",
+                  COALESCE(ad."isCompilation", false) AS compilation, ad."releaseGroupMbid"::text AS "group",
                   (SELECT e.value FROM media_external_ids e
-                    WHERE e."mediaId" = m.id AND e.kind = 'album' AND e.provider = 'musicbrainz' LIMIT 1),
+                    WHERE e."mediaId" = m.id AND e.kind = 'album' AND e.provider = 'musicbrainz' LIMIT 1) AS release,
                   COALESCE((SELECT array_agg(i.title::text) FROM items i JOIN track_details td ON td."itemId" = i.id
-                             WHERE td."mediaId" = m.id AND i.title IS NOT NULL), '{}'),
+                             WHERE td."mediaId" = m.id AND i.title IS NOT NULL), '{}') AS "all",
                   COALESCE((SELECT array_agg(i.title::text) FROM items i JOIN track_details td ON td."itemId" = i.id
                              WHERE td."mediaId" = m.id AND i.title IS NOT NULL
-                               AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)), '{}')
+                               AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)), '{}') AS filed
            FROM media m JOIN media_credits c ON c."mediaId" = m.id AND c.role = 'artist' AND c.position = 0
                         AND c."editionId" IS NULL
                 JOIN persons p ON p.id = c."personId"
@@ -355,27 +353,21 @@ pub(crate) async fn album_titled(
     .fetch_all(db)
     .await?;
     let shares = |held: &[String]| held.iter().any(|t| tracks.contains(&normalize(t)));
-    let mut found =
-        rows.into_iter()
-            .filter(|(_, t, year, primary, comp, group, release, all, filed)| {
-                normalize(t) == title
-                    && !comp
-                    && !(w.adopt && release.is_some())
-                    && !(w.release.is_some()
-                        && release.is_some()
-                        && release.as_deref() != w.release)
-                    && !(w.group.is_some() && group.is_some() && group.as_deref() != w.group)
-                    && !(w.primary.is_some()
-                        && primary.is_some()
-                        && primary.as_deref() != w.primary)
-                    && if w.adopt {
-                        shares(filed)
-                    } else {
-                        year.zip(w.year).is_none_or(|(a, b)| a == b) || shares(all)
-                    }
-            });
+    let mut found = rows.into_iter().filter(|r| {
+        normalize(&r.title) == title
+            && !r.compilation
+            && !(w.adopt && r.release.is_some())
+            && !(w.release.is_some() && r.release.is_some() && r.release.as_deref() != w.release)
+            && !(w.group.is_some() && r.group.is_some() && r.group.as_deref() != w.group)
+            && !(w.primary.is_some() && r.primary.is_some() && r.primary.as_deref() != w.primary)
+            && if w.adopt {
+                shares(&r.filed)
+            } else {
+                r.year.zip(w.year).is_none_or(|(a, b)| a == b) || shares(&r.all)
+            }
+    });
     Ok(match (found.next(), found.next()) {
-        (Some(one), None) => Some(one.0),
+        (Some(one), None) => Some(one.id),
         _ => None,
     })
 }
@@ -450,6 +442,7 @@ pub(crate) async fn create_from(
     {
         tracing::warn!("alias of album #{media} not kept: {e}");
     }
+    adopt_unidentified(st, media, src, c.target.id, c.prio).await;
     announce(
         st,
         (media, MediaKind::Album, &title),

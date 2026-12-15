@@ -6856,22 +6856,41 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn importing_a_release_adopts_the_unidentified_album_that_holds_one_of_its_tracks(
+    async fn a_requested_release_absorbs_the_unidentified_album_that_holds_one_of_its_tracks(
         pool: PgPool,
     ) {
         let f = provider();
         f.works.lock_clean().get_mut(GROUP).unwrap()["title"] = json!("Alpha");
         let c = ctx_music(pool, Some(f)).await;
         let l = album_lib(&c).await;
-        let m = held_unidentified(&c, l, "One").await;
-        let body = json!({"type": "album", "provider": "musicbrainz", "externalId": GROUP, "libraryId": l});
-        let (s, b) = call(&c, "POST", "/api/media/import", &c.admin, body).await;
-        assert_eq!(s, 409, "{b}");
+        held_unidentified(&c, l, "One").await;
+        let seen = crate::libraries::Visibility::in_libs(vec![l]);
+        let (id, created) = crate::media::service::import_album_for_request(
+            &c.st,
+            GROUP,
+            &[],
+            false,
+            (Some(l), None),
+            (None, &seen),
+        )
+        .await
+        .unwrap();
+        assert!(created);
         assert_eq!(albums(&c).await, 1);
+        let q = |sql: &str| format!("{sql} WHERE \"mediaId\" = {id}");
+        assert_eq!(count(&c, &q("SELECT count(*) FROM track_details")).await, 3);
         assert_eq!(
-            meta::aliases::album_of(&c.st.db, RELEASE).await.unwrap(),
-            Some(m as i32)
+            count(
+                &c,
+                &format!("SELECT count(*) FROM media WHERE id = {id} AND monitored")
+            )
+            .await,
+            1
         );
+        let filed = format!(
+            "SELECT count(*) FROM item_parts p JOIN items i ON i.id = p.\"itemId\" WHERE i.\"mediaId\" = {id} AND i.title = 'One'"
+        );
+        assert_eq!(count(&c, &filed).await, 1);
     }
 
     #[sqlx::test(migrations = false)]
