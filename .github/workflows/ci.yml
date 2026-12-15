@@ -622,7 +622,8 @@ jobs:
   desktop-mac:
     needs: changes
     if: needs.changes.outputs.libmpv_mac == 'true'
-    runs-on: macos-latest
+    # The self-hosted Mac never runs a fork's code: a fork PR gets a GitHub runner.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.APPLE_RUNNER || 'macos-latest' }}
     timeout-minutes: 60
     defaults:
       run:
@@ -708,7 +709,8 @@ jobs:
   ios:
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
-    runs-on: xcode-27
+    # The self-hosted Mac never runs a fork's code: a fork PR gets a GitHub runner.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.APPLE_RUNNER || 'xcode-27' }}
     timeout-minutes: 40
     defaults:
       run:
@@ -722,7 +724,9 @@ jobs:
           cache: npm
           cache-dependency-path: client/package-lock.json
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+      # Needs sudo; the self-hosted Mac runs its default Xcode.
+      - if: runner.environment == 'github-hosted'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27'
 
@@ -773,14 +777,17 @@ jobs:
     needs: changes
     # Pull requests only: a push to main must stay green without a simulator runner, main gates the release.
     if: github.event_name == 'pull_request' && needs.changes.outputs.tvos == 'true'
-    runs-on: xcode-27
+    # The self-hosted Mac never runs a fork's code: a fork PR gets a GitHub runner.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.APPLE_RUNNER || 'xcode-27' }}
     timeout-minutes: 40
     defaults:
       run:
         working-directory: appletv
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+      # Needs sudo; the self-hosted Mac runs its default Xcode.
+      - if: runner.environment == 'github-hosted'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: '27'
       - name: Install XcodeGen
@@ -796,7 +803,7 @@ jobs:
             udid=$(xcrun simctl list devices available tvOS \
               | awk '/Apple TV/ { match($0, /[0-9A-F-]{36}/); id = substr($0, RSTART, RLENGTH) } END { print id }')
             test -n "$udid" || { echo "no tvOS simulator available"; exit 1; }
-            xcrun simctl shutdown all || true
+            xcrun simctl shutdown "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             if xcodebuild \
               -project FliksTV.xcodeproj \
@@ -814,7 +821,8 @@ jobs:
   macos:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.macos == 'true'
-    runs-on: macos-latest
+    # The self-hosted Mac never runs a fork's code: a fork PR gets a GitHub runner.
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.APPLE_RUNNER || 'macos-latest' }}
     timeout-minutes: 30
     defaults:
       run:
