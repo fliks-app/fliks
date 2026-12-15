@@ -3449,6 +3449,7 @@
       "scan_add_unmatched": "Ohne Metadaten hinzufügen",
       "scan_local_source": "Lokale Datei",
       "scan_unmatched_badge": "Keine Metadaten",
+      "scan_added_to": "Zu {{title}} hinzugefügt",
       "scan_unmatched_option": "Keine Übereinstimmung: unverändert hinzufügen",
       "scan_reorganize_needs_match": "Verschieben/Umbenennen gilt nur für identifizierte Titel",
       "media_filter_unidentified": "Nicht identifiziert",
@@ -4822,7 +4823,7 @@
     "watch": {
       "tab": "Überwachung",
       "title": "Ordnerüberwachung",
-      "desc": "Importiert Videodateien, die in die Ordner dieser Mediathek gelangen, ohne Zutun, sobald jede Datei vollständig ist. Umbenennungen und Verschiebungen behalten ihre Einträge; von der Platte gelöschte Dateien werden nach bestätigter Abwesenheit entfernt.",
+      "desc": "Importiert neue Dateien in diesen Ordnern, sobald sie vollständig sind.",
       "mode": "Modus",
       "mode_off": "Aus",
       "mode_auto": "Automatisch",

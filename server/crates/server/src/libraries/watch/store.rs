@@ -85,12 +85,15 @@ pub async fn title(st: &AppState, media: i32) -> sqlx::Result<Option<(String, Me
     Ok(r.and_then(|(t, k)| Some((t, MediaKind::parse(&k)?))))
 }
 
-/// The video files linked in a library folder, keyed by NFC path, as the tracker compares them.
-pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Linked> {
+/// The files linked in a library folder that a walk of the library's kinds reaches, keyed by NFC path, as the
+/// tracker compares them.
+pub async fn linked(
+    st: &AppState,
+    folder: i32,
+    types: &[MediaKind],
+) -> sqlx::Result<super::track::Linked> {
     let rows: Vec<(i32, i32, String, i64, Option<i64>)> = sqlx::query_as(
-        r#"SELECT f.id, f."mediaId", f."relativePath", f.size, f."mtimeMs"
-           FROM media_files f JOIN media m ON m.id = f."mediaId"
-           WHERE f."folderId" = $1 AND m.type IN ('movie', 'series')"#,
+        r#"SELECT id, "mediaId", "relativePath", size, "mtimeMs" FROM media_files WHERE "folderId" = $1"#,
     )
     .bind(folder)
     .fetch_all(&st.db)
@@ -101,7 +104,7 @@ pub async fn linked(st: &AppState, folder: i32) -> sqlx::Result<super::track::Li
             let rel = rel.replace('\\', "/");
             (rel, file_id, media_id, size, mtime_ms)
         })
-        .filter(|r| crate::ingest::disk::is_listed(&r.0))
+        .filter(|r| crate::ingest::disk::is_listed(&r.0, types))
         .map(|(rel, file_id, media_id, size, mtime_ms)| {
             (
                 super::snapshot::nfc(&rel),
@@ -159,22 +162,25 @@ pub async fn folder_names(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, 
         .await
 }
 
-/// The identifier a media of this library already has for the folder, when one was matched.
-pub async fn owner_ids(
-    st: &AppState,
-    library: i32,
-    folder: &str,
-    kind: &str,
-) -> sqlx::Result<Option<(String, String)>> {
-    sqlx::query_as(
-        r#"SELECT e.provider, e.value::text FROM media m JOIN media_external_ids e ON e."mediaId" = m.id
-           WHERE m."libraryId" = $1 AND m."folderName" = $2 AND m.type = $3
-           ORDER BY m.id, CASE e.provider WHEN 'tmdb' THEN 0 WHEN 'tvdb' THEN 1 ELSE 2 END LIMIT 1"#,
+/// Whether a file of another media already sits directly in `dir` of the folder.
+pub async fn dir_taken(st: &AppState, media: i32, folder: i32, dir: &str) -> sqlx::Result<bool> {
+    // The root holds the paths with no `/`; a directory the paths `dir/name`.
+    let (like, skip) = match dir {
+        "" => ("%".to_owned(), 1),
+        d => (
+            format!("{}/%", crate::db::like_escape(d)),
+            d.chars().count() as i32 + 2,
+        ),
+    };
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM media_files f WHERE f."folderId" = $2 AND f."mediaId" <> $1
+             AND f."relativePath" LIKE $3 AND position('/' IN substr(f."relativePath", $4)) = 0)"#,
     )
-    .bind(library)
+    .bind(media)
     .bind(folder)
-    .bind(kind)
-    .fetch_optional(&st.db)
+    .bind(like)
+    .bind(skip)
+    .fetch_one(&st.db)
     .await
 }
 

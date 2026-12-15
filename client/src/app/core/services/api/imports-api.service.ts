@@ -32,6 +32,9 @@ export interface OrphanGroup {
   suggestedProvider: string;
   /** The library folder the group was found in; absent for a preview. */
   folderId?: number;
+  /** The title the group adds to, when the library holds it already. */
+  mediaId?: number;
+  mediaTitle?: string;
   files: OrphanFileEntry[];
 }
 
@@ -84,6 +87,8 @@ export interface RelinkOrphansBody {
   /** The folder this group was scanned from; caps a series-folder lookup on the server. */
   scanRoot?: string;
   folderId?: number;
+  /** The title the files join: no search, no new title. */
+  mediaId?: number;
   /** Absent for a series: the server walks `folderName` again. */
   files?: RelinkFile[];
 }

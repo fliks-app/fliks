@@ -3449,6 +3449,7 @@
       "scan_add_unmatched": "Aggiungi senza metadati",
       "scan_local_source": "File locale",
       "scan_unmatched_badge": "Senza metadati",
+      "scan_added_to": "Aggiunto a {{title}}",
       "scan_unmatched_option": "Nessuna corrispondenza: aggiungi così com'è",
       "scan_reorganize_needs_match": "Sposta/rinomina si applica solo ai titoli identificati",
       "media_filter_unidentified": "Non identificati",
@@ -4822,7 +4823,7 @@
     "watch": {
       "tab": "Sorveglianza",
       "title": "Sorveglianza delle cartelle",
-      "desc": "Importa senza interventi i file video che arrivano nelle cartelle di questa libreria, una volta completo ogni file. Rinomine e spostamenti mantengono le loro voci; i file eliminati dal disco vengono rimossi dopo un'assenza confermata.",
+      "desc": "Importa i nuovi file aggiunti a queste cartelle, una volta completi.",
       "mode": "Modalità",
       "mode_off": "Disattivata",
       "mode_auto": "Automatica",

@@ -101,7 +101,7 @@ const confirmButton = (el: HTMLElement) =>
   [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('settings.watch.confirm_removals'));
 
 describe('LibraryWatchComponent', () => {
-  it('counts only video orphans in the switch-on confirmation', async () => {
+  it('counts the orphans of every kind in the switch-on confirmation', async () => {
     const { cmp, confirms, updates } = await setup({
       groups: [
         { mediaType: 'movie', files: [1] },
@@ -110,7 +110,7 @@ describe('LibraryWatchComponent', () => {
     });
     cmp.setMode('auto');
     await cmp.apply();
-    expect(confirms).toEqual(['settings.watch.confirm_on_orphans_one']);
+    expect(confirms).toEqual(['settings.watch.confirm_on_orphans_other']);
     expect(updates.length).toBe(1);
   });
 

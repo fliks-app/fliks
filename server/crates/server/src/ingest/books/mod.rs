@@ -20,9 +20,7 @@ use crate::{
     tasks::{self, NewTask, Origin, TaskCtx, TaskError},
 };
 use fliks_domain::{
-    language::normalize_language_code,
-    media::{family::Family, kind::MediaKind},
-    metadata::limiter::Priority,
+    language::normalize_language_code, media::family::Family, metadata::limiter::Priority,
 };
 use fliks_engine_core::api::{JobPriority, MediaFamily, MediaRef, MediaTags};
 use serde_json::{Map, Value};
@@ -37,16 +35,6 @@ pub use group::classify;
 
 pub fn is_book_file(name: &str) -> bool {
     classify(name).is_some()
-}
-
-/// Whether `name` is a file a media of `kind` owns: a video for a movie or a series, a book file for a book.
-pub fn owns(kind: MediaKind, name: &str) -> bool {
-    match kind {
-        MediaKind::Book => is_book_file(name),
-        MediaKind::Movie | MediaKind::Series => super::is_video(name),
-        MediaKind::Comic => super::comics::is_comic_file(name),
-        MediaKind::Album | MediaKind::Podcast => super::music::is_music_file(name),
-    }
 }
 
 /// A book file already on disk under one of the media's folders.
@@ -303,21 +291,14 @@ fn own_paths(known: &[String], new: &[String]) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// Whether `rel` is a file of the work an anchored media owns, counting `pending` (the files a
-/// transfer already placed); always true for a media with no folder name.
-pub async fn is_own_work(
-    db: &PgPool,
-    media: i32,
-    pending: &[String],
-    rel: &str,
-) -> sqlx::Result<bool> {
+/// Whether `rel` is a file of the work an anchored media owns, the files a transfer already placed being
+/// registered; always true for a media with no folder name.
+pub async fn is_own_work(db: &PgPool, media: i32, rel: &str) -> sqlx::Result<bool> {
     if !anchored(db, media).await? {
         return Ok(true);
     }
-    let mut new: Vec<String> = pending.iter().map(|p| p.replace('\\', "/")).collect();
     let rel = rel.replace('\\', "/");
-    new.push(rel.clone());
-    Ok(own_paths(&known_paths(db, media).await?, &new).contains(&rel))
+    Ok(own_paths(&known_paths(db, media).await?, std::slice::from_ref(&rel)).contains(&rel))
 }
 
 /// The files of an anchored media that belong to its own work; the others go to `conflicts`.

@@ -145,7 +145,8 @@ pub async fn ingest(
     } else {
         Default::default()
     };
-    let mut placed: Vec<(books::Placed, PathBuf)> = vec![];
+    let mut family = Family::Video;
+    let hold = book.then(|| st.ingest.settle.hold(media.id));
     for f in chosen {
         if super::post_import::stopped() {
             break;
@@ -207,12 +208,33 @@ pub async fn ingest(
             continue;
         }
         if book {
-            let pending: Vec<String> = placed.iter().map(|(p, _)| p.rel.clone()).collect();
-            match ctx
-                .one_book(&f, parts.get(&f.path).copied(), &pending)
-                .await?
-            {
-                Placed::Book(b) => placed.push((b, f.path.clone())),
+            match ctx.one_book(&f, parts.get(&f.path).copied()).await? {
+                // Registered as it lands: a watch finds every placed part linked already.
+                Placed::Book(b) => {
+                    let reg = super::register_files(
+                        st,
+                        media.media_type,
+                        media.id,
+                        &[b],
+                        req.language.as_deref(),
+                        req.files.iter().find_map(|f| f.episode_id),
+                    )
+                    .await?;
+                    out.errors.extend(reg.conflicts);
+                    for r in reg.files {
+                        family = r.family;
+                        out.imported.push(Imported {
+                            file_id: r.file_id,
+                            relative_path: r.rel,
+                            quality: r.format,
+                            episode_id: None,
+                            season_number: None,
+                            episode_number: None,
+                            episode_end: None,
+                            source_path: f.path.clone(),
+                        });
+                    }
+                }
                 Placed::Present => out
                     .already_present
                     .push(f.path.to_string_lossy().into_owned()),
@@ -234,45 +256,12 @@ pub async fn ingest(
             Placed::Retry(e) => out.retry.push(Turned::new(&f.path, e)),
         }
     }
-    let mut family = Family::Video;
-    if !placed.is_empty() {
-        let files: Vec<books::Placed> = placed
-            .iter()
-            .map(|(p, _)| books::Placed {
-                folder_id: p.folder_id,
-                rel: p.rel.clone(),
-                abs: p.abs.clone(),
-            })
-            .collect();
-        let reg = super::register_files(
-            st,
-            media.media_type,
-            media.id,
-            &files,
-            req.language.as_deref(),
-            req.files.iter().find_map(|f| f.episode_id),
-        )
-        .await?;
-        out.errors.extend(reg.conflicts);
-        for r in reg.files {
-            let Some((_, source)) = placed.iter().find(|(p, _)| p.rel == r.rel) else {
-                continue;
-            };
-            family = r.family;
-            out.imported.push(Imported {
-                file_id: r.file_id,
-                relative_path: r.rel,
-                quality: r.format,
-                episode_id: None,
-                season_number: None,
-                episode_number: None,
-                episode_end: None,
-                source_path: source.clone(),
-            });
-        }
-    }
+    drop(hold);
     if out.imported.is_empty() {
         return Ok(out);
+    }
+    if book {
+        st.ingest.settle.schedule(st, media.id).await;
     }
     let (carried, replaced) = if req.replace_existing && !book {
         remove_superseded(st, &media, &out.imported).await
@@ -329,6 +318,9 @@ const TRUNCATION_SCAN_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// The source's scan when the probe has a video stream and a declared duration to compare it with.
 async fn scan_source(st: &AppState, src: &Path, info: &MediaInfo) -> Option<(SourceScan, String)> {
+    if info.video.is_empty() {
+        return None;
+    }
     scan_source_within(st, src, info, TRUNCATION_SCAN_WAIT).await
 }
 
@@ -338,7 +330,7 @@ async fn scan_source_within(
     info: &MediaInfo,
     wait: Duration,
 ) -> Option<(SourceScan, String)> {
-    if info.video.is_empty() || info.duration_seconds.is_none_or(|d| d <= 0.0) {
+    if info.duration_seconds.is_none_or(|d| d <= 0.0) {
         return None;
     }
     let scanned = crate::stream::scan_now(st, src, info, wait).await;
@@ -374,7 +366,93 @@ fn truncated_with(
         .then_some((readable.max(0.0), declared))
 }
 
-/// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable, with no
+/// How a format is proven whole (`library-watch.md` rule 21).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Format {
+    Video,
+    Audio,
+    Epub,
+    Archive,
+    Pdf,
+    Fb2,
+    Mobi,
+    /// A listed format no structure proves: it never counts as whole.
+    Unproven,
+}
+
+/// The proof a file gets, read from the classifiers that list it, so a listed file always has one.
+fn format_of(name: &str) -> Option<Format> {
+    if super::is_video(name) {
+        return Some(Format::Video);
+    }
+    let book = super::books::classify(name);
+    if super::music::is_music_file(name) || book.as_ref().is_some_and(|b| b.0 == Family::Audio) {
+        return Some(Format::Audio);
+    }
+    let format = book
+        .map(|b| b.1)
+        .or_else(|| super::comics::format_of(name).map(str::to_owned))?;
+    Some(match format.as_str() {
+        "epub" => Format::Epub,
+        "cbz" | "cbr" | "cb7" | "cbt" => Format::Archive,
+        "pdf" => Format::Pdf,
+        "fb2" => Format::Fb2,
+        "mobi" | "azw3" | "azw" => Format::Mobi,
+        _ => Format::Unproven,
+    })
+}
+
+/// How much of the end of a pdf or an fb2 holds its trailer.
+const TRAILER: u64 = 1024;
+
+/// Blocking: whether the last KiB of the file holds `marker`.
+fn ends_with_marker(path: &Path, marker: &[u8]) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let mut tail = Vec::new();
+    f.seek(SeekFrom::Start(len.saturating_sub(TRAILER))).is_ok()
+        && f.read_to_end(&mut tail).is_ok()
+        && tail.windows(marker.len()).any(|w| w == marker)
+}
+
+/// Blocking: a PalmDB header (mobi, azw3) declares its records and the last one starts inside the file.
+fn pdb_whole(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let mut head = [0u8; 78];
+    if f.read_exact(&mut head).is_err() {
+        return false;
+    }
+    let records = u64::from(u16::from_be_bytes([head[76], head[77]]));
+    if records == 0 || 78 + records * 8 > len {
+        return false;
+    }
+    let mut last = [0u8; 4];
+    f.seek(SeekFrom::Start(78 + (records - 1) * 8)).is_ok()
+        && f.read_exact(&mut last).is_ok()
+        && u64::from(u32::from_be_bytes(last)) < len
+}
+
+/// Blocking: whether the format's own structure reads to its end.
+fn structure_whole(format: Format, path: &Path) -> bool {
+    match format {
+        Format::Epub => super::books::archive::read_epub(path).is_some(),
+        Format::Archive => crate::comics::archive::page_count(path).is_ok(),
+        Format::Pdf => ends_with_marker(path, b"%%EOF"),
+        Format::Fb2 => ends_with_marker(path, b"</FictionBook>"),
+        Format::Mobi => pdb_whole(path),
+        Format::Video | Format::Audio => true,
+        Format::Unproven => false,
+    }
+}
+
+/// Why a file a watch found cannot be linked yet (`library-watch.md` rule 21): sparse, unreadable, with no
 /// duration or scan to judge it by, or cut short. It fails closed: a copy that cannot be proven whole waits.
 pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     let p = path.to_owned();
@@ -384,11 +462,27 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     if sparse.await.unwrap_or(false) {
         return Some("sparse".to_owned());
     }
+    let Some(format) = format_of(&file_name(path)) else {
+        return Some("unknown format".to_owned());
+    };
+    if !matches!(format, Format::Video | Format::Audio) {
+        let p = path.to_owned();
+        let whole = tokio::task::spawn_blocking(move || structure_whole(format, &p));
+        return (!whole.await.unwrap_or(false)).then(|| "unreadable".to_owned());
+    }
+    let has_stream = |i: &MediaInfo| match format {
+        Format::Video => !i.video.is_empty(),
+        _ => !i.audio.is_empty(),
+    };
     let probed = match super::probe(st, path, false).await {
-        Ok(p) if !p.info.video.is_empty() => p,
+        Ok(p) if has_stream(&p.info) => p,
         Ok(_) => return Some("unprobeable".to_owned()),
         Err(e) => return Some(e),
     };
+    // An estimated duration says nothing of the end: the settle and the sparse test decide.
+    if format != Format::Video && probed.info.duration_estimated {
+        return None;
+    }
     if probed.info.duration_seconds.is_none_or(|d| d <= 0.0) {
         return Some("no declared duration".to_owned());
     }
@@ -533,18 +627,13 @@ fn book_parts(files: &[File]) -> std::collections::HashMap<PathBuf, (usize, usiz
 }
 
 impl Ctx<'_> {
-    /// A book file: no probe, no scan; placed under `mdir`, registered by the caller with its siblings.
-    async fn one_book(
-        &self,
-        f: &File,
-        part: Option<(usize, usize)>,
-        pending: &[String],
-    ) -> Result<Placed, String> {
+    /// A book file: no probe, no scan; placed under `mdir`, registered by the caller.
+    async fn one_book(&self, f: &File, part: Option<(usize, usize)>) -> Result<Placed, String> {
         let name = file_name(&f.path);
         let Ok((src, _)) = fsx::regular_source(&f.path) else {
             return Ok(Placed::Refused("source is not a regular file".to_owned()));
         };
-        if !books::owns(self.media.media_type, &name) {
+        if !crate::ingest::owns(self.media.media_type, &name) {
             let why = super::not_owned_message(self.media.media_type);
             return Ok(Placed::Refused(why.to_string()));
         }
@@ -630,7 +719,7 @@ impl Ctx<'_> {
             if let Some(rel) = fsx::rel_under(self.root.path(), &dest)
                 && self.req.language.is_none()
                 && m.media_type == MediaKind::Book
-                && !books::is_own_work(&self.st.db, m.id, pending, &rel)
+                && !books::is_own_work(&self.st.db, m.id, &rel)
                     .await
                     .map_err(|e| e.to_string())?
             {
@@ -1359,5 +1448,30 @@ mod aired_tests {
             panic!("mapped");
         };
         assert_eq!((a.season, a.episode, a.absolute), (2, 1, false));
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+    use fliks_domain::media::{AUDIO_EXTS, MUSIC_EXTS, TEXT_EXTS};
+
+    #[test]
+    fn every_extension_a_classifier_lists_has_a_proof() {
+        let comics = ["cbz", "cb7", "cbr", "cbt", "epub", "pdf"].map(|e| format!(".{e}"));
+        for ext in AUDIO_EXTS
+            .iter()
+            .chain(&MUSIC_EXTS)
+            .chain(&TEXT_EXTS)
+            .map(|e| (*e).to_owned())
+            .chain(comics)
+        {
+            let format = format_of(&format!("a{ext}"));
+            assert!(
+                format.is_some_and(|f| f != Format::Unproven),
+                "{ext} has no proof"
+            );
+        }
+        assert_eq!(format_of("a.txt"), None);
     }
 }

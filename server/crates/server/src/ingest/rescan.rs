@@ -140,7 +140,7 @@ fn walk(
             }
             _ => fs::metadata(&path).is_ok_and(|m| m.is_file()),
         };
-        if !super::books::owns(kind, &n) || !regular {
+        if !crate::ingest::owns(kind, &n) || !regular {
             continue;
         }
         if known || !(in_bonus || is_sample_file(&n)) {
@@ -327,7 +327,8 @@ pub async fn rescan_files_with(
             .collect();
         applied = async {
             if super::registers(media.media_type) {
-                return book_pass(st, &m, &base, &kept, &disk, &linked, force, &mut c).await;
+                return book_pass(st, &m, &base, &kept, &disk, &linked, (force, adopt), &mut c)
+                    .await;
             }
             relinked |= refresh_existing(
                 st,
@@ -418,7 +419,7 @@ async fn book_pass(
     kept: &[&Row],
     disk: &[(String, PathBuf)],
     linked: &HashSet<String>,
-    force: bool,
+    (force, adopt): (bool, bool),
     c: &mut Counts,
 ) -> Result<(), AppError> {
     let known: Vec<super::books::KnownFile> = kept
@@ -462,7 +463,7 @@ async fn book_pass(
     .collect();
     let fresh: Vec<super::books::Placed> = disk
         .iter()
-        .filter(|(r, _)| (force || !linked.contains(r)) && !owned.contains(r))
+        .filter(|(r, _)| (if linked.contains(r) { force } else { adopt }) && !owned.contains(r))
         .map(|(rel, abs)| super::books::Placed {
             folder_id: folder.id,
             rel: rel.clone(),
@@ -1350,7 +1351,7 @@ pub async fn locate_in_place(
     };
     let named = media.folder_name.as_deref().filter(|f| !f.is_empty());
     let rel = named.map_or_else(|| inner.clone(), |f| format!("{f}/{inner}"));
-    if !super::books::owns(media.media_type, &file_name(&real)) {
+    if !crate::ingest::owns(media.media_type, &file_name(&real)) {
         return Ok(Err(super::not_owned_message(media.media_type).into()));
     }
     if named.is_none() && inner.contains('/') && !super::registers(media.media_type) {

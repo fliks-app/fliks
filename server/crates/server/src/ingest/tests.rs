@@ -2160,6 +2160,11 @@ mod book_ingest {
             .unwrap();
     }
 
+    /// Where the engine writes the merge before it is published: hidden, beside the final name.
+    fn stage(c: &Ctx) -> std::path::PathBuf {
+        c.dir.join("books/Orfaline/.fliks-merge-1.m4b")
+    }
+
     async fn merge_setup(c: &Ctx, on: bool, chapters: usize) -> i32 {
         c.fake.script("POST", "/v1/probe", vec![ok(audio_probe())]);
         let m = book(c, "Orfaline").await;
@@ -2178,7 +2183,7 @@ mod book_ingest {
         )
         .await
         .unwrap();
-        written_by_the_job(&c.dir.join("books/Orfaline/Orfaline.m4b"), b"merged");
+        written_by_the_job(&stage(c), b"merged");
         let chapter = json!({"startSeconds": 0.0, "endSeconds": 60.0, "title": "One"});
         c.fake
             .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
@@ -2189,7 +2194,7 @@ mod book_ingest {
                 "jobId": "j1", "kind": "Merge", "mediaFileId": 1, "priority": "low",
                 "state": "done", "pct": 100, "createdMs": 1,
                 "result": {"type": "Merge", "merge": {
-                    "path": c.dir.join("books/Orfaline/Orfaline.m4b"), "bytes": 6.0,
+                    "path": stage(c), "bytes": 6.0,
                     "durationSeconds": 60.0, "chapters": vec![chapter; chapters],
                     "reencoded": false}},
             }))],
@@ -2236,6 +2241,7 @@ mod book_ingest {
         let m = merge_setup(&c, true, 2).await;
         assert!(books::merge::run(&c.st, m).await.is_err());
         assert!(!c.dir.join("books/Orfaline/Orfaline.m4b").exists());
+        assert!(!stage(&c).exists(), "the staged file is removed");
         assert!(c.dir.join("books/Orfaline/02.mp3").exists());
         assert_eq!(parts(&c, m).await.len(), 2);
     }
@@ -2273,7 +2279,7 @@ mod book_ingest {
         assert_eq!(c.fake.seen("POST", "/v1/jobs").len(), 1, "no second run");
         touch(&c.dir.join("books/Orfaline/02.mp3"), b"longer part");
         rescan(&c, m).await.unwrap();
-        touch(&c.dir.join("books/Orfaline/Orfaline.m4b"), b"merged");
+        written_by_the_job(&stage(&c), b"merged");
         assert!(books::merge::run(&c.st, m).await.is_err());
         assert_eq!(
             c.fake.seen("POST", "/v1/jobs").len(),
@@ -2294,6 +2300,7 @@ mod book_ingest {
         .execute(&c.st.db)
         .await
         .unwrap();
+        touch(&c.dir.join("books/Orfaline/Orfaline.m4b"), b"mine");
         assert!(books::merge::run(&c.st, m).await.is_err());
         assert!(c.dir.join("books/Orfaline/Orfaline.m4b").exists());
     }
@@ -2331,7 +2338,7 @@ mod book_ingest {
             "jobId": "j1", "kind": "Merge", "mediaFileId": 1, "priority": "low",
             "state": state, "pct": 100, "createdMs": 1, "error": error,
             "result": {"type": "Merge", "merge": {
-                "path": c.dir.join("books/Orfaline/Orfaline.m4b"), "bytes": bytes,
+                "path": stage(c), "bytes": bytes,
                 "durationSeconds": 60.0, "chapters": [chapter], "reencoded": false}},
         })
     }
@@ -2346,7 +2353,7 @@ mod book_ingest {
             "/v1/jobs/j1",
             vec![ok(job_answer(&c, "done", 99.0, ""))],
         );
-        let out = c.dir.join("books/Orfaline/Orfaline.m4b");
+        let out = stage(&c);
         assert!(resume(&c, m).await.is_err());
         assert_eq!(
             fs::read(&out).unwrap(),
@@ -2389,7 +2396,7 @@ mod book_ingest {
     async fn a_verify_failure_leaves_a_file_the_engine_did_not_just_write(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 2).await;
-        let out = c.dir.join("books/Orfaline/Orfaline.m4b");
+        let out = stage(&c);
         touch(&out, b"merged");
         std::fs::File::options()
             .write(true)
@@ -2513,7 +2520,7 @@ mod book_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn a_rescan_registering_the_output_while_the_job_runs_keeps_one_row(pool: PgPool) {
+    async fn a_rescan_while_the_job_runs_never_lists_the_staged_file(pool: PgPool) {
         let c = merging_ctx(pool).await;
         let m = merge_setup(&c, true, 1).await;
         let rescanned = async {

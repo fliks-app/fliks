@@ -78,8 +78,8 @@ async fn two_discs_with_the_same_file_names_do_not_collide(pool: PgPool) {
         "/v1/probe",
         vec![
             track("Low Tide", 1, 1, 2),
-            track("High Tide", 1, 2, 2),
             track("Low Tide", 1, 1, 2),
+            track("High Tide", 1, 2, 2),
             track("High Tide", 1, 2, 2),
         ],
     );
@@ -116,9 +116,9 @@ async fn a_single_track_is_imported_alone_and_a_file_without_a_number_keeps_its_
         "/v1/probe",
         vec![
             track("Low Tide", 5, 1, 1),
+            track("Low Tide", 5, 1, 1),
             ok(json!({"ok": true, "info": {"video": [], "audio": [{"streamIndex": 0, "codec": "flac", "language": "und"}],
                 "subtitles": [], "durationSeconds": 10.0, "tags": {"album": "Salt Meadows"}}})),
-            track("Low Tide", 5, 1, 1),
             ok(json!({"ok": true, "info": {"video": [], "audio": [{"streamIndex": 0, "codec": "flac", "language": "und"}],
                 "subtitles": [], "durationSeconds": 10.0, "tags": {"album": "Salt Meadows"}}})),
         ],
@@ -161,13 +161,21 @@ async fn bring_two(c: &Ctx, m: i32, setting: Option<&str>) -> library::Outcome {
     touch(&one, b"x");
     touch(&two, b"y");
     let answers = |t: &str, n: u32| track(t, n, 1, 1);
-    c.fake.script(
-        "POST",
-        "/v1/probe",
-        (0..3)
-            .flat_map(|_| [answers("Low Tide", 1), answers("High Tide", 2)])
-            .collect(),
-    );
+    // A skipping import first probes every file to tell the unrequested ones; each file is then probed
+    // to be named and again to be registered.
+    let mut script = vec![];
+    if setting == Some("skip") {
+        script.extend([answers("Low Tide", 1), answers("High Tide", 2)]);
+    }
+    for _ in 0..2 {
+        script.extend([
+            answers("Low Tide", 1),
+            answers("Low Tide", 1),
+            answers("High Tide", 2),
+            answers("High Tide", 2),
+        ]);
+    }
+    c.fake.script("POST", "/v1/probe", script);
     bring(c, m, &[&one, &two], Method::Copy).await
 }
 

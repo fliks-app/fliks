@@ -417,11 +417,29 @@ pub(super) async fn store_crop(
 
 /// Per-media settle, re-armed by each import of the media (rule 37): a task whose `notBefore` moves later.
 #[derive(Default)]
-pub struct Settle;
+pub struct Settle(std::sync::Mutex<std::collections::HashSet<i32>>);
+
+/// A media whose settle waits for the end of a batch: its imports queue none until the hold is dropped.
+pub struct Hold<'a>(&'a Settle, i32);
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        self.0.0.lock_clean().remove(&self.1);
+    }
+}
 
 impl Settle {
+    /// Holds the media's settle, for a batch that registers its files one by one.
+    pub fn hold(&self, media_id: i32) -> Hold<'_> {
+        self.0.lock_clean().insert(media_id);
+        Hold(self, media_id)
+    }
+
     /// Queues the media's settle after its enrichments; a settle already queued moves under the current task.
     pub async fn schedule(&self, st: &AppState, media_id: i32) {
+        if self.0.lock_clean().contains(&media_id) {
+            return;
+        }
         let queued = async {
             let mut tx = st.db.begin().await?;
             settle_in(&mut tx, media_id).await?;

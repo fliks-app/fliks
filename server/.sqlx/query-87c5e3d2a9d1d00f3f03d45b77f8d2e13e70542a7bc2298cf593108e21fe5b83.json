@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mf.\"relativePath\" AS rel, lf.path AS folder, mf.\"mediaId\" AS media,\n                  COALESCE(m.\"folderName\", '') AS \"owner!\", COALESCE(m.title, '') AS \"title!\"\n           FROM media_files mf JOIN library_folders lf ON lf.id = mf.\"folderId\"\n           LEFT JOIN media m ON m.id = mf.\"mediaId\" WHERE lf.\"libraryId\" = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rel",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "relativePath"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "folder",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_folders",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "mediaId"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "owner!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "title!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "87c5e3d2a9d1d00f3f03d45b77f8d2e13e70542a7bc2298cf593108e21fe5b83"
+}

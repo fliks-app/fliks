@@ -74,6 +74,8 @@ pub struct Burst {
     /// `(file_id, media_id, DB rel path)`.
     pub removals: Vec<(i32, i32, String)>,
     pub changed: Vec<i32>,
+    /// Files still settling or waiting for a retry: a title that has one is not imported whole yet.
+    pub waiting: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +119,8 @@ struct Retry {
     mtime_ms: i64,
     attempt: u32,
     at: Option<Duration>,
+    /// Held back for its title's unfinished file: it flushes with the next burst, and blocks nothing.
+    held: bool,
 }
 
 const BACKOFF_MIN: [u64; 4] = [1, 5, 15, 60];
@@ -200,7 +204,7 @@ impl Tracker {
             self.reset_misses();
             return Verdict::Unavailable(Unavailable::Unreadable);
         }
-        // A walk with no video file while rows are linked is a lost mount; a clean-up goes through the guard.
+        // A walk with no file while rows are linked is a lost mount; a clean-up goes through the guard.
         if snap.files.is_empty() && !linked.files.is_empty() {
             self.reset_misses();
             return Verdict::Unavailable(Unavailable::EmptyAgainstDb);
@@ -531,18 +535,66 @@ impl Tracker {
             mtime_ms,
             attempt,
             at: Some(now + delay(self.cfg.backoff_minute, attempt)),
+            held: false,
         };
         self.retry.insert(key, retry);
     }
 
+    /// A file held back with the unfinished files `with` of its title: offered again when the first of them
+    /// is, or as a fresh candidate when none is waiting for a retry (it settles with the others).
+    pub fn held(&mut self, rel: &str, size: u64, mtime_ms: i64, now: Duration, with: &[String]) {
+        let key = nfc(rel);
+        self.cands.remove(&key);
+        let after = with
+            .iter()
+            .filter_map(|w| self.retry.get(&nfc(w)))
+            .filter(|r| !r.held)
+            .filter_map(|r| r.at)
+            .map(|at| at.saturating_sub(now))
+            .min();
+        if let Some(after) = after {
+            self.offered.insert(key.clone(), (size, mtime_ms));
+            let retry = Retry {
+                raw: rel.to_owned(),
+                size,
+                mtime_ms,
+                attempt: 0,
+                at: Some(now + after),
+                held: true,
+            };
+            self.retry.insert(key, retry);
+        } else {
+            self.offered.remove(&key);
+            self.retry.remove(&key);
+            let cand = Cand {
+                raw: rel.to_owned(),
+                size,
+                mtime_ms,
+                since: now,
+                ready: false,
+                changed: None,
+            };
+            self.cands.insert(key, cand);
+        }
+    }
+
     /// The burst, once quiet for `settle` or `burst_cap` after the first pending item.
     pub fn due(&mut self, now: Duration) -> Option<Burst> {
-        let again: Vec<String> = self
+        let mut again: Vec<String> = self
             .retry
             .iter()
             .filter(|(_, r)| r.at.is_some_and(|a| a <= now))
             .map(|(k, _)| k.clone())
             .collect();
+        if !again.is_empty() || !self.cands.is_empty() {
+            let more = self
+                .retry
+                .iter()
+                .filter(|(k, r)| r.held && r.at.is_some() && !again.contains(k))
+                .map(|(k, _)| k.clone())
+                .collect::<Vec<_>>();
+            again.extend(more);
+        }
         for k in again {
             let Some(r) = self.retry.get_mut(&k) else {
                 continue;
@@ -591,6 +643,17 @@ impl Tracker {
             self.offered.insert(k, (c.size, c.mtime_ms));
         }
         burst.files.sort();
+        burst.waiting = self
+            .cands
+            .values()
+            .map(|c| c.raw.clone())
+            .chain(
+                self.retry
+                    .values()
+                    .filter(|r| r.at.is_some() && !r.held)
+                    .map(|r| r.raw.clone()),
+            )
+            .collect();
         burst.changed = changed.into_iter().collect();
         for m in self.moves.values_mut().filter(|m| !m.taken) {
             m.taken = true;
@@ -1222,6 +1285,68 @@ mod tests {
         t.observe(secs(at + 100), &grown, &l, true);
         t.observe(secs(at + 200), &grown, &l, true);
         assert_eq!(t.due(secs(at + 200)).unwrap().files, ["a.mkv"]);
+    }
+
+    #[test]
+    fn a_settled_file_of_a_title_with_an_unfinished_one_waits_and_comes_back_with_it() {
+        let mut t = tracker();
+        let l = Linked::default();
+        let s = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(11, 5, 2))]);
+        t.observe(secs(0), &s, &l, true);
+        t.observe(secs(60), &s, &l, true);
+        assert_eq!(t.due(secs(60)).unwrap().files, ["a.mp3", "b.mp3"]);
+        t.incomplete("b.mp3", 11, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60), &["b.mp3".into()]);
+        t.observe(secs(70), &s, &l, true);
+        assert!(t.due(secs(119)).is_none());
+        let burst = t.due(secs(120)).unwrap();
+        assert_eq!(burst.files, ["a.mp3", "b.mp3"]);
+        assert!(burst.waiting.is_empty());
+    }
+
+    #[test]
+    fn a_held_file_flushes_with_the_next_burst_and_blocks_nothing() {
+        let mut t = tracker();
+        let l = Linked::default();
+        let s = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(11, 5, 2))]);
+        t.observe(secs(0), &s, &l, true);
+        t.observe(secs(60), &s, &l, true);
+        t.due(secs(60)).unwrap();
+        t.incomplete("b.mp3", 11, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60), &["b.mp3".into()]);
+        let grown = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(12, 6, 2))]);
+        t.observe(secs(70), &grown, &l, true);
+        t.observe(secs(130), &grown, &l, true);
+        let burst = t.due(secs(130)).unwrap();
+        assert_eq!(burst.files, ["a.mp3", "b.mp3"]);
+        assert!(burst.waiting.is_empty());
+    }
+
+    #[test]
+    fn a_file_held_for_a_title_whose_unfinished_file_gave_up_is_offered_again_at_once() {
+        let mut t = tracker();
+        let l = Linked::default();
+        let s = snap(&[("a.mp3", st(10, 5, 1))]);
+        t.observe(secs(0), &s, &l, true);
+        t.observe(secs(60), &s, &l, true);
+        t.due(secs(60)).unwrap();
+        t.held("a.mp3", 10, 5, secs(60), &[]);
+        t.observe(secs(70), &s, &l, true);
+        t.observe(secs(140), &s, &l, true);
+        assert_eq!(t.due(secs(140)).unwrap().files, ["a.mp3"]);
+    }
+
+    #[test]
+    fn files_still_settling_are_waiting_in_the_burst() {
+        let mut t = tracker();
+        let l = Linked::default();
+        let first = snap(&[("a.mp3", st(10, 5, 1))]);
+        t.observe(secs(0), &first, &l, true);
+        let both = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(3, 9, 2))]);
+        t.observe(secs(60), &both, &l, true);
+        let burst = t.due(secs(600)).unwrap();
+        assert_eq!(burst.files, ["a.mp3"]);
+        assert_eq!(burst.waiting, ["b.mp3"]);
     }
 
     #[test]

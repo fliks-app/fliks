@@ -54,6 +54,8 @@ export const SERVER_SINCE = {
   // First release serving /api/tasks.
   tasks: '7.5.0',
   libraryWatch: '7.5.0',
+  // First release whose folder watch takes books, comics, music and podcasts.
+  libraryWatchAllKinds: '7.7.0',
   // First release serving the admin dashboard routes (QoE history, health, transcoder load, media egress).
   dashboard: '7.5.0',
   karaokeRequests: '7.7.0',

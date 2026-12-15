@@ -3449,6 +3449,7 @@
       "scan_add_unmatched": "Adicionar sem metadados",
       "scan_local_source": "Ficheiro local",
       "scan_unmatched_badge": "Sem metadados",
+      "scan_added_to": "Adicionado a {{title}}",
       "scan_unmatched_option": "Sem correspondência: adicionar tal como está",
       "scan_reorganize_needs_match": "Mover/renomear aplica-se apenas a títulos identificados",
       "media_filter_unidentified": "Não identificados",
@@ -4822,7 +4823,7 @@
     "watch": {
       "tab": "Vigilância",
       "title": "Vigilância de pastas",
-      "desc": "Importa sem intervenção os ficheiros de vídeo que chegam às pastas desta biblioteca, depois de cada ficheiro estar completo. As mudanças de nome e movimentos mantêm as suas entradas; os ficheiros apagados do disco são retirados após uma ausência confirmada.",
+      "desc": "Importa os novos ficheiros adicionados a estas pastas, depois de completos.",
       "mode": "Modo",
       "mode_off": "Desativada",
       "mode_auto": "Automático",

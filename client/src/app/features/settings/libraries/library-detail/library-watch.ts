@@ -11,7 +11,6 @@ import {
 import { ImportsApiService } from '../../../../core/services/api/imports-api.service';
 import { SelectFieldComponent } from '../../../../shared/components/forms/select-field/select-field';
 import { InputFieldComponent } from '../../../../shared/components/forms/input-field/input-field';
-import { isVideoKind } from '../../../../core/media-kinds';
 import { LibraryDetailState } from './library-detail.state';
 
 const MODES: WatchMode[] = ['off', 'auto', 'notifications', 'polling'];
@@ -104,9 +103,7 @@ export class LibraryWatchComponent implements OnInit {
     let count = 0;
     try {
       const scan = await this.imports.scanOrphans(libraryId);
-      count = scan.groups
-        .filter((g) => isVideoKind(g.mediaType))
-        .reduce((n, g) => n + g.files.length, 0);
+      count = scan.groups.reduce((n, g) => n + g.files.length, 0);
     } catch {
       // The count is informative: the switch-on stays possible without it.
     }

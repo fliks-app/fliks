@@ -114,10 +114,25 @@ pub struct Service {
     /// Serialises the starts and stops, so two changes of one library never start a folder twice.
     sync: tokio::sync::Mutex<()>,
     /// Where the end of each watched folder's tasks is delivered: the kinds' `on_end` hook, one mechanism.
-    ends: Mutex<HashMap<i32, mpsc::UnboundedSender<tasks::Ended>>>,
+    ends: Mutex<HashMap<i32, mpsc::UnboundedSender<Heard>>>,
     /// Tests shorten every delay by this factor; the settings' minimums are too long for a test.
     #[cfg(test)]
     pub speedup: std::sync::atomic::AtomicU32,
+}
+
+/// What a watched folder's tasks tell its watcher.
+pub enum Heard {
+    Ended(Box<tasks::Ended>),
+    /// Files a root held back with the unfinished `with` of their title: `(rel, size, mtime)`.
+    Held(Vec<(String, u64, i64)>, Vec<String>),
+}
+
+/// The root's body tells the watcher at once which files it held, not when its whole tree ends.
+pub fn held(st: &AppState, folder: i32, files: Vec<(String, u64, i64)>, with: Vec<String>) {
+    let sender = st.watch.ends.lock_clean().get(&folder).cloned();
+    if let Some(tx) = sender {
+        let _ = tx.send(Heard::Held(files, with));
+    }
 }
 
 /// The `on_end` hook of the watch kinds: hands the end to the watcher of its folder, whatever the load.
@@ -133,7 +148,7 @@ pub fn ended(st: AppState, ended: tasks::Ended) -> futures_util::future::BoxFutu
             .and_then(|f| i32::try_from(f).ok())
             .and_then(|f| st.watch.ends.lock_clean().get(&f).cloned());
         if let Some(tx) = sender {
-            let _ = tx.send(ended);
+            let _ = tx.send(Heard::Ended(Box::new(ended)));
         }
     })
 }
@@ -145,14 +160,6 @@ impl Drop for Listening<'_> {
     fn drop(&mut self) {
         self.0.ends.lock_clean().remove(&self.1);
     }
-}
-
-fn video_types(lib: &Lib) -> Vec<MediaKind> {
-    lib.types
-        .iter()
-        .copied()
-        .filter(|k| matches!(k, MediaKind::Movie | MediaKind::Series))
-        .collect()
 }
 
 fn signature(lib: &Lib, folder: &Folder) -> String {
@@ -181,7 +188,7 @@ impl Service {
         let lib = store::library(st, library).await?.map(Arc::new);
         let wanted: Vec<(Folder, String)> = lib
             .as_ref()
-            .filter(|l| l.mode != "off" && !video_types(l).is_empty())
+            .filter(|l| l.mode != "off")
             .map(|l| {
                 l.folders
                     .iter()
@@ -530,6 +537,7 @@ async fn payload_of(
         removed: burst.removals.iter().map(|r| r.2.clone()).collect(),
         gone_folders: gone,
         changed: burst.changed.clone(),
+        waiting: burst.waiting.clone(),
         seen,
         boot,
     })
@@ -604,6 +612,14 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
         .flatten()
         .filter_map(|p| rel_of(p.as_str()?))
         .collect();
+    let held: Vec<String> = ended
+        .result
+        .as_ref()
+        .and_then(|r| r["held"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| rel_of(p.as_str()?))
+        .collect();
     for (rel, size, mtime) in &seen {
         match ended.state {
             TaskState::Skipped => tracker.incomplete(rel, *size, *mtime, now),
@@ -611,6 +627,9 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
             _ if unfinished.contains(&nfc(rel)) => tracker.incomplete(rel, *size, *mtime, now),
             _ => {}
         }
+    }
+    for (rel, size, mtime) in seen.iter().filter(|(rel, ..)| held.contains(&nfc(rel))) {
+        tracker.held(rel, *size, *mtime, now, &unfinished);
     }
 }
 
@@ -630,7 +649,6 @@ async fn run(
 ) {
     let t0 = Instant::now();
     let root = folder.path.clone();
-    let types = video_types(&lib);
     let mode = Mode::parse(&lib.mode).unwrap_or(Mode::Auto);
     let sc = |d: Duration| st.watch.scaled(d);
     let settle = sc(Duration::from_secs(lib.settle_seconds.max(1) as u64));
@@ -674,7 +692,7 @@ async fn run(
                 None
             }
             _ => {
-                let (r, ty, tx2) = (PathBuf::from(&root), types.clone(), tx.clone());
+                let (r, ty, tx2) = (PathBuf::from(&root), lib.types.clone(), tx.clone());
                 let known = det.as_ref().map(|d| d.mounts.clone());
                 let mut job =
                     tokio::task::spawn_blocking(move || walk_job(&r, &ty, mode, known, &tx2));
@@ -723,7 +741,7 @@ async fn run(
                     .map(|p| snapshot::key_of(r, p))
                     .collect();
                 known_mounts.extend(nested);
-                let linked = match store::linked(&st, folder.id).await {
+                let linked = match store::linked(&st, folder.id, &lib.types).await {
                     Ok(l) => l,
                     Err(e) => {
                         tracing::warn!("linked files of folder #{} not read: {e}", folder.id);
@@ -836,7 +854,14 @@ async fn run(
                     }
                     None => {}
                 },
-                Some(e) = ends.recv() => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
+                Some(h) = ends.recv() => match h {
+                    Heard::Ended(e) => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
+                    Heard::Held(files, with) => {
+                        for (rel, size, mtime) in files {
+                            tracker.held(&rel, size, mtime, t0.elapsed(), &with);
+                        }
+                    }
+                },
             }
         }
     }

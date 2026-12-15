@@ -6,6 +6,13 @@ pub use migrate::{Ledger, MigrateError, adopt_typeorm, ledger_row, migrate, pend
 use fliks_domain::media::kind::{MediaKind, UnknownKind};
 
 /// Decodes a `media.type` / `requests."mediaType"` value (`text` under a `CHECK`).
+/// `s` as literal text inside a `LIKE` pattern.
+pub fn like_escape(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
 pub fn kind(s: &str) -> Result<MediaKind, sqlx::Error> {
     MediaKind::parse(s).ok_or_else(|| sqlx::Error::Decode(Box::new(UnknownKind(s.to_owned()))))
 }

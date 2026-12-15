@@ -50,7 +50,8 @@ export class LibraryDetailComponent implements OnInit {
   readonly watch = computed(
     () =>
       this.versions.supports(SERVER_SINCE.libraryWatch) &&
-      !!this.state.library()?.mediaTypes.some(isVideoKind),
+      (this.versions.supports(SERVER_SINCE.libraryWatchAllKinds) ||
+        !!this.state.library()?.mediaTypes.some(isVideoKind)),
   );
 
   async ngOnInit() {

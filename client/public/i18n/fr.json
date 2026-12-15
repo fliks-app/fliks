@@ -3449,6 +3449,7 @@
       "scan_add_unmatched": "Ajouter sans métadonnées",
       "scan_local_source": "Fichier local",
       "scan_unmatched_badge": "Sans métadonnées",
+      "scan_added_to": "Ajouté à {{title}}",
       "scan_unmatched_option": "Aucune correspondance : ajouter tel quel",
       "scan_reorganize_needs_match": "Le déplacement/renommage ne s'applique qu'aux titres identifiés",
       "media_filter_unidentified": "Non identifiés",
@@ -4822,7 +4823,7 @@
     "watch": {
       "tab": "Surveillance",
       "title": "Surveillance des dossiers",
-      "desc": "Importe sans action les fichiers vidéo qui arrivent dans les dossiers de cette bibliothèque, une fois chaque fichier complet. Les renommages et déplacements conservent leurs entrées ; les fichiers supprimés du disque sont retirés après une absence confirmée.",
+      "desc": "Importe les nouveaux fichiers ajoutés à ces dossiers, une fois complets.",
       "mode": "Mode",
       "mode_off": "Désactivée",
       "mode_auto": "Automatique",
