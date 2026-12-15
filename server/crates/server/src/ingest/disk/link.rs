@@ -712,51 +712,133 @@ async fn target_folder(
     })
 }
 
+/// The one media of `kind` in the library that holds `folder` as its folder name, with its title. A
+/// folder never identifies a movie, and a folder several media hold identifies none of them.
+pub(crate) async fn media_in_folder(
+    db: &sqlx::PgPool,
+    library: i32,
+    kind: MediaKind,
+    folder: &str,
+) -> Result<Option<(i32, String)>, sqlx::Error> {
+    if folder.is_empty() || kind == MediaKind::Movie {
+        return Ok(None);
+    }
+    let rows = sqlx::query!(
+        r#"SELECT id, title FROM media WHERE "libraryId" = $1 AND type = $2 AND "folderName" = $3 ORDER BY id LIMIT 2"#,
+        library,
+        kind.as_str(),
+        folder
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(match rows.as_slice() {
+        [r] => Some((r.id, r.title.clone())),
+        _ => None,
+    })
+}
+
+/// The book that already holds the files of the work `wanted` belongs to, read under the lock of the
+/// import: a sibling linked since the scan found no owner is joined, never duplicated.
+async fn sibling_book(
+    st: &AppState,
+    library: i32,
+    folders: &[i32],
+    wanted: &[String],
+) -> Result<Option<i32>, sqlx::Error> {
+    let like = |dir: &str| {
+        let esc = dir
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        format!("{esc}/%")
+    };
+    let patterns: Vec<String> = wanted
+        .iter()
+        .filter_map(|r| r.rsplit_once('/').map(|d| like(d.0)))
+        .collect();
+    if patterns.is_empty() {
+        return Ok(None);
+    }
+    let rows = sqlx::query!(
+        r#"SELECT f."relativePath" AS rel, m.id AS media, COALESCE(m."folderName", '') AS "folder!"
+           FROM media_files f JOIN media m ON m.id = f."mediaId"
+           WHERE m."libraryId" = $1 AND m.type = 'book' AND f."folderId" = ANY($2)
+             AND f."relativePath" LIKE ANY($3)"#,
+        library,
+        folders,
+        &patterns
+    )
+    .fetch_all(&st.db)
+    .await?;
+    let owners: HashMap<String, books::plan::Owner> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.rel.replace('\\', "/"),
+                books::plan::Owner {
+                    media: r.media,
+                    folder: r.folder.clone(),
+                },
+            )
+        })
+        .collect();
+    let mut rels: Vec<String> = owners.keys().cloned().collect();
+    rels.extend(wanted.iter().map(|w| w.replace('\\', "/")));
+    rels.sort();
+    rels.dedup();
+    Ok(books::plan::plan(&rels, |r| owners.get(r).cloned())
+        .into_iter()
+        .find(|w| w.files.iter().any(|f| wanted.contains(f)))
+        .and_then(|w| w.media))
+}
+
 async fn existing_unmatched(
     st: &AppState,
     d: &RelinkDto,
     lib: &Lib,
     folder: &str,
 ) -> Result<Option<i32>, AppError> {
-    Ok(if folder.is_empty() {
-        // A loose media is found by the paths its files hold under the library folder.
-        let roots: Vec<&crate::libraries::Folder> = lib
-            .folders
-            .iter()
-            .filter(|f| d.folder_id.is_none_or(|id| id == f.id))
-            .collect();
-        let wanted: Vec<String> = d
-            .files
-            .iter()
-            .flat_map(|f| {
-                let abs = PathBuf::from(resolve(&f.path, "/"));
-                roots
-                    .iter()
-                    .filter_map(move |r| fsx::rel_under(Path::new(&resolve(&r.path, "/")), &abs))
-            })
-            .collect();
-        let folders: Vec<i32> = roots.iter().map(|f| f.id).collect();
-        sqlx::query_scalar!(
-            r#"SELECT m.id FROM media m WHERE m."libraryId" = $1 AND m.type = $2 AND m."folderName" = ''
-               AND EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id
-                           AND f."folderId" = ANY($4) AND f."relativePath" = ANY($3))
-               ORDER BY m.id LIMIT 1"#,
-            lib.id,
-            d.media_type.as_str(),
-            &wanted,
-            &folders
-        )
-        .fetch_optional(&st.db)
-        .await?
+    // A media is found first by the paths its files hold under the library folder.
+    let roots: Vec<&crate::libraries::Folder> = lib
+        .folders
+        .iter()
+        .filter(|f| d.folder_id.is_none_or(|id| id == f.id))
+        .collect();
+    let wanted: Vec<String> = d
+        .files
+        .iter()
+        .flat_map(|f| {
+            let abs = PathBuf::from(resolve(&f.path, "/"));
+            roots
+                .iter()
+                .filter_map(move |r| fsx::rel_under(Path::new(&resolve(&r.path, "/")), &abs))
+        })
+        .collect();
+    let folders: Vec<i32> = roots.iter().map(|f| f.id).collect();
+    let held = sqlx::query_scalar!(
+        r#"SELECT m.id FROM media m WHERE m."libraryId" = $1 AND m.type = $2 AND m."folderName" = $5
+           AND EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id
+                       AND f."folderId" = ANY($4) AND f."relativePath" = ANY($3))
+           ORDER BY m.id LIMIT 1"#,
+        lib.id,
+        d.media_type.as_str(),
+        &wanted,
+        &folders,
+        folder
+    )
+    .fetch_optional(&st.db)
+    .await?;
+    if held.is_some() {
+        return Ok(held);
+    }
+    Ok(if !folder.is_empty() {
+        media_in_folder(&st.db, lib.id, d.media_type, folder)
+            .await?
+            .map(|(id, _)| id)
+    } else if d.media_type == MediaKind::Book {
+        sibling_book(st, lib.id, &folders, &wanted).await?
     } else {
-        sqlx::query_scalar!(
-            r#"SELECT id FROM media WHERE "libraryId" = $1 AND type = $2 AND "folderName" = $3 ORDER BY id LIMIT 1"#,
-            lib.id,
-            d.media_type.as_str(),
-            folder
-        )
-        .fetch_optional(&st.db)
-        .await?
+        None
     })
 }
 

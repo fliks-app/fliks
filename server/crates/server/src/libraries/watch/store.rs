@@ -86,17 +86,12 @@ pub async fn title(st: &AppState, media: i32) -> sqlx::Result<Option<(String, Me
 }
 
 /// The files linked in a library folder that a walk of the library's kinds reaches, keyed by NFC path, as the
-/// tracker compares them, with the files Fliks is writing there.
+/// tracker compares them.
 pub async fn linked(
     st: &AppState,
     folder: i32,
     types: &[MediaKind],
 ) -> sqlx::Result<super::track::Linked> {
-    let own: Vec<String> =
-        sqlx::query_scalar(r#"SELECT output FROM book_merges WHERE "folderId" = $1"#)
-            .bind(folder)
-            .fetch_all(&st.db)
-            .await?;
     let rows: Vec<(i32, i32, String, i64, Option<i64>)> = sqlx::query_as(
         r#"SELECT id, "mediaId", "relativePath", size, "mtimeMs" FROM media_files WHERE "folderId" = $1"#,
     )
@@ -123,11 +118,7 @@ pub async fn linked(
             )
         })
         .collect();
-    let own = own
-        .iter()
-        .map(|o| super::snapshot::nfc(&o.replace('\\', "/")))
-        .collect();
-    Ok(super::track::Linked { files, own })
+    Ok(super::track::Linked { files })
 }
 
 /// `(rel, size, mtimeMs)` of the files a failed or incomplete watch import named, for the boot comparison.
@@ -169,6 +160,26 @@ pub async fn folder_names(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, 
         .bind(ids)
         .fetch_all(&st.db)
         .await
+}
+
+/// Whether a file of another media already sits directly in `dir` of the folder.
+pub async fn dir_taken(st: &AppState, media: i32, folder: i32, dir: &str) -> sqlx::Result<bool> {
+    let like = format!(
+        "{}/%",
+        dir.replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM media_files f WHERE f."folderId" = $2 AND f."mediaId" <> $1
+             AND f."relativePath" LIKE $3 AND position('/' IN substr(f."relativePath", length($4) + 2)) = 0)"#,
+    )
+    .bind(media)
+    .bind(folder)
+    .bind(like)
+    .bind(dir)
+    .fetch_one(&st.db)
+    .await
 }
 
 /// Whether another media of the same library already has `folder` as its folder name.

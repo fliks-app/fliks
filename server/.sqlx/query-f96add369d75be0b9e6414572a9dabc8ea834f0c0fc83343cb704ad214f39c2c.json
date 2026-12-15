@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.\"relativePath\" AS rel, m.id AS media, COALESCE(m.\"folderName\", '') AS \"folder!\"\n           FROM media_files f JOIN media m ON m.id = f.\"mediaId\"\n           WHERE m.\"libraryId\" = $1 AND m.type = 'book' AND f.\"folderId\" = ANY($2)\n             AND f.\"relativePath\" LIKE ANY($3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rel",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "relativePath"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "folder!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f96add369d75be0b9e6414572a9dabc8ea834f0c0fc83343cb704ad214f39c2c"
+}

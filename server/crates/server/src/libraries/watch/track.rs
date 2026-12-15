@@ -43,8 +43,6 @@ pub struct LinkedFile {
 #[derive(Debug, Default)]
 pub struct Linked {
     pub files: HashMap<String, LinkedFile>,
-    /// Files Fliks writes itself before it links them (an m4b merge), by NFC path: never candidates.
-    pub own: HashSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +119,8 @@ struct Retry {
     mtime_ms: i64,
     attempt: u32,
     at: Option<Duration>,
+    /// Held back for its title's unfinished file: it flushes with the next burst, and blocks nothing.
+    held: bool,
 }
 
 const BACKOFF_MIN: [u64; 4] = [1, 5, 15, 60];
@@ -259,9 +259,6 @@ impl Tracker {
     fn scan_files(&mut self, now: Duration, snap: &Snapshot, linked: &Linked) {
         let to: HashSet<String> = self.moves.values().map(|m| m.to.clone()).collect();
         for (key, st) in &snap.files {
-            if linked.own.contains(key) {
-                continue;
-            }
             let changed = match linked.files.get(key) {
                 Some(lf)
                     if lf.size == st.size as i64
@@ -538,6 +535,7 @@ impl Tracker {
             mtime_ms,
             attempt,
             at: Some(now + delay(self.cfg.backoff_minute, attempt)),
+            held: false,
         };
         self.retry.insert(key, retry);
     }
@@ -556,6 +554,7 @@ impl Tracker {
                     mtime_ms,
                     attempt: 0,
                     at: Some(now + after),
+                    held: true,
                 };
                 self.retry.insert(key, retry);
             }
@@ -568,12 +567,21 @@ impl Tracker {
 
     /// The burst, once quiet for `settle` or `burst_cap` after the first pending item.
     pub fn due(&mut self, now: Duration) -> Option<Burst> {
-        let again: Vec<String> = self
+        let mut again: Vec<String> = self
             .retry
             .iter()
             .filter(|(_, r)| r.at.is_some_and(|a| a <= now))
             .map(|(k, _)| k.clone())
             .collect();
+        if !again.is_empty() || !self.cands.is_empty() {
+            let more = self
+                .retry
+                .iter()
+                .filter(|(k, r)| r.held && r.at.is_some() && !again.contains(k))
+                .map(|(k, _)| k.clone())
+                .collect::<Vec<_>>();
+            again.extend(more);
+        }
         for k in again {
             let Some(r) = self.retry.get_mut(&k) else {
                 continue;
@@ -629,7 +637,7 @@ impl Tracker {
             .chain(
                 self.retry
                     .values()
-                    .filter(|r| r.at.is_some())
+                    .filter(|r| r.at.is_some() && !r.held)
                     .map(|r| r.raw.clone()),
             )
             .collect();
@@ -700,7 +708,6 @@ mod tests {
     fn linked(rows: Vec<(String, LinkedFile)>) -> Linked {
         Linked {
             files: rows.into_iter().collect(),
-            own: HashSet::new(),
         }
     }
 
@@ -1285,6 +1292,24 @@ mod tests {
     }
 
     #[test]
+    fn a_held_file_flushes_with_the_next_burst_and_blocks_nothing() {
+        let mut t = tracker();
+        let l = Linked::default();
+        let s = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(11, 5, 2))]);
+        t.observe(secs(0), &s, &l, true);
+        t.observe(secs(60), &s, &l, true);
+        t.due(secs(60)).unwrap();
+        t.incomplete("b.mp3", 11, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60));
+        let grown = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(12, 6, 2))]);
+        t.observe(secs(70), &grown, &l, true);
+        t.observe(secs(130), &grown, &l, true);
+        let burst = t.due(secs(130)).unwrap();
+        assert_eq!(burst.files, ["a.mp3", "b.mp3"]);
+        assert!(burst.waiting.is_empty());
+    }
+
+    #[test]
     fn a_file_held_for_a_title_whose_unfinished_file_gave_up_is_offered_again_at_once() {
         let mut t = tracker();
         let l = Linked::default();
@@ -1309,17 +1334,6 @@ mod tests {
         let burst = t.due(secs(600)).unwrap();
         assert_eq!(burst.files, ["a.mp3"]);
         assert_eq!(burst.waiting, ["b.mp3"]);
-    }
-
-    #[test]
-    fn a_file_fliks_is_writing_is_never_a_candidate() {
-        let mut t = tracker();
-        let mut l = Linked::default();
-        l.own.insert("a.m4b".into());
-        let s = snap(&[("a.m4b", st(10, 5, 1))]);
-        t.observe(secs(0), &s, &l, true);
-        t.observe(secs(60), &s, &l, true);
-        assert!(t.due(secs(60)).is_none());
     }
 
     #[test]

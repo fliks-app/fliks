@@ -48,7 +48,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -458,17 +458,10 @@ pub(crate) struct Only {
     pub waiting: HashSet<PathBuf>,
 }
 
-impl Only {
-    fn sees(&self, p: &Path) -> bool {
-        let p = fsx::nfc_path(p);
-        self.ready.contains(&p) || self.waiting.contains(&p)
-    }
-}
+/// How long the stat of a burst's files may take: a hung mount fails the root instead of blocking it.
+const BURST_STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// How long a burst's walk of its folder may take: a hung mount fails the root instead of blocking it.
-const BURST_WALK_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
-
-/// The folder walk of a watched folder's burst (rule 72b); `None` when the walk outlasts the limit.
+/// The scan of a watched folder's burst (rule 72b), with no walk; `None` when the stats outlast the limit.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn scan_burst(
     ctx: &TaskCtx,
@@ -503,7 +496,7 @@ fn suggested(st: &AppState, provider: &str, kind: MediaKind) -> String {
 }
 
 /// `scanOrphansUnder` (rules 62-66): reads only; `folder_id` tags the groups of a library folder. A burst
-/// (`only`) walks like a full scan and drops the unlinked files it does not name; `None` is a walk past its limit.
+/// (`only`) reads the linked files under the root and the burst's own, with no walk; `None` is a stat past its limit.
 async fn scan_under(
     ctx: &TaskCtx,
     target: Target<'_>,
@@ -520,24 +513,36 @@ async fn scan_under(
     let st = &ctx.st;
     let r = PathBuf::from(root);
     let kinds = types.to_vec();
-    let walk = tokio::task::spawn_blocking(move || {
-        let mut out = vec![];
-        let listing = collect_checked(&r, 0, &kinds, &mut out);
-        (out, listing.skipped)
-    });
-    let (all, unsupported) = match only {
-        Some(_) => tokio::time::timeout(BURST_WALK_LIMIT, walk)
-            .await
-            .ok()?
-            .unwrap_or_default(),
-        None => walk.await.unwrap_or_default(),
-    };
-    let all: Vec<PathBuf> = match only {
-        Some(o) => all
-            .into_iter()
-            .filter(|p| is_linked(linked, p) || o.sees(p))
-            .collect(),
-        None => all,
+    let (all, unsupported): (Vec<PathBuf>, _) = match only {
+        Some(o) => {
+            let burst: Vec<PathBuf> = o.ready.iter().chain(&o.waiting).cloned().collect();
+            let present = tokio::task::spawn_blocking(move || {
+                burst
+                    .into_iter()
+                    .filter(|p| p.is_file())
+                    .collect::<Vec<_>>()
+            });
+            let present = tokio::time::timeout(BURST_STAT_LIMIT, present)
+                .await
+                .ok()?
+                .unwrap_or_default();
+            let under = fsx::nfc_path(&r);
+            let all: BTreeSet<PathBuf> = linked
+                .keys()
+                .filter(|p| p.starts_with(&under))
+                .cloned()
+                .chain(present)
+                .collect();
+            (all.into_iter().collect(), vec![])
+        }
+        None => {
+            let walk = tokio::task::spawn_blocking(move || {
+                let mut out = vec![];
+                let listing = collect_checked(&r, 0, &kinds, &mut out);
+                (out, listing.skipped)
+            });
+            walk.await.unwrap_or_default()
+        }
     };
     let (mut book_files, mut comic_raw, mut music_files, mut podcast_files, mut video) =
         (vec![], vec![], vec![], vec![], vec![]);
@@ -744,33 +749,22 @@ async fn scan_under(
     })
 }
 
-/// The media of the library and kind that already has `folder` as its folder name, with its title.
+/// The title a video or podcast group adds to: the one media of its kind holding its folder name.
 async fn named_media(
     st: &AppState,
     library: Option<i32>,
     kind: MediaKind,
     folder: &str,
 ) -> (Option<i32>, Option<String>) {
-    let Some(library) = library.filter(|_| {
-        !folder.is_empty()
-            && matches!(
-                kind,
-                MediaKind::Movie | MediaKind::Series | MediaKind::Podcast
-            )
-    }) else {
+    let Some(library) = library.filter(|_| matches!(kind, MediaKind::Series | MediaKind::Podcast))
+    else {
         return (None, None);
     };
-    let row = sqlx::query!(
-        r#"SELECT id, title FROM media WHERE "libraryId" = $1 AND type = $2 AND "folderName" = $3 ORDER BY id LIMIT 1"#,
-        library,
-        kind.as_str(),
-        folder
-    )
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten();
-    (row.as_ref().map(|r| r.id), row.map(|r| r.title))
+    let row = link::media_in_folder(&st.db, library, kind, folder)
+        .await
+        .ok()
+        .flatten();
+    (row.as_ref().map(|r| r.0), row.map(|r| r.1))
 }
 
 /// The title of a media that links a file of `linked`.

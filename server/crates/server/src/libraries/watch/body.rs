@@ -127,44 +127,73 @@ fn under(dir: &str, rel: &str) -> bool {
     }
 }
 
+/// How the moves of one media apply.
+#[derive(Debug, PartialEq)]
+enum Plan {
+    /// Every row of the title moved under one new folder, its directories kept: its name follows.
+    Folder(String),
+    /// Moves that stay inside the media's folder.
+    Inside(Vec<Move>),
+    /// Every row of a loose title moved into one other directory.
+    Dir(String),
+}
+
 fn own_dir(rel: &str) -> &str {
     rel.rsplit_once('/').map_or("", |d| d.0)
 }
 
-/// How the moves of one media apply.
-#[derive(Debug, PartialEq)]
-enum Plan {
-    /// Every row of the title moved under one new folder, the rest of each path unchanged: its name follows.
-    Folder(String),
-    /// Moves that stay inside the media's folder.
-    Inside(Vec<Move>),
+/// `dir` with `rest` below it as one path, the root's empty names left out.
+fn join(dir: &str, rest: &str) -> String {
+    [dir, rest]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
-/// The folder every move of a title went to, when all its rows moved there keeping their remainder.
+/// The folder every move of a title went to, when all its rows moved there keeping the directories
+/// below the folder; the file names may change.
 fn renamed_folder(rows: &Rows, moves: &[Move]) -> Option<String> {
     let dir = rows.folder_name.as_str();
+    let below = |rel: &str| {
+        rel.strip_prefix(dir)
+            .and_then(|r| r.strip_prefix('/'))
+            .map(|r| own_dir(r).to_owned())
+    };
     let first = moves.first()?;
-    let rest = first.from.strip_prefix(dir)?.strip_prefix('/')?;
-    let to = first.to.strip_suffix(rest)?.strip_suffix('/')?;
+    let kept = below(&first.from)?;
+    let to_dir = own_dir(&first.to);
+    let to = match kept.as_str() {
+        "" => to_dir,
+        k => to_dir.strip_suffix(k)?.strip_suffix('/')?,
+    };
     let all = rows.files.iter().all(|(id, _)| {
         moves.iter().any(|m| {
-            m.file_id == *id
-                && m.from
-                    .strip_prefix(dir)
-                    .and_then(|r| r.strip_prefix('/'))
-                    .is_some_and(|r| {
-                        m.to.strip_prefix(to).and_then(|t| t.strip_prefix('/')) == Some(r)
-                    })
+            m.file_id == *id && below(&m.from).is_some_and(|k| own_dir(&m.to) == join(to, &k))
         })
     });
     (all && !to.is_empty() && to != dir).then(|| to.to_owned())
 }
 
+/// The directory every row of a loose title moved to, when they all went to the same one.
+fn moved_dir(rows: &Rows, moves: &[Move]) -> Option<String> {
+    let to = own_dir(&moves.first()?.to);
+    rows.files
+        .iter()
+        .all(|(id, _)| {
+            moves
+                .iter()
+                .any(|m| m.file_id == *id && own_dir(&m.to) == to)
+        })
+        .then(|| to.to_owned())
+}
+
 /// The moves a media's rows can follow; the others are a removal plus an import. A media's folder is its
 /// `folderName`, or for a loose one the directory of its file.
 fn plan(rows: &Rows, moves: &[Move]) -> (Plan, Vec<Move>) {
-    if !rows.folder_name.is_empty()
-        && !rows.elsewhere
+    if !rows.elsewhere
+        && !rows.folder_name.is_empty()
         && let Some(to) = renamed_folder(rows, moves)
     {
         return (Plan::Folder(to), vec![]);
@@ -176,6 +205,15 @@ fn plan(rows: &Rows, moves: &[Move]) -> (Plan, Vec<Move>) {
             under(&rows.folder_name, &m.from) && under(&rows.folder_name, &m.to)
         }
     });
+    if other.is_empty() {
+        return (Plan::Inside(inside), other);
+    }
+    if !rows.elsewhere
+        && rows.folder_name.is_empty()
+        && let Some(to) = moved_dir(rows, moves)
+    {
+        return (Plan::Dir(to), vec![]);
+    }
     (Plan::Inside(inside), other)
 }
 
@@ -201,10 +239,13 @@ async fn apply_moves(ctx: &TaskCtx, p: &Payload) -> Result<(BTreeSet<i32>, Vec<M
             continue;
         };
         let (mut plan, mut other) = plan(&rows, &moves);
-        if let Plan::Folder(to) = &plan
-            && store::folder_taken(st, media, to).await?
-        {
-            // Another title of the library already owns that folder name: a removal plus an import.
+        let taken = match &plan {
+            Plan::Folder(to) => store::folder_taken(st, media, to).await?,
+            Plan::Dir(to) => store::dir_taken(st, media, p.folder_id, to).await?,
+            Plan::Inside(_) => false,
+        };
+        if taken {
+            // Another title already owns that folder or directory: a removal plus an import.
             (plan, other) = (Plan::Inside(vec![]), moves.clone());
         }
         let mut tx = st.db.begin().await?;
@@ -218,6 +259,7 @@ async fn apply_moves(ctx: &TaskCtx, p: &Payload) -> Result<(BTreeSet<i32>, Vec<M
                 moves.iter().collect()
             }
             Plan::Inside(inside) => inside.iter().collect(),
+            Plan::Dir(_) => moves.iter().collect(),
         };
         for m in applied {
             let moved = rename::rename_rows(&mut tx, m.file_id, Some(&m.from), &m.to, &[]).await?;
@@ -428,14 +470,35 @@ mod tests {
     }
 
     #[test]
-    fn a_move_inside_the_directory_of_a_loose_book_is_inside_and_to_another_one_is_not() {
+    fn a_loose_book_follows_a_move_inside_its_directory_and_a_whole_move_to_another_one() {
         let r = rows("", &[(1, "Una/Alpha/a.epub")], false);
         let inside = [mv(1, "Una/Alpha/a.epub", "Una/Alpha/Old/a.epub")];
         assert_eq!(plan(&r, &inside), (Plan::Inside(inside.to_vec()), vec![]));
         let away = [mv(1, "Una/Alpha/a.epub", "Una/Beta/a.epub")];
-        let (p, other) = plan(&r, &away);
+        assert_eq!(plan(&r, &away), (Plan::Dir("Una/Beta".into()), vec![]));
+    }
+
+    #[test]
+    fn a_loose_title_whose_rows_split_across_directories_is_a_removal_and_an_import() {
+        let r = rows("", &[(1, "A/a.mp3"), (2, "A/b.mp3")], false);
+        let m = [mv(1, "A/a.mp3", "B/a.mp3"), mv(2, "A/b.mp3", "C/b.mp3")];
+        let (p, other) = plan(&r, &m);
         assert_eq!(p, Plan::Inside(vec![]));
-        assert_eq!(other, away);
+        assert_eq!(other, m);
+    }
+
+    #[test]
+    fn a_folder_renamed_with_its_files_follows_its_media() {
+        let r = rows(
+            "Ana/Alpha",
+            &[(1, "Ana/Alpha/01.flac"), (2, "Ana/Alpha/CD2/01.flac")],
+            false,
+        );
+        let m = [
+            mv(1, "Ana/Alpha/01.flac", "Ana/Beta/01 Intro.flac"),
+            mv(2, "Ana/Alpha/CD2/01.flac", "Ana/Beta/CD2/01 Two.flac"),
+        ];
+        assert_eq!(plan(&r, &m), (Plan::Folder("Ana/Beta".into()), vec![]));
     }
 
     #[test]

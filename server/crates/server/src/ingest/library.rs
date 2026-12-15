@@ -387,22 +387,29 @@ enum Format {
     Pdf,
     Fb2,
     Mobi,
+    /// A listed format no structure proves: it never counts as whole.
+    Unproven,
 }
 
+/// The proof a file gets, read from the classifiers that list it, so a listed file always has one.
 fn format_of(name: &str) -> Option<Format> {
     if super::is_video(name) {
         return Some(Format::Video);
     }
-    if super::music::is_music_file(name) {
+    let book = super::books::classify(name);
+    if super::music::is_music_file(name) || book.as_ref().is_some_and(|b| b.0 == Family::Audio) {
         return Some(Format::Audio);
     }
-    Some(match super::ext_lower(name).as_str() {
-        ".epub" => Format::Epub,
-        ".cbz" | ".cbr" | ".cb7" | ".cbt" => Format::Archive,
-        ".pdf" => Format::Pdf,
-        ".fb2" => Format::Fb2,
-        ".mobi" | ".azw3" | ".azw" => Format::Mobi,
-        _ => return None,
+    let format = book
+        .map(|b| b.1)
+        .or_else(|| super::comics::format_of(name).map(str::to_owned))?;
+    Some(match format.as_str() {
+        "epub" => Format::Epub,
+        "cbz" | "cbr" | "cb7" | "cbt" => Format::Archive,
+        "pdf" => Format::Pdf,
+        "fb2" => Format::Fb2,
+        "mobi" | "azw3" | "azw" => Format::Mobi,
+        _ => Format::Unproven,
     })
 }
 
@@ -452,6 +459,7 @@ fn structure_whole(format: Format, path: &Path) -> bool {
         Format::Fb2 => ends_with_marker(path, b"</FictionBook>"),
         Format::Mobi => pdb_whole(path),
         Format::Video | Format::Audio => true,
+        Format::Unproven => false,
     }
 }
 
@@ -1452,5 +1460,30 @@ mod aired_tests {
             panic!("mapped");
         };
         assert_eq!((a.season, a.episode, a.absolute), (2, 1, false));
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+    use fliks_domain::media::{AUDIO_EXTS, MUSIC_EXTS, TEXT_EXTS};
+
+    #[test]
+    fn every_extension_a_classifier_lists_has_a_proof() {
+        let comics = ["cbz", "cb7", "cbr", "cbt", "epub", "pdf"].map(|e| format!(".{e}"));
+        for ext in AUDIO_EXTS
+            .iter()
+            .chain(&MUSIC_EXTS)
+            .chain(&TEXT_EXTS)
+            .map(|e| (*e).to_owned())
+            .chain(comics)
+        {
+            let format = format_of(&format!("a{ext}"));
+            assert!(
+                format.is_some_and(|f| f != Format::Unproven),
+                "{ext} has no proof"
+            );
+        }
+        assert_eq!(format_of("a.txt"), None);
     }
 }

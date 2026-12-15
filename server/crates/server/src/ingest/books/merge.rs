@@ -218,6 +218,11 @@ pub fn output_rel(
     Some(format!("{dir}/{name}{lang}.m4b"))
 }
 
+/// The hidden name the engine writes the m4b under, beside the output: no scan or watch lists it.
+fn staged(out: &Path, edition: i32) -> PathBuf {
+    out.with_file_name(format!(".fliks-merge-{edition}.m4b"))
+}
+
 /// What a job result must match in the probe of the file before it is registered.
 pub fn verify(meta: &MergeMeta, info: &MediaInfo, bytes: u64) -> Result<(), String> {
     verify_within(meta, info, bytes, (meta.duration_seconds * 0.01).max(5.0))
@@ -317,12 +322,14 @@ async fn registered(st: &AppState, folder: i32, rel: &str) -> bool {
 async fn discard(
     st: &AppState,
     folder: i32,
-    rel: &str,
+    rel: Option<&str>,
     path: &Path,
     merge: &MergeMeta,
     since: SystemTime,
 ) {
-    if registered(st, folder, rel).await {
+    if let Some(rel) = rel
+        && registered(st, folder, rel).await
+    {
         return;
     }
     let Ok(meta) = tokio::fs::metadata(path).await else {
@@ -550,13 +557,19 @@ async fn recover(
     let _media = st.ingest.media.lock(media).await;
     let _moves = st.folder_moves.read().await;
     let (out, _root) = output_path(st, r.folder_id, &r.output).await?;
-    let Ok(meta) = tokio::fs::metadata(&out).await else {
+    let stage = staged(&out, parts[0].edition);
+    // A cut between the rename and the registration leaves the file under its final name.
+    let meta = match tokio::fs::metadata(&stage).await {
+        Ok(m) => Ok(m),
+        Err(_) => tokio::fs::metadata(&out).await,
+    };
+    let Ok(meta) = meta else {
         return Ok(Resume::Submit);
     };
     if registered(st, r.folder_id, &r.output).await {
         return Ok(Resume::Submit);
     }
-    if merge.path != out.to_string_lossy() || meta.len() as f64 != merge.bytes {
+    if merge.path != stage.to_string_lossy() || meta.len() as f64 != merge.bytes {
         return stale(format!(
             "{} is not the output of job {job}, left in place",
             r.output
@@ -569,7 +582,7 @@ async fn recover(
         ));
     }
     let (abs, _) = part_paths(st, parts).await.map_err(|(e, _)| e)?;
-    match publish(st, media, parts, &abs, &merge, &r.output, &out).await {
+    match publish(st, media, parts, &abs, &merge, (&r.output, &out, &stage)).await {
         Ok(()) => Ok(Resume::Registered),
         Err((e, Fail::Parts)) => stale(format!("{}: {e}", r.output)),
         Err((e, _)) => Err(format!("{}: {e}", r.output)),
@@ -945,7 +958,8 @@ async fn execute(
 ) -> Result<(), Failure> {
     let sticky = |e: String| (e, Fail::Parts);
     let (abs, merge_parts) = part_paths(st, parts).await?;
-    validate(&merge_parts, &out.to_string_lossy()).map_err(sticky)?;
+    let stage = staged(out, parts[0].edition);
+    validate(&merge_parts, &stage.to_string_lossy()).map_err(sticky)?;
     let need = parts.iter().map(|p| p.size).sum::<i64>() + MIN_FREE;
     let dir = out
         .parent()
@@ -960,7 +974,7 @@ async fn execute(
     let req = JobRequest {
         kind: JobKind::Merge {
             parts: merge_parts,
-            output: out.to_string_lossy().into_owned(),
+            output: stage.to_string_lossy().into_owned(),
             tags: None,
         },
         media: MediaRef {
@@ -1000,9 +1014,11 @@ async fn execute(
     // Ingests and rescans of the media wait while the output is checked and registered.
     let _media = st.ingest.media.lock(media).await;
     let _moves = st.folder_moves.read().await;
-    let outcome = publish(st, media, parts, &abs, &merge, out_rel, out).await;
+    let outcome = publish(st, media, parts, &abs, &merge, (out_rel, out, &stage)).await;
     if outcome.is_err() {
-        discard(st, parts[0].folder_id, out_rel, out, &merge, since).await;
+        let folder = parts[0].folder_id;
+        discard(st, folder, None, &stage, &merge, since).await;
+        discard(st, folder, Some(out_rel), out, &merge, since).await;
     }
     outcome
 }
@@ -1015,8 +1031,7 @@ async fn publish(
     parts: &[Part],
     abs: &[PathBuf],
     merge: &MergeMeta,
-    out_rel: &str,
-    out: &Path,
+    (out_rel, out, stage): (&str, &Path, &Path),
 ) -> Result<(), Failure> {
     let sticky = |e: String| (e, Fail::Parts);
     if !enabled(st, parts[0].edition)
@@ -1025,7 +1040,8 @@ async fn publish(
     {
         return Err(("the library option was turned off".into(), Fail::Transient));
     }
-    check(st, media, parts, abs, merge, (out_rel, out)).await?;
+    check(st, media, parts, abs, merge, (out_rel, out, stage)).await?;
+    place(out, stage).await?;
     let placed = Placed {
         folder_id: parts[0].folder_id,
         rel: out_rel.to_owned(),
@@ -1237,23 +1253,38 @@ async fn replace_parts(
     Ok(())
 }
 
+/// Moves the verified output to its final name; a file already there is never overwritten.
+async fn place(out: &Path, stage: &Path) -> Result<(), Failure> {
+    if !stage.exists() {
+        return Ok(());
+    }
+    if tokio::fs::symlink_metadata(out).await.is_ok() {
+        return Err((format!("{} already exists", out.display()), Fail::Transient));
+    }
+    tokio::fs::rename(stage, out)
+        .await
+        .map_err(|e| (e.to_string(), Fail::Transient))
+}
+
 async fn check(
     st: &AppState,
     media: i32,
     parts: &[Part],
     abs: &[PathBuf],
     merge: &MergeMeta,
-    (out_rel, out): (&str, &Path),
+    (out_rel, out, stage): (&str, &Path, &Path),
 ) -> Result<(), Failure> {
     same_place(st, parts, abs, out_rel, out).await?;
     if !unchanged(st, media, parts, abs).await {
         return Err(("a part changed during the merge".into(), Fail::Transient));
     }
-    let bytes = tokio::fs::metadata(out)
+    // After a cut between the rename and the registration the file already has its final name.
+    let at = if stage.exists() { stage } else { out };
+    let bytes = tokio::fs::metadata(at)
         .await
         .map_err(|e| (e.to_string(), Fail::Transient))?
         .len();
-    let info = probe(st, out, false)
+    let info = probe(st, at, false)
         .await
         .map_err(|e| (e, Fail::Transient))?
         .info;

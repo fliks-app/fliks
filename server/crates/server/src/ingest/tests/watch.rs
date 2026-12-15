@@ -16,7 +16,7 @@ where
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     let rows: Vec<(String, String, String, Option<String>)> =
-        sqlx::query_as(r#"SELECT kind, state, "originKind", error::text FROM tasks ORDER BY id"#)
+        sqlx::query_as(r#"SELECT kind, state, "originKind", COALESCE(error::text, result::text) FROM tasks ORDER BY id"#)
             .fetch_all(&c.st.db)
             .await
             .unwrap();
@@ -965,12 +965,7 @@ async fn a_new_epub_is_one_book_and_an_unfinished_second_format_holds_it_whole(p
     touch(&root.join("Una Roe/Alpha/Alpha.epub"), &epub_bytes("Alpha"));
     touch(&root.join("Una Roe/Alpha/Alpha.pdf"), &pdf_bytes(false));
     until(&c, "the pdf waits", || async {
-        count(
-            &c,
-            r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle' AND "originKind" = 'watch'"#,
-        )
-        .await
-            >= 1
+        !totals(&c).await.is_empty()
     })
     .await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -1033,20 +1028,44 @@ async fn a_comic_cut_short_waits_then_is_imported_once_whole(pool: PgPool) {
     .await;
 }
 
+async fn confirm_removals(c: &Ctx, lib: i32) -> u16 {
+    let path = format!("/api/libraries/{lib}/watch/confirm");
+    call(c, "POST", &path, &c.admin, json!({})).await.0
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_removed_track_loses_its_row_and_a_deleted_album_folder_its_rows(pool: PgPool) {
     let c = ctx(pool).await;
     audio_engine(&c, 60.0);
-    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    let (c, lib, folder, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
     for n in 1..=3 {
         track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
     }
     until(&c, "the tracks linked", || async { linked(&c).await == 3 }).await;
+    // One title of one is over the guard's ratio: the removal waits for the admin.
+    let held = |c: &Ctx| {
+        c.st.watch
+            .status(folder)
+            .is_some_and(|s| s.detector == "attention")
+    };
     fs::remove_file(root.join("Ana/Alpha/03.mp3")).unwrap();
+    until(&c, "the attention", || async { held(&c) }).await;
+    assert_eq!(confirm_removals(&c, lib).await, 200);
     until(&c, "the track removed", || async { linked(&c).await == 2 }).await;
     fs::remove_dir_all(root.join("Ana")).unwrap();
     track(&root, "Bo/Beta/01.mp3", 9);
-    until(&c, "the folder gone", || async { linked(&c).await == 1 }).await;
+    until(&c, "the folder gone", || async {
+        if held(&c) {
+            confirm_removals(&c, lib).await;
+        }
+        count(
+            &c,
+            r#"SELECT count(*) FROM media_files WHERE "relativePath" LIKE 'Ana/%'"#,
+        )
+        .await
+            == 0
+    })
+    .await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -1079,24 +1098,105 @@ async fn a_renamed_album_folder_keeps_its_rows(pool: PgPool) {
     assert_eq!(before, after);
 }
 
+async fn file_ids(c: &Ctx) -> Vec<i32> {
+    sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
+        .fetch_all(&c.st.db)
+        .await
+        .unwrap()
+}
+
 #[sqlx::test(migrations = false)]
-async fn the_output_of_a_merge_is_never_imported(pool: PgPool) {
+async fn a_folder_renamed_with_its_files_keeps_its_rows(pool: PgPool) {
     let c = ctx(pool).await;
-    let (c, lib, folder, root) = watch_library(c, "polling", "books", r#"["book"]"#).await;
-    let m = media(&c, lib, "Alpha", "book").await;
-    sqlx::query(
-        r#"INSERT INTO book_merges ("mediaId", fingerprint, state, "folderId", output)
-           VALUES ($1, 'f', 'running', $2, 'Alpha/Alpha.m4b')"#,
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    for n in 1..=2 {
+        track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
+    }
+    until(&c, "the tracks linked", || async { linked(&c).await == 2 }).await;
+    let before = file_ids(&c).await;
+    fs::create_dir_all(root.join("Ana/Beta")).unwrap();
+    fs::rename(
+        root.join("Ana/Alpha/01.mp3"),
+        root.join("Ana/Beta/01 One.mp3"),
     )
-    .bind(m)
-    .bind(folder)
-    .execute(&c.st.db)
-    .await
     .unwrap();
-    touch(&root.join("Alpha/Alpha.m4b"), b"merged");
+    fs::rename(
+        root.join("Ana/Alpha/02.mp3"),
+        root.join("Ana/Beta/02 Two.mp3"),
+    )
+    .unwrap();
+    fs::remove_dir(root.join("Ana/Alpha")).unwrap();
+    until(&c, "the album renamed", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM media WHERE type = 'album' AND "folderName" = 'Ana/Beta'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    assert_eq!(file_ids(&c).await, before);
+    assert_eq!(titles_of(&c, "album").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn loose_tracks_moved_together_into_a_folder_keep_their_rows(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    track(&root, "a.mp3", 1);
+    track(&root, "b.mp3", 2);
+    until(&c, "the tracks linked", || async { linked(&c).await == 2 }).await;
+    let before = file_ids(&c).await;
+    fs::create_dir_all(root.join("Moved")).unwrap();
+    fs::rename(root.join("a.mp3"), root.join("Moved/a.mp3")).unwrap();
+    fs::rename(root.join("b.mp3"), root.join("Moved/b.mp3")).unwrap();
+    until(&c, "the rows moved", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM media_files WHERE "relativePath" LIKE 'Moved/%'"#,
+        )
+        .await
+            == 2
+    })
+    .await;
+    assert_eq!(file_ids(&c).await, before);
+    assert_eq!(titles_of(&c, "album").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_album_copied_in_slower_than_the_settle_is_one_album(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    for n in 1..=2 {
+        track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
+    }
+    let last = root.join("Ana/Alpha/03.mp3");
+    for step in 1..=6u8 {
+        touch(&last, &vec![3; 10 * step as usize]);
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    }
+    until(&c, "the three tracks linked", || async {
+        linked(&c).await == 3
+    })
+    .await;
+    assert_eq!(titles_of(&c, "album").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_being_written_is_never_imported_nor_listed(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, lib, _, root) = watch_library(c, "polling", "books", r#"["book"]"#).await;
+    media(&c, lib, "Alpha", "book").await;
+    touch(&root.join("Alpha/.fliks-merge-1.m4b"), b"merged");
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     assert_eq!(imports_queued(&c).await, 0);
-    assert_eq!(linked(&c).await, 0);
+    assert!(!super::super::disk::is_listed(
+        "Alpha/.fliks-merge-1.m4b",
+        &[fliks_domain::media::kind::MediaKind::Book]
+    ));
 }
 
 #[sqlx::test(migrations = false)]

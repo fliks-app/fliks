@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id FROM media m WHERE m.\"libraryId\" = $1 AND m.type = $2 AND m.\"folderName\" = ''\n               AND EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = m.id\n                           AND f.\"folderId\" = ANY($4) AND f.\"relativePath\" = ANY($3))\n               ORDER BY m.id LIMIT 1",
+  "query": "SELECT m.id FROM media m WHERE m.\"libraryId\" = $1 AND m.type = $2 AND m.\"folderName\" = $5\n           AND EXISTS (SELECT 1 FROM media_files f WHERE f.\"mediaId\" = m.id\n                       AND f.\"folderId\" = ANY($4) AND f.\"relativePath\" = ANY($3))\n           ORDER BY m.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -20,12 +20,13 @@
         "Int4",
         "Text",
         "TextArray",
-        "Int4Array"
+        "Int4Array",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "ba7e627cd2c58e368c864b43ca5790f5c26d0eec0e0984c2c18ccfaabaf8f5a2"
+  "hash": "0af97fe5f82b8e10b61776bde3c5163abadc20cfb2c37b0a9eec5b3c168e0af3"
 }
