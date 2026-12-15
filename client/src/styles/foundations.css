@@ -500,7 +500,8 @@ router-outlet {
    3rem gradient padding excluded) when they come up, mirroring the subtitle shift. */
 .player-floating-cue {
   right: var(--bar-pr);
-  bottom: calc(var(--bar-pb) + 2rem);
+  /* Same gap to the bottom edge as to the right one, above the party dock strip when it shows. */
+  bottom: calc(var(--bar-pb) + var(--strip-h, 0px) + 0.25rem);
   transition: bottom 200ms ease;
 }
 .player-floating-cue.controls-visible {

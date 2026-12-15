@@ -338,14 +338,15 @@
     type="button"
     animate.enter="player-cue-in"
     animate.leave="player-cue-out"
-    class="btn btn-glass btn-lg player-floating-cue absolute z-50 gap-0 rounded-full border-white/30 backdrop-blur-md"
-    style="padding-inline: 0.8125rem"
+    class="btn btn-glass player-floating-cue absolute z-50 gap-0 rounded-full border-white/30 backdrop-blur-md"
+    [class.btn-lg]="!isMobileTouch()"
+    style="padding-inline: calc((var(--size) - 1.25em - 2 * var(--border, 1px)) / 2)"
     [class.controls-visible]="visible()"
     (click)="skipIntro.emit()"
     (focus)="cueFocused.set(true)"
     (blur)="cueFocused.set(false)"
   >
-    <svg [lucideIcon]="icons.SkipForward" class="h-5 w-5 shrink-0"></svg>
+    <svg [lucideIcon]="icons.SkipForward" class="size-[1.25em] shrink-0"></svg>
     <!-- 0fr/1fr columns animate the label to its own width, whatever the language. -->
     <span
       class="grid transition-[grid-template-columns,margin,opacity] duration-300 ease-out"
@@ -380,13 +381,15 @@
   <div
     animate.enter="player-cue-in"
     animate.leave="player-cue-out"
-    class="player-floating-cue absolute z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-white/10 bg-base-300/95 p-3 text-white shadow-2xl"
+    class="player-floating-cue absolute z-50 flex max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-white/10 bg-base-300/95 p-3 text-white shadow-2xl"
+    [class.w-96]="!isMobileTouch()"
+    [class.w-80]="isMobileTouch()"
     [class.controls-visible]="visible()"
     (focusin)="cueFocused.set(true)"
     (focusout)="cueFocused.set(false)"
   >
     @if (nextImage(); as img) {
-      <img [cachedSrc]="img | resolveUrl:'medium'" alt="" class="aspect-video w-full rounded-lg bg-black/40 object-cover" />
+      <img [cachedSrc]="img | resolveUrl:'medium'" alt="" class="aspect-video w-full rounded-lg bg-black/40 object-cover [@media(max-height:32rem)]:hidden" />
     }
     <div class="min-w-0">
       <p class="text-sm font-semibold text-white/60">
