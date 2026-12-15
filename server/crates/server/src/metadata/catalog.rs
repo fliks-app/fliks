@@ -217,11 +217,7 @@ pub async fn artist_discography(State(st): State<AppState>, a: Authed, ids: Ids)
         Visibility::default()
     };
     let popular = top_tracks(&st, &a, &vis, &credits.top_recordings).await?;
-    Ok(keyed(
-        &st,
-        json!({"albums": albums, "popular": popular}),
-    )
-    .await)
+    Ok(keyed(&st, json!({"albums": albums, "popular": popular})).await)
 }
 
 /// `GET /api/metadata/{provider}/person/{externalId}?name=` (`docs/spec/persons.md` Catalog).
