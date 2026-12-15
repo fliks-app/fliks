@@ -482,7 +482,7 @@ pub(crate) async fn exchange(
     if let Some(user) = caller {
         return match sync::link(&st, &p, &prof, user).await {
             Ok(()) => {
-                st.login_throttle.clear(ip, THROTTLE_KEY);
+                st.login_throttle.forget(ip, THROTTLE_KEY);
                 Ok(StatusCode::NO_CONTENT.into_response())
             }
             Err(f) => into(f),
@@ -495,7 +495,7 @@ pub(crate) async fn exchange(
     if signed.access_changed {
         cut_users(&st, &[signed.user_id]);
     }
-    st.login_throttle.clear(ip, THROTTLE_KEY);
+    st.login_throttle.forget(ip, THROTTLE_KEY);
     tracing::info!(
         user = signed.user_id,
         provider = p.id,

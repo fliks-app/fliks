@@ -54,20 +54,21 @@ impl LoginThrottle {
     /// burst cannot pass the limit together. A success calls `clear`. The address budget counts
     /// the same attempt across every username.
     pub fn attempt(&self, ip: Option<IpAddr>, username: &str) -> bool {
-        self.attempt_with(ip, username, MAX_FAILS)
-    }
-
-    /// `attempt` with its own limit per window.
-    pub fn attempt_with(&self, ip: Option<IpAddr>, username: &str, max: u32) -> bool {
         let mut m = self.fails.lock_clean();
         if !Self::bump(&mut m, address_key(ip), ADDRESS_MAX) {
             return false;
         }
-        let ok = Self::bump(&mut m, key(ip, username), max);
+        let ok = Self::bump(&mut m, key(ip, username), MAX_FAILS);
         if !ok {
             Self::give_back(&mut m, &address_key(ip));
         }
         ok
+    }
+
+    /// `attempt` for a key that is its own per-network limit (no username to spray): it never
+    /// counts in the address budget. Its success calls `forget`.
+    pub fn attempt_with(&self, ip: Option<IpAddr>, username: &str, max: u32) -> bool {
+        Self::bump(&mut self.fails.lock_clean(), key(ip, username), max)
     }
 
     /// Counts one use of `who` against `max` per window, with no address budget: for a limit per
@@ -131,7 +132,12 @@ impl LoginThrottle {
         Self::give_back(&mut m, &address_key(ip));
     }
 
-    /// A success: the pair is forgotten and every attempt it counted leaves the address budget,
+    /// A success of an `attempt_with` key: the pair is forgotten.
+    pub fn forget(&self, ip: Option<IpAddr>, username: &str) {
+        self.fails.lock_clean().remove(&key(ip, username));
+    }
+
+    /// A success of an `attempt`: the pair is forgotten and every attempt it counted leaves the address budget,
     /// which no success can reset beyond its own pair.
     pub fn clear(&self, ip: Option<IpAddr>, username: &str) {
         let mut m = self.fails.lock_clean();
@@ -244,17 +250,29 @@ mod tests {
     }
 
     #[test]
+    fn a_per_network_key_never_counts_in_the_address_budget() {
+        let t = LoginThrottle::default();
+        for i in 0..ADDRESS_MAX * 2 {
+            assert!(
+                t.attempt_with(ip("1.1.1.1"), "oidc:", ADDRESS_MAX * 3),
+                "{i}"
+            );
+        }
+        assert!(t.attempt(ip("1.1.1.1"), "bob"), "the budget is untouched");
+        t.forget(ip("1.1.1.1"), "oidc:");
+        assert!(t.attempt_with(ip("1.1.1.1"), "oidc:", 1));
+    }
+
+    #[test]
     fn a_success_gives_back_every_attempt_its_pair_counted() {
         let t = LoginThrottle::default();
-        for _ in 0..ADDRESS_MAX {
-            assert!(t.attempt_with(ip("1.1.1.1"), "oidc:", ADDRESS_MAX));
+        for _ in 0..MAX_FAILS {
+            assert!(t.attempt(ip("1.1.1.1"), "alice"));
         }
-        assert!(!t.attempt(ip("1.1.1.1"), "bob"));
-        t.clear(ip("1.1.1.1"), "oidc:");
-        for _ in 0..ADDRESS_MAX {
-            assert!(t.attempt_with(ip("1.1.1.1"), "oidc:", ADDRESS_MAX));
+        t.clear(ip("1.1.1.1"), "alice");
+        for i in 0..ADDRESS_MAX {
+            assert!(t.attempt(ip("1.1.1.1"), &format!("u{i}")), "{i}");
         }
-        assert!(!t.attempt(ip("1.1.1.1"), "bob"));
     }
 
     #[test]

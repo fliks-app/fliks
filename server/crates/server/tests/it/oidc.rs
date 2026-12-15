@@ -529,7 +529,7 @@ impl Ctx {
 
     /// A refused sign-in leaves its start counted; tests that run many clear it.
     fn unthrottle(&self) {
-        self.st.login_throttle.clear(None, "oidc:");
+        self.st.login_throttle.forget(None, "oidc:");
     }
 
     async fn user_id(&self, name: &str) -> Option<i32> {
