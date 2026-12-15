@@ -35,6 +35,18 @@
           (keydown.enter)="search()"
         />
       </label>
+      @if (takesArtist()) {
+      <label class="form-control w-full">
+        <span class="label-text">{{ 'settings.libraries.scan_artist_placeholder' | translate }}</span>
+        <input
+          type="text"
+          class="input input-bordered input-sm w-full"
+          [ngModel]="formArtist()"
+          (ngModelChange)="formArtist.set($event)"
+          (keydown.enter)="search()"
+        />
+      </label>
+      }
       @if (takesIds()) {
       <label class="form-control w-full">
         <span class="label-text">{{ 'media_detail.identify_field_imdb' | translate }}</span>
@@ -115,7 +127,9 @@
         <h3 class="text-base font-semibold m-0 mb-3">
           {{ 'media_detail.identify_results' | translate }}
         </h3>
-        @if (!results().length) {
+        @if (!results().length && degraded()) {
+          <app-search-unavailable (retry)="search()" />
+        } @else if (!results().length) {
           <p class="text-sm text-base-content/60 py-4">
             {{ 'media_detail.identify_no_results' | translate }}
           </p>
@@ -149,6 +163,9 @@
                   }
                 </div>
                 <span class="text-sm leading-tight line-clamp-2">{{ r.title }}</span>
+                @if (credits(r); as by) {
+                  <span class="text-sm text-base-content/70 line-clamp-2">{{ by }}</span>
+                }
                 @if (r.mediaType === 'book' && bookFacts(r); as facts) {
                   <span class="text-sm text-base-content/70 line-clamp-2">{{ facts }}</span>
                 }

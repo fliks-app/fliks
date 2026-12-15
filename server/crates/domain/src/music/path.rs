@@ -79,6 +79,19 @@ pub fn album_of_path(rel: &str) -> AlbumGuess {
     }
 }
 
+/// The artist a loose track's folder names: its folder, or the one above a `Singles` or `EPs` folder.
+pub fn single_artist(rel: &str) -> Option<String> {
+    let rel = rel.replace('\\', "/");
+    let mut segs: Vec<&str> = rel.split('/').collect();
+    segs.pop();
+    if segs.last().is_some_and(|s| super::group::is_singles_dir(s)) {
+        segs.pop();
+    }
+    segs.last()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
 fn number(s: &str) -> Option<i32> {
     (1..=3).contains(&s.len()).then(|| s.parse().ok())?
 }
@@ -121,6 +134,14 @@ pub fn stem_parts(stem: &str) -> StemParts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_loose_track_is_by_the_artist_its_folder_names() {
+        assert_eq!(single_artist("Ana/a.mp3").as_deref(), Some("Ana"));
+        assert_eq!(single_artist("Ana/Singles/a.mp3").as_deref(), Some("Ana"));
+        assert_eq!(single_artist("Singles/a.mp3"), None);
+        assert_eq!(single_artist("a.mp3"), None);
+    }
 
     fn g_naming(rel: &str) -> bool {
         album_of_path(rel).follows_naming()

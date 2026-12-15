@@ -8,7 +8,7 @@ use crate::{
     http::AppError,
     media::external_ids::{self, Link},
     metadata::{
-        Search,
+        MetaError, Search,
         music::{
             Asked, Create, Fetched, Source, aliases, classify, fetch, fetch_edition, write_album,
         },
@@ -18,11 +18,12 @@ use crate::{
     state::AppState,
 };
 use fliks_domain::{
-    external_id::Namespace,
+    external_id::{ExternalProvider, Namespace},
     media::kind::MediaKind,
     metadata::{language::Resolved, limiter::Priority},
     music::{
         matcher::{self, Config, Local, LocalTrack, Remote, RemoteTrack, Scored, Verdict},
+        path::{AlbumGuess, album_of_path},
         provider::{self, Album, Edition},
     },
 };
@@ -34,6 +35,26 @@ const HITS: usize = 3;
 const RELEASES: usize = 3;
 /// A search hit whose album and artist are further than this from the tags is not looked at.
 const HIT_LIMIT: f64 = 0.5;
+/// Tracks whose ISRC is looked up: one provider call each.
+const ISRC_TRACKS: usize = 4;
+
+/// How far a group an identification starts from can be trusted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Trust {
+    /// Named by the tags or by a manual pick: applied whatever the distance.
+    Named,
+    /// A guess to check against its releases (a release id found by search).
+    Guess,
+    /// Found by the ISRCs or the barcode: applied only when a release of it scores `Auto`.
+    Ids,
+}
+
+/// The group most of the resolved tracks name: at least two of them, and more than half.
+fn majority(groups: Vec<String>) -> Option<String> {
+    let top = common(groups.iter().cloned())?;
+    let n = groups.iter().filter(|g| **g == top).count();
+    (n >= 2 && n * 2 > groups.len()).then_some(top)
+}
 
 /// A release the files may be, as a review offers it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -72,13 +93,29 @@ fn common<T: Clone + Eq + std::hash::Hash>(items: impl Iterator<Item = T>) -> Op
     super::most_common(items)
 }
 
-/// What the files of the album say.
-fn local_of(title: &str, tags: &[TrackTags]) -> Local {
+/// The `Artist/Album (Year)` folder the files sit in, when it follows Fliks naming: it names the album over
+/// the tags.
+fn folder_of(rels: &[&str]) -> Option<AlbumGuess> {
+    let named: Vec<AlbumGuess> = rels
+        .iter()
+        .map(|r| album_of_path(r))
+        .filter(AlbumGuess::follows_naming)
+        .collect();
+    let top = common(named.iter().filter_map(|g| g.title.clone()));
+    named.into_iter().find(|g| g.title == top)
+}
+
+/// What the files of the album say, the folder naming it first.
+fn local_of(title: &str, tags: &[TrackTags], folder: Option<&AlbumGuess>) -> Local {
     let album = AlbumTags::of(tags);
+    let named = |f: fn(&AlbumGuess) -> Option<String>| folder.and_then(f);
     Local {
-        album: album.album.unwrap_or_else(|| title.to_owned()),
-        artist: album.artist,
+        album: named(|g| g.title.clone())
+            .or(album.album)
+            .unwrap_or_else(|| title.to_owned()),
+        artist: named(|g| g.artist.clone()).unwrap_or(album.artist),
         year: album.year,
+        original_year: album.original_year.or(folder.and_then(|g| g.year)),
         media: common(
             tags.iter()
                 .filter_map(|t| t.media.as_deref().map(|m| provider::medium(m).to_owned())),
@@ -125,6 +162,7 @@ fn remote_of(album: &Album, ed: &Edition) -> Remote {
             .release_date
             .map(|d| chrono::Datelike::year(&d))
             .or(album.year),
+        first_year: album.year,
         country: ed.release.country.clone(),
         media: ed.release.media.map(str::to_owned),
         label: ed.release.label.clone(),
@@ -163,7 +201,7 @@ async fn best_release(
     cfg: &Config,
     lang: &Resolved,
     prio: Priority,
-) -> Option<(Edition, Scored)> {
+) -> Result<Option<(Edition, Scored)>, AppError> {
     let n = i32::try_from(local.tracks.len()).unwrap_or(i32::MAX);
     let rank = |list: &[String], v: Option<&str>| {
         v.and_then(|v| list.iter().position(|p| p.eq_ignore_ascii_case(v)))
@@ -201,6 +239,7 @@ async fn best_release(
     for id in ids {
         let ed = match fetch_edition(st, NS, &id, lang, prio).await {
             Ok(e) => e,
+            Err(e) if e.is_outage() => return Err(e),
             Err(e) => {
                 tracing::warn!("release {id} skipped: {}", e.text());
                 continue;
@@ -214,7 +253,7 @@ async fn best_release(
             best = Some((ed, scored));
         }
     }
-    best
+    Ok(best)
 }
 
 /// The release groups a search offers for the files, closest first.
@@ -257,7 +296,7 @@ async fn search_groups(
             let d = matcher::album_distance(
                 &local.album,
                 &local.artist,
-                local.year,
+                (local.year, local.original_year),
                 (h["title"].as_str().unwrap_or_default(), &artists, year),
             );
             (d <= HIT_LIMIT).then_some((d, id))
@@ -339,25 +378,80 @@ async fn link_release(
     Ok(Outcome::Applied)
 }
 
-/// The release group the ids of the tags name, the group's own id first, else the one a search of the release
-/// id finds (`true`: the group is only a guess, to be checked against its releases).
-async fn tagged_group(
+/// The release group `source`'s `id` names, by the provider's find-by; an outage is an error.
+async fn group_by(
+    st: &AppState,
+    source: Namespace,
+    id: &str,
+    lang: &Resolved,
+    prio: Priority,
+) -> Result<Option<String>, AppError> {
+    match st.metadata.find_by(NS, source, id, lang, prio).await {
+        Ok(found) => Ok(found
+            .filter(|(_, kind)| *kind == MediaKind::Album)
+            .map(|(group, _)| group)),
+        Err(MetaError::Upstream(u)) if !u.is_outage() => {
+            tracing::warn!("{} {id}: no release group: {u}", source.as_str());
+            Ok(None)
+        }
+        Err(e) => Err(crate::metadata::music::meta_fail(NS, e)),
+    }
+}
+
+/// The group the ids the files carry name: the tags' MusicBrainz ids, then the ISRCs, then the barcode.
+async fn file_group(
     st: &AppState,
     tags: &[TrackTags],
-    prio: Priority,
-    local: &Local,
-) -> Result<Option<(String, bool)>, AppError> {
+    folder: Option<&AlbumGuess>,
+    (local, lang, prio): (&Local, &Resolved, Priority),
+) -> Result<Option<(String, Trust)>, AppError> {
     if let Some(g) = common(tags.iter().filter_map(|t| t.release_group.clone())) {
-        return Ok(Some((g, false)));
+        return Ok(Some((g, Trust::Named)));
     }
-    let Some(r) = common(tags.iter().filter_map(|t| t.release.clone())) else {
+    if let Some(r) = common(tags.iter().filter_map(|t| t.release.clone())) {
+        let search = Search::text(MediaKind::Album, &r, local.year.map(i64::from));
+        let hits = walk(st, [NS].into_iter(), &search, prio).await?;
+        return Ok(hits.first().and_then(|h| {
+            h["externalId"]
+                .as_str()
+                .map(|g| (g.to_owned(), Trust::Guess))
+        }));
+    }
+    let mut isrcs: Vec<&str> = vec![];
+    for i in tags.iter().filter_map(|t| t.isrc.as_deref()) {
+        if !isrcs.contains(&i) {
+            isrcs.push(i);
+        }
+    }
+    let mut groups = vec![];
+    for isrc in isrcs.into_iter().take(ISRC_TRACKS) {
+        let source = Namespace::Core(ExternalProvider::Isrc);
+        groups.extend(group_by(st, source, isrc, lang, prio).await?);
+    }
+    if let Some(g) = majority(groups) {
+        return Ok(Some((g, Trust::Ids)));
+    }
+    let Some(code) = common(tags.iter().filter_map(|t| t.barcode.clone())) else {
         return Ok(None);
     };
-    let search = Search::text(MediaKind::Album, &r, local.year.map(i64::from));
-    let hits = walk(st, [NS].into_iter(), &search, prio).await?;
-    Ok(hits
-        .first()
-        .and_then(|h| h["externalId"].as_str().map(|g| (g.to_owned(), true))))
+    let Some(source) = Namespace::parse("barcode") else {
+        return Ok(None);
+    };
+    let Some(g) = group_by(st, source, &code, lang, prio).await? else {
+        return Ok(None);
+    };
+    if let Some(f) = folder {
+        let title = match fetch(st, NS, &g, lang, prio).await {
+            Ok(f) => f.album.title,
+            Err(e) if e.is_outage() => return Err(e),
+            Err(_) => return Ok(None),
+        };
+        let named = f.title.as_deref().unwrap_or_default();
+        if matcher::album_distance(named, "", (None, None), (&title, "", None)) > HIT_LIMIT {
+            return Ok(None);
+        }
+    }
+    Ok(Some((g, Trust::Ids)))
 }
 
 /// Identifies an album that holds no id (`identify_media` of the settle), or reads the files of one again
@@ -400,6 +494,7 @@ pub async fn identify(
         return Ok(Outcome::Nothing);
     };
     let all = stored_tags(st, media).await?;
+    let folder = folder_of(&all.iter().map(|(_, r, _)| r.as_str()).collect::<Vec<_>>());
     let tags: Vec<TrackTags> = all.into_iter().map(|(_, _, t)| t).collect();
     if tags.is_empty() {
         // No file to match: the group's target release, as a new album of the library would be.
@@ -421,14 +516,15 @@ pub async fn identify(
         return link_release(st, media, src.fetched, src.edition, &lang, prio).await;
     }
     let cfg = config(st).await;
-    let local = local_of(&title, &tags);
+    let local = local_of(&title, &tags, folder.as_ref());
     let lang = language(st, media).await?;
     let release = common(tags.iter().filter_map(|t| t.release.clone()));
     let decided = match group {
-        Some(g) => Some((g.to_owned(), false)),
-        None => tagged_group(st, &tags, prio, &local).await?,
+        Some(g) => Some((g.to_owned(), Trust::Named)),
+        None if apply_best => file_group(st, &tags, folder.as_ref(), (&local, &lang, prio)).await?,
+        None => None,
     };
-    if let Some((g, guessed)) = decided.filter(|_| apply_best) {
+    if let Some((g, trust)) = decided.filter(|_| apply_best) {
         let (fetched, named) = match classify(st, NS, &g, &lang, prio).await? {
             Asked::Group(f) => (*f, None),
             Asked::Release(src) => {
@@ -439,19 +535,30 @@ pub async fn identify(
         let wanted = named.as_deref().or(release
             .as_deref()
             .filter(|r| fetched.releases.iter().any(|x| x.external_id == *r)));
-        if wanted.is_some() || !guessed {
-            let Some((edition, scored)) =
-                best_release(st, &fetched, &local, wanted, &cfg, &lang, prio).await
-            else {
-                return Ok(Outcome::Nothing);
-            };
-            let found = Found {
-                fetched,
-                edition,
-                scored,
-            };
-            tracing::info!("album #{media}: {}", found.describe("named by its tags"));
-            return link_release(st, media, found.fetched, found.edition, &lang, prio).await;
+        if wanted.is_some() || trust != Trust::Guess {
+            let best = best_release(st, &fetched, &local, wanted, &cfg, &lang, prio).await?;
+            match best {
+                None if trust != Trust::Ids => return Ok(Outcome::Nothing),
+                None => {
+                    tracing::info!("album #{media}: no readable release in the group its ids name")
+                }
+                Some((edition, scored)) => {
+                    let found = Found {
+                        fetched,
+                        edition,
+                        scored,
+                    };
+                    if trust != Trust::Ids || found.scored.verdict(&cfg) == Verdict::Auto {
+                        tracing::info!("album #{media}: {}", found.describe("named by its ids"));
+                        return link_release(st, media, found.fetched, found.edition, &lang, prio)
+                            .await;
+                    }
+                    tracing::info!(
+                        "album #{media}: {}",
+                        found.describe("found by its ids, too far")
+                    );
+                }
+            }
         }
     }
     let artist_id = tags
@@ -462,13 +569,14 @@ pub async fn identify(
     for g in search_groups(st, &local, artist_id.as_deref(), prio).await? {
         let fetched = match fetch(st, NS, &g, &lang, prio).await {
             Ok(f) => f,
+            Err(e) if e.is_outage() => return Err(e),
             Err(e) => {
                 tracing::warn!("release group {g} skipped: {}", e.text());
                 continue;
             }
         };
         let Some((edition, scored)) =
-            best_release(st, &fetched, &local, None, &cfg, &lang, prio).await
+            best_release(st, &fetched, &local, None, &cfg, &lang, prio).await?
         else {
             continue;
         };
@@ -556,13 +664,37 @@ mod tests {
                 tags("Alpha", "Ana", 2),
                 tags("Other", "Ana", 3),
             ],
+            None,
         );
         assert_eq!(
             (l.album.as_str(), l.artist.as_str(), l.year),
             ("Alpha", "Ana", Some(1999))
         );
         assert_eq!(l.tracks.len(), 3);
-        assert_eq!(local_of("Folder", &[TrackTags::default()]).album, "Folder");
+        assert_eq!(
+            local_of("Folder", &[TrackTags::default()], None).album,
+            "Folder"
+        );
+    }
+
+    #[test]
+    fn isrc_groups_need_two_tracks_and_a_strict_majority() {
+        let g = |l: &[&str]| majority(l.iter().map(|s| (*s).to_owned()).collect());
+        assert_eq!(g(&["a", "a", "b"]).as_deref(), Some("a"));
+        assert_eq!(g(&["a"]), None);
+        assert_eq!(g(&["a", "b", "c", "d"]), None);
+        assert_eq!(g(&["a", "a", "b", "b"]), None);
+    }
+
+    #[test]
+    fn a_fliks_named_folder_names_the_album_over_the_tags() {
+        let folder = folder_of(&["Ana/Gamma (1971)/01.mp3", "Ana/Gamma (1971)/02.mp3"]);
+        let l = local_of("x", &[tags("Alpha", "Bo", 1)], folder.as_ref());
+        assert_eq!(
+            (l.album.as_str(), l.artist.as_str(), l.original_year),
+            ("Gamma", "Ana", Some(1971))
+        );
+        assert!(folder_of(&["Ana/Gamma/01.mp3"]).is_none());
     }
 
     #[test]
@@ -575,7 +707,11 @@ mod tests {
         let ed = provider::edition(&json!({"externalId": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d", "title": "Alpha",
             "releaseDate": "1999-05-01", "tracks": [{"title": "t1", "number": 1}, {"title": "t2", "number": 2}]}))
         .unwrap();
-        let local = local_of("x", &[tags("Alpha", "Ana", 1), tags("Alpha", "Ana", 2)]);
+        let local = local_of(
+            "x",
+            &[tags("Alpha", "Ana", 1), tags("Alpha", "Ana", 2)],
+            None,
+        );
         let s = matcher::score(&local, &remote_of(&album, &ed), &Config::default());
         assert_eq!(
             s.verdict(&Config::default()),

@@ -15,7 +15,7 @@ The identity a media has in an outside system: a TMDB id, an IMDb id, later an O
 
 5. A query that carries the three ids joins `LEFT JOIN LATERAL (SELECT max(value) FILTER (WHERE provider = $a)::integer AS tmdb, ... FROM media_external_ids WHERE "mediaId" = m.id) ids ON true`, the provider names bound from `ExternalProvider::as_str()`; the three columns are NULL when the media has none.
 6. A lookup the other way is `SELECT "mediaId" FROM media_external_ids WHERE kind = $kind AND provider = $p AND value = $v ORDER BY "mediaId" LIMIT 1`; the Rust side wraps it in `media::external_ids::find`. For a provider that is not unique the lowest media id answers.
-7. A media is *identified* when it has at least one row, whatever the provider (`media-query.md` rule `unidentified`, scheduler rule 23, ingest rule 86).
+7. A media is *identified* when it has at least one row, whatever the provider (`media-query.md` rule `unidentified`, scheduler rule 23, ingest rule 86). An album is identified by its `musicbrainz` id alone (the unidentified filter, `media-query.md`).
 
 ## Writes
 

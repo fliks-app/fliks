@@ -29,6 +29,7 @@ export class MediaAdminService {
       tmdbId: m.tmdbId ?? null,
       tvdbId: m.tvdbId ?? null,
       imdbId: m.imdbId ?? null,
+      artist: asAlbumMedia(m)?.album.artists[0]?.name,
     });
   }
 

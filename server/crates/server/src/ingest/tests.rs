@@ -6233,11 +6233,8 @@ mod music_ingest {
                 .fetch_one(&c.st.db)
                 .await
                 .unwrap();
-        // The tags give genres: the provider's do not replace them; the title is the provider's.
-        assert_eq!(
-            (title.as_str(), genres),
-            ("Alpha (Provider)", json!(["Rock", "Pop"]))
-        );
+        // The files carry MusicBrainz ids: their genres and title outrank the provider's.
+        assert_eq!((title.as_str(), genres), ("Alpha", json!(["Rock", "Pop"])));
         let tracks: Vec<MatchedRow> = sqlx::query_as(
             r#"SELECT i.title, td.position, td."releaseTrackMbid"::text, td.popularity, td."orphanedAt" IS NOT NULL
                FROM items i JOIN track_details td ON td."itemId" = i.id ORDER BY td.position, i.id"#,
@@ -6245,7 +6242,7 @@ mod music_ingest {
         .fetch_all(&c.st.db)
         .await
         .unwrap();
-        assert_eq!(tracks[0].0, "One");
+        assert_eq!(tracks[0].0, "One (live)", "the tags' track titles stay");
         assert_eq!(
             tracks[0].2.as_deref(),
             Some("21111111-1111-4111-8111-111111111111")
@@ -6279,13 +6276,17 @@ mod music_ingest {
         );
         // The work the release names is kept, linked to the track.
         assert_eq!(count(&c, "SELECT count(*) FROM item_works").await, 1);
-        // The album artist is the provider's person, with its id.
+        // The tags' album artist stays and takes the provider's id: no second person.
         assert_eq!(
             count(
                 &c,
                 &format!("SELECT count(*) FROM person_external_ids WHERE value = '{ARTIST}'")
             )
             .await,
+            1
+        );
+        assert_eq!(
+            count(&c, "SELECT count(*) FROM persons WHERE name = 'Ana'").await,
             1
         );
         // A second identify has nothing left to do.

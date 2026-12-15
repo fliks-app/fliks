@@ -61,7 +61,7 @@ pub async fn fetch(
         return Err(unavailable(
             "request",
             ns,
-            &Upstream::new(None, "the provider is unavailable"),
+            &Upstream::outage("the provider is unavailable"),
         ));
     }
     let record = st

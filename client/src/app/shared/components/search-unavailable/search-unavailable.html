@@ -1,0 +1,4 @@
+<p class="text-sm text-warning flex items-center gap-2">
+  {{ 'settings.libraries.scan_search_failed' | translate }}
+  <button type="button" class="btn btn-xs btn-ghost" (click)="retry.emit()">{{ 'common.retry' | translate }}</button>
+</p>

@@ -100,7 +100,7 @@
                         [ngModel]="vm.query" (ngModelChange)="edit(i, { query: $event })"
                         (keydown.enter)="search(i)" />
                     </label>
-                    @if (fromFileKind(vm.group)) {
+                    @if (takesAuthor(vm.group.mediaType)) {
                       <input type="text" class="input input-bordered input-sm w-48"
                         [ngModel]="vm.author" (ngModelChange)="edit(i, { author: $event })"
                         (keydown.enter)="search(i)"
@@ -121,10 +121,7 @@
 
                   @if (vm.searched && vm.results.length === 0 && !vm.searching) {
                     @if (vm.searchFailed || vm.degraded) {
-                      <p class="text-sm text-warning flex items-center gap-2">
-                        {{ 'settings.libraries.scan_search_failed' | translate }}
-                        <button type="button" class="btn btn-xs btn-ghost" (click)="search(i)">{{ 'common.retry' | translate }}</button>
-                      </p>
+                      <app-search-unavailable (retry)="search(i)" />
                     } @else {
                       <p class="text-sm text-base-content/60 italic">{{ 'settings.libraries.scan_no_match' | translate }}</p>
                     }
@@ -153,7 +150,7 @@
                             <div class="text-sm text-base-content/60">
                               @if (vm.group.guessAuthors?.length) { {{ vm.group.guessAuthors!.join(', ') }} · }
                               @if (vm.group.guessYear) { {{ vm.group.guessYear }} · }
-                              @if (bookFileId(vm.group); as id) { {{ id.provider | uppercase }} {{ id.externalId }} · }
+                              @if (groupFileId(vm.group); as id) { {{ id.provider | uppercase }} {{ id.externalId }} · }
                               {{ 'settings.libraries.scan_local_source' | translate | uppercase }}
                             </div>
                           </div>
@@ -193,7 +190,7 @@
                             }
                           </div>
                           <div class="text-sm text-base-content/60">
-                            @if (r.authors?.length || r.artists?.length) { {{ (r.authors?.length ? r.authors! : r.artists!).join(', ') }} · }
+                            @if (credits(r); as by) { {{ by }} · }
                             @if (r.year) { {{ r.year }} · } {{ r.provider | uppercase }}
                             @if (r.existingMediaId) {
                               · <span class="text-warning">{{ 'settings.libraries.scan_already' | translate }}</span>

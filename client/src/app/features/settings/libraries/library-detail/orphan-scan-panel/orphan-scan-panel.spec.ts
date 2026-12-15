@@ -3,7 +3,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
-import { OrphanScanPanelComponent } from './orphan-scan-panel';
+import { OrphanScanPanelComponent, groupFileId } from './orphan-scan-panel';
 import {
   ImportsApiService,
   OrphanFileId,
@@ -261,6 +261,46 @@ describe('OrphanScanPanelComponent.importAll', () => {
     await panel.autoImportAll();
     expect(relinked[0].externalId).toBe('22');
     expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('shows a movie its nfo named as the file card and imports it with the nfo id', async () => {
+    const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '99' }]);
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+    const vm = panel.groups()[0];
+
+    expect(vm.fromFile).toBe(true);
+    expect(vm.pick).toBeNull();
+    expect(groupFileId(vm.group)).toEqual({ provider: 'tmdb', externalId: '99' });
+    await panel.autoImportAll();
+    expect(relinked[0]).toMatchObject({ provider: 'tmdb', externalId: '99' });
+    expect(relinked[0].auto).toBeUndefined();
+  });
+
+  it('links a movie its nfo named by that id, not by its first hit', async () => {
+    const { panel, linked } = setup(['Alpha'], {}, [{ provider: 'imdb', externalId: 'tt0000099' }]);
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+    await panel.link(0);
+    expect(linked[0]).toMatchObject({ provider: 'imdb', externalId: 'tt0000099' });
+  });
+
+  it('prefers the nfo id of the suggested provider', () => {
+    const ids = [
+      { provider: 'tmdb', externalId: '99' },
+      { provider: 'tvdb', externalId: '77' },
+    ];
+    const group = scanResult(['Alpha'], ids, 'series').groups[0];
+    expect(groupFileId({ ...group, suggestedProvider: 'tvdb' })).toEqual(ids[1]);
+    expect(groupFileId({ ...group, suggestedProvider: 'imdb' })).toEqual(ids[0]);
+  });
+
+  it('keeps a movie with no nfo id a plain search, imported by its title with auto', async () => {
+    const { panel, relinked } = setup(['Alpha'], { searchMovie: () => Promise.resolve([]) });
+    await panel.scanPath('/medias', ['movie'], 'tmdb');
+
+    expect(panel.groups()[0].fromFile).toBe(false);
+    expect(groupFileId(panel.groups()[0].group)).toBeUndefined();
+    await panel.autoImportAll();
+    expect(relinked[0]).toMatchObject({ title: 'Alpha', auto: true, provider: 'tmdb' });
   });
 
   it('keeps an explicit pick over the first result', async () => {

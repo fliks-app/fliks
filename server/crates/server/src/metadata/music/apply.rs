@@ -136,6 +136,7 @@ pub async fn write_album(
     }
     let stored = poster(st, media, ns, src, lang, prio).await?;
     let a = &src.fetched.album;
+    let curated = crate::ingest::music::curated(st, media, (src.release(), &a.external_id)).await;
     let mut tx = st.db.begin().await?;
     lock_versions(&mut tx, media).await?;
     let alive: Option<String> =
@@ -172,7 +173,13 @@ pub async fn write_album(
     }
     let mut records = vec![(ns, provided)];
     records.extend(files.into_iter().map(|r| (Namespace::FILE, r)));
-    let (merged, provenance) = merge(&records, &FieldOrder::new(MediaKind::Album, &[ns]), &locked);
+    // The files of a curated album speak first: their title and year outrank the provider's.
+    let first: &[Namespace] = if curated.is_some() {
+        &[Namespace::FILE, ns]
+    } else {
+        &[ns]
+    };
+    let (merged, provenance) = merge(&records, &FieldOrder::new(MediaKind::Album, first), &locked);
     apply(&mut tx, media, &Fields::from_map(MediaKind::Album, &merged)).await?;
     field_sources::merge_field_sources(&mut tx, media, &provenance).await?;
     sqlx::query(
@@ -195,7 +202,9 @@ pub async fn write_album(
     .bind(&a.external_id)
     .execute(&mut *tx)
     .await?;
-    set_first_release(&mut tx, media, a.first_release_date).await?;
+    if !curated.as_ref().is_some_and(|c| c.first_release) {
+        set_first_release(&mut tx, media, a.first_release_date).await?;
+    }
     let line = if src.edition.artists.is_empty() {
         &a.artists
     } else {
@@ -205,9 +214,21 @@ pub async fn write_album(
     if a.is_compilation && artists.is_empty() {
         artists = vec![people::various_artists()];
     }
-    people::replace_album_artists(&mut tx, media, &artists).await?;
+    let credited_by_files = curated.is_some()
+        && sqlx::query_scalar::<_, bool>(
+            r#"SELECT EXISTS (SELECT 1 FROM media_credits
+                 WHERE "mediaId" = $1 AND role = 'artist' AND "editionId" IS NULL)"#,
+        )
+        .bind(media)
+        .fetch_one(&mut *tx)
+        .await?;
+    if credited_by_files {
+        people::attach_album_artist_ids(&mut tx, media, &artists).await?;
+    } else {
+        people::replace_album_artists(&mut tx, media, &artists).await?;
+    }
     tx.commit().await?;
-    write_release(st, media, &src.edition, create).await?;
+    write_release(st, media, &src.edition, (create, curated.is_some())).await?;
     Ok(Written::Done)
 }
 
@@ -337,19 +358,29 @@ fn work_specs(t: &Track) -> Vec<WorkSpec> {
         .collect()
 }
 
-async fn write_track(tx: &mut sqlx::PgConnection, item: i32, t: &Track) -> Result<(), AppError> {
+/// `curated`: the tags of the track's file hold its title, numbers and artists, which `t` fills only when blank.
+async fn write_track(
+    tx: &mut sqlx::PgConnection,
+    item: i32,
+    t: &Track,
+    curated: bool,
+) -> Result<(), AppError> {
     let locked = locked_names(&mut *tx, Owner::Item, item).await?;
     let held = |f: &str| locked.iter().any(|l| l == f);
-    sqlx::query(r#"UPDATE items SET title = $2 WHERE id = $1 AND NOT $3"#)
-        .bind(item)
-        .bind(&t.title)
-        .bind(held("title"))
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        r#"UPDATE items SET title = $2 WHERE id = $1 AND NOT ($3 OR ($4 AND title <> ''))"#,
+    )
+    .bind(item)
+    .bind(&t.title)
+    .bind(held("title"))
+    .bind(curated)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         r#"UPDATE track_details SET position = $2,
-             "discNumber" = CASE WHEN $15 THEN "discNumber" ELSE $3 END, "discTitle" = COALESCE($4, "discTitle"),
-             "trackNumber" = CASE WHEN $16 THEN "trackNumber" ELSE COALESCE($5, "trackNumber") END,
+             "discNumber" = CASE WHEN $15 OR ($17 AND "discNumber" IS NOT NULL) THEN "discNumber" ELSE $3 END, "discTitle" = COALESCE($4, "discTitle"),
+             "trackNumber" = CASE WHEN $16 OR ($17 AND "trackNumber" IS NOT NULL) THEN "trackNumber"
+                                  ELSE COALESCE($5, "trackNumber") END,
              label = COALESCE($6, label),
              "recordingMbid" = COALESCE($7::uuid, "recordingMbid"),
              "releaseTrackMbid" = COALESCE($8::uuid, "releaseTrackMbid"), isrc = COALESCE($9, isrc),
@@ -373,10 +404,11 @@ async fn write_track(tx: &mut sqlx::PgConnection, item: i32, t: &Track) -> Resul
     .bind(t.popularity)
     .bind(held("discNumber"))
     .bind(held("trackNumber"))
+    .bind(curated)
     .execute(&mut *tx)
     .await?;
     for (role, list) in credit_roles(t) {
-        if role == "artist" && held("artists") {
+        if role == "artist" && (held("artists") || curated) {
             continue;
         }
         people::replace_track_credits(tx, item, role, &list).await?;
@@ -402,7 +434,7 @@ async fn write_release(
     st: &AppState,
     media: i32,
     ed: &Edition,
-    create: Create,
+    (create, curated): (Create, bool),
 ) -> Result<usize, AppError> {
     let mut tx = st.db.begin().await?;
     lock_versions(&mut tx, media).await?;
@@ -504,7 +536,7 @@ async fn write_release(
         match p {
             Some(j) => {
                 used.insert(*j);
-                write_track(&mut tx, h.item, &ed.tracks[*j]).await?;
+                write_track(&mut tx, h.item, &ed.tracks[*j], curated).await?;
             }
             None => {
                 sqlx::query(r#"UPDATE track_details SET "orphanedAt" = COALESCE("orphanedAt", now()) WHERE "itemId" = $1"#)
@@ -538,7 +570,7 @@ async fn write_release(
             .bind(t.position)
             .execute(&mut *tx)
             .await?;
-            write_track(&mut tx, item, t).await?;
+            write_track(&mut tx, item, t, false).await?;
             created += 1;
         }
     }
@@ -661,7 +693,7 @@ mod tests {
         )
         .await
         .unwrap();
-        write_release(&st, media, &edition, Create::AsAlbum)
+        write_release(&st, media, &edition, (Create::AsAlbum, false))
             .await
             .unwrap();
         let live: Vec<bool> = sqlx::query_scalar(

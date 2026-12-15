@@ -73,6 +73,13 @@ async fn find_or_create(
                           OR EXISTS (SELECT 1 FROM item_credits c WHERE c."personId" = p.id))
                      AND ($3::text IS NULL OR NOT EXISTS (SELECT 1 FROM person_external_ids x
                                       WHERE x."personId" = p.id AND x.provider = $2 AND x.value <> $3))
+                     AND (NOT EXISTS (SELECT 1 FROM person_external_ids x
+                                       WHERE x."personId" = p.id AND x.provider IN ('tmdb', 'tvdb'))
+                          OR EXISTS (SELECT 1 FROM media_credits c JOIN media m ON m.id = c."mediaId"
+                                      WHERE c."personId" = p.id AND m.type = 'album')
+                          OR EXISTS (SELECT 1 FROM item_credits c JOIN items i ON i.id = c."itemId"
+                                      JOIN media m ON m.id = i."mediaId"
+                                      WHERE c."personId" = p.id AND m.type = 'album'))
                    ORDER BY p.id LIMIT 1"#,
             )
             .bind(name)
@@ -120,6 +127,80 @@ async fn find_or_create(
         .await?;
     }
     Ok(id)
+}
+
+/// Gives the album artists of `media` that hold no MusicBrainz id the id `list` carries for their name; a
+/// person already holding that id takes the credit instead, and the one the tags made goes when it has no other.
+pub async fn attach_album_artist_ids(
+    c: &mut PgConnection,
+    media: i32,
+    list: &[Credited],
+) -> sqlx::Result<()> {
+    crate::media::service::orphans::hold(c).await?;
+    for a in list {
+        let Some(id) = a.mbid.as_deref() else {
+            continue;
+        };
+        let held = super::aliases::person_of(&mut *c, id).await?;
+        let tagged: Vec<i32> = sqlx::query_scalar(
+            r#"SELECT p.id FROM media_credits c JOIN persons p ON p.id = c."personId"
+                WHERE c."mediaId" = $1 AND c.role = 'artist' AND c."editionId" IS NULL
+                  AND name_key(p.name) = name_key($2)
+                  AND NOT EXISTS (SELECT 1 FROM person_external_ids x WHERE x."personId" = p.id AND x.provider = $3)"#,
+        )
+        .bind(media)
+        .bind(&a.name)
+        .bind(MB)
+        .fetch_all(&mut *c)
+        .await?;
+        for p in tagged {
+            match held.filter(|h| *h != p) {
+                Some(h) => {
+                    sqlx::query(
+                        r#"DELETE FROM media_credits WHERE "mediaId" = $1 AND role = 'artist'
+                             AND "editionId" IS NULL AND "personId" = $2
+                             AND EXISTS (SELECT 1 FROM media_credits k WHERE k."mediaId" = $1 AND k.role = 'artist'
+                                          AND k."editionId" IS NULL AND k."personId" = $3)"#,
+                    )
+                    .bind(media)
+                    .bind(p)
+                    .bind(h)
+                    .execute(&mut *c)
+                    .await?;
+                    sqlx::query(
+                        r#"UPDATE media_credits SET "personId" = $3 WHERE "mediaId" = $1 AND role = 'artist'
+                             AND "editionId" IS NULL AND "personId" = $2"#,
+                    )
+                    .bind(media)
+                    .bind(p)
+                    .bind(h)
+                    .execute(&mut *c)
+                    .await?;
+                    sqlx::query(
+                        r#"DELETE FROM persons p WHERE p.id = $1
+                             AND NOT EXISTS (SELECT 1 FROM media_credits c WHERE c."personId" = p.id)
+                             AND NOT EXISTS (SELECT 1 FROM item_credits c WHERE c."personId" = p.id)
+                             AND NOT EXISTS (SELECT 1 FROM person_follows f WHERE f."personId" = p.id)"#,
+                    )
+                    .bind(p)
+                    .execute(&mut *c)
+                    .await?;
+                }
+                None => {
+                    sqlx::query(
+                        r#"INSERT INTO person_external_ids ("personId", provider, value) VALUES ($1, $2, $3)
+                           ON CONFLICT DO NOTHING"#,
+                    )
+                    .bind(p)
+                    .bind(MB)
+                    .bind(id)
+                    .execute(&mut *c)
+                    .await?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Replaces the album artists of `media` (role `artist`, no edition); an empty list changes nothing.
@@ -255,5 +336,50 @@ mod tests {
         .await
         .unwrap();
         assert_ne!(other, known);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_tag_made_artist_gives_its_credit_to_the_person_holding_the_id(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'M', '["album"]');
+               INSERT INTO persons (id, name) VALUES (1, 'Ana Placeholder'), (2, 'Ana Placeholder'), (3, 'Bo Placeholder');
+               INSERT INTO person_external_ids ("personId", provider, value)
+                 VALUES (1, 'musicbrainz', '00000000-0000-0000-0000-00000000000a');
+               INSERT INTO media (id, title, type, "libraryId", "folderName")
+                 VALUES (10, 'One', 'album', 1, 'a'), (11, 'Two', 'album', 1, 'b');
+               INSERT INTO media_credits ("mediaId", "personId", role, position)
+                 VALUES (10, 2, 'artist', 0), (11, 3, 'artist', 0);"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let credited = |id: &str, name: &str| Credited {
+            name: name.into(),
+            mbid: Some(id.into()),
+            ..Credited::default()
+        };
+        let mut c = db.acquire().await.unwrap();
+        let a = credited("00000000-0000-0000-0000-00000000000a", "Ana Placeholder");
+        attach_album_artist_ids(&mut c, 10, &[a]).await.unwrap();
+        let b = credited("00000000-0000-0000-0000-00000000000b", "Bo Placeholder");
+        attach_album_artist_ids(&mut c, 11, &[b]).await.unwrap();
+        let held: i32 =
+            sqlx::query_scalar(r#"SELECT "personId" FROM media_credits WHERE "mediaId" = 10"#)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(held, 1);
+        let dup: i64 = sqlx::query_scalar("SELECT count(*) FROM persons WHERE id = 2")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(dup, 0);
+        let ids: i64 =
+            sqlx::query_scalar(r#"SELECT count(*) FROM person_external_ids WHERE "personId" = 3"#)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(ids, 1);
     }
 }

@@ -236,6 +236,11 @@ impl TrackTags {
         self
     }
 
+    /// The year the album first came out, from `originaldate`, `originalyear` or `TDOR`.
+    pub fn original_year(&self) -> Option<i32> {
+        year_of(self.original_date.as_deref())
+    }
+
     pub fn disc_number(&self) -> i32 {
         self.disc.filter(|d| (1..=999).contains(d)).unwrap_or(1)
     }
@@ -246,7 +251,10 @@ impl TrackTags {
 #[derive(Debug, Clone, Default)]
 pub struct AlbumTags {
     pub album: Option<String>,
+    /// The year of the pressing (`date`).
     pub year: Option<i32>,
+    /// The year of the album's first release, when the tags say it.
+    pub original_year: Option<i32>,
     /// Most frequent first, at most 20.
     pub genres: Vec<String>,
     pub release: Option<String>,
@@ -298,12 +306,18 @@ impl AlbumTags {
         Self {
             album: super::most_common(tags.iter().filter_map(|t| t.album.clone())),
             year: super::most_common(tags.iter().filter_map(|t| t.year)),
+            original_year: super::most_common(tags.iter().filter_map(TrackTags::original_year)),
             genres: genres.into_iter().take(20).map(|(g, _)| g).collect(),
             release: super::most_common(tags.iter().filter_map(|t| t.release.clone())),
             compilation,
             artists,
             artist,
         }
+    }
+
+    /// The year the album shows: its first release's when the tags give it, else the pressing's.
+    pub fn displayed_year(&self) -> Option<i32> {
+        self.original_year.or(self.year)
     }
 
     /// The credited album artists as a line: empty for a compilation that names none.

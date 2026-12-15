@@ -923,7 +923,7 @@ fn rank_albums(hits: &mut [Value], title: &str, artist: Option<&str>, year: Opti
         let d = fliks_domain::music::matcher::album_distance(
             title,
             artist.unwrap_or_default(),
-            year,
+            (year, None),
             (v["title"].as_str().unwrap_or_default(), &artists, hit_year),
         );
         // Fixed point: `f64` is no `Ord`.

@@ -76,14 +76,15 @@ pub(crate) fn bare(pairs: &[(String, String)], key: &str) -> Option<String> {
 }
 
 pub(crate) fn unavailable(what: &str, provider: Namespace, e: &Upstream) -> AppError {
-    AppError::with_message(
+    let err = AppError::with_message(
         StatusCode::SERVICE_UNAVAILABLE,
         format!(
             "Metadata {what} failed on {}: {}",
             provider.as_str(),
             e.reason()
         ),
-    )
+    );
+    if e.is_outage() { err.outage() } else { err }
 }
 
 /// An upstream 404 on a detail route is a 404, everything else a 503.

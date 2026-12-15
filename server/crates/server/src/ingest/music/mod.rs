@@ -88,15 +88,88 @@ pub struct Sample {
     pub release: Option<String>,
 }
 
-/// One probe of a file, `rel` its path under the library folder: the album record of the scan and of the
-/// creation. The path fills what the tags lack; an `anchored` `Artist/Album (Year)` folder wins.
-pub async fn sample(st: &AppState, path: &Path, rel: Option<&str>, anchored: bool) -> Sample {
+/// The folders directly under the one `rel` sits in (disc folders left out) that hold music or a disc folder.
+fn album_subdirs(root: &Path, rel: &str) -> Vec<String> {
+    let dir = fliks_domain::music::group::album_dir(rel);
+    let Ok(rd) = std::fs::read_dir(root.join(&dir)) else {
+        return vec![];
+    };
+    let holds_music = |p: &Path| {
+        std::fs::read_dir(p).is_ok_and(|rd| {
+            rd.flatten().any(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                match e.file_type() {
+                    Ok(t) if t.is_dir() => fliks_domain::music::group::is_disc_folder(&name),
+                    _ => is_music_file(&name),
+                }
+            })
+        })
+    };
+    rd.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| !fliks_domain::music::group::is_disc_folder(&e.file_name().to_string_lossy()))
+        .filter(|e| holds_music(&e.path()))
+        .map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if dir.is_empty() {
+                name
+            } else {
+                format!("{dir}/{name}")
+            }
+        })
+        .collect()
+}
+
+/// One probe of a file (`rel` under the library folder): the album record of the scan and the creation.
+/// An `anchored` Fliks-named folder wins; `single` is the scan's call, else `group` decides it.
+pub async fn sample(
+    st: &AppState,
+    path: &Path,
+    rel: Option<&str>,
+    (anchored, single): (bool, Option<bool>),
+) -> Sample {
     let t = match probe(st, path, false).await {
         Ok(p) => TrackTags::read(&p.info, &separators_of(st).await, stem(&file_name(path))),
         Err(_) => TrackTags::default(),
     };
     let album = AlbumTags::of(std::slice::from_ref(&t));
     let mut record = album_record(std::slice::from_ref(&t));
+    let single = match (single, rel) {
+        (Some(s), _) => s,
+        (None, Some(rel)) if t.album.is_none() => {
+            let rel = rel.replace('\\', "/");
+            let levels = rel.matches('/').count() + 1;
+            let root = path.ancestors().nth(levels).map(Path::to_path_buf);
+            match root {
+                Some(root) => tokio::task::spawn_blocking(move || {
+                    let subdirs = album_subdirs(&root, &rel);
+                    fliks_domain::music::group::is_single(&rel, false, &subdirs)
+                })
+                .await
+                .unwrap_or(false),
+                None => false,
+            }
+        }
+        _ => false,
+    };
+    if single {
+        let title = t
+            .title
+            .clone()
+            .unwrap_or_else(|| stem(&file_name(path)).to_owned());
+        record.insert("title".into(), title.into());
+        let credited = album.credited_line();
+        let artist = Some(credited)
+            .filter(|a| !a.is_empty())
+            .or_else(|| rel.and_then(fliks_domain::music::path::single_artist))
+            .unwrap_or_default();
+        return Sample {
+            record,
+            artist,
+            release_group: t.release_group.clone(),
+            release: t.release.clone(),
+        };
+    }
     let guess = rel.map(album_of_path).unwrap_or_default();
     let folder = anchored && guess.follows_naming();
     if let Some(title) = guess
@@ -163,10 +236,10 @@ pub(super) fn most_common<T: Clone + Eq + std::hash::Hash>(
 pub fn album_record(tags: &[TrackTags]) -> Record {
     let a = AlbumTags::of(tags);
     let mut m = Record::new();
-    if let Some(t) = a.album {
+    if let Some(t) = a.album.clone() {
         m.insert("title".into(), t.into());
     }
-    if let Some(y) = a.year {
+    if let Some(y) = a.displayed_year() {
         m.insert("year".into(), y.into());
     }
     if !a.genres.is_empty() {
@@ -198,6 +271,32 @@ pub async fn stored_tags(st: &AppState, media: i32) -> sqlx::Result<Vec<(i32, St
 
 fn empty_info() -> fliks_engine_core::api::MediaInfo {
     serde_json::from_value(json!({"video": [], "audio": [], "subtitles": []})).expect("static")
+}
+
+/// What a curated album's tags (MusicBrainz ids in most of its files: Picard, beets) hold that a provider's
+/// values never replace: its titles, credits, numbers and, when the tags name it, its first release date.
+pub struct Curated {
+    pub first_release: bool,
+}
+
+pub async fn curated(st: &AppState, media: i32, applied: (&str, &str)) -> Option<Curated> {
+    let all = stored_tags(st, media).await.ok()?;
+    let tags: Vec<&TrackTags> = all.iter().map(|(_, _, t)| t).collect();
+    names(&tags, applied).then(|| Curated {
+        first_release: tags.iter().any(|t| t.original_date.is_some()),
+    })
+}
+
+/// Whether most of the tags name the `release` or the `group` applied to the album.
+fn names(tags: &[&TrackTags], (release, group): (&str, &str)) -> bool {
+    let most = |f: fn(&TrackTags) -> Option<&String>, id: &str| {
+        let n = tags
+            .iter()
+            .filter(|t| f(t).is_some_and(|x| x == id))
+            .count();
+        n * 2 > tags.len()
+    };
+    most(|t| t.release.as_ref(), release) || most(|t| t.release_group.as_ref(), group)
 }
 
 /// The file record of a media: what the tags of its files say, no probe.
@@ -863,29 +962,27 @@ async fn album_facts(
     .execute(&mut *c)
     .await?;
     if !identified && !tags.is_empty() {
-        let primary = tags.iter().find_map(|t| {
-            let ty = t
-                .release_type
-                .as_deref()?
-                .split(['/', ';', ','])
-                .next()?
-                .trim()
-                .to_lowercase();
-            provider::PRIMARY_TYPES.iter().find(|k| **k == ty).copied()
-        });
+        let (primary, mut secondary) = tags
+            .iter()
+            .find_map(|t| t.release_type.as_deref().map(provider::release_types))
+            .unwrap_or_default();
         let album = AlbumTags::of(tags);
         let compilation = album.compilation;
+        if compilation && !secondary.contains(&"compilation") {
+            secondary.push("compilation");
+        }
         let first = tags
             .iter()
             .filter_map(|t| provider::partial_date(t.original_date.as_deref()?))
             .min();
         sqlx::query(
-            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3
-               WHERE "mediaId" = $1"#,
+            r#"UPDATE album_details SET "primaryType" = COALESCE($2, "primaryType"), "isCompilation" = $3,
+                 "secondaryTypes" = $4 WHERE "mediaId" = $1"#,
         )
         .bind(media)
         .bind(primary)
         .bind(compilation)
+        .bind(&secondary)
         .execute(&mut *c)
         .await?;
         crate::metadata::music::apply::set_first_release(&mut *c, media, first).await?;
@@ -990,18 +1087,29 @@ async fn cover(st: &AppState, media: i32) {
 }
 
 /// Settles an album once its post-import work is done: its file record merged, its identification while it
-/// holds no id, then the cover (the folder's first, then the embedded one: the engine can hold that job a whole playback).
-pub async fn settled(st: &AppState, media: i32) {
+/// holds no id, then the cover (the folder's first, then the embedded one: the engine can hold that job a whole
+/// playback). False when the identification met a provider outage and asked to run again.
+pub async fn settled(st: &AppState, media: i32) -> bool {
+    let mut complete = true;
     if let Err(e) = crate::media::service::fields::merge_unmatched(st, media).await {
         tracing::warn!("Post-import[album #{media}]: file merge failed: {e}");
     }
     match identify::identify_media(st, media).await {
-        Ok(identify::Outcome::Merged(into)) => return cover(st, into).await,
+        Ok(identify::Outcome::Merged(into)) => {
+            cover(st, into).await;
+            return true;
+        }
         Ok(_) => {}
-        Err(e) => tracing::warn!(
-            "Post-import[album #{media}]: identification failed: {}",
-            e.text()
-        ),
+        Err(e) => {
+            tracing::warn!(
+                "Post-import[album #{media}]: identification failed: {}",
+                e.text()
+            );
+            if e.is_outage() {
+                st.ingest.settle.schedule(st, media).await;
+                complete = false;
+            }
+        }
     }
     cover(st, media).await;
     crate::lyrics::providers::enqueue_missing(st, Some(media)).await;
@@ -1010,6 +1118,7 @@ pub async fn settled(st: &AppState, media: i32) {
     {
         tracing::warn!("Post-import[album #{media}]: tags not written: {e}");
     }
+    complete
 }
 
 #[cfg(test)]
@@ -1170,5 +1279,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(paired, 12, "each file took the track made for it");
+    }
+
+    #[test]
+    fn tags_make_an_album_curated_only_for_the_release_applied() {
+        let tag = |r: &str| TrackTags {
+            release: Some(r.into()),
+            ..TrackTags::default()
+        };
+        let (a, b) = (tag("r1"), tag("r1"));
+        let c = TrackTags::default();
+        assert!(names(&[&a, &b, &c], ("r1", "g")));
+        assert!(!names(&[&a, &b, &c], ("r2", "g")));
+        assert!(!names(&[&a, &c, &c], ("r1", "g")));
     }
 }

@@ -21,8 +21,12 @@ import { serverMessage } from '../../../../../core/utils/server-message';
 import {
   MetadataService,
   SearchHit,
+  hitCredits,
+  searchAuthor,
+  takesAuthor,
   searchResultKey,
 } from '../../../../../core/services/api/metadata.service';
+import { SearchUnavailableComponent } from '../../../../../shared/components/search-unavailable/search-unavailable';
 import {
   ImportsApiService,
   OrphanFileId,
@@ -37,14 +41,27 @@ import { KIND_REGISTRY, kindOf } from '../../../../../core/media-kinds';
 const PAGE_SIZE = 20;
 const SEARCH_CONCURRENCY = 8;
 
-/** The ISBN or ASIN of a book, or the MusicBrainz id of an album, its files name: the settle identifies it from it. */
-export function bookFileId(group: OrphanGroup): OrphanFileId | undefined {
-  return group.fileIds.find((f) => ['isbn', 'asin', 'musicbrainz'].includes(f.provider));
+const FILE_ID_PROVIDERS: Partial<Record<MediaType, string[]>> = {
+  book: ['isbn', 'asin', 'musicbrainz'],
+  album: ['isbn', 'asin', 'musicbrainz'],
+  movie: ['tmdb', 'tvdb', 'imdb'],
+  series: ['tmdb', 'tvdb', 'imdb'],
+};
+
+/** The id of the group's kind its files name (ISBN, ASIN, MusicBrainz, or a video's nfo ids), the suggested provider's first. */
+export function groupFileId(group: OrphanGroup): OrphanFileId | undefined {
+  const ids = group.fileIds.filter((f) => FILE_ID_PROVIDERS[group.mediaType]?.includes(f.provider));
+  return ids.find((f) => f.provider === group.suggestedProvider) ?? ids[0];
 }
 
-/** A book or an album is identified from its files at settle, with a confidence floor, unless a hit is picked. */
-function identifiesFromFile(group: OrphanGroup): boolean {
+/** The server settles a book or an album from its files, with a confidence floor, unless a hit is picked. */
+function settlesFromFile(group: OrphanGroup): boolean {
   return group.mediaType === 'book' || group.mediaType === 'album';
+}
+
+/** A book or an album, or a video whose nfo named an id, is shown as the file's own title. */
+function identifiesFromFile(group: OrphanGroup): boolean {
+  return settlesFromFile(group) || !!groupFileId(group);
 }
 
 /** Whether a search hit is the title one of the file ids names. */
@@ -94,7 +111,7 @@ interface GroupVM {
     UpperCasePipe,
     TranslatePipe, TranslatePluralPipe,
     ResolveUrlPipe,
-    PaginationComponent, LucideDynamicIcon,
+    PaginationComponent, LucideDynamicIcon, SearchUnavailableComponent,
   ],
   templateUrl: './orphan-scan-panel.html',
   host: { class: 'flex flex-col min-h-0 flex-1' },
@@ -294,9 +311,11 @@ export class OrphanScanPanelComponent {
   private relinkBody(
     libraryId: number,
     vm: GroupVM,
-    pick: Pick<SearchHit, 'externalId' | 'provider'> | null,
+    chosen: Pick<SearchHit, 'externalId' | 'provider'> | null,
   ): RelinkOrphansBody {
     const group = vm.group;
+    // A video's nfo id identifies it like a book's ISBN does.
+    const pick = chosen ?? (settlesFromFile(group) ? null : (groupFileId(group) ?? null));
     return {
       libraryId,
       type: group.mediaType,
@@ -374,7 +393,7 @@ export class OrphanScanPanelComponent {
     const stale = () => generation !== this.scanGeneration || this.latestSearch.get(index) !== seq;
     try {
       const provider = vm.group.suggestedProvider;
-      const author = identifiesFromFile(vm.group) ? vm.author.trim() || undefined : undefined;
+      const author = searchAuthor(vm.group.mediaType, vm.author);
       const { hits: results, degraded } = await this.metadata.searchAnswer(vm.group.mediaType, query, { year: vm.year ?? undefined, provider, author });
       if (stale()) return;
 
@@ -387,7 +406,7 @@ export class OrphanScanPanelComponent {
         searching: false,
         searched: true,
         degraded,
-        pick: auto ?? (fromFile ? null : (results[0] ?? null)),
+        pick: auto ?? (identifiesFromFile(vm.group) ? null : (results[0] ?? null)),
         fromFile,
         chosen: false,
       });
@@ -406,7 +425,9 @@ export class OrphanScanPanelComponent {
   }
 
   readonly key = searchResultKey;
-  protected readonly bookFileId = bookFileId;
+  protected readonly groupFileId = groupFileId;
+  protected readonly takesAuthor = takesAuthor;
+  protected readonly credits = hitCredits;
   protected readonly fromFileKind = identifiesFromFile;
 
   /** The cover the group's first file carries, if it has one. */
@@ -543,9 +564,7 @@ export class OrphanScanPanelComponent {
   }
 
   private batchBody(libraryId: number, vm: GroupVM): RelinkOrphansBody {
-    if (vm.chosen || vm.fromFile || vm.pick) return this.relinkBody(libraryId, vm, vm.pick);
-    const fileId = vm.group.fileIds.find((f) => f.provider === vm.group.suggestedProvider);
-    if (fileId) return this.relinkBody(libraryId, vm, fileId);
+    if (vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
     return {
       ...this.relinkBody(libraryId, vm, null),
       provider: vm.group.suggestedProvider,

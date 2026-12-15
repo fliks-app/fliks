@@ -34,13 +34,13 @@ describe('MediaDetailIdentifyModalComponent — a TVDB-only result', () => {
 
   function setup() {
     const identify = vi.fn(() => Promise.resolve({} as never));
-    const searchTv = vi.fn(() => Promise.resolve([]));
+    const searchTv = vi.fn((..._a: unknown[]) => Promise.resolve({ hits: [] as MetadataSearchResult[], degraded: false }));
     TestBed.configureTestingModule({
       imports: [MediaDetailIdentifyModalComponent],
       providers: [
         provideZonelessChangeDetection(),
         provideTranslateService(),
-        { provide: MetadataService, useValue: { search: (kind: string, ...a: unknown[]) => (kind === 'series' ? searchTv : vi.fn())(...a) } },
+        { provide: MetadataService, useValue: { searchAnswer: (kind: string, ...a: unknown[]) => (kind === 'series' ? searchTv : vi.fn())(...a) } },
         { provide: MediaService, useValue: { identify } },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
@@ -93,7 +93,7 @@ describe('MediaDetailIdentifyModalComponent — a TVDB-only result', () => {
 
     await cmp.search();
 
-    expect(searchTv).toHaveBeenCalledWith('A Series', { year: undefined, provider: undefined, mediaId: 795 });
+    expect(searchTv).toHaveBeenCalledWith('A Series', { year: undefined, provider: undefined, mediaId: 795, author: undefined });
   });
 
   it('identifies a TVDB result by its provider and external id', async () => {
@@ -129,7 +129,7 @@ describe('MediaDetailIdentifyModalComponent — a TVDB-only result', () => {
 
     await cmp.search();
 
-    expect(searchTv).toHaveBeenCalledWith('A Series', { year: undefined, provider: 'org.x:aid', mediaId: 795 });
+    expect(searchTv).toHaveBeenCalledWith('A Series', { year: undefined, provider: 'org.x:aid', mediaId: 795, author: undefined });
   });
 
   it('keys the in-flight spinner by result, not by the shared 0 id', async () => {
@@ -154,5 +154,29 @@ describe('MediaDetailIdentifyModalComponent — a TVDB-only result', () => {
     expect(cmp.takesIds()).toBe(false);
     await cmp.apply({ ...tvdbOnly, tmdbId: undefined, tvdbId: undefined, imdbId: undefined, provider: 'openlibrary', externalId: 'OL1W', mediaType: 'book' });
     expect(identify).toHaveBeenCalledWith(5, { provider: 'openlibrary', externalId: 'OL1W' });
+  });
+
+  it('searches an album with its artist and lists each hit artists', async () => {
+    const { cmp, searchTv } = setup();
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    const album = { ...tvdbOnly, mediaType: 'album' as MediaType, artists: ['Artist One', 'Artist Two'] };
+    (cmp as unknown as { metadata: { providersServing: () => Promise<[]> } }).metadata.providersServing = () => Promise.resolve([]);
+    const search = vi.fn((..._a: unknown[]) => Promise.resolve({ hits: [album], degraded: false }));
+    (cmp as unknown as { metadata: { searchAnswer: typeof search } }).metadata.searchAnswer = search;
+    cmp.open({ mediaId: 6, mediaType: 'album', title: 'Alpha', year: null, path: null, tmdbId: null, tvdbId: null, imdbId: null, artist: 'Artist One' });
+    expect(cmp.formArtist()).toBe('Artist One');
+    expect(cmp.takesArtist()).toBe(true);
+    await cmp.search();
+    expect(search).toHaveBeenCalledWith('album', 'Alpha', { year: undefined, provider: undefined, mediaId: 6, author: 'Artist One' });
+    expect(cmp.credits(cmp.results()[0])).toBe('Artist One, Artist Two');
+  });
+
+  it('flags a degraded empty answer so the retry state shows', async () => {
+    const { cmp, searchTv } = setup();
+    searchTv.mockResolvedValueOnce({ hits: [], degraded: true });
+    cmp.formTitle.set('A Series');
+    await cmp.search();
+    expect(cmp.degraded()).toBe(true);
+    expect(cmp.results()).toEqual([]);
   });
 });
