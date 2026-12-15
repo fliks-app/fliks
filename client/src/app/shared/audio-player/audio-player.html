@@ -265,6 +265,12 @@
                 {{ (party.isHost() ? 'party.end' : 'party.leave') | translate }}
               </button>
             }
+            @if (reportable()) {
+              <button type="button" class="dropdown-item" (click)="report(t); closeMenu()" data-testid="audio-report">
+                <svg [lucideIcon]="icons.TriangleAlert" class="h-4 w-4"></svg>
+                {{ 'problems.report.action' | translate }}
+              </button>
+            }
             @if (!drivingRemote()) {
               <button type="button" class="dropdown-item" (click)="stop(); closeMenu()">
                 <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
