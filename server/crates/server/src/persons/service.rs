@@ -272,6 +272,20 @@ WHERE id = $1"#,
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
+    for (provider, value) in &d.external_ids {
+        sqlx::query(
+            r#"INSERT INTO person_external_ids ("personId", provider, value)
+               SELECT $1, $2, $3 WHERE NOT EXISTS (
+                 SELECT 1 FROM person_external_ids WHERE provider = $2 AND value = $3 AND "personId" <> $1)
+               ON CONFLICT ("personId", provider) DO UPDATE SET value = EXCLUDED.value"#,
+        )
+        .bind(p.id)
+        .bind(provider)
+        .bind(value)
+        .execute(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

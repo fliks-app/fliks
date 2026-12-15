@@ -2,14 +2,14 @@
 //! `provider` lane, errors mapped by rule 15, records validated by rule 14.
 use super::outbound::Last;
 use super::runtime::{
-    Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_images,
-    wit_lyrics, wit_provider as wit,
+    Budget, CallError, Inst, PluginRt, State, fliks::plugin::types::ExternalId, wit_discovery,
+    wit_images, wit_lyrics, wit_provider as wit,
 };
 use super::{Plugins, packages};
 use crate::images::store::ImageSource;
 use crate::metadata::{
-    Call, CandidateSlot, Credits, EditionRef, ImageCandidate, ImageScope, LyricsHit, LyricsQuery,
-    MetadataProvider, PersonDetails, Search, Target, Upstream,
+    ArtistRef, Call, CandidateSlot, Credits, Discovery, EditionRef, ImageCandidate, ImageScope,
+    LyricsHit, LyricsQuery, MetadataProvider, PersonDetails, Search, Target, TrackRef, Upstream,
 };
 use fliks_domain::{
     comics::provider as comics,
@@ -19,7 +19,10 @@ use fliks_domain::{
         language::Resolved,
         limiter::{Limits, Priority},
     },
-    music::provider as music,
+    music::{
+        discovery::{self, SimilarArtist, TopTrack},
+        provider as music,
+    },
     plugins::{image_ref, provider},
     podcasts::provider as podcasts,
     release::scene::Entry,
@@ -366,26 +369,30 @@ impl PluginProvider {
         self.array(&seen, &json)
     }
 
+    /// An image address https on `imageHosts` (and their subdomains for a bundled plugin), or a `plugin:` reference
+    /// stamped by rule 18e; anything else is `None`.
+    fn image_url(&self, url: &str) -> Option<String> {
+        if image_ref::is_reference(url) {
+            return self
+                .image_bytes()
+                .then(|| image_ref::stamp(&self.rt.sh.id, url))
+                .flatten();
+        }
+        let u = reqwest::Url::parse(url)
+            .ok()
+            .filter(|u| u.scheme() == "https")?;
+        let host = u.host_str()?;
+        self.block
+            .image_hosts
+            .iter()
+            .any(|h| fliks_domain::net::host_listed(host, h, self.bundled))
+            .then(|| url.to_owned())
+    }
+
     /// An image candidate whose url is https on `imageHosts` (and their subdomains for a bundled plugin), or a
     /// `plugin:` reference stamped by rule 18e, and whose slot is known; anything else is `None`.
     fn candidate(&self, e: &Value) -> Option<ImageCandidate> {
-        let url = e["url"].as_str()?;
-        let url = if image_ref::is_reference(url) {
-            self.image_bytes()
-                .then(|| image_ref::stamp(&self.rt.sh.id, url))
-                .flatten()?
-        } else {
-            let u = reqwest::Url::parse(url)
-                .ok()
-                .filter(|u| u.scheme() == "https")?;
-            let host = u.host_str()?;
-            self.block
-                .image_hosts
-                .iter()
-                .any(|h| fliks_domain::net::host_listed(host, h, self.bundled))
-                .then_some(())?;
-            url.to_owned()
-        };
+        let url = self.image_url(e["url"].as_str()?)?;
         let n = |k: &str| e[k].as_u64().and_then(|n| u32::try_from(n).ok());
         Some(ImageCandidate {
             url,
@@ -395,6 +402,21 @@ impl PluginProvider {
             height: n("height"),
             score: e["score"].as_f64().filter(|s| s.is_finite()),
         })
+    }
+
+    fn artist_ref(&self, a: &ArtistRef) -> wit_discovery::ArtistRef {
+        wit_discovery::ArtistRef {
+            name: a.name.clone(),
+            mbid: a.mbid.clone(),
+            ids: a
+                .ids
+                .iter()
+                .map(|(provider, value)| ExternalId {
+                    provider: provider.clone(),
+                    value: value.clone(),
+                })
+                .collect(),
+        }
     }
 
     fn own(&self, value: &str) -> ExternalId {
@@ -492,7 +514,15 @@ impl MetadataProvider for PluginProvider {
                 && caps.iter().any(|c| {
                     !matches!(
                         c.as_str(),
-                        "scene" | "lyrics" | "images" | "imageBytes" | "musicSearch"
+                        "scene"
+                            | "lyrics"
+                            | "images"
+                            | "imageBytes"
+                            | "musicSearch"
+                            | "topTracks"
+                            | "similarArtists"
+                            | "trackPopularity"
+                            | "trending"
                     )
                 })
         })
@@ -755,6 +785,7 @@ impl MetadataProvider for PluginProvider {
                     disambiguation: m.disambiguation,
                     artist_type: m.kind.map(str::to_owned),
                     canonical_id: m.id,
+                    external_ids: m.external_ids,
                 });
             }
             let s = |k: &str| v[k].as_str().map(str::to_owned);
@@ -803,7 +834,6 @@ impl MetadataProvider for PluginProvider {
                             .filter(|r| music::album(r).is_ok())
                             .cloned()
                             .collect(),
-                        top_recordings: top_recordings(&v["topRecordings"]),
                         ..Credits::default()
                     }),
                 );
@@ -837,6 +867,126 @@ impl MetadataProvider for PluginProvider {
 
     fn has_target_search(&self, target: Target) -> bool {
         self.declares(Some(MediaKind::Album), target.capability())
+    }
+
+    fn has_discovery(&self, d: Discovery) -> bool {
+        self.declares(Some(MediaKind::Album), d.capability())
+    }
+
+    fn top_tracks<'a>(
+        &'a self,
+        artist: &'a ArtistRef,
+        limit: usize,
+        p: Priority,
+    ) -> Call<'a, Vec<TopTrack>> {
+        async move {
+            self.has(Some(MediaKind::Album), "topTracks")?;
+            let (wire, n) = (
+                self.artist_ref(artist),
+                u32::try_from(limit).unwrap_or(u32::MAX),
+            );
+            let (json, seen) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.discovery();
+                        g.call_top_tracks(s, &wire, n).await
+                    })
+                })
+                .await?;
+            let list = parse(&json, true)
+                .and_then(|v| discovery::top_tracks(&v, limit).map_err(|e| bad(&e)));
+            let mut list = self.checked(&seen, list)?;
+            for t in &mut list {
+                t.cover_url = t.cover_url.take().and_then(|u| self.image_url(&u));
+            }
+            Ok(list)
+        }
+        .boxed()
+    }
+
+    fn similar_artists<'a>(
+        &'a self,
+        artist: &'a ArtistRef,
+        limit: usize,
+        p: Priority,
+    ) -> Call<'a, Vec<SimilarArtist>> {
+        async move {
+            self.has(Some(MediaKind::Album), "similarArtists")?;
+            let (wire, n) = (
+                self.artist_ref(artist),
+                u32::try_from(limit).unwrap_or(u32::MAX),
+            );
+            let (json, seen) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.discovery();
+                        g.call_similar_artists(s, &wire, n).await
+                    })
+                })
+                .await?;
+            let list = parse(&json, true)
+                .and_then(|v| discovery::similar_artists(&v, limit).map_err(|e| bad(&e)));
+            let mut list = self.checked(&seen, list)?;
+            for a in &mut list {
+                a.image_url = a.image_url.take().and_then(|u| self.image_url(&u));
+            }
+            Ok(list)
+        }
+        .boxed()
+    }
+
+    fn track_popularity<'a>(
+        &'a self,
+        tracks: &'a [TrackRef],
+        p: Priority,
+    ) -> Call<'a, Vec<Option<f32>>> {
+        async move {
+            self.has(Some(MediaKind::Album), "trackPopularity")?;
+            let wire: Vec<wit_discovery::TrackRef> = tracks
+                .iter()
+                .map(|t| wit_discovery::TrackRef {
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    album: t.album.clone(),
+                    duration_ms: t.duration_ms,
+                    recording_id: t.recording_id.clone(),
+                    isrc: t.isrc.clone(),
+                })
+                .collect();
+            let (values, seen) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.discovery();
+                        g.call_track_popularity(s, &wire).await
+                    })
+                })
+                .await?;
+            let checked = discovery::popularity(values, tracks.len()).map_err(|e| bad(&e));
+            self.checked(&seen, checked)
+        }
+        .boxed()
+    }
+
+    fn trending<'a>(
+        &'a self,
+        target: &'a str,
+        lang: &'a Resolved,
+        p: Priority,
+    ) -> Call<'a, Vec<Value>> {
+        async move {
+            self.has(Some(MediaKind::Album), "trending")?;
+            let (target, lang) = (target.to_owned(), lang_of(lang));
+            let (json, seen) = self
+                .call(false, p, move |i| {
+                    Box::pin(async move {
+                        let (g, s) = i.discovery();
+                        g.call_trending(s, &target, &lang).await
+                    })
+                })
+                .await?;
+            self.array(&seen, &json)
+        }
+        .boxed()
     }
 
     fn has_recording_releases(&self) -> bool {
@@ -1255,41 +1405,5 @@ impl Plugins {
                 ours = me.rt(&id);
             }
         });
-    }
-}
-
-/// The entries of `topRecordings` with a MusicBrainz `recordingId` (normalized) and a title, at most 10.
-pub(crate) fn top_recordings(v: &Value) -> Vec<Value> {
-    v.as_array()
-        .into_iter()
-        .flatten()
-        .filter(|r| r["title"].as_str().is_some_and(|t| !t.trim().is_empty()))
-        .filter_map(|r| {
-            let id = ExternalProvider::MusicBrainz.normalize(r["recordingId"].as_str()?.trim())?;
-            let mut r = r.clone();
-            r["recordingId"] = id.into();
-            Some(r)
-        })
-        .take(10)
-        .collect()
-}
-
-#[cfg(test)]
-mod top_recordings_tests {
-    use super::top_recordings;
-    use serde_json::json;
-
-    #[test]
-    fn keeps_entries_with_a_recording_id_and_a_title_up_to_ten() {
-        let id = |n: u32| format!("11111111-1111-4111-8111-{n:012}");
-        let mut v: Vec<_> = (0..12)
-            .map(|n| json!({"recordingId": id(n), "title": "T"}))
-            .collect();
-        v.push(json!({"recordingId": "nope", "title": "T"}));
-        v.insert(0, json!({"recordingId": id(99), "title": " "}));
-        let out = top_recordings(&json!(v));
-        assert_eq!(out.len(), 10);
-        assert_eq!(out[0]["recordingId"], id(0));
-        assert!(top_recordings(&json!(null)).is_empty());
     }
 }

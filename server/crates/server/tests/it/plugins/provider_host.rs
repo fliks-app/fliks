@@ -5,7 +5,7 @@ use fliks_domain::{
     media::kind::MediaKind,
     metadata::{language::Resolved, limiter::Priority},
 };
-use fliks_server::metadata::{Search, Upstream};
+use fliks_server::metadata::{ArtistRef, Discovery, Search, TrackRef, Upstream};
 use fliks_server::plugins::runtime::{HostConfig, State};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -411,6 +411,54 @@ async fn a_recording_releases_answer_is_checked() {
         .await
         .unwrap_err();
     assert_eq!(e.status, Some(404));
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn discovery_answers_are_checked_and_an_undeclared_call_is_refused() {
+    let edit = |m: &mut Value| {
+        m["provider"]["kinds"] =
+            json!({"album": ["search", "topTracks", "trackPopularity", "trending"]})
+    };
+    let Some((s, h, lang)) = up("pvdisc", |_| {}, edit).await else {
+        return;
+    };
+    let p = h.st.metadata.of(Ns::TMDB);
+    let artist = |name: &str| ArtistRef {
+        name: name.into(),
+        mbid: None,
+        ids: vec![],
+    };
+    assert!(p.has_discovery(Discovery::TopTracks) && !p.has_discovery(Discovery::SimilarArtists));
+    let top = p.top_tracks(&artist("A"), 10, GO).await.unwrap();
+    assert_eq!(top.len(), 2);
+    assert_eq!(top[0].title, "Fixture Hit");
+    assert_eq!(top[0].listen_count, Some(42));
+    assert_eq!(top[1].external_id.as_deref(), Some("fx-2"));
+    assert_eq!(p.top_tracks(&artist("A"), 1, GO).await.unwrap().len(), 1);
+    assert!(
+        p.top_tracks(&artist("Empty Artist"), 10, GO)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let down = p.top_tracks(&artist("Unavailable Artist"), 10, GO).await;
+    assert_eq!(down.unwrap_err().status, Some(503));
+    let e = p.similar_artists(&artist("A"), 10, GO).await.unwrap_err();
+    assert_eq!(e.status, Some(404), "undeclared");
+    let track = |t: &str| TrackRef {
+        title: t.into(),
+        artist: "A".into(),
+        ..TrackRef::default()
+    };
+    let got = p
+        .track_popularity(&[track("Fixture Hit"), track("Other")], GO)
+        .await
+        .unwrap();
+    assert_eq!(got, [Some(80.0), None]);
+    let trends = p.trending("album", &lang, GO).await.unwrap();
+    assert_eq!(trends[0]["title"], "Fixture Trend");
     h.finish().await;
     s.finish().await;
 }

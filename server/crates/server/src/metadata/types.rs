@@ -94,6 +94,8 @@ pub struct PersonDetails {
     pub disambiguation: Option<String>,
     pub artist_type: Option<String>,
     pub canonical_id: Option<String>,
+    /// The ids other providers hold the artist under: `(provider, value)`.
+    pub external_ids: Vec<(String, String)>,
 }
 
 /// `PersonCreditItem` objects (meta rule 34), one list per side; a music provider answers `albums`, the
@@ -103,6 +105,4 @@ pub struct Credits {
     pub cast: Vec<Value>,
     pub crew: Vec<Value>,
     pub albums: Vec<Value>,
-    /// A music artist's most listened recordings, at most 10.
-    pub top_recordings: Vec<Value>,
 }

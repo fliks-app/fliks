@@ -24,8 +24,8 @@ pub use language::{LanguageCache, Override};
 pub use orchestrator::{Key, prune_snapshots};
 use provider::Absent;
 pub use provider::{
-    Call, CandidateSlot, EditionRef, ImageCandidate, ImageScope, LyricsHit, LyricsQuery,
-    MetadataProvider, Search, Target,
+    ArtistRef, Call, CandidateSlot, Discovery, EditionRef, ImageCandidate, ImageScope, LyricsHit,
+    LyricsQuery, MetadataProvider, Search, Target, TrackRef,
 };
 pub use routes::*;
 pub use search::*;
@@ -105,14 +105,18 @@ impl Metadata {
             .cloned()
     }
 
-    /// The available providers that declare `lyrics`: the named ones first (in that order), then the rest in
+    /// The available providers for which `has` holds: the named ones first (in that order), then the rest in
     /// registration order.
-    pub fn lyrics_providers(&self, named: &[String]) -> Vec<Arc<dyn MetadataProvider>> {
+    pub fn capable(
+        &self,
+        named: &[String],
+        has: impl Fn(&dyn MetadataProvider) -> bool,
+    ) -> Vec<Arc<dyn MetadataProvider>> {
         let d = self.dynamic.read_clean();
         let ready = |id: &Namespace| {
             d.providers
                 .get(id)
-                .filter(|p| p.available() && p.has_lyrics())
+                .filter(|p| p.available() && has(p.as_ref()))
                 .cloned()
         };
         let mut ids: Vec<Namespace> = vec![];

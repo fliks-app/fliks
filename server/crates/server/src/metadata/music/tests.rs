@@ -1,7 +1,7 @@
 //! A music provider that answers what a test puts in it, for the apply and identify tests.
 use crate::metadata::{
-    Call, Credits, EditionRef, LyricsHit, LyricsQuery, MetadataProvider, PersonDetails, Search,
-    Upstream,
+    ArtistRef, Call, Credits, Discovery, EditionRef, LyricsHit, LyricsQuery, MetadataProvider,
+    PersonDetails, Search, TrackRef, Upstream,
 };
 use crate::sync::MutexExt;
 use fliks_domain::{
@@ -11,6 +11,7 @@ use fliks_domain::{
         language::Resolved,
         limiter::{Limits, Priority},
     },
+    music::discovery::{SimilarArtist, TopTrack},
 };
 use serde_json::Value;
 use std::{collections::HashMap, sync::Mutex};
@@ -27,8 +28,13 @@ pub(crate) struct MusicFake {
     pub found: Mutex<Vec<Value>>,
     /// The discography `person_credits` answers.
     pub albums: Mutex<Vec<Value>>,
-    /// The `topRecordings` `person_credits` answers.
-    pub top: Mutex<Vec<Value>>,
+    /// What the discovery calls answer; the provider declares each one only when set.
+    pub top_tracks: Mutex<Option<Vec<TopTrack>>>,
+    pub similar: Mutex<Option<Vec<SimilarArtist>>>,
+    pub popularity: Mutex<Option<Vec<Option<f32>>>>,
+    pub trends: Mutex<Option<Vec<Value>>>,
+    /// Every discovery call fails with a 503.
+    pub discovery_down: std::sync::atomic::AtomicBool,
     /// What `fetch_person` answers; a 404 when none.
     pub person: Mutex<Option<PersonDetails>>,
     /// The releases `recording_releases` answers per recording id.
@@ -47,6 +53,17 @@ pub(crate) struct MusicFake {
 }
 
 impl MusicFake {
+    fn discovered<T: Send + 'static>(&self, v: Option<T>) -> Call<'static, T> {
+        let down = self
+            .discovery_down
+            .load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move {
+            match v {
+                Some(v) if !down => Ok(v),
+                _ => Err(Upstream::new(Some(503), "down")),
+            }
+        })
+    }
     pub fn calls(&self) -> Vec<String> {
         self.calls.lock_clean().clone()
     }
@@ -100,6 +117,53 @@ impl MetadataProvider for MusicFake {
             }
             Ok(r)
         })
+    }
+    fn has_discovery(&self, d: Discovery) -> bool {
+        match d {
+            Discovery::TopTracks => self.top_tracks.lock_clean().is_some(),
+            Discovery::SimilarArtists => self.similar.lock_clean().is_some(),
+            Discovery::TrackPopularity => self.popularity.lock_clean().is_some(),
+            Discovery::Trending => self.trends.lock_clean().is_some(),
+        }
+    }
+    fn top_tracks<'a>(
+        &'a self,
+        a: &'a ArtistRef,
+        _: usize,
+        _: Priority,
+    ) -> Call<'a, Vec<TopTrack>> {
+        self.calls
+            .lock_clean()
+            .push(format!("top_tracks {}", a.name));
+        self.discovered(self.top_tracks.lock_clean().clone())
+    }
+    fn similar_artists<'a>(
+        &'a self,
+        a: &'a ArtistRef,
+        _: usize,
+        _: Priority,
+    ) -> Call<'a, Vec<SimilarArtist>> {
+        self.calls.lock_clean().push(format!("similar {}", a.name));
+        self.discovered(self.similar.lock_clean().clone())
+    }
+    fn track_popularity<'a>(
+        &'a self,
+        t: &'a [TrackRef],
+        _: Priority,
+    ) -> Call<'a, Vec<Option<f32>>> {
+        self.calls
+            .lock_clean()
+            .push(format!("popularity {}", t.len()));
+        self.discovered(self.popularity.lock_clean().clone())
+    }
+    fn trending<'a>(
+        &'a self,
+        target: &'a str,
+        _: &'a Resolved,
+        _: Priority,
+    ) -> Call<'a, Vec<Value>> {
+        self.calls.lock_clean().push(format!("trending {target}"));
+        self.discovered(self.trends.lock_clean().clone())
     }
     fn has_recording_releases(&self) -> bool {
         true
@@ -193,11 +257,9 @@ impl MetadataProvider for MusicFake {
     }
     fn person_credits<'a>(&'a self, _: &'a str, _: &'a Resolved, _: Priority) -> Call<'a, Credits> {
         let albums = self.albums.lock_clean().clone();
-        let top_recordings = self.top.lock_clean().clone();
         Box::pin(async move {
             Ok(Credits {
                 albums,
-                top_recordings,
                 ..Credits::default()
             })
         })

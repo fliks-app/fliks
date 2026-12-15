@@ -410,8 +410,6 @@ pub struct Track {
     pub explicit: bool,
     pub gain: Option<f64>,
     pub peak: Option<f64>,
-    /// A score of the provider (a listen count), only comparable inside one provider.
-    pub popularity: Option<f64>,
     pub credits: Vec<Credit>,
     pub works: Vec<WorkRef>,
 }
@@ -442,7 +440,6 @@ fn track(v: &Value, index: usize) -> Result<Track, &'static str> {
         explicit: flag(v, "explicit").unwrap_or(false),
         gain: float(v, "gain", |n| n.abs() <= 100.0),
         peak: float(v, "peak", |n| n > 0.0 && n <= 100.0),
-        popularity: float(v, "popularity", |n| n >= 0.0),
         credits: all,
         works: v
             .get("works")
@@ -517,6 +514,33 @@ pub struct Person {
     pub place_of_birth: Option<String>,
     pub biography: Option<String>,
     pub avatar_url: Option<String>,
+    /// The ids other providers hold the artist under (`provider`, `value`), at most [`MAX_EXTERNAL_IDS`].
+    pub external_ids: Vec<(String, String)>,
+}
+
+pub const MAX_EXTERNAL_IDS: usize = 20;
+
+/// `externalIds`: `{provider, value}` entries with a provider name of the namespace grammar and a bounded value.
+fn external_ids(v: &Value) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for e in v
+        .get("externalIds")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let (Some(p), Some(value)) = (text(e, "provider", 32), text(e, "value", 128)) else {
+            continue;
+        };
+        let name = p.starts_with(|c: char| c.is_ascii_lowercase())
+            && p.len() >= 2
+            && p.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+        if name && !out.iter().any(|(q, _)| *q == p) && out.len() < MAX_EXTERNAL_IDS {
+            out.push((p, value));
+        }
+    }
+    out
 }
 
 pub fn person(v: &Value) -> Result<Person, &'static str> {
@@ -534,6 +558,7 @@ pub fn person(v: &Value) -> Result<Person, &'static str> {
         place_of_birth: text(v, "placeOfBirth", MAX_NAME),
         biography: prose(v, "biography", MAX_OVERVIEW),
         avatar_url: image(v, "avatarUrl"),
+        external_ids: external_ids(v),
     })
 }
 
@@ -782,7 +807,7 @@ mod tests {
     }
 
     #[test]
-    fn genres_and_track_popularity_are_bounded() {
+    fn genres_are_bounded() {
         let many: Vec<String> = (0..30).map(|i| format!("g{i}")).collect();
         let a = album(&json!({"externalId": A, "title": "T", "genres": many})).unwrap();
         assert_eq!(a.genres.len(), 20);
@@ -790,10 +815,5 @@ mod tests {
             "genres": [" Rock ", "rock", "", "x".repeat(65), 3, "Pop"]}))
         .unwrap();
         assert_eq!(a.genres, ["Rock", "Pop"]);
-        let e = edition(&json!({"externalId": A, "title": "T", "tracks": [
-            {"title": "a", "popularity": 12.5}, {"title": "b", "popularity": -1}, {"title": "c", "popularity": "x"}]}))
-        .unwrap();
-        let p: Vec<_> = e.tracks.iter().map(|t| t.popularity).collect();
-        assert_eq!(p, [Some(12.5), None, None]);
     }
 }

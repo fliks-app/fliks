@@ -3,6 +3,7 @@ use super::tests::{ARTIST, GROUP, MusicFake, RELEASE};
 use crate::sync::MutexExt;
 use crate::{auth::testing as session, config::Config, state::AppState};
 use axum::{Router, body::Body, http::Request};
+use fliks_domain::music::discovery::{SimilarArtist, TopTrack};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -347,7 +348,7 @@ async fn resolve_moves_a_search_only_hit_to_the_namespace_that_serves_the_page(p
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_recordings(pool: PgPool) {
+async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_tracks(pool: PgPool) {
     let single = "6c1e4f20-b4a2-4a53-9d0e-5a1c1f7a2b01";
     let f = fake();
     *f.person.lock_clean() = Some(crate::metadata::PersonDetails {
@@ -360,7 +361,16 @@ async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_record
         json!({"externalId": GROUP, "title": "Alpha", "primaryType": "album", "firstReleaseDate": "1999-05-01"}),
         json!({"externalId": single, "title": "Beta", "primaryType": "single", "firstReleaseDate": "2001"}),
     ];
-    *f.top.lock_clean() = vec![json!({"recordingId": OWNED, "title": "One", "listenCount": 9})];
+    *f.top_tracks.lock_clean() = Some(vec![TopTrack {
+        title: "One".into(),
+        recording_id: Some(OWNED.into()),
+        isrc: None,
+        external_id: None,
+        duration_ms: None,
+        album_title: Some("Alpha".into()),
+        cover_url: None,
+        listen_count: Some(9),
+    }]);
     let (app, t) = ctx(&pool, f).await;
     let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}");
     let (s, v) = get(&app, &t, &uri).await;
@@ -392,6 +402,8 @@ async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_record
         (Some(10), Some(true), Some(GROUP))
     );
     assert_eq!(v["popular"][0]["track"]["itemId"], 1);
+    assert_eq!(v["popular"][0]["albumExternalId"], GROUP);
+    assert_eq!(v["popular"][0]["resolve"], false);
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM persons")
             .fetch_one(&pool)
@@ -598,4 +610,202 @@ async fn without_a_music_search_provider_only_the_asked_walks_run(pool: PgPool) 
     assert_eq!(v["catalog"]["albums"], json!([]), "{v}");
     let (_, v) = get(&app, &t, "/api/music/search?q=own&kinds=albums").await;
     assert_eq!(v["catalog"]["albums"][0]["externalId"], GROUP, "{v}");
+}
+
+fn neighbours() -> Vec<SimilarArtist> {
+    vec![
+        SimilarArtist {
+            name: "Mbid Neighbour".into(),
+            mbid: Some(OTHER.into()),
+            external_id: None,
+            image_url: None,
+            score: Some(0.9),
+        },
+        SimilarArtist {
+            name: "Id Neighbour".into(),
+            mbid: None,
+            external_id: Some("x9".into()),
+            image_url: None,
+            score: None,
+        },
+    ]
+}
+
+fn named_fake() -> MusicFake {
+    let f = fake();
+    *f.person.lock_clean() = Some(crate::metadata::PersonDetails {
+        name: Some("Ana".into()),
+        ..Default::default()
+    });
+    f
+}
+
+#[sqlx::test(migrations = false)]
+async fn similar_artists_resolve_unless_they_carry_a_musicbrainz_id(pool: PgPool) {
+    let f = named_fake();
+    *f.similar.lock_clean() = Some(neighbours());
+    let (app, t) = ctx(&pool, f).await;
+    let (s, v) = get(
+        &app,
+        &t,
+        &format!("/api/metadata/musicbrainz/artist/{ARTIST}/similar"),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let l = v.as_array().unwrap();
+    assert_eq!(
+        (
+            l[0]["provider"].as_str(),
+            l[0]["externalId"].as_str(),
+            l[0]["resolve"].as_bool()
+        ),
+        (Some("musicbrainz"), Some(OTHER), Some(false))
+    );
+    assert_eq!(
+        (l[1]["externalId"].as_str(), l[1]["resolve"].as_bool()),
+        (Some("x9"), Some(true))
+    );
+    let (s, _) = get(&app, &t, "/api/metadata/musicbrainz/artist/nope/similar").await;
+    assert_eq!(s, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_a_discovery_provider_the_sections_are_empty(pool: PgPool) {
+    let (app, t) = ctx(&pool, named_fake()).await;
+    let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}");
+    let (s, v) = get(&app, &t, &format!("{uri}/similar")).await;
+    assert_eq!((s, v), (200, json!([])));
+    let (s, v) = get(&app, &t, &format!("{uri}/discography")).await;
+    assert_eq!((s, &v["popular"]), (200, &json!([])));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failing_discovery_provider_leaves_the_sections_empty(pool: PgPool) {
+    let f = named_fake();
+    *f.similar.lock_clean() = Some(neighbours());
+    *f.top_tracks.lock_clean() = Some(vec![]);
+    f.discovery_down
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let (app, t) = ctx(&pool, f).await;
+    let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}");
+    let (s, v) = get(&app, &t, &format!("{uri}/similar")).await;
+    assert_eq!((s, v), (200, json!([])));
+    let (s, v) = get(&app, &t, &format!("{uri}/discography")).await;
+    assert_eq!((s, &v["popular"]), (200, &json!([])));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_top_track_without_a_recording_id_is_resolved_at_click(pool: PgPool) {
+    let f = named_fake();
+    *f.top_tracks.lock_clean() = Some(vec![TopTrack {
+        title: "Elsewhere".into(),
+        recording_id: None,
+        isrc: None,
+        external_id: Some("t7".into()),
+        duration_ms: None,
+        album_title: None,
+        cover_url: None,
+        listen_count: None,
+    }]);
+    let (app, t) = ctx(&pool, f).await;
+    let (_, v) = get(
+        &app,
+        &t,
+        &format!("/api/metadata/musicbrainz/artist/{ARTIST}/discography"),
+    )
+    .await;
+    let p = &v["popular"][0];
+    assert_eq!(
+        (
+            p["resolve"].as_bool(),
+            p["externalId"].as_str(),
+            p["provider"].as_str(),
+            p["recordingId"].is_null()
+        ),
+        (Some(true), Some("t7"), Some("musicbrainz"), true)
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn no_trends_without_a_discovery_provider(pool: PgPool) {
+    let (app, t) = ctx(&pool, fake()).await;
+    let (_, v) = get(&app, &t, "/api/metadata/trending/album").await;
+    assert_eq!(v, json!([]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn trends_come_from_a_discovery_provider(pool: PgPool) {
+    let f = fake();
+    *f.trends.lock_clean() = Some(vec![
+        json!({"externalId": GROUP, "title": "Alpha", "primaryType": "album"}),
+    ]);
+    let (app, t) = ctx(&pool, f).await;
+    let (s, v) = get(&app, &t, "/api/metadata/trending/album").await;
+    assert_eq!((s, v.as_array().map(Vec::len)), (200, Some(1)), "{v}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_popularity_a_provider_gives_is_stored_on_the_tracks(pool: PgPool) {
+    let _ = ctx(&pool, fake()).await;
+    let st = AppState::new(
+        pool.clone(),
+        Config::from_lookup(|_| None),
+        "0123456789abcdef0123456789abcdef",
+    );
+    let f = MusicFake::default();
+    *f.popularity.lock_clean() = Some(vec![Some(42.0)]);
+    st.metadata.add_plugin(Arc::new(f));
+    super::discovery::fill_popularity(&st, 10).await;
+    let got: Option<f64> =
+        sqlx::query_scalar(r#"SELECT popularity FROM track_details WHERE "itemId" = 1"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(got, Some(42.0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_popularity_migration_rescales_smart_rule_bounds(pool: PgPool) {
+    let _ = ctx(&pool, fake()).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO playlists (id, name, "ownerId", rules) VALUES (7, 'Smart', 1,
+             '{"match":"all","criteria":[{"type":"favourite","value":true},
+               {"type":"popularity","min":9,"max":null},{"type":"popularity","max":99999999}],
+               "sort":{"by":"title","descending":false},"limit":null}')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../../../migrations/1789000001530_music-popularity-scale.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let c: Value = sqlx::query_scalar(r#"SELECT rules->'criteria' FROM playlists WHERE id = 7"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(c[0], json!({"type": "favourite", "value": true}));
+    assert_eq!(c[1]["min"], json!(12.5), "12.5 * log10(10)");
+    assert!(c[1]["max"].is_null());
+    assert_eq!(c[2]["max"].as_f64(), Some(100.0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_admin_switches_a_discovery_provider_off(pool: PgPool) {
+    let f = named_fake();
+    *f.similar.lock_clean() = Some(neighbours());
+    let (app, t) = ctx(&pool, f).await;
+    let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}/similar");
+    let (_, v) = get(&app, &t, &uri).await;
+    assert_eq!(v.as_array().map(Vec::len), Some(2));
+    sqlx::query(
+        r#"INSERT INTO app_settings (key, value) VALUES ('music.discovery_disabled', '["musicbrainz"]')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, v) = get(&app, &t, &uri).await;
+    assert_eq!(v, json!([]));
 }

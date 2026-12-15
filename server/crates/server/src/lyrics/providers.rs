@@ -19,9 +19,10 @@ const MISS_DAYS: i32 = 30;
 /// The available lyrics providers in `lyrics.provider_order`, less those of `lyrics.disabled_providers`.
 async fn providers(st: &AppState) -> Vec<Arc<dyn MetadataProvider>> {
     let off = settings::list(&st.db, "lyrics.disabled_providers").await;
-    let mut all = st
-        .metadata
-        .lyrics_providers(&settings::list(&st.db, "lyrics.provider_order").await);
+    let mut all = st.metadata.capable(
+        &settings::list(&st.db, "lyrics.provider_order").await,
+        |p| p.has_lyrics(),
+    );
     all.retain(|p| !off.iter().any(|n| n == p.id().as_str()));
     all
 }

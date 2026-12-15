@@ -38,7 +38,7 @@ wasmtime::component::bindgen!({
 });
 
 /// The `full-provider` world, for the `metadata-provider`, `scene`, `lyrics-provider`, `image-provider`, `image-source`
-/// and `kind-finder` exports only: its other interfaces are the `plugin` world's.
+/// `kind-finder` and `music-discovery` exports only: its other interfaces are the `plugin` world's.
 mod provider_world {
     wasmtime::component::bindgen!({
         path: "../plugin-sdk/wit",
@@ -70,10 +70,14 @@ pub use fliks::plugin::types::{
 };
 pub use provider_world::exports::fliks::plugin::{
     image_provider as wit_images, image_source as wit_bytes, kind_finder as wit_kind_finder,
-    lyrics_provider as wit_lyrics, metadata_provider as wit_provider, scene as wit_scene,
+    lyrics_provider as wit_lyrics, metadata_provider as wit_provider,
+    music_discovery as wit_discovery, scene as wit_scene,
 };
 
 /// Whether the manifest's `provider` block declares `cap` under any kind.
+/// The capabilities that make a provider export `music-discovery`.
+pub const DISCOVERY: [&str; 4] = ["topTracks", "similarArtists", "trackPopularity", "trending"];
+
 fn declares(manifest: &Json, cap: &str) -> bool {
     manifest["provider"]["kinds"]
         .as_object()
@@ -419,6 +423,8 @@ pub struct Inst {
     bytes: Option<wit_bytes::Guest>,
     /// The optional `kind-finder` export, of a provider that declares `findByKind`.
     kind_finder: Option<wit_kind_finder::Guest>,
+    /// The optional `music-discovery` export, of a provider that declares a discovery capability.
+    discovery: Option<wit_discovery::Guest>,
     cfg_gen: u64,
 }
 
@@ -451,6 +457,11 @@ impl Inst {
     pub fn kind_finder(&mut self) -> (&wit_kind_finder::Guest, &mut Store<Ctx>) {
         let finder = self.kind_finder.as_ref().expect("a kind finder instance");
         (finder, &mut self.store)
+    }
+
+    pub fn discovery(&mut self) -> (&wit_discovery::Guest, &mut Store<Ctx>) {
+        let d = self.discovery.as_ref().expect("a discovery instance");
+        (d, &mut self.store)
     }
 }
 
@@ -559,6 +570,7 @@ pub struct PluginRt {
     images_idx: Option<wit_images::GuestIndices>,
     bytes_idx: Option<wit_bytes::GuestIndices>,
     kind_finder_idx: Option<wit_kind_finder::GuestIndices>,
+    discovery_idx: Option<wit_discovery::GuestIndices>,
     pub jobs: HashMap<String, Lane>,
     sup: Mutex<Sup>,
     state: watch::Sender<State>,
@@ -614,6 +626,7 @@ pub struct Linked {
     images_idx: Option<wit_images::GuestIndices>,
     bytes_idx: Option<wit_bytes::GuestIndices>,
     kind_finder_idx: Option<wit_kind_finder::GuestIndices>,
+    discovery_idx: Option<wit_discovery::GuestIndices>,
 }
 
 impl Linked {
@@ -638,6 +651,9 @@ impl Linked {
         let kind_finder_idx = (provider && declares(manifest, "findByKind"))
             .then(|| wit_kind_finder::GuestIndices::new(&instance_pre))
             .transpose()?;
+        let discovery_idx = (provider && DISCOVERY.iter().any(|c| declares(manifest, c)))
+            .then(|| wit_discovery::GuestIndices::new(&instance_pre))
+            .transpose()?;
         Ok(Linked {
             pre: PluginPre::new(instance_pre)?,
             provider_idx,
@@ -646,6 +662,7 @@ impl Linked {
             images_idx,
             bytes_idx,
             kind_finder_idx,
+            discovery_idx,
         })
     }
 }
@@ -666,6 +683,7 @@ impl PluginRt {
             images_idx,
             bytes_idx,
             kind_finder_idx,
+            discovery_idx,
         } = linked;
         let jobs = manifest["jobs"]
             .as_array()
@@ -693,6 +711,7 @@ impl PluginRt {
             images_idx,
             bytes_idx,
             kind_finder_idx,
+            discovery_idx,
             jobs,
             sup: Mutex::new(Sup {
                 crashes: VecDeque::new(),
@@ -837,65 +856,81 @@ impl PluginRt {
             });
         let fail = |e: String| SpawnError::Failed(e);
         let work = async {
-            let (guest, prov, scene, lyrics, images, bytes, kind_finder) = match &self.provider_idx
-            {
-                None => (
-                    self.pre
-                        .instantiate_async(&mut store)
-                        .await
-                        .map_err(|e| fail(format!("{e:?}")))?,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                ),
-                Some(idx) => {
-                    let instance = self
-                        .pre
-                        .instance_pre()
-                        .instantiate_async(&mut store)
-                        .await
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let guest =
-                        Plugin::new(&mut store, &instance).map_err(|e| fail(format!("{e:?}")))?;
-                    let prov = idx
-                        .load(&mut store, &instance)
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let scene = self
-                        .scene_idx
-                        .as_ref()
-                        .map(|i| i.load(&mut store, &instance))
-                        .transpose()
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let lyrics = self
-                        .lyrics_idx
-                        .as_ref()
-                        .map(|i| i.load(&mut store, &instance))
-                        .transpose()
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let images = self
-                        .images_idx
-                        .as_ref()
-                        .map(|i| i.load(&mut store, &instance))
-                        .transpose()
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let bytes = self
-                        .bytes_idx
-                        .as_ref()
-                        .map(|i| i.load(&mut store, &instance))
-                        .transpose()
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    let kind_finder = self
-                        .kind_finder_idx
-                        .as_ref()
-                        .map(|i| i.load(&mut store, &instance))
-                        .transpose()
-                        .map_err(|e| fail(format!("{e:?}")))?;
-                    (guest, Some(prov), scene, lyrics, images, bytes, kind_finder)
-                }
-            };
+            let (guest, prov, scene, lyrics, images, bytes, kind_finder, discovery) =
+                match &self.provider_idx {
+                    None => (
+                        self.pre
+                            .instantiate_async(&mut store)
+                            .await
+                            .map_err(|e| fail(format!("{e:?}")))?,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    ),
+                    Some(idx) => {
+                        let instance = self
+                            .pre
+                            .instance_pre()
+                            .instantiate_async(&mut store)
+                            .await
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let guest = Plugin::new(&mut store, &instance)
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let prov = idx
+                            .load(&mut store, &instance)
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let scene = self
+                            .scene_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let lyrics = self
+                            .lyrics_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let images = self
+                            .images_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let bytes = self
+                            .bytes_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let kind_finder = self
+                            .kind_finder_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        let discovery = self
+                            .discovery_idx
+                            .as_ref()
+                            .map(|i| i.load(&mut store, &instance))
+                            .transpose()
+                            .map_err(|e| fail(format!("{e:?}")))?;
+                        (
+                            guest,
+                            Some(prov),
+                            scene,
+                            lyrics,
+                            images,
+                            bytes,
+                            kind_finder,
+                            discovery,
+                        )
+                    }
+                };
             let check = guest
                 .fliks_plugin_guest()
                 .call_hello(&mut store, &env.cfg.core_version, &config)
@@ -910,10 +945,11 @@ impl PluginRt {
                 images,
                 bytes,
                 kind_finder,
+                discovery,
                 check,
             ))
         };
-        let (guest, prov, scene, lyrics, images, bytes, kind_finder, check) =
+        let (guest, prov, scene, lyrics, images, bytes, kind_finder, discovery, check) =
             match tokio::time::timeout(hello, work).await {
                 Ok(Ok(r)) => r,
                 Ok(Err(SpawnError::Failed(m))) if store.data().budget_refused => {
@@ -945,6 +981,7 @@ impl PluginRt {
             images,
             bytes,
             kind_finder,
+            discovery,
             cfg_gen: self.cfg_gen.load(Ordering::SeqCst),
         })
     }

@@ -1,4 +1,5 @@
 //! Music records and rules (`docs/spec/music.md`).
+pub mod discovery;
 pub mod group;
 pub mod matcher;
 pub mod path;

@@ -155,70 +155,21 @@
               "year": 2001
             }
           ],
-          "popular": [
-            {
-              "albumExternalId": "b2b2b2b2-0000-4000-8000-000000000001",
-              "albumTitle": "Parity Album",
-              "coverUrl": "/api/images/remote/GIpI_ujVJtkiAbBNEe8vUw/aHR0cHM6Ly9jb3ZlcmFydGFyY2hpdmUub3JnL3JlbGVhc2UvYzNjM2MzYzMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDExL2Zyb250LTI1MA",
-              "durationMs": 180000,
-              "listenCount": 900,
-              "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
-              "title": "Parity Track One",
-              "track": {
-                "albumTitle": "Parity Album",
-                "artists": [],
-                "credits": [],
-                "discNumber": 1,
-                "discTitle": null,
-                "durationSeconds": 180,
-                "explicit": false,
-                "favourite": false,
-                "fieldSources": {},
-                "gain": null,
-                "hasFile": true,
-                "itemId": 201,
-                "label": null,
-                "lastPlayedAt": null,
-                "mediaFileId": 201,
-                "mediaId": 201,
-                "monitored": true,
-                "orphaned": false,
-                "peak": null,
-                "playCount": 0,
-                "position": 1,
-                "posterUrl": null,
-                "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
-                "title": "Parity Track One",
-                "trackNumber": 1,
-                "works": []
-              }
-            },
-            {
-              "albumExternalId": "b2b2b2b2-0000-4000-8000-000000000001",
-              "albumTitle": "Parity Album",
-              "coverUrl": "/api/images/remote/GIpI_ujVJtkiAbBNEe8vUw/aHR0cHM6Ly9jb3ZlcmFydGFyY2hpdmUub3JnL3JlbGVhc2UvYzNjM2MzYzMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDExL2Zyb250LTI1MA",
-              "durationMs": 200000,
-              "listenCount": 700,
-              "recordingId": "d4d4d4d4-0000-4000-8000-000000000012",
-              "title": "Parity Track Two",
-              "track": null
-            },
-            {
-              "albumExternalId": "b2b2b2b2-0000-4000-8000-000000000001",
-              "albumTitle": "Parity Album",
-              "coverUrl": "/api/images/remote/GIpI_ujVJtkiAbBNEe8vUw/aHR0cHM6Ly9jb3ZlcmFydGFyY2hpdmUub3JnL3JlbGVhc2UvYzNjM2MzYzMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDExL2Zyb250LTI1MA",
-              "durationMs": 240000,
-              "listenCount": 500,
-              "recordingId": "d4d4d4d4-0000-4000-8000-000000000013",
-              "title": "Parity Track Three",
-              "track": null
-            }
-          ]
+          "popular": []
         },
         "status": 200
       },
       "method": "GET",
       "path": "/api/metadata/musicbrainz/artist/a1a1a1a1-0000-4000-8000-000000000001/discography"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": [],
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/metadata/musicbrainz/artist/a1a1a1a1-0000-4000-8000-000000000001/similar"
     }
   ]
 }

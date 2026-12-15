@@ -529,31 +529,32 @@ async fn mark_target(
 }
 
 /// The week's most listened albums, artists or recordings (`target`), as search hits; empty when
-/// no music provider serves lists (`docs/spec/metadata.md` rule 56).
+/// no provider declares `trending` (`docs/spec/metadata.md` rule 56).
 #[utoipa::path(get, path = "/api/metadata/trending/album", responses((status = 200)))]
 pub async fn trending_album(State(st): State<AppState>, a: Authed, Query(q): Pairs) -> Res {
     a.require(Action::Read, Subject::Media)?;
     let kind = MediaKind::Album;
     let target = target(kind, bare(&q, "target").as_deref())?;
-    let Some(p) = st.metadata.lister(kind) else {
+    let lang = lang(&st, &a).await?;
+    let asked = target.map_or("album", Target::as_str);
+    let Some((p, records)) =
+        super::music::discovery::trending(&st, asked, &lang, Priority::Interactive)
+            .await
+            .map_err(|(p, e)| fail(p, &e, false))?
+    else {
         return Ok(Json(json!([])));
     };
-    let params = [(
-        "target".to_owned(),
-        target.map_or("album", Target::as_str).to_owned(),
-    )];
-    let lang = lang(&st, &a).await?;
-    let v = st
-        .metadata
-        .list(p, kind, "trending", &params, &lang, Priority::Interactive)
-        .await
-        .map_err(|(p, e)| fail(p, &e, false))?;
     let known = st.namespaces();
-    let mut hits: Vec<Value> = v
-        .as_array()
-        .into_iter()
-        .flatten()
+    let resolve = !st.metadata.of(p).has_work(kind);
+    let mut hits: Vec<Value> = records
+        .iter()
         .filter_map(|v| target_hit(&known, kind, p, target, v))
+        .map(|mut h| {
+            if resolve {
+                h["resolve"] = true.into();
+            }
+            h
+        })
         .collect();
     mark_target(&st.db, &a, kind, target, &mut hits).await?;
     Ok(super::routes::keyed(&st, Value::Array(hits)).await)
