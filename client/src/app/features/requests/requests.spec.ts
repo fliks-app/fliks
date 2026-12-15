@@ -134,24 +134,6 @@ describe('RequestsComponent', () => {
     }
   });
 
-  it('opens the problems view from the URL and keeps the request list quiet', async () => {
-    const { cmp, query, list } = setup();
-    await Promise.resolve();
-    const before = list.mock.calls.length;
-    query.next(convertToParamMap({ view: 'problems', status: 'active' }));
-    expect(cmp.problemsView()).toBe(true);
-    expect(cmp.problemStatus()).toBe('active');
-    expect(cmp.statusFilter()).toBe('');
-    cmp.reload();
-    expect(list.mock.calls.length).toBe(before);
-  });
-
-  it('writes the Problems kind to the URL with the Open status', async () => {
-    const { cmp, navigate } = setup();
-    await cmp.onKindChange('problems');
-    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { view: 'problems', status: 'active' } }));
-  });
-
   it('lists only the caller\'s rows on the Mine filter', async () => {
     const { cmp, list } = setup();
     await Promise.resolve();

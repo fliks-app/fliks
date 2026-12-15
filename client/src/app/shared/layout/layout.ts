@@ -325,8 +325,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   );
   /** Media count per library ID. */
   readonly libraryCounts = signal<Record<number, number>>({});
-  /** Badge counts by contribution `badgeKey` — the API's `badgeCounts` map
-   *  plus `pendingRequests` folded in, so lookup stays one generic line. */
+  /** Badge counts by contribution `badgeKey`: the API's `badgeCounts` map plus `pendingRequests` and `openProblems`. */
   readonly badgeCounts = signal<Record<string, number>>({});
 
   private readonly navContrib = inject(NavContributionsService);
@@ -517,7 +516,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   private applyCounts(counts: SidebarCounts) {
     this.libraryCounts.set(counts.mediaByLibrary);
-    this.badgeCounts.set({ ...counts.badgeCounts, pendingRequests: counts.pendingRequests + (counts.openProblems ?? 0) });
+    this.badgeCounts.set({ ...counts.badgeCounts, pendingRequests: counts.pendingRequests, openProblems: counts.openProblems ?? 0 });
     if (counts.attention !== undefined) this.push.setBadge(counts.attention);
   }
 

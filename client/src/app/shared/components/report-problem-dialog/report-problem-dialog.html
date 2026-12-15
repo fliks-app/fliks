@@ -9,7 +9,7 @@
       </div>
       <app-modal-footer>
         <div class="flex flex-wrap justify-end gap-2 px-1 py-1">
-          <a routerLink="/requests" [queryParams]="{ view: 'problems' }" class="btn btn-ghost btn-sm" (click)="close()">{{ 'problems.report.my_reports' | translate }}</a>
+          <a routerLink="/problems" [queryParams]="{ status: 'all' }" class="btn btn-ghost btn-sm" (click)="close()">{{ 'problems.report.my_reports' | translate }}</a>
           <button type="button" class="btn btn-primary btn-sm" (click)="close()">{{ 'common.close' | translate }}</button>
         </div>
       </app-modal-footer>

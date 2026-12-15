@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { setupGuard } from './core/guards/setup.guard';
 import { adminGuard, isAdminGuard } from './core/guards/admin.guard';
@@ -329,6 +329,19 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/requests/requests').then((m) => m.RequestsComponent),
         data: { titleKey: 'requests.title', reuse: true },
+        // Push links of the problems still target `/requests?view=problems`.
+        canActivate: [
+          (r: ActivatedRouteSnapshot) =>
+            r.queryParamMap.get('view') !== 'problems' ||
+            inject(Router).createUrlTree(['/problems'], { queryParams: { status: r.queryParamMap.get('status') } }),
+        ],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+      },
+      {
+        path: 'problems',
+        loadComponent: () =>
+          import('./features/problems/problems').then((m) => m.ProblemsComponent),
+        data: { titleKey: 'problems.title' },
       },
       {
         path: 'calendar',

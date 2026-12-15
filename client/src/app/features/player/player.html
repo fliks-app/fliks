@@ -134,7 +134,7 @@
     [canRetry]="canRetry()"
     [reportable]="reportable"
     (retry)="onRetry()"
-    (report)="onReport()"
+    (report)="onReport('playback')"
     (back)="onBack()"
   />
 
@@ -246,6 +246,8 @@
     (selectAudioTrack)="onSelectAudioTrack($event)"
     [statsVisible]="statsVisible()"
     (toggleStats)="statsVisible.set(!statsVisible())"
+    [reportable]="reportable"
+    (report)="onReport()"
     (toggleFillScreen)="fillScreen.set(!fillScreen())"
     (openMedia)="onOpenMedia()"
     [fillScreen]="fillScreen()"

@@ -16,6 +16,7 @@ export const CORE_NAV_CONTRIBUTIONS: readonly UiContribution[] = [
   { id: 'core.history', slot: 'nav.main', weight: 2200, labelKey: 'nav.history', icon: 'history', action: { kind: 'route', path: '/history' } },
 
   { id: 'core.requests', slot: 'nav.acquisition', weight: 100, labelKey: 'nav.requests', icon: 'clipboard-list', badge: 'pendingRequests', tone: 'danger', when: [not('isTv'), 'hasPermission:requests.create'], action: { kind: 'route', path: '/requests' } },
+  { id: 'core.problems', slot: 'nav.acquisition', weight: 120, labelKey: 'problems.title', icon: 'triangle-alert', badge: 'openProblems', tone: 'danger', when: [not('isTv'), since('problems')], action: { kind: 'route', path: '/problems' } },
   { id: 'core.activity', slot: 'nav.acquisition', weight: 150, labelKey: 'acquisition_queue.page_title', icon: 'activity', when: [not('isTv'), 'hasPermission:media.grab'], action: { kind: 'route', path: '/acquisition' } },
   { id: 'core.calendar', slot: 'nav.acquisition', weight: 300, labelKey: 'nav.calendar', icon: 'calendar', when: [not('isTv')], action: { kind: 'route', path: '/calendar' } },
 ];

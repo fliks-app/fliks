@@ -1872,12 +1872,6 @@
     "filter_kind_all": "Tous les types",
     "kind_add": "Ajout",
     "kind_delete": "Suppression",
-    "kind_problems": "Problèmes",
-    "problem_filter_active": "Ouverts",
-    "problem_filter_resolved": "Corrigés",
-    "problem_filter_closed": "Fermés",
-    "problem_filter_all": "Tous",
-    "problems_empty": "Aucun problème signalé",
     "col_title": "Titre",
     "col_type": "Type",
     "col_status": "Statut",
@@ -7011,6 +7005,14 @@
     }
   },
   "problems": {
+    "title": "Problèmes",
+    "empty": "Aucun problème signalé",
+    "filter": {
+      "active": "Ouverts",
+      "resolved": "Corrigés",
+      "closed": "Fermés",
+      "all": "Tous"
+    },
     "card": {
       "system": "Système",
       "scope_title": "Titre entier",

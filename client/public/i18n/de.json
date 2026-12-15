@@ -1860,12 +1860,6 @@
     "filter_kind_all": "Alle Typen",
     "kind_add": "Hinzufügen",
     "kind_delete": "Löschung",
-    "kind_problems": "Probleme",
-    "problem_filter_active": "Offen",
-    "problem_filter_resolved": "Behoben",
-    "problem_filter_closed": "Geschlossen",
-    "problem_filter_all": "Alle",
-    "problems_empty": "Keine Probleme gemeldet",
     "col_title": "Titel",
     "col_type": "Typ",
     "col_status": "Status",
@@ -7011,6 +7005,14 @@
     }
   },
   "problems": {
+    "title": "Probleme",
+    "empty": "Keine Probleme gemeldet",
+    "filter": {
+      "active": "Offen",
+      "resolved": "Behoben",
+      "closed": "Geschlossen",
+      "all": "Alle"
+    },
     "card": {
       "system": "System",
       "scope_title": "Ganzer Titel",
