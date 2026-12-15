@@ -1,29 +1,7 @@
 <div class="scroll-ring-safe relative flex h-full min-h-0 flex-col gap-2 overflow-hidden short:gap-1 sm:gap-3 short:sm:gap-1" data-testid="karaoke-stage">
-  <div class="grid min-h-6 shrink-0 place-items-center sm:min-h-10 compact:sm:min-h-6 short:min-h-0 short:sm:min-h-0">
-  <ul class="col-start-1 row-start-1 flex flex-wrap items-center justify-center gap-3 short:absolute short:right-1 short:top-0 short:z-10 short:flex-col short:items-end short:gap-1" [class.invisible]="!rows().length || status()?.error" data-testid="karaoke-scores">
-    @for (r of rows(); track r.userId; let i = $index) {
-      <li class="flex items-center gap-2 rounded-lg bg-base-200 px-3 py-1 short:py-0.5" [class.text-xl]="tv()" [class.text-base]="!tv()">
-        @let s = singer(r.agentId, i);
-        @if (s.mark) {
-          <span [style.color]="s.colour" aria-hidden="true">{{ s.mark }}</span>
-        } @else {
-          <span class="h-3 w-3 rounded-full" [style.background]="s.colour" aria-hidden="true"></span>
-        }
-        <span class="font-medium">{{ r.name }}</span>
-        @if (s.n) {
-          <span class="text-sm text-base-content/60">{{ s.name || ('karaoke.singer_n' | translate: { n: s.n }) }}</span>
-        }
-        <span class="tabular-nums font-bold">{{ r.score }}</span>
-      </li>
-    }
-  </ul>
-
-  @if (!rows().length || status()?.error) {
-    <p class="col-start-1 row-start-1 text-center text-sm" [class]="status()?.error ? 'text-error' : 'text-base-content/60'" [attr.role]="status()?.error ? 'alert' : null" data-testid="karaoke-status">
-      {{ status()?.text }}
-    </p>
+  @if (status(); as st) {
+    <p class="shrink-0 text-center text-sm" [class]="st.error ? 'text-error' : 'text-base-content/60'" [attr.role]="st.error ? 'alert' : null" data-testid="karaoke-status">{{ st.text }}</p>
   }
-  </div>
 
   <canvas #lane data-relayout="lane" class="h-24 w-full shrink-0 text-base-content" [class.hidden]="!karaoke.showLane()" [class.sm:h-40]="!tv()" [class.compact:sm:h-28]="!tv()" [class.short:h-12]="!tv()" [class.short:sm:h-12]="!tv()" aria-hidden="true" data-testid="karaoke-lane"></canvas>
   <span #primary class="hidden text-primary" aria-hidden="true"></span>
@@ -111,16 +89,6 @@
           />
         </div>
         <div class="flex items-center justify-between gap-3">
-          <span class="text-sm font-semibold">{{ 'karaoke.difficulty' | translate }}</span>
-          <div class="join" role="group" [attr.aria-label]="'karaoke.difficulty' | translate">
-            @for (d of difficulties; track d) {
-              <button type="button" class="btn btn-sm join-item" [class.btn-primary]="karaoke.difficulty() === d" [attr.aria-pressed]="karaoke.difficulty() === d" (click)="karaoke.setDifficulty(d)">
-                {{ 'karaoke.difficulty_' + d | translate }}
-              </button>
-            }
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-3">
           <span class="text-sm font-semibold">{{ 'karaoke.key' | translate }}</span>
           <div class="join items-center" role="group" [attr.aria-label]="'karaoke.key' | translate">
             <button type="button" class="btn btn-sm join-item" [disabled]="!!keyBlocked() || targetKey() <= -12" (click)="setPitch(-1)" [attr.aria-label]="'karaoke.key_down' | translate">
@@ -147,38 +115,11 @@
             }
             <p data-testid="karaoke-range">
               {{ a.range }}
-              @if (a.fits !== null) {
-                <span [class.text-success]="a.fits" [class.text-warning]="!a.fits" data-testid="karaoke-range-fit">· {{ (a.fits ? 'karaoke.range_fits' : 'karaoke.range_outside') | translate }}</span>
-              }
             </p>
             @if (a.details) {
               <p class="text-base-content/60">{{ a.details }}</p>
             }
           </div>
-        }
-        @if (canSing) {
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-semibold">
-              {{ 'karaoke.microphone' | translate }}
-              <span class="font-normal text-base-content/60" aria-live="polite" data-testid="karaoke-latency">{{ 'karaoke.latency' | translate: { ms: karaoke.latencyMs() } }}</span>
-            </span>
-            <button type="button" class="btn btn-sm" [disabled]="!karaoke.singing() || !hasMelody()" (click)="calibrate()" data-testid="karaoke-calibrate">
-              {{ 'karaoke.calibrate' | translate }}
-            </button>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm">{{ 'karaoke.latency_adjust' | translate }}</span>
-            <div class="join items-center" role="group" [attr.aria-label]="'karaoke.latency_adjust' | translate">
-              <button type="button" class="btn btn-sm join-item" (click)="karaoke.nudgeLatency(-1)" [attr.aria-label]="'karaoke.latency_less' | translate" data-testid="karaoke-latency-less">
-                <svg [lucideIcon]="icons.Minus" class="h-4 w-4"></svg>
-              </button>
-              <button type="button" class="btn btn-sm join-item" [disabled]="karaoke.latencyMs() === 0" (click)="karaoke.setLatency(0)" data-testid="karaoke-latency-reset">{{ 'karaoke.latency_reset' | translate }}</button>
-              <button type="button" class="btn btn-sm join-item" (click)="karaoke.nudgeLatency(1)" [attr.aria-label]="'karaoke.latency_more' | translate" data-testid="karaoke-latency-more">
-                <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>
-              </button>
-            </div>
-          </div>
-          <p class="min-h-4 text-sm text-base-content/60" [class.invisible]="calibrated() !== false">{{ 'karaoke.calibrate_failed' | translate }}</p>
         }
         @if (canEdit() && !output() && doc().id && doc().synced) {
           <div class="flex items-center justify-between gap-3">

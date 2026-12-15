@@ -4510,7 +4510,7 @@
         "tags": [
           "crate::party"
         ],
-        "summary": "`GET /api/parties/{id}/karaoke/ws?role=singer|display`: any member sends as `singer`, only the party host\nopens a `display`. The credential is the session (cookie, Bearer or `?token=`) or an events `?ticket=`.",
+        "summary": "`GET /api/parties/{id}/karaoke/ws?role=singer|display`: only the party host opens a `display`; `singer`, the\ndefault, is accepted and ignored. The credential is the session (cookie, Bearer or `?token=`) or an events `?ticket=`.",
         "operationId": "karaoke_ws",
         "responses": {
           "101": {}

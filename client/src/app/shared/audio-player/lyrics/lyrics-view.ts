@@ -5,7 +5,7 @@ import { DeviceService } from '../../../core/services/device.service';
 import type { AudioOutput } from '../../../core/services/audio-player/audio-output';
 import type { StructuredLyrics } from '../../../core/services/api/lyrics.models';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
-import { sides } from '../../../core/services/karaoke/karaoke-score';
+import { sides } from '../../../core/services/karaoke/singer-style';
 import { singerStyle } from '../../../core/services/karaoke/singer-style';
 import { activeIndices, cueFills, cuesEnd, cueSegments, toRows } from './lyrics-logic';
 

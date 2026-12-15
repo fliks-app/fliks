@@ -67,7 +67,6 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
         bridge?.registerPluginInstance(VideoCapabilitiesPlugin())
         bridge?.registerPluginInstance(ImmersivePlugin())
         bridge?.registerPluginInstance(OrientationPlugin())
-        bridge?.registerPluginInstance(KaraokeMicPlugin())
         bridge?.registerPluginInstance(PipPlugin())
         bridge?.registerPluginInstance(CastPlugin())
         bridge?.registerPluginInstance(DownloadPlugin())

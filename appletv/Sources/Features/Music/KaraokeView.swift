@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Full-screen karaoke on the playing track: word-filled lyrics with a side per duet agent, the melody
-/// lane, the sound mix (Original, Guide, Instrumental and a vocal level) and the singers' scores.
+/// lane and the sound mix (Original, Guide, Instrumental and a vocal level).
 struct KaraokeView: View {
     let itemId: Int
     let lyrics: StructuredLyrics?
@@ -12,7 +12,7 @@ struct KaraokeView: View {
     @State private var party = PartyService.shared
     @FocusState private var focus: Control?
 
-    private enum Control: Hashable { case mode(KaraokeMode), level, difficulty, keyDown, keyUp, calibrate }
+    private enum Control: Hashable { case mode(KaraokeMode), level, keyDown, keyUp }
 
     var body: some View {
         VStack(spacing: 36) {
@@ -24,8 +24,8 @@ struct KaraokeView: View {
         }
         .padding(.horizontal, 90)
         .padding(.vertical, 50)
-        .task(id: itemId) { await session.open(itemId: itemId, lyrics: lyrics) }
-        .onChange(of: session.phase) { _, p in if p == .ready { focus = session.hasStems ? .mode(session.mode) : .difficulty } }
+        .task(id: itemId) { await session.open(itemId: itemId) }
+        .onChange(of: session.phase) { _, p in if p == .ready { focus = session.hasStems ? .mode(session.mode) : .keyDown } }
         .onChange(of: player.current?.itemId) { _, id in if id != itemId { onClose() } }
         .onDisappear { session.close() }
     }
@@ -37,7 +37,6 @@ struct KaraokeView: View {
                 Text(player.current?.artists ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if !session.results.isEmpty { scoreboard }
         }
     }
 
@@ -64,7 +63,7 @@ struct KaraokeView: View {
                 note(tr("lyrics.none"))
             }
             if let lyrics {
-                PitchLane(lyrics: lyrics, live: session.live)
+                PitchLane(lyrics: lyrics)
                     .frame(height: 170)
             }
         }
@@ -90,17 +89,7 @@ struct KaraokeView: View {
                 .focusSection()
             }
             HStack(spacing: 28) {
-                Button { session.setDifficulty(session.difficulty.next) } label: {
-                    Text("\(tr("karaoke.difficulty")): \(tr("karaoke.difficulty_\(session.difficulty.rawValue)"))")
-                }
-                .focused($focus, equals: .difficulty)
                 if session.keyAvailable { keyControl }
-                if session.cdg == nil, lyrics != nil {
-                    Button { session.calibrate() } label: {
-                        Text("\(tr("karaoke.calibrate")) (\(trp("karaoke.latency", ["ms": "\(Int(session.latencyMs))"])))")
-                    }
-                    .focused($focus, equals: .calibrate)
-                }
             }
             .focusSection()
         }
@@ -120,12 +109,8 @@ struct KaraokeView: View {
     }
 
     @ViewBuilder private var hint: some View {
-        if session.calibrationFailed {
-            Text(tr("karaoke.calibrate_failed")).font(.callout).foregroundStyle(.secondary)
-        } else if session.key != 0, session.hasStems {
+        if session.key != 0, session.hasStems {
             Text(tr("karaoke.key_stems_off")).font(.callout).foregroundStyle(.secondary)
-        } else if session.relayOpen, session.results.isEmpty {
-            Text(tr("karaoke.phones_hint")).font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -156,16 +141,6 @@ struct KaraokeView: View {
         .animation(.easeOut(duration: 0.12), value: focus)
     }
 
-    private var scoreboard: some View {
-        HStack(spacing: 36) {
-            ForEach(session.results, id: \.userId) { r in
-                VStack(spacing: 2) {
-                    Text(party.members.first { $0.userId == r.userId }?.username ?? "").font(.callout).foregroundStyle(.secondary)
-                    Text("\(r.score.score)").font(.title2.monospacedDigit().bold())
-                }
-            }
-        }
-    }
 }
 
 /// The sung line and the ones after it. A duet puts each agent on its own side.
@@ -215,10 +190,9 @@ private struct KaraokeLyricsLines: View {
     }
 }
 
-/// The reference melody as bars (octave folded, golden notes tinted) with the sung pitch at "now".
+/// The reference melody as bars (octave folded, golden notes tinted).
 private struct PitchLane: View {
     let lyrics: StructuredLyrics
-    let live: [Int: Double]
     @State private var player = MusicPlayer.shared
 
     private static let before = 2000.0, after = 6000.0
@@ -236,9 +210,6 @@ private struct PitchLane: View {
                     let rect = CGRect(x: x(n.start), y: y(n.fold) - 9, width: max(8, x(n.end) - x(n.start)), height: 18)
                     let color: Color = n.golden ? .yellow : (lyrics.sides.firstIndex(of: n.agentId ?? "") == 1 ? .pink : .teal)
                     g.fill(Path(roundedRect: rect, cornerRadius: 9), with: .color(color.opacity(n.start <= now && n.end >= now ? 1 : 0.6)))
-                }
-                for fold in live.values {
-                    g.fill(Path(ellipseIn: CGRect(x: x(now) - 12, y: y(fold) - 12, width: 24, height: 24)), with: .color(.white))
                 }
             }
         }

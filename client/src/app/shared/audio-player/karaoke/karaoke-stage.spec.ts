@@ -16,7 +16,7 @@ function remoteOutput(mode: string, level: number) {
   return { stemMode: signal(mode), vocalLevel: signal(level), stemsAvailable: signal(true), pitch: signal(0), position: signal(0), duration: signal(0), playing: signal(false), buffering: signal(false), rate: signal(1), setStemMode: vi.fn(), setVocalLevel: vi.fn(), setPitch: vi.fn() };
 }
 
-function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: boolean; party?: object; item?: object; voice?: object; canEdit?: boolean; pending?: object[]; tv?: boolean } = {}) {
+function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: boolean; party?: object; item?: object; canEdit?: boolean; pending?: object[]; tv?: boolean } = {}) {
   const audio = {
     canShiftKey: signal(opts.canShiftKey ?? true),
     stemMode: signal('original'),
@@ -33,27 +33,12 @@ function create(output?: ReturnType<typeof remoteOutput>, opts: { canShiftKey?: 
     setPitch: vi.fn(),
   };
   const karaoke = {
-    canSing: true,
-    singing: signal(false),
     prepPct: signal(40),
-    starting: signal(false),
-    micIssue: signal(null),
-    difficulty: signal('medium'),
     showLane: signal(true),
     settingsOpen: signal(false),
-    latencyMs: signal(0),
     status: signal({ pitchShift: true }),
-    store: { singers: () => [], frames: () => [] },
     mediaMs: () => 0,
-    results: () => [],
-    finish: vi.fn(),
-    stopSinging: vi.fn(),
-    startSinging: vi.fn(),
-    setDifficulty: vi.fn(),
-    nudgeLatency: vi.fn(),
-    setLatency: vi.fn(),
     itemState: signal(opts.item ?? null),
-    voiceRange: signal(opts.voice ?? null),
     prepare: vi.fn(),
   };
   TestBed.configureTestingModule({
@@ -181,16 +166,15 @@ describe('KaraokeStageComponent mix bar', () => {
     expect(el.querySelector('[data-testid="karaoke-invite-qr"]')).toBeNull();
   });
 
-  it('shows what a key shift lands on, its doubt and whether it fits the voice', () => {
+  it('shows what a key shift lands on and its doubt', () => {
     vi.useFakeTimers();
     const analysis = { tuningCents: 0, lowMidi: 57, highMidi: 69, key: { key: { tonic: 9, mode: 'minor' }, confidence: 0.3, alternative: { tonic: 0, mode: 'major' } } };
-    const { f, el } = create(undefined, { item: { stale: [], analysis }, voice: { lo: 45, hi: 56 } });
+    const { f, el } = create(undefined, { item: { stale: [], analysis } });
     expect(el.querySelector('[data-testid="karaoke-key-estimate"]')!.textContent).toContain('karaoke.key_uncertain');
-    expect(el.querySelector('[data-testid="karaoke-range-fit"]')!.textContent).toContain('karaoke.range_fits');
-    el.querySelector<HTMLButtonElement>('[aria-label="karaoke.key_up"]')!.click();
+    expect(el.querySelector('[data-testid="karaoke-range"]')).not.toBeNull();
     el.querySelector<HTMLButtonElement>('[aria-label="karaoke.key_up"]')!.click();
     f.detectChanges();
-    expect(el.querySelector('[data-testid="karaoke-range-fit"]')!.textContent).toContain('karaoke.range_outside');
+    expect(el.querySelector('[data-testid="karaoke-key-estimate"]')!.textContent).toContain('→');
   });
 
   it('shows nothing of the analysis when the server sent none', () => {

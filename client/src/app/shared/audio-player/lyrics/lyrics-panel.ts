@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -109,11 +109,6 @@ export class LyricsPanelComponent {
   private pendingOffset: { id: number; ms: number } | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.session.stopSinging());
-    // The mic outlives the stage, which is rebuilt on every track: it stops with karaoke, not with the track.
-    effect(() => {
-      if (!this.stage()) untracked(() => (this.session.singing() || this.session.starting()) && this.session.stopSinging());
-    });
     this.session.prepared.pipe(takeUntilDestroyed()).subscribe((id) => {
       if (id === this.itemId()) void this.reload();
     });

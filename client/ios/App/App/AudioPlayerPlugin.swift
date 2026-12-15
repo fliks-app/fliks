@@ -886,11 +886,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         let session = AVAudioSession.sharedInstance()
         let voice = (bridge?.plugin(withName: "NativePlayer") as? NativePlayerPlugin)?.voiceActive ?? false
         let options: AVAudioSession.CategoryOptions = voice ? [.mixWithOthers, .allowAirPlay, .allowBluetoothA2DP] : [.allowAirPlay, .allowBluetoothA2DP]
-        if KaraokeMicPlugin.capturing {
-            try? session.setCategory(.playAndRecord, mode: .default, options: KaraokeMicPlugin.sessionOptions)
-        } else {
-            try? session.setCategory(.playback, mode: .default, options: options)
-        }
+        try? session.setCategory(.playback, mode: .default, options: options)
         try? session.setActive(true)
     }
 

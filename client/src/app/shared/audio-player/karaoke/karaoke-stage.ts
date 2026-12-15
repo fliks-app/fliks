@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, linkedSignal, output, untracked, viewChild } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
@@ -10,11 +10,10 @@ import { DeviceService } from '../../../core/services/device.service';
 import { GUIDE_MIN, MIX_KEY, MODES, readMix, type SavedMix } from '../../../core/services/karaoke/karaoke-mix';
 import { KaraokeRelayService } from '../../../core/services/karaoke/karaoke-relay.service';
 import { KaraokeRequestsService } from '../../../core/services/karaoke/karaoke-requests.service';
-import { KaraokeService, type BoardRow } from '../../../core/services/karaoke/karaoke.service';
-import { intoRange, laneNotes, laneRange } from '../../../core/services/karaoke/pitch-lane';
-import { SURE_KEY, SURE_TEMPO, fitsVoice, keyName, noteName } from '../../../core/services/karaoke/key-analysis';
-import { TOLERANCE, foldedDistance, type Difficulty } from '../../../core/services/karaoke/karaoke-score';
-import { GOLD, SINGER_COLOURS, singerStyle } from '../../../core/services/karaoke/singer-style';
+import { KaraokeService } from '../../../core/services/karaoke/karaoke.service';
+import { laneNotes, laneRange } from '../../../core/services/karaoke/pitch-lane';
+import { SURE_KEY, SURE_TEMPO, keyName, noteName } from '../../../core/services/karaoke/key-analysis';
+import { GOLD, singerStyle } from '../../../core/services/karaoke/singer-style';
 import { PartyService } from '../../../core/services/party/party.service';
 import { qrDataUrl } from '../../../core/utils/qr';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
@@ -23,14 +22,13 @@ import { LyricsViewComponent } from '../lyrics/lyrics-view';
 
 const BEHIND_MS = 2000;
 const AHEAD_MS = 6000;
-const RESULTS_MS = 500;
-const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
+const REFRESH_MS = 500;
 /** Taps on the key buttons gather this long before the track reopens in the new key. */
 const KEY_SETTLE_MS = 600;
 const OFFSET_STEP_MS = 100;
 const MAX_OFFSET_MS = 60000;
 
-/** The karaoke view: lyrics with word fill, the reference melody as a pitch lane, live scores, the mix bar and the settings. */
+/** The karaoke view: lyrics with word fill, the reference melody as a pitch lane, the mix bar and the settings. */
 @Component({
   selector: 'app-karaoke-stage',
   imports: [TranslatePipe, TvSectionDirective, LyricsViewComponent, CdgCanvasComponent, LucideDynamicIcon],
@@ -56,7 +54,6 @@ export class KaraokeStageComponent {
   readonly doc = input.required<StructuredLyrics>();
   /** Another device's session the stage follows; the local player when absent. */
   readonly output = input<AudioOutput | null>(null);
-  readonly title = input('');
   /** Shows the recompute actions (with `media.edit`). */
   readonly canEdit = input(false);
   readonly busy = input(false);
@@ -108,7 +105,6 @@ export class KaraokeStageComponent {
       key: a.key ? (shift ? `${named(0)} → ${named(shift)}` : named(0)) : '',
       sure: !!a.key && a.key.confidence >= SURE_KEY,
       range: t('karaoke.range', { low: noteName(a.lowMidi + shift, names.major, octave), high: noteName(a.highMidi + shift, names.major, octave) }),
-      fits: fitsVoice(a, shift, this.karaoke.voiceRange()),
       details: details.filter(Boolean).join(' · '),
     };
   });
@@ -126,7 +122,6 @@ export class KaraokeStageComponent {
     return link ? qrDataUrl(link) : '';
   });
 
-  protected readonly difficulties = DIFFICULTIES;
   protected readonly modes = MODES;
   /** The last guide level, restored when Guide is selected again. */
   private readonly saved = readMix();
@@ -140,18 +135,12 @@ export class KaraokeStageComponent {
     const mode = this.stemMode();
     return mode === 'instrumental' ? 0 : mode === 'original' ? 100 : this.guideLevel() * 100;
   });
-  protected readonly rows = signal<BoardRow[]>([]);
-  protected readonly calibrated = signal<boolean | null>(null);
   private readonly range = computed(() => laneRange(this.doc(), this.pitch()));
   protected readonly hasMelody = computed(() => (this.doc().cueLine ?? []).some((l) => l.cue.some((c) => c.pitch !== undefined)));
-  protected readonly canSing = this.karaoke.canSing;
 
   protected readonly status = computed(() => {
-    const issue = this.karaoke.micIssue();
-    if (issue) return { error: true, text: this.translate.instant(`karaoke.mic_${issue}`) };
     if (this.error()) return { error: true, text: this.error() };
     if (!this.hasMelody()) return { error: false, text: this.translate.instant('karaoke.no_melody') };
-    if (!this.canSing && this.party.active()) return { error: false, text: this.translate.instant('karaoke.phones_hint') };
     return null;
   });
 
@@ -162,7 +151,7 @@ export class KaraokeStageComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    const timer = setInterval(() => this.refresh(), RESULTS_MS);
+    const timer = setInterval(() => this.refresh(), REFRESH_MS);
     void this.requests.refresh();
     afterNextRender(() => {
       const ro = new ResizeObserver(([e]) => {
@@ -177,7 +166,7 @@ export class KaraokeStageComponent {
       clearInterval(timer);
       if (this.keyTimer) clearTimeout(this.keyTimer);
       cancelAnimationFrame(this.frame);
-      this.relay.close('display');
+      this.relay.close();
       this.karaoke.settingsOpen.set(false);
     });
     effect(() => {
@@ -187,7 +176,7 @@ export class KaraokeStageComponent {
       else dialog.showModal();
     });
     effect(() => {
-      if (this.party.active() && this.party.isHost()) untracked(() => this.relay.open('display'));
+      if (this.party.active() && this.party.isHost()) untracked(() => this.relay.open());
     });
     effect(() => {
       this.doc();
@@ -204,9 +193,6 @@ export class KaraokeStageComponent {
   private refresh(): void {
     this.readColours();
     if (!this.audio.playing()) this.redraw();
-    this.rows.set(this.karaoke.results(this.doc()));
-    const dur = this.audio.duration();
-    if (dur > 0 && this.audio.position() >= dur - 1.5) this.karaoke.finish(this.doc(), this.title());
   }
 
   protected setMode(mode: StemMode): void {
@@ -239,10 +225,6 @@ export class KaraokeStageComponent {
     this.karaoke.settingsOpen.set(false);
   }
 
-  protected calibrate(): void {
-    this.calibrated.set(this.karaoke.calibrate(this.doc()));
-  }
-
   protected setPitch(delta: number): void {
     this.targetKey.set(delta === 0 ? 0 : Math.min(12, Math.max(-12, this.targetKey() + delta)));
     if (this.keyTimer) clearTimeout(this.keyTimer);
@@ -257,12 +239,6 @@ export class KaraokeStageComponent {
   protected nudgeOffset(steps: number): void {
     const v = steps ? this.doc().offset + steps * OFFSET_STEP_MS : 0;
     this.offset.emit(Math.min(MAX_OFFSET_MS, Math.max(-MAX_OFFSET_MS, v)));
-  }
-
-  /** The singer's palette entry: their side's in a duet, else the n-th colour. */
-  protected singer(agentId: string | null, i: number) {
-    const st = agentId ? singerStyle(this.doc(), agentId) : null;
-    return { colour: st?.colour ?? SINGER_COLOURS[i % SINGER_COLOURS.length], mark: st?.mark ?? '', name: st?.name ?? '', n: st?.n ?? 0 };
   }
 
   private redraw(): void {
@@ -322,23 +298,6 @@ export class KaraokeStageComponent {
         ctx.stroke();
       }
     }
-    const tol = TOLERANCE[this.karaoke.difficulty()];
-    this.karaoke.store.singers().forEach((id, i) => {
-      ctx.fillStyle = this.singer(null, i).colour;
-      const frames = this.karaoke.store.frames(id);
-      for (let k = frames.length - 1; k >= 0; k--) {
-        const f = frames[k];
-        const t = f.t + doc.offset;
-        if (t < lyricNow - BEHIND_MS) break;
-        if (f.midi === null || t > lyricNow) continue;
-        const ref = notes.find((n) => n.start <= t && t < n.end);
-        const hit = !!ref && foldedDistance(f.midi, ref.midi) <= tol;
-        ctx.globalAlpha = hit ? 1 : 0.5;
-        ctx.beginPath();
-        ctx.arc(x(t), y(intoRange(f.midi, this.range(), ref?.midi ?? (lo + hi) / 2)), bar * (hit ? 0.3 : 0.2), 0, 2 * Math.PI);
-        ctx.fill();
-      }
-    });
     ctx.globalAlpha = 1;
   }
 
