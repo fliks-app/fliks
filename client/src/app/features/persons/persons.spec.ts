@@ -67,11 +67,11 @@ describe('PersonsComponent cast and crew', () => {
     return { fixture, search, settle };
   }
 
-  it('asks for the next page on show more and stops after a short page', async () => {
+  it('asks for the next page near the end and stops after a short page', async () => {
     const { fixture, search, settle } = await open();
     search({ page: '1', limit: '50' }).flush(page(1, 50));
     await settle();
-    fixture.nativeElement.querySelector('[data-testid="persons-more"]').click();
+    fixture.componentInstance.loadMore();
     search({ page: '2', limit: '50' }).flush(page(51, 3));
     await settle();
     expect(fixture.componentInstance.list.total()).toBe(53);

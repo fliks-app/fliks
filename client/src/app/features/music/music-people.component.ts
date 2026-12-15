@@ -1,3 +1,4 @@
+import { LoadMoreDirective } from '../../shared/directives/load-more.directive';
 import { Component, DestroyRef, ElementRef, effect, inject, input, Signal, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -20,7 +21,7 @@ const PAGE = 60;
 /** The artists or the composers of a library, as a grid of avatars. */
 @Component({
   selector: 'app-music-people',
-  imports: [RowSkeletonComponent,
+  imports: [LoadMoreDirective, RowSkeletonComponent,
     FormsModule,
     TranslatePipe,
     TranslatePluralPipe,

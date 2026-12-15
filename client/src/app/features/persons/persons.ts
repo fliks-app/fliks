@@ -1,3 +1,4 @@
+import { LoadMoreDirective } from '../../shared/directives/load-more.directive';
 import {
   Component,
   signal,
@@ -36,7 +37,7 @@ const PAGE = 50;
 
 @Component({
   selector: 'app-persons',
-  imports: [EmptyStateComponent, RowSkeletonComponent,
+  imports: [LoadMoreDirective, EmptyStateComponent, RowSkeletonComponent,
     TranslatePluralPipe,
     TvSelectDirective,
     FormsModule,
