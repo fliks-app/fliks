@@ -6,6 +6,8 @@ import { SERVER_SINCE, type ServerVersionService } from '../server-version.servi
 
 export const PROBLEM_KINDS = ['video', 'audio', 'subtitles', 'playback', 'other'] as const;
 export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+/** `corrupt` is raised by the health checks only, never picked by a user. */
+export type ProblemRowKind = ProblemKind | 'corrupt';
 
 export type ProblemStatus = 'open' | 'acknowledged' | 'resolved' | 'closed';
 /** `active` is open plus acknowledged. */
@@ -32,7 +34,7 @@ export interface ProblemRow {
   createdAt: string;
   updatedAt: string;
   status: ProblemStatus;
-  kind: ProblemKind;
+  kind: ProblemRowKind;
   itemId: number | null;
   seasonNumber: number | null;
   episodeNumber: number | null;

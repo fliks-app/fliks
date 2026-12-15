@@ -170,17 +170,23 @@ pub async fn insert(tx: &mut PgConnection, n: &New<'_>) -> sqlx::Result<i32> {
     .await
 }
 
-/// A system report of a file the health scan found corrupt; none while one is already active for it.
-pub async fn insert_system(db: &PgPool, file: i32) -> sqlx::Result<Option<i32>> {
+/// A system report of a file the health scan found corrupt, its first comment the reason; none while
+/// one is already active for it.
+pub async fn insert_system(db: &PgPool, file: i32, reason: &str) -> sqlx::Result<Option<i32>> {
     sqlx::query_scalar(
-        r#"INSERT INTO media_issues ("source", "mediaId", "mediaFileId", "fileSize", "issueKind")
-           SELECT 'health', f."mediaId", f.id, f.size, 'other' FROM media_files f
-           WHERE f.id = $1 AND NOT EXISTS (SELECT 1 FROM media_issues i
-             WHERE i."source" = 'health' AND i."mediaFileId" = f.id AND i.status = ANY($2))
-           RETURNING id"#,
+        r#"WITH issue AS (
+             INSERT INTO media_issues ("source", "mediaId", "mediaFileId", "fileSize", "issueKind")
+             SELECT 'health', f."mediaId", f.id, f.size, 'corrupt' FROM media_files f
+             WHERE f.id = $1 AND NOT EXISTS (SELECT 1 FROM media_issues i
+               WHERE i."source" = 'health' AND i."mediaFileId" = f.id AND i.status = ANY($2))
+             RETURNING id),
+           note AS (INSERT INTO media_issue_comments ("issueId", message)
+             SELECT id, $3 FROM issue WHERE $3 <> '')
+           SELECT id FROM issue"#,
     )
     .bind(file)
     .bind(&ACTIVE[..])
+    .bind(reason.chars().take(2000).collect::<String>())
     .fetch_optional(db)
     .await
 }

@@ -667,7 +667,10 @@ async fn another_episode_does_not_resolve_a_file_pinned_without_item(pool: PgPoo
     let c = ctx(pool).await;
     let (_, a) = report(&c, &c.rep, 11, json!({"kind": "video", "mediaFileId": 2})).await;
     let a = a["id"].as_i64().unwrap();
-    let h = problems::open_system(&c.pool, 3).await.unwrap().unwrap() as i64;
+    let h = problems::open_system(&c.pool, 3, "")
+        .await
+        .unwrap()
+        .unwrap() as i64;
     sqlx::raw_sql(
         r#"DELETE FROM media_files WHERE id IN (2, 3);
            INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality) VALUES (30, 11, 1, 's/e9.mkv', 100, 'q');"#,

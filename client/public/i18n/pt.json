@@ -7060,7 +7060,8 @@
       "audio": "Som",
       "subtitles": "Legendas",
       "playback": "Não reproduz",
-      "other": "Outro"
+      "other": "Outro",
+      "corrupt": "Ficheiro danificado"
     },
     "report": {
       "action": "Reportar um problema",

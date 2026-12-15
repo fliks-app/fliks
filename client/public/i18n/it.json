@@ -7060,7 +7060,8 @@
       "audio": "Audio",
       "subtitles": "Sottotitoli",
       "playback": "Non parte",
-      "other": "Altro"
+      "other": "Altro",
+      "corrupt": "File danneggiato"
     },
     "report": {
       "action": "Segnala un problema",
