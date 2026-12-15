@@ -20,9 +20,7 @@ use crate::{
     tasks::{self, NewTask, Origin, TaskCtx, TaskError},
 };
 use fliks_domain::{
-    language::normalize_language_code,
-    media::{family::Family, kind::MediaKind},
-    metadata::limiter::Priority,
+    language::normalize_language_code, media::family::Family, metadata::limiter::Priority,
 };
 use fliks_engine_core::api::{JobPriority, MediaFamily, MediaRef, MediaTags};
 use serde_json::{Map, Value};
@@ -37,16 +35,6 @@ pub use group::classify;
 
 pub fn is_book_file(name: &str) -> bool {
     classify(name).is_some()
-}
-
-/// Whether `name` is a file a media of `kind` owns: a video for a movie or a series, a book file for a book.
-pub fn owns(kind: MediaKind, name: &str) -> bool {
-    match kind {
-        MediaKind::Book => is_book_file(name),
-        MediaKind::Movie | MediaKind::Series => super::is_video(name),
-        MediaKind::Comic => super::comics::is_comic_file(name),
-        MediaKind::Album | MediaKind::Podcast => super::music::is_music_file(name),
-    }
 }
 
 /// A book file already on disk under one of the media's folders.

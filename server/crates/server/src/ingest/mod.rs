@@ -311,6 +311,39 @@ pub fn is_video(name: &str) -> bool {
     fliks_domain::media::VIDEO_EXTS.contains(&ext_lower(name).as_str())
 }
 
+/// Whether `name` is a file a media of `kind` owns: a video for a movie or a series, a book file for a book.
+pub fn owns(kind: MediaKind, name: &str) -> bool {
+    match kind {
+        MediaKind::Book => books::is_book_file(name),
+        MediaKind::Movie | MediaKind::Series => is_video(name),
+        MediaKind::Comic => comics::is_comic_file(name),
+        MediaKind::Album | MediaKind::Podcast => music::is_music_file(name),
+    }
+}
+
+/// The kind a file counts for in a library of `types` (`ingest.md` rule 62), `None` when it is nothing there.
+/// A video answers the first video kind the library takes; the scan tells an episode from a movie.
+pub fn kind_of(types: &[MediaKind], name: &str) -> Option<MediaKind> {
+    let has = |k| types.contains(&k);
+    let (book, album) = (has(MediaKind::Book), has(MediaKind::Album));
+    // Where a library reads books and music, `.mp3` and the like stay books.
+    if book && owns(MediaKind::Book, name) {
+        Some(MediaKind::Book)
+    } else if has(MediaKind::Comic) && owns(MediaKind::Comic, name) {
+        Some(MediaKind::Comic)
+    } else if album && !book && owns(MediaKind::Album, name) {
+        Some(MediaKind::Album)
+    } else if has(MediaKind::Podcast) && owns(MediaKind::Podcast, name) {
+        Some(MediaKind::Podcast)
+    } else if is_video(name) && !fliks_domain::media::bonus::is_sample_file(name) {
+        [MediaKind::Movie, MediaKind::Series]
+            .into_iter()
+            .find(|k| has(*k))
+    } else {
+        None
+    }
+}
+
 /// A video or a music file: what a sidecar rides along with.
 pub fn is_media(name: &str) -> bool {
     is_video(name) || music::is_music_file(name)

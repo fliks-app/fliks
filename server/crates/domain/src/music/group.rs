@@ -8,8 +8,8 @@ pub struct Entry {
     pub album: Option<String>,
     /// The album artist tag, else the track artist unless the track is a compilation's: empty when none.
     pub artist: String,
-    /// The file already belongs to an album: its folder is never split.
-    pub linked: bool,
+    /// The media that links the file already: a folder whose linked files agree on one is never split.
+    pub owner: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +23,8 @@ pub struct Album {
     pub anchored: bool,
     /// One loose track: an album of its own, named by the track (`music.md`, Grouping).
     pub single: bool,
+    /// The one media that links the album's linked files, when they agree.
+    pub owner: Option<i32>,
 }
 
 /// The folders whose loose tracks are singles whatever sits beside them.
@@ -173,7 +175,7 @@ fn title_key(album: &str) -> String {
 #[derive(Default)]
 struct Folder {
     titles: BTreeSet<String>,
-    linked: bool,
+    owners: BTreeSet<i32>,
 }
 
 /// Whether the loose tracks of `dir` are singles: a `Singles` or `EPs` folder, or an artist folder (the root,
@@ -188,17 +190,19 @@ pub fn is_single(rel: &str, tagged: bool, subdirs: &[String]) -> bool {
     !tagged && single_dir(&album_dir(rel), subdirs.iter())
 }
 
-/// One album per folder, disc folders merged; split by title only when none of its files is linked
-/// (the root: title and artist).
+/// One album per folder, disc folders merged; split by title unless its linked files all belong to one
+/// media (the root: title and artist). A linked file carries the title of its media as `album`, so a new
+/// track of that title joins it.
 pub fn group(entries: &[Entry]) -> Vec<Album> {
     let title = |e: &Entry| e.album.as_deref().map(title_key).filter(|t| !t.is_empty());
     let mut info: BTreeMap<String, Folder> = BTreeMap::new();
     for e in entries {
         let f = info.entry(album_dir(&e.rel)).or_default();
         f.titles.extend(title(e));
-        f.linked |= e.linked;
+        f.owners.extend(e.owner);
     }
-    let split = |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && !info[dir].linked);
+    let split =
+        |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && info[dir].owners.len() != 1);
     let mut children: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for dir in info.keys().filter(|d| !d.is_empty()) {
         let mut parent = String::new();
@@ -212,18 +216,35 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
             parent = child;
         }
     }
+    let key_of = |dir: &str, e: &Entry| match (split(dir), title(e)) {
+        (true, Some(t)) if dir.is_empty() => {
+            Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
+        }
+        (true, t) => t,
+        _ => None,
+    };
+    // At the root a linked track has no artist: its title names the album a new track joins.
+    let joined: BTreeMap<(String, String), Option<String>> = entries
+        .iter()
+        .filter(|e| e.owner.is_some())
+        .filter_map(|e| {
+            Some((
+                (album_dir(&e.rel), title(e)?),
+                key_of(&album_dir(&e.rel), e),
+            ))
+        })
+        .collect();
+    let owner_of: BTreeMap<&str, Option<i32>> =
+        entries.iter().map(|e| (e.rel.as_str(), e.owner)).collect();
     let mut by: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
     for e in entries {
         let dir = album_dir(&e.rel);
         let single =
             title(e).is_none() && single_dir(&dir, children.get(&dir).into_iter().flatten());
-        let key = match (split(&dir), title(e)) {
+        let key = match joined.get(&(dir.clone(), title(e).unwrap_or_default())) {
             _ if single => Some(format!("{SINGLE_KEY}{}", e.rel)),
-            (true, Some(t)) if dir.is_empty() => {
-                Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
-            }
-            (true, t) => t,
-            _ => None,
+            Some(k) if e.owner.is_none() && title(e).is_some() => k.clone(),
+            _ => key_of(&dir, e),
         };
         by.entry((dir, key)).or_default().push(e.rel.clone());
     }
@@ -238,6 +259,7 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         .map(|((dir, key), mut files)| {
             files.sort_by_key(|f| natural(f));
             let single = key.as_deref().is_some_and(|k| k.starts_with(SINGLE_KEY));
+            let owners: BTreeSet<i32> = files.iter().filter_map(|f| owner_of[f.as_str()]).collect();
             // `0` follows `/`: the range holds exactly the folders below `dir`.
             let anchored = !single
                 && !split(&dir)
@@ -252,6 +274,9 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
                 files,
                 anchored,
                 single,
+                owner: (owners.len() == 1)
+                    .then(|| owners.into_iter().next())
+                    .flatten(),
             }
         })
         .collect()
@@ -409,7 +434,7 @@ mod tests {
     #[test]
     fn a_folder_with_a_linked_file_is_never_split() {
         let linked = Entry {
-            linked: true,
+            owner: Some(1),
             ..e("Ana/Alpha/1.mp3", None)
         };
         let a = group(&[
@@ -418,6 +443,45 @@ mod tests {
             e("Ana/Alpha/3.mp3", Some("Gamma")),
         ]);
         assert_eq!((a.len(), a[0].anchored), (1, true));
+    }
+
+    #[test]
+    fn a_folder_linked_to_one_album_joins_new_tracks_and_to_two_splits_by_owner() {
+        let owned = |rel: &str, title: &str, owner: i32| Entry {
+            owner: Some(owner),
+            ..e(rel, Some(title))
+        };
+        let one = group(&[
+            owned("Ana/Alpha/1.mp3", "Alpha", 7),
+            e("Ana/Alpha/2.mp3", Some("Beta")),
+        ]);
+        assert_eq!((one.len(), one[0].owner), (1, Some(7)));
+        let two = group(&[
+            owned("Ana/1.mp3", "Alpha", 7),
+            owned("Ana/2.mp3", "Beta", 8),
+            e("Ana/3.mp3", Some("Beta")),
+            e("Ana/4.mp3", Some("Gamma")),
+        ]);
+        let got: Vec<_> = two
+            .iter()
+            .map(|a| (a.key.clone().unwrap(), a.owner, a.files.len()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("alpha".into(), Some(7), 1),
+                ("beta".into(), Some(8), 2),
+                ("gamma".into(), None, 1)
+            ]
+        );
+        let root = group(&[
+            owned("1.mp3", "Alpha", 7),
+            Entry {
+                artist: "Ana".into(),
+                ..e("2.mp3", Some("Alpha"))
+            },
+        ]);
+        assert_eq!((root.len(), root[0].owner), (1, Some(7)));
     }
 
     #[test]
@@ -490,7 +554,7 @@ mod tests {
 
     fn linked(rel: &str) -> Entry {
         Entry {
-            linked: true,
+            owner: Some(1),
             ..e(rel, None)
         }
     }

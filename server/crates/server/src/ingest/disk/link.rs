@@ -331,7 +331,7 @@ pub(super) async fn confirm_import(
                 errors.push(format!("{name}: source file not found"));
                 continue;
             }
-            Ok(m) if !m.is_file() || !books::owns(media.media_type, &name) => {
+            Ok(m) if !m.is_file() || !crate::ingest::owns(media.media_type, &name) => {
                 errors.push(format!(
                     "{name}: {}",
                     crate::ingest::not_owned_message(media.media_type)

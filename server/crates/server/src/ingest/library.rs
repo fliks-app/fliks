@@ -329,6 +329,9 @@ const TRUNCATION_SCAN_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// The source's scan when the probe has a video stream and a declared duration to compare it with.
 async fn scan_source(st: &AppState, src: &Path, info: &MediaInfo) -> Option<(SourceScan, String)> {
+    if info.video.is_empty() {
+        return None;
+    }
     scan_source_within(st, src, info, TRUNCATION_SCAN_WAIT).await
 }
 
@@ -338,7 +341,7 @@ async fn scan_source_within(
     info: &MediaInfo,
     wait: Duration,
 ) -> Option<(SourceScan, String)> {
-    if info.video.is_empty() || info.duration_seconds.is_none_or(|d| d <= 0.0) {
+    if info.duration_seconds.is_none_or(|d| d <= 0.0) {
         return None;
     }
     let scanned = crate::stream::scan_now(st, src, info, wait).await;
@@ -374,7 +377,85 @@ fn truncated_with(
         .then_some((readable.max(0.0), declared))
 }
 
-/// Why a file a watch found cannot be linked yet (`ingest.md` rules 21a and 100): sparse, unprobeable, with no
+/// How a format is proven whole (`library-watch.md` rule 21).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Format {
+    Video,
+    Audio,
+    Epub,
+    Archive,
+    Pdf,
+    Fb2,
+    Mobi,
+}
+
+fn format_of(name: &str) -> Option<Format> {
+    if super::is_video(name) {
+        return Some(Format::Video);
+    }
+    if super::music::is_music_file(name) {
+        return Some(Format::Audio);
+    }
+    Some(match super::ext_lower(name).as_str() {
+        ".epub" => Format::Epub,
+        ".cbz" | ".cbr" | ".cb7" | ".cbt" => Format::Archive,
+        ".pdf" => Format::Pdf,
+        ".fb2" => Format::Fb2,
+        ".mobi" | ".azw3" | ".azw" => Format::Mobi,
+        _ => return None,
+    })
+}
+
+/// How much of the end of a pdf or an fb2 holds its trailer.
+const TRAILER: u64 = 1024;
+
+/// Blocking: whether the last KiB of the file holds `marker`.
+fn ends_with_marker(path: &Path, marker: &[u8]) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let mut tail = Vec::new();
+    f.seek(SeekFrom::Start(len.saturating_sub(TRAILER))).is_ok()
+        && f.read_to_end(&mut tail).is_ok()
+        && tail.windows(marker.len()).any(|w| w == marker)
+}
+
+/// Blocking: a PalmDB header (mobi, azw3) declares its records and the last one starts inside the file.
+fn pdb_whole(path: &Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let mut head = [0u8; 78];
+    if f.read_exact(&mut head).is_err() {
+        return false;
+    }
+    let records = u64::from(u16::from_be_bytes([head[76], head[77]]));
+    if records == 0 || 78 + records * 8 > len {
+        return false;
+    }
+    let mut last = [0u8; 4];
+    f.seek(SeekFrom::Start(78 + (records - 1) * 8)).is_ok()
+        && f.read_exact(&mut last).is_ok()
+        && u64::from(u32::from_be_bytes(last)) < len
+}
+
+/// Blocking: whether the format's own structure reads to its end.
+fn structure_whole(format: Format, path: &Path) -> bool {
+    match format {
+        Format::Epub => super::books::archive::read_epub(path).is_some(),
+        Format::Archive => crate::comics::archive::page_count(path).is_ok(),
+        Format::Pdf => ends_with_marker(path, b"%%EOF"),
+        Format::Fb2 => ends_with_marker(path, b"</FictionBook>"),
+        Format::Mobi => pdb_whole(path),
+        Format::Video | Format::Audio => true,
+    }
+}
+
+/// Why a file a watch found cannot be linked yet (`library-watch.md` rule 21): sparse, unreadable, with no
 /// duration or scan to judge it by, or cut short. It fails closed: a copy that cannot be proven whole waits.
 pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     let p = path.to_owned();
@@ -384,8 +465,20 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     if sparse.await.unwrap_or(false) {
         return Some("sparse".to_owned());
     }
+    let Some(format) = format_of(&file_name(path)) else {
+        return Some("unknown format".to_owned());
+    };
+    if !matches!(format, Format::Video | Format::Audio) {
+        let p = path.to_owned();
+        let whole = tokio::task::spawn_blocking(move || structure_whole(format, &p));
+        return (!whole.await.unwrap_or(false)).then(|| "unreadable".to_owned());
+    }
+    let has_stream = |i: &MediaInfo| match format {
+        Format::Video => !i.video.is_empty(),
+        _ => !i.audio.is_empty(),
+    };
     let probed = match super::probe(st, path, false).await {
-        Ok(p) if !p.info.video.is_empty() => p,
+        Ok(p) if has_stream(&p.info) => p,
         Ok(_) => return Some("unprobeable".to_owned()),
         Err(e) => return Some(e),
     };
@@ -544,7 +637,7 @@ impl Ctx<'_> {
         let Ok((src, _)) = fsx::regular_source(&f.path) else {
             return Ok(Placed::Refused("source is not a regular file".to_owned()));
         };
-        if !books::owns(self.media.media_type, &name) {
+        if !crate::ingest::owns(self.media.media_type, &name) {
             let why = super::not_owned_message(self.media.media_type);
             return Ok(Placed::Refused(why.to_string()));
         }

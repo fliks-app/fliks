@@ -147,14 +147,6 @@ impl Drop for Listening<'_> {
     }
 }
 
-fn video_types(lib: &Lib) -> Vec<MediaKind> {
-    lib.types
-        .iter()
-        .copied()
-        .filter(|k| matches!(k, MediaKind::Movie | MediaKind::Series))
-        .collect()
-}
-
 fn signature(lib: &Lib, folder: &Folder) -> String {
     format!(
         "{}|{}|{}|{:?}|{}|{:?}",
@@ -181,7 +173,7 @@ impl Service {
         let lib = store::library(st, library).await?.map(Arc::new);
         let wanted: Vec<(Folder, String)> = lib
             .as_ref()
-            .filter(|l| l.mode != "off" && !video_types(l).is_empty())
+            .filter(|l| l.mode != "off")
             .map(|l| {
                 l.folders
                     .iter()
@@ -530,6 +522,7 @@ async fn payload_of(
         removed: burst.removals.iter().map(|r| r.2.clone()).collect(),
         gone_folders: gone,
         changed: burst.changed.clone(),
+        waiting: burst.waiting.clone(),
         seen,
         boot,
     })
@@ -574,6 +567,20 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
             let from: Vec<String> = p.moves.iter().map(|m| m.from.clone()).collect();
             let to: Vec<String> = p.moves.iter().map(|m| m.to.clone()).collect();
             tracker.forget(&[p.files, to].concat(), &from, &p.removed);
+        } else if let Ok(p) = serde_json::from_value::<Payload>(p.clone()) {
+            // A title held whole for a file still settling: its settled files are offered again with it.
+            for rel in ended
+                .result
+                .as_ref()
+                .and_then(|r| r["held"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|r| r.as_str())
+            {
+                if let Some((size, mtime)) = p.seen.get(rel) {
+                    tracker.held(rel, *size, *mtime, now);
+                }
+            }
         }
         return;
     }
@@ -604,6 +611,14 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
         .flatten()
         .filter_map(|p| rel_of(p.as_str()?))
         .collect();
+    let held: Vec<String> = ended
+        .result
+        .as_ref()
+        .and_then(|r| r["held"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| rel_of(p.as_str()?))
+        .collect();
     for (rel, size, mtime) in &seen {
         match ended.state {
             TaskState::Skipped => tracker.incomplete(rel, *size, *mtime, now),
@@ -611,6 +626,9 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
             _ if unfinished.contains(&nfc(rel)) => tracker.incomplete(rel, *size, *mtime, now),
             _ => {}
         }
+    }
+    for (rel, size, mtime) in seen.iter().filter(|(rel, ..)| held.contains(&nfc(rel))) {
+        tracker.held(rel, *size, *mtime, now);
     }
 }
 
@@ -630,7 +648,6 @@ async fn run(
 ) {
     let t0 = Instant::now();
     let root = folder.path.clone();
-    let types = video_types(&lib);
     let mode = Mode::parse(&lib.mode).unwrap_or(Mode::Auto);
     let sc = |d: Duration| st.watch.scaled(d);
     let settle = sc(Duration::from_secs(lib.settle_seconds.max(1) as u64));
@@ -674,7 +691,7 @@ async fn run(
                 None
             }
             _ => {
-                let (r, ty, tx2) = (PathBuf::from(&root), types.clone(), tx.clone());
+                let (r, ty, tx2) = (PathBuf::from(&root), lib.types.clone(), tx.clone());
                 let known = det.as_ref().map(|d| d.mounts.clone());
                 let mut job =
                     tokio::task::spawn_blocking(move || walk_job(&r, &ty, mode, known, &tx2));
@@ -723,7 +740,7 @@ async fn run(
                     .map(|p| snapshot::key_of(r, p))
                     .collect();
                 known_mounts.extend(nested);
-                let linked = match store::linked(&st, folder.id).await {
+                let linked = match store::linked(&st, folder.id, &lib.types).await {
                     Ok(l) => l,
                     Err(e) => {
                         tracing::warn!("linked files of folder #{} not read: {e}", folder.id);

@@ -5,7 +5,7 @@ use crate::{
     ingest::{disk, fsx, rename},
     tasks::{NewTask, TaskCtx, TaskError, band},
 };
-use fliks_domain::media::kind::MediaKind;
+use fliks_domain::media::path::resolve;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -35,6 +35,8 @@ pub struct Payload {
     pub removed: Vec<String>,
     pub gone_folders: Vec<i32>,
     pub changed: Vec<i32>,
+    /// Files still settling or waiting for a retry, as the burst saw them: a title with one waits whole.
+    pub waiting: Vec<String>,
     /// Size and mtime of each listed file when it was seen, for the import's back-off.
     pub seen: BTreeMap<String, (u64, i64)>,
     pub boot: bool,
@@ -116,37 +118,63 @@ async fn rows_of(ctx: &TaskCtx, media: i32, folder: i32) -> Result<Option<Rows>,
     }))
 }
 
-fn first_segment(rel: &str) -> &str {
-    rel.split_once('/').map_or("", |(d, _)| d)
+/// Whether `rel` sits under `dir`; the root holds only the files directly in it.
+fn under(dir: &str, rel: &str) -> bool {
+    if dir.is_empty() {
+        !rel.contains('/')
+    } else {
+        rel.strip_prefix(dir).is_some_and(|r| r.starts_with('/'))
+    }
+}
+
+fn own_dir(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |d| d.0)
 }
 
 /// How the moves of one media apply.
 #[derive(Debug, PartialEq)]
 enum Plan {
-    /// Every row of the title moved into one new folder: its name follows.
+    /// Every row of the title moved under one new folder, the rest of each path unchanged: its name follows.
     Folder(String),
     /// Moves that stay inside the media's folder.
     Inside(Vec<Move>),
 }
 
-/// The moves a media's rows can follow; the others are a removal plus an import.
-fn plan(rows: &Rows, moves: &[Move]) -> (Plan, Vec<Move>) {
-    let renamed_folder = (!rows.folder_name.is_empty() && !rows.elsewhere)
-        .then(|| {
-            let to = first_segment(&moves.first()?.to);
-            let all = rows.files.iter().all(|(id, _)| {
-                moves
-                    .iter()
-                    .any(|m| m.file_id == *id && first_segment(&m.to) == to)
-            });
-            (all && !to.is_empty() && to != rows.folder_name).then(|| to.to_owned())
+/// The folder every move of a title went to, when all its rows moved there keeping their remainder.
+fn renamed_folder(rows: &Rows, moves: &[Move]) -> Option<String> {
+    let dir = rows.folder_name.as_str();
+    let first = moves.first()?;
+    let rest = first.from.strip_prefix(dir)?.strip_prefix('/')?;
+    let to = first.to.strip_suffix(rest)?.strip_suffix('/')?;
+    let all = rows.files.iter().all(|(id, _)| {
+        moves.iter().any(|m| {
+            m.file_id == *id
+                && m.from
+                    .strip_prefix(dir)
+                    .and_then(|r| r.strip_prefix('/'))
+                    .is_some_and(|r| {
+                        m.to.strip_prefix(to).and_then(|t| t.strip_prefix('/')) == Some(r)
+                    })
         })
-        .flatten();
-    if let Some(to) = renamed_folder {
+    });
+    (all && !to.is_empty() && to != dir).then(|| to.to_owned())
+}
+
+/// The moves a media's rows can follow; the others are a removal plus an import. A media's folder is its
+/// `folderName`, or for a loose one the directory of its file.
+fn plan(rows: &Rows, moves: &[Move]) -> (Plan, Vec<Move>) {
+    if !rows.folder_name.is_empty()
+        && !rows.elsewhere
+        && let Some(to) = renamed_folder(rows, moves)
+    {
         return (Plan::Folder(to), vec![]);
     }
     let (inside, other): (Vec<Move>, Vec<Move>) = moves.iter().cloned().partition(|m| {
-        first_segment(&m.from) == rows.folder_name && first_segment(&m.to) == rows.folder_name
+        if rows.folder_name.is_empty() {
+            under(own_dir(&m.from), &m.to)
+        } else {
+            under(&rows.folder_name, &m.from) && under(&rows.folder_name, &m.to)
+        }
     });
     (Plan::Inside(inside), other)
 }
@@ -221,7 +249,7 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .folders
         .iter()
         .find(|f| f.id == p.folder_id)
-        .map(|f| f.path.clone())
+        .map(|f| resolve(&f.path, "/"))
         .ok_or_else(|| TaskError::Failed("tasks.error.watch_folder_gone".into()))?;
     let actor = store::actor(st, &lib)
         .await?
@@ -230,21 +258,30 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let mut files: Vec<String> = p.files.clone();
     files.extend(leftover.iter().map(|m| m.to.clone()));
     let mut total = 0u64;
+    let mut held = vec![];
     ctx.report(0, None);
     if !files.is_empty() {
         let linked = disk::linked_owners(st, p.library_id).await?;
-        let paths = existing(files.iter().map(|r| Path::new(&root).join(r)).collect()).await?;
-        let types: Vec<MediaKind> = lib
-            .types
-            .iter()
-            .copied()
-            .filter(|k| matches!(k, MediaKind::Movie | MediaKind::Series))
-            .collect();
+        let nfc_all = |rels: &[String]| rels.iter().map(|r| abs(&root, r)).collect();
+        let only = disk::Only {
+            ready: nfc_all(&files),
+            waiting: nfc_all(&p.waiting),
+        };
         let provider = lib.provider.as_deref().unwrap_or("tmdb");
-        let scanned =
-            disk::scan_files(&ctx, &root, p.folder_id, &types, provider, &linked, &paths).await;
-        for mut item in scanned.items(p.library_id) {
-            name_owner(st, &mut item).await?;
+        let scanned = disk::scan_burst(
+            &ctx,
+            &root,
+            p.folder_id,
+            p.library_id,
+            &lib.types,
+            provider,
+            &linked,
+            &only,
+        )
+        .await
+        .ok_or_else(|| TaskError::Failed("tasks.error.watch_stat_timeout".into()))?;
+        held = scanned.held_files();
+        for item in scanned.items(p.library_id) {
             let child = disk::import_child(&item, actor.user.id, &p.seen_for(&item, &root));
             if ours(&ctx, ctx.enqueue_child(child).await?).await? {
                 total += 1;
@@ -272,24 +309,12 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     }
     ctx.report(0, Some(total));
     ctx.set_phase("children").await?;
-    Ok(Some(json!({"counts": {"total": total}})))
+    let held: Vec<&str> = held
+        .iter()
+        .filter_map(|f| Path::new(f).strip_prefix(&root).ok()?.to_str())
+        .collect();
+    Ok(Some(json!({"counts": {"total": total}, "held": held})))
 }
-
-/// The files of a burst that are still there; a stat that outlasts the limit fails the root (a hung mount).
-async fn existing(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, TaskError> {
-    let job = tokio::task::spawn_blocking(move || {
-        paths
-            .into_iter()
-            .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file()))
-            .collect::<Vec<_>>()
-    });
-    match tokio::time::timeout(STAT_LIMIT, job).await {
-        Ok(Ok(found)) => Ok(found),
-        _ => Err(TaskError::Failed("tasks.error.watch_stat_timeout".into())),
-    }
-}
-
-const STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// A child counts for this root when it is its own, also after a resume that found it queued already.
 async fn ours(ctx: &TaskCtx, e: crate::tasks::Enqueued) -> Result<bool, TaskError> {
@@ -300,29 +325,6 @@ async fn ours(ctx: &TaskCtx, e: crate::tasks::Enqueued) -> Result<bool, TaskErro
         .await?
         .and_then(|t| t.parent_id);
     Ok(parent == Some(ctx.row.id))
-}
-
-/// New files in a folder whose title is already identified go to that title, not to a fresh search.
-async fn name_owner(st: &crate::state::AppState, item: &mut Value) -> Result<(), TaskError> {
-    let folder = item["folderName"].as_str().unwrap_or_default().to_owned();
-    if folder.is_empty() {
-        return Ok(());
-    }
-    let ids = store::owner_ids(
-        st,
-        item["libraryId"].as_i64().unwrap_or(0) as i32,
-        &folder,
-        item["type"].as_str().unwrap_or_default(),
-    )
-    .await?;
-    if let (Some((provider, value)), Some(o)) = (ids, item.as_object_mut()) {
-        o.remove("auto");
-        o.remove("title");
-        o.remove("year");
-        o.insert("externalId".into(), json!(value));
-        o.insert("provider".into(), json!(provider));
-    }
-    Ok(())
 }
 
 impl Payload {
@@ -402,6 +404,38 @@ mod tests {
         let (p, other) = plan(&r, &m);
         assert_eq!(p, Plan::Inside(vec![]));
         assert_eq!(other, m);
+    }
+
+    #[test]
+    fn a_multi_component_album_folder_rename_follows_its_media() {
+        let r = rows(
+            "Ana/Alpha",
+            &[(1, "Ana/Alpha/01.flac"), (2, "Ana/Alpha/CD2/01.flac")],
+            false,
+        );
+        let m = [
+            mv(1, "Ana/Alpha/01.flac", "Ana/Alpha 2/01.flac"),
+            mv(2, "Ana/Alpha/CD2/01.flac", "Ana/Alpha 2/CD2/01.flac"),
+        ];
+        assert_eq!(plan(&r, &m), (Plan::Folder("Ana/Alpha 2".into()), vec![]));
+        let split = [
+            mv(1, "Ana/Alpha/01.flac", "Ana/Alpha 2/01.flac"),
+            mv(2, "Ana/Alpha/CD2/01.flac", "Ana/Other/CD2/01.flac"),
+        ];
+        let (p, other) = plan(&r, &split);
+        assert_eq!(p, Plan::Inside(vec![]));
+        assert_eq!(other, split);
+    }
+
+    #[test]
+    fn a_move_inside_the_directory_of_a_loose_book_is_inside_and_to_another_one_is_not() {
+        let r = rows("", &[(1, "Una/Alpha/a.epub")], false);
+        let inside = [mv(1, "Una/Alpha/a.epub", "Una/Alpha/Old/a.epub")];
+        assert_eq!(plan(&r, &inside), (Plan::Inside(inside.to_vec()), vec![]));
+        let away = [mv(1, "Una/Alpha/a.epub", "Una/Beta/a.epub")];
+        let (p, other) = plan(&r, &away);
+        assert_eq!(p, Plan::Inside(vec![]));
+        assert_eq!(other, away);
     }
 
     #[test]

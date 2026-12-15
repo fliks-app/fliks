@@ -55,6 +55,80 @@ fn hidden_files_and_system_folders_are_not_listed() {
     fs::remove_dir_all(d).unwrap();
 }
 
+#[test]
+fn a_file_counts_for_one_kind_by_the_precedence_of_the_library_kinds() {
+    use fliks_domain::media::kind::MediaKind::{Album, Book, Comic, Movie, Podcast, Series};
+    let k = crate::ingest::kind_of;
+    assert_eq!(k(&[Book, Comic], "a.cbz"), Some(Book));
+    assert_eq!(k(&[Comic], "a.cbz"), Some(Comic));
+    assert_eq!(k(&[Book, Comic], "a.pdf"), Some(Book));
+    assert_eq!(k(&[Book], "a.mp3"), Some(Book));
+    assert_eq!(k(&[Podcast], "a.mp3"), Some(Podcast));
+    assert_eq!(k(&[Album], "a.wav"), Some(Album));
+    assert_eq!(k(&[Album], "a.mkv"), None);
+    assert_eq!(k(&[Movie, Series], "a.mkv"), Some(Movie));
+    assert_eq!(k(&[Series], "a.mkv"), Some(Series));
+    assert_eq!(k(&[Movie, Series], "a.flac"), None);
+    assert_eq!(k(&[Movie], "Sample.mkv"), None);
+}
+
+#[test]
+fn the_rows_of_a_watched_folder_are_listed_exactly_as_the_walk_reaches_them() {
+    use fliks_domain::media::kind::MediaKind::{Album, Book, Comic, Movie, Podcast, Series};
+    let names = [
+        "x.mkv",
+        "x.epub",
+        "x.cbz",
+        "x.flac",
+        "x.mp3",
+        "x.txt",
+        "Sample.mkv",
+        "._h.mkv",
+    ];
+    let dirs = [
+        "",
+        "a/",
+        "a/b/",
+        "a/b/c/",
+        "a/b/c/d/",
+        "a/b/c/d/e/",
+        "a/Extras/",
+        ".fliks-x/",
+    ];
+    let d = tmp();
+    let mut rels = vec![];
+    for dir in dirs {
+        for n in names {
+            touch(&d.join(format!("{dir}{n}")), b"x");
+            rels.push(format!("{dir}{n}"));
+        }
+    }
+    for types in [
+        vec![Movie, Series],
+        vec![Book],
+        vec![Comic],
+        vec![Album],
+        vec![Podcast],
+    ] {
+        let mut out = vec![];
+        crate::ingest::disk::collect_checked(&d, 0, &types, &mut out);
+        let mut walked: Vec<String> = out
+            .iter()
+            .map(|p| crate::ingest::fsx::rel_under(&d, p).unwrap())
+            .collect();
+        let mut listed: Vec<String> = rels
+            .iter()
+            .filter(|r| crate::ingest::disk::is_listed(r, &types))
+            .cloned()
+            .collect();
+        walked.sort();
+        listed.sort();
+        assert_eq!(walked, listed, "{types:?}");
+        assert!(!walked.is_empty(), "{types:?}");
+    }
+    fs::remove_dir_all(d).unwrap();
+}
+
 /// A library of movies and series with its watch on (`mode`), its delays divided by 100.
 async fn watched(pool: PgPool, mode: &str) -> (Ctx, i32, i32, PathBuf) {
     let c = ctx(pool).await;
@@ -78,9 +152,14 @@ fn scan_whole(c: &Ctx, end: f64) {
 }
 
 async fn watch_on(c: Ctx, mode: &str) -> (Ctx, i32, i32, PathBuf) {
+    watch_library(c, mode, "movies", r#"["movie","series"]"#).await
+}
+
+/// `watch_on` for a library of any kinds, its folder `dir` under the test directory.
+async fn watch_library(c: Ctx, mode: &str, dir: &str, types: &str) -> (Ctx, i32, i32, PathBuf) {
     c.st.watch.speedup.store(100, Ordering::Relaxed);
-    let root = c.dir.join("movies");
-    let lib = library(&c, "M", &root, r#"["movie","series"]"#).await;
+    let root = c.dir.join(dir);
+    let lib = library(&c, "M", &root, types).await;
     let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
         .fetch_one(&c.st.db)
         .await
@@ -696,4 +775,352 @@ async fn a_second_burst_joining_a_running_import_is_rerun_with_its_files(pool: P
     .await
     .unwrap();
     assert_eq!((files.as_array().unwrap().len(), flag), (3, true));
+}
+
+fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+    let mut w = ZipWriter::new(std::io::Cursor::new(vec![]));
+    let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    for (n, b) in entries {
+        w.start_file(*n, o).unwrap();
+        w.write_all(b).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nxxxx";
+
+fn epub_bytes(title: &str) -> Vec<u8> {
+    let container = br#"<?xml version="1.0"?><container><rootfiles>
+      <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    let opf = format!(
+        r#"<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title>
+        <dc:creator>Una Roe</dc:creator></metadata><manifest/></package>"#
+    );
+    zip_bytes(&[
+        ("META-INF/container.xml", container),
+        ("OEBPS/content.opf", opf.as_bytes()),
+    ])
+}
+
+fn cbz_bytes() -> Vec<u8> {
+    zip_bytes(&[("1.png", PNG), ("2.png", PNG)])
+}
+
+fn pdf_bytes(whole: bool) -> Vec<u8> {
+    let mut b = b"%PDF-1.4\n1 0 obj<<>>endobj\n".to_vec();
+    if whole {
+        b.extend_from_slice(b"trailer<<>>\n%%EOF\n");
+    }
+    b
+}
+
+/// The audio probe every file of the test answers with, and an engine scan ending at `end` of its 60 s.
+fn audio_engine(c: &Ctx, end: f64) {
+    c.fake.script(
+        "POST",
+        "/v1/probe",
+        vec![ok(json!({"ok": true, "info": {"video": [], "audio": [{"streamIndex": 0, "codec": "mp3", "language": "und"}],
+            "subtitles": [], "durationSeconds": 60.0,
+            "tags": {"album": "Orfaline", "artist": "Olympe Faucheval"}}}))],
+    );
+    scan_whole(c, end);
+}
+
+async fn titles_of(c: &Ctx, kind: &str) -> i64 {
+    count(
+        c,
+        &format!("SELECT count(*) FROM media WHERE type = '{kind}'"),
+    )
+    .await
+}
+
+/// Every file of the test is written with its own bytes: the watch tells files by size and mtime.
+fn track(root: &Path, rel: &str, n: u8) {
+    touch(&root.join(rel), &vec![n; 10 + n as usize]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_format_is_proven_whole_by_its_own_structure(pool: PgPool) {
+    use crate::ingest::library::unfinished;
+    let c = ctx(pool).await;
+    let d = c.dir.join("proof");
+    let epub = epub_bytes("Alpha");
+    let cbz = cbz_bytes();
+    let cut = |b: &[u8]| b[..b.len() - 30].to_vec();
+    let mut zeroed = epub.clone();
+    let n = zeroed.len();
+    zeroed[n - 40..].fill(0);
+    let mut mobi = vec![0u8; 200];
+    mobi[76..78].copy_from_slice(&2u16.to_be_bytes());
+    mobi[78..82].copy_from_slice(&100u32.to_be_bytes());
+    mobi[86..90].copy_from_slice(&120u32.to_be_bytes());
+    let cases: Vec<(&str, Vec<u8>, bool)> = vec![
+        ("a.epub", epub.clone(), true),
+        ("b.epub", zeroed, false),
+        ("c.cbz", cbz.clone(), true),
+        ("d.cbz", cut(&cbz), false),
+        ("e.pdf", pdf_bytes(true), true),
+        ("f.pdf", pdf_bytes(false), false),
+        (
+            "g.fb2",
+            b"<FictionBook><body>x</body></FictionBook>\n".to_vec(),
+            true,
+        ),
+        ("h.fb2", b"<FictionBook><body>x</bo".to_vec(), false),
+        ("i.mobi", mobi.clone(), true),
+        ("j.mobi", mobi[..110].to_vec(), false),
+    ];
+    for (name, bytes, whole) in cases {
+        touch(&d.join(name), &bytes);
+        let why = unfinished(&c.st, &d.join(name)).await;
+        assert_eq!(why.is_none(), whole, "{name}: {why:?}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_audio_file_ending_short_of_its_declared_end_is_not_whole(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 50.0);
+    track(&c.dir, "short.mp3", 1);
+    let why = crate::ingest::library::unfinished(&c.st, &c.dir.join("short.mp3")).await;
+    assert!(why.is_some_and(|w| w.starts_with("data ends")));
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_audio_file_whose_scan_reaches_its_declared_end_is_whole(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 58.0);
+    track(&c.dir, "whole.mp3", 2);
+    assert_eq!(
+        crate::ingest::library::unfinished(&c.st, &c.dir.join("whole.mp3")).await,
+        None
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_album_folder_is_one_import_anchored_by_its_folder(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    for n in 1..=3 {
+        track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
+    }
+    until(&c, "the tracks linked", || async { linked(&c).await == 3 }).await;
+    until(&c, "the root's body", || async {
+        !totals(&c).await.is_empty()
+    })
+    .await;
+    assert_eq!(totals(&c).await, [1]);
+    assert_eq!(titles_of(&c, "album").await, 1);
+    let folder: String =
+        sqlx::query_scalar(r#"SELECT "folderName" FROM media WHERE type = 'album'"#)
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+    assert_eq!(folder, "Ana/Alpha");
+    assert!(root.join("Ana/Alpha/01.mp3").exists());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_track_added_to_an_imported_album_joins_it_anchored_or_not(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    track(&root, "Ana/Alpha/01.mp3", 1);
+    track(&root, "loose-a.mp3", 2);
+    track(&root, "loose-b.mp3", 3);
+    until(&c, "three tracks linked", || async {
+        linked(&c).await == 3
+    })
+    .await;
+    assert_eq!(titles_of(&c, "album").await, 2);
+    track(&root, "Ana/Alpha/02.mp3", 4);
+    track(&root, "loose-c.mp3", 5);
+    until(&c, "five tracks linked", || async { linked(&c).await == 5 }).await;
+    assert_eq!(
+        titles_of(&c, "album").await,
+        2,
+        "no second media for a new track"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_podcast_episode_joins_its_show(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "pods", r#"["podcast"]"#).await;
+    track(&root, "Show/one.mp3", 1);
+    until(&c, "the first episode", || async { linked(&c).await == 1 }).await;
+    track(&root, "Show/two.mp3", 2);
+    until(&c, "the second episode", || async { linked(&c).await == 2 }).await;
+    assert_eq!(titles_of(&c, "podcast").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_epub_is_one_book_and_an_unfinished_second_format_holds_it_whole(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, _, _, root) = watch_library(c, "polling", "books", r#"["book"]"#).await;
+    touch(&root.join("Una Roe/Alpha/Alpha.epub"), &epub_bytes("Alpha"));
+    touch(&root.join("Una Roe/Alpha/Alpha.pdf"), &pdf_bytes(false));
+    until(&c, "the pdf waits", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle' AND "originKind" = 'watch'"#,
+        )
+        .await
+            >= 1
+    })
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(linked(&c).await, 0, "the epub waits for its pdf");
+    touch(&root.join("Una Roe/Alpha/Alpha.pdf"), &pdf_bytes(true));
+    until(&c, "both formats linked", || async {
+        linked(&c).await == 2
+    })
+    .await;
+    assert_eq!(titles_of(&c, "book").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_audiobook_folder_of_parts_is_one_book(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "books", r#"["book"]"#).await;
+    for n in 1..=3 {
+        track(&root, &format!("Una Roe/Alpha/Part {n}.mp3"), n);
+    }
+    until(&c, "the parts linked", || async { linked(&c).await == 3 }).await;
+    assert_eq!(titles_of(&c, "book").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cbz_is_one_volume_and_the_next_issue_joins_it(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, _, _, root) = watch_library(c, "polling", "comics", r#"["comic"]"#).await;
+    touch(&root.join("Beta/Issue 1.cbz"), &cbz_bytes());
+    until(&c, "the first issue", || async { linked(&c).await == 1 }).await;
+    touch(
+        &root.join("Beta/Issue 2.cbz"),
+        &zip_bytes(&[("1.png", PNG), ("3.png", PNG)]),
+    );
+    until(&c, "the second issue", || async { linked(&c).await == 2 }).await;
+    assert_eq!(titles_of(&c, "comic").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_comic_cut_short_waits_then_is_imported_once_whole(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, _, _, root) = watch_library(c, "polling", "comics", r#"["comic"]"#).await;
+    let whole = cbz_bytes();
+    touch(&root.join("Beta/Issue 1.cbz"), &whole[..whole.len() - 30]);
+    until(&c, "the incomplete skip", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle' AND state = 'skipped'
+               AND error ->> 'key' = 'tasks.skipped.incomplete'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    assert_eq!(linked(&c).await, 0);
+    touch(&root.join("Beta/Issue 1.cbz"), &whole);
+    until(&c, "the issue linked once whole", || async {
+        linked(&c).await == 1
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_track_loses_its_row_and_a_deleted_album_folder_its_rows(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    for n in 1..=3 {
+        track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
+    }
+    until(&c, "the tracks linked", || async { linked(&c).await == 3 }).await;
+    fs::remove_file(root.join("Ana/Alpha/03.mp3")).unwrap();
+    until(&c, "the track removed", || async { linked(&c).await == 2 }).await;
+    fs::remove_dir_all(root.join("Ana")).unwrap();
+    track(&root, "Bo/Beta/01.mp3", 9);
+    until(&c, "the folder gone", || async { linked(&c).await == 1 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_renamed_album_folder_keeps_its_rows(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    for n in 1..=2 {
+        track(&root, &format!("Ana/Alpha/0{n}.mp3"), n);
+    }
+    until(&c, "the tracks linked", || async { linked(&c).await == 2 }).await;
+    let before: Vec<i32> = sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
+        .fetch_all(&c.st.db)
+        .await
+        .unwrap();
+    fs::rename(root.join("Ana/Alpha"), root.join("Ana/Alpha 2")).unwrap();
+    until(&c, "the album renamed", || async {
+        count(
+            &c,
+            r#"SELECT count(*) FROM media WHERE type = 'album' AND "folderName" = 'Ana/Alpha 2'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    let after: Vec<i32> = sqlx::query_scalar("SELECT id FROM media_files ORDER BY id")
+        .fetch_all(&c.st.db)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_output_of_a_merge_is_never_imported(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, lib, folder, root) = watch_library(c, "polling", "books", r#"["book"]"#).await;
+    let m = media(&c, lib, "Alpha", "book").await;
+    sqlx::query(
+        r#"INSERT INTO book_merges ("mediaId", fingerprint, state, "folderId", output)
+           VALUES ($1, 'f', 'running', $2, 'Alpha/Alpha.m4b')"#,
+    )
+    .bind(m)
+    .bind(folder)
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    touch(&root.join("Alpha/Alpha.m4b"), b"merged");
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    assert_eq!(imports_queued(&c).await, 0);
+    assert_eq!(linked(&c).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_watch_rescan_of_a_book_links_no_new_file_and_a_manual_one_does(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, lib, _, root) = watch_library(c, "off", "books", r#"["book"]"#).await;
+    let m = media(&c, lib, "Alpha", "book").await;
+    touch(&root.join("Alpha/Alpha.epub"), &epub_bytes("Alpha"));
+    let run = |add_new: bool| {
+        let c = &c;
+        async move {
+            let guard = c.st.ingest.media.lock(m).await;
+            let opts = super::super::rescan::Opts {
+                force: false,
+                folder_gone: None,
+                add_new,
+            };
+            super::super::rescan::rescan_files_with(&c.st, &guard, m, opts)
+                .await
+                .unwrap();
+        }
+    };
+    run(false).await;
+    assert_eq!(linked(&c).await, 0);
+    run(true).await;
+    assert_eq!(linked(&c).await, 1);
 }

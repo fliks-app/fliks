@@ -1,6 +1,6 @@
 //! Disk import routes (`ingest.md` rules 60-93): orphan scan, preview, relink and its batch.
 use super::{
-    MediaRow, books, comics, fsx, is_video,
+    MediaRow, books, comics, fsx,
     library::{self, caller_nums, file_name},
     load_media, music, naming_formats, record,
     rescan::{Slots, link_in_place, resolve_episodes},
@@ -34,11 +34,7 @@ use axum::{
 };
 use fliks_domain::{
     acl::{Action, Subject},
-    media::{
-        bonus::{is_bonus_dir, is_sample_file},
-        kind::MediaKind,
-        path::resolve,
-    },
+    media::{bonus::is_bonus_dir, kind::MediaKind, path::resolve},
     metadata::{
         book_match::{MIN_CONFIDENCE, title_similarity},
         limiter::Priority,
@@ -52,7 +48,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -174,19 +170,28 @@ struct Group {
     guess_authors: Vec<String>,
     file_ids: Vec<record::FileId>,
     suggested_provider: String,
+    /// The title the group adds to, when the library holds it already.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media_id: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media_title: Option<String>,
+    /// A multi-file title with a file still settling waits whole (`library-watch.md` rule 21).
+    #[serde(skip)]
+    held: bool,
     files: Vec<FileEntry>,
 }
 
-/// Whether a listing of the library folder reaches a video file at `rel` (depth, hidden names, samples and
-/// bonus folders as `collect` reads them): what the rows of a watched folder are compared against.
-pub(crate) fn is_listed(rel: &str) -> bool {
+/// Whether a listing of the library folder reaches the file at `rel` (kind, depth, hidden names and bonus
+/// folders as `collect` reads them): what the rows of a watched folder are compared against.
+pub(crate) fn is_listed(rel: &str, types: &[MediaKind]) -> bool {
     let segs: Vec<&str> = rel.split('/').collect();
     let Some((name, dirs)) = segs.split_last() else {
         return false;
     };
-    segs.len() <= 4
-        && is_video(name)
-        && !is_sample_file(name)
+    let Some(kind) = super::kind_of(types, name) else {
+        return false;
+    };
+    segs.len() <= if kind.is_video() { 4 } else { BOOK_DEPTH + 1 }
         && !is_hidden(name, false)
         && !dirs.iter().any(|d| is_hidden(d, true))
         && !dirs.iter().skip(1).any(|d| is_bonus_dir(d))
@@ -290,11 +295,8 @@ fn walk_dir(
 ) {
     let book = types.contains(&MediaKind::Book);
     let comic = types.contains(&MediaKind::Comic);
-    // A library holds albums or books; where a scan reads both, `.mp3` and the like stay books.
-    let music = types.contains(&MediaKind::Album) && !book;
-    let podcast = types.contains(&MediaKind::Podcast);
     if depth
-        > if book || comic || music || podcast {
+        > if types.iter().any(|k| !k.is_video()) {
             BOOK_DEPTH
         } else {
             3
@@ -335,22 +337,21 @@ fn walk_dir(
             if !(depth > 0 && is_bonus_dir(&name)) {
                 subdirs.push(e.path());
             }
-        } else if (book && books::is_book_file(&name))
-            || (comic && comics::is_comic_file(&name))
-            || ((music || podcast) && music::is_music_file(&name))
-        {
-            if kind.is_file() {
-                out.push(e.path());
+        } else if let Some(k) = super::kind_of(types, &name) {
+            if !k.is_video() {
+                if kind.is_file() {
+                    out.push(e.path());
+                }
+            } else if depth <= 3 {
+                match fs::metadata(e.path()) {
+                    Ok(m) if m.is_file() => out.push(e.path()),
+                    Err(_) if kind.is_symlink() => listing.dangling.push(e.path()),
+                    Err(_) => listing.complete = false,
+                    Ok(_) => {}
+                }
             }
         } else if comic && !book && kind.is_file() && is_unsupported(&name) {
             listing.skipped.push(e.path());
-        } else if depth <= 3 && is_video(&name) && !is_sample_file(&name) {
-            match fs::metadata(e.path()) {
-                Ok(m) if m.is_file() => out.push(e.path()),
-                Err(_) if kind.is_symlink() => listing.dangling.push(e.path()),
-                Err(_) => listing.complete = false,
-                Ok(_) => {}
-            }
         }
     }
     for s in subdirs {
@@ -404,6 +405,7 @@ impl Scanned {
     pub(crate) fn items(&self, library_id: i32) -> Vec<Value> {
         self.groups
             .iter()
+            .filter(|g| !g.held)
             .map(|g| {
                 let mut item = json!({
                     "libraryId": library_id,
@@ -422,9 +424,10 @@ impl Scanned {
                     .file_ids
                     .iter()
                     .find(|f| f.provider == g.suggested_provider);
-                let more = match named {
-                    Some(f) => json!({"externalId": f.external_id, "provider": f.provider}),
-                    None => json!({
+                let more = match (g.media_id, named) {
+                    (Some(id), _) => json!({"mediaId": id, "title": g.media_title}),
+                    (None, Some(f)) => json!({"externalId": f.external_id, "provider": f.provider}),
+                    (None, None) => json!({
                         "title": g.guess_title, "year": g.guess_year,
                         "provider": g.suggested_provider, "auto": true,
                     }),
@@ -436,28 +439,60 @@ impl Scanned {
             })
             .collect()
     }
+
+    /// The files of the groups that wait for a sibling still settling.
+    pub(crate) fn held_files(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .filter(|g| g.held)
+            .flat_map(|g| g.files.iter().map(|f| f.file_path.clone()))
+            .collect()
+    }
 }
 
-/// `scan_under` over exactly the NFC paths of `only`, for a watched folder's burst (rule 72b).
-pub(crate) async fn scan_files(
+/// A watched folder's burst: the files that settled and the ones still settling or unfinished, as NFC
+/// paths. An unlinked file in neither does not exist for the scan.
+#[derive(Default)]
+pub(crate) struct Only {
+    pub ready: HashSet<PathBuf>,
+    pub waiting: HashSet<PathBuf>,
+}
+
+impl Only {
+    fn sees(&self, p: &Path) -> bool {
+        let p = fsx::nfc_path(p);
+        self.ready.contains(&p) || self.waiting.contains(&p)
+    }
+}
+
+/// How long a burst's walk of its folder may take: a hung mount fails the root instead of blocking it.
+const BURST_WALK_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// The folder walk of a watched folder's burst (rule 72b); `None` when the walk outlasts the limit.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn scan_burst(
     ctx: &TaskCtx,
     root: &str,
     folder_id: i32,
+    library: i32,
     types: &[MediaKind],
     provider: &str,
-    linked: &HashMap<PathBuf, String>,
-    only: &[PathBuf],
-) -> Scanned {
-    scan_under(
-        ctx,
+    linked: &LinkedSet,
+    only: &Only,
+) -> Option<Scanned> {
+    let target = Target {
         root,
-        Some(folder_id),
-        types,
-        provider,
-        linked,
-        Some(only),
-    )
-    .await
+        folder_id: Some(folder_id),
+        library: Some(library),
+    };
+    scan_under(ctx, target, types, provider, linked, Some(only)).await
+}
+
+/// What a scan reads: the folder, the library folder it tags its groups with and the library it belongs to.
+struct Target<'a> {
+    root: &'a str,
+    folder_id: Option<i32>,
+    library: Option<i32>,
 }
 
 /// The provider that serves `kind` for the library's preference, else the raw preference.
@@ -467,54 +502,61 @@ fn suggested(st: &AppState, provider: &str, kind: MediaKind) -> String {
         .map_or_else(|| provider.to_owned(), |n| n.as_str().to_owned())
 }
 
-/// `scanOrphansUnder` (rules 62-66): reads only; `folder_id` tags the groups of a library folder.
+/// `scanOrphansUnder` (rules 62-66): reads only; `folder_id` tags the groups of a library folder. A burst
+/// (`only`) walks like a full scan and drops the unlinked files it does not name; `None` is a walk past its limit.
 async fn scan_under(
     ctx: &TaskCtx,
-    root: &str,
-    folder_id: Option<i32>,
+    target: Target<'_>,
     types: &[MediaKind],
     provider: &str,
-    linked: &HashMap<PathBuf, String>,
-    only: Option<&[PathBuf]>,
-) -> Scanned {
+    linked: &LinkedSet,
+    only: Option<&Only>,
+) -> Option<Scanned> {
+    let Target {
+        root,
+        folder_id,
+        library,
+    } = target;
     let st = &ctx.st;
     let r = PathBuf::from(root);
-    let book = types.contains(&MediaKind::Book);
-    let comic = types.contains(&MediaKind::Comic);
-    let music = types.contains(&MediaKind::Album) && !book;
-    let podcast = types.contains(&MediaKind::Podcast);
     let kinds = types.to_vec();
-    // A burst names its files: nothing is walked again (rule 72b).
-    let (all, unsupported): (Vec<PathBuf>, Vec<PathBuf>) = match only {
-        Some(files) => (
-            files
-                .iter()
-                .filter(|p| is_video(&file_name(p)) && !is_sample_file(&file_name(p)))
-                .cloned()
-                .collect(),
-            vec![],
-        ),
-        None => tokio::task::spawn_blocking(move || {
-            let mut out = vec![];
-            let listing = collect_checked(&r, 0, &kinds, &mut out);
-            (out, listing.skipped)
-        })
-        .await
-        .unwrap_or_default(),
+    let walk = tokio::task::spawn_blocking(move || {
+        let mut out = vec![];
+        let listing = collect_checked(&r, 0, &kinds, &mut out);
+        (out, listing.skipped)
+    });
+    let (all, unsupported) = match only {
+        Some(_) => tokio::time::timeout(BURST_WALK_LIMIT, walk)
+            .await
+            .ok()?
+            .unwrap_or_default(),
+        None => walk.await.unwrap_or_default(),
     };
-    // A library that takes books keeps `.cbz` and `.pdf` as books; a comic-only one reads them as comics.
-    let (book_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = all
-        .iter()
-        .partition(|p| book && books::is_book_file(&file_name(p)));
-    let (comic_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
-        .into_iter()
-        .partition(|p| comic && comics::is_comic_file(&file_name(p)));
+    let all: Vec<PathBuf> = match only {
+        Some(o) => all
+            .into_iter()
+            .filter(|p| is_linked(linked, p) || o.sees(p))
+            .collect(),
+        None => all,
+    };
+    let (mut book_files, mut comic_raw, mut music_files, mut podcast_files, mut video) =
+        (vec![], vec![], vec![], vec![], vec![]);
+    for p in &all {
+        match super::kind_of(types, &file_name(p)) {
+            Some(MediaKind::Book) => book_files.push(p),
+            Some(MediaKind::Comic) => comic_raw.push(p),
+            Some(MediaKind::Album) => music_files.push(p),
+            Some(MediaKind::Podcast) => podcast_files.push(p),
+            Some(MediaKind::Movie | MediaKind::Series) => video.push(p),
+            None => {}
+        }
+    }
     let mut skipped: Vec<Skipped> = unsupported
         .iter()
         .map(|p| Skipped::new(p, "unsupported_format"))
         .collect();
     let mut comic_kept = vec![];
-    for p in comic_files {
+    for p in comic_raw {
         let text = file_name(p).to_ascii_lowercase().ends_with(".epub")
             && !is_linked(linked, p)
             && comics::is_text_epub(p).await;
@@ -525,12 +567,6 @@ async fn scan_under(
         }
     }
     let comic_files = comic_kept;
-    let (music_files, rest): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
-        .into_iter()
-        .partition(|p| music && music::is_music_file(&file_name(p)));
-    let (podcast_files, video): (Vec<&PathBuf>, Vec<&PathBuf>) = rest
-        .into_iter()
-        .partition(|p| podcast && music::is_music_file(&file_name(p)));
     let unlinked: Vec<&PathBuf> = video
         .into_iter()
         .filter(|p| !is_linked(linked, *p))
@@ -615,6 +651,9 @@ async fn scan_under(
                     guess_authors: vec![],
                     file_ids: vec![],
                     suggested_provider: suggested(st, provider, media_type),
+                    media_id: None,
+                    media_title: None,
+                    held: false,
                     files: vec![entry],
                 });
             }
@@ -635,6 +674,7 @@ async fn scan_under(
         g.guess_title = title.unwrap_or_else(|| g.folder_name.clone());
         g.guess_year = year;
         g.file_ids = record.as_ref().map(record::file_ids).unwrap_or_default();
+        (g.media_id, g.media_title) = named_media(st, library, g.media_type, &g.folder_name).await;
     }
     let works = book_groups(
         root_p,
@@ -670,7 +710,7 @@ async fn scan_under(
     .await;
     orphan_count += albums.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(albums);
-    let shows = podcast_groups(
+    let mut shows = podcast_groups(
         root_p,
         folder_id,
         &suggested(st, provider, MediaKind::Podcast),
@@ -678,16 +718,67 @@ async fn scan_under(
         linked,
     )
     .await;
+    for g in &mut shows {
+        (g.media_id, g.media_title) = named_media(st, library, g.media_type, &g.folder_name).await;
+    }
     orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(shows);
+    if let Some(o) = only {
+        for g in groups
+            .iter_mut()
+            .filter(|g| matches!(g.media_type, MediaKind::Album | MediaKind::Book))
+        {
+            g.held = g
+                .files
+                .iter()
+                .any(|f| o.waiting.contains(&fsx::nfc_path(Path::new(&f.file_path))));
+        }
+    }
     progress.done = total;
     progress.emit();
-    Scanned {
+    Some(Scanned {
         groups,
         skipped,
         scanned_files: all.len(),
         orphan_count,
-    }
+    })
+}
+
+/// The media of the library and kind that already has `folder` as its folder name, with its title.
+async fn named_media(
+    st: &AppState,
+    library: Option<i32>,
+    kind: MediaKind,
+    folder: &str,
+) -> (Option<i32>, Option<String>) {
+    let Some(library) = library.filter(|_| {
+        !folder.is_empty()
+            && matches!(
+                kind,
+                MediaKind::Movie | MediaKind::Series | MediaKind::Podcast
+            )
+    }) else {
+        return (None, None);
+    };
+    let row = sqlx::query!(
+        r#"SELECT id, title FROM media WHERE "libraryId" = $1 AND type = $2 AND "folderName" = $3 ORDER BY id LIMIT 1"#,
+        library,
+        kind.as_str(),
+        folder
+    )
+    .fetch_optional(&st.db)
+    .await
+    .ok()
+    .flatten();
+    (row.as_ref().map(|r| r.id), row.map(|r| r.title))
+}
+
+/// The title of a media that links a file of `linked`.
+fn title_of(linked: &LinkedSet, media: i32) -> Option<String> {
+    linked
+        .values()
+        .find(|l| l.media == media)
+        .map(|l| l.title.clone())
 }
 
 /// Rule 63: a file's numbers, its path under the scan root, whether its name reads as an episode
@@ -701,15 +792,11 @@ fn episode_of(root: &Path, abs: &Path) -> (Option<EpisodeNumbers>, String, bool,
 }
 
 /// Rule 72a: the files the scan groups under `root/folder` as one series, walked again.
-async fn series_files(
-    root: PathBuf,
-    folder: &str,
-    linked: &HashMap<PathBuf, String>,
-) -> Vec<RelinkFile> {
+async fn series_files(root: PathBuf, folder: &str, linked: &LinkedSet) -> Vec<RelinkFile> {
     let dir = root.join(folder);
     let all = tokio::task::spawn_blocking(move || {
         let mut out = vec![];
-        collect(&dir, 1, &[], &mut out);
+        collect(&dir, 1, &[MediaKind::Series], &mut out);
         out
     })
     .await
@@ -736,7 +823,7 @@ async fn book_groups(
     folder_id: Option<i32>,
     provider: &str,
     files: &[&PathBuf],
-    linked: &HashMap<PathBuf, String>,
+    linked: &LinkedSet,
 ) -> Vec<Group> {
     let by_rel: HashMap<String, &PathBuf> = files
         .iter()
@@ -744,7 +831,13 @@ async fn book_groups(
         .collect();
     let rels: Vec<String> = by_rel.keys().cloned().collect();
     let mut out = vec![];
-    for w in books::plan::plan(&rels, |r| linked_owner(linked, by_rel[r]).cloned()) {
+    let owner = |r: &str| {
+        linked_owner(linked, by_rel[r]).map(|l| books::plan::Owner {
+            media: l.media,
+            folder: l.folder.clone(),
+        })
+    };
+    for w in books::plan::plan(&rels, owner) {
         let mut entries = vec![];
         for rel in &w.files {
             let abs = by_rel[rel];
@@ -787,6 +880,9 @@ async fn book_groups(
                 .unwrap_or_default(),
             file_ids: record.as_ref().map(record::file_ids).unwrap_or_default(),
             suggested_provider: provider.to_owned(),
+            media_id: w.media,
+            media_title: w.media.and_then(|m| title_of(linked, m)),
+            held: false,
             files: entries,
         });
     }
@@ -800,7 +896,7 @@ async fn comic_groups(
     folder_id: Option<i32>,
     provider: &str,
     files: &[&PathBuf],
-    linked: &HashMap<PathBuf, String>,
+    linked: &LinkedSet,
 ) -> Vec<Group> {
     let mut by_volume: std::collections::BTreeMap<String, Vec<&PathBuf>> = Default::default();
     for p in files {
@@ -818,6 +914,13 @@ async fn comic_groups(
         let at_root = !paths
             .iter()
             .any(|p| fsx::rel_under(root, p).is_some_and(|r| r.contains('/')));
+        let owners: std::collections::BTreeSet<i32> = paths
+            .iter()
+            .filter_map(|p| linked_owner(linked, p).map(|l| l.media))
+            .collect();
+        let media = (owners.len() == 1)
+            .then(|| owners.into_iter().next())
+            .flatten();
         let mut entries = vec![];
         for p in paths.iter().filter(|p| !is_linked(linked, **p)) {
             entries.push(FileEntry {
@@ -851,6 +954,9 @@ async fn comic_groups(
             guess_authors: vec![],
             file_ids: vec![],
             suggested_provider: provider.to_owned(),
+            media_id: media,
+            media_title: media.and_then(|m| title_of(linked, m)),
+            held: false,
             files: entries,
         });
     }
@@ -864,7 +970,7 @@ async fn podcast_groups(
     folder_id: Option<i32>,
     provider: &str,
     files: &[&PathBuf],
-    linked: &HashMap<PathBuf, String>,
+    linked: &LinkedSet,
 ) -> Vec<Group> {
     let mut shows: BTreeMap<String, Vec<FileEntry>> = BTreeMap::new();
     for abs in files.iter().filter(|p| !is_linked(linked, **p)) {
@@ -896,6 +1002,9 @@ async fn podcast_groups(
             guess_authors: vec![],
             file_ids: vec![],
             suggested_provider: provider.to_owned(),
+            media_id: None,
+            media_title: None,
+            held: false,
             files,
         })
         .collect()
@@ -913,7 +1022,7 @@ async fn music_groups(
     folder_id: Option<i32>,
     provider: &str,
     files: &[&PathBuf],
-    linked: &HashMap<PathBuf, String>,
+    linked: &LinkedSet,
 ) -> Vec<Group> {
     let by_rel: HashMap<String, &PathBuf> = files
         .iter()
@@ -927,11 +1036,15 @@ async fn music_groups(
             futures_util::future::join_all(chunk.iter().map(|(rel, abs)| async move {
                 match is_linked(linked, abs) {
                     false => music::group_entry(st, abs, rel).await,
-                    true => fliks_domain::music::group::Entry {
-                        rel: (*rel).clone(),
-                        linked: true,
-                        ..Default::default()
-                    },
+                    true => {
+                        let l = linked_owner(linked, abs);
+                        fliks_domain::music::group::Entry {
+                            rel: (*rel).clone(),
+                            owner: l.map(|l| l.media),
+                            album: l.map(|l| l.title.clone()).filter(|t| !t.is_empty()),
+                            ..Default::default()
+                        }
+                    }
                 }
             }))
             .await,
@@ -1002,6 +1115,9 @@ async fn music_groups(
                 .into_iter()
                 .collect(),
             suggested_provider: provider.to_owned(),
+            media_id: album.owner,
+            media_title: album.owner.and_then(|m| title_of(linked, m)),
+            held: false,
             files: file_entries,
         });
     }
@@ -1035,21 +1151,30 @@ fn scanned_json(
 }
 
 /// W12: paths compare NFC-normalised, so a macOS or ZFS listing in NFD still meets its row.
-fn is_linked(linked: &HashMap<PathBuf, String>, p: impl AsRef<Path>) -> bool {
+fn is_linked(linked: &LinkedSet, p: impl AsRef<Path>) -> bool {
     linked.contains_key(&fsx::nfc_path(p.as_ref()))
 }
 
-fn linked_owner(linked: &HashMap<PathBuf, String>, p: impl AsRef<Path>) -> Option<&String> {
+fn linked_owner(linked: &LinkedSet, p: impl AsRef<Path>) -> Option<&LinkedFile> {
     linked.get(&fsx::nfc_path(p.as_ref()))
 }
 
-/// Every linked book or video file of the library, by NFC-normalised absolute path, with its media's folder name.
-pub(crate) async fn linked_owners(
-    st: &AppState,
-    library: i32,
-) -> Result<HashMap<PathBuf, String>, sqlx::Error> {
+/// A file the library links: its media, the media's folder name and its title.
+#[derive(Clone)]
+pub(crate) struct LinkedFile {
+    pub media: i32,
+    pub folder: String,
+    pub title: String,
+}
+
+/// The linked files of a library by NFC-normalised absolute path.
+pub(crate) type LinkedSet = HashMap<PathBuf, LinkedFile>;
+
+/// Every linked file of the library, by NFC-normalised absolute path.
+pub(crate) async fn linked_owners(st: &AppState, library: i32) -> Result<LinkedSet, sqlx::Error> {
     Ok(sqlx::query!(
-        r#"SELECT mf."relativePath" AS rel, lf.path AS folder, COALESCE(m."folderName", '') AS "owner!"
+        r#"SELECT mf."relativePath" AS rel, lf.path AS folder, mf."mediaId" AS media,
+                  COALESCE(m."folderName", '') AS "owner!", COALESCE(m.title, '') AS "title!"
            FROM media_files mf JOIN library_folders lf ON lf.id = mf."folderId"
            LEFT JOIN media m ON m.id = mf."mediaId" WHERE lf."libraryId" = $1"#,
         library
@@ -1063,7 +1188,11 @@ pub(crate) async fn linked_owners(
                 &fliks_domain::media::path::join(&r.folder, &r.rel.replace('\\', "/")),
                 "/",
             ))),
-            r.owner,
+            LinkedFile {
+                media: r.media,
+                folder: r.owner,
+                title: r.title,
+            },
         )
     })
     .collect())
@@ -1326,28 +1455,36 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         })
         .unwrap_or_default();
     let provider = p["provider"].as_str().unwrap_or("tmdb").to_owned();
-    let linked = match p["libraryId"].as_i64().and_then(|n| i32::try_from(n).ok()) {
+    let library = p["libraryId"].as_i64().and_then(|n| i32::try_from(n).ok());
+    let linked = match library {
         Some(lib) => linked_owners(&ctx.st, lib).await?,
         None => HashMap::new(),
     };
-    let scanned = scan_under(&ctx, &root, folder_id, &types, &provider, &linked, None).await;
+    let target = Target {
+        root: &root,
+        folder_id,
+        library,
+    };
+    let scanned = scan_under(&ctx, target, &types, &provider, &linked, None)
+        .await
+        .ok_or_else(|| TaskError::Failed("tasks.error.watch_stat_timeout".into()))?;
     let counts = json!({"scanned": scanned.scanned_files, "orphans": scanned.orphan_count});
     ctx.st.ingest.scans.put(ctx.row.id, scanned);
     Ok(Some(counts))
 }
 
-/// One key per orphan group (rule 64): a series by its folder, any other title by its first file.
+/// One key per orphan group (rule 64): a title with a folder by its folder, a movie or a loose file by its first file.
 pub(crate) fn import_key(item: &Value) -> String {
     let (lib, kind) = (
         &item["libraryId"],
         item["type"].as_str().unwrap_or_default(),
     );
+    let folder = item["folderName"].as_str().unwrap_or_default();
     match item["files"][0]["filePath"].as_str() {
-        Some(path) if kind != "series" => format!("import:{lib}:{kind}:{path}"),
-        _ => format!(
-            "import:{lib}:{kind}:{}",
-            item["folderName"].as_str().unwrap_or_default()
-        ),
+        Some(path) if kind == "movie" || (folder.is_empty() && kind != "series") => {
+            format!("import:{lib}:{kind}:{path}")
+        }
+        _ => format!("import:{lib}:{kind}:{folder}"),
     }
 }
 
@@ -1434,6 +1571,7 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         batch_progress(st, index, total, folder.clone());
     }
     let mut unfinished: Vec<String> = vec![];
+    let mut held: Vec<String> = vec![];
     let mut provider_down = false;
     let outcome = super::post_import::stoppable(ctx.cancel.clone(), async {
         let a = Authed::load(&st.db, user)
@@ -1442,9 +1580,9 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         let mut d = parse_relink(p["item"].clone(), "")?;
         check_transfer(&a, &d)?;
         if p["watch"].is_object() {
-            unfinished = hold_unfinished(st, &mut d).await;
+            (unfinished, held) = hold_unfinished(st, &mut d).await;
             if d.files.is_empty() {
-                return Ok(None);
+                return Ok((!held.is_empty()).then(|| json!({"linked": 0, "alreadyPresent": 0})));
             }
         }
         if let Err(e) = auto_pick(st, &mut d).await {
@@ -1481,10 +1619,11 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         Ok(Some(r)) => Ok(r),
         Err(e) => Err(e),
     };
+    let held_whole = !held.is_empty();
     let (failed, result) = match &outcome {
         Ok(r) => {
             let linked = r["linked"].as_i64().unwrap_or(0);
-            let none = linked == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0;
+            let none = linked == 0 && r["alreadyPresent"].as_i64().unwrap_or(0) == 0 && !held_whole;
             (none, Some(r.clone()))
         }
         Err(_) => (true, None),
@@ -1495,6 +1634,9 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
     let result = result.map(|mut r| {
         if !unfinished.is_empty() {
             r["incomplete"] = json!(unfinished);
+        }
+        if held_whole {
+            r["held"] = json!(held);
         }
         r
     });
@@ -1509,22 +1651,27 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
 pub const INCOMPLETE: &str = "tasks.skipped.incomplete";
 const PROVIDER_DOWN: &str = "tasks.skipped.provider_down";
 
-/// Rule 21a and 100 on the files of a watch import: the finished ones stay, the others are returned.
-async fn hold_unfinished(st: &AppState, d: &mut RelinkDto) -> Vec<String> {
-    let mut held = vec![];
+/// `library-watch.md` rule 21 on the files of a watch import: the whole ones stay and the others are returned,
+/// except that an album or a book held whole keeps none while one of its files is unfinished (second list).
+async fn hold_unfinished(st: &AppState, d: &mut RelinkDto) -> (Vec<String>, Vec<String>) {
+    let mut unfinished = vec![];
     let mut keep = vec![];
     for f in std::mem::take(&mut d.files) {
         if super::library::unfinished(st, Path::new(&f.path))
             .await
             .is_some()
         {
-            held.push(f.path);
+            unfinished.push(f.path);
         } else {
             keep.push(f);
         }
     }
+    if !unfinished.is_empty() && matches!(d.media_type, MediaKind::Album | MediaKind::Book) {
+        let held = keep.into_iter().map(|f| f.path).collect();
+        return (unfinished, held);
+    }
     d.files = keep;
-    held
+    (unfinished, vec![])
 }
 
 /// The `created` and `linked` counts of a library import, summed from the results of its `done` titles when it ends.
@@ -1654,6 +1801,31 @@ fn validated_folder(name: &str, media_type: MediaKind) -> Result<String, AppErro
     .map_err(|_| AppError::bad_request(format!("Invalid folder name \"{name}\"")))
 }
 
+/// The title a relink joins (`ingest.md` rule 72): a media of the library and kind the caller can see.
+async fn joined_media(
+    st: &AppState,
+    a: &Authed,
+    d: &RelinkDto,
+    id: i32,
+) -> Result<MediaRow, AppError> {
+    let refused = || {
+        AppError::bad_request(format!(
+            "mediaId is not a {} of this library",
+            d.media_type.as_str()
+        ))
+    };
+    let media = load_media(&st.db, id).await?.ok_or_else(refused)?;
+    let age: Option<i16> = sqlx::query_scalar(r#"SELECT "ageRating" FROM media WHERE id = $1"#)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+    let vis = crate::libraries::visibility(&st.db, a).await?;
+    let ok = media.library_id == Some(d.library_id)
+        && media.media_type == d.media_type
+        && vis.allows(media.library_id, media.media_type.as_str(), age);
+    ok.then_some(media).ok_or_else(refused)
+}
+
 /// `relinkOrphans` (rules 76-92).
 async fn relink_orphans(st: &AppState, a: &Authed, d: RelinkDto) -> Result<Value, AppError> {
     if !accessible_library_ids(&st.db, a)
@@ -1721,13 +1893,17 @@ async fn relink_core(
         None => validated_folder(&d.folder_name, d.media_type)?,
         Some(_) => String::new(),
     };
-    let (media, created, unmatched_key) = match &d.external_id {
-        Some(_) => {
+    let (media, created, unmatched_key) = match (&d.media_id, &d.external_id) {
+        (Some(id), _) => {
+            let a = a.ok_or_else(|| AppError::bad_request("A joined title needs a caller"))?;
+            (joined_media(st, a, &d, *id).await?, false, None)
+        }
+        (None, Some(_)) => {
             let a = a.ok_or_else(|| AppError::bad_request("An identified title needs a caller"))?;
             let (m, c) = find_or_import(st, a, &d).await?;
             (m, c, None)
         }
-        None => {
+        (None, None) => {
             let (m, c, k) = find_or_create_unmatched(st, &d, &lib, user).await?;
             (m, c, Some(k))
         }

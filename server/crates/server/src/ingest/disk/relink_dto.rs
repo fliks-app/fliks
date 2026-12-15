@@ -22,6 +22,8 @@ pub struct RelinkDto {
     pub(super) reorganize: bool,
     pub(super) transfer: Option<Method>,
     pub(super) folder_id: Option<i32>,
+    /// The title the files join: linked with no search and no new media.
+    pub(super) media_id: Option<i32>,
     /// Empty for a series sent by folder: the relink walks the folder again (rule 72a).
     pub(super) files: Vec<RelinkFile>,
     /// A batch item with no id takes the best hit of a search of its title (rule 73).
@@ -30,7 +32,7 @@ pub struct RelinkDto {
     pub(super) priority: Priority,
 }
 
-pub(super) const RELINK_FIELDS: [&str; 15] = [
+pub(super) const RELINK_FIELDS: [&str; 16] = [
     "libraryId",
     "type",
     "externalId",
@@ -44,6 +46,7 @@ pub(super) const RELINK_FIELDS: [&str; 15] = [
     "reorganize",
     "transfer",
     "folderId",
+    "mediaId",
     "files",
     "auto",
 ];
@@ -157,6 +160,7 @@ pub(super) fn parse_relink(v: Value, prefix: &str) -> Result<RelinkDto, AppError
         reorganize: b.bool("reorganize")?.flatten().unwrap_or(false),
         transfer,
         folder_id: b.id("folderId")?.flatten(),
+        media_id: b.id("mediaId")?.flatten(),
         files,
         auto: b.bool("auto")?.flatten().unwrap_or(false),
         priority: Priority::Background,
