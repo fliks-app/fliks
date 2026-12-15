@@ -1307,6 +1307,7 @@ async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(
     let uri = "/api/metadata/search/movie?q=named";
     let (_, h, _) = call_full(&c, uri, Some(&c.admin)).await;
     assert_eq!(name(&h).as_deref(), Some("tmdb"));
+    assert!(h.get("x-fliks-degraded").is_none(), "healthy: not degraded");
     let (_, h, _) = call_full(&c, uri, Some(&c.admin)).await;
     assert_eq!(name(&h).as_deref(), Some("tmdb"), "a cache hit too");
     assert_eq!(c.stub.seen("search/movie").len(), 1);
@@ -1320,6 +1321,10 @@ async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(
         name(&h).as_deref(),
         Some("tvdb"),
         "the next one answers when the first fails"
+    );
+    assert_eq!(
+        h.get("x-fliks-degraded").map(|v| v.to_str().unwrap()),
+        Some("1")
     );
     assert_eq!(v.as_array().unwrap().len(), 1);
     c.stub.ok("search/movie", json!([]));
@@ -1907,4 +1912,26 @@ INSERT INTO users (username, "isAdmin", "roleId") VALUES ('none', false, (SELECT
     )
     .await;
     assert_ne!(s, 400);
+}
+
+/// Identification asks the next provider when the first answers empty (`metadata.md` rule 8).
+#[sqlx::test(migrations = false)]
+async fn an_identification_walk_falls_through_an_empty_first_provider(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.stub.ok("search/movie", json!([]));
+    c.tvdb.ok(
+        "search/movie",
+        json!([{"provider": "tvdb", "tvdbId": 92, "title": "X", "year": 2003}]),
+    );
+    let search = fliks_server::metadata::Search::text(MediaKind::Movie, "ident", None);
+    let hits = fliks_server::metadata::walk(
+        &c.st,
+        std::iter::empty(),
+        &search,
+        fliks_domain::metadata::limiter::Priority::Background,
+    )
+    .await
+    .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(c.stub.seen("search/movie").len(), 1, "the first was asked");
 }

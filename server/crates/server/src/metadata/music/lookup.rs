@@ -10,14 +10,15 @@ use crate::{
     libraries::{paths_visible, visibility},
     media::{list, params::Search as MediaSearch},
     metadata::{
-        Found, Search, Target, Walk, bare, cache_key, keyed, lang, mark_artists, mark_existing,
-        mark_recordings, walk_with,
+        DEGRADED_HEADER, Found, Search, Target, Walk, bare, cache_key, keyed, lang, mark_artists,
+        mark_existing, mark_recordings, walk_with,
     },
     state::AppState,
 };
 use axum::{
     Json, Router,
     extract::{Query, State},
+    http::{HeaderMap, HeaderValue},
     routing::{get, post},
 };
 use fliks_domain::{
@@ -57,6 +58,7 @@ struct Catalog {
     recordings: Vec<Value>,
     provider: Option<Namespace>,
     failed: bool,
+    degraded: bool,
 }
 
 /// One walk through the search cache: `first` then, unless `alone`, the providers serving the kind.
@@ -67,28 +69,22 @@ async fn walk_cached(
     (first, alone): (Vec<Namespace>, bool),
     locale: &str,
     viewer_lang: Option<&'static str>,
-) -> Result<(Vec<Value>, Option<Namespace>), AppError> {
+) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
     let md = &st.metadata;
     let key = cache_key(search, target, (None, None), locale);
     let cached =
         crate::metadata::search_cache::enabled().then(|| md.search_cache.get(&key, Instant::now()));
     if let Some(found) = cached.flatten() {
-        return Ok(found);
+        return Ok((found.0, found.1, false));
     }
-    let walk = Walk {
-        target,
-        cut: Some(CATALOG_CUT),
-        lang: viewer_lang,
-        alone,
-        on_empty: false,
-    };
+    let walk = Walk::search(target, CATALOG_CUT, viewer_lang, alone);
     let found: Found =
         walk_with(st, first.into_iter(), search, Priority::Interactive, &walk).await?;
     let answer = (found.hits, found.provider);
     if crate::metadata::search_cache::enabled() && !found.degraded {
         md.search_cache.put(key, answer.clone(), Instant::now());
     }
-    Ok(answer)
+    Ok((answer.0, answer.1, found.degraded))
 }
 
 async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
@@ -105,8 +101,8 @@ async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
     let all = st.metadata.music_search_providers();
     if !all.is_empty() {
         match walk(Some(Target::All), (all, true)).await {
-            Ok((hits, provider)) => {
-                c.provider = provider;
+            Ok((hits, provider, degraded)) => {
+                (c.provider, c.degraded) = (provider, degraded);
                 for h in hits {
                     match h["hitType"].as_str() {
                         Some("album") => c.albums.push(h),
@@ -125,7 +121,10 @@ async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
         walk(Some(Target::Recording), (vec![], false)),
     );
     c.failed = albums.is_err() || artists.is_err() || recordings.is_err();
-    if let Ok((hits, provider)) = albums {
+    c.degraded = [&albums, &artists, &recordings]
+        .iter()
+        .any(|r| r.as_ref().is_ok_and(|r| r.2));
+    if let Ok((hits, provider, _)) = albums {
         (c.albums, c.provider) = (hits, provider);
     }
     c.artists = artists.map(|r| r.0).unwrap_or_default();
@@ -140,7 +139,7 @@ pub async fn search(
     State(st): State<AppState>,
     a: Authed,
     Query(q): Pairs,
-) -> Result<Json<Value>, AppError> {
+) -> Result<(HeaderMap, Json<Value>), AppError> {
     a.require(Action::Read, Subject::Media)?;
     let text = bare(&q, "q")
         .map(|t| t.trim().to_owned())
@@ -150,10 +149,10 @@ pub async fn search(
         .map_or(20, |l| l.clamp(1, 50));
     let external = bare(&q, "catalog").as_deref() != Some("0") && text.chars().count() >= 2;
     if text.is_empty() || !a.kinds().has(MediaKind::Album) {
-        return Ok(Json(shape(
-            [json!([]), json!([]), json!([])],
-            Catalog::default(),
-        )));
+        return Ok((
+            HeaderMap::new(),
+            Json(shape([json!([]), json!([]), json!([])], Catalog::default())),
+        ));
     }
     let albums = async {
         let p = MediaSearch::parse(
@@ -215,7 +214,14 @@ pub async fn search(
     {
         crate::karaoke::tag_tracks(&st, rows).await?;
     }
-    Ok(keyed(&st, shape([json!(albums?), tracks, artists?], c)).await)
+    let mut headers = HeaderMap::new();
+    if c.degraded {
+        headers.insert(DEGRADED_HEADER, HeaderValue::from_static("1"));
+    }
+    Ok((
+        headers,
+        keyed(&st, shape([json!(albums?), tracks, artists?], c)).await,
+    ))
 }
 
 fn shape([albums, tracks, artists]: [Value; 3], c: Catalog) -> Value {
@@ -326,17 +332,12 @@ pub(crate) async fn resolve_hit(
         language: None,
         page: 1,
     };
-    let walk = Walk {
-        target: match body.kind {
-            Kind::Album => None,
-            Kind::Artist => Some(Target::Artist),
-            Kind::Recording => Some(Target::Recording),
-        },
-        cut: Some(RESOLVE_CUT),
-        lang: a.lang(),
-        alone: true,
-        on_empty: false,
+    let target_kind = match body.kind {
+        Kind::Album => None,
+        Kind::Artist => Some(Target::Artist),
+        Kind::Recording => Some(Target::Recording),
     };
+    let walk = Walk::search(target_kind, RESOLVE_CUT, a.lang(), true);
     let hits = walk_with(
         st,
         [target].into_iter(),
