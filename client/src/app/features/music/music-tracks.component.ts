@@ -1,3 +1,4 @@
+import { LoadMoreDirective } from '../../shared/directives/load-more.directive';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -22,7 +23,7 @@ type Sort = NonNullable<TracksQuery['sortBy']>;
 /** Every track of a library, searchable and sortable; a click plays the list from that track. */
 @Component({
   selector: 'app-music-tracks',
-  imports: [RowSkeletonComponent, FormsModule, TranslatePipe, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
+  imports: [LoadMoreDirective, RowSkeletonComponent, FormsModule, TranslatePipe, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
   templateUrl: './music-tracks.component.html',
   host: { class: 'block' },
 })

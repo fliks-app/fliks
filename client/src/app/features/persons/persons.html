@@ -62,8 +62,8 @@
         </div>
       </cdk-virtual-scroll-viewport>
     </div>
-    @if (paged.more()) {
-      <button type="button" class="btn btn-ghost self-center" data-testid="persons-more" [disabled]="paged.loading()" (click)="loadMore()">{{ 'common.show_more' | translate }}</button>
+    @if (paged.more() && !paged.loading()) {
+      <div data-testid="persons-more" (appLoadMore)="loadMore()"></div>
     }
   }
 

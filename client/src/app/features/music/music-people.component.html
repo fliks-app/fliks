@@ -25,8 +25,8 @@
         }
       </div>
     </cdk-virtual-scroll-viewport>
-    @if (list.more()) {
-      <button type="button" class="btn btn-ghost self-center" [disabled]="list.loading()" (click)="list.loadMore()">{{ 'common.show_more' | translate }}</button>
+    @if (list.more() && !list.loading()) {
+      <div (appLoadMore)="list.loadMore()"></div>
     }
   }
 </div>
