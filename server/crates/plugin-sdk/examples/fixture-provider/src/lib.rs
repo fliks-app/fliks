@@ -3,8 +3,8 @@
 use fliks_plugin_sdk::bindings::wasi::http::types::Method;
 use fliks_plugin_sdk::{ExternalId, HttpRequest, HttpResponse, Plugin, host, http, json_response};
 use fliks_plugin_sdk_provider::{
-    ImageCandidate, ImageScope, Lang, MetadataProvider, ProviderError, SearchQuery, UpstreamError,
-    export_provider, images_json,
+    ArtistRef, ImageCandidate, ImageScope, Lang, MetadataProvider, ProviderError, SearchQuery,
+    TrackRef, UpstreamError, export_provider, images_json,
 };
 use serde_json::json;
 
@@ -220,6 +220,58 @@ impl MetadataProvider for Fixture {
             provider: "tmdb".into(),
             value: value.into(),
         }))
+    }
+    fn top_tracks(artist: ArtistRef, limit: u32) -> Result<String, ProviderError> {
+        let list = json!([
+            { "title": "Fixture Hit", "recordingId": "11111111-1111-4111-8111-111111111111",
+              "listenCount": 42, "durationMs": 200000, "albumTitle": "Fixture Album" },
+            { "title": "Second Song", "externalId": "fx-2" }
+        ]);
+        discovery(&artist, limit, list)
+    }
+    fn similar_artists(artist: ArtistRef, limit: u32) -> Result<String, ProviderError> {
+        let list = json!([
+            { "name": "Fixture Neighbour", "mbid": "22222222-2222-4222-8222-222222222222",
+              "score": 0.9 },
+            { "name": "Other Neighbour", "externalId": "fx-n2", "imageUrl": null }
+        ]);
+        discovery(&artist, limit, list)
+    }
+    fn track_popularity(tracks: Vec<TrackRef>) -> Result<Vec<Option<f32>>, ProviderError> {
+        Ok(tracks
+            .iter()
+            .map(|t| (t.title == "Fixture Hit").then_some(80.0))
+            .collect())
+    }
+    fn trending(_target: String, _lang: Lang) -> Result<String, ProviderError> {
+        Ok(
+            json!([{ "hitType": "album", "provider": "org.example.anime:aid",
+            "externalId": "fx-trend", "title": "Fixture Trend" }])
+            .to_string(),
+        )
+    }
+}
+
+/// The canned `list` cut to `limit`; the artists "Unavailable Artist" and "Empty Artist" fail and answer nothing.
+fn discovery(
+    artist: &ArtistRef,
+    limit: u32,
+    list: serde_json::Value,
+) -> Result<String, ProviderError> {
+    match artist.name.as_str() {
+        "Unavailable Artist" => Err(ProviderError::Upstream(UpstreamError {
+            status: Some(503),
+            message: "maintenance".into(),
+        })),
+        "Empty Artist" => Ok("[]".into()),
+        _ => Ok(json!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .take(limit as usize)
+                .collect::<Vec<_>>()
+        )
+        .to_string()),
     }
 }
 
