@@ -900,6 +900,23 @@ async fn an_audio_file_whose_scan_reaches_its_declared_end_is_whole(pool: PgPool
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_audio_file_with_an_estimated_duration_is_not_judged_by_it(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.fake.script(
+        "POST",
+        "/v1/probe",
+        vec![ok(json!({"ok": true, "info": {"video": [], "audio": [{"streamIndex": 0, "codec": "aac", "language": "und"}],
+            "subtitles": [], "durationSeconds": 7980.0, "durationEstimated": true}}))],
+    );
+    scan_whole(&c, 300.0);
+    track(&c.dir, "estimated.aac", 3);
+    assert_eq!(
+        crate::ingest::library::unfinished(&c.st, &c.dir.join("estimated.aac")).await,
+        None
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_new_album_folder_is_one_import_anchored_by_its_folder(pool: PgPool) {
     let c = ctx(pool).await;
     audio_engine(&c, 60.0);

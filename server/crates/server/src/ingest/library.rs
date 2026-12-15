@@ -490,6 +490,10 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
         Ok(_) => return Some("unprobeable".to_owned()),
         Err(e) => return Some(e),
     };
+    // An estimated duration says nothing of the end: the settle and the sparse test decide.
+    if probed.info.duration_estimated {
+        return None;
+    }
     if probed.info.duration_seconds.is_none_or(|d| d <= 0.0) {
         return Some("no declared duration".to_owned());
     }
