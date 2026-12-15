@@ -276,10 +276,15 @@ async fn provider_choice_and_fallback(pool: PgPool) {
     )
     .await;
     assert_eq!(s, 400, "an unknown provider is refused");
-    // an empty TVDB answer asks TMDB, whose results keep their own provider
+    // an empty answer is final: the next provider is not asked
     c.tvdb.ok("search/series", json!([]));
-    let (_, v) = call(&c, "/api/metadata/search/tv?q=x1", Some(&c.admin)).await;
-    assert_eq!(first(&v).0, "tmdb");
+    let (_, v) = call(
+        &c,
+        "/api/metadata/search/tv?q=x1&provider=tvdb",
+        Some(&c.admin),
+    )
+    .await;
+    assert_eq!(v, json!([]));
     c.stub.ok("search/series", json!([]));
     assert_eq!(
         call(&c, "/api/metadata/search/tv?q=x2", Some(&c.admin))
@@ -1305,14 +1310,19 @@ async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(
     let (_, h, _) = call_full(&c, uri, Some(&c.admin)).await;
     assert_eq!(name(&h).as_deref(), Some("tmdb"), "a cache hit too");
     assert_eq!(c.stub.seen("search/movie").len(), 1);
-    c.stub.ok("search/movie", json!([]));
+    c.stub.fail("search/movie", 500);
     c.tvdb.ok(
         "search/movie",
         json!([{"provider": "tvdb", "tvdbId": 90, "title": "V", "year": 2001}]),
     );
     let (_, h, v) = call_full(&c, "/api/metadata/search/movie?q=empty", Some(&c.admin)).await;
-    assert_eq!(name(&h).as_deref(), Some("tvdb"));
+    assert_eq!(
+        name(&h).as_deref(),
+        Some("tvdb"),
+        "the next one answers when the first fails"
+    );
     assert_eq!(v.as_array().unwrap().len(), 1);
+    c.stub.ok("search/movie", json!([]));
     c.tvdb.ok("search/movie", json!([]));
     let (_, h, v) = call_full(&c, "/api/metadata/search/movie?q=none", Some(&c.admin)).await;
     assert_eq!(
@@ -1320,7 +1330,7 @@ async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(
         (None, json!([])),
         "no header on an empty answer"
     );
-    // a pinned page ends with its provider; without `provider` the walk goes on
+    // a pinned page ends with its provider; an unpinned one is final on empty too
     c.tvdb.ok(
         "search/movie",
         json!([{"provider": "tvdb", "tvdbId": 91, "title": "W", "year": 2002}]),
@@ -1344,8 +1354,7 @@ async fn a_search_names_its_provider_and_a_pinned_page_asks_that_provider_alone(
         Some(&c.admin),
     )
     .await;
-    assert_eq!(name(&h).as_deref(), Some("tvdb"));
-    assert_eq!(v.as_array().unwrap().len(), 1);
+    assert_eq!((name(&h), v), (None, json!([])), "an empty answer is final");
     c.stub.fail("search/movie", 500);
     let uri = "/api/metadata/search/movie?q=down&page=2&provider=tmdb";
     assert_eq!(call(&c, uri, Some(&c.admin)).await.0, 503);
