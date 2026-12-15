@@ -622,8 +622,8 @@ jobs:
   desktop-mac:
     needs: changes
     if: needs.changes.outputs.libmpv_mac == 'true'
-    # The self-hosted Mac never runs a fork's code: a fork PR gets a GitHub runner.
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.APPLE_RUNNER || 'macos-latest' }}
+    # Homebrew build tools: the self-hosted Mac has none.
+    runs-on: macos-latest
     timeout-minutes: 60
     defaults:
       run:
@@ -791,6 +791,7 @@ jobs:
         with:
           xcode-version: '27'
       - name: Install XcodeGen
+        if: runner.environment == 'github-hosted'
         run: brew install xcodegen
       - name: Generate the Xcode project
         run: xcodegen generate --spec project.yml
@@ -830,6 +831,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install XcodeGen
+        if: runner.environment == 'github-hosted'
         run: brew install xcodegen
       - name: Generate the Xcode project
         run: xcodegen generate
