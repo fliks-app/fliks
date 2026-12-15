@@ -124,7 +124,8 @@ async fn sweep(
                     continue;
                 }
                 if let Some(file) = file {
-                    crate::problems::open_system(&st.db, file).await?;
+                    let reason = error.as_ref().and_then(|e| e["message"].as_str());
+                    crate::problems::open_system(&st.db, file, reason.unwrap_or("")).await?;
                 }
                 "health.corrupt"
             }

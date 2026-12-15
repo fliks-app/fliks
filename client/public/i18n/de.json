@@ -7061,7 +7061,8 @@
       "audio": "Ton",
       "subtitles": "Untertitel",
       "playback": "Startet nicht",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "corrupt": "Beschädigte Datei"
     },
     "report": {
       "action": "Problem melden",

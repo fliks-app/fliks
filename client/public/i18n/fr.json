@@ -7061,7 +7061,8 @@
       "audio": "Son",
       "subtitles": "Sous-titres",
       "playback": "Ne se lance pas",
-      "other": "Autre"
+      "other": "Autre",
+      "corrupt": "Fichier corrompu"
     },
     "report": {
       "action": "Signaler un problème",

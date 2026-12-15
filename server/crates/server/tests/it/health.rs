@@ -203,8 +203,16 @@ async fn a_system_problem_has_no_reporter_and_outlives_users(pool: PgPool) {
     .await
     .unwrap();
 
-    let id = problems::open_system(&pool, 1).await.unwrap().unwrap();
-    assert!(problems::open_system(&pool, 1).await.unwrap().is_none());
+    let id = problems::open_system(&pool, 1, "invalid data")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        problems::open_system(&pool, 1, "invalid data")
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     sqlx::query("DELETE FROM users WHERE id = 2")
         .execute(&pool)
@@ -222,10 +230,14 @@ async fn a_system_problem_has_no_reporter_and_outlives_users(pool: PgPool) {
     assert_eq!(b["data"][0]["source"], "health");
     assert!(b["data"][0]["user"].is_null());
     assert_eq!(b["data"][0]["file"]["id"], 1);
+    assert_eq!(b["data"][0]["kind"], "corrupt");
+    assert_eq!(b["data"][0]["commentCount"], 1);
 
     let (s, b) = call(&c, "GET", &format!("/api/problems/{id}")).await;
     assert_eq!(s, 200);
     assert_eq!(b["id"], id);
+    assert_eq!(b["comments"][0]["message"], "invalid data");
+    assert!(b["comments"][0]["user"].is_null());
     let (s, b) = call(&c, "POST", &format!("/api/problems/{id}/resolve")).await;
     assert_eq!((s, b["status"].as_str()), (201, Some("resolved")));
 }

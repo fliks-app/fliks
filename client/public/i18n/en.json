@@ -7061,7 +7061,8 @@
       "audio": "Sound",
       "subtitles": "Subtitles",
       "playback": "Won't play",
-      "other": "Other"
+      "other": "Other",
+      "corrupt": "Corrupt file"
     },
     "report": {
       "action": "Report a problem",

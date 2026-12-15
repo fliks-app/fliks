@@ -7061,7 +7061,8 @@
       "audio": "Sonido",
       "subtitles": "Subtítulos",
       "playback": "No se reproduce",
-      "other": "Otro"
+      "other": "Otro",
+      "corrupt": "Archivo dañado"
     },
     "report": {
       "action": "Informar de un problema",
