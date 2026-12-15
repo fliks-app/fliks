@@ -1,0 +1,25 @@
+:host {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0.75rem;
+  z-index: 40;
+  pointer-events: none;
+}
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 6px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, currentColor 45%, var(--color-base-100));
+  pointer-events: auto;
+  touch-action: none;
+  transition: width 0.15s, background-color 0.15s;
+}
+.thumb:hover,
+.thumb.dragging {
+  width: 10px;
+  background: color-mix(in oklch, currentColor 65%, var(--color-base-100));
+}

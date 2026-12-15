@@ -854,7 +854,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly searchTakeover = computed(() => this.searchShown() && this.navbar.mobileNavbarVisible());
   protected readonly heroShown = computed(() => this.showCarousel() && !this.searchTakeover());
   /** The alphabet goes with a title sort, and leaves its column to the grid while searching. */
-  protected readonly alphaShown = computed(() => this.sortBy() === 'title' && this.sortOrder() === 'ASC' && !this.searchShown());
+  protected readonly alphaShown = computed(() => this.sortBy() === 'title' && this.sortOrder() === 'ASC' && !this.searchTakeover());
 
   protected openSearch(): void {
     const takeover = this.navbar.mobileNavbarVisible();

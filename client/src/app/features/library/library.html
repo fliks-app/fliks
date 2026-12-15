@@ -275,7 +275,7 @@
           <!-- Alphabet beside the grid (sort=title ASC only), so it never rises above the first cards; sticky, it follows the scroll
                centred in the screen. The column keeps the letters' own height, so a grid shorter than the screen still holds them. -->
           @if (alphaShown()) {
-            <aside class="relative flex-none w-5 min-h-[33.75rem]">
+            <aside class="relative flex-none w-5 min-h-[33.75rem]" [class.invisible]="searchShown()">
               <!-- Out of flow, so the screen-tall nav never stretches a short grid's row. -->
               <div class="absolute inset-0">
               <nav data-alpha-index class="sticky top-[var(--chrome-top,0px)] h-[calc(100vh-var(--chrome-top,0px)-var(--chrome-bottom-total,0px))] max-h-full flex flex-col items-center justify-center select-none">

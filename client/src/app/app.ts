@@ -22,6 +22,7 @@ import { SearchShortcutService } from './core/services/search-shortcut.service';
 import { TvService } from './core/services/tv.service';
 import { TvSpatialNavService } from './core/services/tv-spatial-nav.service';
 import { ToastContainerComponent } from './shared/components/toast-container';
+import { PageScrollbarComponent } from './shared/components/page-scrollbar/page-scrollbar';
 import { BackgroundComponent } from './shared/components/background/background';
 import { ConfirmationModalComponent } from './shared/components/confirmation-modal';
 import { ConfirmationService } from './core/services/confirmation.service';
@@ -50,7 +51,7 @@ import { ReportProblemService } from './core/services/report-problem.service';
   selector: 'app-root',
   imports: [
     BackgroundComponent,
-    RouterOutlet, ToastContainerComponent, ConfirmationModalComponent, FolderPickerModalComponent, SelectPickerComponent,
+    RouterOutlet, ToastContainerComponent, PageScrollbarComponent, ConfirmationModalComponent, FolderPickerModalComponent, SelectPickerComponent,
     BlockingOverlayComponent, ReportProblemDialogComponent, TranslatePipe],
   templateUrl: './app.html',
 })

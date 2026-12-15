@@ -23,6 +23,14 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Set by PageScrollbarComponent, which draws the page's scrollbar over the content. */
+html.custom-scrollbar {
+  scrollbar-width: none;
+}
+html.custom-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Set by hideBrokenImages(): no broken icon or alt text over the artwork frame. */
 img[data-broken] {
   visibility: hidden;
