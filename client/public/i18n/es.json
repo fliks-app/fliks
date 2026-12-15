@@ -1277,7 +1277,7 @@
     "suggestions_following": "Popular entre sus seguidos",
     "genres_empty": "No hay géneros en esta biblioteca",
     "view_collections": "Colecciones",
-    "collections_empty": "No se encontró ninguna colección TMDB en esta biblioteca",
+    "collections_empty": "Ninguna colección en esta biblioteca",
     "collection": "Colección",
     "no_match": "Nada coincide con «{{query}}»",
     "no_match_filters": "Nada coincide con estos filtros",

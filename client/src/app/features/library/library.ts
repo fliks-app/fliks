@@ -369,11 +369,12 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     const kinds = this.library()?.mediaTypes;
     return !!kinds?.length && kinds.every((k) => k === 'book');
   });
-  /** Advanced filters query video metadata, which only movies and series have. */
+  /** Advanced filters and TMDB collections only exist for movies and series. */
+  private readonly hasMoviesOrSeries = computed(
+    () => !!this.library()?.mediaTypes.some((k) => k === 'movie' || k === 'series'),
+  );
   protected readonly canFilterAdvanced = computed(
-    () =>
-      this.serverVersion.supports(SERVER_SINCE.libraryFacets) &&
-      !!this.library()?.mediaTypes.some((k) => k === 'movie' || k === 'series'),
+    () => this.serverVersion.supports(SERVER_SINCE.libraryFacets) && this.hasMoviesOrSeries(),
   );
   /** Watched, cutoff and video quality profiles only mean something for a library holding video. */
   readonly hasVideo = computed(() => !!this.library()?.mediaTypes.some(isVideoKind));
@@ -395,7 +396,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
         ? [tab('artists', 'music.tab_artists'), tab('tracks', 'music.tab_tracks'), tab('composers', 'music.tab_composers')]
         : []),
       tab('genres', 'library.view_genres'),
-      ...(bookOnly ? [] : [tab('collections', 'library.view_collections')]),
+      ...(this.hasMoviesOrSeries() ? [tab('collections', 'library.view_collections')] : []),
       tab('likes', 'library.view_likes'),
     ];
   });

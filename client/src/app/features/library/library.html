@@ -9,12 +9,7 @@
     <div [class.hero-fold]="navbar.mobileNavbarVisible()" [class.hero-folded]="!heroShown()" [inert]="!heroShown()">
     <app-hero-carousel data-library-focus="hero" [items]="featured()" style="--hc-after: -1rem">
       @if (!navbar.mobileNavbarVisible()) {
-        <h1 heroLabel class="flex items-center gap-2 text-2xl font-bold">
-          @if (library(); as lib) {
-            <app-lucide-icon [name]="libraryIcon(lib)" class="h-6 w-6 shrink-0" [style.color]="libraryColor(lib)" />
-          }
-          {{ libraryName() }}
-        </h1>
+        <h1 heroLabel class="flex items-center gap-2 text-2xl font-bold"><ng-container [ngTemplateOutlet]="titleContent" /></h1>
       }
     </app-hero-carousel>
     </div>
@@ -23,8 +18,14 @@
   <!-- The carousel sets the space under it; the page's own blocks keep their gap. The hold keeps the tabs put when a view gets shorter. -->
   <div class="flex flex-col gap-4" appScrollHold>
   @if (!showCarousel() && !navbar.mobileNavbarVisible()) {
-    <h1 class="text-2xl font-bold">{{ libraryName() }}</h1>
+    <h1 class="flex items-center gap-2 text-2xl font-bold"><ng-container [ngTemplateOutlet]="titleContent" /></h1>
   }
+  <ng-template #titleContent>
+    @if (library(); as lib) {
+      <app-lucide-icon [name]="libraryIcon(lib)" class="h-6 w-6 shrink-0" [style.color]="libraryColor(lib)" />
+    }
+    {{ libraryName() }}
+  </ng-template>
 
   <!-- Tabs and tools share one row: tabs scroll on touch, the tools move above them with a mouse. -->
   <div

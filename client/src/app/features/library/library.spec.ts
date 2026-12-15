@@ -528,6 +528,12 @@ describe('LibraryComponent: book library', () => {
     expect(component.sortOptions().map((o) => o.value)).toEqual(['title', 'year', 'added', 'rating']);
   });
 
+  it('drops Collections from a library without movies or series', () => {
+    const { component } = createHarness();
+    component.library.set(library(['album']));
+    expect(component.tabs().map((t) => t.mode)).not.toContain('collections');
+  });
+
   it('shows no book tab in a video library', () => {
     const { component } = createHarness();
     component.library.set(library(['movie']));

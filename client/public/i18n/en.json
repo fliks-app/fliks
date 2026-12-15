@@ -1277,7 +1277,7 @@
     "suggestions_following": "Popular among people you follow",
     "genres_empty": "No genres in this library",
     "view_collections": "Collections",
-    "collections_empty": "No TMDB collections found in this library",
+    "collections_empty": "No collections in this library",
     "collection": "Collection",
     "no_match": "Nothing matches “{{query}}”",
     "no_match_filters": "Nothing matches these filters",
