@@ -69,27 +69,27 @@ async fn artist_credits(
     md: &Metadata,
     lang: &Resolved,
     mbid: &str,
-) -> Result<(Credits, Namespace), (Namespace, MetaError)> {
+) -> Result<Credits, Box<(Namespace, MetaError)>> {
     let mut first_err = None;
     for pr in md.person_providers(MediaKind::Album, Namespace::MUSICBRAINZ) {
         match md
             .artist_credits(pr, mbid, lang, Priority::Interactive)
             .await
         {
-            Ok(c) => return Ok((c, pr)),
+            Ok(c) => return Ok(c),
             Err(e) => {
                 first_err.get_or_insert((pr, e));
             }
         }
     }
-    Err(first_err.unwrap_or((
+    Err(Box::new(first_err.unwrap_or((
         Namespace::MUSICBRAINZ,
         Upstream::new(None, "no provider serves MusicBrainz artists").into(),
-    )))
+    ))))
 }
 
 /// The provider's top recordings, each with the caller's readable track of that recording.
-pub(crate) async fn top_tracks(
+async fn top_tracks(
     st: &AppState,
     a: &Authed,
     vis: &Visibility,
@@ -154,7 +154,7 @@ pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
         artist_credits(md, &lang, &mbid)
     );
     let details = details.map_err(|e| meta_fail(ns, e))?;
-    let (credits, _) = credits.map_err(|(p, e)| meta_fail(p, e))?;
+    let credits = credits.map_err(|e| meta_fail(e.0, e.1))?;
     let name = details
         .name
         .as_deref()

@@ -37,6 +37,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "1010"
+              }
+            ],
             "id": 10,
             "knownForDepartment": "Acting",
             "name": "Missing Avatar",
@@ -52,6 +58,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tvdb",
+                "value": "5555"
+              }
+            ],
             "id": 6,
             "knownForDepartment": null,
             "name": "Tvdb Actor",

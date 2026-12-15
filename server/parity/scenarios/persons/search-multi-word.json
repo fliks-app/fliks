@@ -30,6 +30,12 @@
             "departments": [
               "Directing"
             ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "104"
+              }
+            ],
             "id": 4,
             "knownForDepartment": "Directing",
             "name": "Jean-Luc Godard",
@@ -56,6 +62,12 @@
             "deathday": "2022-09-13",
             "departments": [
               "Directing"
+            ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "104"
+              }
             ],
             "id": 4,
             "knownForDepartment": "Directing",

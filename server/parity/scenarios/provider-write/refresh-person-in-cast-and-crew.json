@@ -131,6 +131,12 @@
               "Acting",
               "Directing"
             ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "9001"
+              }
+            ],
             "id": 202,
             "knownForDepartment": null,
             "name": "Director One",

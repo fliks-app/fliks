@@ -28,6 +28,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "105"
+              }
+            ],
             "id": 5,
             "knownForDepartment": "Acting",
             "name": "Amélie Poulain",
@@ -45,6 +51,12 @@
             "departments": [
               "Acting"
             ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "101"
+              }
+            ],
             "id": 1,
             "knownForDepartment": "Acting",
             "name": "Claire Danes",
@@ -60,6 +72,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "777"
+              }
+            ],
             "id": 7,
             "knownForDepartment": "Acting",
             "name": "Clara Fallback",
@@ -75,6 +93,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "102"
+              }
+            ],
             "id": 2,
             "knownForDepartment": "Acting",
             "name": "Claude Rains",
@@ -90,6 +114,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "103"
+              }
+            ],
             "id": 3,
             "knownForDepartment": null,
             "name": "Conan O'Brien",
@@ -107,6 +137,12 @@
             "departments": [
               "Directing"
             ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "104"
+              }
+            ],
             "id": 4,
             "knownForDepartment": "Directing",
             "name": "Jean-Luc Godard",
@@ -122,6 +158,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "1010"
+              }
+            ],
             "id": 10,
             "knownForDepartment": "Acting",
             "name": "Missing Avatar",
@@ -137,6 +179,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "888"
+              }
+            ],
             "id": 8,
             "knownForDepartment": "Acting",
             "name": "Provider Fail",
@@ -152,6 +200,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "603"
+              }
+            ],
             "id": 9,
             "knownForDepartment": "Acting",
             "name": "Shared Id",
@@ -167,6 +221,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tvdb",
+                "value": "5555"
+              }
+            ],
             "id": 6,
             "knownForDepartment": null,
             "name": "Tvdb Actor",

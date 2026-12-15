@@ -28,6 +28,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "103"
+              }
+            ],
             "id": 3,
             "knownForDepartment": null,
             "name": "Conan O'Brien",
