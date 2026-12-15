@@ -91,7 +91,8 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/livetv/admin/guide-sources"
+      "path": "/api/livetv/admin/guide-sources",
+      "retryMs": 10000
     }
   ]
 }

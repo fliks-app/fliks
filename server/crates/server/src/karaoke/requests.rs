@@ -18,7 +18,8 @@ use crate::{
     settings,
     state::AppState,
     tasks::{
-        self, Entry, NewTask, Origin, TaskCtx, TaskError, TaskRow, TaskState, store as task_store,
+        self, Entry, NewTask, Origin, TaskCtx, TaskError, TaskRow, TaskState, progress::Counter,
+        store as task_store,
     },
 };
 use axum::{
@@ -36,7 +37,7 @@ use fliks_domain::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 use tokio::{task::JoinHandle, time::Instant};
 
 pub const KIND: &str = "KaraokeRequest";
@@ -162,13 +163,17 @@ fn state_of(state: TaskState, step: Option<&str>) -> &'static str {
 }
 
 /// `KaraokeRequest` of the wire (`karaoke.md` rule 44) for each row.
-async fn views(st: &AppState, rows: &[TaskRow]) -> sqlx::Result<Vec<Value>> {
+async fn views(
+    st: &AppState,
+    rows: &[TaskRow],
+    steps: &HashMap<i64, Counter>,
+) -> sqlx::Result<Vec<Value>> {
     let ids: Vec<i32> = rows.iter().filter_map(|r| r.origin_user_id).collect();
     let names = task_store::user_names(&st.db, &ids).await?;
     Ok(rows
         .iter()
         .map(|r| {
-            let counter = st.tasks.progress().get(r.id).unwrap_or_default();
+            let counter = steps.get(&r.id).cloned().unwrap_or_default();
             let state = state_of(r.state, counter.step.as_deref());
             let p = &r.payload;
             let user = r.origin_user_id;
@@ -203,7 +208,13 @@ async fn views(st: &AppState, rows: &[TaskRow]) -> sqlx::Result<Vec<Value>> {
 
 /// Tells the requester, and a party's owner and guests, how the request stands.
 async fn announce(st: &AppState, row: &TaskRow) {
-    let Ok(mut views) = views(st, std::slice::from_ref(row)).await else {
+    let Ok(mut views) = views(
+        st,
+        std::slice::from_ref(row),
+        &st.tasks.progress().snapshot(),
+    )
+    .await
+    else {
         return;
     };
     let Some(Value::Object(request)) = views.pop() else {
@@ -375,7 +386,13 @@ pub async fn create(
     if !queued.joined {
         announce(&st, &row).await;
     }
-    let view = views(&st, std::slice::from_ref(&row)).await?.remove(0);
+    let view = views(
+        &st,
+        std::slice::from_ref(&row),
+        &st.tasks.progress().snapshot(),
+    )
+    .await?
+    .remove(0);
     let status = if queued.joined {
         StatusCode::OK
     } else {
@@ -403,6 +420,8 @@ pub async fn list(
             .await
             .map_err(PartyError::into_app)?;
     }
+    // Steps are read before the rows: a step is set after the payload it implies.
+    let steps = st.tasks.progress().snapshot();
     let rows: Vec<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"SELECT * FROM tasks WHERE kind = $1
              AND (state IN ('queued', 'running', 'paused') OR "endedAt" > now() - interval '{LISTED_AFTER_END}')
@@ -414,7 +433,7 @@ pub async fn list(
     .bind(me)
     .fetch_all(&st.db)
     .await?;
-    Ok(Json(json!({"data": views(&st, &rows).await?})))
+    Ok(Json(json!({"data": views(&st, &rows, &steps).await?})))
 }
 
 #[utoipa::path(delete, path = "/api/karaoke/requests/{id}", responses((status = 204), (status = 403), (status = 404), (status = 409)))]
