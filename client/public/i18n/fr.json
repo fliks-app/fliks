@@ -7036,9 +7036,9 @@
       "qoe_title": "Session de lecture",
       "qoe_stalls": "{{count}} blocages",
       "qoe_errors": "{{count}} erreurs",
-      "withdraw_title": "Retirer le signalement ?",
+      "withdraw_title": "Retirer le signalement ?",
       "withdraw_message": "Il sera supprimé.",
-      "delete_comment_title": "Supprimer le commentaire ?",
+      "delete_comment_title": "Supprimer le commentaire ?",
       "delete_comment_message": "Action définitive."
     },
     "resolve": {
