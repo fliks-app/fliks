@@ -13,7 +13,7 @@ use crate::{
 };
 use axum::http::StatusCode;
 use chrono::{Duration, Utc};
-use fliks_domain::media::kind::MediaKind;
+use fliks_domain::media::{family::Family, kind::MediaKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -190,6 +190,16 @@ fn announce_budget(st: &AppState, a: &Authed) -> Res<()> {
     ))
 }
 
+/// Rule 1: picture and subtitles need video, sound and playback need video or audio.
+fn kind_applies(kind: &str, media: MediaKind) -> bool {
+    let has = |f| media.families().contains(&f);
+    match kind {
+        "video" | "subtitles" => has(Family::Video),
+        "audio" | "playback" => has(Family::Video) || has(Family::Audio),
+        _ => true,
+    }
+}
+
 /// `POST /api/media/{id}/problems`.
 pub async fn create(st: &AppState, a: &Authed, media: i32, body: Create) -> Res<Value> {
     if !KINDS.contains(&body.kind.as_str()) {
@@ -206,6 +216,16 @@ pub async fn create(st: &AppState, a: &Authed, media: i32, body: Create) -> Res<
     let note = text("note", body.note, false)?;
     let vis = visibility(&st.db, a).await?;
     assert_media_visible(&st.db, media, &vis, &a.kinds).await?;
+    let media_type: String = sqlx::query_scalar("SELECT type::text FROM media WHERE id = $1")
+        .bind(media)
+        .fetch_one(&st.db)
+        .await?;
+    if !MediaKind::parse(&media_type).is_some_and(|k| kind_applies(&body.kind, k)) {
+        return Err(AppError::bad_request(format!(
+            "kind {} does not apply to a {media_type}",
+            body.kind
+        )));
+    }
     if let Some(f) = body.media_file_id {
         assert_file_accessible(&st.db, f, &vis).await?;
     }

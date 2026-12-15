@@ -18,7 +18,7 @@
         <p class="text-sm text-base-content/70 truncate">{{ t.title }}@if (scopeLabel()) { <span>, {{ scopeLabel() }}</span> }</p>
 
         <div class="scroll-ring-safe grid grid-cols-2 sm:grid-cols-5 gap-2" role="radiogroup" [attr.aria-label]="'problems.report.kind_label' | translate">
-          @for (k of kinds; track k) {
+          @for (k of kinds(); track k) {
             <button
               type="button"
               role="radio"

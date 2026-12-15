@@ -8,6 +8,7 @@ import { MediaService, type Media } from '../../../core/services/api/media.servi
 import { ReportProblemService, type ReportProblemTarget } from '../../../core/services/report-problem.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { formatBytes } from '../../../core/utils/format-bytes';
+import { kindOf } from '../../../core/media-kinds';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
 import { ModalComponent } from '../modal';
 import { ModalFooterComponent } from '../modal-footer';
@@ -28,7 +29,15 @@ export class ReportProblemDialogComponent {
   private readonly translate = inject(TranslateService);
   private readonly dialog = viewChild<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });
 
-  protected readonly kinds = PROBLEM_KINDS;
+  /** The kinds that fit the media's families, the server's rule 1; all of them until it loads. */
+  protected readonly kinds = computed(() => {
+    const type = this.media()?.type;
+    if (!type) return PROBLEM_KINDS;
+    const fam = kindOf(type).families;
+    const video = fam.includes('video');
+    const sound = video || fam.includes('audio');
+    return PROBLEM_KINDS.filter((k) => (k === 'video' || k === 'subtitles' ? video : k === 'audio' || k === 'playback' ? sound : true));
+  });
   protected readonly noteMax = NOTE_MAX;
   protected readonly formatBytes = formatBytes;
 
