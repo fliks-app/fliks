@@ -80,6 +80,7 @@ async fn walk_cached(
         cut: Some(CATALOG_CUT),
         lang: viewer_lang,
         alone,
+        on_empty: false,
     };
     let found: Found =
         walk_with(st, first.into_iter(), search, Priority::Interactive, &walk).await?;
@@ -334,6 +335,7 @@ pub(crate) async fn resolve_hit(
         cut: Some(RESOLVE_CUT),
         lang: a.lang(),
         alone: true,
+        on_empty: false,
     };
     let hits = walk_with(
         st,
