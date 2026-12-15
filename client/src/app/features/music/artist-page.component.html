@@ -96,6 +96,9 @@
             }
           </app-horizontal-scroller>
         }
+        @if (mbid(); as m) {
+          <app-similar-artists [mbid]="m" />
+        }
       }
       @case ('tracks') {
         <app-music-tracks [personId]="id()" defaultSort="popularity" />

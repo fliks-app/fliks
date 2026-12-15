@@ -257,7 +257,12 @@ export interface SimilarArtist {
 
 /** One of the artist's most listened recordings; `track` is the owned copy, null when the library has none. */
 export interface PopularTrack {
-  recordingId: string;
+  /** Null when the provider gave no MusicBrainz id and no owned track matched. */
+  recordingId: string | null;
+  /** The provider's own id, with `resolve`, when `recordingId` is null. */
+  provider?: string;
+  externalId?: string;
+  resolve?: boolean;
   title: string;
   durationMs: number | null;
   listenCount: number | null;

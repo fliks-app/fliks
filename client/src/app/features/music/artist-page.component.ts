@@ -26,6 +26,7 @@ import { NavbarService } from '../../core/services/navbar.service';
 import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { PersonHeaderComponent } from '../../shared/components/person-header/person-header';
 import { PopularTracksComponent } from './popular-tracks.component';
+import { SimilarArtistsComponent } from './similar-artists.component';
 import { MusicTracksComponent } from './music-tracks.component';
 import { DISCOGRAPHY_TABS, albumSubtitle, type DiscographyTab, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest } from './music-utils';
 
@@ -44,7 +45,7 @@ export interface HandedPerson {
 /** An artist: header, then tabs for the top tracks and albums, every track, the discography by release type and the albums they appear on. */
 @Component({
   selector: 'app-artist-page',
-  imports: [NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
+  imports: [NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, SimilarArtistsComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
   templateUrl: './artist-page.component.html',
 })
 export class ArtistPageComponent {
@@ -117,6 +118,7 @@ export class ArtistPageComponent {
     const a = this.data()?.artist;
     return a && this.serverVersion.supports(SERVER_SINCE.catalogPages) ? catalogLink('artist', a.externalIds) : null;
   });
+  protected readonly mbid = computed(() => this.data()?.artist.externalIds?.find((e) => e.provider === 'musicbrainz')?.value ?? null);
   protected readonly typeKey = computed(() => {
     const t = this.data()?.artist.artistType?.toLowerCase();
     return t && ARTIST_TYPES.includes(t) ? `music.artist_type_${t}` : null;
