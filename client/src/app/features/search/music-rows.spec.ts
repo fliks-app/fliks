@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtistHit, RecordingHit, SearchHit } from '../../core/services/api/metadata.service';
-import { catalogItems, libraryItems, needsResolve, rowState } from './music-rows';
+import { catalogItems, hitItemKey, hitResolves, libraryItems, needsResolve, rowState } from './music-rows';
 
 const album = (id: string, extra: Partial<SearchHit> = {}) =>
   ({ provider: 'mb', externalId: id, mediaType: 'album', title: id, year: null, posterUrl: null, existingMediaId: null, ...extra }) as SearchHit;
@@ -62,5 +62,12 @@ describe('needsResolve', () => {
     expect(needsResolve(artist!)).toBe(true);
     expect(needsResolve(held!)).toBe(false);
     expect(needsResolve(open!)).toBe(true);
+  });
+  it('resolves for an add even when the library holds the album', () => {
+    expect(hitResolves(held!)).toBe(true);
+  });
+  it('keeps the key of a resolved hit', () => {
+    const next = { ...album('x'), provider: 'musicbrainz', externalId: 'g', origin: 'mb:x' };
+    expect(hitItemKey('a', next)).toBe(hitItemKey('a', album('x')));
   });
 });

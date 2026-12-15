@@ -432,3 +432,170 @@ async fn the_catalog_person_refuses_a_provider_it_does_not_serve_and_an_author_w
         assert_eq!(get(&app, &t, &uri).await.0, 400, "{uri}");
     }
 }
+
+fn only(hits: Vec<Value>) -> MusicFake {
+    let f = search_only();
+    *f.targeted.lock_clean() = hits;
+    f
+}
+
+fn album_hit(id: &str, title: &str, artists: Value) -> Value {
+    let artists: Vec<Value> = artists
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| json!({"name": n}))
+        .collect();
+    json!({"hitType": "album", "externalId": id, "title": title, "artists": artists})
+}
+
+async fn bob_token(pool: &PgPool) -> String {
+    let st = AppState::new(
+        pool.clone(),
+        Config::from_lookup(|_| None),
+        "0123456789abcdef0123456789abcdef",
+    );
+    sqlx::raw_sql(
+        r#"INSERT INTO roles (id, name, permissions, "isDefault") VALUES (1, 'R', '["media.read"]', false);
+           INSERT INTO users (id, username, "isAdmin", "roleId") VALUES (2, 'bob', false, 1)"#,
+    )
+        .execute(pool)
+        .await
+        .unwrap();
+    session::token(&st, 2, "bob").await
+}
+
+#[sqlx::test(migrations = false)]
+async fn marks_need_the_artist_and_prefer_the_exact_title(pool: PgPool) {
+    let hits = vec![
+        album_hit("1", "Own", json!(["Ana"])),
+        album_hit("2", "Own", json!(["Zed"])),
+        album_hit("3", "Own", json!([])),
+        album_hit("4", "Own (Deluxe)", json!(["Ana"])),
+        album_hit("5", "Strasse", json!(["Ana"])),
+        json!({"hitType": "recording", "externalId": "6", "title": "One", "artists": ["Zed"],
+               "album": {"externalId": "1", "title": "Own"}}),
+        json!({"hitType": "recording", "externalId": "7", "title": "One", "artists": [],
+               "album": {"externalId": "1", "title": "Own"}}),
+        json!({"hitType": "artist", "externalId": "8", "name": "Bjork"}),
+    ];
+    let (app, t) = ctx_with(&pool, fake(), Some(only(hits))).await;
+    credit_ana(&pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES
+             (11, 'Own (Deluxe)', 'album', 1, 'b'), (12, 'Straße', 'album', 1, 'c');
+           INSERT INTO media_credits ("mediaId", "personId", role, position) VALUES (11, 1, 'artist', 0), (12, 1, 'artist', 0);
+           INSERT INTO persons (id, name) VALUES (2, 'Björk');
+           INSERT INTO media_credits ("mediaId", "personId", role, position) VALUES (12, 2, 'artist', 1)"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, v) = get(&app, &t, "/api/music/search?q=own").await;
+    assert_eq!(s, 200, "{v}");
+    let c = &v["catalog"];
+    let marks: Vec<_> = c["albums"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["existingMediaId"].as_i64())
+        .collect();
+    assert_eq!(marks, [Some(10), None, None, Some(11), Some(12)]);
+    let tracks: Vec<_> = c["recordings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["trackId"].as_i64())
+        .collect();
+    assert_eq!(tracks, [None, None]);
+    assert_eq!(c["artists"][0]["personId"], 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_user_without_the_library_gets_no_marks(pool: PgPool) {
+    let hits = vec![album_hit("1", "Own", json!(["Ana"]))];
+    let (app, _) = ctx_with(&pool, fake(), Some(only(hits))).await;
+    credit_ana(&pool).await;
+    let t = bob_token(&pool).await;
+    let (s, v) = get(&app, &t, "/api/music/search?q=own").await;
+    assert_eq!(s, 200, "{v}");
+    assert!(
+        v["catalog"]["albums"][0]["existingMediaId"].is_null(),
+        "{v}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn resolve_prefers_the_recording_on_the_named_album_and_checks_the_id(pool: PgPool) {
+    let f = fake();
+    let rec = |id: &str, album: &str, title: &str| {
+        json!({"externalId": id, "title": "One", "artists": ["Ana"], "hitType": "recording",
+               "album": {"externalId": album, "title": title, "primaryType": "album"}})
+    };
+    *f.targeted.lock_clean() = vec![
+        rec(
+            "44444444-4444-4444-8444-444444444441",
+            "55555555-5555-4555-8555-555555555551",
+            "Compilation",
+        ),
+        rec(
+            "44444444-4444-4444-8444-444444444442",
+            "55555555-5555-4555-8555-555555555552",
+            "Alpha",
+        ),
+    ];
+    let (app, t) = ctx_with(&pool, f, Some(search_only())).await;
+    let body = |album: Value, id: &str| json!({"kind": "recording", "provider": CATALOG, "externalId": id, "title": "One", "artist": "Ana", "album": album});
+    let (s, v) = post(
+        &app,
+        &t,
+        "/api/music/resolve",
+        body(json!({"title": "Alpha", "primaryType": "album"}), "9"),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        v["externalId"], "44444444-4444-4444-8444-444444444442",
+        "{v}"
+    );
+    assert_eq!(v["album"]["title"], "Alpha", "{v}");
+    let (s, _) = post(&app, &t, "/api/music/resolve", body(json!(null), "nope")).await;
+    assert_eq!(s, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn kinds_skip_the_buckets_not_asked(pool: PgPool) {
+    let (app, t) = ctx_with(&pool, fake(), Some(search_only())).await;
+    credit_ana(&pool).await;
+    let (s, v) = get(&app, &t, "/api/music/search?q=own&kinds=tracks").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["library"]["albums"], json!([]));
+    assert_eq!(v["library"]["artists"], json!([]));
+    assert!(
+        !v["library"]["tracks"].as_array().unwrap().is_empty(),
+        "{v}"
+    );
+    let c = &v["catalog"];
+    assert_eq!(
+        (
+            c["albums"].as_array().unwrap().len(),
+            c["artists"].as_array().unwrap().len()
+        ),
+        (0, 0)
+    );
+    assert_eq!(c["recordings"].as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn without_a_music_search_provider_only_the_asked_walks_run(pool: PgPool) {
+    let f = fake();
+    *f.found.lock_clean() = vec![
+        json!({"externalId": GROUP, "title": "Own", "mediaType": "album", "artists": [{"name": "Ana"}]}),
+    ];
+    let (app, t) = ctx_with(&pool, f, None).await;
+    let (s, v) = get(&app, &t, "/api/music/search?q=own&kinds=tracks").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["catalog"]["albums"], json!([]), "{v}");
+    let (_, v) = get(&app, &t, "/api/music/search?q=own&kinds=albums").await;
+    assert_eq!(v["catalog"]["albums"][0]["externalId"], GROUP, "{v}");
+}

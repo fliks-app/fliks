@@ -442,7 +442,8 @@ pub struct KaraokeWant<'a> {
     pub open: bool,
 }
 
-/// The best queued karaoke step for the server's worker, leased like a worker's job.
+/// The best queued karaoke step for the server's worker, leased like a worker's job: an attended
+/// `separate` first (it makes a song singable), then by priority.
 pub async fn take_karaoke(pool: &PgPool, w: &KaraokeWant<'_>) -> sqlx::Result<Option<Taken>> {
     let paused = crate::tasks::pause::status(pool).await?.active;
     let mut tx = pool.begin().await?;
@@ -471,7 +472,8 @@ pub async fn take_karaoke(pool: &PgPool, w: &KaraokeWant<'_>) -> sqlx::Result<Op
            WHERE t.state = 'queued' AND t."notBefore" <= now() AND t.kind IN ('separate', 'align', 'melody')
              AND t.priority >= $1 AND (t.priority >= $2 OR ($3 AND (t.kind <> 'separate' OR $4)))
              AND {startable}
-           ORDER BY t.priority DESC, t.position, t.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED"#
+           ORDER BY (t.kind = 'separate' AND t.priority >= $2) DESC, t.priority DESC, t.position, t.id
+           LIMIT 1 FOR UPDATE OF t SKIP LOCKED"#
     )))
     .bind(floor)
     .bind(w.attended)

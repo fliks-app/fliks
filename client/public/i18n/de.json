@@ -6827,7 +6827,8 @@
       },
       "warning": {
         "no_lyrics": "Kein Text",
-        "no_stems": "Spielt das Original"
+        "no_stems": "Spielt das Original",
+        "already_queued": "Schon in der Warteschlange"
       },
       "cancel": "Anfrage abbrechen"
     },

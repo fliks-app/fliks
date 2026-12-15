@@ -33,7 +33,7 @@ export interface MusicSearchResult {
 export interface ResolvedHit {
   provider: string;
   externalId: string;
-  album?: { provider: string; externalId: string };
+  album?: { provider: string; externalId: string; title?: string };
   release?: { externalId: string; title: string } | null;
 }
 
@@ -64,13 +64,14 @@ export class MusicApiService {
   }
 
   /** The library and the catalog of the music search, in one request. */
-  search(q: string, opts: { limit: number; catalog: boolean }, signal?: AbortSignal): Promise<MusicSearchResult> {
-    const params = new HttpParams().set('q', q).set('limit', opts.limit).set('catalog', opts.catalog ? 1 : 0);
+  search(q: string, opts: { limit: number; catalog: boolean; kinds?: string }, signal?: AbortSignal): Promise<MusicSearchResult> {
+    let params = new HttpParams().set('q', q).set('limit', opts.limit).set('catalog', opts.catalog ? 1 : 0);
+    if (opts.kinds) params = params.set('kinds', opts.kinds);
     return abortable(this.http.get<MusicSearchResult>('/api/music/search', { params }), signal);
   }
 
   /** The same item in a namespace that serves its page; 404 when the catalog does not know it. */
-  resolve(body: { kind: 'album' | 'artist' | 'recording'; provider: string; externalId: string; title: string; artist?: string }): Promise<ResolvedHit> {
+  resolve(body: { kind: 'album' | 'artist' | 'recording'; provider: string; externalId: string; title: string; artist?: string; album?: { title: string; primaryType?: string | null } }): Promise<ResolvedHit> {
     return firstValueFrom(this.http.post<ResolvedHit>('/api/music/resolve', body, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
   }
 

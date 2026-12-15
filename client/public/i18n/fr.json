@@ -6827,7 +6827,8 @@
       },
       "warning": {
         "no_lyrics": "Pas de paroles",
-        "no_stems": "Joue l'original"
+        "no_stems": "Joue l'original",
+        "already_queued": "Déjà dans la file"
       },
       "cancel": "Annuler la demande"
     },

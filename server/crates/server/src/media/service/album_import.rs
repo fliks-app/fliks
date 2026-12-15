@@ -582,6 +582,7 @@ pub(crate) async fn want_recording_item(
             .collect(),
         None => vis.libs.clone(),
     };
+    let _held = st.ingest.releases.lock(format!("{ns}:{group}")).await;
     let looked = Visibility { libs, ..vis };
     let scope = Scope {
         media: None,

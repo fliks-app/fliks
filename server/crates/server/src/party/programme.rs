@@ -4,13 +4,17 @@ use super::{
     db,
     dto::{AddIn, MAX_PROGRAMME, PartyDto},
     registry::hold,
-    routes::{Edit, R, dto, edit_held, fail, host_of, member_row, not_found, require_open, row_of},
+    routes::{
+        Edit, R, dto, edit_held, fail, host_of, member_row, not_found, require_open, row_of,
+        vet_items,
+    },
 };
 use crate::{
     http::{
         auth::{Authed, SessionAuthed},
         validate::{PathParams, ValidJson},
     },
+    libraries::acl::{assert_media_accessible, visibility},
     state::AppState,
 };
 use axum::{
@@ -67,6 +71,15 @@ pub async fn check_add(st: &AppState, me: i32, id: i32) -> R<Gate> {
     let row = member_row(st, id, me).await?;
     require_open(&row)?;
     gate_of(st, &row, me).await
+}
+
+/// Every member of party `id` can open `items`, as the programme requires of each row it takes in.
+pub async fn vet_for(st: &AppState, a: &Authed, id: i32, items: &[Item]) -> R<()> {
+    let vis = visibility(&st.db, a).await?;
+    for item in items {
+        assert_media_accessible(&st.db, item.media_id, &vis).await?;
+    }
+    vet_items(st, id, items, &vis).await
 }
 
 /// Whether `me` hosts party `id`; not a member of it is the 404 of an unknown party.

@@ -7107,6 +7107,28 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn two_recordings_of_one_new_album_wanted_together_both_land(pool: PgPool) {
+        let c = ctx_music(pool, Some(provider())).await;
+        let l = album_lib(&c).await;
+        let want = |rec: &str| json!({"provider": "musicbrainz", "externalId": rec, "albumExternalId": GROUP, "libraryId": l});
+        let (one, two) = (
+            "11111111-1111-4111-8111-111111111111",
+            "11111111-1111-4111-8111-111111111112",
+        );
+        let ((s1, b1), (s2, b2)) = tokio::join!(
+            call(&c, "POST", "/api/music/want-recording", &c.admin, want(one)),
+            call(&c, "POST", "/api/music/want-recording", &c.admin, want(two)),
+        );
+        assert_eq!((s1, s2), (201, 201), "{b1} {b2}");
+        assert_eq!(b1["mediaId"], b2["mediaId"]);
+        let albums: i64 = sqlx::query_scalar("SELECT count(*) FROM media")
+            .fetch_one(&c.st.db)
+            .await
+            .unwrap();
+        assert_eq!(albums, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn wanting_a_recording_creates_the_album_and_monitors_only_that_track(pool: PgPool) {
         let c = ctx_music(pool, Some(provider())).await;
         let l = album_lib(&c).await;

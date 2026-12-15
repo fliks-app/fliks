@@ -201,7 +201,7 @@ export interface KaraokeRequest {
   progress: number | null;
   /** Failure code, for `karaoke.request.error.<code>`. */
   error: string | null;
-  warning: 'no_lyrics' | 'no_stems' | null;
+  warning: 'no_lyrics' | 'no_stems' | 'already_queued' | null;
   approvalId: number | null;
   source: KaraokeRequestSource;
   createdAt: string;

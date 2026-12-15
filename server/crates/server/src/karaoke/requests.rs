@@ -53,6 +53,11 @@ const REACQUIRE: Duration = Duration::from_secs(30);
 const MAX_GRABS: u64 = 4;
 /// How long a track may have neither a file nor an open transfer.
 const NO_TRANSFER: Duration = Duration::from_secs(15 * 60);
+/// How long a request waits for its approval, and for its file in all.
+const APPROVAL_MAX: Duration = Duration::from_secs(24 * 3600);
+const DOWNLOAD_MAX: Duration = Duration::from_secs(6 * 3600);
+/// Longest catalog title or artist taken.
+const MAX_TEXT: usize = 200;
 /// How long an ended request is still listed.
 const LISTED_AFTER_END: &str = "10 minutes";
 const STEPS: [&str; 4] = ["searching", "approval", "downloading", "preparing"];
@@ -106,6 +111,13 @@ fn source_of(b: &SingIn) -> Result<Value, AppError> {
     else {
         return Err(bad("itemId or provider, externalId and title are required"));
     };
+    if [Some(title), text(&b.artist)]
+        .into_iter()
+        .flatten()
+        .any(|t| t.chars().count() > MAX_TEXT)
+    {
+        return Err(bad("title and artist are too long"));
+    }
     let mut s = json!({"provider": provider, "externalId": external, "title": title});
     for (key, v) in [
         ("albumExternalId", &b.album_external_id),
@@ -293,6 +305,48 @@ async fn resolve_library(
     }
 }
 
+/// Whether request `id` is the track request a waiting sing request of the same user made: its body acquires
+/// the track itself, so the approval starts no search of its own.
+pub async fn is_sing_track(
+    st: &AppState,
+    id: i32,
+    user: i32,
+    recordings: Option<&[String]>,
+) -> bool {
+    let Some([recording]) = recordings else {
+        return false;
+    };
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM tasks WHERE kind = $1 AND state IN ('queued', 'running', 'paused')
+             AND "originUserId" = $2 AND (payload->>'approvalId')::int = $3 AND payload->>'recording' = $4)"#,
+    )
+    .bind(KIND)
+    .bind(user)
+    .bind(id)
+    .bind(recording)
+    .fetch_one(&st.db)
+    .await
+    .unwrap_or(false)
+}
+
+async fn media_of(st: &AppState, item: i32) -> sqlx::Result<i32> {
+    sqlx::query_scalar(r#"SELECT "mediaId" FROM items WHERE id = $1"#)
+        .bind(item)
+        .fetch_one(&st.db)
+        .await
+}
+
+/// The library a track sits in: where a request for its missing file is filed.
+async fn track_library(st: &AppState, item: i32) -> Result<i32, AppError> {
+    sqlx::query_scalar::<_, Option<i32>>(
+        r#"SELECT m."libraryId" FROM items i JOIN media m ON m.id = i."mediaId" WHERE i.id = $1"#,
+    )
+    .bind(item)
+    .fetch_one(&st.db)
+    .await?
+    .ok_or_else(|| AppError::bad_request(vec!["track has no library".to_owned()]))
+}
+
 async fn active_of(st: &AppState, user: i32, party: Option<i32>) -> sqlx::Result<i64> {
     sqlx::query_scalar(
         r#"SELECT count(*) FROM tasks WHERE kind = $1 AND state IN ('queued', 'running', 'paused')
@@ -325,7 +379,7 @@ pub async fn create(
             if store::track_file(&st.db, item).await?.is_none() {
                 require_wanting(&a)?;
                 if !is_adder(&a) {
-                    library = Some(resolve_library(&st, &a, b.library_id, b.folder_id).await?);
+                    library = Some(track_library(&st, item).await?);
                 }
             }
             title_of(&st, item).await?
@@ -347,6 +401,20 @@ pub async fn create(
         ),
         None => None,
     };
+    // A track still to download has no file to open: its members are vetted when it enters the programme.
+    if let (Some(item), Some(p)) = (b.item_id, b.party_id)
+        && store::track_file(&st.db, item).await?.is_some()
+    {
+        let row = Item {
+            media_id: media_of(&st, item).await?,
+            media_file_id: None,
+            episode_id: None,
+            item_id: Some(item),
+        };
+        party::vet_for(&st, &a, p, &[row])
+            .await
+            .map_err(PartyError::into_app)?;
+    }
     let payload = json!({
         "userId": me, "partyId": b.party_id, "source": source, "title": title, "artist": artist,
         "libraryId": library, "folderId": b.folder_id,
@@ -527,11 +595,13 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         warning: None,
         lyrics: None,
     };
+    run.begin().await?;
     run.state("searching").await;
     run.alive()?;
     let item = run.find_item().await?;
     run.alive()?;
     run.start_lyrics(item);
+    run.reload().await?;
     let item = run.fetch_file(item).await?;
     run.alive()?;
     run.prepare(item).await?;
@@ -541,6 +611,24 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
 }
 
 impl<'a> Run<'a> {
+    /// A retry copies the payload of its source: what belongs to one run starts again.
+    async fn begin(&self) -> Result<(), TaskError> {
+        let id = self.ctx.row.id;
+        if self.payload().await?["runOf"] != json!(id) {
+            let fresh = json!({"runOf": id, "grabs": 0, "approvalId": null, "warning": null});
+            task_store::patch_payload(&self.st().db, id, &fresh, None).await?;
+        }
+        Ok(())
+    }
+
+    /// The requester as they are now: a wait may have disabled or downgraded them.
+    async fn reload(&mut self) -> Result<(), TaskError> {
+        self.who = Authed::load(&self.st().db, self.who.user.id)
+            .await?
+            .ok_or_else(|| fail("failed"))?;
+        Ok(())
+    }
+
     fn st(&self) -> &'a AppState {
         &self.ctx.st
     }
@@ -616,10 +704,7 @@ impl<'a> Run<'a> {
         crate::music::assert_track(self.st(), &self.who, item)
             .await
             .map_err(|_| fail("not_found"))?;
-        let media: i32 = sqlx::query_scalar(r#"SELECT "mediaId" FROM items WHERE id = $1"#)
-            .bind(item)
-            .fetch_one(&self.st().db)
-            .await?;
+        let media = media_of(self.st(), item).await?;
         self.patch(json!({"itemId": item}), Some(media)).await?;
         Ok(item)
     }
@@ -633,15 +718,20 @@ impl<'a> Run<'a> {
         {
             return Ok(item);
         }
-        let named: Option<(String, String)> = sqlx::query_as(
-            r#"SELECT td."recordingMbid"::text, e.value FROM track_details td
-                 JOIN media_external_ids e ON e."mediaId" = td."mediaId" AND e.kind = 'album' AND e.provider = 'musicbrainz'
+        let named: Option<(String, Option<String>)> = sqlx::query_as(
+            r#"SELECT td."recordingMbid"::text,
+                      COALESCE((SELECT e.value FROM media_external_ids e
+                                 WHERE e."mediaId" = td."mediaId" AND e.kind = 'album' AND e.provider = 'musicbrainz'),
+                               (SELECT a."releaseGroupMbid"::text FROM album_details a WHERE a."mediaId" = td."mediaId"))
+                 FROM track_details td
                 WHERE td."itemId" = $1 AND td."recordingMbid" IS NOT NULL LIMIT 1"#,
         )
         .bind(item)
         .fetch_optional(&st.db)
         .await?;
-        let (recording, album) = named.ok_or_else(|| fail("no_source"))?;
+        let (recording, album) = named
+            .and_then(|(r, a)| Some((r, a?)))
+            .ok_or_else(|| fail("no_source"))?;
         self.patch(json!({"recording": recording}), None).await?;
         let named = Named {
             provider: "musicbrainz".to_owned(),
@@ -776,7 +866,18 @@ impl<'a> Run<'a> {
                     // Already requested: wait on the pending request that covers it, else the track is
                     // looked up below.
                     Err(e) if e.status() == StatusCode::CONFLICT => {
-                        crate::requests::flow::pending_cover(st, &key, &named.recording).await?
+                        let cover =
+                            crate::requests::flow::pending_cover(st, &key, &named.recording)
+                                .await?;
+                        // Nothing pending and nobody wanting the track: it was never approved.
+                        let claimed = cover.is_some()
+                            || crate::requests::flow::track_claimed(st, &key, &named.recording)
+                                .await
+                                .map_err(|e| want_failure(&e))?;
+                        if !claimed {
+                            return Err(fail("failed"));
+                        }
+                        cover
                     }
                     Err(e) => return Err(want_failure(&e)),
                 }
@@ -785,11 +886,15 @@ impl<'a> Run<'a> {
         if let Some(id) = approval {
             self.patch(json!({"approvalId": id}), None).await?;
             self.state("approval").await;
+            let waiting = Instant::now();
             loop {
                 match crate::requests::flow::status_of(&st.db, id)
                     .await?
                     .as_deref()
                 {
+                    Some("pending") if waiting.elapsed() > APPROVAL_MAX => {
+                        return Err(fail("declined"));
+                    }
                     Some("pending") => self.nap(APPROVAL_POLL).await?,
                     Some("failed") => return Err(fail("failed")),
                     Some("declined" | "removed") | None => return Err(fail("declined")),
@@ -797,6 +902,7 @@ impl<'a> Run<'a> {
                 }
             }
             self.state("searching").await;
+            self.reload().await?;
         }
         // The approved request creates the album: its track shows up within moments.
         for _ in 0..60 {
@@ -824,8 +930,8 @@ impl<'a> Run<'a> {
         }
         let row = self.row().await?;
         let media = row.media_id.ok_or_else(|| fail("failed"))?;
-        let since = row.created_at;
         self.alive()?;
+        let since = Utc::now();
         self.grab(media, item).await?;
         self.state("downloading").await;
         let recording = self.payload().await?["recording"]
@@ -833,7 +939,11 @@ impl<'a> Run<'a> {
             .map(str::to_owned);
         let mut idle = Instant::now();
         let mut asked = Instant::now();
+        let started = Instant::now();
         loop {
+            if started.elapsed() > DOWNLOAD_MAX {
+                return Err(fail("download_failed"));
+            }
             let st = self.st();
             if store::track_file(&st.db, item).await?.is_some() {
                 return Ok(item);
@@ -880,12 +990,15 @@ impl<'a> Run<'a> {
         if grabs >= MAX_GRABS {
             return Err(fail("download_failed"));
         }
-        self.patch(json!({"grabs": grabs + 1}), None).await?;
-        self.acquire(media, item).await
+        if self.acquire(media, item).await? {
+            self.patch(json!({"grabs": grabs + 1}), None).await?;
+        }
+        Ok(())
     }
 
     /// One fast acquisition of the track (rule 45): a busy or erroring provider is retried, a source-less one ends.
-    async fn acquire(&self, media: i32, item: i32) -> Result<(), TaskError> {
+    /// True when a transfer was started or kept; a track another request's transfer holds is not a grab.
+    async fn acquire(&self, media: i32, item: i32) -> Result<bool, TaskError> {
         let st = self.st();
         let target = crate::acquisition::context(
             st,
@@ -906,10 +1019,8 @@ impl<'a> Run<'a> {
         };
         for attempt in 0..=RETRIES {
             match st.plugins.acquire_with(&target, &ask).await {
-                Outcome::Grabbed(_)
-                | Outcome::Kept(_)
-                | Outcome::TimedOut(_)
-                | Outcome::Skipped("in flight") => return Ok(()),
+                Outcome::Grabbed(_) | Outcome::Kept(_) => return Ok(true),
+                Outcome::TimedOut(_) | Outcome::Skipped("in flight") => return Ok(false),
                 // The dispatcher may start before the providers have booted.
                 Outcome::Busy
                 | Outcome::Cooling(_)
@@ -968,6 +1079,7 @@ impl<'a> Run<'a> {
 
     /// Step 5: into the party's programme as the requester; without a party the creating device queues it.
     async fn insert(&mut self, item: i32) -> Result<(), TaskError> {
+        self.reload().await?;
         if let Some(mut h) = self.lyrics.take() {
             tokio::select! {
                 () = self.ctx.cancel.cancelled() => {
@@ -988,10 +1100,7 @@ impl<'a> Run<'a> {
         let Some(party) = self.party else {
             return Ok(());
         };
-        let media: i32 = sqlx::query_scalar(r#"SELECT "mediaId" FROM items WHERE id = $1"#)
-            .bind(item)
-            .fetch_one(&self.st().db)
-            .await?;
+        let media = media_of(self.st(), item).await?;
         let row = Item {
             media_id: media,
             media_file_id: None,
@@ -1005,7 +1114,7 @@ impl<'a> Run<'a> {
                 Err(TaskError::Cancelled)
             }
             Ok(_) => Ok(()),
-            Err(e) if e.code() == "party.error_in_programme" => Ok(()),
+            Err(e) if e.code() == "party.error_in_programme" => self.warn("already_queued").await,
             Err(e) => Err(TaskError::Failed(e.code())),
         }
     }
@@ -1095,5 +1204,10 @@ mod tests {
             source_of(&hit).unwrap(),
             json!({"provider": "p", "externalId": "r1", "title": "Sample Song"})
         );
+        let long = SingIn {
+            title: Some("x".repeat(MAX_TEXT + 1)),
+            ..hit
+        };
+        assert!(source_of(&long).is_err());
     }
 }

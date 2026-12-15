@@ -1,6 +1,6 @@
 //! `GET /api/music/search` and `POST /api/music/resolve`: the music scopes' search in one request, and
 //! the move of a search-only hit into the namespace that serves its page (`docs/spec/metadata.md` rule 52).
-use super::catalog::{Kind, pick};
+use super::catalog::{AlbumRef, Kind, pick};
 use crate::{
     http::{
         AppError,
@@ -10,15 +10,15 @@ use crate::{
     libraries::{paths_visible, visibility},
     media::{list, params::Search as MediaSearch},
     metadata::{
-        DEGRADED_HEADER, Found, Search, Target, Walk, bare, cache_key, keyed, lang, mark_artists,
-        mark_existing, mark_recordings, walk_with,
+        DEGRADED_HEADER, Search, Target, Walk, bare, cache_key, keyed, lang, mark_artists,
+        mark_existing, mark_recordings, walk_cached, walk_with,
     },
     state::AppState,
 };
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, HeaderValue},
+    http::{HeaderMap, HeaderValue, StatusCode},
     routing::{get, post},
 };
 use fliks_domain::{
@@ -29,11 +29,12 @@ use fliks_domain::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 type Pairs = Query<Vec<(String, String)>>;
 
-/// How long the catalog gets before the library parts answer alone.
+/// How long one catalog walk gets, rate waits included, before the library parts answer alone; each
+/// provider gets half, so a failover still has time.
 const CATALOG_CUT: Duration = Duration::from_secs(3);
 /// How long a resolve waits for a provider.
 const RESOLVE_CUT: Duration = Duration::from_secs(10);
@@ -62,41 +63,57 @@ struct Catalog {
 }
 
 /// One walk through the search cache: `first` then, unless `alone`, the providers serving the kind.
-async fn walk_cached(
+async fn cached(
     st: &AppState,
     search: &Search<'_>,
     target: Option<Target>,
     (first, alone): (Vec<Namespace>, bool),
-    locale: &str,
-    viewer_lang: Option<&'static str>,
+    (locale, viewer_lang): (&str, Option<&'static str>),
 ) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
-    let md = &st.metadata;
     let key = cache_key(search, target, (None, None), locale);
-    let cached =
-        crate::metadata::search_cache::enabled().then(|| md.search_cache.get(&key, Instant::now()));
-    if let Some(found) = cached.flatten() {
-        return Ok((found.0, found.1, false));
-    }
-    let walk = Walk::search(target, CATALOG_CUT, viewer_lang, alone);
-    let found: Found =
-        walk_with(st, first.into_iter(), search, Priority::Interactive, &walk).await?;
-    let answer = (found.hits, found.provider);
-    if crate::metadata::search_cache::enabled() && !found.degraded {
-        md.search_cache.put(key, answer.clone(), Instant::now());
-    }
-    Ok((answer.0, answer.1, found.degraded))
+    let walk = Walk::search(target, CATALOG_CUT / 2, viewer_lang, alone);
+    walk_cached(st, first.into_iter(), search, &walk, key, |_| {}).await
 }
 
-async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
+/// Which buckets a search asks for: `albums`, `artists` and `tracks` (the catalog's recordings).
+#[derive(Clone, Copy)]
+struct Kinds {
+    albums: bool,
+    artists: bool,
+    tracks: bool,
+}
+
+impl Kinds {
+    fn parse(list: Option<&str>) -> Self {
+        let has = |k: &str| list.is_none_or(|l| l.split(',').any(|x| x.trim() == k));
+        Self {
+            albums: has("albums"),
+            artists: has("artists"),
+            tracks: has("tracks"),
+        }
+    }
+}
+
+async fn catalog(st: &AppState, a: &Authed, text: &str, k: Kinds) -> Catalog {
     let Ok(lang) = lang(st, a).await else {
         return Catalog {
             failed: true,
             ..Catalog::default()
         };
     };
-    let search = Search::text(MediaKind::Album, text, None);
+    let search = &Search::text(MediaKind::Album, text, None);
     let locale = lang.tmdb_locale.as_str();
-    let walk = |target, first| walk_cached(st, &search, target, first, locale, a.lang());
+    let walk = |target, first| async move {
+        let asked = cached(st, search, target, first, (locale, a.lang()));
+        tokio::time::timeout(CATALOG_CUT, asked)
+            .await
+            .unwrap_or_else(|_| {
+                Err(AppError::with_message(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "timed out",
+                ))
+            })
+    };
     let mut c = Catalog::default();
     let all = st.metadata.music_search_providers();
     if !all.is_empty() {
@@ -105,9 +122,11 @@ async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
                 (c.provider, c.degraded) = (provider, degraded);
                 for h in hits {
                     match h["hitType"].as_str() {
-                        Some("album") => c.albums.push(h),
-                        Some("artist") => c.artists.push(h),
-                        _ => c.recordings.push(h),
+                        Some("album") if k.albums => c.albums.push(h),
+                        Some("artist") if k.artists => c.artists.push(h),
+                        Some("album" | "artist") => {}
+                        _ if k.tracks => c.recordings.push(h),
+                        _ => {}
                     }
                 }
             }
@@ -115,10 +134,19 @@ async fn catalog(st: &AppState, a: &Authed, text: &str) -> Catalog {
         }
         return c;
     }
+    let some = |on: bool, target| {
+        let walk = &walk;
+        async move {
+            match on {
+                true => walk(target, (vec![], false)).await,
+                false => Ok((vec![], None, false)),
+            }
+        }
+    };
     let (albums, artists, recordings) = tokio::join!(
-        walk(None, (vec![], false)),
-        walk(Some(Target::Artist), (vec![], false)),
-        walk(Some(Target::Recording), (vec![], false)),
+        some(k.albums, None),
+        some(k.artists, Some(Target::Artist)),
+        some(k.tracks, Some(Target::Recording)),
     );
     c.failed = albums.is_err() || artists.is_err() || recordings.is_err();
     c.degraded = [&albums, &artists, &recordings]
@@ -147,6 +175,7 @@ pub async fn search(
     let limit = bare(&q, "limit")
         .and_then(|l| l.parse::<usize>().ok())
         .map_or(20, |l| l.clamp(1, 50));
+    let k = Kinds::parse(bare(&q, "kinds").as_deref());
     let external = bare(&q, "catalog").as_deref() != Some("0") && text.chars().count() >= 2;
     if text.is_empty() || !a.kinds().has(MediaKind::Album) {
         return Ok((
@@ -155,6 +184,9 @@ pub async fn search(
         ));
     }
     let albums = async {
+        if !k.albums {
+            return Ok(vec![]);
+        }
         let p = MediaSearch::parse(
             &pairs(&[
                 ("type", "album"),
@@ -177,6 +209,9 @@ pub async fn search(
         Ok::<_, AppError>(page.data)
     };
     let tracks = async {
+        if !k.tracks {
+            return Ok(json!([]));
+        }
         let q = pairs(&[("q", &text), ("limit", "12")]);
         Ok::<_, AppError>(
             crate::music::tracks(State(st.clone()), a.clone(), q)
@@ -185,6 +220,9 @@ pub async fn search(
         )
     };
     let artists = async {
+        if !k.artists {
+            return Ok(json!([]));
+        }
         let q = pairs(&[("role", "artist"), ("q", &text), ("limit", "12")]);
         Ok::<_, AppError>(
             crate::persons::list(State(st.clone()), a.clone(), q)
@@ -193,11 +231,10 @@ pub async fn search(
         )
     };
     let remote = async {
-        if external {
-            catalog(&st, &a, &text).await
-        } else {
-            Catalog::default()
+        if !external {
+            return Catalog::default();
         }
+        catalog(&st, &a, &text, k).await
     };
     let (albums, tracks, artists, mut c) = tokio::join!(albums, tracks, artists, remote);
     for bucket in [&mut c.albums, &mut c.artists, &mut c.recordings] {
@@ -241,6 +278,9 @@ pub struct Resolve {
     pub(crate) external_id: String,
     pub(crate) title: String,
     pub(crate) artist: Option<String>,
+    /// The album a recording is wanted on; its hit on that album comes first.
+    #[serde(default)]
+    pub(crate) album: Option<AlbumRef>,
 }
 
 impl Resolve {
@@ -252,6 +292,7 @@ impl Resolve {
             external_id: id.to_owned(),
             title: title.to_owned(),
             artist: artist.map(str::to_owned),
+            album: None,
         }
     }
 }
@@ -286,6 +327,9 @@ pub(crate) async fn resolve_hit(
     if title.is_empty() || id.is_empty() {
         return Err(AppError::bad_request("title and externalId: required"));
     }
+    let id = &known
+        .normalize(source, id)
+        .ok_or_else(|| AppError::bad_request("externalId: invalid"))?;
     let md = &st.metadata;
     let miss = || AppError::not_found("Not found");
     let target = md
@@ -347,13 +391,14 @@ pub(crate) async fn resolve_hit(
     )
     .await?
     .hits;
-    let hit = pick(body.kind, &hits, title, artist).ok_or_else(miss)?;
+    let hit = pick(body.kind, &hits, title, artist, body.album.as_ref()).ok_or_else(miss)?;
     let mut out = named(target, hit["externalId"].as_str().unwrap_or_default());
     if body.kind == Kind::Recording {
         out["album"] = named(
             target,
             hit["album"]["externalId"].as_str().unwrap_or_default(),
         );
+        out["album"]["title"] = hit["album"]["title"].clone();
         if !hit["release"].is_null() {
             out["release"] = hit["release"].clone();
         }

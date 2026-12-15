@@ -110,7 +110,7 @@ describe('SearchRunner', () => {
     const { runner, asked, calls, state } = setup(350);
     runner.run('sample', 'music', { external: true, people: false, mediaParams: {} });
     expect(Object.keys(asked)).toEqual(['music']);
-    expect(calls['music']).toEqual([['sample', { limit: 10, catalog: true }]]);
+    expect(calls['music']).toEqual([['sample', { limit: 10, catalog: true, kinds: 'tracks,albums,artists' }]]);
     expect(state.pending().has('music')).toBe(true);
     asked['music']![0]!.resolve(answer());
     await vi.waitFor(() => expect(state.albumHits()).toHaveLength(1));
@@ -126,7 +126,7 @@ describe('SearchRunner', () => {
   it('skips the catalog when external search is off or the query is short, and widens a kind tab', () => {
     const a = setup();
     a.runner.run('sample', 'music-tracks', { external: false, people: false, mediaParams: {} });
-    expect(a.calls['music']).toEqual([['sample', { limit: 25, catalog: false }]]);
+    expect(a.calls['music']).toEqual([['sample', { limit: 25, catalog: false, kinds: 'tracks' }]]);
     TestBed.resetTestingModule();
     const b = setup();
     b.runner.run('s', 'music', { external: true, people: false, mediaParams: {} });

@@ -29,11 +29,14 @@ export function rowState(h: { state?: HitState | null; requestStatus?: string | 
   }
 }
 
-/** A provider hit whose provider cannot serve its page; an album or track the library holds opens there instead. */
-export const needsResolve = (i: MusicItem) => !!(i.recording ?? i.album ?? i.artist)?.resolve && (i.artist != null || i.mediaId == null);
+/** A provider hit whose provider cannot serve its page: an add needs the ids of the namespace that does. */
+export const hitResolves = (i: MusicItem) => !!(i.recording ?? i.album ?? i.artist)?.resolve;
+
+/** `hitResolves` for a hit opened: an album or track the library holds opens there instead. */
+export const needsResolve = (i: MusicItem) => hitResolves(i) && (i.artist != null || i.mediaId == null);
 
 /** The key of a provider hit's row: `r` recording, `a` album, `x` artist. */
-export const hitItemKey = (prefix: 'r' | 'a' | 'x', h: { provider: string; externalId: string }) => `${prefix}:${h.provider}:${h.externalId}`;
+export const hitItemKey = (prefix: 'r' | 'a' | 'x', h: { provider: string; externalId: string; origin?: string }) => `${prefix}:${h.origin ?? `${h.provider}:${h.externalId}`}`;
 
 /** A row or a card of the music results: a library entry or a provider hit, with its state. */
 export interface MusicItem {
