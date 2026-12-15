@@ -1,0 +1,58 @@
+{
+  "release-count": 1,
+  "release-offset": 0,
+  "releases": [
+    {
+      "id": "c3c3c3c3-0000-4000-8000-000000000041",
+      "title": "Parity EP",
+      "status": "Official",
+      "country": "XW",
+      "date": "2003-09-09",
+      "barcode": "0000000000017",
+      "disambiguation": "",
+      "text-representation": {
+        "language": "eng",
+        "script": "Latn"
+      },
+      "cover-art-archive": {
+        "front": true,
+        "back": false,
+        "count": 1
+      },
+      "label-info": [
+        {
+          "catalog-number": "PAR-001",
+          "label": {
+            "id": "f6f6f6f6-0000-4000-8000-000000000001",
+            "name": "Parity Records"
+          }
+        }
+      ],
+      "media": [
+        {
+          "position": 1,
+          "format": "CD",
+          "title": "",
+          "track-count": 1,
+          "tracks": [
+            {
+              "id": "a7a7a7a7-0000-4000-8000-000000000401",
+              "number": "1",
+              "title": "Parity Track One",
+              "length": 180000,
+              "position": 1,
+              "recording": {
+                "id": "d4d4d4d4-0000-4000-8000-000000000041",
+                "title": "Parity Track One",
+                "length": 180000,
+                "isrcs": [
+                  "XXPAR0400001"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

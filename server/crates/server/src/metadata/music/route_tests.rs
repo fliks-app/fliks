@@ -362,3 +362,84 @@ async fn resolve_moves_a_search_only_hit_to_the_namespace_that_serves_the_page(p
     let (s, _) = post(&app, &t, "/api/music/resolve", body("sing", "Own")).await;
     assert_eq!(s, 400);
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_catalog_artist_lists_its_discography_marked_held_and_its_top_recordings(pool: PgPool) {
+    let single = "6c1e4f20-b4a2-4a53-9d0e-5a1c1f7a2b01";
+    let f = fake();
+    *f.person.lock_clean() = Some(crate::metadata::PersonDetails {
+        name: Some("Ana".into()),
+        biography: Some("Bio".into()),
+        sort_name: Some("Ana".into()),
+        ..Default::default()
+    });
+    *f.albums.lock_clean() = vec![
+        json!({"externalId": GROUP, "title": "Alpha", "primaryType": "album", "firstReleaseDate": "1999-05-01"}),
+        json!({"externalId": single, "title": "Beta", "primaryType": "single", "firstReleaseDate": "2001"}),
+    ];
+    *f.top.lock_clean() = vec![json!({"recordingId": OWNED, "title": "One", "listenCount": 9})];
+    let (app, t) = ctx(&pool, f).await;
+    let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}");
+    let (s, v) = get(&app, &t, &uri).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(
+        (
+            v["artist"]["name"].as_str(),
+            v["artist"]["personId"].as_i64()
+        ),
+        (Some("Ana"), Some(1))
+    );
+    let al = v["albums"].as_array().unwrap();
+    assert_eq!(al.len(), 2);
+    assert_eq!(
+        (al[0]["externalId"].as_str(), al[0]["owned"].as_bool()),
+        (Some(single), Some(false))
+    );
+    assert!(al[0]["mediaId"].is_null());
+    assert_eq!(
+        (
+            al[1]["mediaId"].as_i64(),
+            al[1]["owned"].as_bool(),
+            al[1]["releaseGroupId"].as_str()
+        ),
+        (Some(10), Some(true), Some(GROUP))
+    );
+    assert_eq!(v["popular"][0]["track"]["itemId"], 1);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM persons")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+    let (s, _) = get(&app, &t, "/api/metadata/tmdb/artist/1").await;
+    assert_eq!(s, 400);
+    let (s, _) = get(&app, &t, "/api/metadata/musicbrainz/artist/nope").await;
+    assert_eq!(s, 400);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_catalog_artist_is_a_404_when_the_provider_does_not_know_it(pool: PgPool) {
+    let (app, t) = ctx(&pool, fake()).await;
+    let missing = "33333333-3333-4333-8333-333333333333";
+    let (s, _) = get(
+        &app,
+        &t,
+        &format!("/api/metadata/musicbrainz/artist/{missing}"),
+    )
+    .await;
+    assert_eq!(s, 404);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_catalog_person_refuses_a_provider_it_does_not_serve_and_an_author_without_a_name(
+    pool: PgPool,
+) {
+    let (app, t) = ctx(&pool, fake()).await;
+    for uri in [
+        format!("/api/metadata/musicbrainz/person/{ARTIST}"),
+        "/api/metadata/openlibrary/person/OL1A".to_owned(),
+    ] {
+        assert_eq!(get(&app, &t, &uri).await.0, 400, "{uri}");
+    }
+}

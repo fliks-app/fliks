@@ -1,5 +1,5 @@
 //! The snapshot cache and single-flight in front of the providers (`metadata-orchestrator.md` rules 29-33).
-use super::{EditionRef, MetaError, Metadata, Upstream};
+use super::{Credits, EditionRef, MetaError, Metadata, PersonDetails, Upstream};
 use crate::sync::MutexExt;
 use fliks_domain::{
     external_id::Namespace,
@@ -16,6 +16,9 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+
+/// The artist credits snapshot: albums and top recordings (the first shape held the albums alone).
+const ARTIST_CREDITS: &str = "credits-2";
 
 /// What one provider answer is stored and shared under.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -211,6 +214,17 @@ impl Metadata {
         lang: &Resolved,
         prio: Priority,
     ) -> Result<Vec<Value>, MetaError> {
+        Ok(self.artist_credits(p, id, lang, prio).await?.albums)
+    }
+
+    /// The discography and top recordings of the artist `id` as `p` lists them, from one snapshot.
+    pub async fn artist_credits(
+        &self,
+        p: Namespace,
+        id: &str,
+        lang: &Resolved,
+        prio: Priority,
+    ) -> Result<Credits, MetaError> {
         let provider = self.of(p);
         let ttl = provider.snapshot_ttl("credits");
         let (id_owned, lang_owned) = (id.to_owned(), lang.clone());
@@ -219,22 +233,49 @@ impl Metadata {
                 let c = provider
                     .person_credits(&id_owned, &lang_owned, prio)
                     .await?;
-                Ok(Value::Array(c.albums))
+                Ok(serde_json::json!({"albums": c.albums, "topRecordings": c.top_recordings}))
             }
             .boxed()
         };
-        match self
+        let body = self
             .snapshot(
-                self.key(p, "credits", MediaKind::Album, id, lang),
+                self.key(p, ARTIST_CREDITS, MediaKind::Album, id, lang),
                 prio,
                 ttl,
                 call,
             )
-            .await?
-        {
-            Value::Array(all) => Ok(all),
-            _ => Ok(vec![]),
-        }
+            .await?;
+        let list = |k: &str| body[k].as_array().cloned().unwrap_or_default();
+        Ok(Credits {
+            albums: list("albums"),
+            top_recordings: list("topRecordings"),
+            ..Credits::default()
+        })
+    }
+
+    /// The person `id` as `p` describes it, from its snapshot or the provider.
+    pub async fn person(
+        &self,
+        p: Namespace,
+        kind: MediaKind,
+        id: &str,
+        lang: &Resolved,
+        prio: Priority,
+    ) -> Result<PersonDetails, MetaError> {
+        let provider = self.of(p);
+        let ttl = provider.snapshot_ttl("person");
+        let (id_owned, lang_owned) = (id.to_owned(), lang.clone());
+        let call = move || {
+            async move {
+                let d = provider.fetch_person(&id_owned, &lang_owned, prio).await?;
+                Ok(serde_json::to_value(d).unwrap_or_default())
+            }
+            .boxed()
+        };
+        let body = self
+            .snapshot(self.key(p, "person", kind, id, lang), prio, ttl, call)
+            .await?;
+        Ok(serde_json::from_value(body).unwrap_or_default())
     }
 
     /// `find_by` through the snapshot store: a hit and a miss both answer from it until `snapshotTtlSecs["find-by"]`.

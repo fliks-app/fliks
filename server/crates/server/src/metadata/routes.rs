@@ -31,8 +31,8 @@ pub(crate) async fn keyed(st: &AppState, mut v: Value) -> Json<Value> {
 
 pub fn router() -> Router<AppState> {
     let m = "/api/metadata";
-    super::music::routes::routes(super::comics::routes::routes(super::books::routes::routes(
-        Router::new(),
+    super::catalog::routes(super::music::routes::routes(super::comics::routes::routes(
+        super::books::routes::routes(Router::new()),
     )))
     .route(&format!("{m}/providers"), get(providers))
     .route(&format!("{m}/search/{{kind}}"), get(search_hits))
@@ -284,7 +284,11 @@ pub async fn discover_tv(State(st): State<AppState>, a: Authed, Query(q): Pairs)
 
 /// `registry.get(name)` (availability unchecked) and the id: a canonical integer for a core
 /// provider, the plugin's own normal form for a plugin namespace.
-fn target(st: &AppState, provider: &str, id: &str) -> Result<(Namespace, String), AppError> {
+pub(crate) fn target(
+    st: &AppState,
+    provider: &str,
+    id: &str,
+) -> Result<(Namespace, String), AppError> {
     let known = st.namespaces();
     let p = known
         .parse(provider)

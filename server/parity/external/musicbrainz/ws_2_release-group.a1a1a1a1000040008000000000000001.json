@@ -1,0 +1,134 @@
+{
+  "release-group-count": 5,
+  "release-group-offset": 0,
+  "release-groups": [
+    {
+      "id": "b2b2b2b2-0000-4000-8000-000000000001",
+      "title": "Parity Album",
+      "primary-type": "Album",
+      "secondary-types": [],
+      "first-release-date": "2001-03-05",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Parity Artist",
+          "joinphrase": "",
+          "artist": {
+            "id": "a1a1a1a1-0000-4000-8000-000000000001",
+            "name": "Parity Artist",
+            "sort-name": "Artist, Parity",
+            "disambiguation": "",
+            "type": "Group"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "parity rock",
+          "count": 12,
+          "id": "e5e5e5e5-0000-4000-8000-000000000012"
+        },
+        {
+          "name": "parity pop",
+          "count": 5,
+          "id": "e5e5e5e5-0000-4000-8000-000000000006"
+        }
+      ]
+    },
+    {
+      "id": "b2b2b2b2-0000-4000-8000-000000000002",
+      "title": "Parity Live Album",
+      "primary-type": "Album",
+      "secondary-types": [
+        "Live"
+      ],
+      "first-release-date": "2004-06-10",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Parity Artist",
+          "joinphrase": "",
+          "artist": {
+            "id": "a1a1a1a1-0000-4000-8000-000000000001",
+            "name": "Parity Artist",
+            "sort-name": "Artist, Parity",
+            "disambiguation": "",
+            "type": "Group"
+          }
+        }
+      ],
+      "genres": [
+        {
+          "name": "parity rock",
+          "count": 3,
+          "id": "e5e5e5e5-0000-4000-8000-000000000003"
+        }
+      ]
+    },
+    {
+      "id": "b2b2b2b2-0000-4000-8000-000000000003",
+      "title": "Parity Single",
+      "primary-type": "Single",
+      "secondary-types": [],
+      "first-release-date": "2002-01-15",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Parity Artist",
+          "joinphrase": "",
+          "artist": {
+            "id": "a1a1a1a1-0000-4000-8000-000000000001",
+            "name": "Parity Artist",
+            "sort-name": "Artist, Parity",
+            "disambiguation": "",
+            "type": "Group"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b2b2b2b2-0000-4000-8000-000000000004",
+      "title": "Parity EP",
+      "primary-type": "EP",
+      "secondary-types": [],
+      "first-release-date": "2003-09-09",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Parity Artist",
+          "joinphrase": "",
+          "artist": {
+            "id": "a1a1a1a1-0000-4000-8000-000000000001",
+            "name": "Parity Artist",
+            "sort-name": "Artist, Parity",
+            "disambiguation": "",
+            "type": "Group"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b2b2b2b2-0000-4000-8000-000000000005",
+      "title": "Parity Compilation",
+      "primary-type": "Album",
+      "secondary-types": [
+        "Compilation"
+      ],
+      "first-release-date": "2008",
+      "disambiguation": "",
+      "artist-credit": [
+        {
+          "name": "Parity Artist",
+          "joinphrase": "",
+          "artist": {
+            "id": "a1a1a1a1-0000-4000-8000-000000000001",
+            "name": "Parity Artist",
+            "sort-name": "Artist, Parity",
+            "disambiguation": "",
+            "type": "Group"
+          }
+        }
+      ]
+    }
+  ]
+}
