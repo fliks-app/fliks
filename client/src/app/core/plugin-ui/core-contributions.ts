@@ -64,7 +64,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
       { id: 'core.cleanup', slot: 'settings.page', weight: 600, labelKey: 'settings.nav.cleanup', when: ['server:5.1.0'], action: { kind: 'route', path: '/admin/settings/cleanup' } },
       { id: 'core.metadata', slot: 'settings.page', weight: 700, labelKey: 'settings.nav.metadata', action: { kind: 'route', path: '/admin/settings/metadata' } },
       { id: 'core.acquisition', slot: 'settings.page', weight: 720, labelKey: 'settings.nav.acquisition', when: [since('acquisitionSettings')], action: { kind: 'route', path: '/admin/settings/acquisition' } },
-      { id: 'core.lyrics', slot: 'settings.page', weight: 750, labelKey: 'settings.nav.lyrics', when: [since('lyrics')], action: { kind: 'route', path: '/admin/settings/lyrics' } },
+      { id: 'core.lyrics', slot: 'settings.page', weight: 750, labelKey: 'settings.nav.lyrics', when: [since('lyrics')], action: { kind: 'route', path: '/admin/settings/music' } },
       { id: 'core.karaoke', slot: 'settings.page', weight: 800, labelKey: 'settings.nav.karaoke', when: [since('karaoke')], action: { kind: 'route', path: '/admin/settings/karaoke' } },
     ],
   },

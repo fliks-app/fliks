@@ -2711,7 +2711,7 @@
       "optimize_workers": "Workers",
       "karaoke": "Karaoke",
       "acquisition": "Pesquisa automática",
-      "lyrics": "Letras",
+      "lyrics": "Música",
       "appearance": "Aparência",
       "api_keys": "Chaves de API"
     },
@@ -3662,9 +3662,6 @@
       "configure": "Configurar",
       "empty": "Nenhum fornecedor de metadados instalado.",
       "order": "Ordem por tipo",
-      "drag": "Mover",
-      "move_up": "Subir",
-      "move_down": "Descer",
       "kind": {
         "movie": "Filmes",
         "series": "Séries",
@@ -4677,19 +4674,23 @@
       "unrequested_keep": "Importar sem monitorização",
       "providers_empty_link": "Abrir o catálogo de plugins"
     },
+    "provider_order": {
+      "drag": "Arrastar para reordenar",
+      "move_up": "Mover para cima",
+      "move_down": "Mover para baixo",
+      "enabled": "Ativado"
+    },
     "lyrics": {
-      "title": "Letras",
-      "subtitle": "De onde vêm as letras das faixas de música e se são guardadas junto aos ficheiros.",
+      "title": "Música",
+      "subtitle": "Fornecedores de letras e de descoberta musical.",
       "section_fetch": "Obtenção",
       "auto_fetch": "Obtenção automática",
       "auto_fetch_hint": "Pede aos fornecedores a letra de cada faixa nova depois de importado o seu álbum.",
       "provider_order": "Ordem dos fornecedores",
       "provider_order_hint": "Os fornecedores são consultados por esta ordem até um devolver letras sincronizadas; as letras simples ficam como alternativa.",
-      "drag": "Arrastar para reordenar",
-      "move_up": "Mover para cima",
-      "move_down": "Mover para baixo",
-      "enabled": "Ativado",
       "providers_empty": "Nenhum fornecedor de letras instalado.",
+      "section_discovery": "Descobrir",
+      "discovery_hint": "Consultados nesta ordem para faixas populares, artistas semelhantes e tendências.",
       "section_files": "Ficheiros",
       "write_back": "Escrever as letras obtidas junto à faixa",
       "write_back_hint": "Guarda as letras sincronizadas de um fornecedor ou escritas por um utilizador como ficheiro .lrc ou .elrc. Um ficheiro existente nunca é substituído.",

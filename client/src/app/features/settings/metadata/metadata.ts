@@ -1,17 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import {
-  CdkDrag,
-  CdkDragHandle,
-  CdkDragPlaceholder,
-  CdkDropList,
-  moveItemInArray,
-} from '@angular/cdk/drag-drop';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../../shared/icons';
-import { TvService } from '../../../core/services/tv.service';
-import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { moveInOrder, ProviderOrderComponent } from '../../../shared/components/provider-order/provider-order';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { MetadataService } from '../../../core/services/api/metadata.service';
@@ -28,23 +18,13 @@ interface Row {
 /** Provider order per kind and the namespaces each provider plugin serves. */
 @Component({
   selector: 'app-metadata-settings',
-  imports: [
-    RouterLink,
-    TranslatePipe,
-    CdkDropList,
-    DropListSettleDirective,
-    CdkDrag,
-    CdkDragHandle,
-    CdkDragPlaceholder, LucideDynamicIcon],
+  imports: [RouterLink, TranslatePipe, ProviderOrderComponent],
   templateUrl: './metadata.html',
 })
 export class MetadataSettingsComponent implements OnInit {
-  protected readonly icons = icons;
-
   private readonly registry = inject(PluginUiRegistryService);
   private readonly settings = inject(SettingsApiService);
   private readonly metadata = inject(MetadataService);
-  readonly tv = inject(TvService);
 
   readonly kinds = KINDS;
   readonly loading = signal(true);
@@ -101,14 +81,8 @@ export class MetadataSettingsComponent implements OnInit {
   }
 
   async reorder(kind: string, from: number, to: number): Promise<void> {
-    const names = this.rows(kind).map((r) => r.namespace);
-    if (from === to || to < 0 || to >= names.length) return;
-    moveItemInArray(names, from, to);
-    // Slots of namespaces whose plugin is not installed keep their place.
-    const shown = new Set(names);
-    const base = [...this.order(kind), ...names.filter((n) => !this.order(kind).includes(n))];
-    const next = [...names];
-    const merged = base.map((n) => (shown.has(n) ? next.shift()! : n));
+    const merged = moveInOrder(this.order(kind), this.rows(kind).map((r) => r.namespace), from, to);
+    if (!merged) return;
     const previous = this.stored();
     this.stored.set({ ...previous, [kind]: merged });
     try {

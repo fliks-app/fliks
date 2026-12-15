@@ -2711,7 +2711,7 @@
       "optimize_workers": "Workers",
       "karaoke": "Karaoke",
       "acquisition": "Búsqueda automática",
-      "lyrics": "Letras",
+      "lyrics": "Música",
       "appearance": "Apariencia",
       "api_keys": "Claves de API"
     },
@@ -3662,9 +3662,6 @@
       "configure": "Configurar",
       "empty": "Ningún proveedor de metadatos instalado.",
       "order": "Orden por tipo",
-      "drag": "Mover",
-      "move_up": "Subir",
-      "move_down": "Bajar",
       "kind": {
         "movie": "Películas",
         "series": "Series",
@@ -4677,19 +4674,23 @@
       "unrequested_keep": "Importar sin supervisión",
       "providers_empty_link": "Abrir el catálogo de plugins"
     },
+    "provider_order": {
+      "drag": "Arrastrar para reordenar",
+      "move_up": "Subir",
+      "move_down": "Bajar",
+      "enabled": "Activado"
+    },
     "lyrics": {
-      "title": "Letras",
-      "subtitle": "De dónde vienen las letras de las pistas de música y si se guardan junto a los archivos.",
+      "title": "Música",
+      "subtitle": "Proveedores de letras y de descubrimiento musical.",
       "section_fetch": "Obtención",
       "auto_fetch": "Obtención automática",
       "auto_fetch_hint": "Pide las letras de cada pista nueva a los proveedores una vez importado su álbum.",
       "provider_order": "Orden de los proveedores",
       "provider_order_hint": "Los proveedores se consultan en este orden hasta que uno devuelve letras sincronizadas; las letras sin sincronizar quedan como alternativa.",
-      "drag": "Arrastrar para reordenar",
-      "move_up": "Subir",
-      "move_down": "Bajar",
-      "enabled": "Activado",
       "providers_empty": "No hay ningún proveedor de letras instalado.",
+      "section_discovery": "Descubrir",
+      "discovery_hint": "Se consultan en este orden para temas populares, artistas similares y tendencias.",
       "section_files": "Archivos",
       "write_back": "Escribir las letras obtenidas junto a la pista",
       "write_back_hint": "Guarda las letras sincronizadas de un proveedor o escritas por un usuario como archivo .lrc o .elrc. Un archivo existente nunca se sobrescribe.",
