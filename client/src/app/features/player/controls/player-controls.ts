@@ -373,6 +373,8 @@ export class PlayerControlsComponent {
   readonly togglePip = output<void>();
   readonly toggleOrientationLock = output<void>();
   readonly toggleStats = output<void>();
+  readonly reportable = input(false);
+  readonly report = output<void>();
   readonly selectSubtitle = output<string | null>();
   readonly selectQuality = output<string>();
   /** Play the queue item at this index (picked from the queue list). */

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -15,6 +15,16 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { formatBytes } from '../../../core/utils/format-bytes';
 import { kindOf, mediaDetailLink } from '../../../core/media-kinds';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
+import { MediaRowCardComponent } from '../../../shared/components/media-row-card/media-row-card';
+import { MediaType } from '../../../core/enums/media-type.enum';
+import { ModalComponent } from '../../../shared/components/modal';
+import { ModalHeaderComponent } from '../../../shared/components/modal-header';
+import { ModalFooterComponent } from '../../../shared/components/modal-footer';
+import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
+import { UserAvatarComponent } from '../../../shared/components/user-avatar/user-avatar';
 
 export type ProblemResolveMode = 'resolve' | 'close';
 
@@ -38,7 +48,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 @Component({
   selector: 'app-problem-card',
-  imports: [FormsModule, LocaleDatePipe, RouterLink, TranslatePipe, TvRowDirective],
+  imports: [ModalComponent, ModalFooterComponent, ModalHeaderComponent, DropdownMenuComponent, FormsModule, LocaleDatePipe, LucideDynamicIcon, MediaRowCardComponent, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
   templateUrl: './problem-card.html',
 })
 export class ProblemCardComponent {
@@ -46,6 +56,8 @@ export class ProblemCardComponent {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly confirmation = inject(ConfirmationService);
+  protected readonly icons = icons;
 
   readonly row = input.required<ProblemRow>();
   /** The list changed (reopened, withdrawn): refetch it. */
@@ -53,7 +65,8 @@ export class ProblemCardComponent {
   /** A manager asked to mark fixed or close; the list hosts the dialog. */
   readonly resolveRequested = output<ProblemResolveMode>();
 
-  protected readonly expanded = signal(false);
+  private readonly threadDialog = viewChild<string, ElementRef<HTMLDialogElement>>('thread', { read: ElementRef });
+  private threadChanged = false;
   protected readonly detail = signal<ProblemDetail | null>(null);
   protected readonly draft = signal('');
   protected readonly reopening = signal(false);
@@ -68,6 +81,7 @@ export class ProblemCardComponent {
     return id != null && id === this.auth.user()?.id;
   });
   protected readonly canWithdraw = computed(() => this.isReporter() && this.isActive());
+  protected readonly hasActions = computed(() => (this.isManager() && this.isActive()) || this.canWithdraw() || this.canReopen());
   protected readonly canReopen = computed(() => {
     const r = this.row();
     if (this.isManager()) return r.status === 'resolved' || r.status === 'closed';
@@ -79,7 +93,7 @@ export class ProblemCardComponent {
     const r = this.row();
     if (r.seasonNumber != null && r.episodeNumber != null) return `S${pad(r.seasonNumber)}E${pad(r.episodeNumber)}`;
     if (r.seasonNumber != null) return this.translate.instant('problems.card.scope_season', { n: r.seasonNumber });
-    return this.translate.instant('problems.card.scope_title');
+    return r.itemId == null ? this.translate.instant('problems.card.scope_title') : '';
   });
 
   protected readonly mediaLink = computed(() => {
@@ -88,12 +102,19 @@ export class ProblemCardComponent {
       ? ['/series', String(r.media.id), 'episode', String(r.itemId)]
       : mediaDetailLink(r.media.type as Parameters<typeof mediaDetailLink>[0], r.media.id);
   });
+  protected readonly mediaType = computed(() => this.row().media.type as MediaType);
   protected readonly qoe = computed(() => this.detail()?.playback as Qoe | null | undefined);
 
-  protected async toggleThread() {
-    const open = !this.expanded();
-    this.expanded.set(open);
-    if (open) await this.loadDetail();
+  protected async openThread() {
+    this.threadDialog()?.nativeElement.showModal();
+    await this.loadDetail();
+  }
+
+  /** The card's count and last reply follow the thread once it closes. */
+  protected onThreadClosed() {
+    if (!this.threadChanged) return;
+    this.threadChanged = false;
+    this.changed.emit();
   }
 
   private async loadDetail() {
@@ -110,13 +131,22 @@ export class ProblemCardComponent {
     await this.act(async () => {
       await this.api.comment(this.row().id, message);
       this.draft.set('');
+      this.threadChanged = true;
       await this.loadDetail();
     });
   }
 
   protected async removeComment(id: number) {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('problems.card.delete_comment_title'),
+      message: this.translate.instant('problems.card.delete_comment_message'),
+      confirmLabel: this.translate.instant('problems.card.delete_comment'),
+      variant: 'danger',
+    });
+    if (!ok) return;
     await this.act(async () => {
       await this.api.removeComment(id);
+      this.threadChanged = true;
       await this.loadDetail();
     });
   }
@@ -126,6 +156,13 @@ export class ProblemCardComponent {
   }
 
   protected async withdraw() {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('problems.card.withdraw_title'),
+      message: this.translate.instant('problems.card.withdraw_message'),
+      confirmLabel: this.translate.instant('problems.card.withdraw'),
+      variant: 'danger',
+    });
+    if (!ok) return;
     await this.act(async () => {
       await this.api.remove(this.row().id);
       this.changed.emit();

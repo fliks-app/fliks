@@ -1,9 +1,7 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
-import { ServerVersionService } from '../../../core/services/server-version.service';
-import { problemsSupported } from '../../../core/services/api/problems.service';
 import { PlayerCapacityCardComponent } from './player-capacity-card';
 import type { PlaybackError } from '../../../core/services/playback-engine/playback-error';
 
@@ -22,8 +20,6 @@ export class PlayerErrorOverlayComponent {
   readonly canRetry = input(true);
   /** The player knows the title and file, so the report can open with them locked; never on live TV. */
   readonly reportable = input(false);
-  private readonly version = inject(ServerVersionService);
-  protected readonly reportSupported = computed(() => problemsSupported(this.version));
 
   readonly retry = output<void>();
   readonly report = output<void>();

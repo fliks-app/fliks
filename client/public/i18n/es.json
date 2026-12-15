@@ -1860,12 +1860,6 @@
     "filter_kind_all": "Todos los tipos",
     "kind_add": "Adición",
     "kind_delete": "Eliminación",
-    "kind_problems": "Problemas",
-    "problem_filter_active": "Abiertos",
-    "problem_filter_resolved": "Corregidos",
-    "problem_filter_closed": "Cerrados",
-    "problem_filter_all": "Todos",
-    "problems_empty": "No hay problemas informados",
     "col_title": "Título",
     "col_type": "Tipo",
     "col_status": "Estado",
@@ -7026,6 +7020,14 @@
     }
   },
   "problems": {
+    "title": "Problemas",
+    "empty": "No hay problemas informados",
+    "filter": {
+      "active": "Abiertos",
+      "resolved": "Corregidos",
+      "closed": "Cerrados",
+      "all": "Todos"
+    },
     "card": {
       "system": "Sistema",
       "scope_title": "Título completo",
@@ -7036,8 +7038,6 @@
       "comment_placeholder": "Escribe un comentario",
       "comment_send": "Enviar",
       "delete_comment": "Eliminar",
-      "search_releases": "Buscar releases",
-      "search_subtitles": "Buscar subtítulos",
       "mark_fixed": "Marcar como corregido",
       "close": "Cerrar",
       "withdraw": "Retirar",
@@ -7050,7 +7050,11 @@
       "reopen_failed": "No se pudo reabrir el informe.",
       "qoe_title": "Sesión de reproducción",
       "qoe_stalls": "{{count}} cortes",
-      "qoe_errors": "{{count}} errores"
+      "qoe_errors": "{{count}} errores",
+      "withdraw_title": "¿Retirar el aviso?",
+      "withdraw_message": "Se eliminará.",
+      "delete_comment_title": "¿Eliminar el comentario?",
+      "delete_comment_message": "No se puede deshacer."
     },
     "resolve": {
       "title_fix": "Marcar como corregido",

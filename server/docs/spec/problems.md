@@ -23,7 +23,7 @@ Bodies reject unknown keys (400). Text fields are at most 2000 characters; a bla
 
 ### A. Create
 
-1. `kind` is one of `video`, `audio`, `subtitles`, `playback`, `other`. `itemId` and `seasonNumber` together are 400. An `itemId` of another media is 400; its season and episode numbers are stored from the item, so the label survives the item. A `mediaFileId` that is not a file of the media (or a part of the item) is 400.
+1. `kind` is one of `video`, `audio`, `subtitles`, `playback`, `other`. `video` and `subtitles` need a video media, `audio` and `playback` a video or audio one (`families`), else 400. `itemId` and `seasonNumber` together are 400. An `itemId` of another media is 400; its season and episode numbers are stored from the item, so the label survives the item. A `mediaFileId` that is not a file of the media (or a part of the item) is 400.
 2. With no `mediaFileId`, the server pins the scope's only file (an item's part; a whole title's file); a season pins none. The pin is `mediaFileId` and its `fileSize`. Unmatched media are reportable.
 3. Under the reporter's advisory quota lock (shared with request creation), in one transaction: a report with the same user, media, scope numbers, item, kind and an active status is 409 `problem_already_open`; 20 active reports per user is 409 `problem_cap`; then at most 10 creates and reopens per user in 15 minutes (429), since withdrawing frees the cap and each one announces `problem.created`; then the insert and the note as the first comment. There is no unique index, so an item set to NULL by a metadata refresh or a book absorb cannot fail on a constraint.
 4. A metadata refresh that drops the item keeps the report (`itemId` NULL, numbers kept). A book or album absorb moves the reports to the kept media. Removing a media removes its reports (the reporter is not told). Removing the reporter removes their reports.
@@ -43,7 +43,7 @@ Bodies reject unknown keys (400). Text fields are at most 2000 characters; a bla
 
 ### D. Wire
 
-12. A row is `{id, createdAt, updatedAt, status, kind, itemId, seasonNumber, episodeNumber, fileSize, autoResolved, resolvedAt, media: {id, type, title, posterUrl} (`posterUrl` keyed and no longer carrying `?size=medium`), file: {id, name, quality, size} | null, user, resolvedBy | null, commentCount, lastReply | null, source}`. `user` (null for a `health` row) and `resolvedBy` are `{id, username, avatar}` (`avatar` keyed); `file.name` is the last path segment; `lastReply` is the latest comment by someone other than the reporter. The detail adds `comments` (oldest first) and, for a manager, `playback`: the reporter's latest QoE session of the pinned file started before the report, or null.
+12. A row is `{id, createdAt, updatedAt, status, kind, itemId, seasonNumber, episodeNumber, fileSize, autoResolved, resolvedAt, media: {id, type, title, posterUrl, fanartUrl} (`posterUrl` keyed and no longer carrying `?size=medium`), item: {id, title} | null, file: {id, name, quality, size} | null, user, resolvedBy | null, commentCount, lastReply | null, source}`. `user` (null for a `health` row) and `resolvedBy` are `{id, username, avatar}` (`avatar` keyed); `file.name` is the last path segment; `lastReply` is the latest comment by someone other than the reporter. The detail adds `comments` (oldest first) and, for a manager, `playback`: the reporter's latest QoE session of the pinned file started before the report, or null.
 13. A comment is `{id, createdAt, updatedAt, issueId, userId, user | null, message}`.
 
 ### E. Notifications, counts

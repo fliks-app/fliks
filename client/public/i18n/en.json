@@ -1872,12 +1872,6 @@
     "filter_kind_all": "All types",
     "kind_add": "Add",
     "kind_delete": "Deletion",
-    "kind_problems": "Problems",
-    "problem_filter_active": "Open",
-    "problem_filter_resolved": "Fixed",
-    "problem_filter_closed": "Closed",
-    "problem_filter_all": "All",
-    "problems_empty": "No problems reported",
     "col_title": "Title",
     "col_type": "Type",
     "col_status": "Status",
@@ -7026,6 +7020,14 @@
     }
   },
   "problems": {
+    "title": "Problems",
+    "empty": "No problems reported",
+    "filter": {
+      "active": "Open",
+      "resolved": "Fixed",
+      "closed": "Closed",
+      "all": "All"
+    },
     "card": {
       "system": "System",
       "scope_title": "Whole title",
@@ -7036,8 +7038,6 @@
       "comment_placeholder": "Write a comment",
       "comment_send": "Send",
       "delete_comment": "Delete",
-      "search_releases": "Search releases",
-      "search_subtitles": "Search subtitles",
       "mark_fixed": "Mark fixed",
       "close": "Close",
       "withdraw": "Withdraw",
@@ -7050,7 +7050,11 @@
       "reopen_failed": "The report could not be reopened.",
       "qoe_title": "Playback session",
       "qoe_stalls": "{{count}} stalls",
-      "qoe_errors": "{{count}} errors"
+      "qoe_errors": "{{count}} errors",
+      "withdraw_title": "Withdraw the report?",
+      "withdraw_message": "It will be deleted.",
+      "delete_comment_title": "Delete the comment?",
+      "delete_comment_message": "This can’t be undone."
     },
     "resolve": {
       "title_fix": "Mark as fixed",

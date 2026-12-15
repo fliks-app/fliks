@@ -19,6 +19,7 @@ import {
   SKIP_STEPS,
   SPEEDS,
   type AudioBookmark,
+  type AudioRequest,
 } from '../../core/services/audio-player/audio-player.service';
 import { KaraokeRequestsService } from '../../core/services/karaoke/karaoke-requests.service';
 import { KaraokeService } from '../../core/services/karaoke/karaoke.service';
@@ -88,6 +89,9 @@ function writeFlag(key: string, on: boolean): void {
 }
 
 /** The persistent mini-player bar and the full-screen audio player, mounted once in the layout. The full player shows the local player, or the audio session of another device while that one is opened. */
+import { ReportProblemService } from '../../core/services/report-problem.service';
+import { problemsSupported } from '../../core/services/api/problems.service';
+import { ServerVersionService } from '../../core/services/server-version.service';
 @Component({
   selector: 'app-audio-player',
   imports: [
@@ -369,6 +373,15 @@ export class AudioPlayerComponent {
       this.lyricsOn.set(true);
     }
     this.karaoke.sing();
+  }
+
+  private readonly reports = inject(ReportProblemService);
+  private readonly serverVersion = inject(ServerVersionService);
+  protected readonly reportable = () => problemsSupported(this.serverVersion);
+
+  /** A track is reported under its album, the track as the scope. */
+  protected report(t: AudioRequest): void {
+    this.reports.open({ mediaId: t.mediaId, itemId: t.itemId, title: t.album ?? t.title, ...(t.album ? { scopeLabel: t.title } : {}) });
   }
 
   protected editLyrics(): void {

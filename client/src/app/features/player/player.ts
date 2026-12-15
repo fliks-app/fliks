@@ -112,6 +112,8 @@ import { AirPlayService } from '../../core/services/airplay.service';
 import { PlayerControlsComponent } from './controls/player-controls';
 import { PlayerErrorOverlayComponent } from './overlay/player-error-overlay';
 import { ReportProblemService } from '../../core/services/report-problem.service';
+import { problemsSupported } from '../../core/services/api/problems.service';
+import { ServerVersionService } from '../../core/services/server-version.service';
 import { ControlsVisibilityService } from './controls/controls-visibility';
 import { type ControlsModel, outputModel } from './controls/controls-model';
 import { NO_NOW_PLAYING, NowPlayingMetadataService, describeNowPlaying, mediaSessionText, type NowPlayingMetadata } from '../../core/services/playback/now-playing-metadata.service';
@@ -873,16 +875,18 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
   private readonly reports = inject(ReportProblemService);
 
+  private readonly serverVersion = inject(ServerVersionService);
+
   protected get reportable(): boolean {
-    return !this.isOfflinePlayback && this.mediaId > 0;
+    return !this.isOfflinePlayback && this.mediaId > 0 && problemsSupported(this.serverVersion);
   }
 
-  protected onReport(): void {
+  /** From the error panel the kind is locked to `playback`; from the menu the user picks it. */
+  protected onReport(kind?: 'playback'): void {
     this.reports.open({
       mediaId: this.mediaId,
       title: this.media?.title ?? '',
-      kind: 'playback',
-      locked: true,
+      ...(kind ? { kind, locked: true } : {}),
       ...(this.episodeId != null ? { itemId: this.episodeId } : {}),
       mediaFileId: this.mediaFileId,
     });

@@ -6,9 +6,9 @@ import {
   computed,
   OnInit,
 } from '@angular/core';
-import { MetadataService } from '../../core/services/api/metadata.service';
-import { MediaType } from '../../core/enums/media-type.enum';
-import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
+import { MetadataService } from '../../../core/services/api/metadata.service';
+import { MediaType } from '../../../core/enums/media-type.enum';
+import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 
 /** Per-process metadata detail cache so `app-request-poster` instances on one row share one round-trip; holds the in-flight promise to avoid races. */
 const detailsCache = new Map<
@@ -29,7 +29,7 @@ export class RequestPosterComponent implements OnInit {
   readonly externalId = input.required<string | null>();
   readonly mediaType = input.required<MediaType>();
   readonly titleText = input<string>('');
-  /** `poster` shows the portrait with a placeholder fallback; `backdrop` shows landscape fanart with no fallback, silent when empty. */
+  /** `poster` shows the portrait with a placeholder fallback; `backdrop` shows the fanart, else the poster (an album's cover), silent when empty. */
   readonly mode = input<'poster' | 'backdrop'>('poster');
   /** Pre-resolved local art: when the current mode's URL is given it renders directly and skips the metadata lookup. */
   readonly poster = input<string | null>(null);
@@ -41,7 +41,7 @@ export class RequestPosterComponent implements OnInit {
 
   readonly imageUrl = computed(() =>
     this.mode() === 'backdrop'
-      ? (this.fanart() ?? this.fetchedFanart())
+      ? (this.fanart() ?? this.fetchedFanart() ?? this.poster() ?? this.fetchedPoster())
       : (this.poster() ?? this.fetchedPoster()),
   );
 

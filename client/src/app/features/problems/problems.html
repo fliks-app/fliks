@@ -1,0 +1,17 @@
+<div class="flex flex-col gap-4">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <h1 class="page-title">{{ 'problems.title' | translate }}</h1>
+    <select
+      appTvSelect
+      class="select select-bordered select-sm w-full sm:w-48"
+      [ngModel]="status()"
+      (ngModelChange)="onStatusChange($event)"
+    >
+      <option value="active">{{ 'problems.filter.active' | translate }}</option>
+      <option value="resolved">{{ 'problems.filter.resolved' | translate }}</option>
+      <option value="closed">{{ 'problems.filter.closed' | translate }}</option>
+      <option value="">{{ 'problems.filter.all' | translate }}</option>
+    </select>
+  </div>
+  <app-problems-list [status]="status()" />
+</div>

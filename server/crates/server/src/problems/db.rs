@@ -270,7 +270,9 @@ pub async fn rows(
   'episodeNumber', i."episodeNumber", 'fileSize', i."fileSize", 'autoResolved', i."autoResolved",
   'resolvedAt', iso_ms(i."resolvedAt"), 'source', i.source,
   'media', jsonb_build_object('id', m.id, 'type', m.type::text, 'title', m.title,
-    'posterUrl', CASE WHEN m."posterUrl" IS NULL THEN NULL ELSE image_url('/api/images/media/' || m.id || '/poster?size=medium') END),
+    'posterUrl', CASE WHEN m."posterUrl" IS NULL THEN NULL ELSE image_url('/api/images/media/' || m.id || '/poster?size=medium') END,
+    'fanartUrl', image_url(m."fanartUrl")),
+  'item', CASE WHEN it.id IS NULL THEN NULL ELSE jsonb_build_object('id', it.id, 'title', it.title) END,
   'file', CASE WHEN fl.id IS NULL THEN NULL ELSE jsonb_build_object('id', fl.id,
     'name', regexp_replace(fl."relativePath", '^.*/', ''), 'quality', fl.quality, 'size', fl.size) END,
   'user', CASE WHEN u.id IS NULL THEN NULL ELSE {u} END, 'resolvedBy', CASE WHEN r.id IS NULL THEN NULL ELSE {r} END,
@@ -282,6 +284,7 @@ pub async fn rows(
     ORDER BY c."createdAt" DESC, c.id DESC LIMIT 1)) AS json
 FROM media_issues i JOIN media m ON m.id = i."mediaId" LEFT JOIN users u ON u.id = i."userId"
   LEFT JOIN media_files fl ON fl.id = i."mediaFileId" LEFT JOIN users r ON r.id = i."resolvedById"
+  LEFT JOIN items it ON it.id = i."itemId"
 {WHERE} ORDER BY i."createdAt" DESC, i.id DESC LIMIT $9 OFFSET $10"#
     );
     let (libs, max_age, unrated) = parts(f.visibility);

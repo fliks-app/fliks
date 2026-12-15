@@ -1,0 +1,187 @@
+<app-media-row-card
+  [attr.data-status]="row().status"
+  [mediaType]="mediaType()"
+  [title]="row().media.title"
+  [poster]="row().media.posterUrl"
+  [fanart]="row().media.fanartUrl ?? null"
+>
+  @if (hasActions()) {
+    <div corner class="absolute top-2 right-2 z-20 sm:hidden">
+      <app-dropdown-menu placement="bottom-end">
+        <button trigger type="button" class="btn btn-ghost btn-xs btn-circle" [attr.aria-label]="'common.actions' | translate">
+          <svg [lucideIcon]="icons.EllipsisVertical" class="h-4 w-4"></svg>
+        </button>
+        @if (isManager() && isActive()) {
+          <button type="button" class="dropdown-item" (click)="resolveRequested.emit('resolve')">
+            <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
+            {{ 'problems.card.mark_fixed' | translate }}
+          </button>
+          <button type="button" class="dropdown-item" (click)="resolveRequested.emit('close')">
+            <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+            {{ 'problems.card.close' | translate }}
+          </button>
+        }
+        @if (canWithdraw()) {
+          <button type="button" class="dropdown-item text-error" [disabled]="busy()" (click)="withdraw()">
+            <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+            {{ 'problems.card.withdraw' | translate }}
+          </button>
+        }
+        @if (canReopen()) {
+          <button type="button" class="dropdown-item" (click)="reopening.set(!reopening())">
+            <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4"></svg>
+            {{ 'problems.card.reopen' | translate }}
+          </button>
+        }
+      </app-dropdown-menu>
+    </div>
+  }
+
+  <div class="relative flex min-w-0 flex-col gap-2 p-3 sm:p-4">
+      <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div class="flex min-w-0 flex-col gap-1 pe-8 sm:pe-0">
+          <a class="text-lg font-semibold leading-snug break-words link link-hover" [routerLink]="mediaLink()">{{ row().item?.title || row().media.title }}</a>
+          @if (row().item?.title) {
+            <p class="text-sm text-base-content/80 break-words">{{ row().media.title }}</p>
+          }
+          <p class="text-sm text-base-content/70">
+            <span [class.text-error]="row().kind === 'corrupt'">{{ 'problems.kind.' + row().kind | translate }}</span>
+            · <span [class.text-warning]="isActive()" [class.text-success]="row().status === 'resolved'">{{ 'problems.status.' + row().status | translate }}</span>
+            @if (row().autoResolved) {
+              · {{ 'problems.card.auto_resolved' | translate }}
+            }
+          </p>
+        </div>
+
+        <div appTvRow class="hidden sm:flex flex-wrap items-center gap-2 scroll-ring-safe">
+          @if (isManager() && isActive()) {
+            <button type="button" class="btn btn-sm btn-success" (click)="resolveRequested.emit('resolve')">
+              {{ 'problems.card.mark_fixed' | translate }}
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" (click)="resolveRequested.emit('close')">
+              {{ 'problems.card.close' | translate }}
+            </button>
+          }
+          @if (canWithdraw()) {
+            <button type="button" class="btn btn-sm btn-ghost text-error" [disabled]="busy()" (click)="withdraw()">
+              {{ 'problems.card.withdraw' | translate }}
+            </button>
+          }
+          @if (canReopen()) {
+            <button type="button" class="btn btn-sm btn-outline" (click)="reopening.set(!reopening())">
+              {{ 'problems.card.reopen' | translate }}
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (scope() || row().file) {
+        <p class="text-sm text-base-content/70 break-words">
+          {{ scope() }}@if (scope() && row().file) { · }
+          @if (row().file; as f) {
+            {{ f.name }}@if (f.quality) { · {{ f.quality }}} · {{ size(f.size) }}
+          }
+        </p>
+      }
+
+      <div class="flex items-center gap-2 text-sm text-base-content/60">
+        @if (row().user; as u) {
+          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-7 h-7 text-sm" />
+          <span class="text-base-content/80">{{ u.username }}</span>
+        } @else {
+          <span class="text-base-content/80">{{ 'problems.card.system' | translate }}</span>
+        }
+        <span>· {{ row().createdAt | localeDate: { dateStyle: 'medium' } }}</span>
+        @if (row().status === 'closed' && row().resolvedBy; as by) {
+          <span>· {{ 'problems.card.closed_by' | translate: { name: by.username } }}</span>
+        }
+      </div>
+
+      @if (row().lastReply; as reply) {
+        <p class="text-sm rounded-box bg-base-200 px-3 py-2 line-clamp-2 break-words">
+          <b>{{ reply.user?.username ?? ('problems.card.system' | translate) }}</b> {{ reply.message }}
+        </p>
+      }
+
+      <button type="button" class="btn btn-ghost btn-sm self-start -ml-3" (click)="openThread()">
+        <svg [lucideIcon]="icons.MessageSquare" class="h-4 w-4"></svg>
+        {{ 'problems.card.thread' | translate: { count: row().commentCount } }}
+      </button>
+
+    @if (reopening()) {
+      <div class="flex flex-col gap-2">
+        <textarea
+          class="textarea textarea-bordered w-full"
+          rows="2"
+          maxlength="2000"
+          [placeholder]="'problems.card.reopen_note_placeholder' | translate"
+          [ngModel]="reopenNote()"
+          (ngModelChange)="reopenNote.set($event)"
+        ></textarea>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary self-end"
+          [disabled]="busy() || (!reopenNote().trim() && !isManager())"
+          (click)="reopen()"
+        >
+          {{ 'problems.card.reopen_send' | translate }}
+        </button>
+      </div>
+    }
+
+  </div>
+</app-media-row-card>
+
+<dialog #thread appModal boxClass="max-w-lg" aria-labelledby="problem-thread-title" (close)="onThreadClosed()">
+  <app-modal-header>
+    <h3 id="problem-thread-title" class="text-lg font-bold break-words">{{ row().item?.title || row().media.title }}</h3>
+  </app-modal-header>
+  @if (isManager() && qoe(); as q) {
+    <p class="text-sm rounded-box bg-base-200 px-3 py-2 mt-3">
+      <b>{{ 'problems.card.qoe_title' | translate }}</b>
+      {{ q.deviceLabel }}@if (q.playMethod) { · {{ q.playMethod }}}@if (q.quality) { · {{ q.quality }}}
+      · {{ 'problems.card.qoe_stalls' | translate: { count: q.stallCount ?? 0 } }}
+      · {{ 'problems.card.qoe_errors' | translate: { count: q.errorCount ?? 0 } }}@if (q.verdict) { · {{ q.verdict }}}
+    </p>
+  }
+  <ul class="flex flex-col gap-3 mt-3">
+    @for (c of detail()?.comments ?? []; track c.id) {
+      <li class="flex items-start gap-3 text-sm">
+        @if (c.user; as u) {
+          <app-user-avatar [username]="u.username" [avatar]="u.avatar ?? null" size="w-8 h-8 text-sm" />
+        } @else {
+          <span class="flex w-8 h-8 shrink-0 items-center justify-center rounded-full bg-base-300">
+            <svg [lucideIcon]="icons.Server" class="h-4 w-4"></svg>
+          </span>
+        }
+        <div class="min-w-0 flex-1">
+          <div class="flex items-baseline gap-2">
+            <b>{{ c.user?.username ?? ('problems.card.system' | translate) }}</b>
+            <span class="text-base-content/60">{{ c.createdAt | localeDate: { dateStyle: 'medium' } }}</span>
+            @if (canDeleteComment(c.userId)) {
+              <button type="button" class="btn btn-ghost btn-xs btn-circle ms-auto" [disabled]="busy()" [attr.aria-label]="'problems.card.delete_comment' | translate" (click)="removeComment(c.id)">
+                <svg [lucideIcon]="icons.Trash2" class="h-3.5 w-3.5"></svg>
+              </button>
+            }
+          </div>
+          <p class="break-words whitespace-pre-line">{{ c.message }}</p>
+        </div>
+      </li>
+    }
+  </ul>
+  <app-modal-footer>
+    <div class="flex w-full flex-col gap-2">
+      <textarea
+        class="textarea textarea-bordered w-full"
+        rows="2"
+        maxlength="2000"
+        [placeholder]="'problems.card.comment_placeholder' | translate"
+        [ngModel]="draft()"
+        (ngModelChange)="draft.set($event)"
+      ></textarea>
+      <button type="button" class="btn btn-sm btn-primary self-end" [disabled]="busy() || !draft().trim()" (click)="send()">
+        {{ 'problems.card.comment_send' | translate }}
+      </button>
+    </div>
+  </app-modal-footer>
+</dialog>

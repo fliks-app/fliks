@@ -1860,12 +1860,6 @@
     "filter_kind_all": "Alle Typen",
     "kind_add": "Hinzufügen",
     "kind_delete": "Löschung",
-    "kind_problems": "Probleme",
-    "problem_filter_active": "Offen",
-    "problem_filter_resolved": "Behoben",
-    "problem_filter_closed": "Geschlossen",
-    "problem_filter_all": "Alle",
-    "problems_empty": "Keine Probleme gemeldet",
     "col_title": "Titel",
     "col_type": "Typ",
     "col_status": "Status",
@@ -7026,6 +7020,14 @@
     }
   },
   "problems": {
+    "title": "Probleme",
+    "empty": "Keine Probleme gemeldet",
+    "filter": {
+      "active": "Offen",
+      "resolved": "Behoben",
+      "closed": "Geschlossen",
+      "all": "Alle"
+    },
     "card": {
       "system": "System",
       "scope_title": "Ganzer Titel",
@@ -7036,8 +7038,6 @@
       "comment_placeholder": "Kommentar schreiben",
       "comment_send": "Senden",
       "delete_comment": "Löschen",
-      "search_releases": "Releases suchen",
-      "search_subtitles": "Untertitel suchen",
       "mark_fixed": "Als behoben markieren",
       "close": "Schließen",
       "withdraw": "Zurückziehen",
@@ -7050,7 +7050,11 @@
       "reopen_failed": "Die Meldung konnte nicht wieder geöffnet werden.",
       "qoe_title": "Wiedergabesitzung",
       "qoe_stalls": "{{count}} Aussetzer",
-      "qoe_errors": "{{count}} Fehler"
+      "qoe_errors": "{{count}} Fehler",
+      "withdraw_title": "Meldung zurückziehen?",
+      "withdraw_message": "Sie wird gelöscht.",
+      "delete_comment_title": "Kommentar löschen?",
+      "delete_comment_message": "Kann nicht rückgängig gemacht werden."
     },
     "resolve": {
       "title_fix": "Als behoben markieren",
