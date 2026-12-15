@@ -185,11 +185,11 @@ async fn linked(c: &Ctx) -> i64 {
     count(c, "SELECT count(*) FROM media_files").await
 }
 
-/// The root of the last burst once its body ended: `result.counts.total` is the number of children it queued.
+/// The roots whose body ended: `result.counts.total` is the number of children each queued (a failed root has none).
 async fn totals(c: &Ctx) -> Vec<i64> {
     sqlx::query_scalar(
         r#"SELECT (result -> 'counts' ->> 'total')::bigint FROM tasks
-           WHERE kind = 'WatchSync' AND "originKind" = 'watch' AND result IS NOT NULL ORDER BY id"#,
+           WHERE kind = 'WatchSync' AND "originKind" = 'watch' AND result -> 'counts' ->> 'total' IS NOT NULL ORDER BY id"#,
     )
     .fetch_all(&c.st.db)
     .await
