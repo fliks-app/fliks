@@ -3,6 +3,10 @@
 <app-confirmation-modal />
 <app-folder-picker-modal />
 <app-select-picker />
+<!-- At the root, so the player (outside the layout) can open it too. -->
+@defer (when reportProblem.request(); prefetch on idle) {
+  <app-report-problem-dialog />
+}
 <router-outlet />
 <app-blocking-overlay
   [open]="pwaAutoUpdate.installing()"

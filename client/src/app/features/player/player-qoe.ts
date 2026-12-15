@@ -7,6 +7,26 @@ export interface ReloadWhy {
   reason: QoeReloadReason;
   from?: string;
   to?: string;
+  /** The playback error that forced a fallback. */
+  error?: QoeFailure;
+}
+
+/** A playback error as the admin timeline shows it. */
+export interface QoeFailure {
+  code?: number;
+  message?: string;
+  category?: string;
+}
+
+export function redactSecrets(text: string): string {
+  return text
+    .replace(/([?&]token=)[^&\s]+/gi, '$1<redacted>')
+    .replace(/(Bearer\s+)[\w.-]+/gi, '$1<redacted>');
+}
+
+function failureFields(err?: QoeFailure): QoeFailure {
+  if (!err) return {};
+  return { code: err.code, message: err.message ? redactSecrets(err.message).slice(0, 300) : undefined, category: err.category };
 }
 
 /** Buffering blips shorter than this are decoder hiccups, not a stall the viewer saw. */
@@ -235,24 +255,21 @@ export class PlayerQoe {
     sessionId: string | undefined,
     position: number,
     wait?: { reason: QoeRecoveryReason; durationMs: number },
+    error?: QoeFailure,
   ): void {
     this.bind(sessionId);
     this.recoveryReloads++;
     if (wait) this.stalls.add(wait.durationMs);
-    if (sessionId) this.record(sessionId, { type: 'recovery', position, ...wait });
+    if (sessionId) this.record(sessionId, { type: 'recovery', position, ...wait, ...failureFields(error) });
   }
 
   onError(
     sessionId: string | undefined,
     position: number,
-    err: { code?: number; message?: string; category?: string },
+    err: QoeFailure,
   ): void {
     if (!sessionId) return;
-    this.record(
-      sessionId,
-      { type: 'error', position, code: err.code, message: err.message?.slice(0, 300), category: err.category },
-      true,
-    );
+    this.record(sessionId, { type: 'error', position, ...failureFields(err) }, true);
   }
 
   onQualitySwitch(sessionId: string | undefined, position: number, to?: number, activeRung?: number): void {
@@ -269,7 +286,11 @@ export class PlayerQoe {
       this.heldMs = 0;
     }
     if (!sessionId || why.reason === 'quality') return;
-    this.record(sessionId, { type: 'reload', position, reason: why.reason, from: why.from, to: why.to }, true);
+    this.record(
+      sessionId,
+      { type: 'reload', position, reason: why.reason, from: why.from, to: why.to, ...failureFields(why.error) },
+      true,
+    );
   }
 
   /** Time spent waiting for the picture, without the stretch a refused autoplay held. */

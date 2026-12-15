@@ -45,6 +45,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.upstream.CmcdConfiguration;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
+import androidx.media3.exoplayer.upstream.Loader;
 import androidx.media3.session.MediaSession;
 import java.util.ArrayList;
 import java.util.List;
@@ -459,7 +460,7 @@ public class NativePlayerPlugin extends Plugin {
                             audioCodec = AudioCapabilitiesPlugin.mimeToCodecKey(e.rendererFormat.sampleMimeType);
                         }
                     }
-                    emitError(error.errorCode, describe(error), audioCodec, limitRefusal(error));
+                    emitError(reportedCode(error), describe(error), audioCodec, limitRefusal(error));
                 }
 
                 @Override public void onTracksChanged(@NonNull Tracks tracks) {
@@ -1269,6 +1270,14 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     /** The message plus its causes: the decoder name and MediaCodec diagnostics live there. */
+    /** An extractor that crashes on the bytes read a damaged file, not a network fault: the player falls back to the server. */
+    private static int reportedCode(PlaybackException error) {
+        for (Throwable c = error.getCause(); c != null; c = c.getCause()) {
+            if (c instanceof Loader.UnexpectedLoaderException) return PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED;
+        }
+        return error.errorCode;
+    }
+
     private static String describe(Throwable error) {
         StringBuilder sb = new StringBuilder(String.valueOf(error.getMessage()));
         Throwable c = error.getCause();

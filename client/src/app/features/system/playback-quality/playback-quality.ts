@@ -367,13 +367,21 @@ export class SystemPlaybackQualityComponent implements OnInit {
     return [e.data?.category, e.data?.code].filter((x) => x != null && x !== '').join(' · ');
   }
 
+  /** The error behind a fallback or a recovery: its message, then its source and code. */
+  private failureText(e: QoeEventRow): string | undefined {
+    const code = this.errorDetail(e);
+    const message = e.data?.message;
+    if (!message) return code || undefined;
+    return code ? `${message} (${code})` : message;
+  }
+
   /** An event that did not open a new session: an adaptive quality change, a reload, a recovery. */
   otherEventLines(e: QoeEventRow): ChangeLines {
     const d = e.data ?? {};
     if (e.type === 'quality_switch') {
       return this.change('qoe.transition.quality_switch', formatMbps(d.fromBitrate, this.fmt), formatMbps(d.toBitrate, this.fmt));
     }
-    if (e.type === 'reload') return this.reloadLines(d);
+    if (e.type === 'reload') return this.reloadLines(e);
     if (e.type === 'start') return { title: this.translate.instant('qoe.block.start', { duration: this.seconds(d.durationMs ?? 0) }) };
     return { title: this.translate.instant('qoe.transition.recovery') };
   }
@@ -500,7 +508,7 @@ export class SystemPlaybackQualityComponent implements OnInit {
     if (t.kind === 'quality_switch') {
       return this.change('qoe.transition.quality_switch', this.rungLabel(t.from, t.fromBitrate, true), this.rungLabel(t.to, t.toBitrate, false));
     }
-    if (t.kind === 'reload') return this.reloadLines(t.event?.data ?? null);
+    if (t.kind === 'reload') return t.event ? this.reloadLines(t.event) : { title: this.translate.instant('qoe.transition.reload_other') };
     if (t.kind === 'recovery' && t.event) return this.recoveryLines(t.event);
     return { title: this.translate.instant(`qoe.transition.${t.kind}`) };
   }
@@ -512,14 +520,15 @@ export class SystemPlaybackQualityComponent implements OnInit {
       ms > 0
         ? this.translate.instant('qoe.transition.recovery_after', { duration: this.seconds(ms) })
         : this.translate.instant('qoe.transition.recovery');
-    return { title, detail: e.data?.cause ? this.causeSentence(e) : undefined };
+    return { title, detail: e.data?.cause ? this.causeSentence(e) : this.failureText(e) };
   }
 
   private change(titleKey: string, from: string, to: string): ChangeLines {
     return { title: this.translate.instant(titleKey), detail: `${from || '-'} → ${to || '-'}` };
   }
 
-  private reloadLines(d: QoeEventRow['data']): ChangeLines {
+  private reloadLines(e: QoeEventRow): ChangeLines {
+    const d = e.data;
     const lang = (code?: string) => {
       try {
         return (code && new Intl.DisplayNames(this.lang, { type: 'language' }).of(code)) || code || '-';
@@ -528,6 +537,7 @@ export class SystemPlaybackQualityComponent implements OnInit {
       }
     };
     const title = (key: string, params?: Record<string, string>) => ({ title: this.translate.instant(key, params) });
+    const fallback = (key: string, params?: Record<string, string>) => ({ ...title(key, params), detail: this.failureText(e) });
     switch (d?.reason) {
       case 'audio':
         return this.change('qoe.transition.reload_audio', d.from ?? '', d.to ?? '');
@@ -535,13 +545,13 @@ export class SystemPlaybackQualityComponent implements OnInit {
         if (d.from === 'hls') return title('qoe.transition.reload_subtitles_hls', { lang: lang(d.to) });
         return d.to ? title('qoe.transition.reload_subtitles_on', { lang: lang(d.to) }) : title('qoe.transition.reload_subtitles_off');
       case 'direct_fallback':
-        return title('qoe.transition.reload_direct_fallback');
+        return fallback('qoe.transition.reload_direct_fallback');
       case 'remux_fallback':
-        return title('qoe.transition.reload_remux_fallback');
+        return fallback('qoe.transition.reload_remux_fallback');
       case 'sdr_fallback':
         return title('qoe.transition.reload_sdr_fallback');
       case 'audio_fallback':
-        return title('qoe.transition.reload_audio_fallback', { codec: (d.from ?? '-').toUpperCase() });
+        return fallback('qoe.transition.reload_audio_fallback', { codec: (d.from ?? '-').toUpperCase() });
       default:
         return title('qoe.transition.reload_other');
     }

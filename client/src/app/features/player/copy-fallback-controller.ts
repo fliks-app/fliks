@@ -102,23 +102,24 @@ export class CopyFallbackController {
     }
     const fileId = this.host.currentMediaFileId();
     const audio = err.audioCodec?.toLowerCase();
+    const error = { code: err.code, message: err.message, category: err.source };
     let why: ReloadWhy;
     if (audio) {
       const rejected = this.rejectedAudio.get(fileId) ?? new Set<string>();
       if (rejected.has(audio)) return false;
       this.rejectedAudio.set(fileId, rejected.add(audio));
-      why = { reason: 'audio_fallback', from: audio };
+      why = { reason: 'audio_fallback', from: audio, error };
       console.warn(`[player] ${audio} audio failed to decode, retrying without it`);
     } else if (this.host.playbackMode() === 'direct') {
       // A raw file that fails says nothing of its codecs: the remux keeps them, and its own failure transcodes.
       this.remuxFileIds.add(fileId);
-      why = { reason: 'direct_fallback' };
+      why = { reason: 'direct_fallback', error };
       console.warn('[player] direct play failed, retrying as a remux');
     } else {
       if (this.host.playbackMode() !== 'remux') return false;
       if (!this.host.hasServerFeature(DEVICE_PROFILE_EXTENSIONS_FEATURE)) return false;
       this.rejectCopyFileIds.add(fileId);
-      why = { reason: 'remux_fallback' };
+      why = { reason: 'remux_fallback', error };
       console.warn('[player] copy failed to decode, retrying with rejectCopy');
     }
     this.remuxFallbackSid = sid;

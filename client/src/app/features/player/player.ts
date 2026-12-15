@@ -62,7 +62,7 @@ import { App as CapApp } from '@capacitor/app';
 
 import type { AudioTrack, PlaybackEngine, VariantTrack } from '../../core/services/playback-engine/playback-engine';
 import { QoeReporter } from '../../core/services/qoe-reporter.service';
-import { PlayerQoe, PlayheadWatch, frozenAfterMs, type ReloadWhy } from './player-qoe';
+import { PlayerQoe, PlayheadWatch, frozenAfterMs, redactSecrets, type ReloadWhy } from './player-qoe';
 import {
   createEngineSurface,
   preloadShakaEngine,
@@ -570,7 +570,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isHidden: () => typeof document !== 'undefined' && document.hidden,
     dropStall: () => this.qoe.dropStall(),
     closeStall: () => this.qoe.closeStall(this.activeSessionId()),
-    reportRecovery: (pos, wait) => this.qoe.onRecovery(this.activeSessionId(), pos, wait),
+    reportRecovery: (pos, wait, error) => this.qoe.onRecovery(this.activeSessionId(), pos, wait, error),
     graceAfterReload: () => {
       this.qoeGraceUntil = Date.now() + 3_000;
     },
@@ -2575,7 +2575,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     untracked(() =>
       this.qoe.onError(this.activeSessionId(), this.engine?.currentTime ?? 0, {
         code: err.code,
-        message: err.message ? this.redactSecrets(err.message) : undefined,
+        message: err.message,
         category: err.source,
       }),
     );
@@ -3169,7 +3169,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       device: this.diagnosticsDevice(),
       appVersion: environment.version,
     });
-    return this.redactSecrets(dump);
+    return redactSecrets(dump);
   }
 
   /** Concrete playback engine behind the current session — `source: engine`
@@ -3201,12 +3201,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** Strip auth secrets before the diagnostics block is shown or copied: the
    *  stream URL carries a `?token=<JWT>` and requests use a Bearer header. */
-  private redactSecrets(dump: string): string {
-    return dump
-      .replace(/([?&]token=)[^&\s]+/gi, '$1<redacted>')
-      .replace(/(Bearer\s+)[\w.-]+/gi, '$1<redacted>');
-  }
-
   /** Whether this start's ABR reads the stored bandwidth: auto quality over HLS, on Shaka or the Android player. */
   private abrReadsSeed(mode: PlaybackMode): boolean {
     if (this.isOfflinePlayback || mode === 'direct' || this.activeQualityId() !== 'auto') return false;

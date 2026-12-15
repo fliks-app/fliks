@@ -46,8 +46,6 @@ import { AudioPlayerComponent } from '../audio-player/audio-player';
 import { PartyCreateModalComponent } from '../../features/party/party-create-modal';
 import { PartyReconnectComponent } from '../../features/party/party-reconnect';
 import { OptimizeModalComponent } from '../components/optimize-modal/optimize-modal';
-import { ReportProblemDialogComponent } from '../components/report-problem-dialog/report-problem-dialog';
-import { ReportProblemService } from '../../core/services/report-problem.service';
 import { MetadataEditorComponent } from '../components/metadata-editor/metadata-editor';
 import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { IdentifyModalHostComponent } from '../components/identify-modal-host/identify-modal-host';
@@ -103,7 +101,6 @@ const PAIRING_TTL_MS = 600_000;
     IdentifyModalHostComponent,
     MetadataEditorComponent,
     OptimizeModalComponent,
-    ReportProblemDialogComponent,
     AppUpdateModalComponent,
     WhatsNewModalComponent,
     UserMenuComponent,
@@ -135,7 +132,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
   protected readonly identifyModal = inject(IdentifyModalService);
   protected readonly metadataEditor = inject(MetadataEditorService);
   protected readonly optimizeModal = inject(OptimizeModalService);
-  protected readonly reportProblem = inject(ReportProblemService);
   protected readonly addToPlaylistSvc = inject(AddToPlaylistService);
   private readonly addToPlaylistModal = viewChild<AddToPlaylistModalComponent>('addToPlaylistModal');
   // Bridge global "add to playlist" requests to the modal in this layout; consumed once so a rebuilt shell doesn't reopen it.

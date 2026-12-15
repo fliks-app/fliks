@@ -94,7 +94,7 @@ describe('CopyFallbackController: one-shot-per-sid reload', () => {
     expect(controller.shouldForceRejectCopy(1)).toBe(true);
 
     await flush();
-    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(42, { reason: 'remux_fallback' });
+    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(42, expect.objectContaining({ reason: 'remux_fallback' }));
     expect(onRecovered).toHaveBeenCalledTimes(1);
     expect(host.fail).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe('CopyFallbackController: reload outcome', () => {
     const host = createHost({ reloadStream: vi.fn(() => reload.promise) });
     const controller = createController(host);
     expect(controller.maybeFallback(UNDECODABLE, 7)).toBe(true);
-    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(7, { reason: 'remux_fallback' });
+    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({ reason: 'remux_fallback' }));
   });
 
   it('runs onRecovered only when the reload is done', async () => {
@@ -207,7 +207,7 @@ describe('CopyFallbackController: audio decoder failure', () => {
     const controller = createController(host);
     expect(controller.maybeFallback(AUDIO, 12)).toBe(true);
     await flush();
-    expect(host.reloadStream).toHaveBeenCalledWith(12, { reason: 'audio_fallback', from: 'eac3' });
+    expect(host.reloadStream).toHaveBeenCalledWith(12, expect.objectContaining({ reason: 'audio_fallback', from: 'eac3' }));
     expect([...controller.rejectedAudioCodecs(1)]).toEqual(['eac3']);
     expect(controller.shouldForceRejectCopy(1)).toBe(false);
     sid = 'sid-2';
@@ -224,7 +224,10 @@ describe('CopyFallbackController: DirectPlay steps down to a remux', () => {
     expect(controller.shouldForceRemux(1)).toBe(true);
     expect(controller.shouldForceRejectCopy(1)).toBe(false);
     await flush();
-    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(5, { reason: 'direct_fallback' });
+    expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(5, {
+      reason: 'direct_fallback',
+      error: { code: 4, message: undefined, category: 'media' },
+    });
   });
 
   it('rejects the copy once the remux fails in turn', async () => {
@@ -239,7 +242,7 @@ describe('CopyFallbackController: DirectPlay steps down to a remux', () => {
     expect(controller.maybeFallback(UNDECODABLE, 0)).toBe(true);
     await flush();
     expect(controller.shouldForceRejectCopy(1)).toBe(true);
-    expect(host.reloadStream).toHaveBeenLastCalledWith(0, { reason: 'remux_fallback' });
+    expect(host.reloadStream).toHaveBeenLastCalledWith(0, expect.objectContaining({ reason: 'remux_fallback' }));
   });
 });
 
@@ -248,7 +251,7 @@ describe('CopyFallbackController: slow or dropped direct play', () => {
     const host = createHost({ playbackMode: () => 'direct' });
     const controller = createController(host);
     expect(controller.fallBackFromLoadError(new StartTimeoutError(), 12)).toBe(true);
-    expect(host.reloadStream).toHaveBeenCalledWith(12, { reason: 'direct_fallback' });
+    expect(host.reloadStream).toHaveBeenCalledWith(12, expect.objectContaining({ reason: 'direct_fallback' }));
     expect(controller.shouldForceRemux(1)).toBe(true);
   });
 
