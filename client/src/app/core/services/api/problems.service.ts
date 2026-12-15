@@ -42,6 +42,8 @@ export interface ProblemRow {
   autoResolved: boolean;
   resolvedAt: string | null;
   media: { id: number; type: string; title: string; posterUrl: string | null };
+  /** The episode, track or edition reported; absent from older servers. */
+  item?: { id: number; title: string | null } | null;
   file: { id: number; name: string; quality: string | null; size: number } | null;
   /** Null for a row the health job opened. */
   user: ProblemUser | null;

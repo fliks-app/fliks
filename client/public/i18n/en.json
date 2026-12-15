@@ -7037,7 +7037,11 @@
       "reopen_failed": "The report could not be reopened.",
       "qoe_title": "Playback session",
       "qoe_stalls": "{{count}} stalls",
-      "qoe_errors": "{{count}} errors"
+      "qoe_errors": "{{count}} errors",
+      "withdraw_title": "Withdraw the report?",
+      "withdraw_message": "It will be deleted.",
+      "delete_comment_title": "Delete the comment?",
+      "delete_comment_message": "This can’t be undone."
     },
     "resolve": {
       "title_fix": "Mark as fixed",

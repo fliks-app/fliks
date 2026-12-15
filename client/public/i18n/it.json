@@ -7037,7 +7037,11 @@
       "reopen_failed": "Impossibile riaprire la segnalazione.",
       "qoe_title": "Sessione di riproduzione",
       "qoe_stalls": "{{count}} interruzioni",
-      "qoe_errors": "{{count}} errori"
+      "qoe_errors": "{{count}} errori",
+      "withdraw_title": "Ritirare la segnalazione?",
+      "withdraw_message": "Verrà eliminata.",
+      "delete_comment_title": "Eliminare il commento?",
+      "delete_comment_message": "Non si può annullare."
     },
     "resolve": {
       "title_fix": "Segna come risolta",

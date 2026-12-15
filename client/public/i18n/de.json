@@ -7037,7 +7037,11 @@
       "reopen_failed": "Die Meldung konnte nicht wieder geöffnet werden.",
       "qoe_title": "Wiedergabesitzung",
       "qoe_stalls": "{{count}} Aussetzer",
-      "qoe_errors": "{{count}} Fehler"
+      "qoe_errors": "{{count}} Fehler",
+      "withdraw_title": "Meldung zurückziehen?",
+      "withdraw_message": "Sie wird gelöscht.",
+      "delete_comment_title": "Kommentar löschen?",
+      "delete_comment_message": "Kann nicht rückgängig gemacht werden."
     },
     "resolve": {
       "title_fix": "Als behoben markieren",

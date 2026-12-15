@@ -7037,7 +7037,11 @@
       "reopen_failed": "Não foi possível reabrir o relatório.",
       "qoe_title": "Sessão de reprodução",
       "qoe_stalls": "{{count}} travamentos",
-      "qoe_errors": "{{count}} erros"
+      "qoe_errors": "{{count}} erros",
+      "withdraw_title": "Retirar o relato?",
+      "withdraw_message": "Será eliminado.",
+      "delete_comment_title": "Eliminar o comentário?",
+      "delete_comment_message": "Não pode ser anulado."
     },
     "resolve": {
       "title_fix": "Marcar como corrigido",

@@ -7037,7 +7037,11 @@
       "reopen_failed": "No se pudo reabrir el informe.",
       "qoe_title": "Sesión de reproducción",
       "qoe_stalls": "{{count}} cortes",
-      "qoe_errors": "{{count}} errores"
+      "qoe_errors": "{{count}} errores",
+      "withdraw_title": "¿Retirar el aviso?",
+      "withdraw_message": "Se eliminará.",
+      "delete_comment_title": "¿Eliminar el comentario?",
+      "delete_comment_message": "No se puede deshacer."
     },
     "resolve": {
       "title_fix": "Marcar como corregido",

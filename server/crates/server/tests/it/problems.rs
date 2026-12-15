@@ -220,6 +220,7 @@ async fn create_gates_duplicates_and_cap(pool: PgPool) {
         ),
         (201, json!(2), json!(3), json!(2))
     );
+    assert_eq!(ep["item"], json!({"id": 2, "title": null}));
     // a season pins nothing; a whole title with two files pins nothing
     let (_, season) = report(&c, &c.rep, 11, json!({"kind": "other", "seasonNumber": 2})).await;
     assert!(season["file"].is_null() && season["fileSize"].is_null());

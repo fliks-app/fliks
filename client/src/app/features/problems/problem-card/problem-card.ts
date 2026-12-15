@@ -15,6 +15,12 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { formatBytes } from '../../../core/utils/format-bytes';
 import { kindOf, mediaDetailLink } from '../../../core/media-kinds';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../../shared/icons';
+import { ConfirmationService } from '../../../core/services/confirmation.service';
+import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
+import { CachedSrcDirective } from '../../../shared/directives/cached-src.directive';
+import { UserAvatarComponent } from '../../../shared/components/user-avatar/user-avatar';
 
 export type ProblemResolveMode = 'resolve' | 'close';
 
@@ -38,7 +44,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 @Component({
   selector: 'app-problem-card',
-  imports: [FormsModule, LocaleDatePipe, RouterLink, TranslatePipe, TvRowDirective],
+  imports: [CachedSrcDirective, FormsModule, LocaleDatePipe, LucideDynamicIcon, ResolveUrlPipe, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
   templateUrl: './problem-card.html',
 })
 export class ProblemCardComponent {
@@ -46,6 +52,8 @@ export class ProblemCardComponent {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly confirmation = inject(ConfirmationService);
+  protected readonly icons = icons;
 
   readonly row = input.required<ProblemRow>();
   /** The list changed (reopened, withdrawn): refetch it. */
@@ -79,7 +87,7 @@ export class ProblemCardComponent {
     const r = this.row();
     if (r.seasonNumber != null && r.episodeNumber != null) return `S${pad(r.seasonNumber)}E${pad(r.episodeNumber)}`;
     if (r.seasonNumber != null) return this.translate.instant('problems.card.scope_season', { n: r.seasonNumber });
-    return this.translate.instant('problems.card.scope_title');
+    return r.itemId == null ? this.translate.instant('problems.card.scope_title') : '';
   });
 
   protected readonly mediaLink = computed(() => {
@@ -115,6 +123,13 @@ export class ProblemCardComponent {
   }
 
   protected async removeComment(id: number) {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('problems.card.delete_comment_title'),
+      message: this.translate.instant('problems.card.delete_comment_message'),
+      confirmLabel: this.translate.instant('problems.card.delete_comment'),
+      variant: 'danger',
+    });
+    if (!ok) return;
     await this.act(async () => {
       await this.api.removeComment(id);
       await this.loadDetail();
@@ -126,6 +141,13 @@ export class ProblemCardComponent {
   }
 
   protected async withdraw() {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('problems.card.withdraw_title'),
+      message: this.translate.instant('problems.card.withdraw_message'),
+      confirmLabel: this.translate.instant('problems.card.withdraw'),
+      variant: 'danger',
+    });
+    if (!ok) return;
     await this.act(async () => {
       await this.api.remove(this.row().id);
       this.changed.emit();
