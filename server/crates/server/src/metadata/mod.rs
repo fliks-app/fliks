@@ -1,6 +1,7 @@
 //! The provider registry and `/api/metadata/*` (`docs/spec/metadata.md`); other domains call `Metadata` in process.
 pub mod attribution;
 pub mod books;
+pub mod catalog;
 pub mod comics;
 mod credits;
 mod language;
@@ -18,6 +19,7 @@ mod search_cache;
 pub mod service;
 mod types;
 
+pub(crate) use catalog::{artist_details, top_tracks};
 pub use language::{LanguageCache, Override};
 pub use orchestrator::{Key, prune_snapshots};
 use provider::Absent;

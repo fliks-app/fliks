@@ -1,0 +1,17 @@
+{
+  "id": "a1a1a1a1-0000-4000-8000-000000000001",
+  "name": "Parity Artist",
+  "sort-name": "Artist, Parity",
+  "disambiguation": "parity fixture",
+  "type": "Group",
+  "life-span": {
+    "begin": "1999",
+    "end": null,
+    "ended": false
+  },
+  "area": {
+    "id": "a8a8a8a8-0000-4000-8000-000000000001",
+    "name": "Parity Land"
+  },
+  "annotation": "Parity Artist is a fixture band used by the parity suite."
+}

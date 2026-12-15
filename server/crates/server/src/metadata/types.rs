@@ -79,7 +79,8 @@ impl From<sqlx::Error> for MetaError {
 }
 
 /// A person as a provider describes it; `None` is JS `undefined` (the stored value is kept).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PersonDetails {
     pub name: Option<String>,
     pub biography: Option<String>,
