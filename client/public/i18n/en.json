@@ -6534,6 +6534,7 @@
     "preview_failed": "Could not load this album",
     "open_in_library": "Open in your library",
     "load_failed": "Could not load this page",
+    "discography_failed": "Could not load the discography",
     "works": "Works",
     "no_works": "No works yet",
     "recording_count_one": "{{count}} recording",

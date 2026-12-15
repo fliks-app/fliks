@@ -3733,6 +3733,18 @@
         }
       }
     },
+    "/api/metadata/{provider}/artist/{externalId}/discography": {
+      "get": {
+        "tags": [
+          "metadata::catalog"
+        ],
+        "summary": "`GET /api/metadata/{provider}/artist/{externalId}/discography` (`docs/spec/persons.md` Catalog).",
+        "operationId": "artist_discography",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/metadata/{provider}/book/{externalId}": {
       "get": {
         "tags": [

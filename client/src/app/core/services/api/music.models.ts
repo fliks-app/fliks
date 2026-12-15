@@ -219,7 +219,7 @@ export interface CatalogAlbum extends ArtistAlbum {
 }
 
 // GET /api/metadata/{provider}/artist/{externalId}
-export interface ArtistPage {
+export interface ArtistCard {
   artist: {
     provider: string;
     externalId: string;
@@ -231,6 +231,10 @@ export interface ArtistPage {
     imageUrl: string | null;
     personId: number | null;
   };
+}
+
+// GET /api/metadata/{provider}/artist/{externalId}/discography
+export interface ArtistDiscography {
   albums: CatalogAlbum[];
   popular: PopularTrack[];
 }
