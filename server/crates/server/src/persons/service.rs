@@ -12,12 +12,11 @@ use crate::{
         Credits, MetaError, Metadata, PersonDetails, Upstream, artist_details,
         books::{ANCHOR, author_works, routes::hit as book_hit},
         mark_existing,
-        music::aliases::Moved,
+        music::{aliases::Moved, meta_fail},
         unavailable,
     },
     state::AppState,
 };
-use axum::http::StatusCode;
 use fliks_domain::{
     external_id::Namespace,
     media::kind::MediaKind,
@@ -72,6 +71,8 @@ pub(super) async fn person_json(db: &PgPool, id: i32) -> Result<Value, sqlx::Err
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
     'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"),
+    'externalIds', (SELECT COALESCE(jsonb_agg(jsonb_build_object('provider', e.provider, 'value', e.value) ORDER BY e.provider), '[]'::jsonb)
+       FROM person_external_ids e WHERE e."personId" = p.id),
     'fieldSources', locked_sources(p."lockedFields")) AS "json!: Value"
 FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id WHERE p.id = $1"#,
         id
@@ -104,7 +105,9 @@ pub async fn search(
     'provider', x.provider, 'tmdbId', x.value::int, 'name', p.name, 'avatarUrl', image_url(p."avatarUrl"), 'biography', p.biography,
     'birthday', p.birthday, 'deathday', p.deathday, 'placeOfBirth', p."placeOfBirth",
     'knownForDepartment', p."knownForDepartment", 'departments', p.departments,
-    'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt")) AS "json!: Value"
+    'metadataRefreshedAt', iso_ms(p."metadataRefreshedAt"),
+    'externalIds', (SELECT COALESCE(jsonb_agg(jsonb_build_object('provider', e.provider, 'value', e.value) ORDER BY e.provider), '[]'::jsonb)
+       FROM person_external_ids e WHERE e."personId" = p.id)) AS "json!: Value"
 FROM persons p LEFT JOIN person_ids x ON x."personId" = p.id
 WHERE ($1::text IS NULL OR p."searchVector" @@ to_tsquery('simple', $1))
   AND (EXISTS (SELECT 1 FROM media_credits mc JOIN media m ON m.id = mc."mediaId"
@@ -170,14 +173,18 @@ pub async fn provider_artist(st: &AppState, mbid: &str) -> Result<PersonDetails,
     let lang = st.metadata.lang.resolve(None).await?;
     artist_details(&st.metadata, &lang, mbid, Priority::Interactive)
         .await
-        .map_err(|e| AppError::with_message(StatusCode::BAD_GATEWAY, meta_reason(e)))
+        .map_err(|e| meta_fail(Namespace::MUSICBRAINZ, e))
+}
+
+fn into_upstream(e: MetaError) -> Upstream {
+    match e {
+        MetaError::Upstream(u) => u,
+        MetaError::Db(e) => Upstream::new(None, e.to_string()),
+    }
 }
 
 fn meta_reason(e: MetaError) -> String {
-    match e {
-        MetaError::Upstream(u) => u.to_string(),
-        MetaError::Db(e) => e.to_string(),
-    }
+    format!("{}: {}", Namespace::MUSICBRAINZ.as_str(), into_upstream(e))
 }
 
 async fn try_refresh(
@@ -186,19 +193,20 @@ async fn try_refresh(
     images: &ImageStore,
     lang: &Resolved,
     p: &mut Person,
+    prio: Priority,
 ) -> Result<(), String> {
     let d = if let Some(ext) = p.tmdb_id.map(|id| id.to_string()) {
         let ext = &ext;
         call_provider(md, db, p, |pr| async move {
-            md.of(pr)
-                .fetch_person(ext, lang, Priority::Interactive)
+            md.person(pr, MediaKind::Movie, ext, lang, prio)
                 .await
+                .map_err(into_upstream)
         })
         .await
         .map_err(|(pr, e)| format!("{}: {e}", pr.as_str()))?
         .0
     } else if let Some(mbid) = &p.musicbrainz {
-        artist_details(md, lang, mbid, Priority::Interactive)
+        artist_details(md, lang, mbid, prio)
             .await
             .map_err(meta_reason)?
     } else {
@@ -257,20 +265,27 @@ WHERE id = $1"#,
     Ok(())
 }
 
-/// Rules 9-15: refresh a person unseen for 7 days; every failure is swallowed and the stored row served.
-pub async fn ensure_details_loaded(
-    db: &PgPool,
-    md: &Metadata,
-    images: &ImageStore,
-    lang: &Resolved,
-    p: &mut Person,
-) {
+/// Rules 10-14: the `RefreshPerson` task; a person not due is left as it is.
+pub async fn refresh(st: &AppState, id: i32) -> Result<(), String> {
+    let mut p = find(&st.db, id).await.map_err(|e| format!("{e:?}"))?;
     if !needs_refresh(p.refreshed_ms, chrono::Utc::now().timestamp_millis()) {
-        return;
+        return Ok(());
     }
-    if let Err(e) = try_refresh(db, md, images, lang, p).await {
-        tracing::warn!("person {} not refreshed: {e}", p.id);
-    }
+    let lang = st
+        .metadata
+        .lang
+        .resolve(None)
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    try_refresh(
+        &st.db,
+        &st.metadata,
+        &st.images,
+        &lang,
+        &mut p,
+        Priority::Background,
+    )
+    .await
 }
 
 /// The cast (or crew) rows of a person for media in libraries the caller can read.
@@ -339,10 +354,7 @@ FROM media_credits mc WHERE mc."personId" = $1 AND mc.role = 'cast' ORDER BY mc.
 
 /// `GET /api/persons/:id`.
 pub async fn detail(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
-    let mut p = find(&st.db, id).await?;
-    let lang = st.metadata.lang.resolve(None).await?;
-    ensure_details_loaded(&st.db, &st.metadata, &st.images, &lang, &mut p).await;
-    let id = p.id;
+    find(&st.db, id).await?;
     let person = person_json(&st.db, id).await?;
     let (cast, crew) = tokio::try_join!(
         credit_rows(st, a, id, &person, false),
@@ -466,13 +478,17 @@ pub async fn bibliography(st: &AppState, a: &Authed, id: i32) -> Result<Value, A
     .bind(id)
     .fetch_optional(&st.db)
     .await?;
-    let Some(olid) = olid else {
+    let Some(olid) = olid.filter(|_| can_search_books(&st.metadata)) else {
         return Ok(json!([]));
     };
     Ok(Value::Array(author_hits(st, a, &p.name, &olid).await?))
 }
 
-/// The books of the author `olid` the anchor provider lists, marked held; none when it cannot search.
+fn can_search_books(md: &Metadata) -> bool {
+    md.available(ANCHOR) && md.of(ANCHOR).has_search(MediaKind::Book)
+}
+
+/// The books of the author `olid` the anchor provider lists, marked held; a 503 when it cannot search.
 pub(crate) async fn author_hits(
     st: &AppState,
     a: &Authed,
@@ -480,8 +496,12 @@ pub(crate) async fn author_hits(
     olid: &str,
 ) -> Result<Vec<Value>, AppError> {
     let md = &st.metadata;
-    if !(md.available(ANCHOR) && md.of(ANCHOR).has_search(MediaKind::Book)) {
-        return Ok(vec![]);
+    if !can_search_books(md) {
+        return Err(unavailable(
+            "search",
+            ANCHOR,
+            &Upstream::new(None, "provider not available"),
+        ));
     }
     let lang = md.lang.resolve(None).await?;
     let works = author_works(st, &lang, name, Some(olid), Priority::Interactive)
@@ -645,13 +665,9 @@ LIMIT $6 OFFSET $7"#,
     .await
 }
 
-/// `GET /api/persons/:id/discography`: the owned albums credited to the artist merged by release-group id
-/// with the provider's discography; the owned ones alone when no provider answers.
+/// `GET /api/persons/:id/discography`: the owned albums credited to the artist (`persons.md` rule 29).
 pub async fn discography(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
-    let mut p = find(&st.db, id).await?;
-    let lang = st.metadata.lang.resolve(None).await?;
-    ensure_details_loaded(&st.db, &st.metadata, &st.images, &lang, &mut p).await;
-    let id = p.id;
+    find(&st.db, id).await?;
     let vis = if a.kinds.has(MediaKind::Album) {
         visibility(&st.db, a).await?
     } else {
@@ -661,6 +677,8 @@ pub async fn discography(st: &AppState, a: &Authed, id: i32) -> Result<Value, Ap
         r#"SELECT jsonb_build_object('id', p.id, 'name', p.name, 'sortName', p."sortName",
   'disambiguation', p.disambiguation, 'artistType', p."artistType", 'biography', p.biography,
   'imageUrl', p."avatarUrl", 'avatarUrl', p."avatarUrl",
+  'externalIds', (SELECT COALESCE(jsonb_agg(jsonb_build_object('provider', e.provider, 'value', e.value) ORDER BY e.provider), '[]'::jsonb)
+       FROM person_external_ids e WHERE e."personId" = p.id),
   'following', EXISTS (SELECT 1 FROM person_follows f WHERE f."userId" = $2 AND f."personId" = p.id
                         AND f.role = 'artist'))
 FROM persons p WHERE p.id = $1"#,
@@ -695,85 +713,17 @@ ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
     .bind(vis.unrated)
     .fetch_all(&st.db)
     .await?;
-    let mut albums = owned;
-    let mut partial = false;
-    let mut top: Vec<Value> = vec![];
-    if let Some(mbid) = &p.musicbrainz {
-        let md = &st.metadata;
-        let mut credits = None;
-        for pr in md.person_providers(MediaKind::Album, Namespace::MUSICBRAINZ) {
-            match md
-                .of(pr)
-                .person_credits(mbid, &lang, Priority::Interactive)
-                .await
-            {
-                Ok(c) => {
-                    credits = Some(c);
-                    break;
-                }
-                Err(e) => {
-                    tracing::warn!("discography of person {id} from {}: {e}", pr.as_str());
-                    partial |= e.status != Some(404);
-                }
-            }
-        }
-        // A fallback that knows nothing of the artist does not stand for the one that failed.
-        partial &= credits.as_ref().is_none_or(|c| c.albums.is_empty());
-        top = credits
-            .as_ref()
-            .map(|c| c.top_recordings.clone())
-            .unwrap_or_default();
-        let held: HashSet<String> = albums
-            .iter()
-            .flat_map(|v| [&v["externalId"], &v["releaseGroupId"]])
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect();
-        let aliases: HashSet<String> = sqlx::query_scalar(
-            r#"SELECT a.value FROM media_external_id_aliases a JOIN media m ON m.id = a."mediaId"
-               WHERE a.provider = 'musicbrainz' AND a.kind = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3)"#,
-        )
-        .bind(&vis.libs)
-        .bind(vis.max_age)
-        .bind(vis.unrated)
-        .fetch_all(&st.db)
-        .await?
-        .into_iter()
-        .collect();
-        for al in fliks_domain::music::provider::albums(&credits.unwrap_or_default().albums).kept {
-            if held.contains(&al.external_id) || aliases.contains(&al.external_id) {
-                continue;
-            }
-            albums.push(json!({
-                "mediaId": null, "externalId": al.external_id, "title": al.title, "year": al.year,
-                "primaryType": al.primary_type, "secondaryTypes": al.secondary_types,
-                "posterUrl": al.poster_url, "owned": false, "monitored": false,
-                "monitoring": null, "releaseDate": al.first_release_date.map(|d| d.to_string()),
-                "trackCount": 0, "ownedTrackCount": 0, "missingMonitored": null,
-            }));
-        }
-        albums.sort_by_key(|v| {
-            (
-                std::cmp::Reverse(v["year"].as_i64()),
-                v["title"].as_str().map(str::to_lowercase),
-            )
-        });
-    }
-    let popular = popular(st, a, id, &vis, &top).await?;
-    Ok(json!({"artist": artist, "albums": albums, "partial": partial, "popular": popular}))
+    let popular = popular(st, a, id, &vis).await?;
+    Ok(json!({"artist": artist, "albums": owned, "partial": false, "popular": popular}))
 }
 
-/// The provider's top recordings of the artist, each with the caller's owned track of that recording; with
-/// none from the provider, the artist's owned tracks by stored popularity.
+/// The artist's owned tracks by stored popularity.
 async fn popular(
     st: &AppState,
     a: &Authed,
     person: i32,
     vis: &Visibility,
-    top: &[Value],
 ) -> Result<Vec<Value>, AppError> {
-    if !top.is_empty() {
-        return crate::metadata::top_tracks(st, a, vis, top).await;
-    }
     let owned: Vec<(String, i32)> = sqlx::query_as(
         r#"SELECT td."recordingMbid"::text, i.id FROM track_details td
            JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"

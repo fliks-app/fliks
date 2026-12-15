@@ -26,14 +26,20 @@
           "crew": [],
           "person": {
             "avatarUrl": null,
-            "biography": "Bio en.",
+            "biography": null,
             "birthday": null,
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tvdb",
+                "value": "5555"
+              }
+            ],
             "fieldSources": {},
             "id": 6,
-            "knownForDepartment": "Writing",
+            "knownForDepartment": null,
             "name": "Tvdb Actor",
             "placeOfBirth": null,
             "provider": "tvdb",

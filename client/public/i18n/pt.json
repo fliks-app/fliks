@@ -7514,6 +7514,7 @@
       "RescanAll": "Reanalisar todos os ficheiros",
       "Identify": "Identificar um media",
       "RefreshMediaMetadata": "Atualizar os metadados de um media",
+      "RefreshPerson": "Atualizar pessoa",
       "RefreshEpisodeMetadata": "Atualizar os metadados de um episódio",
       "MediaMove": "Mover um media",
       "RescanMissingFiles": "Reanalisar os ficheiros em falta",
