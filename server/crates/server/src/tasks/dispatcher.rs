@@ -100,6 +100,8 @@ async fn reattach(st: &AppState) -> Result<(), TaskError> {
     if names.is_empty() {
         return Ok(());
     }
+    // Read before the rows: a body that ends in between has left `running` but is still live here.
+    let live = st.tasks.live_ids();
     let rows: Vec<TaskRow> = sqlx::query_as(
         r#"SELECT * FROM tasks WHERE state = 'running' AND kind = ANY($1)
            AND phase IS DISTINCT FROM 'children'"#,
@@ -108,7 +110,7 @@ async fn reattach(st: &AppState) -> Result<(), TaskError> {
     .fetch_all(&st.db)
     .await?;
     for row in rows {
-        if st.tasks.is_live(row.id) {
+        if live.contains(&row.id) {
             continue;
         }
         if let Some(kind) = kinds::lookup(&row.kind) {

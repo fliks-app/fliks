@@ -169,6 +169,11 @@ impl Tasks {
         self.0.live.lock_clean().contains_key(&id)
     }
 
+    /// The ids of every live task.
+    pub(crate) fn live_ids(&self) -> std::collections::HashSet<i64> {
+        self.0.live.lock_clean().keys().copied().collect()
+    }
+
     /// Signals a running body to stop; `false` when it is not running here.
     pub(crate) fn signal(&self, id: i64) -> bool {
         self.0
