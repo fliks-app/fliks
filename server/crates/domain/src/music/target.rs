@@ -52,42 +52,6 @@ pub fn pick_target<'a>(
     })
 }
 
-/// What makes two releases of a group one version: the same title, track count and disambiguation.
-pub fn version_key(title: &str, tracks: Option<i32>, disambiguation: Option<&str>) -> String {
-    format!(
-        "{}\u{1f}{}\u{1f}{}",
-        title.trim().to_lowercase(),
-        tracks.unwrap_or(-1),
-        disambiguation.unwrap_or("").trim().to_lowercase()
-    )
-}
-
-/// The versions of a group: its releases collapsed by `version_key`, the best pressing of each by the
-/// preferences of `pick_target`, earliest first.
-pub fn versions<'a>(
-    releases: &'a [Release],
-    profile: &MetadataProfile,
-    prefs: &Config,
-) -> Vec<&'a Release> {
-    let key = |r: &Release| version_key(&r.title, r.track_count, r.disambiguation.as_deref());
-    let mut keys: Vec<String> = releases.iter().map(key).collect();
-    keys.sort_unstable();
-    keys.dedup();
-    let mut out: Vec<&Release> = keys
-        .iter()
-        .filter_map(|k| {
-            let among: Vec<String> = releases
-                .iter()
-                .filter(|r| &key(r) == k)
-                .map(|r| r.external_id.clone())
-                .collect();
-            pick_target(releases, profile, prefs, Some(&among))
-        })
-        .collect();
-    out.sort_by(|a, b| (a.release_date, &a.external_id).cmp(&(b.release_date, &b.external_id)));
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,21 +174,5 @@ mod tests {
             Some(&among),
         );
         assert_eq!(p.unwrap().external_id, "plus");
-    }
-
-    #[test]
-    fn releases_of_one_title_and_size_are_one_version() {
-        let mut deluxe = rel("d", "GB", "cd", 18, 2019);
-        deluxe.disambiguation = Some("Deluxe".into());
-        let rs = [
-            rel("a", "US", "cd", 12, 2019),
-            rel("b", "GB", "cd", 12, 2020),
-            deluxe,
-        ];
-        let v = versions(&rs, &MetadataProfile::default(), &Config::default());
-        assert_eq!(
-            v.iter().map(|r| r.external_id.as_str()).collect::<Vec<_>>(),
-            ["a", "d"]
-        );
     }
 }

@@ -12,11 +12,12 @@ use crate::{
         Credits, MetaError, Metadata, PersonDetails, Upstream, artist_details,
         books::{ANCHOR, author_works, routes::hit as book_hit},
         mark_existing,
-        music::{aliases::Moved, meta_fail},
+        music::aliases::Moved,
         unavailable,
     },
     state::AppState,
 };
+use axum::http::StatusCode;
 use fliks_domain::{
     external_id::Namespace,
     media::kind::MediaKind,
@@ -171,9 +172,18 @@ where
 /// The MusicBrainz artist `mbid` as its providers describe it.
 pub async fn provider_artist(st: &AppState, mbid: &str) -> Result<PersonDetails, AppError> {
     let lang = st.metadata.lang.resolve(None).await?;
+    let first = artist_provider(&st.metadata);
     artist_details(&st.metadata, &lang, mbid, Priority::Interactive)
         .await
-        .map_err(|e| meta_fail(Namespace::MUSICBRAINZ, e))
+        .map_err(|e| AppError::with_message(StatusCode::BAD_GATEWAY, meta_reason(first, e)))
+}
+
+/// The provider `artist_details` asks first, the one an artist failure is named after.
+fn artist_provider(md: &Metadata) -> Namespace {
+    md.person_providers(MediaKind::Album, Namespace::MUSICBRAINZ)
+        .into_iter()
+        .next()
+        .unwrap_or(Namespace::MUSICBRAINZ)
 }
 
 fn into_upstream(e: MetaError) -> Upstream {
@@ -183,8 +193,8 @@ fn into_upstream(e: MetaError) -> Upstream {
     }
 }
 
-fn meta_reason(e: MetaError) -> String {
-    format!("{}: {}", Namespace::MUSICBRAINZ.as_str(), into_upstream(e))
+fn meta_reason(pr: Namespace, e: MetaError) -> String {
+    format!("{}: {}", pr.as_str(), into_upstream(e))
 }
 
 async fn try_refresh(
@@ -208,7 +218,7 @@ async fn try_refresh(
     } else if let Some(mbid) = &p.musicbrainz {
         artist_details(md, lang, mbid, prio)
             .await
-            .map_err(meta_reason)?
+            .map_err(|e| meta_reason(artist_provider(md), e))?
     } else {
         return Ok(());
     };
@@ -230,33 +240,33 @@ async fn try_refresh(
     let locked = locked_names(db, Owner::Person, p.id)
         .await
         .map_err(|e| e.to_string())?;
-    let free = |f: &str| !locked.iter().any(|l| l == f);
     let avatar = match d
         .avatar_url
         .as_deref()
-        .filter(|u| !u.is_empty() && free("avatarUrl"))
+        .filter(|u| !u.is_empty() && !locked.iter().any(|l| l == "avatarUrl"))
     {
         Some(url) => images.download_and_store(url, &Target::person(p.id)).await,
         None => None,
     };
     sqlx::query(
-        r#"UPDATE persons SET name = COALESCE($2, name), "avatarUrl" = COALESCE($3, "avatarUrl"),
-  biography = COALESCE($4, biography), birthday = COALESCE($5::text::date, birthday),
+        r#"UPDATE persons SET name = CASE WHEN 'name' = ANY("lockedFields") THEN name ELSE COALESCE($2, name) END,
+  "avatarUrl" = CASE WHEN 'avatarUrl' = ANY("lockedFields") THEN "avatarUrl" ELSE COALESCE($3, "avatarUrl") END,
+  biography = CASE WHEN 'biography' = ANY("lockedFields") THEN biography ELSE COALESCE($4, biography) END, birthday = COALESCE($5::text::date, birthday),
   deathday = COALESCE($6::text::date, deathday), "placeOfBirth" = COALESCE($7, "placeOfBirth"),
-  "knownForDepartment" = COALESCE($8, "knownForDepartment"), "sortName" = COALESCE($9, "sortName"),
+  "knownForDepartment" = COALESCE($8, "knownForDepartment"), "sortName" = CASE WHEN 'sortName' = ANY("lockedFields") THEN "sortName" ELSE COALESCE($9, "sortName") END,
   disambiguation = COALESCE($10, disambiguation), "artistType" = COALESCE($11, "artistType"),
   "metadataRefreshedAt" = now()
 WHERE id = $1"#,
     )
     .bind(p.id)
-    .bind(d.name.as_ref().filter(|_| free("name")))
+    .bind(&d.name)
     .bind(&avatar)
-    .bind(d.biography.as_ref().filter(|_| free("biography")))
+    .bind(&d.biography)
     .bind(&d.birthday)
     .bind(&d.deathday)
     .bind(&d.place_of_birth)
     .bind(&d.known_for_department)
-    .bind(d.sort_name.as_ref().filter(|_| free("sortName")))
+    .bind(&d.sort_name)
     .bind(&d.disambiguation)
     .bind(&d.artist_type)
     .execute(db)
@@ -265,9 +275,14 @@ WHERE id = $1"#,
     Ok(())
 }
 
-/// Rules 10-14: the `RefreshPerson` task; a person not due is left as it is.
+/// Rules 10-14: the `RefreshPerson` task; a person gone or not due is left as it is, and a failed
+/// attempt counts as one so the persons behind it are not starved.
 pub async fn refresh(st: &AppState, id: i32) -> Result<(), String> {
-    let mut p = find(&st.db, id).await.map_err(|e| format!("{e:?}"))?;
+    let mut p = match find(&st.db, id).await {
+        Ok(p) => p,
+        Err(e) if e.status() == StatusCode::NOT_FOUND => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
     if !needs_refresh(p.refreshed_ms, chrono::Utc::now().timestamp_millis()) {
         return Ok(());
     }
@@ -276,8 +291,8 @@ pub async fn refresh(st: &AppState, id: i32) -> Result<(), String> {
         .lang
         .resolve(None)
         .await
-        .map_err(|e| format!("{e:?}"))?;
-    try_refresh(
+        .map_err(|e| e.to_string())?;
+    let done = try_refresh(
         &st.db,
         &st.metadata,
         &st.images,
@@ -285,7 +300,17 @@ pub async fn refresh(st: &AppState, id: i32) -> Result<(), String> {
         &mut p,
         Priority::Background,
     )
-    .await
+    .await;
+    if done.is_err()
+        && let Err(e) =
+            sqlx::query(r#"UPDATE persons SET "metadataRefreshedAt" = now() WHERE id = $1"#)
+                .bind(id)
+                .execute(&st.db)
+                .await
+    {
+        tracing::warn!("person {id}: attempt not recorded: {e}");
+    }
+    done
 }
 
 /// The cast (or crew) rows of a person for media in libraries the caller can read.
