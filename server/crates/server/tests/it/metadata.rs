@@ -802,20 +802,42 @@ async fn a_stale_person_is_refreshed_with_its_avatar(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_failing_refresh_serves_the_stored_row(pool: PgPool) {
+async fn refreshing_a_deleted_person_is_not_a_failure(pool: PgPool) {
+    let c = ctx(pool).await;
+    refresh(&c, 99).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_lock_made_during_the_refresh_is_honoured(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    person(&pool, 1, "tmdb", 5, "Stored", "never").await;
+    sqlx::query(r#"UPDATE persons SET "lockedFields" = ARRAY['name']"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    c.stub.ok("person/5", tmdb_person("Remote", None));
+    refresh(&c, 1).await.unwrap();
+    let n: String = sqlx::query_scalar("SELECT name FROM persons WHERE id = 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, "Stored");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failing_refresh_serves_the_stored_row_and_counts_as_an_attempt(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     person(&pool, 1, "tmdb", 5, "Stored", "never").await;
     c.stub.fail("person/5", 500);
-    assert!(refresh(&c, 1).await.is_err());
+    let e = refresh(&c, 1).await.unwrap_err();
+    assert!(e.starts_with("tmdb: "), "{e}");
     let (s, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
-    assert_eq!(
-        (
-            s,
-            d["person"]["name"].as_str(),
-            d["person"]["metadataRefreshedAt"].clone()
-        ),
-        (200, Some("Stored"), Value::Null)
-    );
+    assert_eq!((s, d["person"]["name"].as_str()), (200, Some("Stored")));
+    assert!(d["person"]["metadataRefreshedAt"].is_string());
+    sqlx::query(r#"UPDATE persons SET "metadataRefreshedAt" = NULL"#)
+        .execute(&pool)
+        .await
+        .unwrap();
     // an unreachable avatar leaves the stored avatar alone but still refreshes the rest
     c.stub
         .ok("person/5", tmdb_person("Stored", Some("/missing.jpg")));

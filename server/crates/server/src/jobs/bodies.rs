@@ -9,7 +9,7 @@ use crate::{
     tasks::{NewTask, TaskCtx, TaskError, band},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use fliks_domain::{media::kind::MediaKind, refresh};
+use fliks_domain::{external_id::Namespace, media::kind::MediaKind, refresh};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use std::collections::HashSet;
@@ -250,7 +250,7 @@ async fn refresh_metadata(ctx: &TaskCtx) -> Done {
         })
         .collect();
     let children = enqueue_children(ctx, &due).await?;
-    let persons = enqueue_persons(ctx).await?;
+    let persons = enqueue_persons(ctx, children).await?;
     fanned_out(ctx, children + persons).await
 }
 
@@ -283,28 +283,38 @@ async fn refresh_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Done {
 }
 
 /// Persons refreshed per daily run.
-// ponytail: fixed cap, the oldest first; a library beyond it is refreshed over several days.
+// ponytail: fixed cap, the oldest first; a library beyond it is refreshed over several days, raise it or page by cursor if a run must clear them all.
 const PERSONS_PER_RUN: i64 = 500;
 
-/// The persons due for a refresh with a provider id, never refreshed first, then the oldest.
-async fn due_persons(db: &PgPool, limit: i64) -> sqlx::Result<Vec<(i32, String)>> {
+/// The persons due for a refresh with an id of a served namespace, never refreshed first, then the oldest.
+async fn due_persons(
+    db: &PgPool,
+    namespaces: &[&str],
+    limit: i64,
+) -> sqlx::Result<Vec<(i32, String)>> {
     sqlx::query_as(
         r#"SELECT p.id, p.name FROM persons p
            WHERE (p."metadataRefreshedAt" IS NULL
                   OR p."metadataRefreshedAt" < now() - make_interval(secs => $1))
              AND EXISTS (SELECT 1 FROM person_external_ids x WHERE x."personId" = p.id
-                         AND x.provider IN ('tmdb', 'tvdb', 'musicbrainz'))
+                         AND x.provider = ANY($3))
            ORDER BY p."metadataRefreshedAt" NULLS FIRST, p.id LIMIT $2"#,
     )
     .bind(fliks_domain::persons::REFRESH_AFTER_MS as f64 / 1000.0)
     .bind(limit)
+    .bind(namespaces)
     .fetch_all(db)
     .await
 }
 
 /// One `RefreshPerson` per person due.
-async fn enqueue_persons(ctx: &TaskCtx) -> Result<usize, TaskError> {
-    let due = due_persons(&ctx.st.db, PERSONS_PER_RUN).await?;
+async fn enqueue_persons(ctx: &TaskCtx, children: usize) -> Result<usize, TaskError> {
+    let served: Vec<Namespace> = [Namespace::TMDB, Namespace::TVDB, Namespace::MUSICBRAINZ]
+        .into_iter()
+        .filter(|n| ctx.st.metadata.answers(*n))
+        .collect();
+    let names: Vec<&str> = served.iter().map(|n| n.as_str()).collect();
+    let due = due_persons(&ctx.st.db, &names, PERSONS_PER_RUN).await?;
     let total = due.len();
     let known = enqueued(ctx, "RefreshPerson", r#"("payload"->>'personId')"#).await?;
     for (i, (id, name)) in due
@@ -312,7 +322,7 @@ async fn enqueue_persons(ctx: &TaskCtx) -> Result<usize, TaskError> {
         .filter(|(id, _)| !known.contains(&i64::from(*id)))
         .enumerate()
     {
-        between_chunks(ctx, i, total).await?;
+        between_chunks(ctx, children + i, children + total).await?;
         let new = NewTask::new("RefreshPerson")
             .subject(serde_json::to_value(Subject::titled(name)).unwrap_or_default())
             .payload(json!({ "personId": id }))
@@ -516,7 +526,9 @@ mod person_tests {
         .await
         .unwrap();
         let ids = |rows: Vec<(i32, String)>| rows.into_iter().map(|r| r.0).collect::<Vec<_>>();
-        assert_eq!(ids(due_persons(&db, 10).await.unwrap()), [3, 4, 2]);
-        assert_eq!(ids(due_persons(&db, 2).await.unwrap()), [3, 4]);
+        let all = ["tmdb", "tvdb", "musicbrainz"];
+        assert_eq!(ids(due_persons(&db, &all, 10).await.unwrap()), [3, 4, 2]);
+        assert_eq!(ids(due_persons(&db, &all, 2).await.unwrap()), [3, 4]);
+        assert_eq!(ids(due_persons(&db, &["tmdb"], 10).await.unwrap()), [4]);
     }
 }
