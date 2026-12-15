@@ -301,11 +301,14 @@ pub async fn refresh(st: &AppState, id: i32) -> Result<(), String> {
         Priority::Background,
     )
     .await;
-    if done.is_err() {
-        let _ = sqlx::query(r#"UPDATE persons SET "metadataRefreshedAt" = now() WHERE id = $1"#)
-            .bind(id)
-            .execute(&st.db)
-            .await;
+    if done.is_err()
+        && let Err(e) =
+            sqlx::query(r#"UPDATE persons SET "metadataRefreshedAt" = now() WHERE id = $1"#)
+                .bind(id)
+                .execute(&st.db)
+                .await
+    {
+        tracing::warn!("person {id}: attempt not recorded: {e}");
     }
     done
 }
