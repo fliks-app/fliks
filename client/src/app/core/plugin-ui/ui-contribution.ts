@@ -7,6 +7,8 @@ import type { MediaType } from '../enums/media-type.enum';
 export type SlotId =
   | 'nav.main'
   | 'nav.acquisition'
+  /** Core only: the rail's foot, above the user row. */
+  | 'nav.footer'
   | 'settings.page'
   | 'media.actions'
   | 'media.group.actions'

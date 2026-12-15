@@ -352,7 +352,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     ),
   );
   readonly sheetAcquisitionItems = computed(() =>
-    this.acquisitionItems().filter((i) => !DOCK_PINNED_IDS.includes(i.id)),
+    [...this.acquisitionItems(), ...this.navContrib.footerItems()].filter((i) => !DOCK_PINNED_IDS.includes(i.id)),
   );
 
   /** Looks up a contribution's badge count by its declared key, whatever

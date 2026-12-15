@@ -46,6 +46,7 @@ export class NavContributionsService {
 
   readonly mainItems = computed(() => this.resolve('nav.main'));
   readonly acquisitionItems = computed(() => this.resolve('nav.acquisition'));
+  readonly footerItems = computed(() => this.resolve('nav.footer'));
 
   /** `nav.main` items anchored before the library block (weight < 1000). */
   readonly mainItemsBeforeLibraries = computed(() =>
