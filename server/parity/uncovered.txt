@@ -47,7 +47,6 @@ GET /api/parties/ice
 GET /api/parties/{}/karaoke/ws
 GET /api/parties/{}/queue
 GET /api/parties/reactions
-GET /api/persons/{}/discography
 GET /api/persons/{}/follow
 GET /api/playback/recently-played
 GET /api/playlists/{}/export.m3u
@@ -68,5 +67,4 @@ GET /api/subtitles/health
 GET /api/subtitles/providers/rate-limits
 GET /api/system/backups/{}
 GET /api/time
-GET /api/tracks
 GET /api/works/{}/recordings

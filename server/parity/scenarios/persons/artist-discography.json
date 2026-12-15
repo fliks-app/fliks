@@ -1,5 +1,4 @@
 {
-  "engine": "down",
   "ignore": [
     "$..updatedAt",
     "$..createdAt"
@@ -9,21 +8,291 @@
   "steps": [
     {
       "as": "admin",
+      "expect": {
+        "body": {
+          "albums": [
+            {
+              "disambiguation": null,
+              "externalId": null,
+              "mediaId": 201,
+              "missingMonitored": 0,
+              "monitored": true,
+              "monitoring": "all",
+              "owned": true,
+              "ownedTrackCount": 1,
+              "posterUrl": null,
+              "primaryType": "album",
+              "releaseDate": null,
+              "releaseGroupId": "b2b2b2b2-0000-4000-8000-000000000001",
+              "secondaryTypes": [],
+              "title": "Parity Album",
+              "trackCount": 1,
+              "year": 2001
+            }
+          ],
+          "appearsOn": [
+            {
+              "disambiguation": null,
+              "externalId": null,
+              "mediaId": 202,
+              "missingMonitored": 0,
+              "monitored": true,
+              "monitoring": "all",
+              "owned": true,
+              "ownedTrackCount": 1,
+              "posterUrl": null,
+              "primaryType": "album",
+              "releaseDate": null,
+              "releaseGroupId": null,
+              "secondaryTypes": [
+                "compilation"
+              ],
+              "title": "Parity Mixtape",
+              "trackCount": 1,
+              "year": 2005
+            }
+          ],
+          "artist": {
+            "artistType": null,
+            "avatarUrl": null,
+            "biography": null,
+            "disambiguation": null,
+            "externalIds": [
+              {
+                "provider": "musicbrainz",
+                "value": "a1a1a1a1-0000-4000-8000-000000000001"
+              }
+            ],
+            "following": false,
+            "id": 11,
+            "imageUrl": null,
+            "name": "Parity Artist",
+            "sortName": null
+          },
+          "partial": false,
+          "popular": [
+            {
+              "albumExternalId": null,
+              "albumTitle": "Parity Album",
+              "coverUrl": null,
+              "durationMs": 180000,
+              "listenCount": null,
+              "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
+              "title": "Parity Track One",
+              "track": {
+                "albumTitle": "Parity Album",
+                "artists": [
+                  {
+                    "creditedName": null,
+                    "id": 11,
+                    "joinPhrase": null,
+                    "name": "Parity Artist"
+                  }
+                ],
+                "credits": [],
+                "discNumber": 1,
+                "discTitle": null,
+                "durationSeconds": 180,
+                "explicit": false,
+                "favourite": false,
+                "fieldSources": {},
+                "gain": null,
+                "hasFile": true,
+                "itemId": 201,
+                "label": null,
+                "lastPlayedAt": null,
+                "mediaFileId": 201,
+                "mediaId": 201,
+                "monitored": true,
+                "orphaned": false,
+                "peak": null,
+                "playCount": 0,
+                "position": 1,
+                "posterUrl": null,
+                "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
+                "title": "Parity Track One",
+                "trackNumber": 1,
+                "works": []
+              }
+            }
+          ],
+          "stats": {
+            "durationSeconds": 300,
+            "trackCount": 2
+          }
+        },
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/persons/11/discography"
     },
     {
       "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "albumTitle": "Parity Album",
+            "artists": [
+              {
+                "creditedName": null,
+                "id": 11,
+                "joinPhrase": null,
+                "name": "Parity Artist"
+              }
+            ],
+            "credits": [],
+            "discNumber": 1,
+            "discTitle": null,
+            "durationSeconds": 180,
+            "explicit": false,
+            "favourite": false,
+            "fieldSources": {},
+            "gain": null,
+            "hasFile": true,
+            "itemId": 201,
+            "label": null,
+            "lastPlayedAt": null,
+            "mediaFileId": 201,
+            "mediaId": 201,
+            "monitored": true,
+            "orphaned": false,
+            "peak": null,
+            "playCount": 0,
+            "position": 1,
+            "posterUrl": null,
+            "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
+            "title": "Parity Track One",
+            "trackNumber": 1,
+            "works": []
+          },
+          {
+            "albumTitle": "Parity Mixtape",
+            "artists": [
+              {
+                "creditedName": null,
+                "id": 11,
+                "joinPhrase": null,
+                "name": "Parity Artist"
+              }
+            ],
+            "credits": [],
+            "discNumber": 1,
+            "discTitle": null,
+            "durationSeconds": 120,
+            "explicit": false,
+            "favourite": false,
+            "fieldSources": {},
+            "gain": null,
+            "hasFile": true,
+            "itemId": 202,
+            "label": null,
+            "lastPlayedAt": null,
+            "mediaFileId": 202,
+            "mediaId": 202,
+            "monitored": true,
+            "orphaned": false,
+            "peak": null,
+            "playCount": 0,
+            "position": 1,
+            "posterUrl": null,
+            "recordingId": null,
+            "title": "Parity Guest Track",
+            "trackNumber": 1,
+            "works": []
+          }
+        ],
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/tracks?personId=11&sortBy=popularity&sortOrder=desc"
     },
     {
       "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "albumTitle": "Parity Mixtape",
+            "artists": [
+              {
+                "creditedName": null,
+                "id": 11,
+                "joinPhrase": null,
+                "name": "Parity Artist"
+              }
+            ],
+            "credits": [],
+            "discNumber": 1,
+            "discTitle": null,
+            "durationSeconds": 120,
+            "explicit": false,
+            "favourite": false,
+            "fieldSources": {},
+            "gain": null,
+            "hasFile": true,
+            "itemId": 202,
+            "label": null,
+            "lastPlayedAt": null,
+            "mediaFileId": 202,
+            "mediaId": 202,
+            "monitored": true,
+            "orphaned": false,
+            "peak": null,
+            "playCount": 0,
+            "position": 1,
+            "posterUrl": null,
+            "recordingId": null,
+            "title": "Parity Guest Track",
+            "trackNumber": 1,
+            "works": []
+          }
+        ],
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/tracks?personId=12"
     },
     {
       "as": "admin",
+      "expect": {
+        "body": [
+          {
+            "albumTitle": "Parity Mixtape",
+            "artists": [
+              {
+                "creditedName": null,
+                "id": 11,
+                "joinPhrase": null,
+                "name": "Parity Artist"
+              }
+            ],
+            "credits": [],
+            "discNumber": 1,
+            "discTitle": null,
+            "durationSeconds": 120,
+            "explicit": false,
+            "favourite": false,
+            "fieldSources": {},
+            "gain": null,
+            "hasFile": true,
+            "itemId": 202,
+            "label": null,
+            "lastPlayedAt": null,
+            "mediaFileId": 202,
+            "mediaId": 202,
+            "monitored": true,
+            "orphaned": false,
+            "peak": null,
+            "playCount": 0,
+            "position": 1,
+            "posterUrl": null,
+            "recordingId": null,
+            "title": "Parity Guest Track",
+            "trackNumber": 1,
+            "works": []
+          }
+        ],
+        "status": 200
+      },
       "method": "GET",
       "path": "/api/tracks?personId=11&sortBy=plays&sortOrder=desc&q=guest"
     }
