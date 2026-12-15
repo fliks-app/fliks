@@ -53,8 +53,23 @@ describe('KaraokeSearchComponent', () => {
     expect(search).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(search).toHaveBeenCalled());
     await f.whenStable();
-    expect(search).toHaveBeenCalledWith('so', { limit: 20, catalog: true }, expect.anything());
+    expect(search).toHaveBeenCalledWith('so', { limit: 20, catalog: true, kinds: 'tracks' }, expect.anything());
     expect(el.querySelectorAll('[data-testid=karaoke-search-row]')).toHaveLength(2);
+  });
+
+  it('says the catalog is unavailable instead of no songs', async () => {
+    const { f, el, searchOpen, search } = setup();
+    search.mockResolvedValueOnce({ library: { albums: [], tracks: [], artists: [] }, catalog: { albums: [], artists: [], recordings: [] }, provider: 'deezer', catalogFailed: true } as never);
+    await f.whenStable();
+    searchOpen.set(true);
+    await f.whenStable();
+    const input = el.querySelector<HTMLInputElement>('[data-testid=karaoke-search-input]')!;
+    input.value = 'so';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(search).toHaveBeenCalled());
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=karaoke-search-catalog-down]')).not.toBeNull();
+    expect(el.querySelector('[data-testid=karaoke-search-empty]')).toBeNull();
   });
 
   it('sends the item for a library track and the hit with a library for a catalog one', async () => {

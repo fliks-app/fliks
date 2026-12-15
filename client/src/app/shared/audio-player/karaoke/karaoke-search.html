@@ -30,11 +30,14 @@
           </button>
         </li>
       } @empty {
-        @if (result() && !loading()) {
+        @if (result() && !loading() && !result()!.catalogFailed) {
           <li class="px-2 py-3 text-sm text-base-content/60" data-testid="karaoke-search-empty">{{ 'karaoke.request.empty' | translate }}</li>
         }
       }
     </ul>
+    @if (result()?.catalogFailed && !loading()) {
+      <p class="text-sm text-base-content/60" data-testid="karaoke-search-catalog-down">{{ 'search.catalog_unavailable' | translate }}</p>
+    }
   </div>
   <form method="dialog" class="modal-backdrop"><button tabindex="-1">{{ 'karaoke.close' | translate }}</button></form>
 </dialog>

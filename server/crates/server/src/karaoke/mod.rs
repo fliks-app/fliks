@@ -524,7 +524,7 @@ async fn state_of(st: &AppState, a: &Authed, item: i32) -> Result<Value, AppErro
     Ok(out)
 }
 
-/// Sets `karaoke` on each track value: its active job, `ready` when its stems exist, else null.
+/// Sets `karaoke` on each track value: `ready` when its stems exist, else its active job, else null.
 pub(crate) async fn tag_tracks(st: &AppState, tracks: &mut [Value]) -> sqlx::Result<()> {
     let ids: Vec<i32> = tracks
         .iter()
@@ -541,7 +541,7 @@ pub(crate) async fn tag_tracks(st: &AppState, tracks: &mut [Value]) -> sqlx::Res
 fn tag(tracks: &mut [Value], active: &HashMap<i32, jobs::Active>, ready: &HashSet<i32>) {
     for t in tracks {
         let id = t["itemId"].as_i64().map(|i| i as i32);
-        t["karaoke"] = match id.and_then(|i| active.get(&i)) {
+        t["karaoke"] = match id.and_then(|i| active.get(&i).filter(|_| !ready.contains(&i))) {
             Some(a) => json!({"state": a.state(), "stage": a.stage(), "progress": a.progress}),
             None if id.is_some_and(|i| ready.contains(&i)) => {
                 json!({"state": "ready", "stage": null, "progress": null})
@@ -832,6 +832,7 @@ mod tests {
             kind: "align".into(),
             progress: Some(40.0),
         };
+        // Track 2 aligns with its stems made: singable, so ready.
         let active = HashMap::from([(1, queued), (2, running)]);
         let mut tracks = vec![
             json!({"itemId": 1}),
@@ -847,7 +848,7 @@ mod tests {
         );
         assert_eq!(
             tag(1),
-            json!({"state": "running", "stage": "align", "progress": 40.0})
+            json!({"state": "ready", "stage": null, "progress": null})
         );
         assert_eq!(
             tag(2),

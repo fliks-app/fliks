@@ -71,7 +71,7 @@ export class KaraokeSearchComponent {
   private async search(q: string): Promise<void> {
     this.abort = new AbortController();
     try {
-      this.result.set(await this.music.search(q, { limit: LIMIT, catalog: true }, this.abort.signal));
+      this.result.set(await this.music.search(q, { limit: LIMIT, catalog: true, kinds: 'tracks' }, this.abort.signal));
       this.loading.set(false);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.loading.set(false);

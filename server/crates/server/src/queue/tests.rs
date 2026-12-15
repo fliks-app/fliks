@@ -590,6 +590,40 @@ async fn the_server_karaoke_worker_keeps_a_slot_for_requests_and_workers_never_l
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_attended_separate_leases_before_the_stages_of_a_song_that_has_its_stems(pool: PgPool) {
+    crate::db::migrate(&pool).await.unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name) VALUES (1, 'L');
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');
+           INSERT INTO media (id, title, type) VALUES (1, 'M', 'album')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let align = karaoke_job(&pool, "align", 2).await;
+    let melody = karaoke_job(&pool, "melody", 2).await;
+    let programme = karaoke_job(&pool, "separate", 1).await;
+    let asked = karaoke_job(&pool, "separate", 2).await;
+    let want = store::KaraokeWant {
+        key: "server:karaoke",
+        slots: 1,
+        attended: 1,
+        separate_unattended: true,
+        open: true,
+    };
+    for next in [asked, programme, align, melody] {
+        let t = store::take_karaoke(&pool, &want).await.unwrap().unwrap();
+        assert_eq!(t.id, next);
+        testing::requeue(&pool, t.id).await;
+        sqlx::query(r#"UPDATE tasks SET state = 'done' WHERE id = $1"#)
+            .bind(t.task)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_taken_karaoke_step_carries_its_task_row_beside_the_worker_wire_id(pool: PgPool) {
     crate::db::migrate(&pool).await.unwrap();
     sqlx::raw_sql(
