@@ -249,7 +249,9 @@ async fn refresh_metadata(ctx: &TaskCtx) -> Done {
             )
         })
         .collect();
-    refresh_children(ctx, &due).await
+    let children = enqueue_children(ctx, &due).await?;
+    let persons = enqueue_persons(ctx).await?;
+    fanned_out(ctx, children + persons).await
 }
 
 async fn refresh_missing(ctx: &TaskCtx) -> Done {
@@ -275,8 +277,53 @@ async fn refresh_missing(ctx: &TaskCtx) -> Done {
     refresh_children(ctx, &candidates).await
 }
 
-/// One `RefreshMediaMetadata` per media whose kind has a provider.
 async fn refresh_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Done {
+    let total = enqueue_children(ctx, rows).await?;
+    fanned_out(ctx, total).await
+}
+
+/// Persons refreshed per daily run.
+// ponytail: fixed cap, the oldest first; a library beyond it is refreshed over several days.
+const PERSONS_PER_RUN: i64 = 500;
+
+/// The persons due for a refresh with a provider id, never refreshed first, then the oldest.
+async fn due_persons(db: &PgPool, limit: i64) -> sqlx::Result<Vec<(i32, String)>> {
+    sqlx::query_as(
+        r#"SELECT p.id, p.name FROM persons p
+           WHERE (p."metadataRefreshedAt" IS NULL
+                  OR p."metadataRefreshedAt" < now() - make_interval(secs => $1))
+             AND EXISTS (SELECT 1 FROM person_external_ids x WHERE x."personId" = p.id
+                         AND x.provider IN ('tmdb', 'tvdb', 'musicbrainz'))
+           ORDER BY p."metadataRefreshedAt" NULLS FIRST, p.id LIMIT $2"#,
+    )
+    .bind(fliks_domain::persons::REFRESH_AFTER_MS as f64 / 1000.0)
+    .bind(limit)
+    .fetch_all(db)
+    .await
+}
+
+/// One `RefreshPerson` per person due.
+async fn enqueue_persons(ctx: &TaskCtx) -> Result<usize, TaskError> {
+    let due = due_persons(&ctx.st.db, PERSONS_PER_RUN).await?;
+    let total = due.len();
+    let known = enqueued(ctx, "RefreshPerson", r#"("payload"->>'personId')"#).await?;
+    for (i, (id, name)) in due
+        .iter()
+        .filter(|(id, _)| !known.contains(&i64::from(*id)))
+        .enumerate()
+    {
+        between_chunks(ctx, i, total).await?;
+        let new = NewTask::new("RefreshPerson")
+            .subject(serde_json::to_value(Subject::titled(name)).unwrap_or_default())
+            .payload(json!({ "personId": id }))
+            .priority(band::BACKGROUND);
+        enqueue_item(ctx, new).await?;
+    }
+    Ok(total)
+}
+
+/// One `RefreshMediaMetadata` per media whose kind has a provider.
+async fn enqueue_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Result<usize, TaskError> {
     let st = &ctx.st;
     let rows: Vec<_> = rows
         .iter()
@@ -297,7 +344,7 @@ async fn refresh_children(ctx: &TaskCtx, rows: &[&MediaRow]) -> Done {
             .priority(band::BACKGROUND);
         enqueue_item(ctx, new).await?;
     }
-    fanned_out(ctx, total).await
+    Ok(total)
 }
 
 const ALL_MEDIA: &str = r#"SELECT id, title, "type" FROM media ORDER BY id"#;
@@ -446,5 +493,30 @@ mod tests {
             .map(|m| m.0)
             .collect();
         assert_eq!(ids, vec![1, 2]);
+    }
+}
+
+#[cfg(test)]
+mod person_tests {
+    use super::due_persons;
+    use sqlx::PgPool;
+
+    #[sqlx::test(migrations = false)]
+    async fn the_due_persons_are_the_stale_ones_with_a_provider_id_oldest_first(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO persons (id, name, "metadataRefreshedAt") VALUES
+                 (1, 'Fresh', now()), (2, 'Stale', now() - interval '9 days'), (3, 'Never', NULL),
+                 (4, 'Oldest', now() - interval '30 days'), (5, 'No id', NULL), (6, 'Book', NULL);
+               INSERT INTO person_external_ids ("personId", provider, value) VALUES
+                 (1, 'tmdb', '1'), (2, 'tvdb', '2'), (3, 'musicbrainz', '5b11f4ce-a62d-471e-81fc-a69a8278c7da'), (4, 'tmdb', '4'),
+                 (6, 'openlibrary', 'OL1A')"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let ids = |rows: Vec<(i32, String)>| rows.into_iter().map(|r| r.0).collect::<Vec<_>>();
+        assert_eq!(ids(due_persons(&db, 10).await.unwrap()), [3, 4, 2]);
+        assert_eq!(ids(due_persons(&db, 2).await.unwrap()), [3, 4]);
     }
 }

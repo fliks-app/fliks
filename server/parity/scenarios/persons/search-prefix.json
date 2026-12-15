@@ -30,6 +30,12 @@
             "departments": [
               "Acting"
             ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "101"
+              }
+            ],
             "id": 1,
             "knownForDepartment": "Acting",
             "name": "Claire Danes",
@@ -45,6 +51,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "102"
+              }
+            ],
             "id": 2,
             "knownForDepartment": "Acting",
             "name": "Claude Rains",
@@ -60,6 +72,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "777"
+              }
+            ],
             "id": 7,
             "knownForDepartment": "Acting",
             "name": "Clara Fallback",

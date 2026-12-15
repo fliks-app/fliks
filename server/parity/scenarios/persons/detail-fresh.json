@@ -90,6 +90,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -169,6 +175,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -247,6 +259,12 @@
                 "deathday": null,
                 "departments": [
                   "Acting"
+                ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
                 ],
                 "fieldSources": {},
                 "id": 1,
@@ -329,6 +347,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -408,6 +432,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -428,6 +458,12 @@
             "deathday": null,
             "departments": [
               "Acting"
+            ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "101"
+              }
             ],
             "fieldSources": {},
             "id": 1,
@@ -469,6 +505,12 @@
             "deathday": "2022-09-13",
             "departments": [
               "Directing"
+            ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "104"
+              }
             ],
             "fieldSources": {},
             "id": 4,
@@ -554,6 +596,12 @@
                 "createdAt": "2026-01-01T00:00:00.000Z",
                 "deathday": null,
                 "departments": [],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "603"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 9,
                 "knownForDepartment": "Acting",
@@ -574,6 +622,12 @@
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "603"
+              }
+            ],
             "fieldSources": {},
             "id": 9,
             "knownForDepartment": "Acting",
