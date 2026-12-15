@@ -65,7 +65,7 @@ pub(crate) async fn artist_details(
 }
 
 /// The artist's discography and top recordings from the first provider that answers.
-async fn artist_credits(
+async fn first_artist_credits(
     md: &Metadata,
     lang: &Resolved,
     mbid: &str,
@@ -151,7 +151,7 @@ pub async fn artist(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
     let md = &st.metadata;
     let (details, credits) = tokio::join!(
         artist_details(md, &lang, &mbid, Priority::Interactive),
-        artist_credits(md, &lang, &mbid)
+        first_artist_credits(md, &lang, &mbid)
     );
     let details = details.map_err(|e| meta_fail(ns, e))?;
     let credits = credits.map_err(|e| meta_fail(e.0, e.1))?;
