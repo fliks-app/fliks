@@ -118,10 +118,21 @@ pub fn is_new(release: Option<NaiveDate>, since: NaiveDate) -> bool {
 }
 
 /// A name reduced to lower-case letters and digits, accents dropped, for comparing two spellings.
+/// Letters `unaccent` expands (ß, ø, æ, ł...) fold the same, so the SQL `name_squash` agrees.
 pub fn fold_name(s: &str) -> String {
     s.nfd()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
         .flat_map(char::to_lowercase)
+        .flat_map(|c| match c {
+            'ß' => vec!['s', 's'],
+            'ø' => vec!['o'],
+            'æ' => vec!['a', 'e'],
+            'œ' => vec!['o', 'e'],
+            'ł' => vec!['l'],
+            'đ' | 'ð' => vec!['d'],
+            'þ' => vec!['t', 'h'],
+            _ => vec![c],
+        })
         .filter(|c| c.is_alphanumeric())
         .collect()
 }

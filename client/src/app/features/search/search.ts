@@ -64,7 +64,7 @@ import { RequestsService } from '../../core/services/api/requests.service';
 import { TrackLineComponent } from '../music/track-line.component';
 import { MusicDownloadsService } from '../../core/services/music-downloads.service';
 import { HitStateComponent } from './hit-state/hit-state';
-import { catalogItems, hitItemKey, libraryItems, needsResolve, othersBlock, type MusicItem, type MusicItems, type RowState } from './music-rows';
+import { catalogItems, hitResolves, libraryItems, needsResolve, othersBlock, type MusicItem, type MusicItems, type RowState } from './music-rows';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
 import { canMarkWatched, kindOfListFilter, mediaDetailLink, kindOf } from '../../core/media-kinds';
@@ -906,7 +906,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   protected addItem(i: MusicItem): void {
     const row = i.recording?.album ?? i.album;
     if (!row || this.addDialog()?.idle === false) return;
-    if (needsResolve(i)) {
+    if (hitResolves(i)) {
       void this.resolveHit(i).then((r) => r && this.addItem(r));
       return;
     }
@@ -981,22 +981,23 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const r = await this.musicApi.resolve({
         kind, provider: hit.provider, externalId: hit.externalId, title: i.title, artist: rec?.artists[0] ?? alb?.artists?.[0],
+        ...(rec ? { album: { title: rec.album.title, primaryType: rec.album.primaryType } } : {}),
       });
-      const ids = { provider: r.provider, externalId: r.externalId, resolve: false };
+      const ids = { provider: r.provider, externalId: r.externalId, resolve: false, origin: hit.origin ?? `${hit.provider}:${hit.externalId}` };
       const st = this.state;
       if (rec) {
         const next = { ...rec, ...ids, album: { ...rec.album, ...r.album }, release: r.release ?? null };
         st.recordingHits.update((l) => l.map((x) => (x === rec ? next : x)));
-        return { ...i, key: hitItemKey('r', next), recording: next };
+        return { ...i, recording: next };
       }
       if (alb) {
         const next = { ...alb, ...ids };
         st.albumHits.update((l) => l.map((x) => (x === alb ? next : x)));
-        return { ...i, key: hitItemKey('a', next), album: next };
+        return { ...i, album: next };
       }
       const next = { ...art!, ...ids };
       st.artistHits.update((l) => l.map((x) => (x === art ? next : x)));
-      return { ...i, key: hitItemKey('x', next), artist: next };
+      return { ...i, artist: next };
     } catch (e) {
       const missing = e instanceof HttpErrorResponse && e.status === 404;
       this.toast.error(this.translate.instant(missing ? 'search.not_in_catalog' : 'errors.unknown', { code: (e as HttpErrorResponse).status }));
@@ -1017,8 +1018,9 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   /** An artist opens its page, an album its library page or catalog page, a track the album queue from it when owned. */
   protected async openItem(i: MusicItem): Promise<void> {
     if (needsResolve(i)) {
+      const q = this.state.query();
       const r = await this.resolveHit(i);
-      if (!r) return;
+      if (!r || this.state.query() !== q) return;
       i = r;
     }
     if (i.kind === 'artist') {

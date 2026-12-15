@@ -463,26 +463,16 @@ pub async fn search_hits(
     let alone = page > 1 && named.is_some();
     let pinned = pinned.filter(|_| !alone);
     let key = cache_key(&search, target, (named, pinned), &lang.tmdb_locale);
-    let cached = super::search_cache::enabled().then(|| md.search_cache.get(&key, Instant::now()));
-    let mut degraded = false;
-    let (mut hits, answered_by) = match cached.flatten() {
-        Some(found) => found,
-        None => {
-            let order = named.into_iter().chain(pinned);
-            let walk = Walk::search(target, PROVIDER_CUT, a.lang(), alone);
-            let mut found = walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
-            if book {
-                let wanted = title.as_deref().unwrap_or(&query);
-                rank_books(&mut found.hits, wanted, author.as_deref(), wanted_year);
-            }
-            degraded = found.degraded;
-            let answer = (found.hits, found.provider);
-            if super::search_cache::enabled() && !found.degraded {
-                md.search_cache.put(key, answer.clone(), Instant::now());
-            }
-            answer
+    let walk = Walk::search(target, PROVIDER_CUT, a.lang(), alone);
+    let order = named.into_iter().chain(pinned);
+    let rank = |hits: &mut Vec<Value>| {
+        if book {
+            let wanted = title.as_deref().unwrap_or(&query);
+            rank_books(hits, wanted, author.as_deref(), wanted_year);
         }
     };
+    let (mut hits, answered_by, degraded) =
+        walk_cached(&st, order, &search, &walk, key, rank).await?;
     if album && target.is_none() {
         rank_albums(&mut hits, &query, author.as_deref(), wanted_year);
     }
@@ -580,6 +570,29 @@ fn target(kind: MediaKind, raw: Option<&str>) -> Result<Option<Target>, AppError
             "target must be one of the following values: album, artist, recording",
         )),
     }
+}
+
+/// A walk through the search cache under `key`: a degraded answer is not stored; `rank` orders the hits first.
+pub(crate) async fn walk_cached(
+    st: &AppState,
+    order: impl Iterator<Item = Namespace>,
+    search: &Search<'_>,
+    walk: &Walk,
+    key: String,
+    rank: impl FnOnce(&mut Vec<Value>),
+) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
+    let cache = &st.metadata.search_cache;
+    let enabled = super::search_cache::enabled();
+    if let Some((hits, provider)) = enabled.then(|| cache.get(&key, Instant::now())).flatten() {
+        return Ok((hits, provider, false));
+    }
+    let mut found = walk_with(st, order, search, Priority::Interactive, walk).await?;
+    rank(&mut found.hits);
+    let answer = (found.hits, found.provider);
+    if enabled && !found.degraded {
+        cache.put(key, answer.clone(), Instant::now());
+    }
+    Ok((answer.0, answer.1, found.degraded))
 }
 
 /// The cache key of `docs/spec/metadata.md` rule 11.

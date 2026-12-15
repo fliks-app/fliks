@@ -40,6 +40,7 @@ export interface SearchHit {
   genreIds?: number[];
   subtitle?: string | null;
   authors?: string[];
+  primaryType?: string | null;
   /** Album hits: the artists' names. */
   artists?: string[];
   series?: { name: string; position: string | null } | null;
@@ -54,6 +55,8 @@ export interface SearchHit {
   episodeCount?: number | null;
   /** The provider cannot serve the page: resolve it first. */
   resolve?: boolean;
+  /** Set once resolved: the provider id it was found under, which keeps its card's key. */
+  origin?: string;
 }
 
 /** A video title as the lists and details answer it. */
@@ -78,6 +81,8 @@ export interface ArtistHit {
   imageUrl?: string | null;
   /** The provider cannot serve the page: resolve it first. */
   resolve?: boolean;
+  /** Set once resolved: the provider id it was found under, which keeps its card's key. */
+  origin?: string;
 }
 
 /** A recording the music provider found, with the album it is listed under; `existingMediaId` is the album of the track the library holds, `trackId` that track once it plays. */
@@ -97,6 +102,8 @@ export interface RecordingHit {
   trackId: number | null;
   /** The provider cannot serve the page: resolve it first. */
   resolve?: boolean;
+  /** Set once resolved: the provider id it was found under, which keeps its card's key. */
+  origin?: string;
 }
 
 /** Books and albums narrow a search by their author or artist. */
@@ -274,14 +281,6 @@ export class MetadataService {
       signal,
     );
     return { hits: res.body ?? [], provider: res.headers.get('X-Fliks-Provider'), degraded: res.headers.get('X-Fliks-Degraded') === '1' };
-  }
-
-  searchArtists(q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
-    return abortable(this.http.get<ArtistHit[]>('/api/metadata/search/album', this.searchRequest(q, opts, 'artist')), signal);
-  }
-
-  searchRecordings(q: string, opts: SearchOptions = {}, signal?: AbortSignal) {
-    return abortable(this.http.get<RecordingHit[]>('/api/metadata/search/album', this.searchRequest(q, opts, 'recording')), signal);
   }
 
   /** The week's most listened albums, artists or recordings of the music provider; `[]` when none serves lists. */

@@ -125,7 +125,7 @@ export class SearchRunner {
     const kinds = MUSIC_KINDS[scope] ?? [];
     const pick = <T>(kind: MusicKind, rows: T[]): T[] => (kinds.includes(kind) ? rows : []);
     const musicJob = async () => {
-      const r = await music.search(q, { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, catalog: opts.external && q.length >= PROVIDER_MIN_CHARS }, signal);
+      const r = await music.search(q, { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, catalog: opts.external && q.length >= PROVIDER_MIN_CHARS, kinds: kinds.join(',') }, signal);
       if (signal.aborted) return;
       s.localAlbums.set(pick('albums', r.library.albums));
       s.localTracks.set(pick('tracks', r.library.tracks));
