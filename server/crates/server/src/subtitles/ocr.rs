@@ -422,6 +422,9 @@ pub(super) async fn attach(st: &AppState, a: &Attach<'_>, srt: &str) -> Result<(
     let sql = |e: sqlx::Error| e.to_string();
     let opts = clean_options(st, true).await.map_err(|e| e.text())?;
     let cleaned = clean_subtitle(srt, &opts);
+    if cleaned.trim().is_empty() {
+        return Err("the generated subtitle is empty".into());
+    }
     let hi = a.hearing_impaired && !opts.remove_hi_tags;
     let suffix = sidecar_lang_suffix(a.language, a.forced, hi);
     let _moves = st.folder_moves.read().await;
