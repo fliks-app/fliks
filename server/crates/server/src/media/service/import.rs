@@ -541,6 +541,8 @@ pub struct Unmatched {
     /// Book only: the wants, one per family when unset.
     pub wants: Option<Vec<WantSpec>>,
     pub artwork: Artwork,
+    /// Album only: the album artists, credited with the shell so it is found before its files link.
+    pub artists: Vec<crate::metadata::music::people::Credited>,
 }
 
 #[derive(Default)]
@@ -612,6 +614,7 @@ pub async fn create_unmatched(st: &AppState, u: Unmatched, added_by: i32) -> Res
         folder_id: u.folder_id,
     };
     items::create_shell(&mut tx, id, u.media_type, want).await?;
+    crate::metadata::music::people::replace_album_artists(&mut tx, id, &u.artists).await?;
     if let Some(w) = &u.wants {
         crate::media::wants::replace(&mut tx, id, w)
             .await

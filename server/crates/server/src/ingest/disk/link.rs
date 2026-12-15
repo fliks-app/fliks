@@ -3,14 +3,15 @@ use super::*;
 use crate::{
     ingest::books,
     media::service::{
-        album_import::{Created, create_album_or_held},
+        album_import::{Created, Wanted, album_titled, create_album_or_held},
         book_import::book_or_held,
     },
-    metadata::books::held,
+    metadata::{books::held, music::people::Credited},
 };
 use fliks_domain::{
     external_id::Namespace,
     media::{family::Family, wants::WantSpec},
+    music::matcher::normalize,
 };
 
 /// Rules 82-87 under the media's lock.
@@ -933,7 +934,32 @@ pub(super) async fn find_or_create_unmatched(
         .map(|s| s.artist.as_str())
         .filter(|a| !a.is_empty());
     let folder = target_folder(st, d, &title, year, artist).await?;
-    let key = format!("{}:{}:{folder}", lib.id, d.media_type);
+    let transfer_of_album = d.transfer.is_some() && d.media_type == MediaKind::Album;
+    let credits: Vec<Credited> = match &tagged {
+        Some(s) if !s.credits.is_empty() => s
+            .credits
+            .iter()
+            .map(crate::ingest::music::credited)
+            .collect(),
+        _ => artist
+            .map(|a| {
+                vec![Credited {
+                    name: a.to_owned(),
+                    ..Credited::default()
+                }]
+            })
+            .unwrap_or_default(),
+    };
+    let key = match credits.first().filter(|_| transfer_of_album) {
+        Some(a) => {
+            let artist: String = sqlx::query_scalar("SELECT name_key($1)")
+                .bind(&a.name)
+                .fetch_one(&st.db)
+                .await?;
+            format!("{}:album:{artist}:{}", lib.id, normalize(&title))
+        }
+        None => format!("{}:{}:{folder}", lib.id, d.media_type),
+    };
     let _lock = st.ingest.unmatched.lock(key.clone()).await;
     let mut existing = existing_unmatched(st, d, lib, &folder).await?;
     // The release the tags name, held by an album as its id or as the alias of a merged one.
@@ -949,6 +975,23 @@ pub(super) async fn find_or_create_unmatched(
                 .await?
                 .unwrap_or(false);
         existing = same.then_some(held);
+    }
+    if existing.is_none()
+        && let Some(s) = tagged.as_ref().filter(|_| transfer_of_album)
+        && let Some(first) = credits.first()
+    {
+        let wanted = Wanted {
+            artist: &first.name,
+            title: &title,
+            year,
+            release: s.release.as_deref(),
+            group: s.release_group.as_deref(),
+            primary: s.primary,
+            compilation: s.compilation,
+            tracks: vec![normalize(&s.track)],
+            adopt: false,
+        };
+        existing = album_titled(&st.db, lib.id, &wanted).await?;
     }
     let (id, created) = match existing {
         Some(id) => (id, false),
@@ -984,6 +1027,7 @@ pub(super) async fn find_or_create_unmatched(
                     lock_year: d.year.is_some_and(|y| Some(i64::from(y)) != guessed_year),
                     wants: disk_wants(d),
                     artwork,
+                    artists: credits,
                 },
                 user,
             )

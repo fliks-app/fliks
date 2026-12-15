@@ -6756,6 +6756,160 @@ mod music_ingest {
         );
     }
 
+    async fn transfer(c: &Ctx, l: i32, n: u32, title: &str, tags: Value) -> i64 {
+        c.fake
+            .script("POST", "/v1/probe", vec![track(title, n, 1, tags)]);
+        let src = c.dir.join(format!("dl/{n}.flac"));
+        touch(&src, b"x");
+        let body = json!({"libraryId": l, "type": "album", "folderName": "dl", "transfer": "copy",
+            "files": [{"filePath": src}]});
+        let url = "/api/imports/library/orphans/relink";
+        let (s, r) = call(c, "POST", url, &c.admin, body).await;
+        assert_eq!(s, 201, "{r}");
+        r["mediaId"].as_i64().unwrap()
+    }
+
+    async fn albums(c: &Ctx) -> i64 {
+        count(c, "SELECT count(*) FROM media WHERE type = 'album'").await
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_transfer_joins_the_album_of_the_same_artist_and_title_whatever_its_year(
+        pool: PgPool,
+    ) {
+        let c = ctx_music(pool, None).await;
+        let l = album_lib(&c).await;
+        let first = transfer(&c, l, 1, "T", json!({"year": 1999})).await;
+        let second = transfer(&c, l, 2, "T", json!({"year": 2009})).await;
+        let third = transfer(&c, l, 3, "U", json!({"year": null})).await;
+        assert_eq!((first, first), (second, third));
+        assert_eq!(albums(&c).await, 1);
+        let dirs = "SELECT count(DISTINCT regexp_replace(\"relativePath\", '/[^/]*$', '')) FROM media_files";
+        assert_eq!(count(&c, dirs).await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_transfer_never_joins_another_release_artist_or_tracklist(pool: PgPool) {
+        let c = ctx_music(pool, None).await;
+        let l = album_lib(&c).await;
+        let a = transfer(&c, l, 1, "One", json!({"year": 1994})).await;
+        // The same title by another artist.
+        let other = json!({"artist": "Bob", "albumArtist": "Bob", "year": 1994});
+        assert_ne!(transfer(&c, l, 2, "One", other).await, a);
+        // Both years known and differing, no track in common: a self-titled series.
+        let b = transfer(&c, l, 3, "Two", json!({"year": 2001})).await;
+        assert_ne!(b, a);
+        // Two albums fit a file with no year: none is joined.
+        let c3 = transfer(&c, l, 4, "Three", json!({"year": null})).await;
+        assert!(![a, b].contains(&c3));
+        assert_eq!(albums(&c).await, 4);
+        sqlx::query("DELETE FROM media WHERE id = $1")
+            .bind(c3 as i32)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        // An album holding another release is not joined by a file that names one.
+        sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'album', 'musicbrainz', $2)"#)
+            .bind(a as i32)
+            .bind(OTHER_RELEASE)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        let tagged = json!({"year": 1995, "musicbrainzReleaseId": RELEASE});
+        assert!(![a, b].contains(&transfer(&c, l, 5, "One", tagged).await));
+        assert_eq!(albums(&c).await, 4);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_relink_in_place_never_joins_by_title(pool: PgPool) {
+        let c = ctx_music(pool, None).await;
+        let l = album_lib(&c).await;
+        let mut ids = vec![];
+        for (n, folder) in [(1, "Ana/Alpha"), (2, "Ana/Alpha (2009)")] {
+            c.fake
+                .script("POST", "/v1/probe", vec![track("One", n, 1, json!({}))]);
+            let f = c.dir.join(format!("music/{folder}/01.flac"));
+            touch(&f, b"x");
+            let body = json!({"libraryId": l, "type": "album", "folderName": folder, "files": [{"filePath": f}]});
+            let (s, r) = call(
+                &c,
+                "POST",
+                "/api/imports/library/orphans/relink",
+                &c.admin,
+                body,
+            )
+            .await;
+            assert_eq!(s, 201, "{r}");
+            ids.push(r["mediaId"].clone());
+        }
+        assert_ne!(ids[0], ids[1]);
+    }
+
+    async fn held_unidentified(c: &Ctx, l: i32, title: &str) -> i64 {
+        let m = transfer(c, l, 1, title, json!({"year": 1999})).await;
+        sqlx::query(r#"DELETE FROM media_external_ids WHERE "mediaId" = $1"#)
+            .bind(m as i32)
+            .execute(&c.st.db)
+            .await
+            .unwrap();
+        m
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_requested_release_absorbs_the_unidentified_album_that_holds_one_of_its_tracks(
+        pool: PgPool,
+    ) {
+        let f = provider();
+        f.works.lock_clean().get_mut(GROUP).unwrap()["title"] = json!("Alpha");
+        let c = ctx_music(pool, Some(f)).await;
+        let l = album_lib(&c).await;
+        held_unidentified(&c, l, "One").await;
+        let seen = crate::libraries::Visibility::in_libs(vec![l]);
+        let (id, created) = crate::media::service::import_album_for_request(
+            &c.st,
+            GROUP,
+            &[],
+            false,
+            (Some(l), None),
+            (None, &seen),
+        )
+        .await
+        .unwrap();
+        assert!(created);
+        assert_eq!(albums(&c).await, 1);
+        let q = |sql: &str| format!("{sql} WHERE \"mediaId\" = {id}");
+        assert_eq!(count(&c, &q("SELECT count(*) FROM track_details")).await, 3);
+        assert_eq!(
+            count(
+                &c,
+                &format!("SELECT count(*) FROM media WHERE id = {id} AND monitored")
+            )
+            .await,
+            1
+        );
+        let filed = format!(
+            "SELECT count(*) FROM item_parts p JOIN items i ON i.id = p.\"itemId\" WHERE i.\"mediaId\" = {id} AND i.title = 'One'"
+        );
+        assert_eq!(count(&c, &filed).await, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn importing_a_release_leaves_an_unidentified_album_none_of_whose_tracks_pair(
+        pool: PgPool,
+    ) {
+        let f = provider();
+        f.works.lock_clean().get_mut(GROUP).unwrap()["title"] = json!("Alpha");
+        let c = ctx_music(pool, Some(f)).await;
+        let l = album_lib(&c).await;
+        let m = held_unidentified(&c, l, "Unrelated").await;
+        let body = json!({"type": "album", "provider": "musicbrainz", "externalId": GROUP, "libraryId": l});
+        let (s, b) = call(&c, "POST", "/api/media/import", &c.admin, body).await;
+        assert_eq!(s, 201, "{b}");
+        assert_eq!(albums(&c).await, 2);
+        let held = meta::aliases::album_of(&c.st.db, RELEASE).await.unwrap();
+        assert_ne!(held.map(i64::from), Some(m));
+    }
+
     #[sqlx::test(migrations = false)]
     async fn the_scan_lists_albums_by_folder_and_the_relink_creates_an_unmatched_one_from_the_tags(
         pool: PgPool,
