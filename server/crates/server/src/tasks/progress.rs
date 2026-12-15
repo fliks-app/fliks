@@ -76,6 +76,10 @@ impl ProgressHub {
             .collect()
     }
 
+    pub fn snapshot(&self) -> HashMap<i64, Counter> {
+        self.counters.lock_clean().clone()
+    }
+
     /// A requeued or ended task restarts at 0.
     pub fn clear(&self, id: i64) {
         self.counters.lock_clean().remove(&id);

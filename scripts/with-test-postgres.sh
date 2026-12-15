@@ -4,7 +4,7 @@
 set -eu
 name="fliks-test-pg-$$"
 docker run -d --rm --name "$name" -e POSTGRES_USER=fliks -e POSTGRES_PASSWORD=fliks -e POSTGRES_DB=fliks \
-  -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql "postgres:${FLIKS_TEST_PG_VERSION:-18}" >/dev/null
+  -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql "postgres:${FLIKS_TEST_PG_VERSION:-18}" -c max_connections=500 -c fsync=off >/dev/null
 data=$(mktemp -d)
 trap 'docker rm -f "$name" >/dev/null 2>&1; rm -rf "$data"' EXIT INT TERM
 until docker exec "$name" pg_isready -h 127.0.0.1 -U fliks -q 2>/dev/null; do sleep 0.5; done

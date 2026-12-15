@@ -215,7 +215,8 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/livetv/admin/sources"
+      "path": "/api/livetv/admin/sources",
+      "retryMs": 10000
     },
     {
       "as": "readonly",
