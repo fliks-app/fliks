@@ -78,7 +78,7 @@ describe('RecoveryController', () => {
     ctl.checkStall();
     await flush();
     expect(host.reloadSession).toHaveBeenCalledWith(100);
-    expect(host.reportRecovery).toHaveBeenCalledWith(100, expect.objectContaining({ reason: 'stall' }));
+    expect(host.reportRecovery).toHaveBeenCalledWith(100, expect.objectContaining({ reason: 'stall' }), undefined);
   });
 
   it('a frozen playhead gets the longer window right after a seek or a reload', async () => {
@@ -124,7 +124,7 @@ describe('RecoveryController', () => {
     const { ctl, host } = setup({ isPaused: () => true });
     vi.advanceTimersByTime(40_000);
     await ctl.recoverFromLostSession('session_lost', Date.now() - 30_000);
-    expect(host.reportRecovery).toHaveBeenCalledWith(100, { reason: 'session_lost', durationMs: 0 });
+    expect(host.reportRecovery).toHaveBeenCalledWith(100, { reason: 'session_lost', durationMs: 0 }, undefined);
   });
 
   it('a session lost within a heartbeat of resuming reports no wait', async () => {
@@ -136,7 +136,7 @@ describe('RecoveryController', () => {
     paused = false;
     vi.advanceTimersByTime(3_000);
     await ctl.recoverFromLostSession('session_expired');
-    expect(host.reportRecovery).toHaveBeenLastCalledWith(100, { reason: 'session_expired', durationMs: 0 });
+    expect(host.reportRecovery).toHaveBeenLastCalledWith(100, { reason: 'session_expired', durationMs: 0 }, undefined);
   });
 
   it('a wake clamps the wait to the time since the wake', async () => {
@@ -147,7 +147,7 @@ describe('RecoveryController', () => {
     await flush();
     vi.advanceTimersByTime(4_000);
     await ctl.recoverFromLostSession('session_lost', Date.now() - 10 * 60_000);
-    expect(host.reportRecovery).toHaveBeenCalledWith(100, { reason: 'session_lost', durationMs: 4_000 });
+    expect(host.reportRecovery).toHaveBeenCalledWith(100, { reason: 'session_lost', durationMs: 4_000 }, undefined);
   });
 
   it('with the card up, nothing retries any more', async () => {
@@ -174,6 +174,7 @@ describe('RecoveryController', () => {
     await flush();
     expect(host.reloadSession).toHaveBeenCalledWith(100);
     expect(host.showFailure).not.toHaveBeenCalled();
+    expect(host.reportRecovery).toHaveBeenCalledWith(100, expect.anything(), { code: 2, message: 'network', category: 'media' });
   });
 
   it('an undecodable copy goes to the fallback, and to the card only when none is left', async () => {
@@ -323,7 +324,7 @@ describe('RecoveryController', () => {
     await ctl.recoverFromLostSession('stall', frozenSince);
     vi.advanceTimersByTime(2_000);
     await flush();
-    expect(host.reportRecovery).toHaveBeenLastCalledWith(100, { reason: 'stall', durationMs: 2_000 });
+    expect(host.reportRecovery).toHaveBeenLastCalledWith(100, { reason: 'stall', durationMs: 2_000 }, undefined);
   });
 
   it('a backed-off recovery reloads at the position the host reads when it fires', async () => {

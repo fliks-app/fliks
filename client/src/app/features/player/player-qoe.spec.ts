@@ -344,6 +344,25 @@ describe('PlayerQoe', () => {
     );
   });
 
+  it('carries the error behind a fallback, its stream token redacted', () => {
+    qoe.onReload('a', 0, {
+      reason: 'direct_fallback',
+      error: { code: 3001, message: 'Source error at /api/stream/1?token=abc&sid=s', category: 'native' },
+    });
+    expect(reporter.record).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({
+        type: 'reload',
+        reason: 'direct_fallback',
+        code: 3001,
+        message: 'Source error at /api/stream/1?token=<redacted>&sid=s',
+        category: 'native',
+      }),
+      true,
+      expect.any(String),
+    );
+  });
+
   it('adds no reload event for a quality change, which has its own', () => {
     reporter.record.mockClear();
     qoe.onReload('a', 12, { reason: 'quality' });

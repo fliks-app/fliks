@@ -2,6 +2,7 @@ import type { EngineEventMap, PlaybackEngine } from '../../core/services/playbac
 import type { QoeRecoveryReason } from '../../core/services/api/qoe-api.service';
 import { isUndecodableError, limitRefusalOf, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { HEARTBEAT_MS } from '../../core/services/playback/playback-heartbeat';
+import type { QoeFailure } from './player-qoe';
 
 export type EngineError = EngineEventMap['error'];
 
@@ -38,7 +39,7 @@ export interface RecoveryHost {
   abandonReload(): void;
   /** Mint a fresh session and reload the engine at `pos`; `superseded` when another load owns the session. */
   reloadSession(pos: number): Promise<'done' | 'superseded'>;
-  reportRecovery(position: number, wait?: { reason: QoeRecoveryReason; durationMs: number }): void;
+  reportRecovery(position: number, wait?: { reason: QoeRecoveryReason; durationMs: number }, error?: QoeFailure): void;
 
   /** The receiver owns the session: no stall watch, wake resume or recovery. */
   isCasting?(): boolean;
@@ -353,11 +354,13 @@ export class RecoveryController {
       if (gen !== this.gen) return;
       const episode = this.episode;
       this.episode = null;
+      const engineError = this.lastFailure && 'engine' in this.lastFailure ? this.lastFailure.engine : undefined;
       this.host.reportRecovery(
         pos,
         episode
           ? { reason: episode.reason, durationMs: episode.quiet ? 0 : Date.now() - episode.since }
           : undefined,
+        engineError && { code: engineError.code, message: engineError.message, category: engineError.source },
       );
       this.awaitConfirm();
     } catch (e) {
