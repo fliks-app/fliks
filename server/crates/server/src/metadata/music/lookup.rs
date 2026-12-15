@@ -18,7 +18,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, HeaderValue},
+    http::{HeaderMap, HeaderValue, StatusCode},
     routing::{get, post},
 };
 use fliks_domain::{
@@ -33,7 +33,8 @@ use std::time::Duration;
 
 type Pairs = Query<Vec<(String, String)>>;
 
-/// How long the whole catalog gets, rate waits included, before the library parts answer alone.
+/// How long one catalog walk gets, rate waits included, before the library parts answer alone; each
+/// provider gets half, so a failover still has time.
 const CATALOG_CUT: Duration = Duration::from_secs(3);
 /// How long a resolve waits for a provider.
 const RESOLVE_CUT: Duration = Duration::from_secs(10);
@@ -70,7 +71,7 @@ async fn cached(
     (locale, viewer_lang): (&str, Option<&'static str>),
 ) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
     let key = cache_key(search, target, (None, None), locale);
-    let walk = Walk::search(target, CATALOG_CUT, viewer_lang, alone);
+    let walk = Walk::search(target, CATALOG_CUT / 2, viewer_lang, alone);
     walk_cached(st, first.into_iter(), search, &walk, key, |_| {}).await
 }
 
@@ -100,9 +101,19 @@ async fn catalog(st: &AppState, a: &Authed, text: &str, k: Kinds) -> Catalog {
             ..Catalog::default()
         };
     };
-    let search = Search::text(MediaKind::Album, text, None);
+    let search = &Search::text(MediaKind::Album, text, None);
     let locale = lang.tmdb_locale.as_str();
-    let walk = |target, first| cached(st, &search, target, first, (locale, a.lang()));
+    let walk = |target, first| async move {
+        let asked = cached(st, search, target, first, (locale, a.lang()));
+        tokio::time::timeout(CATALOG_CUT, asked)
+            .await
+            .unwrap_or_else(|_| {
+                Err(AppError::with_message(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    "timed out",
+                ))
+            })
+    };
     let mut c = Catalog::default();
     let all = st.metadata.music_search_providers();
     if !all.is_empty() {
@@ -223,13 +234,7 @@ pub async fn search(
         if !external {
             return Catalog::default();
         }
-        let failed = Catalog {
-            failed: true,
-            ..Catalog::default()
-        };
-        tokio::time::timeout(CATALOG_CUT, catalog(&st, &a, &text, k))
-            .await
-            .unwrap_or(failed)
+        catalog(&st, &a, &text, k).await
     };
     let (albums, tracks, artists, mut c) = tokio::join!(albums, tracks, artists, remote);
     for bucket in [&mut c.albums, &mut c.artists, &mut c.recordings] {

@@ -888,13 +888,13 @@ impl<'a> Run<'a> {
             self.state("approval").await;
             let waiting = Instant::now();
             loop {
-                if waiting.elapsed() > APPROVAL_MAX {
-                    return Err(fail("declined"));
-                }
                 match crate::requests::flow::status_of(&st.db, id)
                     .await?
                     .as_deref()
                 {
+                    Some("pending") if waiting.elapsed() > APPROVAL_MAX => {
+                        return Err(fail("declined"));
+                    }
                     Some("pending") => self.nap(APPROVAL_POLL).await?,
                     Some("failed") => return Err(fail("failed")),
                     Some("declined" | "removed") | None => return Err(fail("declined")),

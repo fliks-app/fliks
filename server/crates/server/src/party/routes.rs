@@ -98,7 +98,18 @@ impl PartyError {
     pub fn into_app(self) -> AppError {
         match self {
             Self::App(e) => e,
-            Self::Extra(s, key, ..) => AppError::with_message(s, key),
+            Self::Extra(s, key, field, value) => {
+                let shown = value.as_array().map_or_else(
+                    || value.to_string(),
+                    |l| {
+                        l.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    },
+                );
+                AppError::with_message(s, key).keyed(key, json!({ field: shown }))
+            }
             Self::Bare(s, _) => AppError::with_message(s, "failed"),
         }
     }

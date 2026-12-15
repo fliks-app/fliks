@@ -1839,8 +1839,8 @@ async fn approve_add(
 /// `pending`. `widen` makes a track request of an album whole.
 async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -> Res<Option<i32>> {
     let (id, key) = (row.id, row.key());
-    let sing =
-        crate::karaoke::requests::is_sing_track(st, id, row.user_id, row.recordings.as_deref())
+    let sing = !widen
+        && crate::karaoke::requests::is_sing_track(st, id, row.user_id, row.recordings.as_deref())
             .await;
     let widen = widen && row.recordings.take().is_some();
     let spec = ImportSpec {
