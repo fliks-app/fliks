@@ -118,6 +118,7 @@ describe('ArtistPreviewComponent', () => {
     expect(el.textContent).toContain('Ana');
     expect(el.querySelector('[data-testid="preview-failed"]')).toBeNull();
     (el.querySelector('[data-testid="discography-failed"] button') as HTMLButtonElement).click();
+    await settle(fixture);
     http.expectOne(DISCO).flush(discography());
     el = await settle(fixture);
     expect(el.querySelector('[data-testid="discography-failed"]')).toBeNull();
