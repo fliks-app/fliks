@@ -43,17 +43,20 @@ import { BlockingOverlayAction, BlockingOverlayComponent } from './shared/compon
 import { ServerBootService } from './core/services/server-boot.service';
 import { IS_STANDALONE_BUNDLE } from './core/utils/standalone-bundle';
 import { detectDevice } from './core/services/device.service';
+import { ReportProblemDialogComponent } from './shared/components/report-problem-dialog/report-problem-dialog';
+import { ReportProblemService } from './core/services/report-problem.service';
 
 @Component({
   selector: 'app-root',
   imports: [
     BackgroundComponent,
     RouterOutlet, ToastContainerComponent, ConfirmationModalComponent, FolderPickerModalComponent, SelectPickerComponent,
-    BlockingOverlayComponent, TranslatePipe],
+    BlockingOverlayComponent, ReportProblemDialogComponent, TranslatePipe],
   templateUrl: './app.html',
 })
 export class App implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
+  protected readonly reportProblem = inject(ReportProblemService);
   private readonly tvKeyboard = inject(TvKeyboardDeferralService);
   private readonly sse = inject(SseService);
   private readonly surface = inject(PlaybackSurface);

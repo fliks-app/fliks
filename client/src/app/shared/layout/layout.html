@@ -356,11 +356,6 @@
     <app-optimize-modal />
   }
 
-  <!-- Report-a-problem dialog, single instance, opened via ReportProblemService -->
-  @defer (when reportProblem.request(); prefetch on idle) {
-    <app-report-problem-dialog />
-  }
-
   <!-- Docked, the rail is the permanent column (the overlay grows over the page); below md and on phones it is the drawer's content. -->
   <div class="drawer-side z-40" [class.hidden]="navbar.railMode() === 'none'" [class.!overflow-visible]="navbar.railDocked()">
     <label for="sidebar" aria-hidden="true" class="drawer-overlay"></label>
