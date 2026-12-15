@@ -469,13 +469,7 @@ pub async fn search_hits(
         Some(found) => found,
         None => {
             let order = named.into_iter().chain(pinned);
-            let walk = Walk {
-                target,
-                cut: Some(PROVIDER_CUT),
-                lang: a.lang(),
-                alone,
-                on_empty: false,
-            };
+            let walk = Walk::search(target, PROVIDER_CUT, a.lang(), alone);
             let mut found = walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
             if book {
                 let wanted = title.as_deref().unwrap_or(&query);
@@ -773,6 +767,24 @@ pub(crate) struct Walk {
     pub on_empty: bool,
 }
 
+impl Walk {
+    /// A search: the first answer is final, empty or not.
+    pub fn search(
+        target: Option<Target>,
+        cut: Duration,
+        lang: Option<&'static str>,
+        alone: bool,
+    ) -> Self {
+        Self {
+            target,
+            cut: Some(cut),
+            lang,
+            alone,
+            on_empty: false,
+        }
+    }
+}
+
 /// What a walk found: the hits, the provider that gave them (none for an empty answer) and whether a
 /// provider tried before it failed or ran past the cut.
 pub(crate) struct Found {
@@ -781,10 +793,8 @@ pub(crate) struct Found {
     pub degraded: bool,
 }
 
-/// The answer of the first usable provider (`first` then the providers serving the kind), empty or not;
-/// the next is asked only when it fails or runs past the cut (or, with `on_empty`, answers empty), an
-/// error when none answered. `degraded` when a provider tried before the answering one failed.
-pub(crate) async fn walk(
+/// Identification walk: the hits of the first provider that answers non-empty (`Walk::on_empty`).
+pub async fn walk(
     st: &AppState,
     first: impl Iterator<Item = Namespace>,
     search: &Search<'_>,
@@ -807,6 +817,7 @@ pub(crate) async fn walk(
     .hits)
 }
 
+/// The answer of the first usable provider (`first`, then those serving the kind); an error when none answered.
 pub(crate) async fn walk_with(
     st: &AppState,
     first: impl Iterator<Item = Namespace>,
