@@ -118,6 +118,7 @@
     "skip_pre_roll": "Skip",
     "pause": "Pause",
     "next_episode": "Next episode",
+    "next_in": "in {{s}}s",
     "play_next": "Play next",
     "queue": "Queue",
     "chapters": "Chapters",

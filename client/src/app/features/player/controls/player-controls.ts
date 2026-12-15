@@ -143,11 +143,11 @@ export class PlayerControlsComponent {
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.surfaceClickTimer));
     // The floating cues lift by the bar's real height, which varies with layout and the seek OSD.
-    afterNextRender(() => {
+    effect((onCleanup) => {
       const bar = this.bottomBar().nativeElement;
       const ro = new ResizeObserver(() => this.barHeight.set(bar.offsetHeight));
       ro.observe(bar);
-      this.destroyRef.onDestroy(() => ro.disconnect());
+      onCleanup(() => ro.disconnect());
     });
     // Mirrors the open dropdown into the dismissable stack so the Capacitor hardware Back (intercepted in app.ts) closes it first.
     effect((onCleanup) => {
@@ -179,16 +179,22 @@ export class PlayerControlsComponent {
       this.lastPanelOpen = open;
       this.panelOpenChange.emit(open);
     });
-    // Cue countdown mirrors the progress sweep; reset to the full window when a cue (re)appears.
-    effect(() => {
-      if (this.showSkipIntro() || this.showNextCue()) {
-        this.skipCueKey();
-        this.cueCountdown.set(Math.ceil(this.cueDurationMs() / 1000));
-      }
-    });
-    // Tick down to 1, held while the bar is up or the cue is focused (the parent freezes its retract timer on the same conditions).
+    // The skip pill folds to its icon a while after it appears, or after its skip cue changes.
     effect((onCleanup) => {
-      if ((!this.showSkipIntro() && !this.showNextCue()) || this.visible() || this.cueFocused()) return;
+      this.skipCueSettled.set(false);
+      if (!this.showSkipIntro()) return;
+      this.skipCueKey();
+      const id = setTimeout(() => this.skipCueSettled.set(true), PlayerControlsComponent.SKIP_FOLD_MS);
+      onCleanup(() => clearTimeout(id));
+    });
+    // The end card's countdown mirrors its progress sweep; reset to the full window when the card appears.
+    effect(() => {
+      const ms = this.nextCountdownMs();
+      if (this.showNextCue() && ms !== null) this.cueCountdown.set(Math.ceil(ms / 1000));
+    });
+    // Tick down to 1, held while the bar is up or the card is focused (the parent freezes its timer on the same conditions).
+    effect((onCleanup) => {
+      if (!this.showNextCue() || this.nextCountdownMs() === null || this.visible() || this.cueFocused()) return;
       const id = setInterval(
         () => this.cueCountdown.update((n) => (n > 1 ? n - 1 : 1)),
         1000,
@@ -211,8 +217,7 @@ export class PlayerControlsComponent {
         this.cueFocused.set(false);
       }
     });
-    // Focus a floating cue as it mounts; each effect is driven by its cue's view-query signal (set only while its @if is live).
-    effect(() => this.autoFocusCue(this.skipIntroBtn()));
+    // The end card takes the focus as it mounts; the skip pill, up for the whole intro, never does.
     effect(() => this.autoFocusCue(this.nextEpisodeBtn()));
   }
   private lastPanelOpen = false;
@@ -333,25 +338,31 @@ export class PlayerControlsComponent {
   readonly showNextCue = input(false);
   /** Translation key of the skip button: the intro by default, or the commercial skip. */
   readonly skipCueLabel = input('player.skip_intro');
-  /** Identity of the skip cue: a change while it stays up restarts its sweep and countdown. */
+  /** Identity of the skip cue: a change while it stays up unfolds the pill again. */
   readonly skipCueKey = input('intro');
   /** Do not gate these on `!visible()`: unmounting a cue while `showSkipIntro` is true strands `cueFocused` (no blur).
    *  Hide them by retracting at the player level. */
   protected readonly skipIntroCue = computed(() => this.showSkipIntro());
   protected readonly nextItemCue = computed(() => this.showNextCue());
-  /** Shown for the whole pre-roll item, not a timed cue — no sweep, no countdown. */
+  private static readonly SKIP_FOLD_MS = 5000;
+  private readonly skipCueSettled = signal(false);
+  /** The skip pill shows its label while fresh, or while the viewer is on the controls or the pill. */
+  protected readonly skipCompact = computed(() => this.skipCueSettled() && !this.visible() && !this.cueFocused());
+  /** What the end card offers; null when the output does not share the queue. */
+  readonly nextItem = input<QueueItem | null>(null);
+  protected readonly nextImage = computed(() => this.nextItem()?.stillUrl ?? this.nextItem()?.fanartUrl ?? null);
+  /** Shown for the whole pre-roll item, not a timed cue: no countdown. */
   readonly showPreRollSkip = input(false);
-  /** How long a floating cue stays up, in ms — drives the in-button progress
-   *  sweep so it finishes exactly as the parent retracts the cue. */
-  readonly cueDurationMs = input(6000);
-  /** Seconds left before the skip-intro cue retracts, shown in the button as a
-   *  live countdown next to its progress sweep. */
+  /** The end card's countdown before the next item plays, in ms; null shows no countdown and no cancel. */
+  readonly nextCountdownMs = input<number | null>(null);
+  /** Seconds left before the next item plays, shown on the end card next to its progress sweep. */
   readonly cueCountdown = signal(0);
-  /** True while a floating cue holds focus; the player freezes its retract timer and the sweep/countdown freeze on it. */
+  /** True while a floating cue holds focus; the end card's countdown and sweep freeze on it. */
   readonly cueFocused = signal(false);
   readonly togglePlay = output<void>();
   readonly skipIntro = output<void>();
   readonly skipPreRoll = output<void>();
+  readonly cancelNext = output<void>();
   readonly tapOverlay = output<void>();
   /** An upward swipe from the bottom-right corner, where the reaction row sits. */
   readonly swipeReactions = output<void>();
@@ -535,8 +546,7 @@ export class PlayerControlsComponent {
   /** Desktop/TV play-pause button — focused on TV every time the controls
    *  bar reappears, so the next D-pad center triggers play/pause. */
   private readonly playPauseBtn = viewChild<ElementRef<HTMLButtonElement>>('playPauseBtn');
-  /** Floating skip-intro / next-episode cues — focused the instant they mount
-   *  (see the constructor effects) so TV / keyboard users can act on them. */
+  /** Floating skip pill and the end card's play button, which takes the focus as it mounts. */
   private readonly skipIntroBtn = viewChild<ElementRef<HTMLButtonElement>>('skipIntroBtn');
   private readonly nextEpisodeBtn = viewChild<ElementRef<HTMLButtonElement>>('nextEpisodeBtn');
 

@@ -452,13 +452,13 @@ router-outlet {
   }
 }
 
-/* In-button countdown overlay retracting right to left; duration bound inline to track the parent's timer. */
+/* End card countdown bar filling up; duration bound inline to track the parent's timer. */
 @keyframes player-cue-sweep {
   from {
-    width: 100%;
+    width: 0%;
   }
   to {
-    width: 0%;
+    width: 100%;
   }
 }
 
@@ -468,8 +468,7 @@ router-outlet {
   animation-fill-mode: both;
 }
 
-/* Reduced-motion: skip the sweep, leaving the button at full brightness; the
-   parent timer still retracts the cue on schedule. */
+/* Reduced-motion: no sweep; the countdown text still tells the time left. */
 @media (prefers-reduced-motion: reduce) {
   .player-cue-progress {
     animation: none;
@@ -506,6 +505,26 @@ router-outlet {
 }
 .player-floating-cue.controls-visible {
   bottom: calc(var(--bar-h, 13.5rem) - 2.25rem);
+}
+/* Cues rise in from below and sink back out; `translate`, so a TV focus lift (`scale`) is left alone. */
+.player-cue-in {
+  animation: player-cue-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.player-cue-out {
+  animation: player-cue-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes player-cue-in {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+@keyframes player-cue-out {
+  to {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
 }
 
 /* One global reduced-motion switch; TV keeps its focus lift, and spinners keep turning so a wait still reads as one. */

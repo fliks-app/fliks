@@ -2219,6 +2219,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     outroMarker: () => this.outroMarker(),
     currentTime: () => this.currentTime(),
     upNext: () => this.queueCtl.upNext(),
+    // A party's next item is the host's call, never a countdown on every member.
+    autoplay: () => this.queueCtl.autoplayEnabled() && !this.partyCtl.active(),
+    playNext: () => this.onNext(),
     engaged: () => this.chrome.visible() || (this.controls()?.cueFocused() ?? false),
     hasEngine: () => !!this.engine,
     seek: (t) => this.seekInternal(t),
@@ -2244,7 +2247,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       activeQualityId: this.activeQualityId,
       skipCue: computed(() => {
         if (this.cues.commercialCueVisible()) return { labelKey: 'player.edl.skip_commercial' };
-        return this.cues.skipIntroVisible() ? { labelKey: 'player.skip_intro' } : null;
+        return this.cues.inIntroRange() ? { labelKey: 'player.skip_intro' } : null;
       }),
       timeline: computed(() => ({
         intro: this.introMarker(),
@@ -2269,8 +2272,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private detachLocalOutput: () => void = () => {};
 
   private readonly cueTimerPauseEffect = effect(() => this.cues.syncTimers());
-  private readonly skipIntroCueEffect = effect(() => this.cues.syncIntroCue());
-  private readonly commercialCueEffect = effect(() => this.cues.syncCommercialCue());
   private readonly nextEpisodeCueEffect = effect(() => this.cues.syncNextEpisodeCue());
 
   /** Auto-skip when the cursor enters the intro window, the setting is on, this episode wasn't already
