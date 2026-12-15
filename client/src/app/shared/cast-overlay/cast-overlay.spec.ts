@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { computed, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceService } from '../../core/services/device.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { NowPlayingMetadataService } from '../../core/services/playback/now-playing-metadata.service';
@@ -118,6 +118,10 @@ function setup(over: { local?: boolean; tv?: boolean; fileId?: number; account?:
 }
 
 describe('CastOverlayComponent', () => {
+  // jsdom 31.1 matches media queries against its 1024px window: these specs run the phone layout.
+  beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+  afterEach(() => vi.unstubAllGlobals());
+
   afterEach(() => TestBed.resetTestingModule());
 
   it('shows the device and title while playing elsewhere', () => {

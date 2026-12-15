@@ -3,12 +3,21 @@ import { afterEach, vi } from 'vitest';
 // isolate:false keeps evaluated modules between files, so a spec's vi.mock would leak into the next ones.
 vi.resetModules();
 
-// jsdom 31 shares one interval between rAF and focus fixup; created under fake timers it stays dead for the worker.
+// jsdom 31.2 drives rAF and focus fixup from one setTimeout: armed under fake timers it never fires again.
 const frameKeepAlive = globalThis as { __frameKeepAlive?: boolean };
 if (!frameKeepAlive.__frameKeepAlive) {
   frameKeepAlive.__frameKeepAlive = true;
   const raf = window.requestAnimationFrame.bind(window);
-  const loop = (): number => raf(loop);
+  const realSetTimeout = globalThis.setTimeout;
+  const loop = (): void => {
+    const current = globalThis.setTimeout;
+    globalThis.setTimeout = realSetTimeout;
+    try {
+      raf(loop);
+    } finally {
+      globalThis.setTimeout = current;
+    }
+  };
   loop();
 }
 
