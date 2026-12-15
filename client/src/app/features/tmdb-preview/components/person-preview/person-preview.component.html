@@ -1,0 +1,67 @@
+<div class="flex flex-col gap-6 pt-4">
+  @if (head(); as h) {
+    <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography">
+      @if (page(); as p) {
+        @if (p.person.knownForDepartment) {
+          <span class="badge badge-ghost">{{ p.person.knownForDepartment }}</span>
+        }
+        @if (p.person.birthday) {
+          <p class="text-sm text-base-content/60">
+            {{ p.person.birthday }}
+            @if (p.person.placeOfBirth) {
+              - {{ p.person.placeOfBirth }}
+            }
+            @if (p.person.deathday) {
+              - {{ p.person.deathday }}
+            }
+          </p>
+        }
+      }
+      @if (page()?.person?.personId; as id) {
+        <a headerActions class="btn btn-primary btn-sm self-start" [routerLink]="['/persons', id]" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
+      }
+    </app-person-header>
+  }
+
+  @if (failed()) {
+    <div role="alert" class="alert alert-error" data-testid="preview-failed">
+      <span>{{ 'music.load_failed' | translate }}</span>
+      <button type="button" class="btn btn-sm" (click)="load()">{{ 'common.retry' | translate }}</button>
+    </div>
+  } @else if (page(); as p) {
+    @if (p.cast.length) {
+      <section>
+        <h2 class="text-lg font-semibold mb-3">{{ 'person_detail.as_actor' | translate }}</h2>
+        <app-media-grid>
+          @for (c of p.cast; track c.externalId + (c.character || '')) {
+            <app-media-card [imageUrl]="c.posterUrl" [title]="c.title" [subtitle]="subtitleFor(c)" [rating]="c.rating" [badge]="c.mediaId ? 'library' : null" [link]="creditLink(c)" [fanartUrl]="c.fanartUrl ?? null" />
+          }
+        </app-media-grid>
+      </section>
+    }
+    @if (p.crew.length) {
+      <section>
+        <h2 class="text-lg font-semibold mb-3">{{ 'person_detail.as_crew' | translate }}</h2>
+        <app-media-grid>
+          @for (c of p.crew; track c.externalId + (c.job || '')) {
+            <app-media-card [imageUrl]="c.posterUrl" [title]="c.title" [subtitle]="subtitleFor(c)" [rating]="c.rating" [badge]="c.mediaId ? 'library' : null" [link]="creditLink(c)" [fanartUrl]="c.fanartUrl ?? null" />
+          }
+        </app-media-grid>
+      </section>
+    }
+    @if (p.works.length) {
+      <section>
+        <h2 class="text-lg font-semibold mb-3">{{ 'books_people.bibliography' | translate }}</h2>
+        <app-media-grid>
+          @for (w of p.works; track w.provider + w.externalId) {
+            <app-media-card [imageUrl]="w.posterUrl" [title]="w.title" [subtitle]="w.year?.toString()" [badge]="w.existingMediaId != null ? 'library' : null" [hideStatusBar]="true" [link]="workLink(w)" />
+          }
+        </app-media-grid>
+      </section>
+    }
+  } @else {
+    <div class="flex justify-center py-12" data-testid="preview-loading">
+      <span class="loading loading-spinner loading-lg"></span>
+    </div>
+  }
+</div>

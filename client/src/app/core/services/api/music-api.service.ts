@@ -13,6 +13,7 @@ import type {
   AlbumCandidate,
   AlbumPreview,
   AlbumPreviewTrack,
+  ArtistPage,
   ComposerWork,
   Discography,
   MusicPersonRow,
@@ -102,6 +103,12 @@ export class MusicApiService {
   /** The add preview of an album: its hit, artists and the tracklist of the release it names (a group's main release). */
   albumPreview(provider: string, externalId: string): Promise<AlbumPreview> {
     return firstValueFrom(this.http.get<AlbumPreview>(`/api/metadata/${encodeURIComponent(provider)}/album/${encodeURIComponent(externalId)}`));
+  }
+
+  /** A provider's artist page: biography, albums and popular tracks, nothing written to the library. */
+  async artistPage(provider: string, externalId: string): Promise<ArtistPage> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.catalogPages))) throw new Error('catalog pages unsupported');
+    return firstValueFrom(this.http.get<ArtistPage>(`/api/metadata/${encodeURIComponent(provider)}/artist/${encodeURIComponent(externalId)}`));
   }
 
   /** The tracklist of the release an album added to the library would be (the id names a release or its group). */

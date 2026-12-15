@@ -1161,13 +1161,14 @@
     "clear": "Borrar",
     "zone_library": "En su biblioteca",
     "zone_provider": "Fuera de su biblioteca",
+    "zone_catalog": "Catálogo",
+    "scope_podcast": "Podcasts",
     "filter_music": "Música",
     "partial": "Algunos proveedores no respondieron a tiempo.",
     "not_in_catalog": "No encontrado en el catálogo",
     "scope_video": "Vídeo",
     "scope_people": "Miembros",
     "kind_all": "Todos",
-    "top_result": "Mejor resultado",
     "titles": "Títulos",
     "see_all": "Ver todo",
     "catalog_unavailable": "Catálogo no disponible",
@@ -1332,7 +1333,6 @@
     "filter_production": "Productores"
   },
   "person_detail": {
-    "local_credits": "En mi biblioteca",
     "all_credits": "Toda la filmografía",
     "as_actor": "Como actor",
     "as_crew": "Como equipo técnico",
@@ -5977,9 +5977,7 @@
   "podcast": {
     "add_title": "Añadir podcast",
     "add": "Añadir",
-    "open": "Abrir",
     "search_placeholder": "Busca o pega la dirección del feed",
-    "no_results": "No se encontró ningún podcast.",
     "no_provider": "No hay ningún plugin de podcasts instalado. Instala uno desde el catálogo de plugins para añadir podcasts.",
     "open_catalogue": "Abrir el catálogo de plugins",
     "latest": "Último episodio",
@@ -6089,7 +6087,6 @@
     "no_entries": "Sin entradas",
     "standalone": "Otras obras",
     "bibliography": "Más de este autor",
-    "add": "Añadir",
     "no_works": "Ninguna obra en la biblioteca"
   },
   "books_search": {
@@ -6535,7 +6532,6 @@
     "preview_failed": "No se pudo cargar este álbum",
     "open_in_library": "Abrir en tu biblioteca",
     "load_failed": "No se pudo cargar esta página",
-    "discography_partial": "El proveedor no respondió: faltan los álbumes que no están en tu biblioteca",
     "works": "Obras",
     "no_works": "Aún no hay obras",
     "recording_count_one": "{{count}} grabación",
@@ -6576,6 +6572,8 @@
     "version_count_other": "{{count}} versiones",
     "orphan_files": "Archivos fuera de la edición",
     "other_versions": "Otras versiones",
+    "full_discography": "Discografía completa",
+    "all_editions": "Todas las ediciones",
     "confirm_delete_shared_one": "¿Eliminar «{{title}}» de la biblioteca? {{count}} pista de otro álbum reproduce estos archivos y se volverá a buscar. Los archivos asociados también se eliminarán del disco. Esta acción es irreversible.",
     "confirm_delete_shared_other": "¿Eliminar «{{title}}» de la biblioteca? {{count}} pistas de otros álbumes reproducen estos archivos y se volverán a buscar. Los archivos asociados también se eliminarán del disco. Esta acción es irreversible.",
     "add_album": "Añadir el álbum",

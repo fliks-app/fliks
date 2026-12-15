@@ -787,7 +787,7 @@ describe('media-card preview handoff', () => {
     const h = await createFixture(FULL_MEMBER, {
       imageUrl: '/api/images/media/5/poster/AbC_-123456789012345',
       title: 'Placeholder',
-      link: ['/add/tv', 'tvdb', '42'],
+      link: ['/discover/tv', 'tvdb', '42'],
     });
     const card = h.fixture.componentInstance;
 

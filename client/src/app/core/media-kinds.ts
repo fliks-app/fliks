@@ -13,7 +13,7 @@ export interface LevelDescriptor {
 export interface KindDescriptor {
   /** Route segment of the detail page, without the leading slash. */
   segment: string;
-  /** The kind in the metadata API path, the `/add/*` route and the view-transition name. */
+  /** The kind in the metadata API path, the `/discover/*` route and the view-transition name. */
   providerSegment: string;
   /** Key of the request-type label. */
   requestLabelKey: string;
@@ -158,7 +158,7 @@ export function kindOfListFilter(filter: 'all' | MediaType): MediaType {
   return filter === 'all' ? DEFAULT_LIST_KIND : filter;
 }
 
-/** Regex alternations over every kind's detail segment and `/add/*` segment. */
+/** Regex alternations over every kind's detail segment and `/discover/*` segment. */
 export const DETAIL_SEGMENTS_PATTERN = MEDIA_KINDS.map((k) => KIND_REGISTRY[k].segment).join('|');
 export const PROVIDER_SEGMENTS_PATTERN = MEDIA_KINDS.map((k) => KIND_REGISTRY[k].providerSegment).join('|');
 

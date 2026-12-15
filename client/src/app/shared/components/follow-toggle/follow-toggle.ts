@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
@@ -56,7 +56,13 @@ export class FollowToggleComponent {
   private readonly translate = inject(TranslateService);
 
   readonly kind = input.required<'person' | 'series'>();
-  readonly targetId = input.required<number>();
+  /** Null while the person is not in the library: `resolveTarget` creates it when the user starts following. */
+  readonly targetId = input.required<number | null>();
+  readonly resolveTarget = input<(() => Promise<number>) | null>(null);
+  private readonly resolved = signal<number | null>(null);
+  /** The id `resolveTarget` made, once following saved. */
+  readonly targetResolved = output<number>();
+  private readonly id = computed(() => this.targetId() ?? this.resolved());
   /** A person is an author (books) or an artist (albums). */
   readonly role = input<'author' | 'artist'>('author');
 
@@ -86,14 +92,16 @@ export class FollowToggleComponent {
     });
   }
 
-  private async load(id: number) {
+  private async load(id: number | null) {
     this.available.set(false);
     this.editing.set(false);
     if (!this.auth.hasPermission('media.create')) return;
     try {
       const libs = (await this.librariesApi.listMine()).filter((l) => l.mediaTypes.includes(this.role() === 'artist' ? 'album' : 'book'));
       let canFollow = true;
-      if (this.kind() === 'person') {
+      if (id === null) {
+        this.current.set(null);
+      } else if (this.kind() === 'person') {
         const state = await this.api.personFollow(id, this.roleParam());
         this.current.set(state.follow);
         canFollow = state.canFollow;
@@ -121,7 +129,12 @@ export class FollowToggleComponent {
     this.busy.set(true);
     try {
       const body = { libraryId, wants: this.wants(), ...(this.roleParam() && { role: this.roleParam(), scope: this.scope() }) };
-      const id = this.targetId();
+      let id = this.id();
+      if (id === null) {
+        id = await this.resolveTarget()!();
+        this.resolved.set(id);
+        this.targetResolved.emit(id);
+      }
       if (this.kind() === 'person') {
         this.current.set((await this.api.followPerson(id, body)).follow);
       } else {
@@ -138,7 +151,7 @@ export class FollowToggleComponent {
     if (this.busy()) return;
     this.busy.set(true);
     try {
-      const id = this.targetId();
+      const id = this.id()!;
       await (this.kind() === 'person' ? this.api.unfollowPerson(id, this.roleParam()) : this.api.unwatchSeries(id));
       this.current.set(null);
       this.editing.set(false);

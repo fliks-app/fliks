@@ -4,6 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
+import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
 import { MusicApiService } from '../../../../core/services/api/music-api.service';
 import type { AlbumPreview, AlbumPreviewTrack } from '../../../../core/services/api/music.models';
 import { LibrariesApiService, type LibrarySummary } from '../../../../core/services/api/libraries-api.service';
@@ -37,6 +38,7 @@ export class AlbumPreviewComponent implements OnInit {
   private readonly requests = inject(RequestsService);
   private readonly host = inject(PREVIEW_HOST);
   private readonly music = inject(MusicApiService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
   private readonly auth = inject(AuthService);
   private readonly librariesApi = inject(LibrariesApiService);
@@ -138,12 +140,12 @@ export class AlbumPreviewComponent implements OnInit {
   }
 
   protected async openArtist(externalId: string): Promise<void> {
-    try {
-      const { id } = await this.music.resolveArtist({ provider: 'musicbrainz', externalId });
-      await this.router.navigate(['/artists', id]);
-    } catch {
-      /* the global error toast says why */
+    if (this.serverVersion.supports(SERVER_SINCE.catalogPages)) {
+      await this.router.navigate(['/discover/artist', 'musicbrainz', externalId]);
+      return;
     }
+    const { id } = await this.music.resolveArtist({ provider: 'musicbrainz', externalId });
+    await this.router.navigate(['/artists', id]);
   }
 
   protected open(): void {

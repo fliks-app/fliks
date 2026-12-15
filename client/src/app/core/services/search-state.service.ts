@@ -12,18 +12,18 @@ const EXTERNAL_KEY = 'fliks-search-external';
 
 /** The type selector: `video` and `music` hold every kind of their group, the others one each. */
 export type SearchScope =
-  | 'all' | 'video' | 'movie' | 'series' | 'book' | 'music' | 'music-tracks' | 'music-artists' | 'music-albums' | 'people';
-const SCOPES: SearchScope[] = ['all', 'video', 'movie', 'series', 'book', 'music', 'music-tracks', 'music-artists', 'music-albums', 'people'];
+  | 'all' | 'video' | 'movie' | 'series' | 'book' | 'podcast' | 'music' | 'music-tracks' | 'music-artists' | 'music-albums' | 'people';
+const SCOPES: SearchScope[] = ['all', 'video', 'movie', 'series', 'book', 'podcast', 'music', 'music-tracks', 'music-artists', 'music-albums', 'people'];
 const SCOPE_KEY = 'fliks-search-scope';
 
 /** What one search asks: the library and the providers, each of its own kinds. */
 export type SearchSource =
-  | 'media' | 'music' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book';
+  | 'media' | 'music' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book' | 'podcast';
 
 export type MoreList = 'media' | 'video' | 'discover';
 
 export const LOCAL_SOURCES: SearchSource[] = ['media', 'music', 'authors', 'series', 'persons'];
-export const PROVIDER_SOURCES: SearchSource[] = ['music', 'movie', 'tv', 'book'];
+export const PROVIDER_SOURCES: SearchSource[] = ['music', 'movie', 'tv', 'book', 'podcast'];
 
 @Injectable({ providedIn: 'root' })
 export class SearchStateService {
@@ -49,6 +49,7 @@ export class SearchStateService {
   readonly movieHits = signal<SearchHit[]>([]);
   readonly seriesHits = signal<SearchHit[]>([]);
   readonly bookHits = signal<SearchHit[]>([]);
+  readonly podcastHits = signal<SearchHit[]>([]);
   readonly albumHits = signal<SearchHit[]>([]);
   readonly artistHits = signal<ArtistHit[]>([]);
   readonly recordingHits = signal<RecordingHit[]>([]);
@@ -156,6 +157,8 @@ export class SearchStateService {
   readonly videoHeld = computed(() => this.externalResults().filter((r) => r.existingMediaId != null && !this.localMediaIds().has(r.existingMediaId)));
   readonly booksToAdd = computed(() => this.applyPanelFilters(this.bookHits().filter((r) => r.existingMediaId == null)));
   readonly booksHeld = computed(() => this.bookHits().filter((r) => r.existingMediaId != null && !this.localMediaIds().has(r.existingMediaId)));
+  readonly podcastsToAdd = computed(() => this.podcastHits().filter((r) => r.existingMediaId == null));
+  readonly podcastsHeld = computed(() => this.podcastHits().filter((r) => r.existingMediaId != null && !this.localMediaIds().has(r.existingMediaId)));
 
   /** Sorts only on a rating/recency pick (default keeps provider relevance); genre matches by TMDB id with a name fallback. */
   applyPanelFilters<T extends SearchHit>(rows: T[]): T[] {
@@ -195,7 +198,7 @@ export class SearchStateService {
   /** Empties every zone and its pending marks. */
   clearResults() {
     for (const l of [this.localResults, this.localAlbums, this.localTracks, this.localArtists, this.localAuthors, this.localSeries, this.localPersons, this.peopleResults]) (l as WritableSignal<unknown[]>).set([]);
-    for (const l of [this.movieHits, this.seriesHits, this.bookHits, this.albumHits, this.artistHits, this.recordingHits]) (l as WritableSignal<unknown[]>).set([]);
+    for (const l of [this.movieHits, this.seriesHits, this.bookHits, this.podcastHits, this.albumHits, this.artistHits, this.recordingHits]) (l as WritableSignal<unknown[]>).set([]);
     this.moreVideoHits.set([]);
     this.canMore.update((s) => new Set([...s].filter((k) => k === 'discover')));
     this.loadingMore.update((s) => new Set([...s].filter((k) => k === 'discover')));

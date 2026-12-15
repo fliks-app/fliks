@@ -1161,13 +1161,14 @@
     "clear": "Löschen",
     "zone_library": "In Ihrer Bibliothek",
     "zone_provider": "Nicht in Ihrer Bibliothek",
+    "zone_catalog": "Katalog",
+    "scope_podcast": "Podcasts",
     "filter_music": "Musik",
     "partial": "Einige Anbieter haben nicht rechtzeitig geantwortet.",
     "not_in_catalog": "Nicht im Katalog gefunden",
     "scope_video": "Video",
     "scope_people": "Mitglieder",
     "kind_all": "Alle",
-    "top_result": "Bestes Ergebnis",
     "titles": "Titel",
     "see_all": "Alle anzeigen",
     "catalog_unavailable": "Katalog nicht verfügbar",
@@ -1332,7 +1333,6 @@
     "filter_production": "Produzenten"
   },
   "person_detail": {
-    "local_credits": "In meiner Bibliothek",
     "all_credits": "Gesamte Filmografie",
     "as_actor": "Als Schauspieler",
     "as_crew": "Als technisches Team",
@@ -5977,9 +5977,7 @@
   "podcast": {
     "add_title": "Podcast hinzufügen",
     "add": "Hinzufügen",
-    "open": "Öffnen",
     "search_placeholder": "Suchen oder Feed-Adresse einfügen",
-    "no_results": "Kein Podcast gefunden.",
     "no_provider": "Es ist kein Podcast-Plugin installiert. Installiere eines aus dem Plugin-Katalog, um Podcasts hinzuzufügen.",
     "open_catalogue": "Plugin-Katalog öffnen",
     "latest": "Neueste Folge",
@@ -6089,7 +6087,6 @@
     "no_entries": "Keine Einträge",
     "standalone": "Weitere Werke",
     "bibliography": "Weitere Werke dieses Autors",
-    "add": "Hinzufügen",
     "no_works": "Keine Werke in der Bibliothek"
   },
   "books_search": {
@@ -6535,7 +6532,6 @@
     "preview_failed": "Dieses Album konnte nicht geladen werden",
     "open_in_library": "In Ihrer Bibliothek öffnen",
     "load_failed": "Diese Seite konnte nicht geladen werden",
-    "discography_partial": "Der Anbieter hat nicht geantwortet: Alben außerhalb deiner Bibliothek fehlen",
     "works": "Werke",
     "no_works": "Noch keine Werke",
     "recording_count_one": "{{count}} Aufnahme",
@@ -6576,6 +6572,8 @@
     "version_count_other": "{{count}} Versionen",
     "orphan_files": "Dateien außerhalb der Veröffentlichung",
     "other_versions": "Weitere Versionen",
+    "full_discography": "Gesamte Diskografie",
+    "all_editions": "Alle Ausgaben",
     "confirm_delete_shared_one": "„{{title}}“ aus der Bibliothek löschen? {{count}} Titel eines anderen Albums spielt diese Dateien ab und wird erneut gesucht. Die zugehörigen Dateien werden außerdem von der Festplatte gelöscht. Diese Aktion ist unwiderruflich.",
     "confirm_delete_shared_other": "„{{title}}“ aus der Bibliothek löschen? {{count}} Titel anderer Alben spielen diese Dateien ab und werden erneut gesucht. Die zugehörigen Dateien werden außerdem von der Festplatte gelöscht. Diese Aktion ist unwiderruflich.",
     "add_album": "Album hinzufügen",

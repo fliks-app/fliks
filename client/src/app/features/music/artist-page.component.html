@@ -18,6 +18,12 @@
               {{ 'media_detail.edit_details' | translate }}
             </button>
           }
+          @if (catalog(); as c) {
+            <a class="btn btn-sm gap-2" [routerLink]="c.commands" data-testid="see-in-catalog">
+              <svg [lucideIcon]="icons.Globe" class="size-4"></svg>
+              {{ 'music.full_discography' | translate }}
+            </a>
+          }
           <app-music-download-button [tracks]="tracks" [showLabel]="true" buttonClass="btn btn-sm gap-2" />
         </div>
       }
@@ -47,39 +53,7 @@
       </app-media-grid>
     </section>
   } @else if (data(); as d) {
-    @if (popular().length) {
-      <section data-testid="popular">
-        <h2 class="text-lg font-semibold mb-3">{{ 'music.popular' | translate }}</h2>
-        <ol class="flex flex-col gap-1 max-w-3xl scroll-ring-safe">
-          @for (p of popular(); track p.recordingId) {
-            <li class="flex items-center gap-1 rounded-lg pe-1 hover:bg-base-200" data-testid="popular-track">
-              @if (p.track; as t) {
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="!t.hasFile" [attr.aria-label]="'music.play_track' | translate: { title: p.title }" (click)="play(p)">
-                  <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
-                </button>
-                <span class="size-8 shrink-0"></span>
-              } @else {
-                <div class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 opacity-50">
-                  <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
-                </div>
-                <span class="flex size-8 shrink-0 items-center justify-center" data-testid="track-state">
-                  @if (isAsked(p)) {
-                    <svg [lucideIcon]="icons.Clock" class="size-5 text-base-content/60" role="img" [attr.aria-label]="(auto() ? 'music.status_searching' : 'music.status_requested') | translate" data-testid="track-wanted"></svg>
-                  } @else if (p.albumExternalId && canRequest()) {
-                    <button type="button" class="flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-base-300 focus-visible:outline-2" (click)="want(p)" [attr.aria-label]="(auto() ? 'music.add_track' : 'music.request_track') | translate" data-testid="add-track">
-                      <svg [lucideIcon]="icons.Plus" class="size-5"></svg>
-                    </button>
-                  }
-                </span>
-              }
-            </li>
-          }
-        </ol>
-        @if (popular().length < d.popular.length) {
-          <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="popularShown.set(10)">{{ 'common.show_more' | translate }}</button>
-        }
-      </section>
-    }
+    <app-popular-tracks [tracks]="d.popular" />
 
     @if (filled().length) {
       <section data-testid="discography">
@@ -94,40 +68,15 @@
           </div>
         }
         <app-media-grid>
-          @for (c of cards(); track c.album.mediaId ?? c.album.externalId ?? c.album.title) {
+          @for (c of cards(); track c.album.mediaId) {
             @let a = c.album;
-            @if (c.media) {
-              <app-media-card [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="a.posterUrl" [title]="a.title" [subtitle]="albumLabel(a)" [link]="['/albums', '' + a.mediaId]" />
-            } @else {
-              <app-media-card
-                [square]="true"
-                kind="album"
-                [imageUrl]="a.posterUrl"
-                [title]="a.title"
-                [subtitle]="albumLabel(a)"
-                badge="absent"
-                [hideStatusBar]="true"
-                [link]="a.externalId ? ['/add/album', 'musicbrainz', a.externalId] : null"
-              >
-                @if (a.externalId && canRequest()) {
-                  <button cardCaption type="button" class="btn btn-xs btn-outline mt-1 gap-1" data-testid="add-album" (click)="wantAlbum(a)">
-                    <svg [lucideIcon]="icons.Plus" class="size-3.5"></svg>
-                    {{ (auto() ? 'music.add_album' : 'music.request_album') | translate }}
-                  </button>
-                }
-              </app-media-card>
-            }
+            <app-media-card [media]="c.media" [actionsOnly]="true" [square]="true" [imageUrl]="a.posterUrl" [title]="a.title" [subtitle]="albumLabel(a)" [link]="['/albums', '' + a.mediaId]" />
           }
         </app-media-grid>
       </section>
     }
 
-    @if (d.partial) {
-      <div role="alert" class="alert alert-warning" data-testid="discography-partial">
-        <span>{{ 'music.discography_partial' | translate }}</span>
-        <button type="button" class="btn btn-sm" (click)="retry()">{{ 'common.retry' | translate }}</button>
-      </div>
-    } @else if (!filled().length) {
+    @if (!filled().length) {
       <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
     }
   } @else if (failed()) {
@@ -137,16 +86,3 @@
     </div>
   }
 </div>
-
-<ng-template #line let-p>
-  <app-track-line [title]="p.title" [subtitle]="p.albumTitle" [durationSeconds]="p.durationMs ? p.durationMs / 1000 : null">
-    <span lead class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
-      <svg [lucideIcon]="icons.Music" class="size-4 text-base-content/40"></svg>
-      @if (p.coverUrl) {
-        <img [cachedSrc]="p.coverUrl | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
-      }
-    </span>
-  </app-track-line>
-</ng-template>
-
-<app-add-dialog (done)="onAdded()" />

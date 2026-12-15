@@ -1,7 +1,7 @@
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
 import { weightedProgress } from '../../core/services/karaoke/karaoke-prep';
 import type { CardAction } from '../../core/services/card-actions.service';
-import type { ArtistAlbum, ArtistAlbumGroup, Track, TrackArtist, TrackRow, TrackWork } from '../../core/services/api/music.models';
+import type { ArtistAlbum, Track, TrackArtist, TrackRow, TrackWork } from '../../core/services/api/music.models';
 
 /** `m:ss`, or `h:mm:ss` from an hour up. */
 export function formatDuration(seconds: number | null | undefined): string {
@@ -114,8 +114,8 @@ export function discographyTab(a: Pick<ArtistAlbum, 'primaryType' | 'secondaryTy
 }
 
 /** One card per release group: the release holding most owned tracks stands for it. */
-export function groupReleases(albums: ArtistAlbum[]): ArtistAlbumGroup[] {
-  const groups = new Map<string, ArtistAlbumGroup>();
+export function groupReleases<A extends ArtistAlbum>(albums: A[]): (A & { versions: number })[] {
+  const groups = new Map<string, A & { versions: number }>();
   albums.forEach((a, i) => {
     const key = a.releaseGroupId ?? `solo:${i}`;
     const cur = groups.get(key);
@@ -126,14 +126,14 @@ export function groupReleases(albums: ArtistAlbum[]): ArtistAlbumGroup[] {
 }
 
 /** The albums by tab, owned and missing together: those holding a popular track first, in its order, then newest first. */
-export function discographyTabs(albums: ArtistAlbum[], popular: { albumExternalId?: string | null }[] = []): Record<DiscographyTab, ArtistAlbumGroup[]> {
-  const out: Record<DiscographyTab, ArtistAlbumGroup[]> = { albums: [], singles: [], compilations: [], other: [] };
+export function discographyTabs<A extends ArtistAlbum>(albums: A[], popular: { albumExternalId?: string | null }[] = []): Record<DiscographyTab, (A & { versions: number })[]> {
+  const out: Record<DiscographyTab, (A & { versions: number })[]> = { albums: [], singles: [], compilations: [], other: [] };
   for (const a of groupReleases(albums)) out[discographyTab(a)].push(a);
   const rank = new Map<string, number>();
   popular.forEach((p, i) => p.albumExternalId && !rank.has(p.albumExternalId) && rank.set(p.albumExternalId, i));
-  const rankOf = (a: ArtistAlbumGroup) => Math.min(rank.get(a.externalId ?? '') ?? Infinity, rank.get(a.releaseGroupId ?? '') ?? Infinity);
+  const rankOf = (a: A) => Math.min(rank.get(a.externalId ?? '') ?? Infinity, rank.get(a.releaseGroupId ?? '') ?? Infinity);
   // Infinity - Infinity is NaN, which falls through to the year like a tie.
-  const order = (a: ArtistAlbumGroup, b: ArtistAlbumGroup) =>
+  const order = (a: A & { versions: number }, b: A & { versions: number }) =>
     rankOf(a) - rankOf(b) || (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title);
   for (const k of DISCOGRAPHY_TABS) out[k].sort(order);
   return out;
