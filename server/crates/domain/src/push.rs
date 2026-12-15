@@ -32,7 +32,7 @@ pub fn english(path: &str) -> Option<&'static str> {
         "request_declined.title" => "Request declined",
         "request_declined.body" => "{{title}} was declined",
         "request_available.title" => "Now available",
-        "request_available.body" => "{{title}} is ready to watch",
+        "request_available.body" => "{{title}} is available",
         "request_created.title" => "New request",
         "request_created.body" => "{{user}} requested {{title}}",
         "problem_created.title" => "New problem report",
