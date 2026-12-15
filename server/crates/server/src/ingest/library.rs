@@ -145,7 +145,8 @@ pub async fn ingest(
     } else {
         Default::default()
     };
-    let mut placed: Vec<(books::Placed, PathBuf)> = vec![];
+    let mut family = Family::Video;
+    let hold = book.then(|| st.ingest.settle.hold(media.id));
     for f in chosen {
         if super::post_import::stopped() {
             break;
@@ -207,12 +208,33 @@ pub async fn ingest(
             continue;
         }
         if book {
-            let pending: Vec<String> = placed.iter().map(|(p, _)| p.rel.clone()).collect();
-            match ctx
-                .one_book(&f, parts.get(&f.path).copied(), &pending)
-                .await?
-            {
-                Placed::Book(b) => placed.push((b, f.path.clone())),
+            match ctx.one_book(&f, parts.get(&f.path).copied()).await? {
+                // Registered as it lands: a watch finds every placed part linked already.
+                Placed::Book(b) => {
+                    let reg = super::register_files(
+                        st,
+                        media.media_type,
+                        media.id,
+                        &[b],
+                        req.language.as_deref(),
+                        req.files.iter().find_map(|f| f.episode_id),
+                    )
+                    .await?;
+                    out.errors.extend(reg.conflicts);
+                    for r in reg.files {
+                        family = r.family;
+                        out.imported.push(Imported {
+                            file_id: r.file_id,
+                            relative_path: r.rel,
+                            quality: r.format,
+                            episode_id: None,
+                            season_number: None,
+                            episode_number: None,
+                            episode_end: None,
+                            source_path: f.path.clone(),
+                        });
+                    }
+                }
                 Placed::Present => out
                     .already_present
                     .push(f.path.to_string_lossy().into_owned()),
@@ -234,45 +256,12 @@ pub async fn ingest(
             Placed::Retry(e) => out.retry.push(Turned::new(&f.path, e)),
         }
     }
-    let mut family = Family::Video;
-    if !placed.is_empty() {
-        let files: Vec<books::Placed> = placed
-            .iter()
-            .map(|(p, _)| books::Placed {
-                folder_id: p.folder_id,
-                rel: p.rel.clone(),
-                abs: p.abs.clone(),
-            })
-            .collect();
-        let reg = super::register_files(
-            st,
-            media.media_type,
-            media.id,
-            &files,
-            req.language.as_deref(),
-            req.files.iter().find_map(|f| f.episode_id),
-        )
-        .await?;
-        out.errors.extend(reg.conflicts);
-        for r in reg.files {
-            let Some((_, source)) = placed.iter().find(|(p, _)| p.rel == r.rel) else {
-                continue;
-            };
-            family = r.family;
-            out.imported.push(Imported {
-                file_id: r.file_id,
-                relative_path: r.rel,
-                quality: r.format,
-                episode_id: None,
-                season_number: None,
-                episode_number: None,
-                episode_end: None,
-                source_path: source.clone(),
-            });
-        }
-    }
+    drop(hold);
     if out.imported.is_empty() {
         return Ok(out);
+    }
+    if book {
+        st.ingest.settle.schedule(st, media.id).await;
     }
     let (carried, replaced) = if req.replace_existing && !book {
         remove_superseded(st, &media, &out.imported).await
@@ -638,13 +627,8 @@ fn book_parts(files: &[File]) -> std::collections::HashMap<PathBuf, (usize, usiz
 }
 
 impl Ctx<'_> {
-    /// A book file: no probe, no scan; placed under `mdir`, registered by the caller with its siblings.
-    async fn one_book(
-        &self,
-        f: &File,
-        part: Option<(usize, usize)>,
-        pending: &[String],
-    ) -> Result<Placed, String> {
+    /// A book file: no probe, no scan; placed under `mdir`, registered by the caller.
+    async fn one_book(&self, f: &File, part: Option<(usize, usize)>) -> Result<Placed, String> {
         let name = file_name(&f.path);
         let Ok((src, _)) = fsx::regular_source(&f.path) else {
             return Ok(Placed::Refused("source is not a regular file".to_owned()));
@@ -735,7 +719,7 @@ impl Ctx<'_> {
             if let Some(rel) = fsx::rel_under(self.root.path(), &dest)
                 && self.req.language.is_none()
                 && m.media_type == MediaKind::Book
-                && !books::is_own_work(&self.st.db, m.id, pending, &rel)
+                && !books::is_own_work(&self.st.db, m.id, &rel)
                     .await
                     .map_err(|e| e.to_string())?
             {

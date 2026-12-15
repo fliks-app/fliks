@@ -1294,3 +1294,121 @@ async fn two_bursts_of_loose_tracks_of_one_album_make_one_album(pool: PgPool) {
     until(&c, "the second track", || async { linked(&c).await == 2 }).await;
     assert_eq!(titles_of(&c, "album").await, 1);
 }
+
+/// A copy of two files into `folder` of a watched library whose second probe is slow: the watch runs between them.
+async fn slow_two_part_transfer(
+    kind: &str,
+    types: &str,
+    folder: &str,
+    names: [&str; 2],
+    pool: PgPool,
+) {
+    let c = ctx(pool).await;
+    let probe = || {
+        ok(
+            json!({"ok": true, "info": {"video": [], "audio": [{"streamIndex": 0, "codec": "mp3", "language": "und"}],
+            "subtitles": [], "durationSeconds": 60.0,
+            "tags": {"album": "Orfaline", "artist": "Olympe Faucheval"}}}),
+        )
+    };
+    c.fake.script(
+        "POST",
+        "/v1/probe",
+        vec![
+            probe(),
+            probe(),
+            crate::engine::testkit::slow(2500, probe()),
+            probe(),
+        ],
+    );
+    scan_whole(&c, 60.0);
+    let (c, lib, _, _) = watch_library(c, "polling", "shelf", types).await;
+    let m = media(&c, lib, folder, kind).await;
+    sqlx::query("UPDATE media SET title = 'Orfaline' WHERE id = $1")
+        .bind(m)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let src = c.dir.join("incoming");
+    let files: Vec<crate::ingest::library::File> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            track(&src, n, i as u8 + 1);
+            crate::ingest::library::File {
+                path: src.join(n),
+                episode_id: None,
+            }
+        })
+        .collect();
+    let guard = c.st.ingest.media.lock(m).await;
+    let st = c.st.clone();
+    let slow = tokio::spawn(async move {
+        crate::ingest::library::ingest(
+            &st,
+            &guard,
+            crate::ingest::library::Request {
+                media_id: m,
+                files,
+                transfer: crate::ingest::transfer::Method::Copy,
+                fallback_quality: None,
+                release_name: None,
+                force: false,
+                uniquify_on_collision: false,
+                replace_existing: false,
+                language: None,
+            },
+        )
+        .await
+        .unwrap()
+    });
+    until(&c, "the first part linked", || async {
+        linked(&c).await >= 1
+    })
+    .await;
+    let settles = || count(&c, r#"SELECT count(*) FROM tasks WHERE kind = 'Settle'"#);
+    assert_eq!(
+        settles().await,
+        0,
+        "no settle while parts are still landing"
+    );
+    let out = slow.await.unwrap();
+    assert_eq!(settles().await, 1, "one settle once the batch ends");
+    assert_eq!(out.imported.len(), 2);
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert_eq!(linked(&c).await, 2);
+    assert_eq!(titles_of(&c, kind).await, 1, "one media");
+    assert_eq!(
+        count(
+            &c,
+            r#"SELECT count(*) FROM tasks WHERE kind = 'LibraryTitle'"#
+        )
+        .await,
+        0,
+        "the watch imports nothing the transfer registered"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_slow_audiobook_transfer_into_a_watched_library_is_one_book(pool: PgPool) {
+    slow_two_part_transfer(
+        "book",
+        r#"["book"]"#,
+        "Una Roe/Alpha",
+        ["Part 1.mp3", "Part 2.mp3"],
+        pool,
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_slow_album_transfer_into_a_watched_library_is_one_album(pool: PgPool) {
+    slow_two_part_transfer(
+        "album",
+        r#"["album"]"#,
+        "Olympe Faucheval/Orfaline",
+        ["01.mp3", "02.mp3"],
+        pool,
+    )
+    .await;
+}

@@ -291,21 +291,14 @@ fn own_paths(known: &[String], new: &[String]) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// Whether `rel` is a file of the work an anchored media owns, counting `pending` (the files a
-/// transfer already placed); always true for a media with no folder name.
-pub async fn is_own_work(
-    db: &PgPool,
-    media: i32,
-    pending: &[String],
-    rel: &str,
-) -> sqlx::Result<bool> {
+/// Whether `rel` is a file of the work an anchored media owns, the files a transfer already placed being
+/// registered; always true for a media with no folder name.
+pub async fn is_own_work(db: &PgPool, media: i32, rel: &str) -> sqlx::Result<bool> {
     if !anchored(db, media).await? {
         return Ok(true);
     }
-    let mut new: Vec<String> = pending.iter().map(|p| p.replace('\\', "/")).collect();
     let rel = rel.replace('\\', "/");
-    new.push(rel.clone());
-    Ok(own_paths(&known_paths(db, media).await?, &new).contains(&rel))
+    Ok(own_paths(&known_paths(db, media).await?, std::slice::from_ref(&rel)).contains(&rel))
 }
 
 /// The files of an anchored media that belong to its own work; the others go to `conflicts`.
