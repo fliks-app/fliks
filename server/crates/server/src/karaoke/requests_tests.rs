@@ -224,7 +224,7 @@ const TWO: &str = "22222222-2222-4222-8222-222222222222";
 
 /// An album whose track Two is on disk and track One (recording `ONE`) is missing and unmonitored.
 async fn half_held_album(c: &crate::requests::track_tests::Ctx, release_id: bool) {
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"INSERT INTO app_settings (key, value) VALUES ('karaoke.enabled', 'true');
            INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (910, 'Alpha', 1999, 'album', 1, 'a');
            INSERT INTO album_details ("mediaId", "primaryType", "releaseGroupMbid") VALUES (910, 'album', '{GROUP}');
@@ -241,7 +241,7 @@ async fn half_held_album(c: &crate::requests::track_tests::Ctx, release_id: bool
         } else {
             String::new()
         },
-    ))
+    )))
     .execute(&c.pool)
     .await
     .unwrap();
