@@ -331,35 +331,39 @@
   </div>
 }
 
-<!-- ===== Skip intro floating button ===== -->
+<!-- ===== Skip intro pill: up for the whole intro, folded to its icon once settled ===== -->
 @if (skipIntroCue() && canControlPlayback()) {
-  @for (cue of [skipCueKey()]; track cue) {
   <button
     #skipIntroBtn
     type="button"
-    class="btn btn-primary absolute z-50 shadow-lg overflow-hidden rounded-lg player-floating-cue"
+    animate.enter="player-cue-in"
+    animate.leave="player-cue-out"
+    class="btn btn-glass btn-lg player-floating-cue player-cue-pill absolute z-50 gap-0 rounded-full border-white/30 backdrop-blur-md"
+    style="padding-inline: calc((var(--size) - 1.25em - 2 * var(--border, 1px)) / 2)"
     [class.controls-visible]="visible()"
     (click)="skipIntro.emit()"
     (focus)="cueFocused.set(true)"
     (blur)="cueFocused.set(false)"
   >
+    <svg [lucideIcon]="icons.SkipForward" class="size-[1.25em] shrink-0"></svg>
+    <!-- 0fr/1fr columns animate the label to its own width, whatever the language. -->
     <span
-      class="player-cue-progress pointer-events-none absolute inset-y-0 right-0 bg-base-100/40"
-      [style.animation-duration.ms]="cueDurationMs()"
-      [style.animation-play-state]="(visible() || cueFocused()) ? 'paused' : 'running'"
-    ></span>
-    <span class="relative flex items-center gap-2">
-      <svg [lucideIcon]="icons.SkipForward" class="h-4 w-4"></svg>
-      {{ skipCueLabel() | translate }} ({{ cueCountdown() }})
+      class="grid transition-[grid-template-columns,margin,opacity] duration-300 ease-out"
+      [class.ml-2]="!skipCompact()"
+      [class.opacity-0]="skipCompact()"
+      [style.grid-template-columns]="skipCompact() ? '0fr' : '1fr'"
+    >
+      <span class="min-w-0 overflow-hidden whitespace-nowrap">{{ skipCueLabel() | translate }}</span>
     </span>
   </button>
-  }
 }
 
 <!-- ===== Pre-roll skip button — up for the whole item, no sweep/countdown ===== -->
 @if (showPreRollSkip()) {
   <button
     type="button"
+    animate.enter="player-cue-in"
+    animate.leave="player-cue-out"
     class="btn btn-primary absolute z-50 shadow-lg overflow-hidden rounded-lg player-floating-cue"
     [class.controls-visible]="visible()"
     (click)="skipPreRoll.emit()"
@@ -371,27 +375,48 @@
   </button>
 }
 
-<!-- ===== Next item floating button (during outro) ===== -->
+<!-- ===== End card (during outro) ===== -->
 @if (nextItemCue() && canControlPlayback()) {
-  <button
-    #nextEpisodeBtn
-    type="button"
-    class="btn btn-primary absolute z-50 shadow-lg overflow-hidden rounded-lg player-floating-cue"
+  <div
+    animate.enter="player-cue-in"
+    animate.leave="player-cue-out"
+    class="player-floating-cue absolute z-50 flex max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-xl border border-white/10 bg-base-300/95 p-3 text-white shadow-2xl"
+    [class.w-96]="!isMobileTouch()"
+    [class.w-80]="isMobileTouch()"
     [class.controls-visible]="visible()"
-    (click)="next.emit()"
-    (focus)="cueFocused.set(true)"
-    (blur)="cueFocused.set(false)"
+    (focusin)="cueFocused.set(true)"
+    (focusout)="cueFocused.set(false)"
   >
-    <span
-      class="player-cue-progress pointer-events-none absolute inset-y-0 right-0 bg-base-100/40"
-      [style.animation-duration.ms]="cueDurationMs()"
-      [style.animation-play-state]="(visible() || cueFocused()) ? 'paused' : 'running'"
-    ></span>
-    <span class="relative flex items-center gap-2">
-      <svg [lucideIcon]="icons.SkipForward" class="h-4 w-4"></svg>
-      {{ nextLabelKey() | translate }} ({{ cueCountdown() }})
-    </span>
-  </button>
+    @if (nextImage(); as img) {
+      <img [cachedSrc]="img | resolveUrl:'medium'" alt="" class="aspect-video w-full rounded-lg bg-black/40 object-cover [@media(max-height:32rem)]:hidden" />
+    }
+    <div class="min-w-0">
+      <p class="text-sm font-semibold text-white/60">
+        {{ nextLabelKey() | translate }}@if (nextCountdownMs() !== null) { · {{ 'player.next_in' | translate: { s: cueCountdown() } }} }
+      </p>
+      @if (nextItem(); as item) {
+        <p class="truncate font-semibold">{{ item.episodeTitle || item.title }}</p>
+      }
+    </div>
+    @if (nextCountdownMs(); as ms) {
+      <div class="relative h-1 overflow-hidden rounded-full bg-white/15">
+        <span
+          class="player-cue-progress absolute inset-y-0 left-0 bg-primary"
+          [style.animation-duration.ms]="ms"
+          [style.animation-play-state]="(visible() || cueFocused()) ? 'paused' : 'running'"
+        ></span>
+      </div>
+    }
+    <div class="flex gap-2">
+      <button #nextEpisodeBtn type="button" class="btn btn-primary flex-1" (click)="next.emit()">
+        <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+        {{ 'player.play' | translate }}
+      </button>
+      @if (nextCountdownMs() !== null) {
+        <button type="button" class="btn btn-glass flex-1" (click)="cancelNext.emit()">{{ 'common.cancel' | translate }}</button>
+      }
+    </div>
+  </div>
 }
 
 <!-- ===== Mobile bottom sheets ===== -->

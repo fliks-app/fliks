@@ -123,7 +123,8 @@ html.tv-host :is(.link, [class*="hover:underline"]):focus-visible {
 select.select,
 .tab,
 .rail-item {
-  transition-property: color, background-color, border-color, box-shadow, transform, scale, opacity;
+  /* `bottom`: a floating player cue glides over the controls as they show. */
+  transition-property: color, background-color, border-color, box-shadow, transform, scale, opacity, bottom;
   transition-duration: 0.15s;
 }
 html.keyboard-modality :is(.btn, select.select, .tab, .rail-item):focus-visible,

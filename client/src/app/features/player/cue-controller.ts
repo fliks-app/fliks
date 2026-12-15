@@ -1,4 +1,4 @@
-import { computed, signal, untracked, type WritableSignal } from '@angular/core';
+import { computed, signal, untracked } from '@angular/core';
 import { inIntroRange, inOutroRange } from '../../core/utils/player.utils';
 import type { QueueItem } from '../../core/services/playback-queue.service';
 import type { ControlsVisibilityService } from './controls/controls-visibility';
@@ -13,6 +13,9 @@ export interface CueHost {
   outroMarker(): { startSeconds: number; endSeconds: number } | null;
   currentTime(): number;
   upNext(): QueueItem | null;
+  /** The next item starts on its own when the end card's countdown runs out. */
+  autoplay(): boolean;
+  playNext(): void;
   /** The viewer is on the controls bar or on the cue itself. */
   engaged(): boolean;
   hasEngine(): boolean;
@@ -20,83 +23,62 @@ export interface CueHost {
   seek(to: number): void;
 }
 
-/** The floating skip-intro, skip-ad and next-episode cues. Each surfaces once per range entry
- *  and retracts on its own; the countdown freezes while the viewer is engaged with the controls. */
+/** The floating skip-intro, skip-ad and next-episode cues. The skip cue stays for its whole range;
+ *  the end card counts down once per outro entry, frozen while the viewer is engaged with the controls. */
 export class CueController {
-  /** Lifetime of a cue, also the duration of its progress sweep in the controls. */
+  /** Lifetime of the end card, also the duration of its countdown in the controls. */
   readonly cueRevealMs = 10000;
-  readonly skipIntroVisible = signal(false);
   readonly nextEpisodeVisible = signal(false);
-  /** Skip ad cue, shown on the skip-intro button while a commercial is not auto-skipped. */
-  readonly commercialCueVisible = signal(false);
-  /** Identity of the cue on the button, so its sweep and countdown restart when it changes. */
+  /** The end card's countdown, null when it only retracts without playing anything. */
+  readonly nextCountdownMs = computed(() => (this.host.autoplay() ? this.cueRevealMs : null));
+  /** Identity of the cue on the button, so the pill unfolds again when it changes. */
   readonly skipCueKey = computed(() => {
-    const c = this.commercialCueVisible() ? this.host.edl.commercialCue() : null;
+    const c = this.host.edl.commercialCue();
     return c ? `ad:${c.fileId}:${c.index}` : 'intro';
   });
   /** True when the playhead is inside the detected intro. */
   readonly inIntroRange = computed(
     () => !this.host.preRollActive() && inIntroRange(this.host.introMarker(), this.host.currentTime()),
   );
+  /** Skip ad cue, shown on the skip-intro button while a commercial is not auto-skipped. */
+  readonly commercialCueVisible = computed(() => this.host.edl.commercialCue() !== null);
   /** True when the playhead is in the outro and something follows. */
   readonly showNextEpisodeButton = computed(
     () => inOutroRange(this.host.outroMarker(), this.host.currentTime()) && this.host.upNext() !== null,
   );
 
-  private readonly skipIntroCue = new PausableTimeout(() => this.skipIntroVisible.set(false));
-  private readonly nextEpisodeCue = new PausableTimeout(() => this.nextEpisodeVisible.set(false));
-  private readonly commercialCue = new PausableTimeout(() => this.commercialCueVisible.set(false));
-  private commercialCueKey: string | null = null;
-  private skipIntroCueArmed = false;
+  private readonly nextEpisodeCue = new PausableTimeout(() => {
+    this.nextEpisodeVisible.set(false);
+    if (untracked(this.nextCountdownMs) !== null) this.host.playNext();
+  });
   private nextEpisodeCueArmed = false;
 
   constructor(private readonly host: CueHost) {}
 
-  /** Freezes the retract timers while the viewer is engaged, resumes them otherwise. */
+  /** Freezes the end card's countdown while the viewer is engaged, resumes it otherwise. */
   syncTimers(): void {
-    if (this.host.engaged()) {
-      this.skipIntroCue.pause();
-      this.nextEpisodeCue.pause();
-      this.commercialCue.pause();
-    } else {
-      this.skipIntroCue.resume();
-      this.nextEpisodeCue.resume();
-      this.commercialCue.resume();
-    }
+    if (this.host.engaged()) this.nextEpisodeCue.pause();
+    else this.nextEpisodeCue.resume();
   }
 
-  /** Reveals the skip-intro cue once each time the playhead enters the intro. */
-  syncIntroCue(): void {
-    if (this.inIntroRange()) {
-      if (this.skipIntroCueArmed) return;
-      this.skipIntroCueArmed = true;
-      this.revealCue(this.skipIntroVisible, this.skipIntroCue);
-    } else if (this.skipIntroCueArmed) {
-      this.skipIntroCueArmed = false;
-      this.hideCue(this.skipIntroVisible, this.skipIntroCue);
-    }
-  }
-
-  /** Reveals the Skip ad cue once each time the playhead enters an unskipped commercial. */
-  syncCommercialCue(): void {
-    const c = this.host.edl.commercialCue();
-    const key = c ? `${c.fileId}:${c.index}` : null;
-    if (key === this.commercialCueKey) return;
-    this.commercialCueKey = key;
-    if (key === null) this.hideCue(this.commercialCueVisible, this.commercialCue);
-    else this.revealCue(this.commercialCueVisible, this.commercialCue);
-  }
-
-  /** Reveals the next-episode cue once each time the playhead enters the outro. */
+  /** Reveals the end card once each time the playhead enters the outro. */
   syncNextEpisodeCue(): void {
     if (this.showNextEpisodeButton()) {
       if (this.nextEpisodeCueArmed) return;
       this.nextEpisodeCueArmed = true;
-      this.revealCue(this.nextEpisodeVisible, this.nextEpisodeCue);
+      this.nextEpisodeVisible.set(true);
+      this.nextEpisodeCue.start(this.cueRevealMs);
+      if (untracked(this.host.engaged)) this.nextEpisodeCue.pause();
     } else if (this.nextEpisodeCueArmed) {
       this.nextEpisodeCueArmed = false;
-      this.hideCue(this.nextEpisodeVisible, this.nextEpisodeCue);
+      this.cancelNext();
     }
+  }
+
+  /** Dismisses the end card for this outro without playing anything. */
+  cancelNext(): void {
+    this.nextEpisodeCue.cancel();
+    this.nextEpisodeVisible.set(false);
   }
 
   /** Skip button click: the commercial when its cue is up, else the intro. */
@@ -118,20 +100,6 @@ export class CueController {
   }
 
   cancelTimers(): void {
-    this.skipIntroCue.cancel();
     this.nextEpisodeCue.cancel();
-    this.commercialCue.cancel();
-  }
-
-  /** Starts frozen if the controls bar is already up, so the cue waits for the viewer to look away. */
-  private revealCue(visible: WritableSignal<boolean>, cue: PausableTimeout): void {
-    visible.set(true);
-    cue.start(this.cueRevealMs);
-    if (untracked(this.host.chrome.visible)) cue.pause();
-  }
-
-  private hideCue(visible: WritableSignal<boolean>, cue: PausableTimeout): void {
-    cue.cancel();
-    visible.set(false);
   }
 }

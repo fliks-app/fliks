@@ -452,13 +452,13 @@ router-outlet {
   }
 }
 
-/* In-button countdown overlay retracting right to left; duration bound inline to track the parent's timer. */
+/* End card countdown bar filling up; duration bound inline to track the parent's timer. */
 @keyframes player-cue-sweep {
   from {
-    width: 100%;
+    width: 0%;
   }
   to {
-    width: 0%;
+    width: 100%;
   }
 }
 
@@ -468,8 +468,7 @@ router-outlet {
   animation-fill-mode: both;
 }
 
-/* Reduced-motion: skip the sweep, leaving the button at full brightness; the
-   parent timer still retracts the cue on schedule. */
+/* Reduced-motion: no sweep; the countdown text still tells the time left. */
 @media (prefers-reduced-motion: reduce) {
   .player-cue-progress {
     animation: none;
@@ -500,12 +499,43 @@ router-outlet {
 /* The cue rests just above the bar's bottom inset and lifts over the measured controls (--bar-h, its
    3rem gradient padding excluded) when they come up, mirroring the subtitle shift. */
 .player-floating-cue {
+  /* Same gap to the bottom edge as to the right one, above the party dock strip when it shows. */
   right: var(--bar-pr);
-  bottom: calc(var(--bar-pb) + 2rem);
+  bottom: calc(var(--bar-pb) + var(--strip-h, 0px) + 0.25rem);
   transition: bottom 200ms ease;
 }
 .player-floating-cue.controls-visible {
   bottom: calc(var(--bar-h, 13.5rem) - 2.25rem);
+}
+
+/* The small pill sits further off the corner than the end card. */
+.player-cue-pill {
+  right: calc(var(--bar-pr) + 0.75rem);
+}
+
+.player-cue-pill:not(.controls-visible) {
+  bottom: calc(var(--bar-pb) + var(--strip-h, 0px) + 1rem);
+}
+
+/* Cues rise in from below and sink back out; `translate`, so a TV focus lift (`scale`) is left alone. */
+.player-cue-in {
+  animation: player-cue-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.player-cue-out {
+  animation: player-cue-out 180ms ease-in forwards;
+  pointer-events: none;
+}
+@keyframes player-cue-in {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+@keyframes player-cue-out {
+  to {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
 }
 
 /* One global reduced-motion switch; TV keeps its focus lift, and spinners keep turning so a wait still reads as one. */

@@ -25,6 +25,8 @@ import type { TimeRange } from '../../utils/edl-policy';
 export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngine {
   readonly positionUpdateMs = 1_000;
   private _currentTime = 0;
+  /** Between unload() and the next load(): a tick the bridge queued before the stop belongs to the old item. */
+  private unloaded = false;
   private _duration = 0;
   private _buffered = 0;
   private _paused = true;
@@ -103,6 +105,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
     headers?: Record<string, string>,
   ): Promise<void> {
     this.resetFirstFrame();
+    this.unloaded = false;
     // The player restarts at 1x on every load.
     this._playbackRate = 1;
     const startPaused = this.startPaused;
@@ -228,6 +231,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
   }
 
   async unload(): Promise<void> {
+    this.unloaded = true;
     await NativePlayer.stop();
     this._state = 'idle';
     this._currentTime = 0;
@@ -494,6 +498,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
     });
 
     bind('nativePlayerTimeUpdate', (e: Event) => {
+      if (this.unloaded) return;
       const d = (e as CustomEvent).detail;
       this._currentTime = d.position;
       this._duration = d.duration;
