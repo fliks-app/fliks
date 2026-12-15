@@ -6285,7 +6285,10 @@ mod music_ingest {
             .await,
             1
         );
-        assert_eq!(count(&c, "SELECT count(*) FROM persons WHERE name = 'Ana'").await, 1);
+        assert_eq!(
+            count(&c, "SELECT count(*) FROM persons WHERE name = 'Ana'").await,
+            1
+        );
         // A second identify has nothing left to do.
         assert_eq!(
             identify::identify_media(&c.st, m).await.unwrap(),
