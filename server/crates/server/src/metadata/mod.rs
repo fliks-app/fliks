@@ -126,17 +126,17 @@ impl Metadata {
         ids.iter().filter_map(ready).collect()
     }
 
-    /// The available plugins that declare `musicSearch`, in registration order: independent of the album order.
+    /// The available providers that declare `musicSearch`, in the album order.
     pub fn music_search_providers(&self) -> Vec<Namespace> {
+        let order = self.order(MediaKind::Album);
         let d = self.dynamic.read_clean();
-        d.added
-            .iter()
+        order
+            .into_iter()
             .filter(|id| {
                 d.providers
-                    .get(*id)
+                    .get(id)
                     .is_some_and(|p| p.available() && p.has_target_search(Target::All))
             })
-            .copied()
             .collect()
     }
 
