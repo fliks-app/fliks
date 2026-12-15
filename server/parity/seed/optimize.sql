@@ -24,15 +24,15 @@ VALUES (9, 'align', 'failed', 13, '{}', 0, 1, 1, '{"class": "align", "message": 
         '2026-11-07 10:00:00+00', '2026-11-07 10:00:01+00', '2026-11-07 10:00:01+00');
 
 INSERT INTO tasks (id, "rootId", kind, lane, "dedupeKey", payload, "mediaFileId", state, phase, priority, position, attempt,
-                   "originKind", error, "createdAt", "startedAt", "endedAt", "updatedAt") VALUES
+                   "notBefore", "originKind", error, "createdAt", "startedAt", "endedAt", "updatedAt") VALUES
  (9003, 9003, 'optimize', 'optimize', 'file:3', '{"plan": {"level": "transcode", "codec": "av1"}, "info": {"durationSeconds": 120}}', 3,
-  'running', 'leased', 3, 3, 1, 'system', NULL, '2026-11-03 10:00:00+00', '2026-11-03 10:01:00+00', NULL, '2026-11-03 10:02:00+00'),
+  'running', 'leased', 3, 3, 1, now(), 'system', NULL, '2026-11-03 10:00:00+00', '2026-11-03 10:01:00+00', NULL, '2026-11-03 10:02:00+00'),
  (9004, 9004, 'optimize', 'optimize', 'file:4', '{"plan": {"level": "transcode", "codec": "hevc"}}', 4,
-  'queued', NULL, 2, -5, 0, 'system', NULL, '2026-11-04 10:00:00+00', NULL, NULL, '2026-11-04 10:00:00+00'),
+  'queued', NULL, 2, -5, 0, '2099-01-01 00:00:00+00', 'system', NULL, '2026-11-04 10:00:00+00', NULL, NULL, '2026-11-04 10:00:00+00'),
  (9005, 9005, 'verify', 'optimize', 'file:5', '{}', 5,
-  'queued', NULL, 0, 5, 0, 'system', NULL, '2026-11-04 11:00:00+00', NULL, NULL, '2026-11-04 11:00:00+00'),
+  'queued', NULL, 0, 5, 0, '2099-01-01 00:00:00+00', 'system', NULL, '2026-11-04 11:00:00+00', NULL, NULL, '2026-11-04 11:00:00+00'),
  (9008, 9008, 'optimize', 'optimize', NULL, '{}', 8,
-  'cancelled', NULL, 0, 8, 0, 'system', NULL, '2026-11-06 10:00:00+00', NULL, '2026-11-06 10:00:01+00', '2026-11-06 10:00:01+00');
+  'cancelled', NULL, 0, 8, 0, now(), 'system', NULL, '2026-11-06 10:00:00+00', NULL, '2026-11-06 10:00:01+00', '2026-11-06 10:00:01+00');
 
 INSERT INTO worker_jobs ("taskId", "jobId", "profileHash", "workerId", "deviceId", "leaseUntil", progress, "pauseReason", "runsOn") VALUES
  (9003, 3, 'h1', 'worker-b', 'gpu0', '2099-01-01 00:00:00+00', 0.5, NULL, 'cpu'),
