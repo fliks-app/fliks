@@ -18,6 +18,27 @@
       "as": "user",
       "expect": {
         "body": {
+          "artist": {
+            "artistType": "group",
+            "biography": "Parity Artist is a fixture band used by the parity suite.",
+            "disambiguation": "parity fixture",
+            "externalId": "a1a1a1a1-0000-4000-8000-000000000001",
+            "imageUrl": null,
+            "name": "Parity Artist",
+            "personId": 11,
+            "provider": "musicbrainz",
+            "sortName": "Artist, Parity"
+          }
+        },
+        "status": 200
+      },
+      "method": "GET",
+      "path": "/api/metadata/musicbrainz/artist/a1a1a1a1-0000-4000-8000-000000000001"
+    },
+    {
+      "as": "user",
+      "expect": {
+        "body": {
           "albums": [
             {
               "existingMediaId": null,
@@ -134,17 +155,6 @@
               "year": 2001
             }
           ],
-          "artist": {
-            "artistType": "group",
-            "biography": "Parity Artist is a fixture band used by the parity suite.",
-            "disambiguation": "parity fixture",
-            "externalId": "a1a1a1a1-0000-4000-8000-000000000001",
-            "imageUrl": null,
-            "name": "Parity Artist",
-            "personId": 11,
-            "provider": "musicbrainz",
-            "sortName": "Artist, Parity"
-          },
           "popular": [
             {
               "albumExternalId": "b2b2b2b2-0000-4000-8000-000000000001",
@@ -208,7 +218,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/metadata/musicbrainz/artist/a1a1a1a1-0000-4000-8000-000000000001"
+      "path": "/api/metadata/musicbrainz/artist/a1a1a1a1-0000-4000-8000-000000000001/discography"
     }
   ]
 }
