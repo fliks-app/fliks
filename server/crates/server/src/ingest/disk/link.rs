@@ -712,15 +712,15 @@ async fn target_folder(
     })
 }
 
-/// The one media of `kind` in the library that holds `folder` as its folder name, with its title. A
-/// folder never identifies a movie, and a folder several media hold identifies none of them.
+/// The one media of `kind` in the library that holds `folder` as its folder name, with its title; a
+/// folder several media hold identifies none of them.
 pub(crate) async fn media_in_folder(
     db: &sqlx::PgPool,
     library: i32,
     kind: MediaKind,
     folder: &str,
 ) -> Result<Option<(i32, String)>, sqlx::Error> {
-    if folder.is_empty() || kind == MediaKind::Movie {
+    if folder.is_empty() {
         return Ok(None);
     }
     let rows = sqlx::query!(
@@ -831,11 +831,13 @@ async fn existing_unmatched(
     if held.is_some() {
         return Ok(held);
     }
-    Ok(if !folder.is_empty() {
+    // An in-place folder holds several movies; a transfer names its own folder after one.
+    let by_folder = d.media_type != MediaKind::Movie || d.transfer.is_some();
+    Ok(if !folder.is_empty() && by_folder {
         media_in_folder(&st.db, lib.id, d.media_type, folder)
             .await?
             .map(|(id, _)| id)
-    } else if d.media_type == MediaKind::Book {
+    } else if folder.is_empty() && d.media_type == MediaKind::Book {
         sibling_book(st, lib.id, &folders, &wanted).await?
     } else {
         None
