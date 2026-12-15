@@ -37,3 +37,22 @@ SELECT setval('media_credits_id_seq', 6);
 -- /api/persons/search lists only credited persons: the rest are credited on an item, which leaves their media cast empty
 INSERT INTO item_credits ("itemId", "personId", role, "position")
 SELECT (SELECT min(id) FROM items WHERE "mediaId" = 1), id, 'composer', id FROM persons WHERE id BETWEEN 2 AND 10;
+
+-- A held album and track of the catalog artist (parity/external/musicbrainz), so the catalog marks are set.
+INSERT INTO persons (id, "createdAt", "updatedAt", name) VALUES (11, '2026-01-01', '2026-01-01', 'Parity Artist');
+INSERT INTO person_external_ids ("personId", provider, value) VALUES (11, 'musicbrainz', 'a1a1a1a1-0000-4000-8000-000000000001');
+SELECT setval('persons_id_seq', 11);
+INSERT INTO media (id, "createdAt", "updatedAt", title, year, type, "folderName", "libraryId") VALUES
+ (201, '2026-01-01', '2026-01-01', 'Parity Album', 2001, 'album', 'Parity Album', 1);
+INSERT INTO album_details ("mediaId", "primaryType", "releaseGroupMbid") VALUES (201, 'album', 'b2b2b2b2-0000-4000-8000-000000000001');
+INSERT INTO editions (id, "createdAt", "updatedAt", "mediaId", family, format) VALUES (201, '2026-01-01', '2026-01-01', 201, 'audio', 'flac');
+INSERT INTO items (id, "createdAt", "updatedAt", "mediaId", "editionId", title) VALUES (201, '2026-01-01', '2026-01-01', 201, 201, 'Parity Track One');
+INSERT INTO track_details ("itemId", "mediaId", position, "discNumber", "trackNumber", "recordingMbid") VALUES
+ (201, 201, 1, 1, 1, 'd4d4d4d4-0000-4000-8000-000000000011');
+INSERT INTO media_files (id, "createdAt", "updatedAt", "mediaId", "folderId", "relativePath", size, quality, "streamInfo") VALUES
+ (201, '2026-01-01', '2026-01-01', 201, (SELECT min(id) FROM library_folders WHERE "libraryId" = 1), 'parity-track-one.flac', 1, 'FLAC', '{"durationSeconds": 180}');
+INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (201, 201, 201, 0, 0);
+SELECT setval('media_id_seq', (SELECT max(id) FROM media));
+SELECT setval('media_files_id_seq', (SELECT max(id) FROM media_files));
+SELECT setval('items_id_seq', (SELECT max(id) FROM items));
+SELECT setval('editions_id_seq', (SELECT max(id) FROM editions));
