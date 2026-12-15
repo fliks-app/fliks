@@ -712,7 +712,8 @@ FROM persons p WHERE p.id = $1"#,
     .bind(a.user.id)
     .fetch_one(&st.db)
     .await?;
-    let owned: Vec<Value> = sqlx::query_scalar(
+    let album_rows = |appears: bool| {
+        sqlx::query_scalar::<_, Value>(
         r#"SELECT jsonb_build_object('mediaId', m.id, 'externalId', x.value, 'title', m.title, 'year', m.year,
   'primaryType', ad."primaryType", 'secondaryTypes', COALESCE(to_jsonb(ad."secondaryTypes"), '[]'::jsonb),
   'releaseGroupId', ad."releaseGroupMbid", 'disambiguation', te.disambiguation,
@@ -720,7 +721,7 @@ FROM persons p WHERE p.id = $1"#,
   'monitoring', album_monitoring(m.id), 'releaseDate', album_first_release(m.id),
   'trackCount', GREATEST(t.n, COALESCE(te."trackCount", 0)), 'ownedTrackCount', t.owned,
   'missingMonitored', t.missing)
-FROM media m JOIN media_credits c ON c."mediaId" = m.id AND c.role = 'artist' AND c."editionId" IS NULL
+FROM media m
 LEFT JOIN album_details ad ON ad."mediaId" = m.id
 LEFT JOIN editions te ON te."mediaId" = m.id AND te.family = 'audio'
 LEFT JOIN media_external_ids x ON x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz'
@@ -729,17 +730,52 @@ CROSS JOIN LATERAL (SELECT count(*) AS n,
     count(*) FILTER (WHERE i.monitored AND track_missing(i.id)) AS missing
   FROM items i JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
   WHERE i."mediaId" = m.id AND td."orphanedAt" IS NULL) t
-WHERE c."personId" = $1 AND m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
+WHERE m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
+  AND (EXISTS (SELECT 1 FROM media_credits c WHERE c."mediaId" = m.id AND c."personId" = $1
+                AND c.role = 'artist' AND c."editionId" IS NULL) <> $5)
+  AND (NOT $5 OR EXISTS (SELECT 1 FROM item_credits c JOIN items i ON i.id = c."itemId"
+        WHERE i."mediaId" = m.id AND c."personId" = $1 AND c.role = 'artist'
+          AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)))
 ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
     )
     .bind(id)
     .bind(&vis.libs)
     .bind(vis.max_age)
     .bind(vis.unrated)
+    .bind(appears)
     .fetch_all(&st.db)
-    .await?;
+    };
+    let (owned, appears_on) = (album_rows(false).await?, album_rows(true).await?);
+    let stats = stats(st, id, &vis).await?;
     let popular = popular(st, a, id, &vis).await?;
-    Ok(json!({"artist": artist, "albums": owned, "partial": false, "popular": popular}))
+    Ok(
+        json!({"artist": artist, "albums": owned, "partial": false, "popular": popular,
+        "appearsOn": appears_on, "stats": stats}),
+    )
+}
+
+/// The tracks the person is credited on (own credit, or the album's when it is an album artist).
+pub fn push_artist_tracks(qb: &mut sqlx::QueryBuilder<sqlx::Postgres>, person: i32) {
+    qb.push(r#"(EXISTS (SELECT 1 FROM item_credits c WHERE c."itemId" = i.id AND c.role = 'artist' AND c."personId" = "#)
+        .push_bind(person)
+        .push(r#") OR EXISTS (SELECT 1 FROM media_credits c WHERE c."mediaId" = m.id AND c.role = 'artist' AND c."editionId" IS NULL AND c."personId" = "#)
+        .push_bind(person)
+        .push("))");
+}
+
+async fn stats(st: &AppState, person: i32, vis: &Visibility) -> Result<Value, sqlx::Error> {
+    let mut qb = sqlx::QueryBuilder::new(
+        r#"SELECT count(*)::int, COALESCE(sum((f."streamInfo"->>'durationSeconds')::float8), 0)::float8
+FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
+JOIN track_details td ON td."itemId" = i.id
+LEFT JOIN media_files f ON f.id = track_file(i.id)
+WHERE td."orphanedAt" IS NULL AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id) AND "#,
+    );
+    vis.push_visible(&mut qb, r#"m."libraryId""#, "m.type", r#"m."ageRating""#);
+    qb.push(" AND ");
+    push_artist_tracks(&mut qb, person);
+    let (n, secs): (i32, f64) = qb.build_query_as().fetch_one(&st.db).await?;
+    Ok(json!({"trackCount": n, "durationSeconds": secs.round() as i64}))
 }
 
 /// The artist's owned tracks by stored popularity.

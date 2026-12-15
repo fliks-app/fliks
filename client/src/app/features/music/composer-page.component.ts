@@ -43,6 +43,7 @@ export class ComposerPageComponent {
   });
 
   constructor() {
+    this.navbar.useBackButton();
     effect(() => {
       const id = this.id();
       untracked(() => void this.load(id));
@@ -62,10 +63,6 @@ export class ComposerPageComponent {
     } finally {
       if (id === this.id()) this.loading.set(false);
     }
-  }
-
-  protected goBack(): void {
-    this.navbar.goBack(['/']);
   }
 
   protected async open(workId: number, opened: boolean): Promise<void> {

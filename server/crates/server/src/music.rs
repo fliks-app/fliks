@@ -51,6 +51,7 @@ pub async fn tracks(
         &q,
         &[
             "libraryId",
+            "personId",
             "ids",
             "q",
             "favourite",
@@ -64,10 +65,14 @@ pub async fn tracks(
         ],
     );
     let (library, text) = (r.int("libraryId"), r.string("q"));
+    let person = r.int("personId");
     let wanted = r.string("ids");
     let favourite = r.flag("favourite") == Some(true);
     let (missing, monitored) = (r.flag("missing") == Some(true), r.flag("monitored"));
-    let sort = r.one_of("sortBy", &["title", "album", "added", "played"]);
+    let sort = r.one_of(
+        "sortBy",
+        &["title", "album", "added", "played", "popularity", "plays"],
+    );
     let order = r.one_of("sortOrder", &["asc", "desc", "ASC", "DESC"]);
     let (page, limit) = (r.number("page"), r.number("limit"));
     let after = r.int("after");
@@ -106,7 +111,7 @@ pub async fn tracks(
     let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
         r#"SELECT i.id FROM items i JOIN media m ON m.id = i."mediaId" AND m.type = 'album'
 JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
-LEFT JOIN LATERAL (SELECT max(h."playedAt") AS at FROM playback_history h
+LEFT JOIN LATERAL (SELECT max(h."playedAt") AS at, count(*) AS n FROM playback_history h
     WHERE h."userId" = "#,
     );
     qb.push_bind(uid).push(
@@ -122,6 +127,10 @@ WHERE "#,
     vis.push_visible(&mut qb, r#"m."libraryId""#, "m.type", r#"m."ageRating""#);
     if let Some(l) = library {
         qb.push(r#" AND m."libraryId" = "#).push_bind(l);
+    }
+    if let Some(p) = person {
+        qb.push(" AND ");
+        crate::persons::service::push_artist_tracks(&mut qb, p);
     }
     if let Some(t) = text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         let like = fliks_domain::media::search::contains_pattern(t);
@@ -146,6 +155,8 @@ WHERE "#,
         }
         Some("added") => format!(r#"i."createdAt" {dir}"#),
         Some("played") => format!("lp.at {dir} NULLS LAST"),
+        Some("plays") => format!("lp.n {dir} NULLS LAST"),
+        Some("popularity") => format!("td.popularity {dir} NULLS LAST"),
         _ => format!("lower(i.title) {dir}"),
     });
     qb.push(", i.id LIMIT ")

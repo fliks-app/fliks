@@ -23,7 +23,7 @@ describe('ArtistPageComponent', () => {
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '4' })) } },
         { provide: AuthService, useValue: { hasPermission: (p: string) => holdsPermission(perms, p), user: () => null, sessionEpoch: () => 0, sharingDisabled: () => false, isAuthenticated: () => false } },
         { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
-        { provide: AudioPlayerService, useValue: { playTracks } },
+        { provide: AudioPlayerService, useValue: { playTracks, shuffle: () => false, setShuffle: vi.fn() } },
       ),
     });
     const fixture = TestBed.createComponent(ArtistPageComponent);
@@ -34,6 +34,8 @@ describe('ArtistPageComponent', () => {
   const artist = { id: 4, name: 'Band', sortName: null, disambiguation: null, artistType: 'Group', biography: 'Bio', imageUrl: null, following: false, externalIds: [{ provider: 'musicbrainz', value: 'mbid-1' }] };
   const album = { mediaId: 1, externalId: null, title: 'A', year: 2000, primaryType: 'Album', secondaryTypes: [], posterUrl: null, owned: true, monitored: false, monitoring: null, releaseDate: null, trackCount: 1, ownedTrackCount: 1, missingMonitored: null };
   const track = { itemId: 7, mediaId: 1, hasFile: true, title: 'Hit', albumTitle: 'A', posterUrl: null, durationSeconds: 60, artists: [], gain: null, peak: null };
+
+  const tabs = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('[data-testid="artist-tabs"] button'));
 
   it('filters the discography by chip', async () => {
     const { fixture, http } = setup();
@@ -46,6 +48,8 @@ describe('ArtistPageComponent', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="person-name"]')?.textContent).toBe('Band');
+    tabs(el)[1]!.click();
+    fixture.detectChanges();
     expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
     const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="discography-tabs"] button');
     expect(chips.length).toBe(2);
@@ -64,7 +68,36 @@ describe('ArtistPageComponent', () => {
     });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="albums-row"] app-media-card').length).toBe(1);
+  });
+
+  it('shows the translated type but not Person, and hides empty tabs', async () => {
+    const { fixture, http } = setup();
+    http.expectOne('/api/persons/4/discography').flush({ artist: { ...artist, artistType: 'Person' }, albums: [album], popular: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="artist-type"]')).toBeNull();
+    expect(tabs(el).map((b) => b.textContent!.trim())).toEqual(['music.tab_overview', 'music.tab_albums']);
+  });
+
+  it('lists the albums the artist appears on in their own tab', async () => {
+    const { fixture, http } = setup();
+    http.expectOne('/api/persons/4/discography').flush({
+      artist,
+      albums: [],
+      appearsOn: [{ ...album, mediaId: 9, title: 'Mix' }],
+      stats: { trackCount: 3, durationSeconds: 5000 },
+      popular: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="artist-type"]')?.getAttribute('class')).toContain('badge');
+    expect(tabs(el).map((b) => b.textContent!.trim())).toEqual(['music.tab_overview', 'music.tab_tracks', 'music.tab_appears_on']);
+    tabs(el)[2]!.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid="appears-on"] app-media-card').length).toBe(1);
   });
 
   it('links the full discography of the catalog once, with no add button', async () => {

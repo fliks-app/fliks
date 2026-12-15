@@ -152,6 +152,8 @@ export interface TrackRow extends Track {
 
 export interface TracksQuery {
   libraryId?: number;
+  /** The tracks the person is credited on (track or album artist). */
+  personId?: number;
   /** Comma-separated item ids (at most 500): the readable ones, in that order. */
   ids?: string;
   q?: string;
@@ -159,7 +161,7 @@ export interface TracksQuery {
   /** Tracks without a file. */
   missing?: boolean;
   monitored?: boolean;
-  sortBy?: 'title' | 'album' | 'added' | 'played';
+  sortBy?: 'title' | 'album' | 'added' | 'played' | 'popularity' | 'plays';
   sortOrder?: 'asc' | 'desc';
   page?: number;
   limit?: number;
@@ -206,6 +208,10 @@ export interface Discography {
   };
   /** The owned albums. */
   albums: ArtistAlbum[];
+  /** Albums credited on some tracks but not to the artist (absent before 7.7.0). */
+  appearsOn?: ArtistAlbum[];
+  /** The artist's tracks that have a file (absent before 7.7.0). */
+  stats?: { trackCount: number; durationSeconds: number };
   popular: PopularTrack[];
 }
 

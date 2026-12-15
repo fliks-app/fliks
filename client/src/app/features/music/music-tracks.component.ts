@@ -1,7 +1,8 @@
 import { LoadMoreDirective } from '../../shared/directives/load-more.directive';
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
@@ -11,6 +12,8 @@ import { Router } from '@angular/router';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { MusicApiService } from '../../core/services/api/music-api.service';
 import type { TrackRow, TracksQuery } from '../../core/services/api/music.models';
+import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
+import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { artistLine, formatDuration, trackAction, trackMenuRows, trackRowRequest } from './music-utils';
 import { PagedList } from './paged-list';
@@ -20,10 +23,10 @@ import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-s
 const PAGE = 50;
 type Sort = NonNullable<TracksQuery['sortBy']>;
 
-/** Every track of a library, searchable and sortable; a click plays the list from that track. */
+/** Every track of a library or of one artist, searchable and sortable; a click plays the list from that track. */
 @Component({
   selector: 'app-music-tracks',
-  imports: [LoadMoreDirective, RowSkeletonComponent, FormsModule, TranslatePipe, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
+  imports: [LoadMoreDirective, RowSkeletonComponent, FormsModule, TranslatePipe, TranslatePluralPipe, ResolveUrlPipe, CachedSrcDirective, TvSelectDirective, TrackLineComponent, LucideDynamicIcon],
   templateUrl: './music-tracks.component.html',
   host: { class: 'block' },
 })
@@ -31,6 +34,8 @@ export class MusicTracksComponent {
   protected readonly icons = icons;
 
   readonly libraryId = input<number | undefined>(undefined);
+  readonly personId = input<number | undefined>(undefined);
+  readonly defaultSort = input<Sort>('title');
 
   private readonly api = inject(MusicApiService);
   private readonly player = inject(AudioPlayerService);
@@ -39,15 +44,16 @@ export class MusicTracksComponent {
   private readonly party = inject(PartyService);
   private readonly router = inject(Router);
   protected readonly query = signal('');
-  protected readonly sortBy = signal<Sort>('title');
+  protected readonly sortBy = linkedSignal<Sort>(() => this.defaultSort());
   protected readonly filter = signal<'' | 'favourite' | 'missing' | 'monitored'>('');
-  protected readonly sorts: Sort[] = ['title', 'album', 'added', 'played'];
+  protected readonly sorts: Sort[] = ['popularity', 'plays', 'title', 'album', 'added', 'played'];
   protected readonly fmt = formatDuration;
   protected readonly line = artistLine;
   protected readonly list: PagedList<TrackRow> = new PagedList<TrackRow>((page) => {
     const sortBy = this.sortBy();
     return this.api.tracks({
       libraryId: this.libraryId(),
+      personId: this.personId(),
       q: this.query() || undefined,
       favourite: this.filter() === 'favourite',
       missing: this.filter() === 'missing',
@@ -63,6 +69,7 @@ export class MusicTracksComponent {
   constructor() {
     effect((onCleanup) => {
       this.libraryId();
+      this.personId();
       this.sortBy();
       this.filter();
       const q = this.query();

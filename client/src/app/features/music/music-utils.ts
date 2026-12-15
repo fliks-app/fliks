@@ -13,6 +13,12 @@ export function formatDuration(seconds: number | null | undefined): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** `1 h 28` from an hour up, else `42 min`. */
+export function formatHoursMinutes(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+}
+
 /** The credited names with their join phrases ("A & B"); a missing phrase between two names is a comma. */
 export function artistLine(artists: Pick<TrackArtist, 'name' | 'creditedName' | 'joinPhrase'>[]): string {
   return artists

@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Injectable, Signal, TemplateRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, Signal, TemplateRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, Scroll } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { DeviceService } from './device.service';
@@ -43,6 +43,12 @@ export class NavbarService {
   /** Non-hero pages can opt into the layout's desktop back button by setting
    *  this, without taking on the hero styling. */
   readonly showBackButton = signal(false);
+
+  /** Shows the layout's back button for the calling page's lifetime (injection context). */
+  useBackButton(): void {
+    this.showBackButton.set(true);
+    inject(DestroyRef).onDestroy(() => this.showBackButton.set(false));
+  }
   /** The bar's centre text, hero page or not (set from route data or by the page), with an optional icon. */
   readonly pageTitle = signal('');
   readonly pageIcon = signal<{ name: string; color?: string } | null>(null);

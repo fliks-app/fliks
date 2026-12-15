@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime } from 'rxjs';
@@ -78,9 +78,7 @@ export class CollectionDetailComponent {
       .on('metadata.refreshed')
       .pipe(debounceTime(SSE_DEBOUNCE_MS), takeUntilDestroyed())
       .subscribe(() => void this.load());
-    const navbar = inject(NavbarService);
-    navbar.showBackButton.set(true);
-    inject(DestroyRef).onDestroy(() => navbar.showBackButton.set(false));
+    inject(NavbarService).useBackButton();
   }
 
   readonly volume = volumeBadge;

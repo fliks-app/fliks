@@ -37,7 +37,6 @@ export class PersonDetailComponent implements OnInit {
 
   private readonly route = inject(ActivatedRoute);
   private readonly personsApi = inject(PersonsApiService);
-  private readonly navbar = inject(NavbarService);
   private readonly editor = inject(MetadataEditorService);
   private readonly serverVersion = inject(ServerVersionService);
   protected readonly canEdit = this.editor.canEdit;
@@ -65,6 +64,10 @@ export class PersonDetailComponent implements OnInit {
     untracked(() => void this.load(this.id));
   });
 
+  constructor() {
+    inject(NavbarService).useBackButton();
+  }
+
   ngOnInit() {
     this.load(this.id);
   }
@@ -72,10 +75,6 @@ export class PersonDetailComponent implements OnInit {
   protected edit(): void {
     const p = this.detail()?.person;
     if (p) this.editor.open({ kind: 'person', person: { id: p.id, name: p.name, avatarUrl: p.avatarUrl, biography: p.biography } });
-  }
-
-  goBack() {
-    this.navbar.goBack(['/persons']);
   }
 
   private async load(id: number) {
