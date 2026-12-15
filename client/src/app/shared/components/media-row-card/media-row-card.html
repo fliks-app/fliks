@@ -1,0 +1,31 @@
+<div class="absolute inset-0 sm:hidden" aria-hidden="true">
+  <app-request-poster
+    class="absolute inset-0"
+    [provider]="provider()"
+    [externalId]="externalId()"
+    [mediaType]="mediaType()"
+    [fanart]="fanart()"
+    [poster]="poster()"
+    mode="backdrop"
+  />
+  <div class="absolute inset-0 bg-gradient-to-b from-base-100/45 via-base-100/80 to-base-100"></div>
+</div>
+
+<ng-content select="[corner]" />
+
+<figure class="relative hidden sm:block self-start aspect-2/3 w-24 lg:w-32 m-3 me-1 overflow-hidden rounded-lg">
+  @defer (on viewport) {
+    <app-request-poster
+      class="absolute inset-0"
+      [provider]="provider()"
+      [externalId]="externalId()"
+      [mediaType]="mediaType()"
+      [titleText]="title()"
+      [poster]="poster()"
+    />
+  } @placeholder {
+    <div class="absolute inset-0 skeleton rounded-none"></div>
+  }
+</figure>
+
+<ng-content />

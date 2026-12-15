@@ -18,8 +18,9 @@ import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
-import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
-import { CachedSrcDirective } from '../../../shared/directives/cached-src.directive';
+import { MediaRowCardComponent } from '../../../shared/components/media-row-card/media-row-card';
+import { MediaType } from '../../../core/enums/media-type.enum';
+import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { UserAvatarComponent } from '../../../shared/components/user-avatar/user-avatar';
 
 export type ProblemResolveMode = 'resolve' | 'close';
@@ -44,7 +45,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 @Component({
   selector: 'app-problem-card',
-  imports: [CachedSrcDirective, FormsModule, LocaleDatePipe, LucideDynamicIcon, ResolveUrlPipe, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
+  imports: [DropdownMenuComponent, FormsModule, LocaleDatePipe, LucideDynamicIcon, MediaRowCardComponent, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
   templateUrl: './problem-card.html',
 })
 export class ProblemCardComponent {
@@ -76,6 +77,7 @@ export class ProblemCardComponent {
     return id != null && id === this.auth.user()?.id;
   });
   protected readonly canWithdraw = computed(() => this.isReporter() && this.isActive());
+  protected readonly hasActions = computed(() => (this.isManager() && this.isActive()) || this.canWithdraw() || this.canReopen());
   protected readonly canReopen = computed(() => {
     const r = this.row();
     if (this.isManager()) return r.status === 'resolved' || r.status === 'closed';
@@ -96,6 +98,7 @@ export class ProblemCardComponent {
       ? ['/series', String(r.media.id), 'episode', String(r.itemId)]
       : mediaDetailLink(r.media.type as Parameters<typeof mediaDetailLink>[0], r.media.id);
   });
+  protected readonly mediaType = computed(() => this.row().media.type as MediaType);
   protected readonly qoe = computed(() => this.detail()?.playback as Qoe | null | undefined);
 
   protected async toggleThread() {

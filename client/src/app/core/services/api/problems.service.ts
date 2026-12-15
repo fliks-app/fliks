@@ -41,7 +41,7 @@ export interface ProblemRow {
   fileSize: number | null;
   autoResolved: boolean;
   resolvedAt: string | null;
-  media: { id: number; type: string; title: string; posterUrl: string | null };
+  media: { id: number; type: string; title: string; posterUrl: string | null; fanartUrl?: string | null };
   /** The episode, track or edition reported; absent from older servers. */
   item?: { id: number; title: string | null } | null;
   file: { id: number; name: string; quality: string | null; size: number } | null;

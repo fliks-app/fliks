@@ -69,31 +69,20 @@
   } @else {
     <div class="flex flex-col gap-3">
       @for (row of rows(); track row.id) {
-        <article
-          class="relative card bg-panel shadow-md border border-panel-edge grid grid-cols-1 sm:grid-cols-[auto_1fr] items-stretch overflow-hidden rounded-box"
+        <app-media-row-card
           [attr.title]="row.title"
+          [mediaType]="row.mediaType"
+          [title]="row.title"
+          [provider]="row.provider ?? null"
+          [externalId]="row.externalId ?? null"
+          [poster]="row.posterUrl ?? row.media?.posterUrl ?? null"
+          [fanart]="row.fanartUrl ?? row.media?.fanartUrl ?? null"
         >
-          <!-- Mobile-only fanart backdrop with a dimming gradient so the
-               foreground content stays legible. -->
-          <div class="absolute inset-0 sm:hidden" aria-hidden="true">
-            <app-request-poster
-              class="absolute inset-0"
-              [provider]="row.provider ?? null"
-              [externalId]="row.externalId ?? null"
-              [mediaType]="row.mediaType"
-              [fanart]="row.fanartUrl ?? row.media?.fanartUrl ?? null"
-              mode="backdrop"
-            />
-            <div
-              class="absolute inset-0 bg-gradient-to-b from-base-100/45 via-base-100/80 to-base-100"
-            ></div>
-          </div>
-
           @if (
             mobileActionsAvailable(row) || (row.status === 'declined' && row.declinedReason?.trim())
           ) {
             <!-- Corner action cluster: primary buttons (sm-only) + kebab for the secondary ones; hidden on lg+ where the sidebar column owns every action. -->
-            <div class="absolute top-2 right-2 z-20 lg:hidden flex items-center gap-1">
+            <div corner class="absolute top-2 right-2 z-20 lg:hidden flex items-center gap-1">
               @if (row.status === 'pending' && auth.hasPermission('requests.manage')) {
                 <button
                   type="button"
@@ -173,22 +162,6 @@
             </div>
           }
 
-          <figure
-            class="relative hidden sm:block self-start aspect-2/3 w-24 lg:w-32 m-3 me-1 overflow-hidden rounded-lg"
-          >
-            @defer (on viewport) {
-              <app-request-poster
-                class="absolute inset-0"
-                [provider]="row.provider ?? null"
-                [externalId]="row.externalId ?? null"
-                [mediaType]="row.mediaType"
-                [titleText]="row.title"
-                [poster]="row.posterUrl ?? row.media?.posterUrl ?? null"
-              />
-            } @placeholder {
-              <div class="absolute inset-0 skeleton rounded-none"></div>
-            }
-          </figure>
 
           <div
             class="relative card-body p-3 sm:p-4 flex-1 min-w-0 flex flex-col lg:flex-row lg:items-stretch gap-3"
@@ -392,7 +365,7 @@
               </div>
             }
           </div>
-        </article>
+        </app-media-row-card>
       }
     </div>
   }

@@ -12,7 +12,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
 import { requestAcquisitionFacts } from '../request-acquisition';
-import { RequestPosterComponent } from '../request-poster';
+import { RequestPosterComponent } from '../../../shared/components/media-row-card/request-poster';
 import { RequestWantsComponent } from '../request-wants/request-wants';
 import { RequestVolumesComponent } from '../request-volumes/request-volumes';
 import { RequestStatusBadgeComponent } from '../request-status-badge/request-status-badge.component';

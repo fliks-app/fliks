@@ -37,7 +37,7 @@ import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { AcquisitionLineComponent } from '../../shared/components/acquisition-line/acquisition-line';
 import { requestAcquisitionFacts } from './request-acquisition';
-import { RequestPosterComponent } from './request-poster';
+import { MediaRowCardComponent } from '../../shared/components/media-row-card/media-row-card';
 import { RequestWantsComponent } from './request-wants/request-wants';
 import { RequestVolumesComponent } from './request-volumes/request-volumes';
 import { RequestDeclineModalComponent } from './request-decline-modal/request-decline-modal.component';
@@ -73,7 +73,7 @@ const REQUEST_CHANGED_DEBOUNCE_MS = 300;
     TranslatePluralPipe,
     RouterLink,
     AcquisitionLineComponent,
-    RequestPosterComponent,
+    MediaRowCardComponent,
     RequestWantsComponent,
     RequestVolumesComponent,
     RequestDeclineModalComponent,

@@ -1,14 +1,45 @@
-<article class="card bg-panel shadow-md border border-panel-edge rounded-box overflow-hidden" [attr.data-status]="row().status">
-  <div class="flex gap-4 p-4">
-    <a [routerLink]="mediaLink()" class="hidden sm:block w-20 shrink-0 self-start overflow-hidden rounded-lg bg-base-300 aspect-[2/3]" tabindex="-1">
-      @if (row().media.posterUrl | resolveUrl: 'thumb'; as poster) {
-        <img class="size-full object-cover" [cachedSrc]="poster" alt="" />
-      }
-    </a>
+<app-media-row-card
+  [attr.data-status]="row().status"
+  [mediaType]="mediaType()"
+  [title]="row().media.title"
+  [poster]="row().media.posterUrl"
+  [fanart]="row().media.fanartUrl ?? null"
+>
+  @if (hasActions()) {
+    <div corner class="absolute top-2 right-2 z-20 sm:hidden">
+      <app-dropdown-menu placement="bottom-end">
+        <button trigger type="button" class="btn btn-ghost btn-xs btn-circle" [attr.aria-label]="'common.actions' | translate">
+          <svg [lucideIcon]="icons.EllipsisVertical" class="h-4 w-4"></svg>
+        </button>
+        @if (isManager() && isActive()) {
+          <button type="button" class="dropdown-item" (click)="resolveRequested.emit('resolve')">
+            <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
+            {{ 'problems.card.mark_fixed' | translate }}
+          </button>
+          <button type="button" class="dropdown-item" (click)="resolveRequested.emit('close')">
+            <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+            {{ 'problems.card.close' | translate }}
+          </button>
+        }
+        @if (canWithdraw()) {
+          <button type="button" class="dropdown-item text-error" [disabled]="busy()" (click)="withdraw()">
+            <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+            {{ 'problems.card.withdraw' | translate }}
+          </button>
+        }
+        @if (canReopen()) {
+          <button type="button" class="dropdown-item" (click)="reopening.set(!reopening())">
+            <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4"></svg>
+            {{ 'problems.card.reopen' | translate }}
+          </button>
+        }
+      </app-dropdown-menu>
+    </div>
+  }
 
-    <div class="flex min-w-0 flex-1 flex-col gap-2">
+  <div class="relative flex min-w-0 flex-col gap-2 p-3 sm:p-4">
       <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div class="flex min-w-0 flex-col gap-1">
+        <div class="flex min-w-0 flex-col gap-1 pe-8 sm:pe-0">
           <a class="text-lg font-semibold leading-snug break-words link link-hover" [routerLink]="mediaLink()">{{ row().item?.title || row().media.title }}</a>
           @if (row().item?.title) {
             <p class="text-sm text-base-content/80 break-words">{{ row().media.title }}</p>
@@ -22,7 +53,7 @@
           </p>
         </div>
 
-        <div appTvRow class="flex flex-wrap items-center gap-2 scroll-ring-safe">
+        <div appTvRow class="hidden sm:flex flex-wrap items-center gap-2 scroll-ring-safe">
           @if (isManager() && isActive()) {
             <button type="button" class="btn btn-sm btn-success" (click)="resolveRequested.emit('resolve')">
               {{ 'problems.card.mark_fixed' | translate }}
@@ -137,6 +168,5 @@
         </button>
       </div>
     }
-    </div>
   </div>
-</article>
+</app-media-row-card>
