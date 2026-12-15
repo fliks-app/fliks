@@ -461,7 +461,14 @@ async fn a_stop_that_lands_while_the_song_goes_in_removes_it_again(pool: PgPool)
         )
         .await;
     let id = row["id"].as_i64().unwrap();
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    // The lyrics step ends with this warning, right before the insertion that waits on the gate.
+    for _ in 0..100 {
+        let (_, list) = c.call("GET", "/api/karaoke/requests", &c.bob, None).await;
+        if list["data"][0]["warning"] == "no_lyrics" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let uri = format!("/api/karaoke/requests/{id}");
     assert_eq!(c.call("DELETE", &uri, &c.bob, None).await.0, 204);
     drop(gate);
@@ -522,4 +529,49 @@ async fn a_track_without_stems_ends_ready_with_the_original_and_a_warning(pool: 
     let done = c.settled(row["id"].as_i64().unwrap(), &c.bob, None).await;
     assert_eq!(done["state"], "ready");
     assert_eq!(done["warning"], "no_stems");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_party_request_for_a_track_a_member_cannot_open_is_refused(pool: PgPool) {
+    let c = ctx(&pool, false).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO libraries (id, name, "mediaTypes") VALUES (2, 'L2', '["album"]');
+           INSERT INTO media (id, title, year, type, "libraryId", "folderName") VALUES (30, 'Hidden', 1980, 'album', 2, 'h');
+           INSERT INTO editions (id, "mediaId", family, "trackCount", "discCount") VALUES (30, 30, 'audio', 1, 1);
+           INSERT INTO items (id, "mediaId", "editionId", title) VALUES (30, 30, 30, 'Secret');
+           INSERT INTO track_details ("itemId", "mediaId", "discNumber", position, "durationMs") VALUES (30, 30, 1, 1, 100000);"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    let party = c.party(false).await;
+    let (s, body) = c
+        .call(
+            "POST",
+            "/api/karaoke/requests",
+            &c.admin,
+            Some(json!({"itemId": 30, "partyId": party})),
+        )
+        .await;
+    assert_eq!(s, 409, "{body}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_song_already_in_the_programme_ends_ready_with_a_warning(pool: PgPool) {
+    let c = ctx(&pool, true).await;
+    let party = c.party(false).await;
+    let body = Some(json!({"itemId": 1, "partyId": party}));
+    let (_, first) = c
+        .call("POST", "/api/karaoke/requests", &c.bob, body.clone())
+        .await;
+    c.settled(first["id"].as_i64().unwrap(), &c.bob, Some(party))
+        .await;
+    let (_, second) = c
+        .call("POST", "/api/karaoke/requests", &c.admin, body)
+        .await;
+    let end = c
+        .settled(second["id"].as_i64().unwrap(), &c.admin, Some(party))
+        .await;
+    assert_eq!(end["state"], "ready");
+    assert_eq!(end["warning"], "already_queued");
 }

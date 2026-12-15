@@ -6813,7 +6813,8 @@
       },
       "warning": {
         "no_lyrics": "No lyrics",
-        "no_stems": "Plays the original"
+        "no_stems": "Plays the original",
+        "already_queued": "Already in the queue"
       },
       "cancel": "Cancel request"
     },

@@ -6813,7 +6813,8 @@
       },
       "warning": {
         "no_lyrics": "Nessun testo",
-        "no_stems": "Suona l'originale"
+        "no_stems": "Suona l'originale",
+        "already_queued": "Già in coda"
       },
       "cancel": "Annulla richiesta"
     },

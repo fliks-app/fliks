@@ -1378,7 +1378,7 @@ pub(super) async fn member_row(st: &AppState, id: i32, me: i32) -> R<Row> {
 
 /// Each item belongs to its media and every current member can open it, its edition included,
 /// else 409 `party.error_member_no_access` naming those who cannot. `vis` is the caller's.
-async fn vet_items(st: &AppState, id: i32, items: &[Item], vis: &Visibility) -> R<()> {
+pub(super) async fn vet_items(st: &AppState, id: i32, items: &[Item], vis: &Visibility) -> R<()> {
     let mut targets = Vec::with_capacity(items.len());
     for it in items {
         targets.extend(valid_target(st, it).await?);

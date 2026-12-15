@@ -14,7 +14,7 @@ pub use dto::parse_ice_servers;
 pub use karaoke_ws::{__path_karaoke_ws, Relay, karaoke_ws};
 pub use programme::{
     __path_add_items, __path_remove_item, Gate, add_for, add_items, assert_member, audience,
-    check_add, is_host, remove_for, remove_item, upcoming_by, upcoming_items,
+    check_add, is_host, remove_for, remove_item, upcoming_by, upcoming_items, vet_for,
 };
 pub use proposals::*;
 pub use registry::{

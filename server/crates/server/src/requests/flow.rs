@@ -1062,7 +1062,10 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
     assert_exist(st, quality, language, None).await?;
     if let Some(w) = &dto.wants {
         crate::media::wants::check_profiles(&st.db, w).await?;
-        assert_wants_unsatisfied(st, &key, w).await?;
+        // A track request is judged on its tracks: the album holding other files is no reason to refuse it.
+        if dto.recordings.is_none() {
+            assert_wants_unsatisfied(st, &key, w).await?;
+        }
     }
     if let Some(r) = &dto.recordings {
         assert_tracks_unclaimed(st, &key, r).await?;
@@ -1692,6 +1695,14 @@ pub(crate) async fn status_of(db: &sqlx::PgPool, id: i32) -> sqlx::Result<Option
     Ok(db::find(db, id).await?.map(|r| r.status))
 }
 
+/// Whether the album `key` holds `recording` as a file or wants it as a monitored track.
+pub(crate) async fn track_claimed(st: &AppState, key: &TitleKey, recording: &str) -> Res<bool> {
+    let Some(media) = db::media_by_ref(&st.db, key).await? else {
+        return Ok(false);
+    };
+    Ok(db::tracks_claimed(&st.db, media.id, &[recording.to_owned()]).await? == 1)
+}
+
 /// The pending request that already asks for `recording` of the album `key`.
 pub(crate) async fn pending_cover(
     st: &AppState,
@@ -1828,6 +1839,9 @@ async fn approve_add(
 /// `pending`. `widen` makes a track request of an album whole.
 async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -> Res<Option<i32>> {
     let (id, key) = (row.id, row.key());
+    let sing =
+        crate::karaoke::requests::is_sing_track(st, id, row.user_id, row.recordings.as_deref())
+            .await;
     let widen = widen && row.recordings.take().is_some();
     let spec = ImportSpec {
         title: key.clone(),
@@ -1861,6 +1875,8 @@ async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -
     }
     if let Some(m) = media {
         db::link_if_unlinked(&st.db, id, m).await?;
+    }
+    if let Some(m) = media.filter(|_| !sing) {
         st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
             media_ids: vec![i64::from(m)],
             reason: "request-approved".into(),

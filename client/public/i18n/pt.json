@@ -6813,7 +6813,8 @@
       },
       "warning": {
         "no_lyrics": "Sem letra",
-        "no_stems": "Toca o original"
+        "no_stems": "Toca o original",
+        "already_queued": "Já está na fila"
       },
       "cancel": "Cancelar pedido"
     },
