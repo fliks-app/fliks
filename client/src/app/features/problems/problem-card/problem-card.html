@@ -27,13 +27,6 @@
             <button type="button" class="btn btn-sm btn-success" (click)="resolveRequested.emit('resolve')">
               {{ 'problems.card.mark_fixed' | translate }}
             </button>
-            @if (row().kind === 'subtitles') {
-              <a class="btn btn-sm btn-outline" [routerLink]="mediaLink()" [queryParams]="{ action: 'subtitles' }">
-                {{ 'problems.card.search_subtitles' | translate }}
-              </a>
-            } @else {
-              <a class="btn btn-sm btn-outline" [routerLink]="mediaLink()">{{ 'problems.card.search_releases' | translate }}</a>
-            }
             <button type="button" class="btn btn-sm btn-ghost" (click)="resolveRequested.emit('close')">
               {{ 'problems.card.close' | translate }}
             </button>
