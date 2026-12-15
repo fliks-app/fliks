@@ -45,7 +45,7 @@
             <p class="text-sm text-base-content/80 break-words">{{ row().media.title }}</p>
           }
           <p class="text-sm text-base-content/70">
-            <span>{{ 'problems.kind.' + row().kind | translate }}</span>
+            <span [class.text-error]="row().kind === 'corrupt'">{{ 'problems.kind.' + row().kind | translate }}</span>
             · <span [class.text-warning]="isActive()" [class.text-success]="row().status === 'resolved'">{{ 'problems.status.' + row().status | translate }}</span>
             @if (row().autoResolved) {
               · {{ 'problems.card.auto_resolved' | translate }}
