@@ -208,7 +208,7 @@ async fn search_validates_and_falls_back(pool: PgPool) {
     let mut gb = Fake::new(Namespace::GOOGLEBOOKS);
     gb.found = vec![json!({"externalId": "gb1", "title": "Gamma", "authors": ["Sol"]})];
     let mut ol = full_anchor();
-    ol.found = vec![];
+    ol.broken = true;
     let (c, _) = ctx(pool, vec![ol, gb]).await;
     assert_eq!(c.get("/api/metadata/search/book").await, (200, json!([])));
     assert_eq!(c.get("/api/metadata/search/book?page=0&q=a").await.0, 400);
@@ -241,7 +241,7 @@ async fn search_names_an_audible_hit_by_its_asin_and_finds_the_held_edition(pool
     audible.found =
         vec![json!({"externalId": "B000000001", "title": "Alpha", "authors": ["Una Roe"]})];
     let mut ol = full_anchor();
-    ol.found = vec![];
+    ol.broken = true;
     let (c, _) = ctx(pool, vec![ol, audible]).await;
     let (_, v) = c.get("/api/metadata/search/book?q=a").await;
     assert_eq!(
@@ -767,14 +767,14 @@ async fn a_held_book_is_named_only_to_a_reader_of_its_library(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn search_goes_on_to_the_next_provider_when_every_hit_is_dropped(pool: PgPool) {
+async fn search_stays_on_the_first_provider_when_every_hit_is_dropped(pool: PgPool) {
     let mut ol = anchor();
     ol.found = vec![json!({"title": "no id"})];
     let mut gb = Fake::new(Namespace::GOOGLEBOOKS);
     gb.found = vec![json!({"externalId": "gb1", "title": "Gamma", "authors": ["Sol"]})];
     let (c, _) = ctx(pool, vec![ol, gb]).await;
     let (_, v) = c.get("/api/metadata/search/book?q=a").await;
-    assert_eq!(v[0]["provider"], "googlebooks");
+    assert_eq!(v, json!([]));
 }
 
 #[sqlx::test(migrations = false)]
