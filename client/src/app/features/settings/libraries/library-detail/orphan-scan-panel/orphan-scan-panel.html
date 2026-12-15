@@ -78,6 +78,8 @@
               </div>
               @if (vm.done) {
                 <span class="badge badge-success badge-sm">{{ 'common.saved' | translate }}</span>
+              } @else if (joined(vm)) {
+                <span class="badge badge-ghost badge-sm">{{ 'settings.libraries.scan_added_to' | translate: { title: vm.group.mediaTitle } }}</span>
               } @else if (vm.searched && !vm.pick && vm.fromFile) {
                 <span class="badge badge-ghost badge-sm">{{ 'settings.libraries.scan_from_file' | translate }}</span>
               } @else if (vm.searched && !vm.pick) {
@@ -93,6 +95,7 @@
                 </div>
 
                 @if (!vm.done) {
+                  @if (!joined(vm)) {
                   <div class="flex flex-wrap items-end gap-2">
                     <label class="form-control flex-1 min-w-48">
                       <input type="text" class="input input-bordered input-sm w-full"
@@ -114,11 +117,13 @@
                       {{ 'settings.libraries.scan_search' | translate }}
                     </button>
                   </div>
+                  }
 
                   @if (vm.error) {
                     <div role="alert" class="alert alert-error text-sm py-2">{{ vm.error }}</div>
                   }
 
+                  @if (!joined(vm)) {
                   @if (vm.searched && vm.results.length === 0 && !vm.searching) {
                     @if (vm.searchFailed || vm.degraded) {
                       <app-search-unavailable (retry)="search(i)" />
@@ -200,14 +205,17 @@
                       </button>
                     }
                   </div>
+                  }
 
                   @if (!deferLink()) {
                     <div class="flex justify-end">
                       <button type="button" class="btn btn-sm btn-primary"
                         [title]="reorganizeTooltip(vm)"
-                        (click)="link(i)" [disabled]="vm.linking || vm.searching || !vm.searched">
+                        (click)="link(i)" [disabled]="vm.linking || vm.searching || (!vm.searched && !joined(vm))">
                         @if (vm.linking) { <span class="loading loading-spinner loading-xs"></span> }
-                        {{ (!vm.pick
+                        {{ (joined(vm)
+                          ? 'settings.libraries.scan_link'
+                          : !vm.pick
                           ? (vm.fromFile ? 'settings.libraries.scan_add_from_file' : 'settings.libraries.scan_add_unmatched')
                           : transfer()
                             ? 'import_disk.import'

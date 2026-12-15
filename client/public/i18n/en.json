@@ -3448,6 +3448,7 @@
       "scan_add_unmatched": "Add without metadata",
       "scan_local_source": "Local file",
       "scan_unmatched_badge": "No metadata",
+      "scan_added_to": "Added to {{title}}",
       "scan_unmatched_option": "No match: add as is",
       "scan_reorganize_needs_match": "Move/rename only applies to identified titles",
       "media_filter_unidentified": "Unidentified",
@@ -4821,7 +4822,7 @@
     "watch": {
       "tab": "Watch",
       "title": "Folder watching",
-      "desc": "Import video files that land in this library's folders without any action, once each file is complete. Renames and moves keep their entries; files removed from disk are dropped after a confirmed absence.",
+      "desc": "Imports new files added to these folders, once complete.",
       "mode": "Mode",
       "mode_off": "Off",
       "mode_auto": "Automatic",

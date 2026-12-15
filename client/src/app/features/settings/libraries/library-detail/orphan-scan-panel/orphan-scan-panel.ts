@@ -286,7 +286,7 @@ export class OrphanScanPanelComponent {
   private async searchPage() {
     await Promise.all(
       this.pagedGroups()
-        .filter(({ vm }) => !vm.searched && !vm.searching)
+        .filter(({ vm }) => !vm.searched && !vm.searching && !this.joined(vm))
         .map(({ i }) => this.search(i)),
     );
   }
@@ -308,18 +308,26 @@ export class OrphanScanPanelComponent {
     return this.queueAll(libraryId);
   }
 
+  /** A group that adds to a title the library holds: it joins it unless the user picked a match. */
+  joined(vm: GroupVM): boolean {
+    return !!vm.group.mediaId && !vm.chosen;
+  }
+
   private relinkBody(
     libraryId: number,
     vm: GroupVM,
     chosen: Pick<SearchHit, 'externalId' | 'provider'> | null,
   ): RelinkOrphansBody {
     const group = vm.group;
+    const joined = this.joined(vm);
     // A video's nfo id identifies it like a book's ISBN does.
     const pick = chosen ?? (settlesFromFile(group) ? null : (groupFileId(group) ?? null));
     return {
       libraryId,
       type: group.mediaType,
-      ...(pick
+      ...(joined
+        ? { mediaId: group.mediaId }
+        : pick
         ? {
             externalId: pick.externalId,
             provider: pick.provider,
@@ -330,7 +338,7 @@ export class OrphanScanPanelComponent {
           }),
       folderName: group.folderName,
       // A root-level movie has no folder to move into; the server refuses it anyway.
-      reorganize: pick && group.folderName !== '' ? this.reorganize() : false,
+      reorganize: !joined && pick && group.folderName !== '' ? this.reorganize() : false,
       transfer: this.transfer() ?? undefined,
       scanRoot: this.scanRoot,
       folderId: group.folderId,
@@ -564,7 +572,7 @@ export class OrphanScanPanelComponent {
   }
 
   private batchBody(libraryId: number, vm: GroupVM): RelinkOrphansBody {
-    if (vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
+    if (this.joined(vm) || vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
     return {
       ...this.relinkBody(libraryId, vm, null),
       provider: vm.group.suggestedProvider,

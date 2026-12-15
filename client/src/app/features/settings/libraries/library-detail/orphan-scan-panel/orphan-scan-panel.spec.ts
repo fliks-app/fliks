@@ -161,6 +161,35 @@ describe('OrphanScanPanelComponent skipped files', () => {
   });
 });
 
+describe('OrphanScanPanelComponent joined groups', () => {
+  const joinedScan = (): OrphanScanResult => {
+    const scan = scanResult(['Alpha'], [], 'album');
+    scan.groups[0].mediaId = 7;
+    scan.groups[0].mediaTitle = 'Alpha Album';
+    return scan;
+  };
+
+  it('links a group that adds to a title into it, with no search and no match', async () => {
+    const { panel, linked } = setup(['F'], {}, [], 'album');
+    vi.spyOn(TestBed.inject(ImportsApiService), 'previewOrphans').mockResolvedValue(joinedScan());
+    await panel.scanPath('/c', ['album'], null);
+    await panel.link(0);
+    expect(linked[0].mediaId).toBe(7);
+    expect(linked[0].externalId).toBeUndefined();
+    expect(linked[0].title).toBeUndefined();
+  });
+
+  it('shows what the group is added to in place of the match picker', async () => {
+    const { panel, fixture } = setup(['F'], {}, [], 'album');
+    vi.spyOn(TestBed.inject(ImportsApiService), 'previewOrphans').mockResolvedValue(joinedScan());
+    await panel.scanPath('/c', ['album'], null);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('settings.libraries.scan_added_to');
+    expect(el.querySelector('input[type="text"]')).toBeNull();
+  });
+});
+
 describe('OrphanScanPanelComponent.importAll', () => {
   it('queues every detected group without searching, the server picking the match', async () => {
     const searchMovie = vi.fn(() => Promise.resolve([result(11, 'First')]));

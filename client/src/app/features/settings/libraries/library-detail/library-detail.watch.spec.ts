@@ -4,13 +4,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { LibraryDetailComponent } from './library-detail';
 import { LibraryDetailState } from './library-detail.state';
-import { ServerVersionService } from '../../../../core/services/server-version.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
 import { ConfirmationService } from '../../../../core/services/confirmation.service';
 import { LibrariesApiService, Library } from '../../../../core/services/api/libraries-api.service';
 import { UsersApiService } from '../../../../core/services/api/users-api.service';
 import { ProfilesService } from '../../../../core/services/api/profiles.service';
 
-function tab(supported: boolean, mediaTypes: string[]) {
+function tab(supported: boolean, mediaTypes: string[], allKinds = supported) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -21,7 +21,10 @@ function tab(supported: boolean, mediaTypes: string[]) {
       { provide: UsersApiService, useValue: {} },
       { provide: ProfilesService, useValue: {} },
       { provide: ConfirmationService, useValue: {} },
-      { provide: ServerVersionService, useValue: { supports: () => supported } },
+      {
+        provide: ServerVersionService,
+        useValue: { supports: (v: string) => (v === SERVER_SINCE.libraryWatchAllKinds ? allKinds : supported) },
+      },
       LibraryDetailState,
     ],
   });
@@ -37,7 +40,10 @@ describe('LibraryDetailComponent watch tab', () => {
   it('hides on an older server', () => {
     expect(tab(false, ['movie'])).toBe(false);
   });
-  it('hides on a library with no video type', () => {
-    expect(tab(true, ['book', 'album'])).toBe(false);
+  it('shows for a library of any kind on a server that watches them', () => {
+    expect(tab(true, ['book', 'album'])).toBe(true);
+  });
+  it('hides a library with no video type on a server that only watches video', () => {
+    expect(tab(true, ['book', 'album'], false)).toBe(false);
   });
 });
