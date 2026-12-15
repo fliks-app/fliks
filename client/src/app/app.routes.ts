@@ -209,22 +209,6 @@ export const routes: Routes = [
           import('./features/person-detail/person-detail').then(
             (m) => m.PersonDetailComponent,
           ),
-        children: [
-          {
-            path: '',
-            loadComponent: () =>
-              import('./features/person-detail/person-library').then(
-                (m) => m.PersonLibraryComponent,
-              ),
-          },
-          {
-            path: 'filmography',
-            loadComponent: () =>
-              import('./features/person-detail/person-filmography').then(
-                (m) => m.PersonFilmographyComponent,
-              ),
-          },
-        ],
       },
       {
         path: 'search',
@@ -233,21 +217,21 @@ export const routes: Routes = [
         data: { titleKey: 'search.title', reuse: true },
       },
       {
-        path: 'add/movie/:provider/:externalId',
+        path: 'discover/movie/:provider/:externalId',
         data: { kind: 'movie' },
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
         resolve: { page: () => import('./features/tmdb-preview/components/video-preview/video-preview.component').then((m) => m.VideoPreviewComponent) },
       },
       {
-        path: 'add/tv/:provider/:externalId',
+        path: 'discover/tv/:provider/:externalId',
         data: { kind: 'series' },
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
         resolve: { page: () => import('./features/tmdb-preview/components/video-preview/video-preview.component').then((m) => m.VideoPreviewComponent) },
       },
       {
-        path: 'add/book/:provider/:externalId',
+        path: 'discover/book/:provider/:externalId',
         data: { kind: 'book' },
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
@@ -288,7 +272,7 @@ export const routes: Routes = [
         data: { reuse: true },
       },
       {
-        path: 'add/album/:provider/:externalId',
+        path: 'discover/album/:provider/:externalId',
         data: { kind: 'album' },
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
@@ -301,20 +285,24 @@ export const routes: Routes = [
             (m) => m.CollectionDetailComponent,
           ),
       },
-      // Backward compat: /add/movie/:tmdbId → defaults to tmdb provider
+      // Deep links and notifications still carry the old /add/ paths.
+      { path: 'add/movie/:tmdbId', redirectTo: 'discover/movie/tmdb/:tmdbId' },
+      { path: 'add/tv/:tmdbId', redirectTo: 'discover/tv/tmdb/:tmdbId' },
+      { path: 'add/movie/:provider/:externalId', redirectTo: 'discover/movie/:provider/:externalId' },
+      { path: 'add/tv/:provider/:externalId', redirectTo: 'discover/tv/:provider/:externalId' },
+      { path: 'add/book/:provider/:externalId', redirectTo: 'discover/book/:provider/:externalId' },
+      { path: 'add/album/:provider/:externalId', redirectTo: 'discover/album/:provider/:externalId' },
       {
-        path: 'add/movie/:tmdbId',
-        data: { kind: 'movie' },
+        path: 'discover/artist/:provider/:externalId',
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
-        resolve: { page: () => import('./features/tmdb-preview/components/video-preview/video-preview.component').then((m) => m.VideoPreviewComponent) },
+        resolve: { page: () => import('./features/tmdb-preview/components/artist-preview/artist-preview.component').then((m) => m.ArtistPreviewComponent) },
       },
       {
-        path: 'add/tv/:tmdbId',
-        data: { kind: 'series' },
+        path: 'discover/person/:provider/:externalId',
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
-        resolve: { page: () => import('./features/tmdb-preview/components/video-preview/video-preview.component').then((m) => m.VideoPreviewComponent) },
+        resolve: { page: () => import('./features/tmdb-preview/components/person-preview/person-preview.component').then((m) => m.PersonPreviewComponent) },
       },
       {
         path: 'movies/:id',

@@ -346,9 +346,9 @@ export class MediaCardComponent {
     this.cardActionsService.show();
   }
 
-  /** A `/add/<movie|tv>/[provider/]<id>` link: a title the library does not hold. */
+  /** A `/discover/<movie|tv>/[provider/]<id>` link: a title the library does not hold. */
   private readonly previewTarget = computed(() => {
-    const hit = this.link()?.join('/').match(new RegExp(`^/add/(${PROVIDER_SEGMENTS_PATTERN})/(?:([^/]+)/)?([^/]+)$`));
+    const hit = this.link()?.join('/').match(new RegExp(`^/discover/(${PROVIDER_SEGMENTS_PATTERN})/(?:([^/]+)/)?([^/]+)$`));
     return hit ? { type: hit[1], provider: hit[2] ?? 'tmdb', externalId: hit[3] } : null;
   });
 

@@ -63,7 +63,7 @@ import { RequestsService } from '../../core/services/api/requests.service';
 import { TrackLineComponent } from '../music/track-line.component';
 import { MusicDownloadsService } from '../../core/services/music-downloads.service';
 import { HitStateComponent } from './hit-state/hit-state';
-import { hitItemKey, musicItems, needsResolve, othersBlock, topResult, type MusicItem, type MusicItems, type RowState } from './music-rows';
+import { catalogItems, hitItemKey, libraryItems, needsResolve, othersBlock, type MusicItem, type MusicItems, type RowState } from './music-rows';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
 import { canMarkWatched, kindOfListFilter, mediaDetailLink, kindOf } from '../../core/media-kinds';
@@ -313,6 +313,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     { value: 'all' as const, labelKey: 'search.filter_all' },
     { value: 'video' as const, labelKey: 'search.scope_video' },
     { value: 'book' as const, labelKey: 'books_search.filter_books' },
+    { value: 'podcast' as const, labelKey: 'search.scope_podcast' },
     { value: 'music' as const, labelKey: 'search.filter_music' },
     ...(this.showPeople() ? [{ value: 'people' as const, labelKey: 'search.scope_people' }] : []),
   ]);
@@ -458,45 +459,36 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Rows asked and not yet confirmed by the server show their state at once. */
   private readonly optimistic = signal<ReadonlyMap<string, RowState>>(new Map());
 
-  /** The music results of a query, else the trends: one list of library entries and provider hits. */
-  protected readonly music = computed<MusicItems>(() => {
+  /** What the library holds of the query. */
+  protected readonly musicLibrary = computed<MusicItems>(() => {
     const st = this.state;
-    const none = { tracks: [], albums: [], artists: [] };
-    let items: MusicItems;
-    if (st.hasQuery()) {
-      items = musicItems({
-        localTracks: st.localTracks(), recordings: st.recordingHits(), localAlbums: st.localAlbums(),
-        albumHits: st.albumHits(), localArtists: st.localArtists(), artistHits: st.artistHits(), autoAlbum: this.autoAlbum(),
-      });
-    } else {
-      const t = st.musicTrending();
-      if (!t) return none;
-      items = musicItems({
-        localTracks: [], recordings: this.asksTracks() ? t.recordings : [], localAlbums: [],
-        albumHits: this.asksAlbums() ? t.albums : [], localArtists: [], artistHits: this.asksArtists() ? t.artists : [], autoAlbum: this.autoAlbum(),
-      });
-    }
+    return libraryItems({ tracks: st.localTracks(), albums: st.localAlbums(), artists: st.localArtists() });
+  });
+  /** What the providers know of the query, else their trends. */
+  protected readonly musicCatalog = computed<MusicItems>(() => {
+    const st = this.state;
+    const t = st.musicTrending();
+    if (!st.hasQuery() && !t) return { tracks: [], albums: [], artists: [] };
+    const items = st.hasQuery()
+      ? catalogItems({ recordings: st.recordingHits(), albums: st.albumHits(), artists: st.artistHits(), autoAlbum: this.autoAlbum() })
+      : catalogItems({
+          recordings: this.asksTracks() ? t!.recordings : [], albums: this.asksAlbums() ? t!.albums : [], artists: this.asksArtists() ? t!.artists : [], autoAlbum: this.autoAlbum(),
+        });
     const ov = this.optimistic();
     if (!ov.size) return items;
     const apply = (rows: MusicItem[]) => rows.map((i) => (ov.has(i.key) ? { ...i, state: ov.get(i.key)! } : i));
     return { tracks: apply(items.tracks), albums: apply(items.albums), artists: apply(items.artists) };
   });
-  protected readonly showTop = computed(() => this.state.hasQuery() && (this.state.scope() === 'music' || this.state.scope() === 'all'));
-  protected readonly topItem = computed(() => (this.showTop() ? topResult(this.state.query(), this.music()) : null));
-  /** The track rows below the top result; the music tab lists a first page, a kind tab all of them. */
-  protected readonly titleRows = computed(() => {
-    const rows = this.music().tracks.filter((i) => i.key !== this.topItem()?.key);
-    return this.state.scope() === 'music' || this.state.scope() === 'all' ? rows.slice(0, this.titlesCap) : this.visible(rows, 'tracks');
-  });
-  protected readonly titlesMore = computed(() => this.music().tracks.length - (this.topItem()?.kind === 'track' ? 1 : 0) > this.titlesCap);
-  protected readonly albumRows = computed(() => this.music().albums.filter((i) => i.key !== this.topItem()?.key));
-  protected readonly artistRows = computed(() => this.music().artists.filter((i) => i.key !== this.topItem()?.key));
+  /** The track rows of a zone; the music tab lists a first page, a kind tab all of them. */
+  protected titleRows(rows: MusicItem[], zone: string): MusicItem[] {
+    return this.state.scope() === 'music' || this.state.scope() === 'all' ? rows.slice(0, this.titlesCap) : this.visible(rows, `tracks-${zone}`);
+  }
   protected readonly titlesCap = 5;
+  protected readonly hasRows = (m: MusicItems) => m.tracks.length + m.albums.length + m.artists.length > 0;
   /** Sources asked and not answered yet; the trends until they load. */
   protected readonly musicLoading = computed(() => (this.state.hasQuery() ? this.state.pending().size > 0 : this.state.musicTrending() == null));
   protected readonly musicEmpty = computed(() => {
-    const m = this.music();
-    return !this.musicLoading() && !m.tracks.length && !m.albums.length && !m.artists.length;
+    return !this.musicLoading() && !this.hasRows(this.musicLibrary()) && !this.hasRows(this.musicCatalog());
   });
   protected readonly catalogDown = computed(() => this.state.failed().has('music'));
 
@@ -816,21 +808,20 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly videoToAdd = this.state.videoToAdd;
   protected readonly booksHeld = this.state.booksHeld;
   protected readonly booksToAdd = this.state.booksToAdd;
+  protected readonly podcastsHeld = this.state.podcastsHeld;
+  protected readonly podcastsToAdd = this.state.podcastsToAdd;
   /** Library titles of the grid: albums belong to the music results. */
   protected readonly libraryMedia = computed(() => this.state.localResults().filter((m) => m.type !== 'album'));
-  private readonly musicCount = computed(() => {
-    const m = this.music();
-    return m.tracks.length + m.albums.length + m.artists.length;
-  });
   /** The filter panel (genre, year, rating, sort) narrows videos; books and music have none. */
   protected readonly showFilters = this.isVideo;
   protected readonly libraryCount = computed(
-    () => this.libraryMedia().length + this.videoHeld().length + this.booksHeld().length + this.state.localAuthors().length + this.state.localSeries().length + this.state.localPersons().length,
+    () => this.libraryMedia().length + this.videoHeld().length + this.booksHeld().length + this.state.podcastsHeld().length + this.state.localAuthors().length + this.state.localSeries().length + this.state.localPersons().length,
   );
-  protected readonly providerCount = computed(() => this.videoToAdd().length + this.booksToAdd().length);
+  protected readonly providerCount = computed(() => this.videoToAdd().length + this.booksToAdd().length + this.podcastsToAdd().length);
 
   /** What the card of a provider hit says: owned, wanted or missing in the library, else the caller's request. */
   cardStatus(row: SearchHit): CardBadge {
+    if (row.mediaType === 'podcast') return row.existingMediaId != null ? 'library' : null;
     if (row.state === 'owned') return 'library';
     if (row.state === 'wanted') return 'wanted';
     if (row.state === 'missing') return 'missing';
@@ -857,7 +848,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     const provider = row.provider ?? 'tmdb';
     const externalId =
       row.externalId ?? (provider === 'tvdb' ? String(row.tvdbId ?? row.tmdbId) : String(row.tmdbId));
-    return ['/add/' + kindOf(row.mediaType).providerSegment, provider, externalId];
+    return ['/discover/' + kindOf(row.mediaType).providerSegment, provider, externalId];
   }
 
   /** Add when the create is approved at once, else Request; none for a hit held already or asked for (an add absorbs a pending one). */
@@ -872,6 +863,24 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
         run: () => this.add(row),
       },
     ];
+  }
+
+  protected readonly canAddPodcast = computed(() => this.auth.hasPermission('media.create'));
+  protected readonly isAdmin = this.auth.canAccessSettings;
+  /** Null until the podcast providers are known. */
+  protected readonly podcastServed = signal<boolean | null>(null);
+  private readonly podcastServedEffect = effect(() => {
+    if (this.state.scope() !== 'podcast' || untracked(this.podcastServed) !== null) return;
+    void this.metadata.providersServing('podcast').then(
+      (list) => this.podcastServed.set(list.length > 0),
+      () => this.podcastServed.set(false),
+    );
+  });
+
+  protected addPodcast(row: SearchHit): void {
+    if (this.addDialog()?.idle === false) return;
+    this.pendingAdd = { row };
+    void this.addDialog()?.add({ kind: 'podcast', provider: row.provider, externalId: row.externalId, title: row.title });
   }
 
   /** `release` replaces the hit's id: a recording names its own release, which is the album to add. */
@@ -937,7 +946,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
         requestStatus: r.status,
       };
       const swap = (rows: SearchHit[]) => rows.map((x) => (x === hit.row ? next : x));
-      for (const list of [this.state.movieHits, this.state.seriesHits, this.state.bookHits]) list.update(swap);
+      for (const list of [this.state.movieHits, this.state.seriesHits, this.state.bookHits, this.state.podcastHits]) list.update(swap);
       const wanted = r.status !== 'pending' && r.mediaId != null;
       patch(swap, (rows) =>
         rows.map((x) =>
@@ -996,24 +1005,22 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  /** A provider artist opens through the library person holding it, created on the first click. */
-  private async openArtist(i: MusicItem): Promise<void> {
-    try {
-      const id = i.personId ?? (await this.musicApi.resolveArtist({ provider: i.artist!.provider, externalId: i.artist!.externalId })).id;
-      void this.router.navigate(['/artists', id]);
-    } catch {
-      /* the global error toast says why */
-    }
+  /** A library artist opens its page, a provider artist its catalog page. */
+  private openArtist(i: MusicItem): Promise<boolean> {
+    return this.router.navigate(i.artist ? ['/discover/artist', i.artist.provider, i.artist.externalId] : ['/artists', i.personId]);
   }
 
-  /** An artist opens its page, an album its library page or add preview, a track the album queue from it when owned. */
+  /** An artist opens its page, an album its library page or catalog page, a track the album queue from it when owned. */
   protected async openItem(i: MusicItem): Promise<void> {
     if (needsResolve(i)) {
       const r = await this.resolveHit(i);
       if (!r) return;
       i = r;
     }
-    if (i.kind === 'artist') return this.openArtist(i);
+    if (i.kind === 'artist') {
+      void this.openArtist(i);
+      return;
+    }
     if (i.kind === 'track' && i.state === 'owned' && i.mediaId != null && i.itemId != null) {
       try {
         const queue = await this.downloads.albumTracks(i.mediaId);
@@ -1033,7 +1040,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     const route =
       i.mediaId != null
         ? mediaDetailLink('album', i.mediaId)
-        : ['/add/album', hit!.provider, i.recording?.release?.externalId ?? hit!.externalId];
+        : ['/discover/album', hit!.provider, i.recording?.release?.externalId ?? hit!.externalId];
     return this.router.navigate(route, { queryParams });
   }
 

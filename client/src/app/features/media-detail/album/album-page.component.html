@@ -213,10 +213,18 @@
     <app-detail-section [heading]="'music.other_versions' | translate" persistKey="albumVersions">
       <app-horizontal-scroller data-testid="versions">
         @for (v of otherVersions(); track v.id) {
-          <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [square]="true" [title]="v.title" [subtitle]="v.subtitle" [badge]="v.missing ? 'missing' : null" [hideStatusBar]="true" [link]="v.link" />
+          <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [square]="true" [title]="v.title" [subtitle]="v.subtitle" [hideStatusBar]="true" [link]="v.link" />
         }
       </app-horizontal-scroller>
     </app-detail-section>
+  }
+  @if (allEditions(); as link) {
+    <div>
+      <a class="btn btn-sm btn-ghost gap-2" [routerLink]="link" data-testid="all-editions">
+        <svg [lucideIcon]="icons.Globe" class="size-4"></svg>
+        {{ 'music.all_editions' | translate }}
+      </a>
+    </div>
   }
   <dialog #detailsDialog appModal role="dialog" aria-modal="true">
     <app-modal-header [title]="'media_detail.details' | translate" />

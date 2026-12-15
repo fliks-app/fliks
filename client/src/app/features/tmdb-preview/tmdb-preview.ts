@@ -24,12 +24,11 @@ export class TmdbPreviewComponent implements PreviewHost, OnDestroy, HeroPage {
   /** The body of the kind, loaded by the route's resolver before this component activates. */
   protected readonly page: Type<unknown> | null = this.route.snapshot.data['page'] ?? null;
 
-  /** Provider from route param (e.g. /add/movie/tvdb/123) or default to 'tmdb' */
+  /** Provider from route param (e.g. /discover/movie/tvdb/123) or default to 'tmdb' */
   protected readonly provider = this.route.snapshot.paramMap.get('provider') ?? 'tmdb';
 
-  /** `:externalId` on the provider-aware routes, `:tmdbId` on the TMDB-only ones. */
-  protected readonly externalId =
-    this.route.snapshot.paramMap.get('externalId') ?? this.route.snapshot.paramMap.get('tmdbId') ?? '';
+  /** The id in the provider's namespace. */
+  protected readonly externalId = this.route.snapshot.paramMap.get('externalId') ?? '';
 
   /** Read before the first render, so the poster the card stamped has its pair. */
   protected readonly seed: PreviewSeed | null = (() => {

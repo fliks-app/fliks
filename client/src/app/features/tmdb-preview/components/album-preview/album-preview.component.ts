@@ -137,13 +137,8 @@ export class AlbumPreviewComponent implements OnInit {
     }
   }
 
-  protected async openArtist(externalId: string): Promise<void> {
-    try {
-      const { id } = await this.music.resolveArtist({ provider: 'musicbrainz', externalId });
-      await this.router.navigate(['/artists', id]);
-    } catch {
-      /* the global error toast says why */
-    }
+  protected openArtist(externalId: string): void {
+    void this.router.navigate(['/discover/artist', 'musicbrainz', externalId]);
   }
 
   protected open(): void {

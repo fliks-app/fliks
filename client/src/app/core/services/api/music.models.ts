@@ -201,10 +201,36 @@ export interface Discography {
     biography: string | null;
     imageUrl: string | null;
     following: boolean;
+    externalIds: { provider: string; value: string }[];
   };
+  /** The owned albums. */
   albums: ArtistAlbum[];
-  /** The provider's discography failed: `albums` holds the owned ones only. */
-  partial: boolean;
+  popular: PopularTrack[];
+}
+
+/** An album of a provider's artist page, with what the library holds of it. */
+export interface CatalogAlbum extends ArtistAlbum {
+  provider: string;
+  releaseGroupId: string | null;
+  existingMediaId: number | null;
+  state: string;
+  requestStatus: string | null;
+}
+
+// GET /api/metadata/{provider}/artist/{externalId}
+export interface ArtistPage {
+  artist: {
+    provider: string;
+    externalId: string;
+    name: string;
+    sortName: string | null;
+    disambiguation: string | null;
+    artistType: string | null;
+    biography: string | null;
+    imageUrl: string | null;
+    personId: number | null;
+  };
+  albums: CatalogAlbum[];
   popular: PopularTrack[];
 }
 

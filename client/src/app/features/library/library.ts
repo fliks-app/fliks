@@ -6,7 +6,6 @@ import { SoftKeyboardService } from '../../core/services/soft-keyboard.service';
 import { KeyboardOverlayService } from '../../core/services/keyboard-overlay.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
 import { MusicTracksComponent } from '../music/music-tracks.component';
-import { AddPodcastDialogComponent } from '../media-detail/podcast/add-podcast-dialog.component';
 import type { ComicListInfo } from '../../core/services/api/comics.models';
 import type { AlbumListInfo } from '../../core/services/api/music.models';
 import type { MediaType } from '../../core/enums/media-type.enum';
@@ -55,6 +54,8 @@ import type {
   RecommendationItem,
 } from '../../core/services/api/streaming-api.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
+import { SearchStateService } from '../../core/services/search-state.service';
+import { rememberLibrary } from '../../shared/components/add-dialog/add-plan';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 import { HeroCarouselComponent } from '../../shared/components/hero-carousel/hero-carousel';
 import { TvRowDirective } from '../../shared/directives/tv-row.directive';
@@ -210,7 +211,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     CardSkeletonComponent,
     ImportProgressBannerComponent,
     MusicPeopleComponent,
-    MusicTracksComponent, LucideDynamicIcon, AddPodcastDialogComponent, LibraryFilterPanelComponent,
+    MusicTracksComponent, LucideDynamicIcon, LibraryFilterPanelComponent,
   ],
   templateUrl: './library.html',
 })
@@ -350,7 +351,17 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly mixedLibrary = computed(() => (this.library()?.mediaTypes.length ?? 0) > 1);
   readonly hasMusic = computed(() => !!this.library()?.mediaTypes.includes('album'));
   readonly hasPodcasts = computed(() => !!this.library()?.mediaTypes.includes('podcast'));
-  protected readonly addPodcastOpen = signal(false);
+  private readonly searchState = inject(SearchStateService);
+
+  /** Adding lives in search, scoped to podcasts; this library is the one preselected. */
+  protected addPodcast(): void {
+    this.searchState.clear();
+    this.searchState.resetDiscover();
+    this.searchState.scope.set('podcast');
+    const id = this.library()?.id;
+    if (id != null) rememberLibrary('podcast', id);
+    void this.router.navigate(['/search']);
+  }
   protected readonly canAddPodcast = computed(() => this.hasPodcasts() && this.auth.hasPermission('media.create') && this.auth.hasPermission('media.edit') && !this.isTv());
   readonly hasBooks = computed(() => !!this.library()?.mediaTypes.includes('book'));
   /** Book filters and sorts need `type=book`, so only a library of books alone gets them. */

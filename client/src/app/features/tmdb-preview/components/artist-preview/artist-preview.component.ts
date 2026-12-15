@@ -1,0 +1,62 @@
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
+import { MusicApiService } from '../../../../core/services/api/music-api.service';
+import type { ArtistPage } from '../../../../core/services/api/music.models';
+import { FollowToggleComponent } from '../../../../shared/components/follow-toggle/follow-toggle';
+import { PersonHeaderComponent } from '../../../../shared/components/person-header/person-header';
+import { DiscographyViewComponent } from '../../../music/discography-view.component';
+import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
+
+/** The catalog page of an artist a provider knows: biography, popular tracks and discography; reading it writes nothing. */
+@Component({
+  selector: 'app-artist-preview',
+  imports: [RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent],
+  templateUrl: './artist-preview.component.html',
+})
+export class ArtistPreviewComponent implements OnInit {
+  private readonly host = inject(PREVIEW_HOST);
+  private readonly music = inject(MusicApiService);
+
+  readonly provider = input.required<string>();
+  readonly externalId = input.required<string>();
+  readonly seed = input<PreviewSeed | null>(null);
+
+  protected readonly page = signal<ArtistPage | null>(null);
+  protected readonly failed = signal(false);
+  protected readonly head = computed(() => {
+    const a = this.page()?.artist;
+    const s = this.seed();
+    return a
+      ? { name: a.name, avatarUrl: a.imageUrl, biography: a.biography }
+      : s
+        ? { name: s.title, avatarUrl: s.posterUrl, biography: null }
+        : null;
+  });
+  protected readonly subtitle = computed(() => {
+    const a = this.page()?.artist;
+    return [a?.artistType, a?.disambiguation].filter(Boolean).join(' · ');
+  });
+  /** The library person is created only when the user follows. */
+  protected readonly resolve = async (): Promise<number> => {
+    const a = this.page()!.artist;
+    return (await this.music.resolveArtist({ provider: a.provider, externalId: a.externalId })).id;
+  };
+
+  ngOnInit(): void {
+    const s = this.seed();
+    if (s) this.host.setTitle(s.title);
+    void this.load();
+  }
+
+  protected async load(): Promise<void> {
+    this.failed.set(false);
+    try {
+      const p = await this.music.artistPage(this.provider(), this.externalId());
+      this.page.set(p);
+      this.host.setTitle(p.artist.name);
+    } catch {
+      this.failed.set(true);
+    }
+  }
+}
