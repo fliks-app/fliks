@@ -27,7 +27,7 @@
             }
           ],
           "durationMs": 380000,
-          "existingMediaId": null,
+          "existingMediaId": 201,
           "externalId": "b2b2b2b2-0000-4000-8000-000000000001",
           "firstReleaseDate": "2001-03-05",
           "isCompilation": false,
@@ -50,7 +50,7 @@
           "requestStatus": null,
           "secondaryTypes": [],
           "sourceUrl": "https://musicbrainz.org/release-group/b2b2b2b2-0000-4000-8000-000000000001",
-          "state": null,
+          "state": "owned",
           "title": "Parity Album",
           "trackCount": 2,
           "tracks": [
@@ -91,7 +91,7 @@
             }
           ],
           "durationMs": 380000,
-          "existingMediaId": null,
+          "existingMediaId": 201,
           "externalId": "c3c3c3c3-0000-4000-8000-000000000012",
           "firstReleaseDate": "2001-03-05",
           "isCompilation": false,
@@ -114,7 +114,7 @@
           "requestStatus": null,
           "secondaryTypes": [],
           "sourceUrl": "https://musicbrainz.org/release-group/b2b2b2b2-0000-4000-8000-000000000001",
-          "state": null,
+          "state": "owned",
           "title": "Parity Album",
           "trackCount": 2,
           "tracks": [

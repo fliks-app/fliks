@@ -1259,7 +1259,7 @@ impl Plugins {
 }
 
 /// The entries of `topRecordings` with a MusicBrainz `recordingId` (normalized) and a title, at most 10.
-fn top_recordings(v: &Value) -> Vec<Value> {
+pub(crate) fn top_recordings(v: &Value) -> Vec<Value> {
     v.as_array()
         .into_iter()
         .flatten()

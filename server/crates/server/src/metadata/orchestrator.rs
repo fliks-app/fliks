@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-/// The artist credits snapshot: albums and top recordings (the first shape held the albums alone).
+/// The artist credits snapshot: albums and top recordings.
 const ARTIST_CREDITS: &str = "credits-2";
 
 /// What one provider answer is stored and shared under.
@@ -245,10 +245,9 @@ impl Metadata {
                 call,
             )
             .await?;
-        let list = |k: &str| body[k].as_array().cloned().unwrap_or_default();
         Ok(Credits {
-            albums: list("albums"),
-            top_recordings: list("topRecordings"),
+            albums: body["albums"].as_array().cloned().unwrap_or_default(),
+            top_recordings: crate::plugins::provider::top_recordings(&body["topRecordings"]),
             ..Credits::default()
         })
     }
@@ -273,9 +272,16 @@ impl Metadata {
             .boxed()
         };
         let body = self
-            .snapshot(self.key(p, "person", kind, id, lang), prio, ttl, call)
+            .snapshot_valid(
+                self.key(p, "person", kind, id, lang),
+                prio,
+                ttl,
+                call,
+                |b| serde_json::from_value::<PersonDetails>(b.clone()).is_ok(),
+            )
             .await?;
-        Ok(serde_json::from_value(body).unwrap_or_default())
+        serde_json::from_value(body)
+            .map_err(|_| Upstream::new(None, "malformed person details").into())
     }
 
     /// `find_by` through the snapshot store: a hit and a miss both answer from it until `snapshotTtlSecs["find-by"]`.
@@ -321,8 +327,23 @@ impl Metadata {
         ttl: Option<Duration>,
         fetch: impl FnOnce() -> Call,
     ) -> Result<Value, MetaError> {
+        self.snapshot_valid(key, prio, ttl, fetch, |_| true).await
+    }
+
+    /// `snapshot` where a stored body that `valid` rejects counts as a miss.
+    async fn snapshot_valid(
+        &self,
+        key: Key,
+        prio: Priority,
+        ttl: Option<Duration>,
+        fetch: impl FnOnce() -> Call,
+        valid: impl Fn(&Value) -> bool,
+    ) -> Result<Value, MetaError> {
         let store_it = ttl != Some(Duration::ZERO);
-        if store_it && let Some(body) = self.cached(&key).await? {
+        if store_it
+            && let Some(body) = self.cached(&key).await?
+            && valid(&body)
+        {
             return Ok(body);
         }
         let flight = {
