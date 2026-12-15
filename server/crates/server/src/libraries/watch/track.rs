@@ -540,28 +540,41 @@ impl Tracker {
         self.retry.insert(key, retry);
     }
 
-    /// A file held back with the unfinished file of its title: offered again when that file is, and at once
-    /// when the file gave up, since the title no longer waits for it.
-    pub fn held(&mut self, rel: &str, size: u64, mtime_ms: i64, now: Duration) {
+    /// A file held back with the unfinished files `with` of its title: offered again when the first of them
+    /// is, or as a fresh candidate when none is waiting for a retry (it settles with the others).
+    pub fn held(&mut self, rel: &str, size: u64, mtime_ms: i64, now: Duration, with: &[String]) {
         let key = nfc(rel);
         self.cands.remove(&key);
-        match self.next_retry(now) {
-            Some(after) => {
-                self.offered.insert(key.clone(), (size, mtime_ms));
-                let retry = Retry {
-                    raw: rel.to_owned(),
-                    size,
-                    mtime_ms,
-                    attempt: 0,
-                    at: Some(now + after),
-                    held: true,
-                };
-                self.retry.insert(key, retry);
-            }
-            None => {
-                self.offered.remove(&key);
-                self.retry.remove(&key);
-            }
+        let after = with
+            .iter()
+            .filter_map(|w| self.retry.get(&nfc(w)))
+            .filter(|r| !r.held)
+            .filter_map(|r| r.at)
+            .map(|at| at.saturating_sub(now))
+            .min();
+        if let Some(after) = after {
+            self.offered.insert(key.clone(), (size, mtime_ms));
+            let retry = Retry {
+                raw: rel.to_owned(),
+                size,
+                mtime_ms,
+                attempt: 0,
+                at: Some(now + after),
+                held: true,
+            };
+            self.retry.insert(key, retry);
+        } else {
+            self.offered.remove(&key);
+            self.retry.remove(&key);
+            let cand = Cand {
+                raw: rel.to_owned(),
+                size,
+                mtime_ms,
+                since: now,
+                ready: false,
+                changed: None,
+            };
+            self.cands.insert(key, cand);
         }
     }
 
@@ -1283,7 +1296,7 @@ mod tests {
         t.observe(secs(60), &s, &l, true);
         assert_eq!(t.due(secs(60)).unwrap().files, ["a.mp3", "b.mp3"]);
         t.incomplete("b.mp3", 11, 5, secs(60));
-        t.held("a.mp3", 10, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60), &["b.mp3".into()]);
         t.observe(secs(70), &s, &l, true);
         assert!(t.due(secs(119)).is_none());
         let burst = t.due(secs(120)).unwrap();
@@ -1300,7 +1313,7 @@ mod tests {
         t.observe(secs(60), &s, &l, true);
         t.due(secs(60)).unwrap();
         t.incomplete("b.mp3", 11, 5, secs(60));
-        t.held("a.mp3", 10, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60), &["b.mp3".into()]);
         let grown = snap(&[("a.mp3", st(10, 5, 1)), ("b.mp3", st(12, 6, 2))]);
         t.observe(secs(70), &grown, &l, true);
         t.observe(secs(130), &grown, &l, true);
@@ -1317,7 +1330,7 @@ mod tests {
         t.observe(secs(0), &s, &l, true);
         t.observe(secs(60), &s, &l, true);
         t.due(secs(60)).unwrap();
-        t.held("a.mp3", 10, 5, secs(60));
+        t.held("a.mp3", 10, 5, secs(60), &[]);
         t.observe(secs(70), &s, &l, true);
         t.observe(secs(140), &s, &l, true);
         assert_eq!(t.due(secs(140)).unwrap().files, ["a.mp3"]);

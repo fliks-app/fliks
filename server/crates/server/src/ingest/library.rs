@@ -491,7 +491,7 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
         Err(e) => return Some(e),
     };
     // An estimated duration says nothing of the end: the settle and the sparse test decide.
-    if probed.info.duration_estimated {
+    if format != Format::Video && probed.info.duration_estimated {
         return None;
     }
     if probed.info.duration_seconds.is_none_or(|d| d <= 0.0) {

@@ -163,13 +163,9 @@ pub async fn list(
     limit: i64,
     offset: i64,
 ) -> sqlx::Result<(Vec<TaskRow>, i64)> {
-    let like = f.q.as_ref().map(|q| {
-        let escaped = q
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        format!("%{escaped}%")
-    });
+    let like =
+        f.q.as_ref()
+            .map(|q| format!("%{}%", crate::db::like_escape(q)));
     let predicate = format!("{} AND {}", view_set(view, "$8"), filters(view));
     let sql = format!(
         "SELECT t.*, count(*) OVER () AS total FROM tasks t WHERE {predicate} ORDER BY {} LIMIT $10 OFFSET $11",

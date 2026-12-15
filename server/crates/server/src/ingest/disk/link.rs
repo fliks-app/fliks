@@ -737,21 +737,18 @@ pub(crate) async fn media_in_folder(
     })
 }
 
-/// The book that already holds the files of the work `wanted` belongs to, read under the lock of the
-/// import: a sibling linked since the scan found no owner is joined, never duplicated.
-async fn sibling_book(
+/// The media of `kind` that already holds the files of the work `wanted` belongs to, read under the lock of
+/// the import: a sibling linked since the scan found no owner is joined, never duplicated. A book is the
+/// work of the edition plan; an album the one of the same title in the same directory.
+async fn sibling(
     st: &AppState,
     library: i32,
+    kind: MediaKind,
     folders: &[i32],
     wanted: &[String],
+    title: Option<&str>,
 ) -> Result<Option<i32>, sqlx::Error> {
-    let like = |dir: &str| {
-        let esc = dir
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        format!("{esc}/%")
-    };
+    let like = |dir: &str| format!("{}/%", crate::db::like_escape(dir));
     let patterns: Vec<String> = wanted
         .iter()
         .filter_map(|r| r.rsplit_once('/').map(|d| like(d.0)))
@@ -760,16 +757,36 @@ async fn sibling_book(
         return Ok(None);
     }
     let rows = sqlx::query!(
-        r#"SELECT f."relativePath" AS rel, m.id AS media, COALESCE(m."folderName", '') AS "folder!"
+        r#"SELECT f."relativePath" AS rel, m.id AS media, m.title,
+                  COALESCE(m."folderName", '') AS "folder!"
            FROM media_files f JOIN media m ON m.id = f."mediaId"
-           WHERE m."libraryId" = $1 AND m.type = 'book' AND f."folderId" = ANY($2)
+           WHERE m."libraryId" = $1 AND m.type = $4 AND f."folderId" = ANY($2)
              AND f."relativePath" LIKE ANY($3)"#,
         library,
         folders,
-        &patterns
+        &patterns,
+        kind.as_str()
     )
     .fetch_all(&st.db)
     .await?;
+    if kind == MediaKind::Album {
+        let want = fliks_domain::music::matcher::normalize(title.unwrap_or_default());
+        let dirs: HashSet<&str> = wanted
+            .iter()
+            .filter_map(|w| w.rsplit_once('/').map(|d| d.0))
+            .collect();
+        return Ok(rows
+            .iter()
+            .filter(|r| {
+                !want.is_empty()
+                    && fliks_domain::music::matcher::normalize(&r.title) == want
+                    && r.rel
+                        .rsplit_once('/')
+                        .is_some_and(|(d, _)| dirs.contains(d.replace('\\', "/").as_str()))
+            })
+            .map(|r| r.media)
+            .next());
+    }
     let owners: HashMap<String, books::plan::Owner> = rows
         .iter()
         .map(|r| {
@@ -837,8 +854,16 @@ async fn existing_unmatched(
         media_in_folder(&st.db, lib.id, d.media_type, folder)
             .await?
             .map(|(id, _)| id)
-    } else if folder.is_empty() && d.media_type == MediaKind::Book {
-        sibling_book(st, lib.id, &folders, &wanted).await?
+    } else if folder.is_empty() && matches!(d.media_type, MediaKind::Book | MediaKind::Album) {
+        sibling(
+            st,
+            lib.id,
+            d.media_type,
+            &folders,
+            &wanted,
+            d.title.as_deref(),
+        )
+        .await?
     } else {
         None
     })

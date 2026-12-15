@@ -164,20 +164,22 @@ pub async fn folder_names(st: &AppState, ids: &[i32]) -> sqlx::Result<Vec<(i32, 
 
 /// Whether a file of another media already sits directly in `dir` of the folder.
 pub async fn dir_taken(st: &AppState, media: i32, folder: i32, dir: &str) -> sqlx::Result<bool> {
-    let like = format!(
-        "{}/%",
-        dir.replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_")
-    );
+    // The root holds the paths with no `/`; a directory the paths `dir/name`.
+    let (like, skip) = match dir {
+        "" => ("%".to_owned(), 1),
+        d => (
+            format!("{}/%", crate::db::like_escape(d)),
+            d.chars().count() as i32 + 2,
+        ),
+    };
     sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM media_files f WHERE f."folderId" = $2 AND f."mediaId" <> $1
-             AND f."relativePath" LIKE $3 AND position('/' IN substr(f."relativePath", length($4) + 2)) = 0)"#,
+             AND f."relativePath" LIKE $3 AND position('/' IN substr(f."relativePath", $4)) = 0)"#,
     )
     .bind(media)
     .bind(folder)
     .bind(like)
-    .bind(dir)
+    .bind(skip)
     .fetch_one(&st.db)
     .await
 }

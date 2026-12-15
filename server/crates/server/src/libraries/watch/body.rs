@@ -304,10 +304,10 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     ctx.report(0, None);
     if !files.is_empty() {
         let linked = disk::linked_owners(st, p.library_id).await?;
-        let nfc_all = |rels: &[String]| rels.iter().map(|r| abs(&root, r)).collect();
+        let on_disk = |rels: &[String]| rels.iter().map(|r| Path::new(&root).join(r)).collect();
         let only = disk::Only {
-            ready: nfc_all(&files),
-            waiting: nfc_all(&p.waiting),
+            ready: on_disk(&files),
+            waiting: on_disk(&p.waiting),
         };
         let provider = lib.provider.as_deref().unwrap_or("tmdb");
         let scanned = disk::scan_burst(
@@ -350,11 +350,19 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         }
     }
     ctx.report(0, Some(total));
-    ctx.set_phase("children").await?;
-    let held: Vec<&str> = held
+    let held: Vec<String> = held
         .iter()
-        .filter_map(|f| Path::new(f).strip_prefix(&root).ok()?.to_str())
+        .filter_map(|f| Some(Path::new(f).strip_prefix(&root).ok()?.to_str()?.to_owned()))
         .collect();
+    let seen = held
+        .iter()
+        .filter_map(|r| {
+            let (s, m) = p.seen.get(r)?;
+            Some((r.clone(), *s, *m))
+        })
+        .collect();
+    super::service::held(st, p.folder_id, seen, p.waiting.clone());
+    ctx.set_phase("children").await?;
     Ok(Some(json!({"counts": {"total": total}, "held": held})))
 }
 

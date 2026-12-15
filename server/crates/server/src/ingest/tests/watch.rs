@@ -1241,3 +1241,56 @@ async fn a_watch_rescan_of_a_book_links_no_new_file_and_a_manual_one_does(pool: 
     run(true).await;
     assert_eq!(linked(&c).await, 1);
 }
+
+#[sqlx::test(migrations = false)]
+async fn an_episode_still_growing_at_the_cap_is_not_imported_until_it_settles(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    let ep = |n: u32| root.join(format!("Alpha/Season 1/Alpha.S01E0{n}.1080p.mkv"));
+    touch(&ep(1), b"one");
+    let grown = ep(2);
+    for step in 1..=80usize {
+        touch(&grown, &vec![b'x'; 5 + step]);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(linked(&c).await, 1, "only the settled episode is imported");
+    until(&c, "the second episode", || async { linked(&c).await == 2 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_name_in_a_decomposed_form_is_imported_like_any_other(pool: PgPool) {
+    let (c, _, _, root) = watched(pool, "polling").await;
+    touch(
+        &root.join("Cafe\u{301}/Season 1/Cafe\u{301}.S01E01.1080p.mkv"),
+        b"ep",
+    );
+    until(&c, "the episode linked", || async { linked(&c).await == 1 }).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_held_book_comes_back_while_the_root_has_other_children(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (c, _, _, root) = watch_library(c, "polling", "mixed", r#"["book","movie"]"#).await;
+    scan_whole(&c, 2.0);
+    touch(&root.join("Una Roe/Alpha/Alpha.epub"), &epub_bytes("Alpha"));
+    touch(&root.join("Una Roe/Alpha/Alpha.pdf"), &pdf_bytes(false));
+    touch(&root.join(FILM), b"movie");
+    until(&c, "the film linked", || async { linked(&c).await == 1 }).await;
+    touch(&root.join("Una Roe/Alpha/Alpha.pdf"), &pdf_bytes(true));
+    until(&c, "both formats linked", || async {
+        linked(&c).await == 3
+    })
+    .await;
+    assert_eq!(titles_of(&c, "book").await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_bursts_of_loose_tracks_of_one_album_make_one_album(pool: PgPool) {
+    let c = ctx(pool).await;
+    audio_engine(&c, 60.0);
+    let (c, _, _, root) = watch_library(c, "polling", "music", r#"["album"]"#).await;
+    track(&root, "Ana/one.mp3", 1);
+    until(&c, "the first track", || async { linked(&c).await == 1 }).await;
+    track(&root, "Ana/two.mp3", 2);
+    until(&c, "the second track", || async { linked(&c).await == 2 }).await;
+    assert_eq!(titles_of(&c, "album").await, 1);
+}

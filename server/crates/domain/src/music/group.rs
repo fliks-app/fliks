@@ -201,8 +201,6 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         f.titles.extend(title(e));
         f.owners.extend(e.owner);
     }
-    let split =
-        |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && info[dir].owners.len() != 1);
     let mut children: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for dir in info.keys().filter(|d| !d.is_empty()) {
         let mut parent = String::new();
@@ -216,6 +214,13 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
             parent = child;
         }
     }
+    // A folder of singles never holds one album: its tracks are told apart by title whoever owns them.
+    let split = |dir: &str| {
+        dir.is_empty()
+            || (info[dir].titles.len() > 1
+                && (info[dir].owners.len() != 1
+                    || single_dir(dir, children.get(dir).into_iter().flatten())))
+    };
     let key_of = |dir: &str, e: &Entry| match (split(dir), title(e)) {
         (true, Some(t)) if dir.is_empty() => {
             Some(format!("{t}|{}", super::matcher::normalize(&e.artist)))
@@ -443,6 +448,28 @@ mod tests {
             e("Ana/Alpha/3.mp3", Some("Gamma")),
         ]);
         assert_eq!((a.len(), a[0].anchored), (1, true));
+    }
+
+    #[test]
+    fn a_new_loose_track_of_an_artist_folder_is_not_joined_to_the_one_single_it_holds() {
+        let owned = Entry {
+            owner: Some(7),
+            ..e("Ana/Song A.mp3", Some("Song A"))
+        };
+        let got = group(&[
+            owned,
+            e("Ana/Song B.mp3", Some("Song B")),
+            e("Ana/Alpha/1.mp3", Some("Alpha")),
+        ]);
+        let a = got.iter().find(|a| a.dir == "Ana").map(|a| a.owner);
+        let in_ana: Vec<_> = got.iter().filter(|a| a.dir == "Ana").collect();
+        assert_eq!(in_ana.len(), 2, "one album per title");
+        assert_eq!(a, Some(Some(7)));
+        assert!(
+            in_ana
+                .iter()
+                .any(|a| a.owner.is_none() && a.files == ["Ana/Song B.mp3"])
+        );
     }
 
     #[test]

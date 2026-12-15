@@ -114,10 +114,25 @@ pub struct Service {
     /// Serialises the starts and stops, so two changes of one library never start a folder twice.
     sync: tokio::sync::Mutex<()>,
     /// Where the end of each watched folder's tasks is delivered: the kinds' `on_end` hook, one mechanism.
-    ends: Mutex<HashMap<i32, mpsc::UnboundedSender<tasks::Ended>>>,
+    ends: Mutex<HashMap<i32, mpsc::UnboundedSender<Heard>>>,
     /// Tests shorten every delay by this factor; the settings' minimums are too long for a test.
     #[cfg(test)]
     pub speedup: std::sync::atomic::AtomicU32,
+}
+
+/// What a watched folder's tasks tell its watcher.
+pub enum Heard {
+    Ended(Box<tasks::Ended>),
+    /// Files a root held back with the unfinished `with` of their title: `(rel, size, mtime)`.
+    Held(Vec<(String, u64, i64)>, Vec<String>),
+}
+
+/// The root's body tells the watcher at once which files it held, not when its whole tree ends.
+pub fn held(st: &AppState, folder: i32, files: Vec<(String, u64, i64)>, with: Vec<String>) {
+    let sender = st.watch.ends.lock_clean().get(&folder).cloned();
+    if let Some(tx) = sender {
+        let _ = tx.send(Heard::Held(files, with));
+    }
 }
 
 /// The `on_end` hook of the watch kinds: hands the end to the watcher of its folder, whatever the load.
@@ -133,7 +148,7 @@ pub fn ended(st: AppState, ended: tasks::Ended) -> futures_util::future::BoxFutu
             .and_then(|f| i32::try_from(f).ok())
             .and_then(|f| st.watch.ends.lock_clean().get(&f).cloned());
         if let Some(tx) = sender {
-            let _ = tx.send(ended);
+            let _ = tx.send(Heard::Ended(Box::new(ended)));
         }
     })
 }
@@ -567,20 +582,6 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
             let from: Vec<String> = p.moves.iter().map(|m| m.from.clone()).collect();
             let to: Vec<String> = p.moves.iter().map(|m| m.to.clone()).collect();
             tracker.forget(&[p.files, to].concat(), &from, &p.removed);
-        } else if let Ok(p) = serde_json::from_value::<Payload>(p.clone()) {
-            // A title held whole for a file still settling: its settled files are offered again with it.
-            for rel in ended
-                .result
-                .as_ref()
-                .and_then(|r| r["held"].as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|r| r.as_str())
-            {
-                if let Some((size, mtime)) = p.seen.get(rel) {
-                    tracker.held(rel, *size, *mtime, now);
-                }
-            }
         }
         return;
     }
@@ -628,7 +629,7 @@ fn learn(tracker: &mut Tracker, ended: &tasks::Ended, root: &str, folder: i32, n
         }
     }
     for (rel, size, mtime) in seen.iter().filter(|(rel, ..)| held.contains(&nfc(rel))) {
-        tracker.held(rel, *size, *mtime, now);
+        tracker.held(rel, *size, *mtime, now, &unfinished);
     }
 }
 
@@ -853,7 +854,14 @@ async fn run(
                     }
                     None => {}
                 },
-                Some(e) = ends.recv() => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
+                Some(h) = ends.recv() => match h {
+                    Heard::Ended(e) => learn(&mut tracker, &e, &root, folder.id, t0.elapsed()),
+                    Heard::Held(files, with) => {
+                        for (rel, size, mtime) in files {
+                            tracker.held(&rel, size, mtime, t0.elapsed(), &with);
+                        }
+                    }
+                },
             }
         }
     }

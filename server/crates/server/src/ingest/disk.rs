@@ -48,7 +48,7 @@ use fliks_domain::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -450,12 +450,12 @@ impl Scanned {
     }
 }
 
-/// A watched folder's burst: the files that settled and the ones still settling or unfinished, as NFC
-/// paths. An unlinked file in neither does not exist for the scan.
+/// A watched folder's burst: the files that settled and the ones still settling or unfinished, as the disk
+/// names them. An unlinked file in neither does not exist for the scan.
 #[derive(Default)]
 pub(crate) struct Only {
-    pub ready: HashSet<PathBuf>,
-    pub waiting: HashSet<PathBuf>,
+    pub ready: Vec<PathBuf>,
+    pub waiting: Vec<PathBuf>,
 }
 
 /// How long the stat of a burst's files may take: a hung mount fails the root instead of blocking it.
@@ -527,13 +527,14 @@ async fn scan_under(
                 .ok()?
                 .unwrap_or_default();
             let under = fsx::nfc_path(&r);
-            let all: BTreeSet<PathBuf> = linked
+            // Compared normalised, kept as the disk names them: a file is listed once.
+            let mut all: BTreeMap<PathBuf, PathBuf> = linked
                 .keys()
                 .filter(|p| p.starts_with(&under))
-                .cloned()
-                .chain(present)
+                .map(|p| (p.clone(), p.clone()))
                 .collect();
-            (all.into_iter().collect(), vec![])
+            all.extend(present.into_iter().map(|p| (fsx::nfc_path(&p), p)));
+            (all.into_values().collect(), vec![])
         }
         None => {
             let walk = tokio::task::spawn_blocking(move || {
@@ -729,15 +730,17 @@ async fn scan_under(
     orphan_count += shows.iter().map(|g| g.files.len()).sum::<usize>();
     groups.extend(shows);
     if let Some(o) = only {
-        for g in groups
-            .iter_mut()
-            .filter(|g| matches!(g.media_type, MediaKind::Album | MediaKind::Book))
-        {
-            g.held = g
-                .files
-                .iter()
-                .any(|f| o.waiting.contains(&fsx::nfc_path(Path::new(&f.file_path))));
+        let waits: HashSet<PathBuf> = o.waiting.iter().map(|p| fsx::nfc_path(p)).collect();
+        let waiting = |f: &FileEntry| waits.contains(&fsx::nfc_path(Path::new(&f.file_path)));
+        for g in &mut groups {
+            if matches!(g.media_type, MediaKind::Album | MediaKind::Book) {
+                g.held = g.files.iter().any(waiting);
+            } else {
+                // A file still settling or in back-off is not imported: the next burst offers it again.
+                g.files.retain(|f| !waiting(f));
+            }
         }
+        groups.retain(|g| !g.files.is_empty());
     }
     progress.done = total;
     progress.emit();
@@ -1574,6 +1577,12 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         let mut d = parse_relink(p["item"].clone(), "")?;
         check_transfer(&a, &d)?;
         if p["watch"].is_object() {
+            // A title removed since the scan is no longer joined: the files resolve as new.
+            if let Some(id) = d.media_id
+                && joined_media(st, &a, &d, id).await.is_err()
+            {
+                d.media_id = None;
+            }
             (unfinished, held) = hold_unfinished(st, &mut d).await;
             if d.files.is_empty() {
                 return Ok((!held.is_empty()).then(|| json!({"linked": 0, "alreadyPresent": 0})));
