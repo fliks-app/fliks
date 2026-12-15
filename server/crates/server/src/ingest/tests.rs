@@ -6276,15 +6276,16 @@ mod music_ingest {
         );
         // The work the release names is kept, linked to the track.
         assert_eq!(count(&c, "SELECT count(*) FROM item_works").await, 1);
-        // The files carry MusicBrainz ids: their album artists stay, the provider's person is not written.
+        // The tags' album artist stays and takes the provider's id: no second person.
         assert_eq!(
             count(
                 &c,
                 &format!("SELECT count(*) FROM person_external_ids WHERE value = '{ARTIST}'")
             )
             .await,
-            0
+            1
         );
+        assert_eq!(count(&c, "SELECT count(*) FROM persons WHERE name = 'Ana'").await, 1);
         // A second identify has nothing left to do.
         assert_eq!(
             identify::identify_media(&c.st, m).await.unwrap(),

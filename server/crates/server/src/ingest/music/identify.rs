@@ -10,8 +10,7 @@ use crate::{
     metadata::{
         MetaError, Search,
         music::{
-            Asked, Create, Fetched, Mode, Source, aliases, classify, fetch, fetch_edition,
-            write_album,
+            Asked, Create, Fetched, Source, aliases, classify, fetch, fetch_edition, write_album,
         },
         walk,
     },
@@ -346,7 +345,7 @@ async fn link_release(
     fetched: Fetched,
     edition: Edition,
     lang: &Resolved,
-    (prio, by_hand): (Priority, bool),
+    prio: Priority,
 ) -> Result<Outcome, AppError> {
     let release = edition.release.external_id.clone();
     if let Some(other) = aliases::album_of(&st.db, &release).await?
@@ -375,12 +374,7 @@ async fn link_release(
         return Ok(Outcome::Applied);
     }
     let src = Source { fetched, edition };
-    let mode = Mode {
-        create: Create::No,
-        prio,
-        by_hand,
-    };
-    write_album(st, media, NS, &src, &release, lang, mode).await?;
+    write_album(st, media, NS, &src, &release, lang, (Create::No, prio)).await?;
     Ok(Outcome::Applied)
 }
 
@@ -519,7 +513,7 @@ pub async fn identify(
             .await?
             .pick(st, NS, &lang, &profile, None, prio)
             .await?;
-        return link_release(st, media, src.fetched, src.edition, &lang, (prio, false)).await;
+        return link_release(st, media, src.fetched, src.edition, &lang, prio).await;
     }
     let cfg = config(st).await;
     let local = local_of(&title, &tags, folder.as_ref());
@@ -542,32 +536,29 @@ pub async fn identify(
             .as_deref()
             .filter(|r| fetched.releases.iter().any(|x| x.external_id == *r)));
         if wanted.is_some() || trust != Trust::Guess {
-            let Some((edition, scored)) =
-                best_release(st, &fetched, &local, wanted, &cfg, &lang, prio).await?
-            else {
-                return Ok(Outcome::Nothing);
-            };
-            let found = Found {
-                fetched,
-                edition,
-                scored,
-            };
-            if trust != Trust::Ids || found.scored.verdict(&cfg) == Verdict::Auto {
-                tracing::info!("album #{media}: {}", found.describe("named by its ids"));
-                return link_release(
-                    st,
-                    media,
-                    found.fetched,
-                    found.edition,
-                    &lang,
-                    (prio, group.is_some()),
-                )
-                .await;
+            let best = best_release(st, &fetched, &local, wanted, &cfg, &lang, prio).await?;
+            match best {
+                None if trust != Trust::Ids => return Ok(Outcome::Nothing),
+                None => {
+                    tracing::info!("album #{media}: no readable release in the group its ids name")
+                }
+                Some((edition, scored)) => {
+                    let found = Found {
+                        fetched,
+                        edition,
+                        scored,
+                    };
+                    if trust != Trust::Ids || found.scored.verdict(&cfg) == Verdict::Auto {
+                        tracing::info!("album #{media}: {}", found.describe("named by its ids"));
+                        return link_release(st, media, found.fetched, found.edition, &lang, prio)
+                            .await;
+                    }
+                    tracing::info!(
+                        "album #{media}: {}",
+                        found.describe("found by its ids, too far")
+                    );
+                }
             }
-            tracing::info!(
-                "album #{media}: {}",
-                found.describe("found by its ids, too far")
-            );
         }
     }
     let artist_id = tags
@@ -619,7 +610,7 @@ pub async fn identify(
     match best {
         Some(b) if apply_best && b.scored.verdict(&cfg) == Verdict::Auto => {
             tracing::info!("album #{media}: applying {}", b.describe("best match"));
-            link_release(st, media, b.fetched, b.edition, &lang, (prio, false)).await
+            link_release(st, media, b.fetched, b.edition, &lang, prio).await
         }
         best if !review.is_empty() => {
             if let Some(b) = best {

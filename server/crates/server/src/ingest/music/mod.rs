@@ -88,32 +88,36 @@ pub struct Sample {
     pub release: Option<String>,
 }
 
-/// The music files of the artist folder of `rel` (the whole root for a file at the root), as paths under `root`.
-fn artist_files(root: &Path, rel: &str) -> Vec<String> {
-    fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in rd.flatten() {
+/// The folders directly under the one `rel` sits in (disc folders left out) that hold music or a disc folder.
+fn album_subdirs(root: &Path, rel: &str) -> Vec<String> {
+    let dir = fliks_domain::music::group::album_dir(rel);
+    let Ok(rd) = std::fs::read_dir(root.join(&dir)) else {
+        return vec![];
+    };
+    let holds_music = |p: &Path| {
+        std::fs::read_dir(p).is_ok_and(|rd| {
+            rd.flatten().any(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                match e.file_type() {
+                    Ok(t) if t.is_dir() => fliks_domain::music::group::is_disc_folder(&name),
+                    _ => is_music_file(&name),
+                }
+            })
+        })
+    };
+    rd.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| !fliks_domain::music::group::is_disc_folder(&e.file_name().to_string_lossy()))
+        .filter(|e| holds_music(&e.path()))
+        .map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            let rel = if prefix.is_empty() {
-                name.clone()
+            if dir.is_empty() {
+                name
             } else {
-                format!("{prefix}/{name}")
-            };
-            match e.file_type() {
-                Ok(t) if t.is_dir() && depth < 4 => walk(&e.path(), &rel, depth + 1, out),
-                Ok(t) if t.is_file() && is_music_file(&name) => out.push(rel),
-                _ => {}
+                format!("{dir}/{name}")
             }
-        }
-    }
-    let mut out = vec![];
-    match rel.split_once('/') {
-        Some((top, _)) => walk(&root.join(top), top, 1, &mut out),
-        None => walk(root, "", 0, &mut out),
-    }
-    out
+        })
+        .collect()
 }
 
 /// One probe of a file (`rel` under the library folder): the album record of the scan and the creation.
@@ -132,22 +136,21 @@ pub async fn sample(
     let mut record = album_record(std::slice::from_ref(&t));
     let single = match (single, rel) {
         (Some(s), _) => s,
-        (None, Some(rel)) => {
+        (None, Some(rel)) if t.album.is_none() => {
+            let rel = rel.replace('\\', "/");
             let levels = rel.matches('/').count() + 1;
             let root = path.ancestors().nth(levels).map(Path::to_path_buf);
-            let tagged = t.album.is_some();
-            let rel = rel.replace('\\', "/");
             match root {
                 Some(root) => tokio::task::spawn_blocking(move || {
-                    let others = artist_files(&root, &rel);
-                    fliks_domain::music::group::is_single(&rel, tagged, &others)
+                    let subdirs = album_subdirs(&root, &rel);
+                    fliks_domain::music::group::is_single(&rel, false, &subdirs)
                 })
                 .await
                 .unwrap_or(false),
                 None => false,
             }
         }
-        (None, None) => false,
+        _ => false,
     };
     if single {
         let title = t
@@ -276,17 +279,24 @@ pub struct Curated {
     pub first_release: bool,
 }
 
-pub async fn curated(st: &AppState, media: i32) -> Option<Curated> {
+pub async fn curated(st: &AppState, media: i32, applied: (&str, &str)) -> Option<Curated> {
     let all = stored_tags(st, media).await.ok()?;
-    let with_ids = all
-        .iter()
-        .filter(|(_, _, t)| {
-            t.release.is_some() || t.release_group.is_some() || t.recording.is_some()
-        })
-        .count();
-    (with_ids * 2 > all.len()).then(|| Curated {
-        first_release: all.iter().any(|(_, _, t)| t.original_date.is_some()),
+    let tags: Vec<&TrackTags> = all.iter().map(|(_, _, t)| t).collect();
+    names(&tags, applied).then(|| Curated {
+        first_release: tags.iter().any(|t| t.original_date.is_some()),
     })
+}
+
+/// Whether most of the tags name the `release` or the `group` applied to the album.
+fn names(tags: &[&TrackTags], (release, group): (&str, &str)) -> bool {
+    let most = |f: fn(&TrackTags) -> Option<&String>, id: &str| {
+        let n = tags
+            .iter()
+            .filter(|t| f(t).is_some_and(|x| x == id))
+            .count();
+        n * 2 > tags.len()
+    };
+    most(|t| t.release.as_ref(), release) || most(|t| t.release_group.as_ref(), group)
 }
 
 /// The file record of a media: what the tags of its files say, no probe.
@@ -1269,5 +1279,18 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(paired, 12, "each file took the track made for it");
+    }
+
+    #[test]
+    fn tags_make_an_album_curated_only_for_the_release_applied() {
+        let tag = |r: &str| TrackTags {
+            release: Some(r.into()),
+            ..TrackTags::default()
+        };
+        let (a, b) = (tag("r1"), tag("r1"));
+        let c = TrackTags::default();
+        assert!(names(&[&a, &b, &c], ("r1", "g")));
+        assert!(!names(&[&a, &b, &c], ("r2", "g")));
+        assert!(!names(&[&a, &c, &c], ("r1", "g")));
     }
 }

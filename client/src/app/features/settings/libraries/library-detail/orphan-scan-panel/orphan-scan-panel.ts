@@ -565,8 +565,6 @@ export class OrphanScanPanelComponent {
 
   private batchBody(libraryId: number, vm: GroupVM): RelinkOrphansBody {
     if (vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
-    const fileId = groupFileId(vm.group);
-    if (fileId) return this.relinkBody(libraryId, vm, fileId);
     return {
       ...this.relinkBody(libraryId, vm, null),
       provider: vm.group.suggestedProvider,

@@ -36,7 +36,6 @@ fn unavailable() -> AppError {
         StatusCode::SERVICE_UNAVAILABLE,
         "The album's releases are not available yet",
     )
-    .outage()
 }
 
 /// Reads `id` as a release group, else as a release.

@@ -176,25 +176,16 @@ struct Folder {
     linked: bool,
 }
 
-/// Whether the file at `rel` is a single, `others` being the music files around it (the ones of its artist
-/// folder, or of the root): the decision of `group`.
-pub fn is_single(rel: &str, tagged: bool, others: &[String]) -> bool {
-    let mut entries: Vec<Entry> = others
-        .iter()
-        .filter(|r| *r != rel)
-        .map(|r| Entry {
-            rel: r.clone(),
-            ..Default::default()
-        })
-        .collect();
-    entries.push(Entry {
-        rel: rel.to_owned(),
-        album: tagged.then(|| "album".to_owned()),
-        ..Default::default()
-    });
-    group(&entries)
-        .iter()
-        .any(|a| a.single && a.files.iter().any(|f| f == rel))
+/// Whether the loose tracks of `dir` are singles: a `Singles` or `EPs` folder, or an artist folder (the root,
+/// or one level deep) with an album folder among its direct `subdirs`.
+fn single_dir<'a>(dir: &str, mut subdirs: impl Iterator<Item = &'a String>) -> bool {
+    is_singles_dir(dir) || (!dir.contains('/') && subdirs.any(|d| !is_singles_dir(d)))
+}
+
+/// Whether the untagged file at `rel` is a single, `subdirs` being the folders directly under its own: the
+/// rule of `group`, for a caller that cannot hold every file of the library.
+pub fn is_single(rel: &str, tagged: bool, subdirs: &[String]) -> bool {
+    !tagged && single_dir(&album_dir(rel), subdirs.iter())
 }
 
 /// One album per folder, disc folders merged; split by title only when none of its files is linked
@@ -208,27 +199,24 @@ pub fn group(entries: &[Entry]) -> Vec<Album> {
         f.linked |= e.linked;
     }
     let split = |dir: &str| dir.is_empty() || (info[dir].titles.len() > 1 && !info[dir].linked);
-    // An artist folder (the root, or one folder deep) holds album folders: its loose tracks are singles.
-    let folders: Vec<&String> = info.keys().collect();
-    let artist_dirs: BTreeSet<&str> = folders
-        .iter()
-        .filter(|d| !d.contains('/'))
-        .filter(|d| {
-            let below = |x: &&&String| !x.is_empty() && !is_singles_dir(x);
-            match d.is_empty() {
-                true => folders.iter().any(|x| below(&x)),
-                false => info
-                    .range(format!("{d}/")..format!("{d}0"))
-                    .any(|(x, _)| !is_singles_dir(x)),
-            }
-        })
-        .map(|d| d.as_str())
-        .collect();
+    let mut children: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for dir in info.keys().filter(|d| !d.is_empty()) {
+        let mut parent = String::new();
+        for part in dir.split('/') {
+            let child = if parent.is_empty() {
+                part.to_owned()
+            } else {
+                format!("{parent}/{part}")
+            };
+            children.entry(parent).or_default().insert(child.clone());
+            parent = child;
+        }
+    }
     let mut by: BTreeMap<(String, Option<String>), Vec<String>> = BTreeMap::new();
     for e in entries {
         let dir = album_dir(&e.rel);
         let single =
-            title(e).is_none() && (is_singles_dir(&dir) || artist_dirs.contains(dir.as_str()));
+            title(e).is_none() && single_dir(&dir, children.get(&dir).into_iter().flatten());
         let key = match (split(&dir), title(e)) {
             _ if single => Some(format!("{SINGLE_KEY}{}", e.rel)),
             (true, Some(t)) if dir.is_empty() => {
@@ -530,21 +518,16 @@ mod tests {
             e("Ana/Alpha/Bonus/03.mp3", None),
         ]);
         assert!(a.iter().all(|x| !x.single));
+        let sub = ["Ana/Alpha".to_owned()];
         assert!(!is_single(
             "Ana/Alpha/01.mp3",
             false,
-            &["Ana/Alpha/Bonus/03.mp3".into()]
+            &["Ana/Alpha/Bonus".into()]
         ));
-        assert!(is_single(
-            "Ana/one.mp3",
-            false,
-            &["Ana/Alpha/01.mp3".into()]
-        ));
-        assert!(!is_single(
-            "Ana/one.mp3",
-            true,
-            &["Ana/Alpha/01.mp3".into()]
-        ));
+        assert!(is_single("Ana/one.mp3", false, &sub));
+        assert!(!is_single("Ana/one.mp3", true, &sub));
+        assert!(is_single("Bo/Singles/x.mp3", false, &[]));
+        assert!(!is_single("Ana/one.mp3", false, &["Ana/Singles".into()]));
     }
 
     #[test]
