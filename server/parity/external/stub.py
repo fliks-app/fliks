@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Loopback stand-in for the provider hosts, reached through FLIKS_PLUGIN_UPSTREAM_OVERRIDE (docs/spec/metadata.md Vectors/parity).
 
-Usage: stub.py PORT. Routes: /tmdb/3/*, /tvdb/v4/*, /img/t/p/<size>/<file>, /tvdb-art/* (artworks.thetvdb.com, 403), /books/* (every book host, 404).
+Usage: stub.py PORT. Routes: /tmdb/3/*, /tvdb/v4/*, /img/t/p/<size>/<file>, /tvdb-art/* (artworks.thetvdb.com, 403), /books/* (every book host, 404),
+/mb/ws/2/* (musicbrainz.org), /lb/* (api.listenbrainz.org), /caa/* (coverartarchive.org; covers are the shared jpeg), fixtures in musicbrainz/.
 Fixture of a GET: <dir>/<path with / as _>.<query value>.json, else <path>.json, else 404.
 Subtitles (docs/spec/subtitle-providers.md): GET /subdl/api/v1/subtitles (releases by `type`/`languages`), GET /subtitle/<n>.zip.
 Control (used by scenario steps with "stub": true): POST /__reset, POST /__fail {prefix,status|"hang"},
@@ -19,7 +20,7 @@ STATE = {"hits": [], "fail": {}, "inflight": 0}
 
 def fixture(kind, rest, query):
     name = rest.strip("/").replace("/", "_")
-    for key in ("query", "q"):
+    for key in ("query", "q", "artist", "release-group"):
         for v in query.get(key, []):
             safe = "".join(c for c in v.lower() if c.isalnum())
             p = os.path.join(HERE, kind, f"{name}.{safe}.json")
@@ -115,15 +116,19 @@ class H(BaseHTTPRequestHandler):
             if os.path.isfile(f):
                 return self.send(200, open(f, "rb").read(), "image/jpeg")
             return self.send(404, b"not found", "text/plain")
+        if u.path.startswith("/caa/") and u.path.endswith((".jpg", "-250", "-500")):
+            return self.send(200, open(os.path.join(IMG_DIR, "person-600x900.jpg"), "rb").read(), "image/jpeg")
         if u.path == "/tvdb/v4/login" and method == "POST":
             return self.send(200, {"status": "success", "data": {"token": "parity-token"}})
-        for prefix, kind in (("/tmdb/3", "tmdb"), ("/tvdb/v4", "tvdb")):
+        for prefix, kind in (("/tmdb/3", "tmdb"), ("/tvdb/v4", "tvdb"), ("/mb", "musicbrainz"), ("/lb", "musicbrainz"), ("/caa", "musicbrainz")):
             if u.path.startswith(prefix + "/"):
                 p = fixture(kind, u.path[len(prefix):], query)
                 if p:
                     if kind == "tmdb":
                         return self.send(200, with_appended(u.path[len(prefix):], query, p))
                     return self.send(200, open(p, "rb").read())
+                if kind == "musicbrainz":
+                    return self.send(404, {"error": "Not Found"})
                 return self.send(404, {"status_code": 34, "status_message": "The resource you requested could not be found.", "message": "not found"})
         self.send(404, {})
 

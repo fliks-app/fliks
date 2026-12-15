@@ -29,6 +29,8 @@ pub(crate) struct MusicFake {
     pub albums: Mutex<Vec<Value>>,
     /// The `topRecordings` `person_credits` answers.
     pub top: Mutex<Vec<Value>>,
+    /// What `fetch_person` answers; a 404 when none.
+    pub person: Mutex<Option<PersonDetails>>,
     /// The releases `recording_releases` answers per recording id.
     pub holders: Mutex<HashMap<String, Vec<String>>>,
     pub calls: Mutex<Vec<String>>,
@@ -181,7 +183,11 @@ impl MetadataProvider for MusicFake {
         _: &'a Resolved,
         _: Priority,
     ) -> Call<'a, PersonDetails> {
-        missing()
+        self.calls.lock_clean().push("person".into());
+        match self.person.lock_clean().clone() {
+            Some(d) => Box::pin(async move { Ok(d) }),
+            None => missing(),
+        }
     }
     fn person_credits<'a>(&'a self, _: &'a str, _: &'a Resolved, _: Priority) -> Call<'a, Credits> {
         let albums = self.albums.lock_clean().clone();
