@@ -967,7 +967,7 @@ async fn music_groups(
             st,
             first,
             fsx::rel_under(root, first).as_deref(),
-            (album.anchored, album.single),
+            (album.anchored, Some(album.single)),
         )
         .await;
         let (title, year) = record::title_year(Some(&sample.record));

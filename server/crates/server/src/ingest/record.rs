@@ -38,9 +38,7 @@ impl Group<'_> {
     }
 }
 
-/// The sidecar poster of a video file not imported yet, `root` the library folder it sits under when known: its
-/// own folder's (`<name>-poster.*`, then `poster.*`, `folder.*`...), else its show folder's above a season folder.
-/// The library root's own images are no one's.
+/// The sidecar poster of a video not imported yet: its folder's, else its show folder's; never the root's.
 pub async fn video_poster(file: &Path, root: Option<&Path>) -> Option<PathBuf> {
     let dir = file.parent()?;
     let at_root = root.is_some_and(|r| r == dir);

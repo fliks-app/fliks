@@ -73,8 +73,13 @@ async fn find_or_create(
                           OR EXISTS (SELECT 1 FROM item_credits c WHERE c."personId" = p.id))
                      AND ($3::text IS NULL OR NOT EXISTS (SELECT 1 FROM person_external_ids x
                                       WHERE x."personId" = p.id AND x.provider = $2 AND x.value <> $3))
-                     AND NOT EXISTS (SELECT 1 FROM person_external_ids x
-                                      WHERE x."personId" = p.id AND x.provider IN ('tmdb', 'tvdb'))
+                     AND (NOT EXISTS (SELECT 1 FROM person_external_ids x
+                                       WHERE x."personId" = p.id AND x.provider IN ('tmdb', 'tvdb'))
+                          OR EXISTS (SELECT 1 FROM media_credits c JOIN media m ON m.id = c."mediaId"
+                                      WHERE c."personId" = p.id AND m.type = 'album')
+                          OR EXISTS (SELECT 1 FROM item_credits c JOIN items i ON i.id = c."itemId"
+                                      JOIN media m ON m.id = i."mediaId"
+                                      WHERE c."personId" = p.id AND m.type = 'album'))
                    ORDER BY p.id LIMIT 1"#,
             )
             .bind(name)
@@ -122,6 +127,35 @@ async fn find_or_create(
         .await?;
     }
     Ok(id)
+}
+
+/// Gives the album artists of `media` that hold no MusicBrainz id the id `list` carries for their name.
+pub async fn attach_album_artist_ids(
+    c: &mut PgConnection,
+    media: i32,
+    list: &[Credited],
+) -> sqlx::Result<()> {
+    for a in list {
+        let Some(id) = a.mbid.as_deref() else {
+            continue;
+        };
+        sqlx::query(
+            r#"INSERT INTO person_external_ids ("personId", provider, value)
+               SELECT p.id, $2, $3 FROM media_credits c JOIN persons p ON p.id = c."personId"
+                WHERE c."mediaId" = $1 AND c.role = 'artist' AND c."editionId" IS NULL
+                  AND name_key(p.name) = name_key($4)
+                  AND NOT EXISTS (SELECT 1 FROM person_external_ids WHERE "personId" = p.id AND provider = $2)
+                  AND NOT EXISTS (SELECT 1 FROM person_external_id_aliases WHERE provider = $2 AND value = $3)
+               ON CONFLICT DO NOTHING"#,
+        )
+        .bind(media)
+        .bind(MB)
+        .bind(id)
+        .bind(&a.name)
+        .execute(&mut *c)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Replaces the album artists of `media` (role `artist`, no edition); an empty list changes nothing.

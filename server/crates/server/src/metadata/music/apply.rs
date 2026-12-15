@@ -38,6 +38,25 @@ use fliks_domain::{
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
+/// How `write_album` writes: which tracks to create, at which priority, and whether the user picked the
+/// release by hand (the provider's values then apply, whatever the tags).
+#[derive(Clone, Copy)]
+pub struct Mode {
+    pub create: Create,
+    pub prio: Priority,
+    pub by_hand: bool,
+}
+
+impl Mode {
+    pub fn new(create: Create, prio: Priority) -> Self {
+        Self {
+            create,
+            prio,
+            by_hand: false,
+        }
+    }
+}
+
 /// What `write_album` did with the media.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Written {
@@ -121,7 +140,11 @@ pub async fn write_album(
     src: &Source,
     asked: &str,
     lang: &Resolved,
-    (create, prio): (Create, Priority),
+    Mode {
+        create,
+        prio,
+        by_hand,
+    }: Mode,
 ) -> Result<Written, AppError> {
     if src.release() != asked {
         match aliases::redirect_album(st, media, asked, src.release()).await? {
@@ -135,7 +158,10 @@ pub async fn write_album(
         }
     }
     let stored = poster(st, media, ns, src, lang, prio).await?;
-    let curated = crate::ingest::music::curated(st, media).await;
+    let curated = match by_hand {
+        true => None,
+        false => crate::ingest::music::curated(st, media).await,
+    };
     let a = &src.fetched.album;
     let mut tx = st.db.begin().await?;
     lock_versions(&mut tx, media).await?;
@@ -222,7 +248,9 @@ pub async fn write_album(
         .bind(media)
         .fetch_one(&mut *tx)
         .await?;
-    if !credited_by_files {
+    if credited_by_files {
+        people::attach_album_artist_ids(&mut tx, media, &artists).await?;
+    } else {
         people::replace_album_artists(&mut tx, media, &artists).await?;
     }
     tx.commit().await?;
@@ -653,7 +681,7 @@ pub async fn refresh(st: &AppState, media: i32, prio: Priority) -> Result<bool, 
             .await?;
     let create = if filed { Create::No } else { Create::AsAlbum };
     let src = Source { fetched, edition };
-    write_album(st, media, ns, &src, &id, &lang, (create, prio)).await?;
+    write_album(st, media, ns, &src, &id, &lang, Mode::new(create, prio)).await?;
     Ok(true)
 }
 

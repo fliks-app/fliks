@@ -48,9 +48,10 @@ const FILE_ID_PROVIDERS: Partial<Record<MediaType, string[]>> = {
   series: ['tmdb', 'tvdb', 'imdb'],
 };
 
-/** The id of the group's kind its files name: ISBN/ASIN/MusicBrainz, or TMDB/TVDB/IMDb from a video's nfo. */
+/** The id of the group's kind its files name (ISBN, ASIN, MusicBrainz, or a video's nfo ids), the suggested provider's first. */
 export function groupFileId(group: OrphanGroup): OrphanFileId | undefined {
-  return group.fileIds.find((f) => FILE_ID_PROVIDERS[group.mediaType]?.includes(f.provider));
+  const ids = group.fileIds.filter((f) => FILE_ID_PROVIDERS[group.mediaType]?.includes(f.provider));
+  return ids.find((f) => f.provider === group.suggestedProvider) ?? ids[0];
 }
 
 /** The server settles a book or an album from its files, with a confidence floor, unless a hit is picked. */
@@ -564,7 +565,7 @@ export class OrphanScanPanelComponent {
 
   private batchBody(libraryId: number, vm: GroupVM): RelinkOrphansBody {
     if (vm.chosen || vm.pick || (vm.fromFile && identifiesFromFile(vm.group))) return this.relinkBody(libraryId, vm, vm.pick);
-    const fileId = vm.group.fileIds.find((f) => f.provider === vm.group.suggestedProvider);
+    const fileId = groupFileId(vm.group);
     if (fileId) return this.relinkBody(libraryId, vm, fileId);
     return {
       ...this.relinkBody(libraryId, vm, null),

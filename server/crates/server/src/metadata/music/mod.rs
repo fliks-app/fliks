@@ -15,7 +15,7 @@ mod versions;
 pub mod want;
 pub mod works;
 
-pub use apply::{Create, Written, refresh, write_album};
+pub use apply::{Create, Mode, Written, refresh, write_album};
 pub use release::{Asked, Source, classify, resolve, tracklist};
 pub use versions::versions;
 
@@ -61,7 +61,7 @@ pub async fn fetch(
         return Err(unavailable(
             "request",
             ns,
-            &Upstream::new(None, "the provider is unavailable"),
+            &Upstream::outage("the provider is unavailable"),
         ));
     }
     let record = st

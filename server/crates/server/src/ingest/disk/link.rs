@@ -790,7 +790,7 @@ pub(super) async fn find_or_create_unmatched(
                 st,
                 &sample,
                 fsx::rel_under(&root, &sample).as_deref(),
-                (!d.folder_name.is_empty(), false),
+                (!d.folder_name.is_empty(), None),
             )
             .await,
         ),

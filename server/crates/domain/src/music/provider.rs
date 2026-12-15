@@ -28,8 +28,16 @@ pub const SECONDARY_TYPES: [&str; 12] = [
 pub fn release_types(tag: &str) -> (Option<&'static str>, Vec<&'static str>) {
     let mut primary = None;
     let mut secondary: Vec<&'static str> = vec![];
-    for part in tag.split(['/', ';', ',']) {
-        let t = part.trim().to_lowercase();
+    let mut rest = tag.to_lowercase();
+    // A type that holds a `/` (`mixtape/street`) is read before the tag is split on it.
+    for s in SECONDARY_TYPES.iter().filter(|s| s.contains('/')) {
+        if rest.contains(s) {
+            secondary.push(s);
+            rest = rest.replace(s, "");
+        }
+    }
+    for part in rest.split(['/', ';', ',']) {
+        let t = part.trim();
         if let Some(p) = PRIMARY_TYPES.iter().find(|k| **k == t) {
             primary = primary.or(Some(*p));
         } else if let Some(s) = SECONDARY_TYPES.iter().find(|k| **k == t)
@@ -536,6 +544,17 @@ mod tests {
 
     const A: &str = "5b11f4ce-a62d-471e-81fc-a69a8278c7da";
     const B: &str = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d";
+
+    #[test]
+    fn a_release_type_tag_gives_the_primary_and_the_secondary_types() {
+        assert_eq!(release_types("Album; Live"), (Some("album"), vec!["live"]));
+        assert_eq!(
+            release_types("album/mixtape/street"),
+            (Some("album"), vec!["mixtape/street"])
+        );
+        assert_eq!(release_types("compilation"), (None, vec!["compilation"]));
+        assert_eq!(release_types("ep"), (Some("ep"), vec![]));
+    }
 
     #[test]
     fn partial_dates_land_on_their_first_day() {

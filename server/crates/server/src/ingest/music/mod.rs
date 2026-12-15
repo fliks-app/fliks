@@ -88,14 +88,41 @@ pub struct Sample {
     pub release: Option<String>,
 }
 
-/// One probe of a file, `rel` its path under the library folder: the album record of the scan and of the
-/// creation. The path fills what the tags lack; an `anchored` `Artist/Album (Year)` folder wins. A `single`
-/// loose track is an album named by the track, its artist the folder's when the tags credit none.
+/// The music files of the artist folder of `rel` (the whole root for a file at the root), as paths under `root`.
+fn artist_files(root: &Path, rel: &str) -> Vec<String> {
+    fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let rel = if prefix.is_empty() {
+                name.clone()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            match e.file_type() {
+                Ok(t) if t.is_dir() && depth < 4 => walk(&e.path(), &rel, depth + 1, out),
+                Ok(t) if t.is_file() && is_music_file(&name) => out.push(rel),
+                _ => {}
+            }
+        }
+    }
+    let mut out = vec![];
+    match rel.split_once('/') {
+        Some((top, _)) => walk(&root.join(top), top, 1, &mut out),
+        None => walk(root, "", 0, &mut out),
+    }
+    out
+}
+
+/// One probe of a file (`rel` under the library folder): the album record of the scan and the creation.
+/// An `anchored` Fliks-named folder wins; `single` is the scan's call, else `group` decides it.
 pub async fn sample(
     st: &AppState,
     path: &Path,
     rel: Option<&str>,
-    (anchored, single): (bool, bool),
+    (anchored, single): (bool, Option<bool>),
 ) -> Sample {
     let t = match probe(st, path, false).await {
         Ok(p) => TrackTags::read(&p.info, &separators_of(st).await, stem(&file_name(path))),
@@ -103,6 +130,25 @@ pub async fn sample(
     };
     let album = AlbumTags::of(std::slice::from_ref(&t));
     let mut record = album_record(std::slice::from_ref(&t));
+    let single = match (single, rel) {
+        (Some(s), _) => s,
+        (None, Some(rel)) => {
+            let levels = rel.matches('/').count() + 1;
+            let root = path.ancestors().nth(levels).map(Path::to_path_buf);
+            let tagged = t.album.is_some();
+            let rel = rel.replace('\\', "/");
+            match root {
+                Some(root) => tokio::task::spawn_blocking(move || {
+                    let others = artist_files(&root, &rel);
+                    fliks_domain::music::group::is_single(&rel, tagged, &others)
+                })
+                .await
+                .unwrap_or(false),
+                None => false,
+            }
+        }
+        (None, None) => false,
+    };
     if single {
         let title = t
             .title
@@ -1049,7 +1095,7 @@ pub async fn settled(st: &AppState, media: i32) -> bool {
                 "Post-import[album #{media}]: identification failed: {}",
                 e.text()
             );
-            if identify::is_outage(&e) {
+            if e.is_outage() {
                 st.ingest.settle.schedule(st, media).await;
                 complete = false;
             }

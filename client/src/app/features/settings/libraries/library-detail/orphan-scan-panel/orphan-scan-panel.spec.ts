@@ -283,6 +283,16 @@ describe('OrphanScanPanelComponent.importAll', () => {
     expect(linked[0]).toMatchObject({ provider: 'imdb', externalId: 'tt0000099' });
   });
 
+  it('prefers the nfo id of the suggested provider', () => {
+    const ids = [
+      { provider: 'tmdb', externalId: '99' },
+      { provider: 'tvdb', externalId: '77' },
+    ];
+    const group = scanResult(['Alpha'], ids, 'series').groups[0];
+    expect(groupFileId({ ...group, suggestedProvider: 'tvdb' })).toEqual(ids[1]);
+    expect(groupFileId({ ...group, suggestedProvider: 'imdb' })).toEqual(ids[0]);
+  });
+
   it('keeps a movie with no nfo id a plain search, imported by its title with auto', async () => {
     const { panel, relinked } = setup(['Alpha'], { searchMovie: () => Promise.resolve([]) });
     await panel.scanPath('/medias', ['movie'], 'tmdb');

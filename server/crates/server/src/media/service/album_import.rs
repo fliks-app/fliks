@@ -13,7 +13,7 @@ use crate::{
         hydrate, wants,
     },
     metadata::music::{
-        Asked, Create, Source, Written, aliases, classify, resolve,
+        Asked, Create, Mode, Source, Written, aliases, classify, resolve,
         want::{self, Recording, Refused, Scope},
         write_album,
     },
@@ -303,7 +303,17 @@ pub(crate) async fn create_from(
     } else {
         Create::Unmonitored
     };
-    match write_album(st, media, ns, src, &canonical, lang, (create, c.prio)).await {
+    match write_album(
+        st,
+        media,
+        ns,
+        src,
+        &canonical,
+        lang,
+        Mode::new(create, c.prio),
+    )
+    .await
+    {
         Ok(Written::Done) => {}
         Ok(Written::Folded(into)) => return Ok(Created::Held(into)),
         Err(e) => {

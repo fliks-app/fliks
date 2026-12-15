@@ -19,6 +19,8 @@ pub struct AppError {
     retry_after: Option<u32>,
     /// Fields merged into the body beside `message`.
     extra: Option<Box<serde_json::Map<String, Value>>>,
+    /// A provider failure a later attempt can get past (rate limit, 5xx, unreachable).
+    outage: bool,
 }
 
 impl AppError {
@@ -32,6 +34,7 @@ impl AppError {
             hidden: false,
             retry_after: None,
             extra: None,
+            outage: false,
         }
     }
 
@@ -45,6 +48,7 @@ impl AppError {
             hidden: false,
             retry_after: None,
             extra: None,
+            outage: false,
         }
     }
 
@@ -58,6 +62,7 @@ impl AppError {
             hidden: false,
             retry_after: None,
             extra: None,
+            outage: false,
         }
     }
 
@@ -75,6 +80,16 @@ impl AppError {
             extra: Some(Box::new(extra)),
             ..Self::plain(status, code)
         }
+    }
+
+    /// Marks a provider failure that retrying later can get past.
+    pub fn outage(mut self) -> Self {
+        self.outage = true;
+        self
+    }
+
+    pub fn is_outage(&self) -> bool {
+        self.outage
     }
 
     pub fn retry_after(mut self, secs: u32) -> Self {
