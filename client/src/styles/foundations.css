@@ -499,9 +499,9 @@ router-outlet {
 /* The cue rests just above the bar's bottom inset and lifts over the measured controls (--bar-h, its
    3rem gradient padding excluded) when they come up, mirroring the subtitle shift. */
 .player-floating-cue {
-  right: var(--bar-pr);
   /* Same gap to the bottom edge as to the right one, above the party dock strip when it shows. */
-  bottom: calc(var(--bar-pb) + var(--strip-h, 0px) + 0.25rem);
+  right: calc(var(--bar-pr) + 0.75rem);
+  bottom: calc(var(--bar-pb) + var(--strip-h, 0px) + 1rem);
   transition: bottom 200ms ease;
 }
 .player-floating-cue.controls-visible {
