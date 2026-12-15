@@ -522,6 +522,11 @@ async fn person(pool: &PgPool, id: i32, provider: &str, tmdb: i32, name: &str, r
     .unwrap();
 }
 
+/// The `RefreshPerson` body: the only place a provider is asked about a person.
+async fn refresh(c: &Ctx, id: i32) -> Result<(), String> {
+    fliks_server::persons::service::refresh(&c.st, id).await
+}
+
 fn names(v: &Value) -> Vec<&str> {
     v.as_array()
         .unwrap()
@@ -755,6 +760,13 @@ async fn a_stale_person_is_refreshed_with_its_avatar(pool: PgPool) {
         .ok("person/5", tmdb_person("New Name", Some("/face.jpg")));
     let src = crate::fakes::jpeg();
     c.img.put("/t/p/h632/face.jpg", src.clone());
+    let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
+    assert_eq!(
+        d["person"]["name"], "Old Name",
+        "viewing a person asks no provider"
+    );
+    assert!(c.stub.seen("person/5").is_empty());
+    refresh(&c, 1).await.unwrap();
     let (s, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(s, 200);
     let p = &d["person"];
@@ -782,8 +794,8 @@ async fn a_stale_person_is_refreshed_with_its_avatar(pool: PgPool) {
     assert!(
         c.data.join("persons/1-thumb.jpg").exists() && c.data.join("persons/1-medium.jpg").exists()
     );
-    // the second call is inside the 7 days
-    call(&c, "/api/persons/1", Some(&c.reader)).await;
+    // a second task is inside the 7 days
+    refresh(&c, 1).await.unwrap();
     assert_eq!(c.stub.seen("person/5").len(), 1);
     // the original avatar was asked at `original`
     assert_eq!(c.img.seen("/t/p/").len(), 1);
@@ -794,6 +806,7 @@ async fn a_failing_refresh_serves_the_stored_row(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     person(&pool, 1, "tmdb", 5, "Stored", "never").await;
     c.stub.fail("person/5", 500);
+    assert!(refresh(&c, 1).await.is_err());
     let (s, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(
         (
@@ -806,6 +819,7 @@ async fn a_failing_refresh_serves_the_stored_row(pool: PgPool) {
     // an unreachable avatar leaves the stored avatar alone but still refreshes the rest
     c.stub
         .ok("person/5", tmdb_person("Stored", Some("/missing.jpg")));
+    refresh(&c, 1).await.unwrap();
     let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(d["person"]["avatarUrl"], Value::Null);
     assert_eq!(d["person"]["biography"], "fresh bio");
@@ -847,6 +861,7 @@ async fn a_musicbrainz_artist_is_read_from_its_provider_and_filled_from_the_next
         json!({"biography": "from fanart", "avatarUrl": "http://image.tmdb.org/t/p/w500/f.jpg"}),
     );
     c.img.put("/t/p/h632/f.jpg", crate::fakes::jpeg());
+    refresh(&c, 1).await.unwrap();
     let (s, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     let p = &d["person"];
     assert_eq!(
@@ -877,7 +892,7 @@ async fn a_musicbrainz_artist_is_read_from_its_provider_and_filled_from_the_next
         .execute(&pool)
         .await
         .unwrap();
-    call(&c, "/api/persons/1", Some(&c.reader)).await;
+    refresh(&c, 1).await.unwrap();
     assert_eq!(
         (mb.seen("person").len(), fanart.seen("person").len()),
         (2, 1)
@@ -891,43 +906,32 @@ async fn a_musicbrainz_artist_is_read_from_its_provider_and_filled_from_the_next
     .execute(&pool)
     .await
     .unwrap();
+    refresh(&c, 1).await.unwrap();
     let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert!(d["person"]["metadataRefreshedAt"].is_string());
     assert_eq!(fanart.seen("person").len(), 2);
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_failed_discography_is_partial_never_an_empty_list(pool: PgPool) {
+async fn the_discography_reads_the_database_and_asks_no_provider(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     let mb = Scripted::new(Namespace::MUSICBRAINZ);
     c.st.metadata.add_plugin(mb.clone());
     artist(&pool, 1).await;
-    let disco = || call(&c, "/api/persons/1/discography", Some(&c.reader));
-    mb.fail(&format!("credits/{MBID}"), 429);
-    let (s, d) = disco().await;
-    assert_eq!(
-        (s, &d["albums"], &d["partial"]),
-        (200, &json!([]), &json!(true))
-    );
-    // a fallback serving the same artists that knows nothing of them keeps it partial
-    let other = Scripted::new(Namespace::Core(ExternalProvider::FanartTv));
-    other.serve_persons_of(Namespace::MUSICBRAINZ);
-    c.st.metadata.add_plugin(other.clone());
-    other.ok(&format!("credits/{MBID}"), json!({"albums": []}));
-    assert_eq!(disco().await.1["partial"], json!(true));
-    other.fail(&format!("credits/{MBID}"), 404);
-    assert_eq!(disco().await.1["partial"], json!(true));
-    mb.fail(&format!("credits/{MBID}"), 404);
-    assert_eq!(disco().await.1["partial"], json!(false));
     mb.ok(
         &format!("credits/{MBID}"),
         json!({"albums": [{"externalId": "rg-1", "title": "One"}]}),
     );
-    let d = disco().await.1;
+    let (s, d) = call(&c, "/api/persons/1/discography", Some(&c.reader)).await;
     assert_eq!(
-        (d["albums"][0]["title"].as_str(), &d["partial"]),
-        (Some("One"), &json!(false))
+        (s, &d["albums"], &d["partial"], &d["popular"]),
+        (200, &json!([]), &json!(false), &json!([]))
     );
+    assert_eq!(
+        d["artist"]["externalIds"],
+        json!([{"provider": "musicbrainz", "value": MBID}])
+    );
+    assert!(mb.seen("credits").is_empty() && mb.seen("person").is_empty());
 }
 
 #[sqlx::test(migrations = false)]
@@ -938,6 +942,7 @@ async fn a_404_asks_the_other_provider_and_pins_the_row(pool: PgPool) {
         "person/5",
         json!({"name": "From Tvdb", "biography": "english", "knownForDepartment": "Directing"}),
     );
+    refresh(&c, 1).await.unwrap();
     let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(
         (
@@ -968,6 +973,7 @@ async fn a_pin_that_breaks_the_unique_pair_keeps_the_provider(pool: PgPool) {
         (200, Some("tmdb")),
         "provider credits"
     );
+    refresh(&c, 1).await.unwrap();
     let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(d["person"]["provider"], "tmdb");
     assert_eq!(d["person"]["name"], "From Tvdb");
@@ -978,6 +984,7 @@ async fn with_tvdb_unavailable_a_tvdb_person_is_asked_of_tmdb(pool: PgPool) {
     let c = ctx_with(pool.clone(), false).await;
     person(&pool, 1, "tvdb", 5, "Stored", "8 days").await;
     c.stub.ok("person/5", tmdb_person("Via Tmdb", None));
+    refresh(&c, 1).await.unwrap();
     let (_, d) = call(&c, "/api/persons/1", Some(&c.reader)).await;
     assert_eq!(d["person"]["name"], "Via Tmdb");
     assert!(c.tvdb.seen("person").is_empty());

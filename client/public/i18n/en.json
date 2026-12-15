@@ -7514,6 +7514,7 @@
       "RescanAll": "Rescan all files",
       "Identify": "Identify media",
       "RefreshMediaMetadata": "Refresh media metadata",
+      "RefreshPerson": "Refresh person",
       "RefreshEpisodeMetadata": "Refresh episode metadata",
       "MediaMove": "Move media",
       "RescanMissingFiles": "Rescan missing files",

@@ -4,7 +4,7 @@
     "$..metadataRefreshedAt",
     "$..updatedAt"
   ],
-  "name": "persons-detail-avatar-null",
+  "name": "persons-detail-stale-no-refresh",
   "seed": "metadata",
   "steps": [
     {
@@ -26,36 +26,41 @@
           "crew": [],
           "person": {
             "avatarUrl": null,
-            "biography": "Bio",
-            "birthday": "1990-01-01",
+            "biography": "Old bio",
+            "birthday": null,
             "createdAt": "2026-01-01T00:00:00.000Z",
             "deathday": null,
             "departments": [],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "102"
+              }
+            ],
             "fieldSources": {},
-            "id": 10,
+            "id": 2,
             "knownForDepartment": "Acting",
-            "name": "Missing Avatar",
-            "placeOfBirth": "Paris",
+            "name": "Claude Rains",
+            "placeOfBirth": null,
             "provider": "tmdb",
-            "tmdbId": 1010
+            "tmdbId": 102
           }
         },
         "status": 200
       },
       "method": "GET",
-      "path": "/api/persons/10"
+      "path": "/api/persons/2"
     },
     {
-      "as": "anon",
       "expect": {
         "body": {
-          "message": "Not Found",
-          "statusCode": 404
+          "hits": 0
         },
-        "status": 404
+        "status": 200
       },
       "method": "GET",
-      "path": "/api/images/person/10"
+      "path": "/__hits?prefix=/tmdb/3/person/102",
+      "stub": true
     }
   ]
 }

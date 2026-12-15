@@ -43,35 +43,6 @@ pub(crate) async fn collection_of(
     .await
 }
 
-/// The work namespace and volumes of the first series id of a collection (`collection_external_ids` as
-/// JSON) whose plugin answers; `None` when it has none or the listing fails.
-pub(crate) async fn collection_of_ids_listing(
-    st: &AppState,
-    external_ids: &Value,
-) -> Option<(Namespace, Vec<Volume>)> {
-    let known = st.namespaces();
-    let lang = st.metadata.lang.resolve(None).await.ok()?;
-    for e in external_ids.as_array()? {
-        let ns = known.parse(e["provider"].as_str()?)?;
-        let Some(plugin) = st.metadata.plugin_of(ns) else {
-            continue;
-        };
-        let listed = st
-            .metadata
-            .series_listing(
-                &known,
-                ns,
-                e["value"].as_str()?,
-                &lang,
-                Priority::Interactive,
-            )
-            .await
-            .ok()?;
-        return Some((plugin, listed.kept));
-    }
-    None
-}
-
 /// The book that holds volume `v` of a series whose works are `work_ns` ids: by id, by an ISBN of its
 /// snapshot `record`, else by its position in `collection`.
 pub(crate) async fn held_volume(

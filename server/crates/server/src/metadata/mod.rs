@@ -19,7 +19,7 @@ mod search_cache;
 pub mod service;
 mod types;
 
-pub(crate) use catalog::{artist_details, top_tracks};
+pub(crate) use catalog::artist_details;
 pub use language::{LanguageCache, Override};
 pub use orchestrator::{Key, prune_snapshots};
 use provider::Absent;

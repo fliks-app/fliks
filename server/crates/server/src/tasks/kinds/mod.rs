@@ -20,6 +20,7 @@ mod karaoke;
 mod livetv;
 mod lyrics;
 mod media;
+mod person;
 mod subtitles;
 mod system;
 mod worker;
@@ -254,6 +255,7 @@ fn registry() -> &'static Registry {
             books::kinds(),
             comics::kinds(),
             email::kinds(),
+            person::kinds(),
             lyrics::kinds(),
             subtitles::kinds(),
             karaoke::kinds(),

@@ -149,23 +149,6 @@ async fn the_preview_lists_a_release_or_the_one_a_group_picks_and_marks_an_owned
 }
 
 #[sqlx::test(migrations = false)]
-async fn popular_recordings_carry_the_owned_track(pool: PgPool) {
-    let f = fake();
-    *f.top.lock_clean() = vec![
-        json!({"recordingId": OWNED, "title": "One", "listenCount": 9, "albumExternalId": GROUP}),
-        json!({"recordingId": OTHER, "title": "Two", "listenCount": 5, "albumExternalId": GROUP}),
-    ];
-    let (app, t) = ctx(&pool, f).await;
-    let (s, v) = get(&app, &t, "/api/persons/1/discography").await;
-    assert_eq!(s, 200, "{v}");
-    let p = v["popular"].as_array().unwrap();
-    assert_eq!(p.len(), 2);
-    assert_eq!(p[0]["track"]["itemId"], 1);
-    assert!(p[1]["track"].is_null());
-    assert_eq!(p[1]["albumExternalId"], GROUP);
-}
-
-#[sqlx::test(migrations = false)]
 async fn without_top_recordings_the_owned_tracks_by_popularity_stand_in(pool: PgPool) {
     let (app, t) = ctx(&pool, fake()).await;
     sqlx::raw_sql(

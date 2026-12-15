@@ -1,8 +1,5 @@
 use crate::{
-    http::kinds::Kinds,
-    libraries::Visibility,
-    media::books,
-    metadata::books::series::{collection_of_ids_listing, held_listed, number, series_ids},
+    http::kinds::Kinds, libraries::Visibility, media::books, metadata::books::series::series_ids,
     state::AppState,
 };
 use fliks_domain::media::kind::MediaKind;
@@ -66,41 +63,6 @@ fn missing_positions(spans: &[(f64, f64)]) -> Vec<i64> {
         .collect()
 }
 
-/// The positions the series listing has and no book holds, when the collection holds a series id of a
-/// plugin that answers; `None` falls back on the owned positions.
-async fn listed_missing(
-    st: &AppState,
-    collection: i32,
-    external_ids: &Value,
-    vis: &Visibility,
-) -> sqlx::Result<Option<Vec<Value>>> {
-    let Some(listing) = collection_of_ids_listing(st, external_ids).await else {
-        return Ok(None);
-    };
-    let (work_ns, volumes) = listing;
-    let Ok(lang) = st.metadata.lang.resolve(None).await else {
-        return Ok(None);
-    };
-    let mut missing: Vec<f64> = vec![];
-    for v in &volumes {
-        let Some(n) = number(&v.position) else {
-            continue;
-        };
-        let held = match held_listed(st, work_ns, v, Some(collection), &lang)
-            .await?
-            .1
-        {
-            Some(h) => h.readable_in(&st.db, vis).await?,
-            None => None,
-        };
-        if held.is_none() && !missing.contains(&n) {
-            missing.push(n);
-        }
-    }
-    missing.sort_by(f64::total_cmp);
-    Ok(Some(missing.into_iter().map(num).collect()))
-}
-
 /// Whether an empty collection still shows: it holds a series id and no book at all, or the caller watches it.
 async fn listed_unowned(st: &AppState, id: i32, uid: i32) -> sqlx::Result<bool> {
     let listed = !series_ids(st, &st.db, &[id]).await?.is_empty();
@@ -162,13 +124,10 @@ ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST
         .iter()
         .filter_map(|r| r.position.map(|p| (p, r.position_end.unwrap_or(p))))
         .collect();
-    let missing = match listed_missing(st, id, &head.external_ids, vis).await? {
-        Some(m) => m,
-        None => missing_positions(&spans)
-            .into_iter()
-            .map(Value::from)
-            .collect(),
-    };
+    let missing: Vec<Value> = missing_positions(&spans)
+        .into_iter()
+        .map(Value::from)
+        .collect();
     let mut next_up = None;
     let entries: Vec<Value> = rows
         .into_iter()
@@ -203,7 +162,9 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn missing_positions_come_from_the_listing_and_fall_back_when_it_is_down(db: PgPool) {
+    async fn missing_positions_are_the_gaps_of_the_held_numbering_with_or_without_a_listing(
+        db: PgPool,
+    ) {
         use crate::metadata::books::{
             route_tests::{declare, sample},
             tests::state,
@@ -227,28 +188,11 @@ mod tests {
         );
         let st = state(&db, vec![f]);
         declare(&st).await;
-        sqlx::query("INSERT INTO media_external_ids (\"mediaId\", kind, provider, value) VALUES (1, 'book', 'fliks.sample:work', '1')")
-            .execute(&db)
+        let missing = detail(&st, 1, 1, &Visibility::in_libs(vec![1]), &Kinds::all())
             .await
-            .unwrap();
-        let ask = async |st: &AppState| {
-            detail(st, 1, 1, &Visibility::in_libs(vec![1]), &Kinds::all())
-                .await
-                .unwrap()
-                .unwrap()["missingPositions"]
-                .clone()
-        };
-        assert_eq!(
-            ask(&st).await,
-            json!([2, 4]),
-            "the listing names the volumes no book holds"
-        );
-        let down = state(&db, vec![]);
-        declare(&down).await;
-        assert_eq!(
-            ask(&down).await,
-            json!([2]),
-            "the owned positions answer when the plugin is down"
-        );
+            .unwrap()
+            .unwrap()["missingPositions"]
+            .clone();
+        assert_eq!(missing, json!([2]), "the listing is never read");
     }
 }

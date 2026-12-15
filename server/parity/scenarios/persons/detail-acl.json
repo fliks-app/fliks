@@ -88,6 +88,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -164,6 +170,12 @@
                 "deathday": null,
                 "departments": [
                   "Acting"
+                ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
                 ],
                 "fieldSources": {},
                 "id": 1,
@@ -244,6 +256,12 @@
                 "departments": [
                   "Acting"
                 ],
+                "externalIds": [
+                  {
+                    "provider": "tmdb",
+                    "value": "101"
+                  }
+                ],
                 "fieldSources": {},
                 "id": 1,
                 "knownForDepartment": "Acting",
@@ -264,6 +282,12 @@
             "deathday": null,
             "departments": [
               "Acting"
+            ],
+            "externalIds": [
+              {
+                "provider": "tmdb",
+                "value": "101"
+              }
             ],
             "fieldSources": {},
             "id": 1,
