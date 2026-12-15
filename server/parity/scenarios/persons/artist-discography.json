@@ -4,7 +4,7 @@
     "$..createdAt"
   ],
   "name": "persons-artist-discography",
-  "seed": "metadata",
+  "seed": "music-artist",
   "steps": [
     {
       "as": "admin",
@@ -14,7 +14,7 @@
             {
               "disambiguation": null,
               "externalId": null,
-              "mediaId": 201,
+              "mediaId": 501,
               "missingMonitored": 0,
               "monitored": true,
               "monitoring": "all",
@@ -23,7 +23,7 @@
               "posterUrl": null,
               "primaryType": "album",
               "releaseDate": null,
-              "releaseGroupId": "b2b2b2b2-0000-4000-8000-000000000001",
+              "releaseGroupId": null,
               "secondaryTypes": [],
               "title": "Parity Album",
               "trackCount": 1,
@@ -34,7 +34,7 @@
             {
               "disambiguation": null,
               "externalId": null,
-              "mediaId": 202,
+              "mediaId": 502,
               "missingMonitored": 0,
               "monitored": true,
               "monitoring": "all",
@@ -57,65 +57,15 @@
             "avatarUrl": null,
             "biography": null,
             "disambiguation": null,
-            "externalIds": [
-              {
-                "provider": "musicbrainz",
-                "value": "a1a1a1a1-0000-4000-8000-000000000001"
-              }
-            ],
+            "externalIds": [],
             "following": false,
-            "id": 11,
+            "id": 501,
             "imageUrl": null,
             "name": "Parity Artist",
             "sortName": null
           },
           "partial": false,
-          "popular": [
-            {
-              "albumExternalId": null,
-              "albumTitle": "Parity Album",
-              "coverUrl": null,
-              "durationMs": 180000,
-              "listenCount": null,
-              "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
-              "title": "Parity Track One",
-              "track": {
-                "albumTitle": "Parity Album",
-                "artists": [
-                  {
-                    "creditedName": null,
-                    "id": 11,
-                    "joinPhrase": null,
-                    "name": "Parity Artist"
-                  }
-                ],
-                "credits": [],
-                "discNumber": 1,
-                "discTitle": null,
-                "durationSeconds": 180,
-                "explicit": false,
-                "favourite": false,
-                "fieldSources": {},
-                "gain": null,
-                "hasFile": true,
-                "itemId": 201,
-                "label": null,
-                "lastPlayedAt": null,
-                "mediaFileId": 201,
-                "mediaId": 201,
-                "monitored": true,
-                "orphaned": false,
-                "peak": null,
-                "playCount": 0,
-                "position": 1,
-                "posterUrl": null,
-                "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
-                "title": "Parity Track One",
-                "trackNumber": 1,
-                "works": []
-              }
-            }
-          ],
+          "popular": [],
           "stats": {
             "durationSeconds": 300,
             "trackCount": 2
@@ -124,7 +74,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/persons/11/discography"
+      "path": "/api/persons/501/discography"
     },
     {
       "as": "admin",
@@ -135,7 +85,7 @@
             "artists": [
               {
                 "creditedName": null,
-                "id": 11,
+                "id": 501,
                 "joinPhrase": null,
                 "name": "Parity Artist"
               }
@@ -149,18 +99,18 @@
             "fieldSources": {},
             "gain": null,
             "hasFile": true,
-            "itemId": 201,
+            "itemId": 501,
             "label": null,
             "lastPlayedAt": null,
-            "mediaFileId": 201,
-            "mediaId": 201,
+            "mediaFileId": 501,
+            "mediaId": 501,
             "monitored": true,
             "orphaned": false,
             "peak": null,
             "playCount": 0,
             "position": 1,
             "posterUrl": null,
-            "recordingId": "d4d4d4d4-0000-4000-8000-000000000011",
+            "recordingId": null,
             "title": "Parity Track One",
             "trackNumber": 1,
             "works": []
@@ -170,7 +120,7 @@
             "artists": [
               {
                 "creditedName": null,
-                "id": 11,
+                "id": 501,
                 "joinPhrase": null,
                 "name": "Parity Artist"
               }
@@ -184,11 +134,11 @@
             "fieldSources": {},
             "gain": null,
             "hasFile": true,
-            "itemId": 202,
+            "itemId": 502,
             "label": null,
             "lastPlayedAt": null,
-            "mediaFileId": 202,
-            "mediaId": 202,
+            "mediaFileId": 502,
+            "mediaId": 502,
             "monitored": true,
             "orphaned": false,
             "peak": null,
@@ -204,7 +154,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/tracks?personId=11&sortBy=popularity&sortOrder=desc"
+      "path": "/api/tracks?personId=501&sortBy=popularity&sortOrder=desc"
     },
     {
       "as": "admin",
@@ -215,7 +165,7 @@
             "artists": [
               {
                 "creditedName": null,
-                "id": 11,
+                "id": 501,
                 "joinPhrase": null,
                 "name": "Parity Artist"
               }
@@ -229,11 +179,11 @@
             "fieldSources": {},
             "gain": null,
             "hasFile": true,
-            "itemId": 202,
+            "itemId": 502,
             "label": null,
             "lastPlayedAt": null,
-            "mediaFileId": 202,
-            "mediaId": 202,
+            "mediaFileId": 502,
+            "mediaId": 502,
             "monitored": true,
             "orphaned": false,
             "peak": null,
@@ -249,7 +199,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/tracks?personId=12"
+      "path": "/api/tracks?personId=502"
     },
     {
       "as": "admin",
@@ -260,7 +210,7 @@
             "artists": [
               {
                 "creditedName": null,
-                "id": 11,
+                "id": 501,
                 "joinPhrase": null,
                 "name": "Parity Artist"
               }
@@ -274,11 +224,11 @@
             "fieldSources": {},
             "gain": null,
             "hasFile": true,
-            "itemId": 202,
+            "itemId": 502,
             "label": null,
             "lastPlayedAt": null,
-            "mediaFileId": 202,
-            "mediaId": 202,
+            "mediaFileId": 502,
+            "mediaId": 502,
             "monitored": true,
             "orphaned": false,
             "peak": null,
@@ -294,7 +244,7 @@
         "status": 200
       },
       "method": "GET",
-      "path": "/api/tracks?personId=11&sortBy=plays&sortOrder=desc&q=guest"
+      "path": "/api/tracks?personId=501&sortBy=plays&sortOrder=desc&q=guest"
     }
   ]
 }
