@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -20,6 +20,9 @@ import { icons } from '../../../shared/icons';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { MediaRowCardComponent } from '../../../shared/components/media-row-card/media-row-card';
 import { MediaType } from '../../../core/enums/media-type.enum';
+import { ModalComponent } from '../../../shared/components/modal';
+import { ModalHeaderComponent } from '../../../shared/components/modal-header';
+import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { UserAvatarComponent } from '../../../shared/components/user-avatar/user-avatar';
 
@@ -45,7 +48,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 @Component({
   selector: 'app-problem-card',
-  imports: [DropdownMenuComponent, FormsModule, LocaleDatePipe, LucideDynamicIcon, MediaRowCardComponent, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
+  imports: [ModalComponent, ModalFooterComponent, ModalHeaderComponent, DropdownMenuComponent, FormsModule, LocaleDatePipe, LucideDynamicIcon, MediaRowCardComponent, RouterLink, TranslatePipe, TvRowDirective, UserAvatarComponent],
   templateUrl: './problem-card.html',
 })
 export class ProblemCardComponent {
@@ -62,7 +65,8 @@ export class ProblemCardComponent {
   /** A manager asked to mark fixed or close; the list hosts the dialog. */
   readonly resolveRequested = output<ProblemResolveMode>();
 
-  protected readonly expanded = signal(false);
+  private readonly threadDialog = viewChild<string, ElementRef<HTMLDialogElement>>('thread', { read: ElementRef });
+  private threadChanged = false;
   protected readonly detail = signal<ProblemDetail | null>(null);
   protected readonly draft = signal('');
   protected readonly reopening = signal(false);
@@ -101,10 +105,16 @@ export class ProblemCardComponent {
   protected readonly mediaType = computed(() => this.row().media.type as MediaType);
   protected readonly qoe = computed(() => this.detail()?.playback as Qoe | null | undefined);
 
-  protected async toggleThread() {
-    const open = !this.expanded();
-    this.expanded.set(open);
-    if (open) await this.loadDetail();
+  protected async openThread() {
+    this.threadDialog()?.nativeElement.showModal();
+    await this.loadDetail();
+  }
+
+  /** The card's count and last reply follow the thread once it closes. */
+  protected onThreadClosed() {
+    if (!this.threadChanged) return;
+    this.threadChanged = false;
+    this.changed.emit();
   }
 
   private async loadDetail() {
@@ -121,6 +131,7 @@ export class ProblemCardComponent {
     await this.act(async () => {
       await this.api.comment(this.row().id, message);
       this.draft.set('');
+      this.threadChanged = true;
       await this.loadDetail();
     });
   }
@@ -135,6 +146,7 @@ export class ProblemCardComponent {
     if (!ok) return;
     await this.act(async () => {
       await this.api.removeComment(id);
+      this.threadChanged = true;
       await this.loadDetail();
     });
   }
