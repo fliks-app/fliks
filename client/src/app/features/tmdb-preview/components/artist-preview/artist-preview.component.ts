@@ -43,6 +43,10 @@ export class ArtistPreviewComponent implements OnInit {
     return (await this.music.resolveArtist({ provider: a.provider, externalId: a.externalId })).id;
   };
 
+  protected onResolved(personId: number): void {
+    this.page.update((p) => (p ? { ...p, artist: { ...p.artist, personId } } : p));
+  }
+
   ngOnInit(): void {
     const s = this.seed();
     if (s) this.host.setTitle(s.title);

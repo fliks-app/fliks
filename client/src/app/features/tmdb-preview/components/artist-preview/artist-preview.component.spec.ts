@@ -34,7 +34,7 @@ function setup() {
       provideHttpClientTesting(),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       provideRouter([]),
-      { provide: AuthService, useValue: { hasPermission: () => false, user: () => null } },
+      { provide: AuthService, useValue: { hasPermission: () => false, user: () => null, sessionEpoch: () => 0, sharingDisabled: () => false, isAuthenticated: () => false } },
       { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
       { provide: RequestsService, useValue: { canAdd: () => true, autoKinds: () => new Set() } },
       { provide: AudioPlayerService, useValue: {} },
@@ -69,6 +69,16 @@ describe('ArtistPreviewComponent', () => {
     expect(hrefs).toContain('/albums/7');
     expect(hrefs).toContain('/discover/album/musicbrainz/g2');
     expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(1);
+  });
+
+  it('shows no add button for an album already requested', async () => {
+    const { fixture, http } = setup();
+    await settle(fixture);
+    const p = page(5);
+    p.albums[1] = album({ title: 'Other', releaseGroupId: 'g2', requestStatus: 'pending' });
+    http.expectOne('/api/metadata/musicbrainz/artist/a1').flush(p);
+    const el = await settle(fixture);
+    expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(0);
   });
 
   it('offers no library link while the artist is not in the library', async () => {

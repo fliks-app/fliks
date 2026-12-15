@@ -54,6 +54,19 @@ describe('ArtistPageComponent', () => {
     expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
   });
 
+  it('drops the albums an older server lists without holding them', async () => {
+    const { fixture, http } = setup();
+    http.expectOne('/api/persons/4/discography').flush({
+      artist,
+      albums: [album, { ...album, mediaId: null, externalId: 'x', title: 'M', owned: false }],
+      partial: false,
+      popular: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
+  });
+
   it('links the full discography of the catalog once, with no add button', async () => {
     const { fixture, http } = setup(['media.create']);
     http.expectOne('/api/persons/4/discography').flush({

@@ -20,6 +20,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/services/toast.service';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { MediaService, Media, SearchParams } from '../../core/services/api/media.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { MusicApiService } from '../../core/services/api/music-api.service';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
@@ -95,6 +96,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly metadata = inject(MetadataService);
   private readonly booksApi = inject(BooksApiService);
   private readonly musicApi = inject(MusicApiService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
@@ -1005,9 +1007,11 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  /** A library artist opens its page, a provider artist its catalog page. */
-  private openArtist(i: MusicItem): Promise<boolean> {
-    return this.router.navigate(i.artist ? ['/discover/artist', i.artist.provider, i.artist.externalId] : ['/artists', i.personId]);
+  /** A library artist opens its page, a provider artist its catalog page (its library page on a server without one). */
+  private async openArtist(i: MusicItem): Promise<boolean> {
+    if (!i.artist) return this.router.navigate(['/artists', i.personId]);
+    if (this.serverVersion.supports(SERVER_SINCE.catalogPages)) return this.router.navigate(['/discover/artist', i.artist.provider, i.artist.externalId]);
+    return this.router.navigate(['/artists', (await this.musicApi.resolveArtist({ provider: i.artist.provider, externalId: i.artist.externalId })).id]);
   }
 
   /** An artist opens its page, an album its library page or catalog page, a track the album queue from it when owned. */

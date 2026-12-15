@@ -210,6 +210,7 @@ export const routes: Routes = [
             (m) => m.PersonDetailComponent,
           ),
       },
+      { path: 'persons/:id/filmography', redirectTo: 'persons/:id' },
       {
         path: 'search',
         loadComponent: () =>

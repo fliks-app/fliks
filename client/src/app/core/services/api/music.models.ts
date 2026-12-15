@@ -1,3 +1,4 @@
+import type { HitState } from './metadata.service';
 import type { FieldSources } from './metadata-edit.models';
 import type { UnitAcquisition } from './acquisition.model';
 import type { SeriesMonitoring } from './media.service';
@@ -213,7 +214,7 @@ export interface CatalogAlbum extends ArtistAlbum {
   provider: string;
   releaseGroupId: string | null;
   existingMediaId: number | null;
-  state: string;
+  state: HitState | null;
   requestStatus: string | null;
 }
 

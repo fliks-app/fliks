@@ -418,13 +418,13 @@
       }
 
       @if (musicLoading() ? (state.externalEnabled() || !state.hasQuery()) : hasRows(musicCatalog())) {
-      <section class="flex flex-col gap-6" data-testid="music-catalog" aria-labelledby="music-catalog-title">
-        <h3 id="music-catalog-title" class="text-xl font-semibold">{{ (state.hasQuery() ? 'search.zone_catalog' : 'search.discover_trending') | translate }}</h3>
-        <ng-container *ngTemplateOutlet="musicBlock; context: { $implicit: musicCatalog(), zone: 'catalog' }" />
-        @if (catalogDown()) {
-          <p class="text-sm text-base-content/60" data-testid="catalog-down">{{ 'search.catalog_unavailable' | translate }}</p>
-        }
-      </section>
+        <section class="flex flex-col gap-6" data-testid="music-catalog" aria-labelledby="music-catalog-title">
+          <h3 id="music-catalog-title" class="text-xl font-semibold">{{ (state.hasQuery() ? 'search.zone_catalog' : 'search.discover_trending') | translate }}</h3>
+          <ng-container *ngTemplateOutlet="musicBlock; context: { $implicit: musicCatalog(), zone: 'catalog' }" />
+          @if (catalogDown()) {
+            <p class="text-sm text-base-content/60" data-testid="catalog-down">{{ 'search.catalog_unavailable' | translate }}</p>
+          }
+        </section>
       }
     </div>
   }

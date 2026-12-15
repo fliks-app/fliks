@@ -53,7 +53,7 @@ export class PersonDetailComponent implements OnInit {
   /** The one link to the catalog page of this person or author, on a server that has it. */
   protected readonly catalog = computed(() => {
     const p = this.detail()?.person;
-    if (!p || !this.serverVersion.supports(SERVER_SINCE.catalogPages)) return null;
+    if (!p || this.bookRole === 'narrator' || !this.serverVersion.supports(SERVER_SINCE.catalogPages)) return null;
     return catalogLink(this.bookRole ? 'author' : 'person', p.externalIds, p.name);
   });
 

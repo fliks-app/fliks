@@ -53,29 +53,7 @@
       </app-media-grid>
     </section>
   } @else if (data(); as d) {
-    @if (popular().length) {
-      <section data-testid="popular">
-        <h2 class="text-lg font-semibold mb-3">{{ 'music.popular' | translate }}</h2>
-        <ol class="flex flex-col gap-1 max-w-3xl scroll-ring-safe">
-          @for (p of popular(); track p.recordingId) {
-            <li class="flex items-center gap-1 rounded-lg pe-1 hover:bg-base-200" data-testid="popular-track">
-              @if (p.track; as t) {
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="!t.hasFile" [attr.aria-label]="'music.play_track' | translate: { title: p.title }" (click)="play(p)">
-                  <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
-                </button>
-              } @else {
-                <div class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 opacity-50">
-                  <ng-container *ngTemplateOutlet="line; context: { $implicit: p }" />
-                </div>
-              }
-            </li>
-          }
-        </ol>
-        @if (popular().length < d.popular.length) {
-          <button type="button" class="btn btn-ghost btn-sm mt-3" (click)="popularShown.set(10)">{{ 'common.show_more' | translate }}</button>
-        }
-      </section>
-    }
+    <app-popular-tracks [tracks]="d.popular" />
 
     @if (filled().length) {
       <section data-testid="discography">
@@ -108,15 +86,3 @@
     </div>
   }
 </div>
-
-<ng-template #line let-p>
-  <app-track-line [title]="p.title" [subtitle]="p.albumTitle" [durationSeconds]="p.durationMs ? p.durationMs / 1000 : null">
-    <span lead class="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
-      <svg [lucideIcon]="icons.Music" class="size-4 text-base-content/40"></svg>
-      @if (p.coverUrl) {
-        <img [cachedSrc]="p.coverUrl | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
-      }
-    </span>
-  </app-track-line>
-</ng-template>
-

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
@@ -60,6 +60,8 @@ export class FollowToggleComponent {
   readonly targetId = input.required<number | null>();
   readonly resolveTarget = input<(() => Promise<number>) | null>(null);
   private readonly resolved = signal<number | null>(null);
+  /** The id `resolveTarget` made, once following saved. */
+  readonly targetResolved = output<number>();
   private readonly id = computed(() => this.targetId() ?? this.resolved());
   /** A person is an author (books) or an artist (albums). */
   readonly role = input<'author' | 'artist'>('author');
@@ -113,18 +115,7 @@ export class FollowToggleComponent {
     }
   }
 
-  protected async open() {
-    if (this.id() === null) {
-      if (this.busy()) return;
-      this.busy.set(true);
-      try {
-        this.resolved.set(await this.resolveTarget()!());
-      } catch {
-        return; // the global error toast says why
-      } finally {
-        this.busy.set(false);
-      }
-    }
+  protected open() {
     const c = this.current();
     this.libraryId.set(c?.libraryId ?? this.libraries()[0]?.id ?? null);
     this.wants.set(c ? c.wants.map((w) => ({ ...w })) : this.defaultWants());
@@ -138,7 +129,12 @@ export class FollowToggleComponent {
     this.busy.set(true);
     try {
       const body = { libraryId, wants: this.wants(), ...(this.roleParam() && { role: this.roleParam(), scope: this.scope() }) };
-      const id = this.id()!;
+      let id = this.id();
+      if (id === null) {
+        id = await this.resolveTarget()!();
+        this.resolved.set(id);
+        this.targetResolved.emit(id);
+      }
       if (this.kind() === 'person') {
         this.current.set((await this.api.followPerson(id, body)).follow);
       } else {

@@ -10,7 +10,6 @@ import { translatePlural, TranslatePluralPipe } from '../../../core/pipes/transl
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import type { KaraokeJobChanged } from '../../../core/services/api/karaoke.models';
-import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { SseService } from '../../../core/services/sse.service';
 import { MusicDownloadsService } from '../../../core/services/music-downloads.service';
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
@@ -77,7 +76,6 @@ export class AlbumPageComponent {
 
   private readonly detailHost = inject(MEDIA_DETAIL_HOST);
   private readonly music = inject(MusicApiService);
-  private readonly serverVersion = inject(ServerVersionService);
   private readonly likes = inject(LikesApiService);
   protected readonly player = inject(AudioPlayerService);
   private readonly playlists = inject(AddToPlaylistService);
@@ -366,10 +364,10 @@ export class AlbumPageComponent {
       })),
   );
 
-  /** The catalog page of the album's group, on a server that has it. */
+  /** The catalog page of the album's group. */
   protected readonly allEditions = computed(() => {
     const group = this.album()?.releaseGroupId;
-    return group && this.serverVersion.supports(SERVER_SINCE.catalogPages) ? ['/discover/album', 'musicbrainz', group] : null;
+    return group ? ['/discover/album', 'musicbrainz', group] : null;
   });
 
   private request(t: Track) {
