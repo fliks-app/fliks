@@ -474,6 +474,7 @@ pub async fn search_hits(
                 cut: Some(PROVIDER_CUT),
                 lang: a.lang(),
                 alone,
+                on_empty: false,
             };
             let mut found = walk_with(&st, order, &search, Priority::Interactive, &walk).await?;
             if book {
@@ -768,6 +769,8 @@ pub(crate) struct Walk {
     pub lang: Option<&'static str>,
     /// Asks `first` only, never the providers serving the kind (a page of one provider's list).
     pub alone: bool,
+    /// Asks the next provider on an empty answer too (identification); a search stops at the first answer.
+    pub on_empty: bool,
 }
 
 /// What a walk found: the hits, the provider that gave them (none for an empty answer) and whether a
@@ -778,9 +781,9 @@ pub(crate) struct Found {
     pub degraded: bool,
 }
 
-/// The hits of the first provider with any, trying `first` then the providers serving the kind; an
-/// error only when no provider answered. `degraded` when a provider tried before the answering one failed
-/// or ran past the cut: the answer is not the one a healthy walk gives.
+/// The answer of the first usable provider (`first` then the providers serving the kind), empty or not;
+/// the next is asked only when it fails or runs past the cut (or, with `on_empty`, answers empty), an
+/// error when none answered. `degraded` when a provider tried before the answering one failed.
 pub(crate) async fn walk(
     st: &AppState,
     first: impl Iterator<Item = Namespace>,
@@ -797,6 +800,7 @@ pub(crate) async fn walk(
             cut: None,
             lang: None,
             alone: false,
+            on_empty: true,
         },
     )
     .await?
@@ -853,10 +857,10 @@ pub(crate) async fn walk_with(
                         h
                     })
                     .collect();
-                if !hits.is_empty() {
+                if !hits.is_empty() || !how.on_empty {
                     return Ok(Found {
+                        provider: (!hits.is_empty()).then_some(p),
                         hits,
-                        provider: Some(p),
                         degraded: failed.is_some(),
                     });
                 }
