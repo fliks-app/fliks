@@ -420,7 +420,7 @@ impl IdRule {
         Some(Self { re, case })
     }
 
-    /// A plugin id as the core stores it: trimmed, NFC, cased by `case`, 1 to 128 characters
+    /// A plugin id as the core stores it: trimmed, NFC, cased by `case`, 1 to 2048 bytes
     /// without a control, format or whitespace character or a `:`, and a full match of the pattern.
     pub fn normalize(&self, value: &str) -> Option<String> {
         let v: String = value.trim().nfc().collect();
@@ -429,7 +429,8 @@ impl IdRule {
             Case::Upper => v.to_uppercase(),
             Case::Preserve => v,
         };
-        let ok = (1..=128).contains(&v.chars().count())
+        // bytes, not characters: the value sits in btree indexes (2704-byte entry limit)
+        let ok = (1..=MAX_PLUGIN_ID_BYTES).contains(&v.len())
             && !v
                 .chars()
                 .any(|c| c.is_control() || c.is_whitespace() || c == ':')
@@ -438,6 +439,9 @@ impl IdRule {
         ok.then_some(v)
     }
 }
+
+/// Rule 28: a podcast feed URL is an id, so the bound is a URL's.
+pub const MAX_PLUGIN_ID_BYTES: usize = 2048;
 
 /// Rule 14: at most this many namespaces under a record's `ids`, and values under one of them.
 pub const MAX_IDS_NAMESPACES: usize = 32;
@@ -741,6 +745,10 @@ mod tests {
         assert!(IdRule::new(r"^a\\$", "preserve").is_some());
         let nested = IdRule::new("^(a+)+$", "preserve").unwrap();
         assert_eq!(nested.normalize(&format!("{}!", "a".repeat(100))), None);
+        let any = IdRule::new("^.+$", "preserve").unwrap();
+        assert!(any.normalize(&"a".repeat(2048)).is_some());
+        assert_eq!(any.normalize(&"a".repeat(2049)), None);
+        assert_eq!(any.normalize(&"\u{e9}".repeat(1025)), None);
     }
 
     #[test]
