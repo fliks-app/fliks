@@ -4,7 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import type { PluginUiEntry } from '../../../core/plugin-ui/plugin-ui-response';
 import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
-import { moveInOrder, ProviderOrderComponent, ProviderRow } from '../../../shared/components/provider-order/provider-order';
+import { moveInOrder, ProviderOrderComponent, ProviderRow, ranked } from '../../../shared/components/provider-order/provider-order';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
@@ -32,12 +32,6 @@ export function listOf(raw: string | null | undefined): string[] {
 /** A stored JSON array of strings as editable text, one entry per `sep`. */
 export function listText(raw: string | null | undefined, sep: string): string {
   return listOf(raw).join(sep);
-}
-
-/** `shown` in the stored order; the namespaces it does not name follow, in registration order. */
-export function ranked(shown: string[], stored: string[]): string[] {
-  const rank = (n: string) => (stored.includes(n) ? stored.indexOf(n) : Number.MAX_SAFE_INTEGER);
-  return shown.map((n, i) => ({ n, i })).sort((a, b) => rank(a.n) - rank(b.n) || a.i - b.i).map((x) => x.n);
 }
 
 export function listJson(text: string, split: RegExp): string {

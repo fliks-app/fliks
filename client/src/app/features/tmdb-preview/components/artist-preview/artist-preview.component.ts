@@ -6,12 +6,14 @@ import type { ArtistCard, ArtistDiscography } from '../../../../core/services/ap
 import { FollowToggleComponent } from '../../../../shared/components/follow-toggle/follow-toggle';
 import { PersonHeaderComponent } from '../../../../shared/components/person-header/person-header';
 import { DiscographyViewComponent } from '../../../music/discography-view.component';
+import { SimilarArtistsComponent } from '../../../music/similar-artists.component';
+import { musicbrainzId } from '../../../../core/utils/catalog-link';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 
 /** The catalog page of an artist a provider knows: the card first, then the discography in its own request; reading it writes nothing. */
 @Component({
   selector: 'app-artist-preview',
-  imports: [RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent],
+  imports: [RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent, SimilarArtistsComponent],
   templateUrl: './artist-preview.component.html',
 })
 export class ArtistPreviewComponent implements OnInit {
@@ -34,6 +36,10 @@ export class ArtistPreviewComponent implements OnInit {
       : s
         ? { name: s.title, avatarUrl: s.posterUrl, biography: null }
         : null;
+  });
+  protected readonly mbid = computed(() => {
+    const a = this.page()?.artist;
+    return a ? musicbrainzId([{ provider: a.provider, value: a.externalId }]) : null;
   });
   protected readonly subtitle = computed(() => {
     const a = this.page()?.artist;

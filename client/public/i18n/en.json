@@ -4682,7 +4682,8 @@
     },
     "lyrics": {
       "title": "Music",
-      "subtitle": "Lyrics and music discovery providers.",
+      "subtitle": "Lyrics providers and files.",
+      "subtitle_discovery": "Lyrics and music discovery providers.",
       "section_fetch": "Fetching",
       "auto_fetch": "Automatic fetch",
       "auto_fetch_hint": "Ask the providers for the lyrics of every new track once its album is imported.",

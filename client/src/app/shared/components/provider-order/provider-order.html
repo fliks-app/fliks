@@ -26,8 +26,9 @@
         <button
           type="button"
           class="btn btn-ghost btn-xs btn-square"
-          [disabled]="i === 0"
-          (click)="move.emit({ from: i, to: i - 1 })"
+          [class.btn-disabled]="i === 0"
+          [attr.aria-disabled]="i === 0"
+          (click)="step($event, i, i - 1)"
           [attr.aria-label]="'settings.provider_order.move_up' | translate"
         >
           <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
@@ -35,8 +36,9 @@
         <button
           type="button"
           class="btn btn-ghost btn-xs btn-square"
-          [disabled]="last"
-          (click)="move.emit({ from: i, to: i + 1 })"
+          [class.btn-disabled]="last"
+          [attr.aria-disabled]="last"
+          (click)="step($event, i, i + 1)"
           [attr.aria-label]="'settings.provider_order.move_down' | translate"
         >
           <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>

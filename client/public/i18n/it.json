@@ -4682,7 +4682,8 @@
     },
     "lyrics": {
       "title": "Musica",
-      "subtitle": "Fornitori di testi e di scoperta musicale.",
+      "subtitle": "Fornitori e file dei testi.",
+      "subtitle_discovery": "Fornitori di testi e di scoperta musicale.",
       "section_fetch": "Recupero",
       "auto_fetch": "Recupero automatico",
       "auto_fetch_hint": "Chiede ai fornitori i testi di ogni nuova traccia una volta importato il suo album.",

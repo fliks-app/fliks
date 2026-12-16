@@ -4682,7 +4682,8 @@
     },
     "lyrics": {
       "title": "Musique",
-      "subtitle": "Fournisseurs de paroles et de découverte musicale.",
+      "subtitle": "Fournisseurs et fichiers de paroles.",
+      "subtitle_discovery": "Fournisseurs de paroles et de découverte musicale.",
       "section_fetch": "Récupération",
       "auto_fetch": "Récupération automatique",
       "auto_fetch_hint": "Demande les paroles de chaque nouveau titre aux fournisseurs une fois son album importé.",

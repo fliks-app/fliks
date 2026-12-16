@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { moveInOrder, ProviderOrderComponent } from '../../../shared/components/provider-order/provider-order';
+import { moveInOrder, ProviderOrderComponent, ranked } from '../../../shared/components/provider-order/provider-order';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { MetadataService } from '../../../core/services/api/metadata.service';
@@ -70,14 +70,7 @@ export class MetadataSettingsComponent implements OnInit {
     const all: Row[] = this.providers()
       .filter((p) => p.kinds.includes(kind))
       .flatMap((p) => p.namespaces.map((namespace) => ({ namespace, pluginId: p.pluginId, name: p.name })));
-    const rank = (r: Row) => {
-      const i = this.order(kind).indexOf(r.namespace);
-      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-    };
-    return all
-      .map((r, i) => ({ r, i }))
-      .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
-      .map((x) => x.r);
+    return ranked(all, this.order(kind), (r) => r.namespace);
   }
 
   async reorder(kind: string, from: number, to: number): Promise<void> {

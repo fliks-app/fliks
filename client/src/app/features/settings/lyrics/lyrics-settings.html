@@ -1,7 +1,7 @@
 <div class="flex flex-col gap-6">
   <div>
     <h1 class="text-2xl font-bold">{{ 'settings.lyrics.title' | translate }}</h1>
-    <p class="text-sm text-base-content/60 mt-1">{{ 'settings.lyrics.subtitle' | translate }}</p>
+    <p class="text-sm text-base-content/60 mt-1">{{ (showDiscovery() ? 'settings.lyrics.subtitle_discovery' : 'settings.lyrics.subtitle') | translate }}</p>
   </div>
 
   @if (loading()) {

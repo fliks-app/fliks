@@ -15,7 +15,7 @@ import { MusicApiService } from '../../core/services/api/music-api.service';
 import type { Media } from '../../core/services/api/media.service';
 import type { ArtistAlbum, ArtistAlbumGroup, Discography, TrackRow } from '../../core/services/api/music.models';
 import { ServerVersionService, SERVER_SINCE } from '../../core/services/server-version.service';
-import { catalogLink } from '../../core/utils/catalog-link';
+import { catalogLink, musicbrainzId } from '../../core/utils/catalog-link';
 import { TranslatePluralPipe, translatePlural } from '../../core/pipes/translate-plural.pipe';
 import { FollowToggleComponent } from '../../shared/components/follow-toggle/follow-toggle';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
@@ -118,7 +118,7 @@ export class ArtistPageComponent {
     const a = this.data()?.artist;
     return a && this.serverVersion.supports(SERVER_SINCE.catalogPages) ? catalogLink('artist', a.externalIds) : null;
   });
-  protected readonly mbid = computed(() => this.data()?.artist.externalIds?.find((e) => e.provider === 'musicbrainz')?.value ?? null);
+  protected readonly mbid = computed(() => musicbrainzId(this.data()?.artist.externalIds));
   protected readonly typeKey = computed(() => {
     const t = this.data()?.artist.artistType?.toLowerCase();
     return t && ARTIST_TYPES.includes(t) ? `music.artist_type_${t}` : null;

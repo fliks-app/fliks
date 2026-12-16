@@ -1,4 +1,4 @@
-<app-popular-tracks [tracks]="popular()" [provider]="provider()" [wantable]="true" />
+<app-popular-tracks [tracks]="popular()" [provider]="provider()" [artist]="artist()" [wantable]="true" />
 
 @if (filled().length) {
   <section data-testid="discography">
@@ -36,10 +36,6 @@
   </section>
 } @else {
   <p class="text-center py-12 text-base-content/60">{{ 'music.no_albums' | translate }}</p>
-}
-
-@if (similarOf(); as mbid) {
-  <app-similar-artists [mbid]="mbid" />
 }
 
 <app-add-dialog (done)="onAdded()" />

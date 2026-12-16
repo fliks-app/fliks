@@ -22,7 +22,7 @@
     </div>
   } @else if (page(); as p) {
     @if (discography(); as d) {
-      <app-discography-view [albums]="d.albums" [popular]="d.popular" [provider]="p.artist.provider" [similarOf]="p.artist.provider === 'musicbrainz' ? p.artist.externalId : null" />
+      <app-discography-view [albums]="d.albums" [popular]="d.popular" [provider]="p.artist.provider" [artist]="p.artist.name" />
     } @else if (discographyFailed()) {
       <div class="flex items-center gap-3 text-sm text-base-content/70" data-testid="discography-failed">
         <span>{{ 'music.discography_failed' | translate }}</span>
@@ -34,6 +34,9 @@
         <div class="h-24 rounded bg-base-300"></div>
         <div class="h-24 rounded bg-base-300"></div>
       </div>
+    }
+    @if (mbid(); as m) {
+      <app-similar-artists class="contents" [mbid]="m" />
     }
   } @else {
     <div class="flex justify-center py-12" data-testid="preview-loading">
