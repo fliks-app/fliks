@@ -10,14 +10,15 @@ import { MediaCardComponent } from '../../shared/components/media-card/media-car
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
 import { PopularTracksComponent } from './popular-tracks.component';
 import { rowState, type RowState } from '../search/music-rows';
-import { DISCOGRAPHY_TABS, albumSubtitle, type DiscographyTab, discographyTabs } from './music-utils';
+import { albumSubtitle, discographyPicker, discographyTabs } from './music-utils';
+import { DiscographyTabsComponent } from './discography-tabs.component';
 
 type Group = CatalogAlbum & { versions: number };
 
 /** A provider artist's popular tracks and discography by release type; held albums open in the library, the others in the catalog. */
 @Component({
   selector: 'app-discography-view',
-  imports: [TranslatePipe, AddDialogComponent, PopularTracksComponent, MediaCardComponent, MediaGridComponent, LucideDynamicIcon],
+  imports: [DiscographyTabsComponent, TranslatePipe, AddDialogComponent, PopularTracksComponent, MediaCardComponent, MediaGridComponent, LucideDynamicIcon],
   templateUrl: './discography-view.component.html',
 })
 export class DiscographyViewComponent {
@@ -34,18 +35,7 @@ export class DiscographyViewComponent {
 
   protected readonly canRequest = this.requests.canAdd;
   protected readonly auto = computed(() => this.requests.autoKinds().has('album'));
-  protected readonly tabs = computed(() => discographyTabs(this.albums(), this.popular()));
-  protected readonly filled = computed(() => DISCOGRAPHY_TABS.filter((t) => this.tabs()[t].length));
-  private readonly picked = signal<DiscographyTab | null>(null);
-  protected readonly tab = computed(() => {
-    const p = this.picked();
-    return p && this.filled().includes(p) ? p : (this.filled()[0] ?? null);
-  });
-  protected readonly shown = computed(() => (this.tab() ? this.tabs()[this.tab()!] : []));
-
-  protected pick(t: DiscographyTab): void {
-    this.picked.set(t);
-  }
+  protected readonly discography = discographyPicker(() => discographyTabs(this.albums(), this.popular()));
 
   protected albumLabel(a: Group): string | undefined {
     return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);

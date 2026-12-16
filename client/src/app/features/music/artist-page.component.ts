@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ArtistMetaComponent } from './artist-meta.component';
+import { DiscographyTabsComponent } from './discography-tabs.component';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -29,7 +30,7 @@ import { PersonHeaderComponent } from '../../shared/components/person-header/per
 import { PopularTracksComponent } from './popular-tracks.component';
 import { SimilarArtistsComponent } from './similar-artists.component';
 import { MusicTracksComponent } from './music-tracks.component';
-import { DISCOGRAPHY_TABS, albumSubtitle, type DiscographyTab, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest } from './music-utils';
+import { albumSubtitle, discographyPicker, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest } from './music-utils';
 
 type ArtistTab = 'overview' | 'tracks' | 'albums' | 'appears';
 const TRACK_PAGE = 200;
@@ -45,7 +46,7 @@ export interface HandedPerson {
 /** An artist: header, then tabs for the top tracks and albums, every track, the discography by release type and the albums they appear on. */
 @Component({
   selector: 'app-artist-page',
-  imports: [ArtistMetaComponent, NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, SimilarArtistsComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
+  imports: [ArtistMetaComponent, DiscographyTabsComponent, NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, SimilarArtistsComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
   templateUrl: './artist-page.component.html',
 })
 export class ArtistPageComponent {
@@ -75,13 +76,7 @@ export class ArtistPageComponent {
   /** An older server still lists the provider's albums the library lacks. */
   private readonly held = computed<ArtistAlbum[]>(() => (this.data()?.albums ?? []).filter((a) => a.owned && a.mediaId != null));
   protected readonly tabs = computed(() => discographyTabs(this.held(), this.data()?.popular ?? []));
-  protected readonly filled = computed(() => DISCOGRAPHY_TABS.filter((t) => this.tabs()[t].length));
-  private readonly picked = signal<DiscographyTab | null>(null);
-  protected readonly tab = computed(() => {
-    const p = this.picked();
-    return p && this.filled().includes(p) ? p : (this.filled()[0] ?? null);
-  });
-  protected readonly albums = computed(() => (this.tab() ? this.tabs()[this.tab()!] : []));
+  protected readonly discography = discographyPicker(() => this.tabs());
   /** The albums as cards: each carries the media fields its status reads, the same as the library's. */
   private static cards(albums: (ArtistAlbum & { versions: number })[]) {
     return albums.map((album) => ({
@@ -103,7 +98,7 @@ export class ArtistPageComponent {
       } as Media,
     }));
   }
-  protected readonly cards = computed(() => ArtistPageComponent.cards(this.albums()));
+  protected readonly cards = computed(() => ArtistPageComponent.cards(this.discography.shown()));
   protected readonly allCards = computed(() => ArtistPageComponent.cards(groupReleases(this.held())));
   protected readonly appearsCards = computed(() =>
     ArtistPageComponent.cards(groupReleases((this.data()?.appearsOn ?? []).filter((a) => a.mediaId != null))),
@@ -128,7 +123,7 @@ export class ArtistPageComponent {
     if (!d) return [];
     const has = {
       tracks: this.tabsSupported() && (this.stats()?.trackCount ?? 0) > 0,
-      albums: this.filled().length > 0,
+      albums: this.discography.filled().length > 0,
       appears: this.tabsSupported() && this.appearsCards().length > 0,
     };
     const out: ArtistTab[] = [];
@@ -174,7 +169,7 @@ export class ArtistPageComponent {
     effect(() => {
       const id = this.id();
       untracked(() => {
-        this.picked.set(null);
+        this.discography.pick(null);
         this.pickedTab.set(null);
         void this.load(id);
       });
@@ -190,10 +185,6 @@ export class ArtistPageComponent {
       const name = this.data()?.artist.name;
       if (name) this.navbar.setPageTitle(name);
     });
-  }
-
-  protected pick(t: DiscographyTab): void {
-    this.picked.set(t);
   }
 
   protected readonly canEdit = this.editor.canEdit;
