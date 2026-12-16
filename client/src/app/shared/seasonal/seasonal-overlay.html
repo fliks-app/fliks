@@ -1,20 +1,21 @@
-@for (layer of layers(); track $index) {
-  <div
-    class="seasonal-sway"
-    [class.seasonal-pulse]="layer.motion === 'twinkle'"
-    [style.animation-duration]="layer.sway + 's, ' + layer.twinkle + 's'"
-    aria-hidden="true"
-  >
+<div class="seasonal-field" aria-hidden="true">
+  @for (layer of layers(); track $index) {
     <div
-      [class]="'seasonal-layer seasonal-' + layer.motion"
-      [style.--tile-x]="layer.width + 'px'"
-      [style.--tile-y]="layer.height + 'px'"
-      [style.background-image]="layer.image"
-      [style.animation-duration]="layer.duration + 's, 1.2s'"
-      [style.animation-delay]="'0s, ' + layer.delay + 's'"
-    ></div>
-  </div>
-}
+      class="seasonal-sway"
+      [class.seasonal-pulse]="layer.motion === 'twinkle'"
+      [style.animation-duration]="layer.sway + 's, ' + layer.twinkle + 's'"
+    >
+      <div
+        [class]="'seasonal-layer seasonal-' + layer.motion"
+        [style.--tile-x]="layer.width + 'px'"
+        [style.--tile-y]="layer.height + 'px'"
+        [style.background-image]="layer.image"
+        [style.animation-duration]="layer.duration + 's, 1.2s'"
+        [style.animation-delay]="'0s, ' + layer.delay + 's'"
+      ></div>
+    </div>
+  }
+</div>
 @if (bean()) {
   <button
     type="button"

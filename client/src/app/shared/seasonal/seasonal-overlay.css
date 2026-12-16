@@ -2,12 +2,18 @@
   display: contents;
 }
 
-.seasonal-sway {
-  position: fixed;
-  inset: 0 -1rem;
-  /* Over the page backdrop, under the content. */
+.seasonal-field {
+  position: absolute;
+  inset: 0;
+  /* Over the page backdrop, under the content; part of the page, so it scrolls with it. */
   z-index: -1;
+  overflow: clip;
   pointer-events: none;
+}
+
+.seasonal-sway {
+  position: absolute;
+  inset: 0 -1rem;
   will-change: transform;
   animation: seasonal-sway ease-in-out infinite alternate;
 }
@@ -130,7 +136,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seasonal-sway {
+  .seasonal-field {
     display: none;
   }
 }
