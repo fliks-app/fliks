@@ -13,7 +13,7 @@ export interface ArtistRowItem {
   state?: string;
 }
 
-/** A scroller of round artist cards; the library link shows under a card that has a person. */
+/** A scroller of round artist cards; its library link or its catalog mark shows under each card. */
 @Component({
   selector: 'app-artist-row',
   imports: [HorizontalScrollerComponent, RouterLink, TranslatePipe, ResolveUrlPipe, CachedSrcDirective],
@@ -24,4 +24,6 @@ export class ArtistRowComponent<T extends ArtistRowItem> {
   readonly artists = input.required<T[]>();
   readonly libraryLink = input(true);
   readonly pick = output<T>();
+  /** Just before a card opens: its avatar, for the view transition. */
+  readonly stamp = output<{ item: T; el: HTMLElement }>();
 }

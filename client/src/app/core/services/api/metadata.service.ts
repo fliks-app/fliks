@@ -53,6 +53,9 @@ export interface SearchHit {
   /** Podcast hits only. */
   author?: string | null;
   episodeCount?: number | null;
+  /** Album hits the library holds: its tracks, and those with a file. */
+  trackCount?: number | null;
+  ownedTrackCount?: number | null;
   /** The provider cannot serve the page: resolve it first. */
   resolve?: boolean;
   /** Set once resolved: the provider id it was found under, which keeps its card's key. */

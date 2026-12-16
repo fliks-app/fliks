@@ -55,7 +55,80 @@ export interface MusicItem {
   album?: SearchHit;
   artist?: ArtistHit;
   personId?: number | null;
+  /** The library album row, handed to its page so it paints at once. */
+  media?: Media;
+  /** An album the library holds: its tracks and how many have a file. */
+  trackCount?: number | null;
+  ownedTrackCount?: number | null;
 }
+
+/** The album counts of an item the library holds only partly, else null. */
+export function partialOf(i: Pick<MusicItem, 'kind' | 'trackCount' | 'ownedTrackCount'>): { owned: number; total: number } | null {
+  const [owned, total] = [i.ownedTrackCount ?? 0, i.trackCount ?? 0];
+  return i.kind === 'album' && owned > 0 && owned < total ? { owned, total } : null;
+}
+
+/** The words of a row's status, next to its glyph. */
+export function statusText(i: MusicItem): { key: string; params?: { owned: number; total: number } } {
+  const p = partialOf(i);
+  if (p) return { key: 'search.state_partial', params: p };
+  if (i.kind === 'artist') return { key: i.personId != null ? 'search.state_owned' : 'search.state_catalog' };
+  return { key: `search.state_${i.state}` };
+}
+
+/** What the library holds of a row, partial albums apart: they can still be completed. */
+export const isHeld = (i: MusicItem): boolean => !partialOf(i) && (i.kind === 'artist' ? i.personId != null : i.state === 'owned');
+
+/** The lowercase, accent-free, punctuation-free form two titles are compared in. */
+export const normalizeTitle = (s: string): string =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** The hit a query names exactly: an artist, else an album, else a track; the first of each kind. */
+export function pickBest(query: string, m: MusicItems): MusicItem | null {
+  const q = normalizeTitle(query);
+  if (!q) return null;
+  for (const rows of [m.artists, m.albums, m.tracks]) {
+    const hit = rows.find((i) => normalizeTitle(i.title) === q);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Every row but the one with `key`. */
+export const withoutKey = (m: MusicItems, key: string | null): MusicItems =>
+  key == null ? m : { tracks: m.tracks.filter((i) => i.key !== key), albums: m.albums.filter((i) => i.key !== key), artists: m.artists.filter((i) => i.key !== key) };
+
+/** One list per kind: the library rows, then the catalog rows the library does not hold. */
+export function mergeItems(library: MusicItems, catalog: MusicItems): MusicItems {
+  const kind = (lib: MusicItem[], cat: MusicItem[], same: (l: MusicItem, c: MusicItem) => boolean, join: (l: MusicItem, c: MusicItem) => MusicItem) => {
+    const used = new Set<MusicItem>();
+    const rows = lib.map((l) => {
+      const c = cat.find((x) => same(l, x));
+      if (!c) return l;
+      used.add(c);
+      return join(l, c);
+    });
+    return [...rows, ...cat.filter((c) => !used.has(c) && !lib.some((l) => same(l, c)))];
+  };
+  const held = <K extends 'mediaId' | 'itemId' | 'personId'>(f: K) => (l: MusicItem, c: MusicItem) => l[f] != null && l[f] === c[f];
+  return {
+    tracks: kind(library.tracks, catalog.tracks, held('itemId'), (l) => l),
+    albums: kind(library.albums, catalog.albums, held('mediaId'), joinAlbum),
+    artists: kind(library.artists, catalog.artists, held('personId'), (l) => l),
+  };
+}
+
+/** A library album keeps its row; the catalog hit gives a partial one the add action. */
+function joinAlbum(l: MusicItem, c: MusicItem): MusicItem {
+  if (!partialOf(l)) return l;
+  const add = rowState({ requestStatus: c.album?.requestStatus }, c.album ? othersBlock(c.album, false) : false);
+  return { ...l, album: c.album, state: add === 'owned' ? 'add' : add };
+}
+
+/** The rows still to add: whatever the library does not fully hold. */
+export const toAddItems = (m: MusicItems): MusicItems => ({ tracks: m.tracks.filter((i) => !isHeld(i)), albums: m.albums.filter((i) => !isHeld(i)), artists: m.artists.filter((i) => !isHeld(i)) });
+
+export const countItems = (m: MusicItems): number => m.tracks.length + m.albums.length + m.artists.length;
 
 export interface MusicItems {
   tracks: MusicItem[];
@@ -65,6 +138,9 @@ export interface MusicItems {
 
 const albumLine = (h: SearchHit) => [h.artists?.join(', '), h.year].filter(Boolean).join(' · ');
 
+/** A held album with no file yet is wanted; a partly held one offers the rest. */
+const libraryAlbumState = (m: Media): RowState => (m.ownedTrackCount === 0 ? 'pending' : partialOf({ kind: 'album', ...m }) ? 'add' : 'owned');
+
 /** What the library holds: every row is owned or, for a track without its file, wanted. */
 export function libraryItems(s: { tracks: TrackRow[]; albums: Media[]; artists: MusicPersonRow[] }): MusicItems {
   return {
@@ -73,7 +149,8 @@ export function libraryItems(s: { tracks: TrackRow[]; albums: Media[]; artists: 
       cover: t.posterUrl, durationSeconds: t.durationSeconds, state: t.hasFile ? 'owned' : 'pending', mediaId: t.mediaId, itemId: t.itemId,
     })),
     albums: s.albums.map((m) => ({
-      key: `m:${m.id}`, kind: 'album', title: m.title, subtitle: m.year ? String(m.year) : '', cover: m.posterUrl, durationSeconds: null, state: 'owned', mediaId: m.id, itemId: null,
+      key: `m:${m.id}`, kind: 'album', title: m.title, subtitle: m.year ? String(m.year) : '', cover: m.posterUrl, durationSeconds: null,
+      state: libraryAlbumState(m), mediaId: m.id, itemId: null, media: m, trackCount: m.trackCount, ownedTrackCount: m.ownedTrackCount,
     })),
     artists: s.artists.map((a) => ({
       key: `p:${a.id}`, kind: 'artist', title: a.name, subtitle: '', cover: a.avatarUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.id,
@@ -90,6 +167,7 @@ export function catalogItems(s: { recordings: RecordingHit[]; albums: SearchHit[
     })),
     albums: s.albums.map((h) => ({
       key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h,
+      trackCount: h.trackCount, ownedTrackCount: h.ownedTrackCount,
     })),
     artists: s.artists.map((a) => ({
       key: hitItemKey('x', a), kind: 'artist', title: a.name, subtitle: a.disambiguation ?? '', cover: a.imageUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.personId, artist: a,

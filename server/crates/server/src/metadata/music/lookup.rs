@@ -10,8 +10,8 @@ use crate::{
     libraries::{paths_visible, visibility},
     media::{list, params::Search as MediaSearch},
     metadata::{
-        DEGRADED_HEADER, Search, Target, Walk, bare, cache_key, keyed, lang, mark_artists,
-        mark_existing, mark_recordings, walk_cached, walk_with,
+        DEGRADED_HEADER, Search, Target, Walk, attach_track_counts, bare, cache_key, keyed, lang,
+        mark_artists, mark_existing, mark_recordings, walk_cached, walk_with,
     },
     state::AppState,
 };
@@ -161,7 +161,7 @@ async fn catalog(st: &AppState, a: &Authed, text: &str, k: Kinds) -> Catalog {
 }
 
 /// `GET /api/music/search`: the library's albums, tracks and artists and the catalog's albums, artists and
-/// recordings matching `q`, marked like the separate searches.
+/// recordings matching `q`, marked like the separate searches. `library=0` leaves the library part empty.
 #[utoipa::path(get, path = "/api/music/search", responses((status = 200)))]
 pub async fn search(
     State(st): State<AppState>,
@@ -177,6 +177,7 @@ pub async fn search(
         .map_or(20, |l| l.clamp(1, 50));
     let k = Kinds::parse(bare(&q, "kinds").as_deref());
     let external = bare(&q, "catalog").as_deref() != Some("0") && text.chars().count() >= 2;
+    let library = bare(&q, "library").as_deref() != Some("0");
     if text.is_empty() || !a.kinds().has(MediaKind::Album) {
         return Ok((
             HeaderMap::new(),
@@ -184,7 +185,7 @@ pub async fn search(
         ));
     }
     let albums = async {
-        if !k.albums {
+        if !k.albums || !library {
             return Ok(vec![]);
         }
         let p = MediaSearch::parse(
@@ -209,7 +210,7 @@ pub async fn search(
         Ok::<_, AppError>(page.data)
     };
     let tracks = async {
-        if !k.tracks {
+        if !k.tracks || !library {
             return Ok(json!([]));
         }
         let q = pairs(&[("q", &text), ("limit", "12")]);
@@ -220,7 +221,7 @@ pub async fn search(
         )
     };
     let artists = async {
-        if !k.artists {
+        if !k.artists || !library {
             return Ok(json!([]));
         }
         let q = pairs(&[("role", "artist"), ("q", &text), ("limit", "12")]);
@@ -245,6 +246,9 @@ pub async fn search(
         mark_artists(&st.db, &mut c.artists),
         mark_recordings(&st.db, &a, &mut c.recordings),
     )?;
+    let mut albums = albums?;
+    attach_track_counts(&st.db, &mut albums, "id").await?;
+    attach_track_counts(&st.db, &mut c.albums, "existingMediaId").await?;
     let mut tracks = tracks?;
     if crate::settings::flag(&st.db, "karaoke.enabled", false).await
         && let Some(rows) = tracks.as_array_mut()
@@ -257,7 +261,7 @@ pub async fn search(
     }
     Ok((
         headers,
-        keyed(&st, shape([json!(albums?), tracks, artists?], c)).await,
+        keyed(&st, shape([json!(albums), tracks, artists?], c)).await,
     ))
 }
 

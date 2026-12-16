@@ -180,7 +180,7 @@ describe('SearchComponent hits', () => {
     state.localArtists.set([{ id: 3, name: 'N', avatarUrl: null } as never]);
     const v = c as unknown as { musicLibrary(): { artists: object[] }; openItem(i: object): Promise<void> };
     await v.openItem(v.musicLibrary().artists[0]!);
-    expect(navigate).toHaveBeenCalledWith(['/artists', 3]);
+    expect(navigate).toHaveBeenCalledWith(['/artists', 3], { state: { person: { id: 3, name: 'N', avatarUrl: null } } });
   });
 
   it('keeps a held podcast out of the catalog list and badges it', () => {

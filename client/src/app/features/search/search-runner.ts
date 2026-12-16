@@ -124,20 +124,29 @@ export class SearchRunner {
 
     const kinds = MUSIC_KINDS[scope] ?? [];
     const pick = <T>(kind: MusicKind, rows: T[]): T[] => (kinds.includes(kind) ? rows : []);
+    const catalogOn = opts.external && q.length >= PROVIDER_MIN_CHARS && kinds.length > 0;
+    const musicAsk = { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, kinds: kinds.join(',') };
+    // The library and the catalog answer apart: the library's rows never wait for a provider.
     const musicJob = async () => {
-      const r = await music.search(q, { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, catalog: opts.external && q.length >= PROVIDER_MIN_CHARS, kinds: kinds.join(',') }, signal);
+      const r = await music.search(q, { ...musicAsk, catalog: false }, signal);
       if (signal.aborted) return;
       s.localAlbums.set(pick('albums', r.library.albums));
       s.localTracks.set(pick('tracks', r.library.tracks));
       s.localArtists.set(pick('artists', r.library.artists));
+    };
+    const catalogJob = async () => {
+      const r = await music.search(q, { ...musicAsk, catalog: true, library: false }, signal);
+      if (signal.aborted) return;
       s.albumHits.set(pick('albums', r.catalog.albums));
       s.recordingHits.set(pick('tracks', r.catalog.recordings));
       s.artistHits.set(pick('artists', r.catalog.artists));
-      if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music'));
+      if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music-catalog'));
     };
+    for (const l of [s.albumHits, s.recordingHits, s.artistHits]) l.set([]);
     const jobs: [SearchSource, (() => Promise<void>)][] = [
       ['media', async () => s.localResults.set(await this.libraryRows(q, scope, opts.mediaParams, mediaSignal))],
       ['music', musicJob],
+      ['music-catalog', catalogJob],
       ['authors', async () => s.localAuthors.set(await books.persons({ role: 'author', q, limit: 12 }, signal))],
       ['series', async () => s.localSeries.set(await books.collections({ kind: 'book', q, limit: 12 }, signal))],
       ['persons', async () => s.localPersons.set(await persons.search(q, signal))],
@@ -147,7 +156,7 @@ export class SearchRunner {
       ['book', async () => s.bookHits.set(await metadata.search('book', q, {}, signal))],
       ['podcast', async () => s.podcastHits.set((await metadata.search('podcast', q, {}, signal)).map((h) => ({ ...h, mediaType: 'podcast' as const })))],
     ];
-    const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k));
+    const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k) || (k === 'music-catalog' && catalogOn));
     s.pending.set(new Set(asked.map(([k]) => k)));
     for (const [key, job] of asked) {
       const late = provider.includes(key) && wait > 0;

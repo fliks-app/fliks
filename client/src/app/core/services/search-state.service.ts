@@ -18,18 +18,21 @@ const SCOPE_KEY = 'fliks-search-scope';
 
 /** What one search asks: the library and the providers, each of its own kinds. */
 export type SearchSource =
-  | 'media' | 'music' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book' | 'podcast';
+  | 'media' | 'music' | 'music-catalog' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book' | 'podcast';
 
 export type MoreList = 'media' | 'video' | 'discover';
 
 export const LOCAL_SOURCES: SearchSource[] = ['media', 'music', 'authors', 'series', 'persons'];
-export const PROVIDER_SOURCES: SearchSource[] = ['music', 'movie', 'tv', 'book', 'podcast'];
+export const PROVIDER_SOURCES: SearchSource[] = ['music-catalog', 'movie', 'tv', 'book', 'podcast'];
 
 @Injectable({ providedIn: 'root' })
 export class SearchStateService {
   readonly query = signal('');
   readonly scope = signal<SearchScope>(SCOPES.find((v) => v === localStorage.getItem(SCOPE_KEY)) ?? 'all');
   readonly externalEnabled = signal(localStorage.getItem(EXTERNAL_KEY) !== 'false');
+
+  /** The music filter "To add": the catalog on, what the library holds hidden. */
+  readonly musicAdd = signal(false);
 
   private readonly persistExternal = effect(() => {
     localStorage.setItem(EXTERNAL_KEY, String(this.externalEnabled()));

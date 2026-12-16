@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArtistHit, RecordingHit, SearchHit } from '../../core/services/api/metadata.service';
-import { catalogItems, hitItemKey, hitResolves, libraryItems, needsResolve, rowState } from './music-rows';
+import { catalogItems, hitItemKey, hitResolves, isHeld, libraryItems, mergeItems, needsResolve, normalizeTitle, partialOf, pickBest, rowState, statusText, toAddItems, withoutKey } from './music-rows';
 
 const album = (id: string, extra: Partial<SearchHit> = {}) =>
   ({ provider: 'mb', externalId: id, mediaType: 'album', title: id, year: null, posterUrl: null, existingMediaId: null, ...extra }) as SearchHit;
@@ -69,5 +69,72 @@ describe('needsResolve', () => {
   it('keeps the key of a resolved hit', () => {
     const next = { ...album('x'), provider: 'musicbrainz', externalId: 'g', origin: 'mb:x' };
     expect(hitItemKey('a', next)).toBe(hitItemKey('a', album('x')));
+  });
+});
+
+describe('mergeItems', () => {
+  const lib = libraryItems({
+    tracks: [{ itemId: 4, mediaId: 9, title: 'One', artists: [], albumTitle: 'A', hasFile: true, durationSeconds: 1, posterUrl: null } as never],
+    albums: [
+      { id: 9, title: 'Alpha', year: 2000, posterUrl: null, trackCount: 10, ownedTrackCount: 2 } as never,
+      { id: 8, title: 'Beta', year: 2001, posterUrl: null, trackCount: 3, ownedTrackCount: 3 } as never,
+    ],
+    artists: [{ id: 3, name: 'Ana', avatarUrl: null } as never],
+  });
+
+  it('shows a catalog hit the library holds once, library rows first', () => {
+    const cat = catalogItems({
+      recordings: [rec('r1', { trackId: 4, existingMediaId: 9, state: 'owned' }), rec('r2')],
+      albums: [album('g1', { existingMediaId: 9, state: 'owned' }), album('g2')],
+      artists: [{ provider: 'mb', externalId: 'x', name: 'Ana', personId: 3 } as ArtistHit, { provider: 'mb', externalId: 'y', name: 'Bob', personId: null } as ArtistHit],
+    });
+    const m = mergeItems(lib, cat);
+    expect(m.tracks.map((t) => t.title)).toEqual(['One', 'r2']);
+    expect(m.albums.map((a) => a.title)).toEqual(['Alpha', 'Beta', 'g2']);
+    expect(m.artists.map((a) => a.title)).toEqual(['Ana', 'Bob']);
+  });
+
+  it('keeps a partial album addable and reads its counts', () => {
+    const cat = catalogItems({ recordings: [], albums: [album('g1', { existingMediaId: 9, state: 'owned' })], artists: [] });
+    const [alpha, beta] = mergeItems(lib, cat).albums;
+    expect(partialOf(alpha!)).toEqual({ owned: 2, total: 10 });
+    expect(alpha!.state).toBe('add');
+    expect(alpha!.album?.externalId).toBe('g1');
+    expect(partialOf(beta!)).toBeNull();
+    expect(statusText(alpha!)).toEqual({ key: 'search.state_partial', params: { owned: 2, total: 10 } });
+    expect(statusText(beta!)).toEqual({ key: 'search.state_owned' });
+  });
+
+  it('hides what the library holds in the to-add view, partial albums stay', () => {
+    const cat = catalogItems({ recordings: [rec('r2')], albums: [album('g2')], artists: [{ provider: 'mb', externalId: 'y', name: 'Bob', personId: null } as ArtistHit] });
+    const add = toAddItems(mergeItems(lib, cat));
+    expect(add.albums.map((a) => a.title)).toEqual(['Alpha', 'g2']);
+    expect(add.tracks.map((t) => t.title)).toEqual(['r2']);
+    expect(add.artists.map((a) => a.title)).toEqual(['Bob']);
+    expect(isHeld(lib.artists[0]!)).toBe(true);
+  });
+});
+
+describe('pickBest', () => {
+  const m = mergeItems(
+    libraryItems({ tracks: [], albums: [{ id: 1, title: 'Été', year: 2000, posterUrl: null } as never], artists: [{ id: 3, name: 'Ete', avatarUrl: null } as never] }),
+    catalogItems({ recordings: [rec('Ete Song')], albums: [], artists: [] }),
+  );
+
+  it('compares titles without case, accents and punctuation', () => {
+    expect(normalizeTitle('  Été, (Live)! ')).toBe('ete live');
+    expect(pickBest('ÉTÉ', m)?.key).toBe('p:3');
+  });
+
+  it('prefers an artist, then an album, then a track, and none for a partial match', () => {
+    expect(pickBest('ete', withoutKey(m, 'p:3'))?.key).toBe('m:1');
+    expect(pickBest('ete song', m)?.title).toBe('Ete Song');
+    expect(pickBest('et', m)).toBeNull();
+    expect(pickBest('  ', m)).toBeNull();
+  });
+
+  it('removes the picked item from the lists', () => {
+    expect(withoutKey(m, 'p:3').artists).toEqual([]);
+    expect(withoutKey(m, null)).toBe(m);
   });
 });

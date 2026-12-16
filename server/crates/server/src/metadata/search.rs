@@ -285,6 +285,28 @@ pub(crate) async fn mark_existing(
     mark_state(db, a, kind, hits, &refs).await
 }
 
+/// Adds `trackCount` and `ownedTrackCount` to each row whose media id sits under `key`
+/// (`docs/spec/metadata.md` rule 53).
+pub(crate) async fn attach_track_counts(
+    db: &PgPool,
+    rows: &mut [Value],
+    key: &str,
+) -> Result<(), AppError> {
+    let id = |r: &Value| r[key].as_i64().and_then(|n| i32::try_from(n).ok());
+    let ids: Vec<i32> = rows.iter().filter_map(id).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let counts = crate::persons::service::album_track_counts(db, &ids).await?;
+    for r in rows {
+        if let Some((n, owned)) = id(r).and_then(|id| counts.get(&id)) {
+            r["trackCount"] = (*n).into();
+            r["ownedTrackCount"] = (*owned).into();
+        }
+    }
+    Ok(())
+}
+
 /// Sets `state` and `requestStatus` of each hit (`docs/spec/metadata.md` rule 53).
 async fn mark_state(
     db: &PgPool,
@@ -520,7 +542,13 @@ async fn mark_target(
     hits: &mut [Value],
 ) -> Result<(), AppError> {
     match target {
-        None => mark_existing(db, a, kind, hits).await,
+        None => {
+            mark_existing(db, a, kind, hits).await?;
+            if kind == MediaKind::Album {
+                attach_track_counts(db, hits, "existingMediaId").await?;
+            }
+            Ok(())
+        }
         Some(Target::Artist) => mark_artists(db, hits).await,
         Some(Target::Recording) => mark_recordings(db, a, hits).await,
         // Marked per kind by the music search, which splits the hits first.
