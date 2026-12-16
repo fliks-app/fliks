@@ -26,6 +26,9 @@ export const SOURCES: Record<SearchScope, { local: SearchSource[]; provider: Sea
 
 type MusicKind = 'tracks' | 'albums' | 'artists';
 
+/** The order the catalog's kinds are asked and answer in: the best-result priority. */
+const CATALOG_ORDER: MusicKind[] = ['artists', 'albums', 'tracks'];
+
 /** The kinds of the music search a scope lists; the other kinds of the one response are dropped. */
 export const MUSIC_KINDS: Partial<Record<SearchScope, MusicKind[]>> = {
   all: ['tracks', 'albums', 'artists'], music: ['tracks', 'albums', 'artists'],
@@ -83,6 +86,7 @@ export class SearchRunner {
     this.library = null;
     this.video.clear();
     this.d.state.pending.set(new Set());
+    this.d.state.musicPending.set(new Set());
   }
 
   private flag(list: 'canMore' | 'loadingMore', key: MoreList, on: boolean): void {
@@ -129,10 +133,10 @@ export class SearchRunner {
     const catalogOn = opts.external && q.length >= PROVIDER_MIN_CHARS && kinds.length > 0;
     const musicAsk = { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, kinds: kinds.join(',') };
     const split = this.d.splitMusic?.() ?? true;
-    const setCatalog = (r: MusicSearchResult) => {
-      s.albumHits.set(pick('albums', r.catalog.albums));
-      s.recordingHits.set(pick('tracks', r.catalog.recordings));
-      s.artistHits.set(pick('artists', r.catalog.artists));
+    const setCatalog = (r: MusicSearchResult, of: MusicKind[] = kinds) => {
+      if (of.includes('albums')) s.albumHits.set(r.catalog.albums);
+      if (of.includes('tracks')) s.recordingHits.set(r.catalog.recordings);
+      if (of.includes('artists')) s.artistHits.set(r.catalog.artists);
       if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music-catalog'));
     };
     // The library's rows never wait for a provider; a server before the split answers both in one call.
@@ -144,10 +148,26 @@ export class SearchRunner {
       s.localArtists.set(pick('artists', r.library.artists));
       if (!split) setCatalog(r);
     };
+    // Artists first, then albums, then tracks: each lands as its own walk answers, in best-result order.
+    // A musicSearch provider answers every kind in one walk, so the rest go as one call once it shows.
     const catalogJob = async () => {
-      const r = await music.search(q, { ...musicAsk, catalog: true, library: false }, signal);
-      if (!signal.aborted) setCatalog(r);
+      const groups = CATALOG_ORDER.filter((k) => kinds.includes(k)).map((k) => [k]);
+      while (groups.length) {
+        const group = groups.shift()!;
+        try {
+          const r = await music.search(q, { ...musicAsk, kinds: group.join(','), catalog: true, library: false }, signal);
+          if (signal.aborted) return;
+          setCatalog(r, group);
+          if (r.provider && groups.length) groups.splice(0, groups.length, groups.flat());
+        } catch (e) {
+          if (signal.aborted || isAbort(e)) return;
+          s.failed.update((f) => new Set(f).add('music-catalog'));
+        } finally {
+          if (!signal.aborted) s.musicPending.update((p) => new Set([...p].filter((k) => !group.includes(k))));
+        }
+      }
     };
+    s.musicPending.set(new Set(catalogOn && split ? kinds : []));
     if (!catalogOn) for (const l of [s.albumHits, s.recordingHits, s.artistHits]) l.set([]);
     const jobs: [SearchSource, (() => Promise<void>)][] = [
       ['media', async () => s.localResults.set(await this.libraryRows(q, scope, opts.mediaParams, mediaSignal))],

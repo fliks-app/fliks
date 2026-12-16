@@ -537,6 +537,12 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     this.state.hasQuery() ? this.state.pending().has('music') || this.state.pending().has('music-catalog') : this.state.musicTrending() == null,
   );
   protected readonly musicEmpty = computed(() => !this.musicLoading() && !this.musicBest() && !this.hasRows(this.musicLists()));
+  /** A kind's section waits for an answer: the library's, or its own catalog walk's. */
+  protected kindLoading(k: 'tracks' | 'albums' | 'artists'): boolean {
+    const st = this.state;
+    if (!this.askedKinds().includes(k)) return false;
+    return st.hasQuery() ? st.pending().has('music') || st.musicPending().has(k) : st.musicTrending() == null;
+  }
   protected readonly catalogDown = computed(() => this.state.failed().has('music-catalog'));
 
   /** Map the viewer's most-recurring recommendation genres to TMDB genre ids. */

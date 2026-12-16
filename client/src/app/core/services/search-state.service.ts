@@ -64,6 +64,8 @@ export class SearchStateService {
   /** Sources asked and not answered yet, and those that failed or timed out. */
   readonly pending = signal<ReadonlySet<SearchSource>>(new Set());
   readonly failed = signal<ReadonlySet<SearchSource>>(new Set());
+  /** The music kinds whose catalog walk has not answered yet, each landing on its own. */
+  readonly musicPending = signal<ReadonlySet<'tracks' | 'albums' | 'artists'>>(new Set());
   readonly localLoading = computed(() => LOCAL_SOURCES.some((k) => this.pending().has(k)));
   readonly externalLoading = computed(() => PROVIDER_SOURCES.some((k) => this.pending().has(k)));
   readonly externalFailed = computed(() => PROVIDER_SOURCES.some((k) => this.failed().has(k)));
