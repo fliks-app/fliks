@@ -79,7 +79,7 @@ fn provider_namespace() {
     use fliks_domain::plugins::provider::{
         Class, IdRule, check_namespaces, classify, sanitize_ids,
     };
-    replay("provider-namespace", 102, |i| {
+    replay("provider-namespace", 103, |i| {
         let s = |k: &str| i[k].as_str().unwrap_or_default();
         match s("kind") {
             "classify" => match classify(s("name")) {
