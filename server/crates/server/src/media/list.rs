@@ -353,7 +353,14 @@ fn push_search(qb: &mut QueryBuilder<Postgres>, q: &str) {
         .push_bind(q.to_owned())
         .push(") AND similarity(f_unaccent(media.title), f_unaccent(")
         .push_bind(q.to_owned())
-        .push(")) > 0.8))");
+        .push(")) > 0.8)");
+    // An array, not a subquery, so the media primary key joins the bitmap OR.
+    qb.push(
+        r#" OR media.id = ANY(ARRAY(SELECT c."mediaId" FROM media_credits c JOIN persons p ON p.id = c."personId"
+  WHERE c.role = 'artist' AND c."editionId" IS NULL AND p."searchVector" @@ "#,
+    );
+    push_tsquery(qb, q);
+    qb.push(")))");
 }
 
 /// Rule 26 in SQL: a media without a known cutoff never reaches here (inner join); a kind without seasons compares
