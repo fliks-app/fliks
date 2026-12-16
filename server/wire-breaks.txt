@@ -3,3 +3,7 @@
 # `METHOD /path keypath`: a response key gone or retyped, let go by .github/scripts/field-retention.sh; path
 # as the parity scenario spells it, keypath as in `data[].lastSearch.failed` (arrays are []), `*` = the route.
 # A PR adding a line needs the `wire-break` label. Delete the lines once a release no longer has them.
+GET /api/plugins/ui [].i18n.en.musicbrainz.config.listenbrainzToken
+GET /api/plugins/ui [].i18n.en.musicbrainz.config.listenbrainzToken_hint
+GET /api/plugins/ui [].i18n.fr.musicbrainz.config.listenbrainzToken
+GET /api/plugins/ui [].i18n.fr.musicbrainz.config.listenbrainzToken_hint
