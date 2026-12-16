@@ -158,7 +158,7 @@ export const LOOKS: Record<SeasonId, Look> = {
     size: [7, 11],
     motion: 'fall',
     density: 0.6,
-    with: { colors: ['#ffffff'], shapes: ['flake'], size: [4, 7], motion: 'fall', density: 0.6 },
+    with: { colors: ['#ffffff'], shapes: ['flake'], size: [4, 7], motion: 'fall', density: 0.9 },
   },
   new_year: {
     colors: ['#f6c445', '#ff6b9d', '#64b5f6', '#81c784', '#ba68c8'],
