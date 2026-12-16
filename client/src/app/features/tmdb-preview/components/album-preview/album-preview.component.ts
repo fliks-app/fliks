@@ -84,6 +84,10 @@ export class AlbumPreviewComponent implements OnInit {
   protected readonly partial = computed(() => this.ownedCount() > 0 && this.ownedCount() < (this.album()?.trackCount || this.album()?.tracks.length || 0));
   /** Every track is held or already wanted. */
   protected readonly nothingToAdd = computed(() => !!this.album()?.tracks.length && this.album()!.tracks.every((t) => this.trackState(t) !== 'add'));
+  /** The tracks a held album still lacks: asking them is no whole-album add. */
+  private readonly missing = computed(() =>
+    this.album()?.existingMediaId == null ? [] : (this.album()?.tracks ?? []).filter((t) => t.recordingId && this.trackState(t) === 'add').map((t) => t.recordingId!),
+  );
   protected readonly fullyOwned = computed(() => !!this.album()?.tracks.length && this.ownedCount() === this.album()!.tracks.length);
   /** The active request on this album, any user; null until fetched or when the caller cannot request. */
   protected readonly titleState = signal<TitleRequestState | null>(null);
@@ -244,6 +248,7 @@ export class AlbumPreviewComponent implements OnInit {
       provider: this.provider(),
       externalId: this.externalId(),
       title: this.hero()?.title ?? '',
+      ...(this.missing().length ? { recordings: this.missing() } : {}),
       ...(this.auto() ? { pending: this.pending.rows() } : {}),
     });
   }

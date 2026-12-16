@@ -114,7 +114,7 @@ describe('AlbumPageComponent', () => {
       preferredProvider: 'musicbrainz', externalIds: [{ provider: 'musicbrainz', value: 'rel1' }],
     } as Partial<Media>);
     const add = vi.spyOn(fixture.componentInstance['addDialog']()!, 'add').mockResolvedValue(undefined as never);
-    (el.querySelector('[data-testid="track-add"]') as HTMLButtonElement).click();
+    (el.querySelector('[data-testid="hit-add"]') as HTMLButtonElement).click();
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'album', externalId: 'rel1', recording: { externalId: 'r2', albumExternalId: 'rel1' } }));
     (el.querySelector('[data-testid="want-all"]') as HTMLButtonElement).click();
     expect(add).toHaveBeenLastCalledWith(expect.not.objectContaining({ recording: expect.anything() }));
@@ -122,7 +122,7 @@ describe('AlbumPageComponent', () => {
 
   it('monitors one track from its row, then the whole album from the hero menu', async () => {
     const { fixture, el, http, host, sync } = setup([track(1), track(2, { hasFile: false, monitored: false }), track(3, { orphaned: true })], ['media.edit']);
-    expect(el.querySelector('[data-testid="track-add"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hit-add"]')).toBeNull();
     (el.querySelectorAll('[data-testid="track-monitor"]')[1] as HTMLButtonElement).click();
     const one = http.expectOne('/api/media/9/items/monitored');
     expect(one.request.method).toBe('PATCH');
@@ -277,8 +277,8 @@ describe('AlbumPageComponent', () => {
     http.expectOne((r) => r.url === '/api/requests/title-state').flush({ requested: false, wholeAlbumRequested: false, requestedRecordings: ['r3'], pendingRequestIds: [1] });
     await fixture.whenStable();
     fixture.detectChanges();
-    const cells = [...el.querySelectorAll('[data-testid="track-state"]')].map((c) => c.firstElementChild?.getAttribute('data-testid') ?? null);
-    expect(cells).toEqual([null, 'track-add', 'track-wanted']);
+    const cells = [...el.querySelectorAll('[data-testid="track-state"]')].map((c) => c.querySelector('[data-testid]')?.getAttribute('data-testid') ?? null);
+    expect(cells).toEqual([null, 'hit-add', 'track-wanted']);
   });
 
   it('draws a ring for a download covering the track and the alert of a failed transfer from the acquisition status', () => {

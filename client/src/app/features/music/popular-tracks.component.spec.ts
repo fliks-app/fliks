@@ -42,7 +42,7 @@ describe('PopularTracksComponent', () => {
 
   it('offers an add button on a provider entry to resolve, not on one that cannot be', () => {
     const f = setup([row({ provider: 'deezer', externalId: 'd1', resolve: true }), row({ title: 'Dead end' })]);
-    expect(f.nativeElement.querySelectorAll('[data-testid="add-track"]').length).toBe(1);
+    expect(f.nativeElement.querySelectorAll('[data-testid="hit-add"]').length).toBe(1);
   });
 
   it('resolves a provider entry before adding it', async () => {

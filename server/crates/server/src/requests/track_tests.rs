@@ -451,3 +451,13 @@ async fn a_refused_track_want_leaves_the_grown_request_as_it_was(pool: PgPool) {
     );
     assert_eq!(c.monitored().await, [ONE]);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_user_completes_a_held_album_with_its_missing_tracks(pool: PgPool) {
+    let c = ctx(pool).await;
+    hold_album(&c).await;
+    let (s, r) = c.ask(&c.user, Some(json!([TWO]))).await;
+    assert_eq!(s, 201, "{r}");
+    let (s, r) = c.ask(&c.user, Some(json!([ONE]))).await;
+    assert_eq!(s, 409, "a track the library holds: {r}");
+}

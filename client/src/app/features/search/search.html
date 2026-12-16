@@ -480,7 +480,7 @@
     <app-horizontal-scroller [title]="'music.section_albums' | translate" class="block min-h-60" data-testid="music-albums">
       @for (i of m.albums; track i.key) {
         <app-media-card
-          class="w-32 shrink-0 sm:w-36"
+          class="w-40 shrink-0"
           [square]="true"
           kind="album"
           [imageUrl]="i.cover"
@@ -490,6 +490,8 @@
           [hideStatusBar]="true"
           [posterName]="coverName(i)"
           [dimmed]="i.state !== 'owned'"
+          (pointerdown)="touchRow($event, i)"
+          (pointerup)="warmRow($event, i)"
           (clicked)="openItem(i)"
         >
           <div cardCaption class="flex items-center gap-1">

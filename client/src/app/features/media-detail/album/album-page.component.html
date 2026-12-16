@@ -115,7 +115,7 @@
       </button>
       <app-acquisition-line class="pb-2 md:ps-14" [facts]="trackFacts().get(t.itemId)!" />
       </div>
-      <span class="flex size-8 shrink-0 items-center justify-center" data-testid="track-state">
+      <span class="flex size-11 shrink-0 items-center justify-center" data-testid="track-state">
         @let g = trackGlyph().get(t.itemId);
         @switch (st.kind) {
           @case ('owned') {
@@ -141,9 +141,7 @@
                 }
               }
             } @else if (canRequest() && !canMonitor() && t.recordingId) {
-              <button type="button" class="flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-base-300 focus-visible:outline-2" (click)="addTrack(t)" [attr.aria-label]="(auto() ? 'music.add_track' : 'music.request_track') | translate" data-testid="track-add">
-                <svg [lucideIcon]="icons.Plus" class="size-5"></svg>
-              </button>
+              <app-hit-state state="add" [canAct]="true" [auto]="auto()" (add)="addTrack(t)" />
             }
           }
         }

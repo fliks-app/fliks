@@ -121,7 +121,7 @@ export class AddDialogComponent {
       ),
   );
   /** A whole album picks its tracks; one track is the request itself. */
-  protected readonly albumMode = computed(() => this.kind() === 'album' && !this.req()?.recording);
+  protected readonly albumMode = computed(() => this.kind() === 'album' && !this.req()?.recording && !this.req()?.recordings);
   /** Seasons of a series, volumes of a book series, or tracks of an album whose tracklist is known. */
   protected readonly picker = computed(() => this.hasSeasons() || this.seriesMode() || (this.albumMode() && (this.seasonsLoading() || this.seasons().length > 0)));
   protected readonly showFollow = computed(
@@ -154,7 +154,7 @@ export class AddDialogComponent {
     if (!r) return 'discover.add_title';
     if (r.kind === 'podcast') return 'podcast.add_title';
     if (this.kind() === 'album') {
-      const track = !!r.recording;
+      const track = !!r.recording || !!r.recordings;
       return this.auto() ? (track ? 'discover.add_track' : 'discover.add_music') : track ? 'discover.request_track' : 'discover.request_music';
     }
     return this.auto() ? 'discover.add_title' : 'discover.request_title';
@@ -164,7 +164,7 @@ export class AddDialogComponent {
     if (this.seriesMode()) return this.auto() ? 'add_dialog.add_volumes' : 'add_dialog.request_volumes';
     if (this.auto()) return 'discover.add_to_library';
     if (this.hasSeasons()) return 'discover.select_seasons';
-    return this.kind() === 'album' && !this.req()?.recording ? 'discover.request_album' : 'discover.request';
+    return this.kind() === 'album' && !this.req()?.recording && !this.req()?.recordings ? 'discover.request_album' : 'discover.request';
   });
 
   /** False while an add loads or submits: a second `add()` would replace its request. */
@@ -492,6 +492,7 @@ export class AddDialogComponent {
   private recordings(r: AddRequest): string[] | undefined {
     if (r.kind !== 'album') return undefined;
     if (r.recording) return [r.recording.externalId];
+    if (r.recordings) return r.recordings;
     const ids = this.albumRecordings();
     const picked = this.selectedSeasons();
     return picked.size === ids.length ? undefined : [...picked].sort((a, b) => a - b).map((n) => ids[n - 1]!);
