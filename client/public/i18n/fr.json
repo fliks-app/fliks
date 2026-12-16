@@ -4821,7 +4821,7 @@
     "watch": {
       "tab": "Surveillance",
       "title": "Surveillance des dossiers",
-      "desc": "Importe les nouveaux fichiers ajoutés à ces dossiers, une fois complets.",
+      "desc": "Importer automatiquement les médias ajoutés aux dossiers de la bibliothèque.",
       "mode": "Mode",
       "mode_off": "Désactivée",
       "mode_auto": "Automatique",
