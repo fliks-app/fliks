@@ -60,7 +60,8 @@
             "metadataRegion": null,
             "name": "Work Movies",
             "path": "/tmp/fliks-parity/s5-ingest/work/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 3,
           "logoUrl": null,

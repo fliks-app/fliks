@@ -84,6 +84,9 @@ export const DEFAULT_METADATA_PROFILE: MetadataProfile = {
   statuses: ['official'],
 };
 
+/** Per media kind, the providers read first, most preferred first; a kind absent follows the global order. */
+export type ProviderOrder = Partial<Record<MediaType, string[]>>;
+
 export type WatchMode = 'off' | 'auto' | 'notifications' | 'polling';
 
 export interface Library {
@@ -92,7 +95,8 @@ export interface Library {
   icon: string | null;
   color: string | null;
   mediaTypes: MediaType[];
-  preferredProvider: string | null;
+  /** Absent from older servers. */
+  providerOrder?: ProviderOrder;
   metadataLanguage: string | null;
   metadataRegion: string | null;
   defaultQualityProfileId: number | null;
@@ -121,7 +125,7 @@ export interface CreateLibraryBody {
   icon?: string | null;
   color?: string | null;
   mediaTypes?: MediaType[];
-  preferredProvider?: string | null;
+  providerOrder?: ProviderOrder;
   metadataLanguage?: string | null;
   metadataRegion?: string | null;
   defaultQualityProfileId?: number | null;

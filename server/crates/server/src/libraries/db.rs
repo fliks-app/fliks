@@ -1,4 +1,5 @@
 //! Queries and the `Library` JSON shape (`libraries.md` rules 2-7, SQL section).
+use super::order::Stored;
 use crate::http::{AppError, json::iso_ms};
 use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Permissions, Subject};
@@ -20,6 +21,7 @@ pub struct Library {
     pub color: String,
     pub media_types: Json<Vec<String>>,
     pub preferred_provider: Option<String>,
+    pub provider_order: Stored,
     pub metadata_language: Option<String>,
     pub metadata_region: Option<String>,
     pub default_quality_profile_id: Option<i32>,
@@ -127,7 +129,8 @@ pub async fn list(db: &PgPool, ids: &[i32]) -> sqlx::Result<Vec<Library>> {
     let mut libraries = sqlx::query_as!(
         Library,
         r#"SELECT l.id, l."createdAt" AS created_at, l."updatedAt" AS updated_at, l.name, l.icon, l.color,
-        l."mediaTypes" AS "media_types: Json<Vec<String>>", l."preferredProvider" AS preferred_provider,
+        l."mediaTypes" AS "media_types: Json<Vec<String>>", NULL::text AS preferred_provider,
+        l."providerOrder" AS "provider_order: Stored",
         "metadataLanguage" AS metadata_language, "metadataRegion" AS metadata_region,
         "defaultQualityProfileId" AS default_quality_profile_id,
         "defaultLanguageProfileId" AS default_language_profile_id, l."mergeM4b" AS merge_m4b,

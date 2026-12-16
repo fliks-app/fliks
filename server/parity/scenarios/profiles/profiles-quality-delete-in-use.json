@@ -48,6 +48,7 @@
           "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
+          "providerOrder": {},
           "userIds": [
             2,
             3,
@@ -193,7 +194,8 @@
             "metadataRegion": null,
             "name": "Movies",
             "path": "/tmp/fliks-parity/media/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 1,
           "logoUrl": null,
@@ -365,6 +367,7 @@
           "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/media/movies",
           "preferredProvider": null,
+          "providerOrder": {},
           "userIds": [
             2,
             3,
@@ -482,7 +485,8 @@
             "metadataRegion": null,
             "name": "Movies",
             "path": "/tmp/fliks-parity/media/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 1,
           "logoUrl": null,

@@ -12,16 +12,21 @@ import type { MediaType } from '../../../../../core/enums/media-type.enum';
 import {
   MetadataService,
   ServingProvider,
-  readOrder,
-  withStoredProvider,
 } from '../../../../../core/services/api/metadata.service';
 import {
   METADATA_LANGUAGE_OPTIONS,
   metadataRegionOptions,
 } from '../../../../../core/constants/metadata-locale';
 import { LucideIconComponent } from '../../../../../shared/components/lucide-icon';
+import {
+  ProviderOrderComponent,
+  ProviderRow,
+  moveInOrder,
+  ranked,
+} from '../../../../../shared/components/provider-order/provider-order';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { ColorSwatchesComponent } from '../../../../../shared/components/color-swatches';
+import { CollapseComponent } from '../../../../../shared/components/collapse/collapse';
 import { icons } from '../../../../../shared/icons';
 import {
   MetadataProfile,
@@ -35,7 +40,7 @@ import { LibraryDetailState } from '../library-detail.state';
 
 @Component({
   selector: 'app-library-form-fields',
-  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent, LucideDynamicIcon, ColorSwatchesComponent],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent, LucideDynamicIcon, ColorSwatchesComponent, ProviderOrderComponent, CollapseComponent],
   templateUrl: './library-form-fields.html',
   host: { class: 'flex flex-col gap-5' },
 })
@@ -51,6 +56,14 @@ export class LibraryFormFieldsComponent {
   protected readonly icons = icons;
 
   readonly lookOpen = signal(false);
+  readonly statusesOpen = signal(false);
+  readonly sourcesOpen = signal<ReadonlySet<MediaType>>(new Set());
+
+  toggleSources(kind: MediaType) {
+    const next = new Set(this.sourcesOpen());
+    if (!next.delete(kind)) next.add(kind);
+    this.sourcesOpen.set(next);
+  }
 
   readonly typeGroups: { list: keyof MetadataProfile; titleKey: string; values: readonly string[] }[] = [
     { list: 'primaryTypes', titleKey: 'settings.libraries.profile_primary', values: PRIMARY_TYPES },
@@ -91,23 +104,28 @@ export class LibraryFormFieldsComponent {
 
   private readonly serving = signal<Record<MediaType, ServingProvider[]> | null>(null);
 
-  /** The providers serving at least one selected kind, each once. */
-  readonly providerOptions = computed(() => {
-    const serving = this.serving();
-    const all = this.state.mediaTypes().flatMap((k) => serving?.[k] ?? []);
-    const unique = all.filter((p, i) => all.findIndex((o) => o.provider === p.provider) === i);
-    return withStoredProvider(unique, this.state.formProvider());
-  });
-
-  /** Per kind, the providers in the order a refresh reads them. */
-  readonly readOrders = computed(() => {
+  /** Per kind, the serving providers in the library's order, and that order as one line. */
+  readonly providerRows = computed(() => {
     const serving = this.serving();
     if (!serving) return null;
-    const preferred = this.state.formProvider();
+    const order = this.state.formProviderOrder();
     return Object.fromEntries(
-      MEDIA_KINDS.map((kind) => [kind, readOrder(serving[kind] ?? [], preferred).map((p) => p.label).join(' → ')]),
-    ) as Record<MediaType, string>;
+      MEDIA_KINDS.map((kind) => {
+        const rows: ProviderRow[] = ranked(serving[kind] ?? [], order[kind] ?? [], (p) => p.provider).map((p) => ({
+          namespace: p.provider,
+          name: p.label,
+        }));
+        return [kind, { rows, chain: rows.map((r) => r.name).join(' → ') }];
+      }),
+    ) as Record<MediaType, { rows: ProviderRow[]; chain: string }>;
   });
+
+  reorder(kind: MediaType, from: number, to: number) {
+    const shown = (this.providerRows()?.[kind].rows ?? []).map((r) => r.namespace);
+    const next = moveInOrder(this.state.formProviderOrder()[kind] ?? shown, shown, from, to);
+    if (next) this.state.setProviderOrder(kind, next);
+  }
+
   readonly metadataLanguageOptions = METADATA_LANGUAGE_OPTIONS;
   readonly metadataRegionOptions = metadataRegionOptions(this.translate.currentLang() ?? DEFAULT_LOCALE);
 

@@ -81,7 +81,8 @@
             "metadataRegion": null,
             "name": "Series",
             "path": "/tmp/fliks-parity/media/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 2,
           "logoUrl": null,

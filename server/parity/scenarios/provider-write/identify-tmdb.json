@@ -60,7 +60,8 @@
             "metadataRegion": null,
             "name": "Provider Movies",
             "path": "/tmp/fliks-parity/providers/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 8,
           "logoUrl": null,
@@ -248,7 +249,8 @@
             "metadataRegion": null,
             "name": "Provider Movies",
             "path": "/tmp/fliks-parity/providers/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 8,
           "logoUrl": "/api/images/remote/rSoZfn_dxWXTPIcXZ4mriQ/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nb19lbi5wbmc",

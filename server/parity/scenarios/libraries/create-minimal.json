@@ -39,6 +39,7 @@
           "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
+          "providerOrder": {},
           "userIds": [],
           "watchMode": "off",
           "watchPollSeconds": 300,

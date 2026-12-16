@@ -190,7 +190,7 @@ pub async fn items(
                     'qualityProfileId', w."qualityProfileId", 'minimumAvailability', w."minimumAvailability") AS "media!: Jsonb<Value>",
                   jsonb_build_object('id', l.id, 'createdAt', l."createdAt", 'updatedAt', l."updatedAt",
                     'name', l.name, 'icon', l.icon, 'color', l.color, 'mediaTypes', l."mediaTypes",
-                    'preferredProvider', l."preferredProvider", 'path', df.path, 'label', NULL,
+                    'preferredProvider', NULL, 'providerOrder', l."providerOrder", 'path', df.path, 'label', NULL,
                     'metadataLanguage', l."metadataLanguage", 'metadataRegion', l."metadataRegion",
                     'defaultQualityProfileId', l."defaultQualityProfileId",
                     'defaultLanguageProfileId', l."defaultLanguageProfileId") AS "library!: Jsonb<Value>",

@@ -3340,8 +3340,6 @@
       "folder_removed": "{{removedMedia}} Medien aus Fliks entfernt, {{unlinkedMedia}} mit ihren anderen Dateien behalten.",
       "extra_folders": "Weitere Ordner",
       "extra_folders_hint": "Werden hinzugefügt, sobald die Bibliothek erstellt ist. Hier wird nur der erste Ordner durchsucht: Durchsuchen Sie die anderen über die Seite der Bibliothek.",
-      "preferred_provider": "Bevorzugter Provider",
-      "provider_auto": "Auto (globale Reihenfolge)",
       "provider_none": "Kein Provider verfügbar",
       "metadata_language": "Sprache der Metadaten",
       "metadata_region": "Region der Metadaten",
@@ -3469,7 +3467,9 @@
       "release_preset_custom": "Benutzerdefiniert",
       "section_library_wide": "Gesamte Bibliothek",
       "color": "Farbe",
-      "color_primary": "Primärfarbe"
+      "color_primary": "Primärfarbe",
+      "provider_order": "Quellen:",
+      "provider_order_reset": "Zurück zur globalen Reihenfolge"
     },
     "users": {
       "title": "Benutzer",

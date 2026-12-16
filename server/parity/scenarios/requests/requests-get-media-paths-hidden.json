@@ -59,7 +59,8 @@
               "metadataLanguage": null,
               "metadataRegion": null,
               "name": "Movies",
-              "preferredProvider": null
+              "preferredProvider": null,
+              "providerOrder": {}
             },
             "libraryId": 1,
             "logoUrl": null,

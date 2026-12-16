@@ -73,7 +73,8 @@
             "metadataRegion": null,
             "name": "Plain Series",
             "path": "/tmp/fliks-parity/providers/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 6,
           "logoUrl": null,
@@ -241,7 +242,8 @@
             "metadataRegion": null,
             "name": "Plain Series",
             "path": "/tmp/fliks-parity/providers/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 6,
           "logoUrl": null,

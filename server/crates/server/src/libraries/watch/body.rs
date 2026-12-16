@@ -309,14 +309,13 @@ pub async fn run(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             ready: on_disk(&files),
             waiting: on_disk(&p.waiting),
         };
-        let provider = lib.provider.as_deref().unwrap_or("tmdb");
         let scanned = disk::scan_burst(
             &ctx,
             &root,
             p.folder_id,
             p.library_id,
             &lib.types,
-            provider,
+            &lib.order,
             &linked,
             &only,
         )

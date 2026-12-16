@@ -3340,8 +3340,6 @@
       "folder_removed": "{{removedMedia}} contenuti rimossi da Fliks, {{unlinkedMedia}} mantenuti con i loro altri file.",
       "extra_folders": "Cartelle aggiuntive",
       "extra_folders_hint": "Aggiunte dopo la creazione della libreria. Qui viene analizzata solo la prima cartella: analizza le altre dalla pagina della libreria.",
-      "preferred_provider": "Provider preferito",
-      "provider_auto": "Auto (ordine globale)",
       "provider_none": "Nessun provider disponibile",
       "metadata_language": "Lingua dei metadati",
       "metadata_region": "Regione dei metadati",
@@ -3469,7 +3467,9 @@
       "release_preset_custom": "Personalizzato",
       "section_library_wide": "Tutta la libreria",
       "color": "Colore",
-      "color_primary": "Colore principale"
+      "color_primary": "Colore principale",
+      "provider_order": "Fonti:",
+      "provider_order_reset": "Torna all'ordine globale"
     },
     "users": {
       "title": "Utenti",

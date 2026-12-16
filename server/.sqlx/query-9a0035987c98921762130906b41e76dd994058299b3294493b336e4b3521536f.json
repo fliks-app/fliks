@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.title, m.\"preferredProvider\" AS pref, l.\"preferredProvider\" AS lib,\n             l.\"metadataLanguage\" AS lang, l.\"metadataRegion\" AS region\n           FROM media m LEFT JOIN libraries l ON l.id = m.\"libraryId\"\n           WHERE m.id = $1 AND m.type = 'book'",
+  "query": "SELECT m.title, m.\"preferredProvider\" AS pref, l.\"providerOrder\" AS \"lib: Stored\",\n             l.\"metadataLanguage\" AS lang, l.\"metadataRegion\" AS region\n           FROM media m LEFT JOIN libraries l ON l.id = m.\"libraryId\"\n           WHERE m.id = $1 AND m.type = 'book'",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       },
       {
         "ordinal": 2,
-        "name": "lib",
-        "type_info": "Varchar",
+        "name": "lib: Stored",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "libraries",
-            "name": "preferredProvider"
+            "name": "providerOrder"
           }
         }
       },
@@ -72,5 +72,5 @@
       true
     ]
   },
-  "hash": "343ba93c74da726ce8691546fd111c55e75e551b73c7b312a5c5779c2d426d05"
+  "hash": "9a0035987c98921762130906b41e76dd994058299b3294493b336e4b3521536f"
 }

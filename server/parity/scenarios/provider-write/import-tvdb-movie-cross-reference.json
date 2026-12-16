@@ -72,7 +72,8 @@
             "metadataRegion": "FR",
             "name": "French Movies",
             "path": "/tmp/fliks-parity/providers/movies-fr",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 7,
           "logoUrl": null,
@@ -218,7 +219,8 @@
             "metadataRegion": "FR",
             "name": "French Movies",
             "path": "/tmp/fliks-parity/providers/movies-fr",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 7,
           "logoUrl": null,

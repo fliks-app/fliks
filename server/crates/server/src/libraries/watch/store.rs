@@ -1,7 +1,7 @@
 //! What the watcher reads from the database: the library's watch settings, its actor and the linked files.
 use crate::{
     http::auth::Authed,
-    libraries::{Folder, accessible_library_ids},
+    libraries::{Folder, accessible_library_ids, order::Stored},
     state::AppState,
 };
 use fliks_domain::{
@@ -12,7 +12,7 @@ use fliks_domain::{
 pub struct Lib {
     pub id: i32,
     pub types: Vec<MediaKind>,
-    pub provider: Option<String>,
+    pub order: crate::libraries::order::ProviderOrder,
     pub mode: String,
     pub poll_seconds: i32,
     pub settle_seconds: i32,
@@ -22,7 +22,7 @@ pub struct Lib {
 
 pub async fn library(st: &AppState, id: i32) -> sqlx::Result<Option<Lib>> {
     let Some(r) = sqlx::query!(
-        r#"SELECT "mediaTypes" AS types, "preferredProvider" AS provider, "watchMode" AS mode,
+        r#"SELECT "mediaTypes" AS types, "providerOrder" AS "order: Stored", "watchMode" AS mode,
                   "watchPollSeconds" AS poll, "watchSettleSeconds" AS settle, "watchUserId" AS user_id
            FROM libraries WHERE id = $1"#,
         id
@@ -51,7 +51,7 @@ pub async fn library(st: &AppState, id: i32) -> sqlx::Result<Option<Lib>> {
             .iter()
             .filter_map(|t| MediaKind::parse(t))
             .collect(),
-        provider: r.provider,
+        order: r.order.0,
         mode: r.mode,
         poll_seconds: r.poll,
         settle_seconds: r.settle,

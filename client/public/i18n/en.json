@@ -3340,8 +3340,6 @@
       "folder_removed": "{{removedMedia}} media removed from Fliks, {{unlinkedMedia}} kept with their other files.",
       "extra_folders": "Additional folders",
       "extra_folders_hint": "Added once the library is created. Only the first folder is scanned here: scan the others from the library page.",
-      "preferred_provider": "Preferred provider",
-      "provider_auto": "Auto (global order)",
       "provider_none": "No provider available",
       "metadata_language": "Metadata language",
       "metadata_region": "Metadata region",
@@ -3469,7 +3467,9 @@
       "release_preset_custom": "Custom",
       "section_library_wide": "Whole library",
       "color": "Color",
-      "color_primary": "Primary color"
+      "color_primary": "Primary color",
+      "provider_order": "Sources:",
+      "provider_order_reset": "Back to the global order"
     },
     "users": {
       "title": "Users",

@@ -7,6 +7,7 @@ use super::{
     merge::{self, Records},
     people, text, work_id,
 };
+use crate::libraries::order::Stored;
 use crate::{
     collections::write,
     images::paths::{Target, Variant},
@@ -400,7 +401,7 @@ struct Ctx {
 /// The book's title, preferred providers and metadata language; `None` for a media that is not a book.
 async fn context(st: &AppState, media: i32) -> sqlx::Result<Option<Ctx>> {
     let row = sqlx::query!(
-        r#"SELECT m.title, m."preferredProvider" AS pref, l."preferredProvider" AS lib,
+        r#"SELECT m.title, m."preferredProvider" AS pref, l."providerOrder" AS "lib: Stored",
              l."metadataLanguage" AS lang, l."metadataRegion" AS region
            FROM media m LEFT JOIN libraries l ON l.id = m."libraryId"
            WHERE m.id = $1 AND m.type = 'book'"#,
@@ -410,9 +411,15 @@ async fn context(st: &AppState, media: i32) -> sqlx::Result<Option<Ctx>> {
     .await?;
     Ok(row.map(|r| Ctx {
         title: r.title,
-        first: [r.pref, r.lib]
+        first: r
+            .pref
             .into_iter()
-            .flatten()
+            .chain(
+                r.lib
+                    .iter()
+                    .flat_map(|o| crate::libraries::order::for_kind(&o.0, MediaKind::Book))
+                    .cloned(),
+            )
             .filter_map(|p| Namespace::parse(&p))
             .collect(),
         over: Override {

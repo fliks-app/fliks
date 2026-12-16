@@ -3501,7 +3501,7 @@ mod book_ingest {
         let c = ctx_with(pool, Some(p)).await;
         let lib = c.dir.join("mixed");
         let l = library(&c, "X", &lib, r#"["movie", "book"]"#).await;
-        sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tmdb' WHERE id = $1"#)
+        sqlx::query(r#"UPDATE libraries SET "providerOrder" = '{"movie":["tmdb"],"book":["tmdb"]}' WHERE id = $1"#)
             .bind(l)
             .execute(&c.st.db)
             .await

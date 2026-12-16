@@ -4,6 +4,7 @@ import {
   Library,
   LibrariesApiService,
   MetadataProfile,
+  ProviderOrder,
   UpdateLibraryBody,
 } from '../../../../core/services/api/libraries-api.service';
 import { LIBRARY_ICON_OPTIONS } from '../../../../core/constants/library-appearance';
@@ -38,7 +39,7 @@ export class LibraryDetailState {
   readonly formIcon = signal(LIBRARY_ICON_OPTIONS[0].value);
   readonly formColor = signal<string | null>('primary');
   readonly formKinds = signal<ReadonlySet<MediaType>>(new Set(['movie', 'series']));
-  readonly formProvider = signal<string | null>(null);
+  readonly formProviderOrder = signal<ProviderOrder>({});
   readonly formMetadataLanguage = signal<string | null>(null);
   readonly formMetadataRegion = signal<string | null>(null);
   readonly formQualityProfileId = signal<number | null>(null);
@@ -60,7 +61,7 @@ export class LibraryDetailState {
     this.formIcon.set(lib.icon || LIBRARY_ICON_OPTIONS[0].value);
     this.formColor.set(lib.color || 'primary');
     this.formKinds.set(new Set(lib.mediaTypes));
-    this.formProvider.set(lib.preferredProvider);
+    this.formProviderOrder.set(lib.providerOrder ?? {});
     this.formMetadataLanguage.set(lib.metadataLanguage);
     this.formMetadataRegion.set(lib.metadataRegion);
     this.formQualityProfileId.set(lib.defaultQualityProfileId);
@@ -166,6 +167,22 @@ export class LibraryDetailState {
     }
   }
 
+  /** Sets a kind's provider order; `null` goes back to the global order. */
+  setProviderOrder(kind: MediaType, order: string[] | null) {
+    const { [kind]: _, ...rest } = this.formProviderOrder();
+    this.formProviderOrder.set(order ? { ...rest, [kind]: order } : rest);
+  }
+
+  /** An older server has no per-kind order: it never receives one, nor shows the editor. */
+  providerOrderSupported(): boolean {
+    const lib = this.library();
+    return !lib || lib.providerOrder !== undefined;
+  }
+
+  private sendsProviderOrder(): boolean {
+    return this.library() ? this.providerOrderSupported() : Object.keys(this.formProviderOrder()).length > 0;
+  }
+
   holdsAlbums(): boolean {
     return (this.formKinds() as ReadonlySet<string>).has('album');
   }
@@ -180,7 +197,7 @@ export class LibraryDetailState {
       icon: this.formIcon(),
       color: this.formColor(),
       mediaTypes: this.mediaTypes(),
-      preferredProvider: this.formProvider(),
+      ...(this.sendsProviderOrder() ? { providerOrder: this.formProviderOrder() } : {}),
       metadataLanguage: this.formMetadataLanguage(),
       metadataRegion: this.formMetadataRegion(),
       defaultQualityProfileId: this.formQualityProfileId(),

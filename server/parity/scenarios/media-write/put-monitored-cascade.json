@@ -60,7 +60,8 @@
             "metadataRegion": null,
             "name": "Work Series",
             "path": "/tmp/fliks-parity/s5-ingest/work/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 4,
           "logoUrl": null,
@@ -204,7 +205,8 @@
             "metadataRegion": null,
             "name": "Work Series",
             "path": "/tmp/fliks-parity/s5-ingest/work/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 4,
           "logoUrl": null,

@@ -60,6 +60,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -143,6 +144,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -226,6 +228,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -309,6 +312,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -398,6 +402,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -484,6 +489,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -567,6 +573,7 @@
                 "metadataRegion": null,
                 "name": "Series",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 2,
@@ -650,6 +657,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -735,6 +743,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -821,6 +830,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -911,6 +921,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -997,6 +1008,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1065,6 +1077,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1158,6 +1171,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1289,6 +1303,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1421,6 +1436,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1553,6 +1569,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1682,6 +1699,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1814,6 +1832,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1946,6 +1965,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -2079,6 +2099,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -2208,6 +2229,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -2340,6 +2362,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -2471,6 +2494,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -2603,6 +2627,7 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,

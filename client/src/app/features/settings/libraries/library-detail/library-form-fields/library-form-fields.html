@@ -8,13 +8,14 @@
       </div>
       <button
         type="button"
-        class="btn gap-1 bg-base-100 border-base-content/20"
+        class="btn gap-2 bg-base-100 border-base-content/20"
         [attr.aria-expanded]="lookOpen()"
         [attr.aria-label]="'settings.libraries.appearance' | translate"
         (click)="lookOpen.set(!lookOpen())"
       >
         <app-lucide-icon [name]="state.formIcon()" class="h-5 w-5" [style.color]="colorVar(state.formColor())" />
-        <svg [lucideIcon]="icons.ChevronDown" [class]="lookOpen() ? 'h-4 w-4 rotate-180' : 'h-4 w-4'"></svg>
+        <svg [lucideIcon]="icons.ChevronDown" class="h-4 w-4 transition-transform duration-200"
+          [class.rotate-180]="lookOpen()" aria-hidden="true"></svg>
       </button>
     </div>
     <label class="form-control flex-1">
@@ -26,7 +27,7 @@
     </label>
   </div>
 
-  @if (lookOpen()) {
+  <app-collapse [open]="lookOpen()">
     <div class="rounded-box border border-panel-edge p-3 flex flex-col gap-3">
       <div class="flex flex-wrap gap-2">
         @for (opt of iconOptions; track opt.value) {
@@ -52,7 +53,7 @@
         [defaultLabel]="'settings.libraries.color_primary' | translate"
       />
     </div>
-  }
+  </app-collapse>
 </div>
 
 <div class="flex flex-col gap-2 max-w-xl">
@@ -65,100 +66,114 @@
       <label class="flex items-center gap-3 p-3 cursor-pointer">
         <input type="checkbox" class="toggle"
           [ngModel]="on" (ngModelChange)="state.toggleKind(kind, $event)" />
-        <span class="flex flex-col">
-          <span class="text-base" [class.opacity-70]="!on">{{ registry[kind].libraryLabelKey | translate }}</span>
-          @if (on && readOrders(); as orders) {
-            <span class="text-sm opacity-70">{{ orders[kind] || ('settings.libraries.provider_none' | translate) }}</span>
-          }
-        </span>
+        <span class="text-base" [class.opacity-70]="!on">{{ registry[kind].libraryLabelKey | translate }}</span>
       </label>
 
-      @if (on && kind === 'book') {
-        <div class="border-t border-panel-edge p-3 sm:pl-16">
-          <label class="form-control w-full">
-            <div class="label">
-              <span class="label-text">{{ 'settings.libraries.merge_m4b' | translate }}</span>
-            </div>
-            <select appTvSelect class="select select-bordered w-full"
-              [ngModel]="m4bMode()" (ngModelChange)="setM4bMode($event)">
-              <option value="keep">{{ 'settings.libraries.merge_m4b_keep' | translate }}</option>
-              <option value="merge">{{ 'settings.libraries.merge_m4b_merge' | translate }}</option>
-              <option value="replace">{{ 'settings.libraries.merge_m4b_replace' | translate }}</option>
-            </select>
-          </label>
-        </div>
-      }
-
-      @if (on && kind === 'album') {
-        <div class="border-t border-panel-edge p-3 sm:pl-16 flex flex-col gap-3">
-          <label class="form-control w-full">
-            <div class="label">
-              <span class="label-text">{{ 'settings.libraries.section_profile' | translate }}</span>
-            </div>
-            <select appTvSelect class="select select-bordered w-full"
-              [ngModel]="releasePreset()" (ngModelChange)="setReleasePreset($event)">
-              @for (id of releasePresets; track id) {
-                <option [value]="id">{{ 'settings.libraries.release_preset_' + id | translate }}</option>
+      @if (state.providerOrderSupported() || kind === 'book' || kind === 'album') {
+        <app-collapse [open]="on">
+          <div class="border-t border-panel-edge p-3 sm:pl-16 flex flex-col gap-3">
+            @if (state.providerOrderSupported() && providerRows(); as providers) {
+              @if (providers[kind].rows.length) {
+                <button type="button" class="flex items-center gap-2 text-sm text-left cursor-pointer self-start"
+                  [attr.aria-expanded]="sourcesOpen().has(kind)" (click)="toggleSources(kind)">
+                  <span><span class="opacity-70">{{ 'settings.libraries.provider_order' | translate }}</span> {{ providers[kind].chain }}</span>
+                  <svg [lucideIcon]="icons.ChevronDown" class="h-4 w-4 shrink-0 opacity-60 transition-transform duration-200"
+                    [class.rotate-180]="sourcesOpen().has(kind)" aria-hidden="true"></svg>
+                </button>
+                <app-collapse [open]="sourcesOpen().has(kind)">
+                  <div class="flex flex-col gap-2">
+                    <app-provider-order [rows]="providers[kind].rows" (move)="reorder(kind, $event.from, $event.to)" />
+                    @if (state.formProviderOrder()[kind]) {
+                      <button type="button" class="btn btn-ghost btn-sm self-start" (click)="state.setProviderOrder(kind, null)">
+                        {{ 'settings.libraries.provider_order_reset' | translate }}
+                      </button>
+                    }
+                  </div>
+                </app-collapse>
+              } @else {
+                <p class="text-sm opacity-70">{{ 'settings.libraries.provider_none' | translate }}</p>
               }
-              <option value="custom">{{ 'settings.libraries.release_preset_custom' | translate }}</option>
-            </select>
-          </label>
+            }
 
-          @if (releasePreset() === 'custom') {
-            @for (group of typeGroups; track group.list) {
-              <fieldset>
-                <legend class="label-text mb-1">{{ group.titleKey | translate }}</legend>
+            @if (kind === 'book') {
+              <label class="form-control w-full">
+                <div class="label">
+                  <span class="label-text">{{ 'settings.libraries.merge_m4b' | translate }}</span>
+                </div>
+                <select appTvSelect class="select select-bordered w-full"
+                  [ngModel]="m4bMode()" (ngModelChange)="setM4bMode($event)">
+                  <option value="keep">{{ 'settings.libraries.merge_m4b_keep' | translate }}</option>
+                  <option value="merge">{{ 'settings.libraries.merge_m4b_merge' | translate }}</option>
+                  <option value="replace">{{ 'settings.libraries.merge_m4b_replace' | translate }}</option>
+                </select>
+              </label>
+            }
+
+            @if (kind === 'album') {
+              <label class="form-control w-full">
+                <div class="label">
+                  <span class="label-text">{{ 'settings.libraries.section_profile' | translate }}</span>
+                </div>
+                <select appTvSelect class="select select-bordered w-full"
+                  [ngModel]="releasePreset()" (ngModelChange)="setReleasePreset($event)">
+                  @for (id of releasePresets; track id) {
+                    <option [value]="id">{{ 'settings.libraries.release_preset_' + id | translate }}</option>
+                  }
+                  <option value="custom">{{ 'settings.libraries.release_preset_custom' | translate }}</option>
+                </select>
+              </label>
+
+              <app-collapse [open]="releasePreset() === 'custom'">
+                <div class="flex flex-col gap-3">
+                  @for (group of typeGroups; track group.list) {
+                    <fieldset>
+                      <legend class="label-text mb-1">{{ group.titleKey | translate }}</legend>
+                      <div class="flex flex-wrap gap-x-4 gap-y-1">
+                        @for (v of group.values; track v) {
+                          <label class="label cursor-pointer justify-start gap-2">
+                            <input type="checkbox" class="checkbox checkbox-sm"
+                              [ngModel]="state.formMetadataProfile()[group.list].includes(v)"
+                              (ngModelChange)="state.toggleProfile(group.list, v, $event)" />
+                            <span class="label-text">{{ v }}</span>
+                          </label>
+                        }
+                      </div>
+                    </fieldset>
+                  }
+                </div>
+              </app-collapse>
+
+              <button type="button" class="flex items-center gap-2 text-sm cursor-pointer self-start"
+                [attr.aria-expanded]="statusesOpen()" (click)="statusesOpen.set(!statusesOpen())">
+                <span class="opacity-70">{{ 'settings.libraries.profile_statuses' | translate }}</span>
+                <svg [lucideIcon]="icons.ChevronDown" class="h-4 w-4 opacity-60 transition-transform duration-200"
+                  [class.rotate-180]="statusesOpen()" aria-hidden="true"></svg>
+              </button>
+              <app-collapse [open]="statusesOpen()">
                 <div class="flex flex-wrap gap-x-4 gap-y-1">
-                  @for (v of group.values; track v) {
+                  @for (v of statuses; track v) {
                     <label class="label cursor-pointer justify-start gap-2">
                       <input type="checkbox" class="checkbox checkbox-sm"
-                        [ngModel]="state.formMetadataProfile()[group.list].includes(v)"
-                        (ngModelChange)="state.toggleProfile(group.list, v, $event)" />
+                        [ngModel]="state.formMetadataProfile().statuses.includes(v)"
+                        (ngModelChange)="state.toggleProfile('statuses', v, $event)" />
                       <span class="label-text">{{ v }}</span>
                     </label>
                   }
                 </div>
-              </fieldset>
+              </app-collapse>
             }
-          }
-
-          <details>
-            <summary class="cursor-pointer text-sm opacity-70">{{ 'settings.libraries.profile_statuses' | translate }}</summary>
-            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
-              @for (v of statuses; track v) {
-                <label class="label cursor-pointer justify-start gap-2">
-                  <input type="checkbox" class="checkbox checkbox-sm"
-                    [ngModel]="state.formMetadataProfile().statuses.includes(v)"
-                    (ngModelChange)="state.toggleProfile('statuses', v, $event)" />
-                  <span class="label-text">{{ v }}</span>
-                </label>
-              }
-            </div>
-          </details>
-        </div>
+          </div>
+        </app-collapse>
       }
     </div>
   }
 </div>
 
+
 <div class="divider my-0"></div>
 <h2 class="card-title text-lg">{{ 'settings.libraries.section_library_wide' | translate }}</h2>
 
 <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2 max-w-xl">
-  <label class="form-control w-full sm:col-span-2">
-    <div class="label">
-      <span class="label-text text-base">{{ 'settings.libraries.preferred_provider' | translate }}</span>
-    </div>
-    <select
-      appTvSelect class="select select-bordered w-full"
-      [ngModel]="state.formProvider()" (ngModelChange)="state.formProvider.set($event || null)">
-      <option [ngValue]="null">{{ 'settings.libraries.provider_auto' | translate }}</option>
-      @for (p of providerOptions(); track p.provider) {
-        <option [ngValue]="p.provider">{{ p.label }}</option>
-      }
-    </select>
-  </label>
-
   <label class="form-control w-full">
     <div class="label">
       <span class="label-text text-base">{{ 'settings.libraries.metadata_language' | translate }}</span>

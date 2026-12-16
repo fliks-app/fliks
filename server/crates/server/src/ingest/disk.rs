@@ -6,6 +6,7 @@ use super::{
     rescan::{Slots, link_in_place, resolve_episodes},
     transfer::Method,
 };
+use crate::libraries::order::{ProviderOrder, Stored, for_kind, from_payload};
 use crate::sync::MutexExt;
 use crate::{
     events::{
@@ -85,7 +86,7 @@ struct Lib {
     path: String,
     folders: Vec<crate::libraries::Folder>,
     types: Vec<MediaKind>,
-    provider: Option<String>,
+    order: ProviderOrder,
     dq: Option<i32>,
     dl: Option<i32>,
 }
@@ -102,7 +103,7 @@ impl Lib {
 async fn require_path(st: &AppState, id: i32) -> Result<Lib, AppError> {
     let r = sqlx::query!(
         r#"SELECT l.id, l.name, df.path AS "path?", l."mediaTypes" AS types,
-                  l."preferredProvider" AS provider, l."defaultQualityProfileId" AS dq,
+                  l."providerOrder" AS "order: Stored", l."defaultQualityProfileId" AS dq,
                   l."defaultLanguageProfileId" AS dl
            FROM libraries l LEFT JOIN library_default_folders df ON df."libraryId" = l.id WHERE l.id = $1"#,
         id
@@ -137,7 +138,7 @@ async fn require_path(st: &AppState, id: i32) -> Result<Lib, AppError> {
             .iter()
             .filter_map(|t| MediaKind::parse(t))
             .collect(),
-        provider: r.provider,
+        order: r.order.0,
         dq: r.dq,
         dl: r.dl,
     })
@@ -469,7 +470,7 @@ pub(crate) async fn scan_burst(
     folder_id: i32,
     library: i32,
     types: &[MediaKind],
-    provider: &str,
+    order: &ProviderOrder,
     linked: &LinkedSet,
     only: &Only,
 ) -> Option<Scanned> {
@@ -478,7 +479,7 @@ pub(crate) async fn scan_burst(
         folder_id: Some(folder_id),
         library: Some(library),
     };
-    scan_under(ctx, target, types, provider, linked, Some(only)).await
+    scan_under(ctx, target, types, order, linked, Some(only)).await
 }
 
 /// What a scan reads: the folder, the library folder it tags its groups with and the library it belongs to.
@@ -488,11 +489,16 @@ struct Target<'a> {
     library: Option<i32>,
 }
 
-/// The provider that serves `kind` for the library's preference, else the raw preference.
-fn suggested(st: &AppState, provider: &str, kind: MediaKind) -> String {
+/// The library's first provider that serves `kind`, else the admin's first, else the raw preference.
+fn suggested(st: &AppState, order: &ProviderOrder, kind: MediaKind) -> String {
+    let names = for_kind(order, kind);
     st.metadata
-        .resolve(Some(provider), kind)
-        .map_or_else(|| provider.to_owned(), |n| n.as_str().to_owned())
+        .first_serving(names, kind)
+        .or_else(|| st.metadata.resolve(None, kind))
+        .map_or_else(
+            || names.first().map_or("tmdb", String::as_str).to_owned(),
+            |n| n.as_str().to_owned(),
+        )
 }
 
 /// `scanOrphansUnder` (rules 62-66): reads only; `folder_id` tags the groups of a library folder. A burst
@@ -501,7 +507,7 @@ async fn scan_under(
     ctx: &TaskCtx,
     target: Target<'_>,
     types: &[MediaKind],
-    provider: &str,
+    order: &ProviderOrder,
     linked: &LinkedSet,
     only: Option<&Only>,
 ) -> Option<Scanned> {
@@ -656,7 +662,7 @@ async fn scan_under(
                     guess_year: None,
                     guess_authors: vec![],
                     file_ids: vec![],
-                    suggested_provider: suggested(st, provider, media_type),
+                    suggested_provider: suggested(st, order, media_type),
                     media_id: None,
                     media_title: None,
                     held: false,
@@ -685,7 +691,7 @@ async fn scan_under(
     let works = book_groups(
         root_p,
         folder_id,
-        &suggested(st, provider, MediaKind::Book),
+        &suggested(st, order, MediaKind::Book),
         &book_files,
         linked,
     )
@@ -696,7 +702,7 @@ async fn scan_under(
     let volumes = comic_groups(
         root_p,
         folder_id,
-        &suggested(st, provider, MediaKind::Comic),
+        &suggested(st, order, MediaKind::Comic),
         &comic_files,
         linked,
     )
@@ -709,7 +715,7 @@ async fn scan_under(
         &mut progress,
         root_p,
         folder_id,
-        &suggested(st, provider, MediaKind::Album),
+        &suggested(st, order, MediaKind::Album),
         &music_files,
         linked,
     )
@@ -719,7 +725,7 @@ async fn scan_under(
     let mut shows = podcast_groups(
         root_p,
         folder_id,
-        &suggested(st, provider, MediaKind::Podcast),
+        &suggested(st, order, MediaKind::Podcast),
         &podcast_files,
         linked,
     )
@@ -1215,7 +1221,7 @@ pub async fn scan(
             "folderId": f.id,
             "libraryId": id,
             "types": lib.types,
-            "provider": lib.provider.as_deref().unwrap_or("tmdb"),
+            "providerOrder": lib.order,
         });
         scanned.push(run_scan(&st, a.user().map(|u| u.user.id), payload).await?);
     }
@@ -1238,7 +1244,10 @@ pub async fn preview(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Create, Subject::Media)?;
     a.require(Action::Manage, Subject::Settings)?;
-    let b = Body::new(v, &["path", "mediaTypes", "preferredProvider"])?;
+    let b = Body::new(
+        v,
+        &["path", "mediaTypes", "preferredProvider", "providerOrder"],
+    )?;
     let path = b.required(b.str("path")?, "path", "must be a string")?;
     let types = match b.strings("mediaTypes")? {
         Some(Some(t)) => t
@@ -1253,10 +1262,14 @@ pub async fn preview(
             })?,
         _ => MediaKind::ALL.to_vec(),
     };
-    let provider = b
+    let preferred = b
         .str("preferredProvider")?
         .flatten()
-        .unwrap_or_else(|| "tmdb".into());
+        .filter(|p| !p.is_empty());
+    let order = match b.0.get("providerOrder") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(crate::libraries::order::parse(&st, v, &Default::default())?),
+    };
     let clean = crate::libraries::sanitize_path(&path);
     if !Path::new(&clean).is_absolute() {
         return Err(AppError::bad_request("Path must be absolute"));
@@ -1269,7 +1282,10 @@ pub async fn preview(
         }
         Ok(_) => {}
     }
-    let payload = json!({"path": root, "types": types, "provider": provider});
+    let payload = match (order, preferred) {
+        (Some(o), _) => json!({"path": root, "types": types, "providerOrder": o}),
+        (None, p) => json!({"path": root, "types": types, "provider": p}),
+    };
     let scanned = run_scan(&st, Some(a.user.id), payload).await?;
     Ok((
         StatusCode::CREATED,
@@ -1451,7 +1467,7 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
                 .collect()
         })
         .unwrap_or_default();
-    let provider = p["provider"].as_str().unwrap_or("tmdb").to_owned();
+    let order = from_payload(p);
     let library = p["libraryId"].as_i64().and_then(|n| i32::try_from(n).ok());
     let linked = match library {
         Some(lib) => linked_owners(&ctx.st, lib).await?,
@@ -1462,7 +1478,7 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         folder_id,
         library,
     };
-    let scanned = scan_under(&ctx, target, &types, &provider, &linked, None)
+    let scanned = scan_under(&ctx, target, &types, &order, &linked, None)
         .await
         .ok_or_else(|| TaskError::Failed("tasks.error.watch_stat_timeout".into()))?;
     let counts = json!({"scanned": scanned.scanned_files, "orphans": scanned.orphan_count});

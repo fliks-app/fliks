@@ -206,7 +206,15 @@ pub async fn delete_data(db: &PgPool, known: &Known, plugin_id: &str) -> sqlx::R
         "UPDATE edition_field_sources SET provider = NULL WHERE provider = ANY($1) AND locked",
         "DELETE FROM edition_field_sources WHERE provider = ANY($1)",
         "DELETE FROM discovered_works WHERE provider = ANY($1)",
-        r#"UPDATE libraries SET "preferredProvider" = NULL WHERE "preferredProvider" = ANY($1)"#,
+        r#"UPDATE libraries SET "providerOrder" = COALESCE((
+               SELECT jsonb_object_agg(k, kept) FROM (
+                 SELECT e.key AS k, (SELECT jsonb_agg(v.name ORDER BY v.n) FROM
+                     jsonb_array_elements_text(e.value) WITH ORDINALITY AS v(name, n)
+                   WHERE v.name <> ALL($1)) AS kept
+                 FROM jsonb_each("providerOrder") e) t
+               WHERE kept IS NOT NULL), '{}')
+           WHERE EXISTS (SELECT 1 FROM jsonb_each("providerOrder") e,
+                 jsonb_array_elements_text(e.value) v WHERE v = ANY($1))"#,
         r#"UPDATE media SET "preferredProvider" = NULL WHERE "preferredProvider" = ANY($1)"#,
         r#"UPDATE item_groups SET "preferredProvider" = NULL WHERE "preferredProvider" = ANY($1)"#,
         "DELETE FROM provider_namespaces WHERE name = ANY($1)",

@@ -45,6 +45,7 @@
           "optimizeProfileId": null,
           "path": null,
           "preferredProvider": null,
+          "providerOrder": {},
           "userIds": [
             2,
             4,

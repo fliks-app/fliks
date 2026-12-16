@@ -1,6 +1,7 @@
 //! What the media services read from the providers and write back (`media-write.md` rules 16, 17, 53-58):
 //! provider choice per library, media and season, cross-references, season overrides and credits.
 use super::{MetaError, Override, Upstream};
+use crate::libraries::order::{ProviderOrder, Stored, for_kind};
 use crate::{
     collections::write::Entry,
     http::AppError,
@@ -278,21 +279,21 @@ fn checked_id(known: &Namespaces, p: Namespace, external_id: &str) -> Result<Str
 }
 
 struct Lib {
-    preferred: Option<String>,
+    preferred: ProviderOrder,
     over: Override,
 }
 
 async fn library(st: &AppState, id: Option<i32>) -> Result<Option<Lib>, sqlx::Error> {
     let Some(id) = id else { return Ok(None) };
     Ok(sqlx::query!(
-        r#"SELECT "preferredProvider" AS pref, "metadataLanguage" AS lang, "metadataRegion" AS region
+        r#"SELECT "providerOrder" AS "pref: Stored", "metadataLanguage" AS lang, "metadataRegion" AS region
            FROM libraries WHERE id = $1"#,
         id
     )
     .fetch_optional(&st.db)
     .await?
     .map(|r| Lib {
-        preferred: r.pref,
+        preferred: r.pref.0,
         over: Override {
             language: r.lang,
             region: r.region,
@@ -413,25 +414,27 @@ async fn read_for_library(
         (found, external_id.clone(), d, p)
     };
     // Rule 26: a plugin's ids never reach a core provider, so a plugin's record is not re-read there.
-    let Some(pref) = lib
-        .and_then(|l| l.preferred.as_deref())
-        .filter(|p| !p.is_empty())
+    let Some(l) = lib
+        .filter(|l| !for_kind(&l.preferred, kind).is_empty())
         .filter(|_| found.core().is_some())
     else {
         return Ok(keep(record));
     };
-    let target = match Namespace::parse(pref) {
+    let names = for_kind(&l.preferred, kind);
+    let target = match st.metadata.first_serving(names, kind) {
         Some(p) if p == found => return Ok(keep(record)),
-        Some(p) if st.metadata.available(p) => p,
-        _ => {
+        Some(p) => p,
+        None => {
             tracing::warn!(
-                "import: library prefers {pref} but it is not available (no API key?) - importing \"{}\" from {}",
+                "import: library prefers {} but none is available (no API key?) - importing \"{}\" from {}",
+                names.join(", "),
                 details.title,
                 found.as_str()
             );
             return Ok(keep(record));
         }
     };
+    let pref = target.as_str();
     let Some(target_id) = cross_reference_id(st, target, kind, &details, lang, prio).await? else {
         tracing::warn!(
             "import: no {pref} id for \"{}\" (cross-reference failed) - importing from {}",
@@ -710,15 +713,15 @@ async fn resolve_provider(
             )));
         }
     }
-    if let Some(pref) = lib
-        .and_then(|l| l.preferred.as_deref())
-        .filter(|p| !p.is_empty())
-    {
+    for pref in lib.map_or(&[][..], |l| for_kind(&l.preferred, m.kind)) {
         if let Some(r) = try_preferred(st, m, pref, "library", lang, prio).await? {
             return Ok(r);
         }
+    }
+    if let Some(l) = lib.filter(|l| !for_kind(&l.preferred, m.kind).is_empty()) {
         tracing::warn!(
-            "resolveProvider: {label} - library preferred {pref} but no matching ID found, falling back"
+            "resolveProvider: {label} - library preferred {} but no matching ID found, falling back",
+            for_kind(&l.preferred, m.kind).join(", ")
         );
     }
     let id = |v: Option<i32>| v.filter(|i| *i != 0);

@@ -55,7 +55,7 @@ export class ImportDiskComponent implements OnInit {
     await this.scanPanel()?.scanPath(
       folder,
       lib.mediaTypes as MediaType[],
-      lib.preferredProvider,
+      lib.providerOrder,
       lib.id,
     );
   }

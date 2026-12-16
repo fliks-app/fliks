@@ -3340,8 +3340,6 @@
       "folder_removed": "{{removedMedia}} medios quitados de Fliks, {{unlinkedMedia}} conservados con sus otros archivos.",
       "extra_folders": "Carpetas adicionales",
       "extra_folders_hint": "Se añaden cuando se crea la biblioteca. Aquí solo se analiza la primera carpeta: analiza las demás desde la página de la biblioteca.",
-      "preferred_provider": "Proveedor preferido",
-      "provider_auto": "Auto (orden global)",
       "provider_none": "Ningún proveedor disponible",
       "metadata_language": "Idioma de los metadatos",
       "metadata_region": "Región de los metadatos",
@@ -3469,7 +3467,9 @@
       "release_preset_custom": "Personalizado",
       "section_library_wide": "Toda la biblioteca",
       "color": "Color",
-      "color_primary": "Color principal"
+      "color_primary": "Color principal",
+      "provider_order": "Fuentes:",
+      "provider_order_reset": "Volver al orden global"
     },
     "users": {
       "title": "Usuarios",

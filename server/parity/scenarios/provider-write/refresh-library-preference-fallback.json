@@ -149,7 +149,12 @@
             "metadataRegion": null,
             "name": "Series",
             "path": "/tmp/fliks-parity/media/series",
-            "preferredProvider": "tvdb"
+            "preferredProvider": null,
+            "providerOrder": {
+              "series": [
+                "tvdb"
+              ]
+            }
           },
           "libraryId": 2,
           "logoUrl": null,

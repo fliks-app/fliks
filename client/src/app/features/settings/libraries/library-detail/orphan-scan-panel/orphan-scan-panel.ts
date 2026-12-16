@@ -13,6 +13,7 @@ import { TranslatePluralPipe, translatePlural } from '../../../../../core/pipes/
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../../shared/icons';
 import { MediaType } from '../../../../../core/enums/media-type.enum';
+import type { ProviderOrder } from '../../../../../core/services/api/libraries-api.service';
 import { PaginationComponent } from '../../../../../shared/components/pagination/pagination';
 import { ResolveUrlPipe } from '../../../../../core/pipes/resolve-url.pipe';
 import { ToastService } from '../../../../../core/services/toast.service';
@@ -217,13 +218,13 @@ export class OrphanScanPanelComponent {
   async scanPath(
     path: string,
     mediaTypes: MediaType[],
-    provider: string | null,
+    providerOrder: ProviderOrder | undefined,
     libraryId = 0,
   ) {
     this.libraryId = libraryId;
     this.scanRoot = path;
     await this.load(() =>
-      this.importsApi.previewOrphans({ path, mediaTypes, preferredProvider: provider }),
+      this.importsApi.previewOrphans({ path, mediaTypes, ...(providerOrder ? { providerOrder } : {}) }),
     );
   }
 

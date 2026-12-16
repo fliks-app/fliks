@@ -104,7 +104,8 @@
             "metadataRegion": null,
             "name": "Provider Movies",
             "path": "/tmp/fliks-parity/providers/movies",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 8,
           "logoUrl": null,
