@@ -227,10 +227,10 @@ pub fn verify(archive: &[u8], extra_keys: trust::Keys, budget: usize) -> Result<
 /// The capabilities a core refuses before the release that reads them, with that release.
 const CAPABILITY_FLOORS: [(&str, Release); 5] = [
     ("findByKind", (7, 6, 0)),
-    ("topTracks", (7, 8, 0)),
-    ("similarArtists", (7, 8, 0)),
-    ("trackPopularity", (7, 8, 0)),
-    ("trending", (7, 8, 0)),
+    ("topTracks", (7, 7, 0)),
+    ("similarArtists", (7, 7, 0)),
+    ("trackPopularity", (7, 7, 0)),
+    ("trending", (7, 7, 0)),
 ];
 
 /// A core refuses a manifest declaring a capability before its release: the range must start there.
@@ -374,7 +374,7 @@ pub fn check_world(wasm: &[u8], provider: bool) -> Result<(), Error> {
     }
     want.sort_unstable();
     // A provider built from the `scene-provider` world also exports `scene`, one from `full-provider` `lyrics-provider`,
-    // `image-provider`, `image-source` and, built against 7.6.0 or later, `kind-finder` (7.8.0: `music-discovery`) too.
+    // `image-provider`, `image-source` and, built against 7.6.0 or later, `kind-finder` (7.7.0: `music-discovery`) too.
     let mut with_scene = want.clone();
     with_scene.push("fliks:plugin/scene@3.0.0");
     with_scene.sort_unstable();
@@ -511,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn music_discovery_needs_a_range_from_7_8_0() {
+    fn music_discovery_needs_a_range_from_7_7_0() {
         for cap in ["topTracks", "similarArtists", "trackPopularity", "trending"] {
             let m = serde_json::json!({"provider": {"kinds": {"album": ["search", cap]}}});
             assert!(
@@ -519,7 +519,7 @@ mod tests {
                 "{cap}"
             );
             assert!(
-                check_capability_floor(&m, ">=7.8.0 <8.0.0").is_ok(),
+                check_capability_floor(&m, ">=7.7.0 <8.0.0").is_ok(),
                 "{cap}"
             );
         }
