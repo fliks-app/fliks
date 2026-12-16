@@ -3313,7 +3313,6 @@
         "guitar": "Guitarra",
         "piano": "Piano"
       },
-      "color": "Cor",
       "media_types": "Tipos de media",
       "media_type_required": "Selecione pelo menos um tipo de media.",
       "path": "Caminho raiz",

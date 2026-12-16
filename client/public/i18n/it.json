@@ -3313,7 +3313,6 @@
         "guitar": "Chitarra",
         "piano": "Pianoforte"
       },
-      "color": "Colore",
       "media_types": "Tipi di file multimediali",
       "media_type_required": "Seleziona almeno un tipo di file multimediale.",
       "path": "Percorso radice",

@@ -3313,7 +3313,6 @@
         "guitar": "Gitarre",
         "piano": "Klavier"
       },
-      "color": "Farbe",
       "media_types": "Medientypen",
       "media_type_required": "Wählen Sie mindestens einen Medientyp aus.",
       "path": "Stammpfad",
