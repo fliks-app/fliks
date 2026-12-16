@@ -20,6 +20,7 @@ describe('criterion model', () => {
     expect(criterionValid({ type: 'year', min: 1980 })).toBe(true);
     expect(criterionValid({ type: 'popularity', max: 0.5 })).toBe(true);
     expect(criterionValid({ type: 'popularity', min: -1 })).toBe(false);
+    expect(criterionValid({ type: 'popularity', max: 100.5 })).toBe(false);
     expect(criterionValid({ type: 'lastPlayed', olderThanDays: 30 })).toBe(true);
     expect(criterionValid({ type: 'addedAt' })).toBe(false);
     expect(criterionValid({ type: 'duration', minSeconds: 1.5 })).toBe(false);

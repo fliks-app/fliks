@@ -105,7 +105,7 @@ export function criterionValid(c: Criterion): boolean {
     case 'work': return textValid(c.title);
     case 'year': case 'originalYear': return rangeValid(c.min, c.max, 0, 9999, true);
     case 'playCount': return rangeValid(c.min, c.max, 0, Number.MAX_SAFE_INTEGER, true);
-    case 'popularity': return rangeValid(c.min, c.max, 0, Number.MAX_VALUE, false);
+    case 'popularity': return rangeValid(c.min, c.max, 0, 100, false);
     case 'duration': return rangeValid(c.minSeconds, c.maxSeconds, 0, Number.MAX_SAFE_INTEGER, true);
     case 'lastPlayed': case 'addedAt': {
       const w = num(c.withinDays);

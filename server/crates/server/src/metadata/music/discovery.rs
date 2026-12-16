@@ -2,7 +2,6 @@
 //! and trends, each from the first provider of `music.discovery_order` that declares it.
 use crate::{
     metadata::{ArtistRef, Discovery, MetadataProvider, TrackRef, Upstream},
-    settings,
     state::AppState,
 };
 use fliks_domain::{
@@ -21,22 +20,29 @@ pub const SIMILAR_LIMIT: usize = 20;
 /// Tracks asked in one popularity call.
 const POPULARITY_BATCH: usize = 100;
 
-/// What a walk found: the answer of the first provider that gave one, and whether another failed before it.
+/// What a walk found: the answer of the first provider that gave one, and the first failure before it.
 pub struct Walked<T> {
     pub provider: Option<Namespace>,
     pub items: T,
-    pub degraded: bool,
+    pub failed: Option<Upstream>,
+}
+
+impl<T> Walked<T> {
+    pub fn degraded(&self) -> bool {
+        self.failed.is_some()
+    }
 }
 
 /// The available providers declaring `d`, in `music.discovery_order`, less `music.discovery_disabled`.
 pub async fn providers(st: &AppState, d: Discovery) -> Vec<Arc<dyn MetadataProvider>> {
-    let off = settings::list(&st.db, "music.discovery_disabled").await;
-    let mut all = st.metadata.capable(
-        &settings::list(&st.db, "music.discovery_order").await,
-        |p| p.has_discovery(d),
-    );
-    all.retain(|p| !off.iter().any(|n| n == p.id().as_str()));
-    all
+    st.metadata
+        .capable(
+            &st.db,
+            "music.discovery_order",
+            "music.discovery_disabled",
+            |p| p.has_discovery(d),
+        )
+        .await
 }
 
 /// The answer of the first provider that answers; a failure moves to the next, an empty answer is an answer.
@@ -44,7 +50,7 @@ async fn walk<T: Default>(
     providers: Vec<Arc<dyn MetadataProvider>>,
     ask: impl Fn(Arc<dyn MetadataProvider>) -> BoxFuture<'static, Result<T, Upstream>>,
 ) -> Walked<T> {
-    let mut degraded = false;
+    let mut failed = None;
     for p in providers {
         let id = p.id();
         match ask(p).await {
@@ -52,19 +58,19 @@ async fn walk<T: Default>(
                 return Walked {
                     provider: Some(id),
                     items,
-                    degraded,
+                    failed,
                 };
             }
             Err(e) => {
                 tracing::warn!("{id} discovery skipped: {e}");
-                degraded = true;
+                failed.get_or_insert(e);
             }
         }
     }
     Walked {
         provider: None,
         items: T::default(),
-        degraded,
+        failed,
     }
 }
 
@@ -127,7 +133,7 @@ pub async fn similar_artists(
 }
 
 /// The week's most listened albums, artists or recordings as search records, with the provider that answered;
-/// kept an hour, and the last copy answers when every provider fails.
+/// kept an hour per provider order, and the last copy answers when every provider fails.
 pub async fn trending(
     st: &AppState,
     target: &str,
@@ -138,21 +144,25 @@ pub async fn trending(
     let Some(first_ns) = ps.first().map(|p| p.id()) else {
         return Ok(None);
     };
-    let key = format!("trending:{target}:{}:{}", lang.tmdb_locale, lang.region);
+    let order: Vec<String> = ps.iter().map(|p| p.id().to_string()).collect();
+    let key = format!(
+        "trending:{target}:{}:{}:{}",
+        lang.tmdb_locale,
+        lang.region,
+        order.join(",")
+    );
     let call = async {
-        let mut first = None;
-        for p in ps {
-            match p.trending(target, lang, prio).await {
-                Ok(v) => {
-                    return Ok(serde_json::json!({"provider": p.id().as_str(), "records": v}));
-                }
-                Err(e) => {
-                    tracing::warn!("{} trends skipped: {e}", p.id());
-                    first.get_or_insert(e);
-                }
-            }
+        let lang = Arc::new(lang.clone());
+        let target = target.to_owned();
+        let w = walk(ps, |p| {
+            let (lang, target) = (lang.clone(), target.clone());
+            async move { p.trending(&target, &lang, prio).await }.boxed()
+        })
+        .await;
+        match w.provider {
+            Some(p) => Ok(serde_json::json!({"provider": p.as_str(), "records": w.items})),
+            None => Err(w.failed.unwrap_or_else(|| Upstream::new(None, "no trends"))),
         }
-        Err(first.unwrap_or_else(|| Upstream::new(None, "no trends")))
     };
     let body = st
         .metadata
@@ -189,56 +199,57 @@ pub async fn fill_popularity(st: &AppState, media: i32) {
     if ps.is_empty() {
         return;
     }
-    if let Err(e) = fill(st, &ps, media).await {
+    if let Err(e) = fill(st, ps, media).await {
         tracing::warn!("album {media}: popularity not filled: {e}");
     }
 }
 
-async fn fill(st: &AppState, ps: &[Arc<dyn MetadataProvider>], media: i32) -> Result<(), String> {
+async fn fill(st: &AppState, ps: Vec<Arc<dyn MetadataProvider>>, media: i32) -> Result<(), String> {
     let rows = rows(&st.db, media).await.map_err(|e| e.to_string())?;
-    for chunk in rows.chunks(POPULARITY_BATCH) {
-        let refs: Vec<TrackRef> = chunk
-            .iter()
-            .map(|r| TrackRef {
-                title: r.title.clone().unwrap_or_default(),
-                artist: r.artist.clone().unwrap_or_default(),
-                album: Some(r.album.clone()),
-                duration_ms: r.duration.and_then(|d| u32::try_from(d).ok()),
-                recording_id: r.recording.clone(),
-                isrc: r.isrc.clone(),
-            })
-            .collect();
-        let mut got = None;
-        let mut failure = None;
-        for p in ps {
-            match p.track_popularity(&refs, Priority::Background).await {
-                Ok(v) => {
-                    got = Some(v);
-                    break;
-                }
-                Err(e) => {
-                    failure.get_or_insert(format!("{}: {e}", p.id()));
-                }
+    let refs: Vec<TrackRef> = rows
+        .iter()
+        .map(|r| TrackRef {
+            title: r.title.clone().unwrap_or_default(),
+            artist: r.artist.clone().unwrap_or_default(),
+            album: Some(r.album.clone()),
+            duration_ms: r.duration.and_then(|d| u32::try_from(d).ok()),
+            recording_id: r.recording.clone(),
+            isrc: r.isrc.clone(),
+        })
+        .collect();
+    let refs = Arc::new(refs);
+    let w = walk(ps, |p| {
+        let refs = refs.clone();
+        async move {
+            let mut values = Vec::with_capacity(refs.len());
+            for chunk in refs.chunks(POPULARITY_BATCH) {
+                values.extend(p.track_popularity(chunk, Priority::Background).await?);
             }
+            Ok::<_, Upstream>(values)
         }
-        let Some(values) = got else {
-            return Err(failure.unwrap_or_default());
+        .boxed()
+    })
+    .await;
+    if w.provider.is_none() {
+        return match w.failed {
+            Some(e) => Err(e.to_string()),
+            None => Ok(()),
         };
-        let (items, scores): (Vec<i32>, Vec<f32>) = chunk
-            .iter()
-            .zip(values)
-            .filter_map(|(r, v)| Some((r.item, v?)))
-            .unzip();
-        sqlx::query(
-            r#"UPDATE track_details td SET popularity = t.score
-               FROM UNNEST($1::int[], $2::float4[]) AS t(item, score) WHERE td."itemId" = t.item"#,
-        )
-        .bind(&items)
-        .bind(&scores)
-        .execute(&st.db)
-        .await
-        .map_err(|e| e.to_string())?;
     }
+    let (items, scores): (Vec<i32>, Vec<f32>) = rows
+        .iter()
+        .zip(w.items)
+        .filter_map(|(r, v)| Some((r.item, v?)))
+        .unzip();
+    sqlx::query(
+        r#"UPDATE track_details td SET popularity = t.score
+           FROM UNNEST($1::int[], $2::float4[]) AS t(item, score) WHERE td."itemId" = t.item"#,
+    )
+    .bind(&items)
+    .bind(&scores)
+    .execute(&st.db)
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 

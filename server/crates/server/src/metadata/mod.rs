@@ -105,18 +105,24 @@ impl Metadata {
             .cloned()
     }
 
-    /// The available providers for which `has` holds: the named ones first (in that order), then the rest in
-    /// registration order.
-    pub fn capable(
+    /// The available providers for which `has` holds, less those listed in the setting `off_key`: the ones named
+    /// by the setting `order_key` first (in that order), then the rest in registration order.
+    pub async fn capable(
         &self,
-        named: &[String],
+        db: &sqlx::PgPool,
+        order_key: &str,
+        off_key: &str,
         has: impl Fn(&dyn MetadataProvider) -> bool,
     ) -> Vec<Arc<dyn MetadataProvider>> {
+        let named = crate::settings::list(db, order_key).await;
+        let off = crate::settings::list(db, off_key).await;
         let d = self.dynamic.read_clean();
         let ready = |id: &Namespace| {
             d.providers
                 .get(id)
-                .filter(|p| p.available() && has(p.as_ref()))
+                .filter(|p| {
+                    p.available() && has(p.as_ref()) && !off.iter().any(|n| n == p.id().as_str())
+                })
                 .cloned()
         };
         let mut ids: Vec<Namespace> = vec![];

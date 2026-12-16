@@ -521,6 +521,7 @@ pub struct Person {
 pub const MAX_EXTERNAL_IDS: usize = 20;
 
 /// `externalIds`: `{provider, value}` entries with a provider name of the namespace grammar and a bounded value.
+/// A core namespace other than Spotify and Deezer is dropped: the core owns its ids and checks their values.
 fn external_ids(v: &Value) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for e in v
@@ -536,7 +537,15 @@ fn external_ids(v: &Value) -> Vec<(String, String)> {
             && p.len() >= 2
             && p.chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
-        if name && !out.iter().any(|(q, _)| *q == p) && out.len() < MAX_EXTERNAL_IDS {
+        let value = match ExternalProvider::parse(&p) {
+            Some(c @ (ExternalProvider::Spotify | ExternalProvider::Deezer)) => c.normalize(&value),
+            Some(_) => None,
+            None => Some(value),
+        };
+        if let (true, Some(value)) = (name, value)
+            && !out.iter().any(|(q, _)| *q == p)
+            && out.len() < MAX_EXTERNAL_IDS
+        {
             out.push((p, value));
         }
     }
@@ -783,6 +792,26 @@ mod tests {
         assert_eq!(
             edition(&json!({"externalId": B, "title": "R", "tracks": many})),
             Err("too many tracks")
+        );
+    }
+
+    #[test]
+    fn external_ids_drop_core_namespaces_and_keep_the_rest() {
+        let ids = |v| external_ids(&json!({"externalIds": v}));
+        let got = ids(json!([
+            {"provider": "musicbrainz", "value": A},
+            {"provider": "tmdb", "value": "abc"},
+            {"provider": "deezer", "value": "27"},
+            {"provider": "deezer", "value": "bad"},
+            {"provider": "spotify", "value": "x"},
+            {"provider": "lastfm", "value": "Radiohead"},
+        ]));
+        assert_eq!(
+            got,
+            [
+                ("deezer".into(), "27".into()),
+                ("lastfm".into(), "Radiohead".into())
+            ]
         );
     }
 
