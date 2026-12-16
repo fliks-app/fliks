@@ -6515,8 +6515,6 @@
   "music": {
     "play": "Play",
     "shuffle": "Shuffle",
-    "candidates": "Releases the files may be",
-    "no_candidates": "No matching release found",
     "tracks": "Tracks",
     "disc": "Disc {{n}}",
     "credits": "Credits",

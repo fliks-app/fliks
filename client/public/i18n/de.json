@@ -6515,8 +6515,6 @@
   "music": {
     "play": "Abspielen",
     "shuffle": "Zufällig",
-    "candidates": "Mögliche Veröffentlichungen für diese Dateien",
-    "no_candidates": "Keine passende Veröffentlichung gefunden",
     "tracks": "Titel",
     "disc": "CD {{n}}",
     "credits": "Mitwirkende",

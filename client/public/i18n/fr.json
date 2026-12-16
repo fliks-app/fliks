@@ -6515,8 +6515,6 @@
   "music": {
     "play": "Lire",
     "shuffle": "Aléatoire",
-    "candidates": "Sorties possibles pour ces fichiers",
-    "no_candidates": "Aucune sortie correspondante",
     "tracks": "Pistes",
     "disc": "Disque {{n}}",
     "credits": "Crédits",

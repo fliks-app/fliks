@@ -6515,8 +6515,6 @@
   "music": {
     "play": "Riproduci",
     "shuffle": "Casuale",
-    "candidates": "Possibili edizioni per questi file",
-    "no_candidates": "Nessuna edizione corrispondente trovata",
     "tracks": "Tracce",
     "disc": "Disco {{n}}",
     "credits": "Crediti",
