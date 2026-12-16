@@ -61,6 +61,15 @@
         }
       </a>
     }
+    @if (showProblems()) {
+      <a routerLink="/problems" class="dropdown-item text-white">
+        <svg [lucideIcon]="icons.TriangleAlert" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'problems.title' | translate }}</span>
+        @if (openProblems() > 0) {
+          <span class="badge badge-sm badge-warning">{{ openProblems() }}</span>
+        }
+      </a>
+    }
     <a routerLink="/pending-requests" class="dropdown-item text-white">
       <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
       <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>

@@ -60,7 +60,6 @@ export class NavRailComponent {
   protected readonly before = this.contrib.mainItemsBeforeLibraries;
   protected readonly after = this.contrib.mainItemsAfterLibraries;
   protected readonly acquisition = this.contrib.acquisitionItems;
-  protected readonly footer = this.contrib.footerItems;
 
   protected readonly shown = computed(() => this.libraries().slice(0, RAIL_LIBRARIES));
   protected readonly overflow = computed(() => this.libraries().slice(RAIL_LIBRARIES));
