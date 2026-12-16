@@ -256,6 +256,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private readonly chromeVarsEffect = effect(() => this.setChromeVars());
 
   private readonly outlet = viewChild.required(RouterOutlet);
+  protected readonly rail = viewChild(NavRailComponent);
   /** Cached while a route outside the shell (player, reader, settings) is up: hand back what it holds on the document meanwhile. */
   private readonly parked = keepRouteFresh({
     // Admin pages outside the shell change libraries and badges with no SSE event.

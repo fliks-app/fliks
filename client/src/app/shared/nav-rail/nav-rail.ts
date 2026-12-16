@@ -134,6 +134,11 @@ export class NavRailComponent {
     this.tapped.set(true);
   }
 
+  /** Opens the collapsed rail from the topbar burger, like a first tap on it. */
+  expand(): void {
+    this.tapped.set(true);
+  }
+
   protected onDocumentPointer(e: PointerEvent): void {
     if (this.tapped() && !this.host.contains(e.target as Node | null)) this.tapped.set(false);
   }

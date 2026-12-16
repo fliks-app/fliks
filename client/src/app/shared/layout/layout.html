@@ -102,6 +102,11 @@
          [style.padding-top]="tv.isTv() ? 'calc(env(safe-area-inset-top, 0px) + var(--page-p) / 2)' : isNative ? 'calc(0.3rem + env(safe-area-inset-top, 1.5rem))' : '1rem'">
       <!-- Hero back + clearlogo (left) -->
       <div class="flex items-center gap-3 min-w-0">
+        @if (navbar.railMode() === 'collapsed' && !tv.isTv()) {
+          <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'nav.open_menu' | translate" (click)="rail()?.expand()">
+            <svg [lucideIcon]="icons.Menu" class="h-5 w-5"></svg>
+          </button>
+        }
         @if ((navbar.isHeroPage() || navbar.showBackButton()) && canGoBack()) {
           <button type="button" (click)="goBack()"
                   [attr.aria-label]="'media_detail.back' | translate"
