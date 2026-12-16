@@ -106,9 +106,6 @@ export interface SeasonWriteResult extends Season {
 
 export interface Media {
   id: number;
-  /** Albums in a music search: the tracks, and those with a file. */
-  trackCount?: number | null;
-  ownedTrackCount?: number | null;
   /** The media's own collection, on a movie or series detail (`SERVER_SINCE.collections`). */
   collection?: SeriesRef | null;
   title: string;

@@ -721,26 +721,14 @@ LIMIT $6 OFFSET $7"#,
     .await
 }
 
-/// `GET /api/persons/:id/discography`: the owned albums credited to the artist (`persons.md` rule 29).
-/// Spliced into SQL (constants only). Per album: its tracks (`t.n`, `t.owned`, `t.missing`), joined next to `editions te`.
-pub const ALBUM_TRACKS_LATERAL: &str = r#"CROSS JOIN LATERAL (SELECT count(*) AS n,
-    count(*) FILTER (WHERE track_file(i.id) IS NOT NULL) AS owned,
-    count(*) FILTER (WHERE i.monitored AND track_missing(i.id)) AS missing
-  FROM items i JOIN editions e ON e.id = i."editionId" JOIN track_details td ON td."itemId" = i.id
-  WHERE i."mediaId" = m.id AND td."orphanedAt" IS NULL) t"#;
-/// The track count of an album: what it holds or what its edition lists, the larger.
-pub const ALBUM_TRACK_COUNT: &str = r#"GREATEST(t.n, COALESCE(te."trackCount", 0))"#;
-
-/// `(trackCount, ownedTrackCount)` of each album of `ids`, as the discography counts them.
+/// `(trackCount, ownedTrackCount)` of each album of `ids`, counted as `episodeStats` counts them.
 pub async fn album_track_counts(
     db: &PgPool,
     ids: &[i32],
 ) -> Result<std::collections::HashMap<i32, (i64, i64)>, sqlx::Error> {
     let sql = format!(
-        r#"SELECT m.id, ({ALBUM_TRACK_COUNT})::bigint, t.owned FROM media m
-LEFT JOIN editions te ON te."mediaId" = m.id AND te.family = 'audio'
-{ALBUM_TRACKS_LATERAL}
-WHERE m.id = ANY($1) AND m.type = 'album'"#
+        "SELECT m.id, t.n, t.owned FROM media m {} WHERE m.id = ANY($1) AND m.type = 'album'",
+        crate::media::hydrate::album_tracks_lateral()
     );
     let rows: Vec<(i32, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(ids)
@@ -749,6 +737,7 @@ WHERE m.id = ANY($1) AND m.type = 'album'"#
     Ok(rows.into_iter().map(|(id, n, o)| (id, (n, o))).collect())
 }
 
+/// `GET /api/persons/:id/discography`: the owned albums credited to the artist (`persons.md` rule 29).
 pub async fn discography(st: &AppState, a: &Authed, id: i32) -> Result<Value, AppError> {
     find(&st.db, id).await?;
     let vis = if a.kinds.has(MediaKind::Album) {
@@ -790,8 +779,8 @@ WHERE m.type = 'album' AND media_visible(m."libraryId", m.type, m."ageRating", $
         WHERE i."mediaId" = m.id AND c."personId" = $1 AND c.role = 'artist'
           AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)))
 ORDER BY m.year DESC NULLS LAST, m.title, m.id"#,
-        TRACKS = ALBUM_TRACKS_LATERAL,
-        COUNT = ALBUM_TRACK_COUNT,
+        TRACKS = crate::media::hydrate::album_tracks_lateral(),
+        COUNT = r#"GREATEST(t.n, COALESCE(te."trackCount", 0))"#,
     );
     let album_rows = |appears: bool| {
         sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(sql.clone()))

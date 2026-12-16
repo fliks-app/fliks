@@ -65,6 +65,8 @@ export const SERVER_SINCE = {
   // First release with discovery providers: similar artists route, popular tracks and trends from plugins.
   similarArtists: '7.7.0',
   musicDiscovery: '7.7.0',
+  // First release whose music search takes `library=0`.
+  musicSearchSplit: '7.7.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

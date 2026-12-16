@@ -2,6 +2,7 @@ import {
   Component,
   signal,
   computed,
+  linkedSignal,
   effect,
   untracked,
   inject,
@@ -67,6 +68,7 @@ import { HitStateComponent } from './hit-state/hit-state';
 import { catalogItems, countItems, hitResolves, libraryItems, mergeItems, needsResolve, othersBlock, pickBest, statusText, toAddItems, withoutKey, type MusicItem, type MusicItems, type RowState } from './music-rows';
 import { BestResultComponent } from './best-result/best-result';
 import { stampCover } from './cover-stamp';
+import { clearPosterStamps } from '../../shared/utils/view-transition';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
 import { canMarkWatched, kindOfListFilter, mediaDetailLink, kindOf } from '../../core/media-kinds';
@@ -126,6 +128,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     books: this.booksApi,
     social: this.social,
     persons: this.personsApi,
+    splitMusic: () => this.serverVersion.supports(SERVER_SINCE.musicSearchSplit),
   });
 
   readonly filterSheet = viewChild<string, ElementRef<HTMLDialogElement>>('filterSheet', { read: ElementRef });
@@ -496,8 +499,18 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     { value: 'add' as const, labelKey: 'search.view_add' },
   ];
   private readonly musicShown = computed(() => (this.musicView() === 'add' ? toAddItems(this.musicMerged()) : this.musicMerged()));
-  /** The hit the query names exactly, shown apart above the lists. */
-  protected readonly musicBest = computed(() => (this.state.hasQuery() && this.isMusic() ? pickBest(this.state.query(), this.musicShown()) : null));
+  /** The hit the query names exactly, shown apart above the lists; one already shown stays until the query changes. */
+  protected readonly musicBest = linkedSignal<{ q: string; shown: MusicItems; pick: MusicItem | null }, MusicItem | null>({
+    source: () => {
+      const on = this.state.hasQuery() && this.isMusic();
+      const shown = this.musicShown();
+      return { q: this.state.query(), shown, pick: on ? pickBest(this.state.query(), shown) : null };
+    },
+    computation: (src, prev) => {
+      const kept = prev && prev.source.q === src.q && prev.value ? [...src.shown.artists, ...src.shown.albums, ...src.shown.tracks].find((i) => i.key === prev.value!.key) : null;
+      return kept ?? src.pick;
+    },
+  });
   protected readonly musicLists = computed(() => withoutKey(this.musicShown(), this.musicBest()?.key ?? null));
   /** The segments' counts once loaded; a segment whose rows were not asked has none. */
   protected readonly musicCounts = computed(() => {
@@ -1035,18 +1048,23 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.router.navigate(['/artists', (await this.musicApi.resolveArtist({ provider: i.artist.provider, externalId: i.artist.externalId })).id]);
   }
 
-  /** The cover of a row about to open takes its page's transition name, and the album it opens starts loading. */
+  /** The cover of a row about to open takes its page's transition name. */
   protected touchRow(e: Event, i: MusicItem): void {
     stampCover((e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-cover]'), i);
-    this.warmAlbum(i);
+    if (e instanceof PointerEvent) this.downAt = [e.clientX, e.clientY];
   }
 
   protected stampArtist(e: { item: MusicItem; el: HTMLElement }): void {
     stampCover(e.el, e.item);
   }
 
-  private warmAlbum(i: MusicItem): void {
-    if (i.kind !== 'artist' && i.mediaId != null) void this.mediaService.getOne(i.mediaId).catch(() => undefined);
+  private downAt: [number, number] | null = null;
+
+  /** The album a press ended on starts loading, unless the press was a scroll. */
+  protected warmRow(e: PointerEvent, i: MusicItem): void {
+    const d = this.downAt;
+    if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8 || i.kind === 'artist' || i.mediaId == null) return;
+    void this.mediaService.getOne(i.mediaId).catch(() => undefined);
   }
 
   /** An artist opens its page, an album its library page or catalog page, a track the album queue from it when owned. */
@@ -1065,7 +1083,10 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
       try {
         const queue = await this.downloads.albumTracks(i.mediaId);
         const at = queue.findIndex((t) => t.itemId === i.itemId);
-        if (at >= 0) return await this.player.playTracks(queue, at);
+        if (at >= 0) {
+          clearPosterStamps();
+          return await this.player.playTracks(queue, at);
+        }
       } catch {
         return; // the global error toast says why
       }

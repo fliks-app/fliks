@@ -246,8 +246,7 @@ pub async fn search(
         mark_artists(&st.db, &mut c.artists),
         mark_recordings(&st.db, &a, &mut c.recordings),
     )?;
-    let mut albums = albums?;
-    attach_track_counts(&st.db, &mut albums, "id").await?;
+    let albums = albums?;
     attach_track_counts(&st.db, &mut c.albums, "existingMediaId").await?;
     let mut tracks = tracks?;
     if crate::settings::flag(&st.db, "karaoke.enabled", false).await

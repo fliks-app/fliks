@@ -16,6 +16,21 @@ struct Row {
     json: sqlx::types::Json<Value>,
 }
 
+/// The live tracks of an album as `(id, monitored, has file, missing)`, ending at the media id to compare
+/// with: the one definition of an album's track counts (`episodeStats`, discography, album hits).
+pub const ALBUM_TRACK_ROWS: &str = r#"SELECT i.id, i.monitored, track_file(i.id) IS NOT NULL, track_missing(i.id)
+    FROM items i JOIN track_details td ON td."itemId" = i.id
+    WHERE td."orphanedAt" IS NULL AND i."mediaId" ="#;
+
+/// A lateral join counting `ALBUM_TRACK_ROWS` of the `m` media row as `t.n`, `t.owned`, `t.missing`.
+pub fn album_tracks_lateral() -> String {
+    format!(
+        r#"CROSS JOIN LATERAL (SELECT count(*) AS n, count(*) FILTER (WHERE r.owned) AS owned,
+    count(*) FILTER (WHERE r.monitored AND r.missing) AS missing
+  FROM ({ALBUM_TRACK_ROWS} m.id) r(id, monitored, owned, missing)) t"#
+    )
+}
+
 /// `MLI` for `ids`, in that order; `sizeOnDisk` and `episodeStats` included, `watched`/`progressPercent` not.
 pub async fn items(db: &PgPool, ids: &[i32], see_paths: bool) -> Result<Vec<Value>, sqlx::Error> {
     items_view(db, ids, see_paths, false).await
@@ -192,9 +207,7 @@ LEFT JOIN LATERAL (
     FROM item_groups s JOIN items e ON e."groupId" = s.id
     WHERE media.type = ANY($6) AND s."mediaId" = media.id AND s."number" > 0
     UNION ALL
-    SELECT i.id, i.monitored, track_file(i.id) IS NOT NULL, track_missing(i.id)
-    FROM items i JOIN track_details td ON td."itemId" = i.id
-    WHERE media.type = 'album' AND i."mediaId" = media.id AND td."orphanedAt" IS NULL) x) st ON true
+    {ALBUM_TRACK_ROWS} media.id AND media.type = 'album') x) st ON true
 WHERE media.id = ANY($1)"#
     );
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))

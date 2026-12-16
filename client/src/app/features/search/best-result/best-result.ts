@@ -17,6 +17,7 @@ import { partialOf, type MusicItem } from '../music-rows';
 const ROW_REM = 1.75;
 const MAX_ROWS = 6;
 
+
 /** The hit a query names exactly, above the lists; its extra fetch never holds the lists back. */
 @Component({
   selector: 'app-best-result',
@@ -44,25 +45,24 @@ export class BestResultComponent {
   protected readonly loading = signal(false);
 
   protected readonly tracks = computed(() => asAlbumMedia(this.media())?.album.tracks.filter((t) => !t.orphaned) ?? []);
-  /** The counts of the album the card shows: the loaded tracks over what the search knew. */
-  protected readonly counts = computed(() => {
-    const t = this.tracks();
-    const i = this.item();
-    return t.length ? { kind: 'album' as const, trackCount: t.length, ownedTrackCount: t.filter((x) => x.hasFile).length } : { kind: 'album' as const, trackCount: i.trackCount, ownedTrackCount: i.ownedTrackCount };
-  });
+  protected readonly counts = computed(() => ({ kind: 'album' as const, trackCount: this.item().trackCount, ownedTrackCount: this.item().ownedTrackCount }));
   protected readonly partial = computed(() => partialOf(this.counts()));
   protected readonly owned = computed(() => this.counts().ownedTrackCount ?? 0);
   /** The same height before and after the tracks load. */
+  protected readonly listRows = MAX_ROWS;
   protected readonly listRem = computed(() => Math.min(this.tracks().length || this.item().trackCount || MAX_ROWS, MAX_ROWS) * ROW_REM);
   protected readonly showTracks = computed(() => this.item().kind === 'album' && this.item().mediaId != null);
   protected readonly canAdd = computed(() => this.item().state !== 'owned');
   protected readonly trackIsOwned = computed(() => this.item().state === 'owned' && this.item().itemId != null);
   protected readonly duration = computed(() => formatDuration(this.item().durationSeconds));
 
+  /** What the card fetches for: a new object for the same hit does not blank it. */
+  private readonly loadKey = computed(() => `${this.item().key}|${this.item().mediaId}|${this.item().personId}`);
+
   constructor() {
     effect(() => {
-      const i = this.item();
-      untracked(() => void this.load(i));
+      this.loadKey();
+      untracked(() => void this.load(this.item()));
     });
   }
 

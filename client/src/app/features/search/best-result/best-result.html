@@ -2,7 +2,7 @@
   <div class="flex items-center gap-4">
     <ng-content select="[cover]" />
     <div class="flex min-w-0 flex-1 flex-col gap-1">
-      <span class="text-xs font-medium uppercase tracking-wide text-base-content/60">{{ 'search.best_result' | translate }}</span>
+      <span class="text-sm font-medium uppercase tracking-wide text-base-content/60">{{ 'search.best_result' | translate }}</span>
       <span class="truncate text-xl font-semibold" data-testid="best-title">{{ item().title }}</span>
       @if (item().subtitle) {
         <span class="truncate text-sm text-base-content/60">{{ item().subtitle }}{{ duration() ? ' · ' + duration() : '' }}</span>
@@ -43,17 +43,17 @@
   }
 
   @if (showTracks()) {
-    <ul class="scroll-ring-safe overflow-y-auto" tabindex="0" [style.height.rem]="listRem()" data-testid="best-tracks">
+    <ul class="scroll-ring-safe overflow-y-auto" [attr.tabindex]="tracks().length > listRows ? 0 : null" [style.height.rem]="listRem()" data-testid="best-tracks">
       @if (tracks().length) {
         @for (t of tracks(); track t.itemId) {
           <li class="flex h-7 items-center gap-2 text-sm" [class.opacity-60]="!t.hasFile">
             <svg [lucideIcon]="t.hasFile ? icons.Check : icons.Minus" class="size-4 shrink-0" [class.text-success]="t.hasFile" role="img" [attr.aria-label]="(t.hasFile ? 'search.state_owned' : 'search.track_missing') | translate"></svg>
             <span class="min-w-0 flex-1 truncate">{{ t.title }}</span>
-            <span class="text-xs tabular-nums text-base-content/60">{{ t.durationSeconds ? formatTime(t.durationSeconds) : '' }}</span>
+            <span class="text-sm tabular-nums text-base-content/60">{{ t.durationSeconds ? formatTime(t.durationSeconds) : '' }}</span>
           </li>
         }
       } @else if (loading()) {
-        <div class="h-full animate-pulse rounded bg-base-300/40" aria-hidden="true"></div>
+        <li class="h-full animate-pulse rounded bg-base-300/40" aria-hidden="true"></li>
       }
     </ul>
   }

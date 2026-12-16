@@ -405,7 +405,7 @@
     <div class="join w-full lg:w-fit max-w-full overflow-x-auto scroll-ring-safe" role="group" data-testid="music-view">
       @for (v of musicViews; track v.value) {
         <button type="button" class="btn btn-sm join-item flex-1 shrink-0 whitespace-nowrap" [attr.data-view]="v.value" [class.btn-primary]="musicView() === v.value" [attr.aria-pressed]="musicView() === v.value" (click)="setMusicView(v.value)">
-          {{ v.labelKey | translate }}@if (musicCounts()?.[v.value] != null) { · {{ musicCounts()![v.value] }}}
+          {{ v.labelKey | translate }}<span class="tabular-nums" [class.invisible]="musicCounts()?.[v.value] == null"> · {{ musicCounts()?.[v.value] ?? '00' }}</span>
         </button>
       }
     </div>
@@ -429,8 +429,6 @@
         <app-best-result [item]="b" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem($event)" (open)="openItem($event)">
           <ng-container ngProjectAs="[cover]" *ngTemplateOutlet="cover; context: { $implicit: b.cover, cls: b.kind === 'artist' ? 'size-24 sm:size-28 rounded-full!' : 'size-24 sm:size-28' }" />
         </app-best-result>
-      } @else if (state.hasQuery() && musicLoading() && isMusic()) {
-        <div class="h-40 rounded-box bg-base-300/40 animate-pulse" aria-hidden="true"></div>
       }
 
       @if (musicLoading() || hasRows(musicLists())) {
@@ -449,15 +447,15 @@
   @if (m.tracks.length) {
     <section data-testid="music-titles">
       <h4 class="text-lg font-semibold mb-3">{{ 'search.titles' | translate }}</h4>
-      <ul class="flex flex-col max-w-3xl">
+      <ul class="flex flex-col max-w-3xl" [style.min-height.rem]="musicLoading() ? titlesCap * 3 : null">
         @for (i of titleRows(m.tracks); track i.key) {
           <li class="flex min-h-12 items-center gap-1 rounded-lg hover:bg-base-200" [class.opacity-70]="i.state !== 'owned'" data-testid="music-track">
-            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-1 text-left focus-visible:outline-2" data-card-link [attr.aria-label]="(i.state === 'owned' ? 'music.play_track' : 'music.open_album') | translate: { title: i.title }" (pointerdown)="touchRow($event, i)" (keydown.enter)="touchRow($event, i)" (click)="openItem(i)">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-1 text-left focus-visible:outline-2" data-card-link [attr.aria-label]="(i.state === 'owned' ? 'music.play_track' : 'music.open_album') | translate: { title: i.title }" (pointerdown)="touchRow($event, i)" (keydown.enter)="touchRow($event, i)" (keydown.space)="touchRow($event, i)" (pointerup)="warmRow($event, i)" (click)="openItem(i)">
               <app-track-line [title]="i.title" [subtitle]="i.subtitle" [durationSeconds]="i.durationSeconds">
                 <ng-container ngProjectAs="[lead]" *ngTemplateOutlet="cover; context: { $implicit: i.cover }" />
               </app-track-line>
             </button>
-            <span class="max-w-28 shrink-0 truncate text-xs text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
+            <span class="max-w-28 shrink-0 truncate text-sm text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
             <app-hit-state [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
           </li>
         }
@@ -482,13 +480,15 @@
     <app-horizontal-scroller [title]="'music.section_albums' | translate" class="block min-h-60" data-testid="music-albums">
       @for (i of m.albums; track i.key) {
         <div class="relative w-32 shrink-0 sm:w-36" [class.opacity-70]="i.state !== 'owned'">
-          <button type="button" class="block w-full text-left focus-visible:outline-2" data-card-link (pointerdown)="touchRow($event, i)" (keydown.enter)="touchRow($event, i)" (click)="openItem(i)">
+          <button type="button" class="block w-full text-left focus-visible:outline-2" data-card-link (pointerdown)="touchRow($event, i)" (keydown.enter)="touchRow($event, i)" (keydown.space)="touchRow($event, i)" (pointerup)="warmRow($event, i)" (click)="openItem(i)">
             <ng-container *ngTemplateOutlet="cover; context: { $implicit: i.cover, cls: 'aspect-square w-full' }" />
             <span class="mt-2 block truncate text-sm font-medium">{{ i.title }}</span>
             <span class="block h-5 truncate text-sm text-base-content/60">{{ i.subtitle }}</span>
-            <span class="block h-5 truncate text-xs text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
+            <span class="block h-5 truncate text-sm text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
           </button>
-          <app-hit-state class="absolute! bottom-14 right-1 rounded-full bg-base-100/80" [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
+          <div class="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+            <app-hit-state class="pointer-events-auto absolute! bottom-1 right-1 rounded-full bg-base-100/80" [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
+          </div>
         </div>
       }
     </app-horizontal-scroller>

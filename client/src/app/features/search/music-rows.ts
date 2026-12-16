@@ -1,6 +1,7 @@
 import type { Media } from '../../core/services/api/media.service';
 import type { ArtistHit, HitState, RecordingHit, SearchHit } from '../../core/services/api/metadata.service';
 import type { MusicPersonRow, TrackRow } from '../../core/services/api/music.models';
+import { normalizeText } from '../../core/utils/normalize-text';
 import { artistLine } from '../music/music-utils';
 
 /** What the glyph of a result says: `+` add, clock asked or searching, ring downloading, alert failed, check owned. */
@@ -80,8 +81,10 @@ export function statusText(i: MusicItem): { key: string; params?: { owned: numbe
 export const isHeld = (i: MusicItem): boolean => !partialOf(i) && (i.kind === 'artist' ? i.personId != null : i.state === 'owned');
 
 /** The lowercase, accent-free, punctuation-free form two titles are compared in. */
-export const normalizeTitle = (s: string): string =>
-  s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const normalizeTitle = (s: string): string => normalizeText(s.toLowerCase().replace(/[ßøæœłđðþ]/g, (c) => FOLDED[c]!));
+
+/** What the server's `unaccent` spells for the letters NFD leaves whole. */
+const FOLDED: Record<string, string> = { ß: 'ss', ø: 'o', æ: 'ae', œ: 'oe', ł: 'l', đ: 'd', ð: 'd', þ: 'th' };
 
 /** The hit a query names exactly: an artist, else an album, else a track; the first of each kind. */
 export function pickBest(query: string, m: MusicItems): MusicItem | null {
@@ -112,18 +115,21 @@ export function mergeItems(library: MusicItems, catalog: MusicItems): MusicItems
   };
   const held = <K extends 'mediaId' | 'itemId' | 'personId'>(f: K) => (l: MusicItem, c: MusicItem) => l[f] != null && l[f] === c[f];
   return {
-    tracks: kind(library.tracks, catalog.tracks, held('itemId'), (l) => l),
+    tracks: kind(library.tracks, catalog.tracks, sameTrack, (l) => l),
     albums: kind(library.albums, catalog.albums, held('mediaId'), joinAlbum),
     artists: kind(library.artists, catalog.artists, held('personId'), (l) => l),
   };
 }
 
-/** A library album keeps its row; the catalog hit gives a partial one the add action. */
+/** A fully held album keeps its row; a partial or empty one takes the catalog hit's action and state. */
 function joinAlbum(l: MusicItem, c: MusicItem): MusicItem {
-  if (!partialOf(l)) return l;
-  const add = rowState({ requestStatus: c.album?.requestStatus }, c.album ? othersBlock(c.album, false) : false);
-  return { ...l, album: c.album, state: add === 'owned' ? 'add' : add };
+  if (l.state === 'owned') return l;
+  return { ...l, album: c.album, state: c.state === 'owned' ? l.state : c.state };
 }
+
+/** The same track: its library item, or its album and title when the library holds it without a file. */
+const sameTrack = (l: MusicItem, c: MusicItem): boolean =>
+  (l.itemId != null && l.itemId === c.itemId) || (l.mediaId != null && l.mediaId === c.mediaId && normalizeTitle(l.title) === normalizeTitle(c.title));
 
 /** The rows still to add: whatever the library does not fully hold. */
 export const toAddItems = (m: MusicItems): MusicItems => ({ tracks: m.tracks.filter((i) => !isHeld(i)), albums: m.albums.filter((i) => !isHeld(i)), artists: m.artists.filter((i) => !isHeld(i)) });
@@ -138,8 +144,13 @@ export interface MusicItems {
 
 const albumLine = (h: SearchHit) => [h.artists?.join(', '), h.year].filter(Boolean).join(' · ');
 
-/** A held album with no file yet is wanted; a partly held one offers the rest. */
-const libraryAlbumState = (m: Media): RowState => (m.ownedTrackCount === 0 ? 'pending' : partialOf({ kind: 'album', ...m }) ? 'add' : 'owned');
+/** A partly held album is not owned: it offers the rest. */
+const partialAsAdd = (state: RowState, c: Pick<MusicItem, 'kind' | 'trackCount' | 'ownedTrackCount'>): RowState => (state === 'owned' && partialOf(c) ? 'add' : state);
+
+const albumCounts = (m: Media) => ({ trackCount: m.episodeStats?.totalEpisodes, ownedTrackCount: m.episodeStats?.downloadedEpisodes });
+
+/** An album with no file yet is wanted when monitored, else to add. */
+const libraryAlbumState = (m: Media): RowState => ((m.episodeStats?.downloadedEpisodes ?? 0) === 0 ? (m.monitored ? 'pending' : 'add') : partialAsAdd('owned', { kind: 'album', ...albumCounts(m) }));
 
 /** What the library holds: every row is owned or, for a track without its file, wanted. */
 export function libraryItems(s: { tracks: TrackRow[]; albums: Media[]; artists: MusicPersonRow[] }): MusicItems {
@@ -150,7 +161,7 @@ export function libraryItems(s: { tracks: TrackRow[]; albums: Media[]; artists: 
     })),
     albums: s.albums.map((m) => ({
       key: `m:${m.id}`, kind: 'album', title: m.title, subtitle: m.year ? String(m.year) : '', cover: m.posterUrl, durationSeconds: null,
-      state: libraryAlbumState(m), mediaId: m.id, itemId: null, media: m, trackCount: m.trackCount, ownedTrackCount: m.ownedTrackCount,
+      state: libraryAlbumState(m), mediaId: m.id, itemId: null, media: m, ...albumCounts(m),
     })),
     artists: s.artists.map((a) => ({
       key: `p:${a.id}`, kind: 'artist', title: a.name, subtitle: '', cover: a.avatarUrl ?? null, durationSeconds: null, state: 'owned', mediaId: null, itemId: null, personId: a.id,
@@ -166,7 +177,7 @@ export function catalogItems(s: { recordings: RecordingHit[]; albums: SearchHit[
       cover: r.album.posterUrl, durationSeconds: r.durationMs ? r.durationMs / 1000 : null, state: rowState(r), mediaId: r.existingMediaId, itemId: r.trackId, recording: r,
     })),
     albums: s.albums.map((h) => ({
-      key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: rowState(h, othersBlock(h, !!s.autoAlbum)), mediaId: h.existingMediaId, itemId: null, album: h,
+      key: hitItemKey('a', h), kind: 'album', title: h.title, subtitle: albumLine(h), cover: h.posterUrl, durationSeconds: null, state: partialAsAdd(rowState(h, othersBlock(h, !!s.autoAlbum)), { kind: 'album', ...h }), mediaId: h.existingMediaId, itemId: null, album: h,
       trackCount: h.trackCount, ownedTrackCount: h.ownedTrackCount,
     })),
     artists: s.artists.map((a) => ({

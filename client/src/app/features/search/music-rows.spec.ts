@@ -76,8 +76,9 @@ describe('mergeItems', () => {
   const lib = libraryItems({
     tracks: [{ itemId: 4, mediaId: 9, title: 'One', artists: [], albumTitle: 'A', hasFile: true, durationSeconds: 1, posterUrl: null } as never],
     albums: [
-      { id: 9, title: 'Alpha', year: 2000, posterUrl: null, trackCount: 10, ownedTrackCount: 2 } as never,
-      { id: 8, title: 'Beta', year: 2001, posterUrl: null, trackCount: 3, ownedTrackCount: 3 } as never,
+      { id: 9, title: 'Alpha', year: 2000, posterUrl: null, episodeStats: { totalEpisodes: 10, downloadedEpisodes: 2 } } as never,
+      { id: 8, title: 'Beta', year: 2001, posterUrl: null, episodeStats: { totalEpisodes: 3, downloadedEpisodes: 3 } } as never,
+      { id: 7, title: 'Gamma', year: 2002, posterUrl: null, monitored: true } as never,
     ],
     artists: [{ id: 3, name: 'Ana', avatarUrl: null } as never],
   });
@@ -90,7 +91,7 @@ describe('mergeItems', () => {
     });
     const m = mergeItems(lib, cat);
     expect(m.tracks.map((t) => t.title)).toEqual(['One', 'r2']);
-    expect(m.albums.map((a) => a.title)).toEqual(['Alpha', 'Beta', 'g2']);
+    expect(m.albums.map((a) => a.title)).toEqual(['Alpha', 'Beta', 'Gamma', 'g2']);
     expect(m.artists.map((a) => a.title)).toEqual(['Ana', 'Bob']);
   });
 
@@ -108,12 +109,40 @@ describe('mergeItems', () => {
   it('hides what the library holds in the to-add view, partial albums stay', () => {
     const cat = catalogItems({ recordings: [rec('r2')], albums: [album('g2')], artists: [{ provider: 'mb', externalId: 'y', name: 'Bob', personId: null } as ArtistHit] });
     const add = toAddItems(mergeItems(lib, cat));
-    expect(add.albums.map((a) => a.title)).toEqual(['Alpha', 'g2']);
+    expect(add.albums.map((a) => a.title)).toEqual(['Alpha', 'Gamma', 'g2']);
     expect(add.tracks.map((t) => t.title)).toEqual(['r2']);
     expect(add.artists.map((a) => a.title)).toEqual(['Bob']);
     expect(isHeld(lib.artists[0]!)).toBe(true);
   });
 });
+
+describe('album and track states', () => {
+  it('derives a library album from its tracks and monitoring, and a catalog partial from its counts', () => {
+    const [alpha, beta, gamma] = lib0().albums;
+    expect([alpha!.state, beta!.state, gamma!.state]).toEqual(['add', 'owned', 'pending']);
+    const [c] = catalogItems({ recordings: [], artists: [], albums: [album('g', { existingMediaId: 5, state: 'owned', trackCount: 12, ownedTrackCount: 5 })] }).albums;
+    expect(c!.state).toBe('add');
+    const joined = mergeItems(lib0(), catalogItems({ recordings: [], artists: [], albums: [album('g', { existingMediaId: 7, state: null, requestStatus: 'pending' })] })).albums[2]!;
+    expect(joined.state).toBe('pending');
+  });
+
+  it('shows a track the library holds without a file and its catalog recording once', () => {
+    const l = libraryItems({ tracks: [{ itemId: 5, mediaId: 9, title: 'Ø Song', artists: [], albumTitle: 'A', hasFile: false, durationSeconds: 1, posterUrl: null } as never], albums: [], artists: [] });
+    const c = catalogItems({ recordings: [rec('r', { title: 'o song', existingMediaId: 9, trackId: null })], albums: [], artists: [] });
+    expect(mergeItems(l, c).tracks).toHaveLength(1);
+  });
+});
+
+const lib0 = () =>
+  libraryItems({
+    tracks: [],
+    albums: [
+      { id: 9, title: 'Alpha', posterUrl: null, episodeStats: { totalEpisodes: 10, downloadedEpisodes: 2 } } as never,
+      { id: 8, title: 'Beta', posterUrl: null, episodeStats: { totalEpisodes: 3, downloadedEpisodes: 3 } } as never,
+      { id: 7, title: 'Gamma', posterUrl: null, monitored: true } as never,
+    ],
+    artists: [],
+  });
 
 describe('pickBest', () => {
   const m = mergeItems(

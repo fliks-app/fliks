@@ -1180,7 +1180,7 @@
     "view_library": "Dans ma bibliothèque",
     "view_add": "À ajouter",
     "best_result": "Meilleur résultat",
-    "best_artist_summary": "Dans votre bibliothèque : {{albums}} · {{tracks}}",
+    "best_artist_summary": "Dans votre bibliothèque : {{albums}} · {{tracks}}",
     "best_album_partial": "{{owned}} titres sur {{total}} dans votre bibliothèque",
     "open_album": "Ouvrir l'album",
     "open_artist": "Ouvrir l'artiste",
