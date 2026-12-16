@@ -1,4 +1,6 @@
 import { BrandingService } from '../../core/services/branding.service';
+import { SeasonalService } from '../../shared/seasonal/seasonal.service';
+import { SeasonBadgeComponent } from '../../shared/seasonal/season-badge';
 import { Component, DestroyRef, signal, inject, computed } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,13 +18,14 @@ import { icons } from '../../shared/icons';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, TranslatePipe, SsoButtonsComponent, LucideDynamicIcon],
+  imports: [SeasonBadgeComponent, ReactiveFormsModule, TranslatePipe, SsoButtonsComponent, LucideDynamicIcon],
   templateUrl: './login.html',
 })
 export class LoginComponent {
   protected readonly icons = icons;
   private readonly auth = inject(AuthService);
   protected readonly brand = inject(BrandingService);
+  protected readonly seasonal = inject(SeasonalService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly translate = inject(TranslateService);

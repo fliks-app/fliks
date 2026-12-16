@@ -550,6 +550,8 @@
     "gray_unreleased_hint": "Shows the still in black and white until the episode airs.",
     "sort_tracks_by_language": "Sort tracks by language",
     "sort_tracks_by_language_hint": "Orders the audio and subtitle pickers alphabetically by language; tracks with no known language stay at the end.",
+    "seasonal_themes": "Seasonal themes",
+    "seasonal_themes_hint": "Snow and decorations during holidays",
     "language": "Application language",
     "language_auto": "System",
     "language_hint": "Interface language. Defaults to your browser or system language.",
@@ -4760,7 +4762,10 @@
       "accent_yellow": "Yellow",
       "accent_orange": "Orange",
       "accent_red": "Red",
-      "accent_pink": "Pink"
+      "accent_pink": "Pink",
+      "seasonal": "Seasonal themes",
+      "seasonal_hint": "Light holiday effects on Home and Libraries",
+      "seasonal_enable": "Show holiday themes"
     },
     "limits": {
       "playback": "Playback",
@@ -7838,5 +7843,30 @@
       "cpu": "CPU",
       "gpu": "GPU"
     }
+  },
+  "seasonal": {
+    "christmas": "Christmas",
+    "winter": "Winter",
+    "epiphany": "Epiphany",
+    "lunar_new_year": "Lunar New Year",
+    "eid": "Eid",
+    "hanukkah": "Hanukkah",
+    "diwali": "Diwali",
+    "new_year": "New Year",
+    "candlemas": "Candlemas",
+    "valentine": "Valentine's Day",
+    "st_patrick": "St. Patrick's Day",
+    "holi": "Holi",
+    "nowruz": "Nowruz",
+    "april_fools": "April Fools' Day",
+    "easter": "Easter",
+    "pride": "Pride Month",
+    "music_day": "Music Day",
+    "rosh_hashanah": "Rosh Hashanah",
+    "halloween": "Halloween",
+    "muertos": "Day of the Dead",
+    "thanksgiving": "Thanksgiving",
+    "bean": "Bean",
+    "bean_found": "You found the bean! 👑"
   }
 }

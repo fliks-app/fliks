@@ -550,6 +550,8 @@
     "gray_unreleased_hint": "Muestra la imagen en blanco y negro hasta que se emita el episodio.",
     "sort_tracks_by_language": "Ordenar las pistas por idioma",
     "sort_tracks_by_language_hint": "Ordena los selectores de audio y subtítulos alfabéticamente por idioma; las pistas sin idioma identificado quedan al final.",
+    "seasonal_themes": "Temas de temporada",
+    "seasonal_themes_hint": "Nieve y decoraciones en las fiestas",
     "language": "Idioma de la aplicación",
     "language_auto": "Sistema",
     "language_hint": "Idioma de la interfaz. Por defecto, el de tu navegador o sistema.",
@@ -4760,7 +4762,10 @@
       "accent_yellow": "Amarillo",
       "accent_orange": "Naranja",
       "accent_red": "Rojo",
-      "accent_pink": "Rosa"
+      "accent_pink": "Rosa",
+      "seasonal": "Temas de temporada",
+      "seasonal_hint": "Efectos festivos discretos en Inicio y Bibliotecas",
+      "seasonal_enable": "Mostrar temas festivos"
     },
     "limits": {
       "playback": "Reproducción",
@@ -7838,5 +7843,30 @@
       "cpu": "CPU",
       "gpu": "GPU"
     }
+  },
+  "seasonal": {
+    "christmas": "Navidad",
+    "winter": "Invierno",
+    "epiphany": "Reyes Magos",
+    "lunar_new_year": "Año Nuevo Lunar",
+    "eid": "Eid",
+    "hanukkah": "Janucá",
+    "diwali": "Diwali",
+    "new_year": "Año Nuevo",
+    "candlemas": "La Candelaria",
+    "valentine": "San Valentín",
+    "st_patrick": "San Patricio",
+    "holi": "Holi",
+    "nowruz": "Nouruz",
+    "april_fools": "Bromas de abril",
+    "easter": "Pascua",
+    "pride": "Mes del Orgullo",
+    "music_day": "Fiesta de la Música",
+    "rosh_hashanah": "Rosh Hashaná",
+    "halloween": "Halloween",
+    "muertos": "Día de Muertos",
+    "thanksgiving": "Acción de Gracias",
+    "bean": "Haba",
+    "bean_found": "¡Has encontrado el haba! 👑"
   }
 }

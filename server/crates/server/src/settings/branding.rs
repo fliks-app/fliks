@@ -16,6 +16,8 @@ use utoipa::ToSchema;
 pub const NAME_KEY: &str = "branding.server_name";
 pub const LOGO_KEY: &str = "branding.logo";
 pub const ACCENT_KEY: &str = "branding.accent";
+/// Comma-separated ids of the enabled seasonal themes; empty turns them off.
+pub const SEASONAL_KEY: &str = "branding.seasonal";
 const DIR: &str = "branding";
 const MAX_NAME: usize = 60;
 /// Longest side of a stored logo, in pixels.
@@ -24,6 +26,30 @@ const LOGO_LONG_SIDE: u32 = 512;
 const ACCENTS: [&str; 8] = [
     "violet", "blue", "teal", "green", "yellow", "orange", "red", "pink",
 ];
+/// The seasonal theme ids; the client holds their dates and looks.
+const SEASONS: [&str; 21] = [
+    "candlemas",
+    "valentine",
+    "st_patrick",
+    "april_fools",
+    "music_day",
+    "halloween",
+    "epiphany",
+    "lunar_new_year",
+    "eid",
+    "thanksgiving",
+    "new_year",
+    "muertos",
+    "rosh_hashanah",
+    "holi",
+    "nowruz",
+    "christmas",
+    "winter",
+    "easter",
+    "diwali",
+    "hanukkah",
+    "pride",
+];
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +57,7 @@ pub struct Branding {
     name: Option<String>,
     logo_url: Option<String>,
     accent: Option<String>,
+    seasonal: Vec<String>,
 }
 
 /// `Err` carries the message of a rejected write of `key`.
@@ -43,8 +70,16 @@ pub fn validate(key: &str, value: &str) -> Result<(), String> {
             "{ACCENT_KEY} must be one of the following values: {}",
             ACCENTS.join(", ")
         )),
+        SEASONAL_KEY if seasons(value).any(|s| !SEASONS.contains(&s)) => Err(format!(
+            "{SEASONAL_KEY} must list some of the following values: {}",
+            SEASONS.join(", ")
+        )),
         _ => Ok(()),
     }
+}
+
+fn seasons(value: &str) -> impl Iterator<Item = &str> {
+    value.split(',').map(str::trim).filter(|s| !s.is_empty())
 }
 
 fn db(e: sqlx::Error) -> AppError {
@@ -53,7 +88,7 @@ fn db(e: sqlx::Error) -> AppError {
 
 #[utoipa::path(get, path = "/api/auth/branding", responses((status = 200, body = Branding)))]
 pub async fn public(State(st): State<AppState>) -> Result<Json<Branding>, AppError> {
-    let mut v = super::texts(&st.db, &[NAME_KEY, LOGO_KEY, ACCENT_KEY])
+    let mut v = super::texts(&st.db, &[NAME_KEY, LOGO_KEY, ACCENT_KEY, SEASONAL_KEY])
         .await
         .map_err(db)?;
     let ring = st.image_keys.ring().await;
@@ -63,6 +98,9 @@ pub async fn public(State(st): State<AppState>) -> Result<Json<Branding>, AppErr
         logo_url: take(LOGO_KEY)
             .map(|t| ring.wrap(&format!("{}?v=1", Target::branding(&t).api_path()))),
         accent: take(ACCENT_KEY),
+        seasonal: take(SEASONAL_KEY)
+            .map(|v| seasons(&v).map(str::to_owned).collect())
+            .unwrap_or_default(),
     }))
 }
 
@@ -102,4 +140,16 @@ pub async fn clear_logo(
     authed.require(Action::Manage, Subject::Settings)?;
     set_logo(&st, None).await?;
     public(State(st)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seasonal_accepts_known_ids_only() {
+        assert!(validate(SEASONAL_KEY, "").is_ok());
+        assert!(validate(SEASONAL_KEY, "christmas, diwali").is_ok());
+        assert!(validate(SEASONAL_KEY, "christmas,yule").is_err());
+    }
 }

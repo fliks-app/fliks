@@ -8003,6 +8003,9 @@
     "schemas": {
       "Branding": {
         "type": "object",
+        "required": [
+          "seasonal"
+        ],
         "properties": {
           "accent": {
             "type": [
@@ -8021,6 +8024,12 @@
               "string",
               "null"
             ]
+          },
+          "seasonal": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

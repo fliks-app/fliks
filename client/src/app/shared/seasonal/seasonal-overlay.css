@@ -1,0 +1,136 @@
+:host {
+  display: contents;
+}
+
+.seasonal-sway {
+  position: fixed;
+  inset: 0 -1rem;
+  /* Over the page backdrop, under the content. */
+  z-index: -1;
+  pointer-events: none;
+  will-change: transform;
+  animation: seasonal-sway ease-in-out infinite alternate;
+}
+
+.seasonal-pulse {
+  animation-name: seasonal-sway, seasonal-pulse;
+}
+
+/* One tile longer on the side it moves from, so a move by one tile loops without a seam. */
+.seasonal-layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  animation-timing-function: linear, ease-out;
+  animation-iteration-count: infinite, 1;
+  animation-fill-mode: none, both;
+}
+
+.seasonal-fall {
+  top: calc(-1 * var(--tile-y));
+  animation-name: seasonal-fall, seasonal-in;
+}
+.seasonal-rise {
+  bottom: calc(-1 * var(--tile-y));
+  animation-name: seasonal-rise, seasonal-in;
+}
+.seasonal-swim {
+  right: calc(-1 * var(--tile-x));
+  animation-name: seasonal-swim, seasonal-in;
+}
+.seasonal-fly {
+  left: calc(-1 * var(--tile-x));
+  animation-name: seasonal-fly, seasonal-in;
+}
+.seasonal-wind {
+  top: calc(-1 * var(--tile-y));
+  left: calc(-1 * var(--tile-x));
+  animation-name: seasonal-wind, seasonal-in;
+}
+.seasonal-float {
+  bottom: calc(-1 * var(--tile-y));
+  left: calc(-1 * var(--tile-x));
+  animation-name: seasonal-float, seasonal-in;
+}
+.seasonal-twinkle {
+  animation-name: seasonal-still, seasonal-in;
+}
+
+@keyframes seasonal-sway {
+  from {
+    transform: translateX(-0.75rem);
+  }
+  to {
+    transform: translateX(0.75rem);
+  }
+}
+
+@keyframes seasonal-pulse {
+  to {
+    opacity: 0.2;
+  }
+}
+
+@keyframes seasonal-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-fall {
+  to {
+    transform: translateY(var(--tile-y));
+  }
+}
+
+@keyframes seasonal-rise {
+  to {
+    transform: translateY(calc(-1 * var(--tile-y)));
+  }
+}
+
+@keyframes seasonal-swim {
+  to {
+    transform: translateX(calc(-1 * var(--tile-x)));
+  }
+}
+
+@keyframes seasonal-fly {
+  to {
+    transform: translateX(var(--tile-x));
+  }
+}
+
+@keyframes seasonal-wind {
+  to {
+    transform: translate(var(--tile-x), var(--tile-y));
+  }
+}
+
+@keyframes seasonal-float {
+  to {
+    transform: translate(var(--tile-x), calc(-1 * var(--tile-y)));
+  }
+}
+
+@keyframes seasonal-still {
+  to {
+    transform: none;
+  }
+}
+
+.seasonal-bean {
+  position: absolute;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-sway {
+    display: none;
+  }
+}

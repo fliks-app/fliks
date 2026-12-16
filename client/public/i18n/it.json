@@ -550,6 +550,8 @@
     "gray_unreleased_hint": "Mostra l'immagine in bianco e nero finché l'episodio non va in onda.",
     "sort_tracks_by_language": "Ordina le tracce per lingua",
     "sort_tracks_by_language_hint": "Ordina i selettori audio e sottotitoli in ordine alfabetico di lingua; le tracce senza lingua riconosciuta restano in fondo.",
+    "seasonal_themes": "Temi stagionali",
+    "seasonal_themes_hint": "Neve e decorazioni durante le feste",
     "language": "Lingua dell'app",
     "language_auto": "Sistema",
     "language_hint": "Lingua dell'interfaccia. Per impostazione predefinita, quella del browser o del sistema.",
@@ -4760,7 +4762,10 @@
       "accent_yellow": "Giallo",
       "accent_orange": "Arancione",
       "accent_red": "Rosso",
-      "accent_pink": "Rosa"
+      "accent_pink": "Rosa",
+      "seasonal": "Temi stagionali",
+      "seasonal_hint": "Effetti festivi leggeri su Home e Librerie",
+      "seasonal_enable": "Mostra temi festivi"
     },
     "limits": {
       "playback": "Riproduzione",
@@ -7838,5 +7843,30 @@
       "cpu": "CPU",
       "gpu": "GPU"
     }
+  },
+  "seasonal": {
+    "christmas": "Natale",
+    "winter": "Inverno",
+    "epiphany": "Epifania",
+    "lunar_new_year": "Capodanno lunare",
+    "eid": "Eid",
+    "hanukkah": "Hanukkah",
+    "diwali": "Diwali",
+    "new_year": "Capodanno",
+    "candlemas": "Candelora",
+    "valentine": "San Valentino",
+    "st_patrick": "San Patrizio",
+    "holi": "Holi",
+    "nowruz": "Nowruz",
+    "april_fools": "Pesce d'aprile",
+    "easter": "Pasqua",
+    "pride": "Mese del Pride",
+    "music_day": "Festa della Musica",
+    "rosh_hashanah": "Rosh Hashanah",
+    "halloween": "Halloween",
+    "muertos": "Giorno dei morti",
+    "thanksgiving": "Ringraziamento",
+    "bean": "Fava",
+    "bean_found": "Hai trovato la fava! 👑"
   }
 }

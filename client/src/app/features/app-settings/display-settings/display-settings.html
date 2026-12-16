@@ -51,5 +51,14 @@
       [label]="'display_settings.sort_tracks_by_language' | translate"
       [hint]="'display_settings.sort_tracks_by_language_hint' | translate"
     />
+
+    @if (seasonal.available()) {
+      <app-toggle-field
+        [value]="seasonalThemes()"
+        (valueChange)="onSeasonalThemesChange($event)"
+        [label]="'display_settings.seasonal_themes' | translate"
+        [hint]="'display_settings.seasonal_themes_hint' | translate"
+      />
+    }
   </div>
 </div>

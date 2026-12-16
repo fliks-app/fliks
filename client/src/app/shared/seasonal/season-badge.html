@@ -1,0 +1,157 @@
+<svg viewBox="0 0 24 24" class="block h-full w-full [filter:drop-shadow(0_1px_1px_rgb(0_0_0/0.4))]">
+  @switch (season()) {
+    @case ('christmas') {
+      <path d="M3 17Q8 3 18 4Q20 9 19 17Z" fill="#d62828" />
+      <rect x="2" y="15.5" width="19" height="5" rx="2.5" fill="#fff" />
+      <circle cx="18.5" cy="4.5" r="2.5" fill="#fff" />
+    }
+    @case ('winter') {
+      <g stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none">
+        <path
+          d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"
+        />
+      </g>
+    }
+    @case ('epiphany') {
+      <path
+        d="M3 18L4 7L8.5 12L12 5L15.5 12L20 7L21 18Z"
+        fill="#f6c445"
+        stroke="#b8860b"
+        stroke-width="1"
+      />
+      <circle cx="12" cy="14.5" r="1.5" fill="#d62828" />
+    }
+    @case ('lunar_new_year') {
+      <path d="M12 1V5.5M12 20.5V23.5" stroke="#f6c445" stroke-width="1.5" />
+      <ellipse cx="12" cy="13" rx="8" ry="6.5" fill="#d62828" />
+      <rect x="8.5" y="5" width="7" height="2.5" rx="1" fill="#f6c445" />
+      <rect x="8.5" y="18.5" width="7" height="2.5" rx="1" fill="#f6c445" />
+    }
+    @case ('eid') {
+      <path d="M14 3A9 9 0 1 0 21 17A7 7 0 1 1 14 3Z" fill="#f6c445" />
+      <path
+        transform="translate(18 9) scale(3)"
+        d="M0-1L.22-.31.95-.31.36.12.59.81 0 .38-.59.81-.36.12-.95-.31-.22-.31Z"
+        fill="#f6c445"
+      />
+    }
+    @case ('hanukkah') {
+      <rect x="9" y="10" width="6" height="13" rx="1" fill="#64b5f6" />
+      <path d="M12 2C14.5 5 14.5 7.5 12 9C9.5 7.5 9.5 5 12 2Z" fill="#ffb300" />
+    }
+    @case ('new_year') {
+      <path d="M12 2L19 20H5Z" fill="#ba68c8" />
+      <path d="M9.4 9H14.6M7.6 14H16.4" stroke="#f6c445" stroke-width="1.6" />
+      <circle cx="12" cy="2.5" r="2" fill="#f6c445" />
+    }
+    @case ('candlemas') {
+      <circle cx="12" cy="13" r="9" fill="#e9c27a" stroke="#b07a32" stroke-width="1" />
+      <circle cx="9" cy="11" r="1.3" fill="#c8913f" />
+      <circle cx="14.5" cy="9.5" r="1" fill="#c8913f" />
+      <circle cx="14" cy="15.5" r="1.5" fill="#c8913f" />
+    }
+    @case ('valentine') {
+      <path
+        d="M12 21C3 14 2 9 4.5 6.5S10 4.5 12 8C14 4.5 17 4 19.5 6.5S21 14 12 21Z"
+        fill="#ff4d6d"
+      />
+    }
+    @case ('st_patrick') {
+      <path d="M12 13Q13 18 15 22" stroke="#2e7d32" stroke-width="1.8" fill="none" />
+      <circle cx="12" cy="7" r="4.5" fill="#43a047" />
+      <circle cx="7" cy="12.5" r="4.5" fill="#43a047" />
+      <circle cx="17" cy="12.5" r="4.5" fill="#43a047" />
+    }
+    @case ('holi') {
+      <circle cx="9" cy="10" r="5.5" fill="#ff4081" />
+      <circle cx="15" cy="10" r="5.5" fill="#ffeb3b" fill-opacity=".9" />
+      <circle cx="12" cy="15.5" r="5.5" fill="#40c4ff" fill-opacity=".9" />
+    }
+    @case ('nowruz') {
+      <path d="M12 22V12" stroke="#43a047" stroke-width="2" />
+      <path d="M12 14C7 14 4.5 10 4.5 6.5C9 6.5 12 9 12 14Z" fill="#66bb6a" />
+      <path d="M12 12C12 7 15 3.5 19.5 3.5C19.5 8 16.5 12 12 12Z" fill="#81c784" />
+    }
+    @case ('april_fools') {
+      <ellipse cx="10" cy="12" rx="7.5" ry="4.8" fill="#4fc3f7" />
+      <path d="M16 12L22.5 7V17Z" fill="#4fc3f7" />
+      <circle cx="6.5" cy="11" r="1.1" fill="#1a1a1a" />
+    }
+    @case ('easter') {
+      <path
+        d="M12 2C17 2 19.5 10 19.5 14.5C19.5 19 16 22 12 22S4.5 19 4.5 14.5C4.5 10 7 2 12 2Z"
+        fill="#f8bbd0"
+      />
+      <path
+        d="M4.8 13L8 10.8L11 13L14 10.8L17 13L19.3 11.4"
+        stroke="#64b5f6"
+        stroke-width="1.6"
+        fill="none"
+      />
+      <circle cx="9" cy="17" r="1.2" fill="#fff59d" />
+      <circle cx="15" cy="17" r="1.2" fill="#fff59d" />
+    }
+    @case ('pride') {
+      @for (
+        c of ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'];
+        track c;
+        let i = $index
+      ) {
+        <path
+          [attr.d]="
+            'M' +
+            (2.5 + i * 1.6) +
+            ' 19A' +
+            (9.5 - i * 1.6) +
+            ' ' +
+            (9.5 - i * 1.6) +
+            ' 0 0 1 ' +
+            (21.5 - i * 1.6) +
+            ' 19'
+          "
+          [attr.stroke]="c"
+          stroke-width="1.7"
+          fill="none"
+        />
+      }
+    }
+    @case ('music_day') {
+      <ellipse cx="8.5" cy="18" rx="3.8" ry="3" fill="#b39ddb" />
+      <rect x="10.6" y="3" width="1.9" height="15" fill="#b39ddb" />
+      <path d="M12.5 3C15.5 4.5 18.5 5.5 17.5 10.5C17 8 15 7.2 12.5 7.2Z" fill="#b39ddb" />
+    }
+    @case ('rosh_hashanah') {
+      <path
+        d="M12 7C8 4 3 6 3.5 12C4 18 8 22 12 20.5C16 22 20 18 20.5 12C21 6 16 4 12 7Z"
+        fill="#e53935"
+      />
+      <path d="M12 7Q12 4 14 2.5" stroke="#5d4037" stroke-width="1.5" fill="none" />
+      <path d="M13 5C15 3 18 3.5 18.5 4.5C17 6 15 6 13 5Z" fill="#43a047" />
+    }
+    @case ('halloween') {
+      <rect x="11" y="3.5" width="2" height="4" rx="1" fill="#5d4037" />
+      <ellipse cx="12" cy="14" rx="9.5" ry="7.5" fill="#ff9800" />
+      <ellipse cx="12" cy="14" rx="4" ry="7.5" fill="none" stroke="#e65100" stroke-width="1.2" />
+    }
+    @case ('muertos') {
+      @for (a of [0, 45, 90, 135, 180, 225, 270, 315]; track a) {
+        <circle
+          cx="12"
+          cy="6.5"
+          r="3.4"
+          fill="#ffa000"
+          [attr.transform]="'rotate(' + a + ' 12 12)'"
+        />
+      }
+      <circle cx="12" cy="12" r="3.5" fill="#e65100" />
+    }
+    @case ('thanksgiving') {
+      <path d="M12 2C18 6 19 14 12 22C5 14 6 6 12 2Z" fill="#e65100" />
+      <path d="M12 5V21" stroke="#bf360c" stroke-width="1.2" />
+    }
+    @case ('diwali') {
+      <path d="M2 14Q12 25 22 14Z" fill="#e07a2f" />
+      <path d="M12 3C14.5 6.5 14.5 10 12 12.5C9.5 10 9.5 6.5 12 3Z" fill="#ffb300" />
+    }
+  }
+</svg>

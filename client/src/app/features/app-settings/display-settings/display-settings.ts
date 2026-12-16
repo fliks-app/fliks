@@ -5,6 +5,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DisplaySettingsService, MediaTypeBadgeScope } from '../../../core/services/display-settings.service';
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, resolveInitialLocale } from '../../../core/constants/app-locale';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
+import { SeasonalService } from '../../../shared/seasonal/seasonal.service';
 
 @Component({
   selector: 'app-display-settings',
@@ -14,10 +15,12 @@ import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-fi
 export class DisplaySettingsPageComponent implements OnInit {
   private readonly displaySettings = inject(DisplaySettingsService);
   private readonly translate = inject(TranslateService);
+  protected readonly seasonal = inject(SeasonalService);
 
   readonly homeBackground = signal(true);
   readonly grayUnreleased = signal(true);
   readonly sortTracksByLanguage = signal(false);
+  readonly seasonalThemes = signal(true);
   readonly mediaTypeBadge = signal<MediaTypeBadgeScope>('search');
   readonly languageOptions = SUPPORTED_LOCALES;
   /** '' = follow the browser/OS language. */
@@ -28,6 +31,7 @@ export class DisplaySettingsPageComponent implements OnInit {
     this.homeBackground.set(s.homeBackground);
     this.grayUnreleased.set(s.grayUnreleased);
     this.sortTracksByLanguage.set(s.sortTracksByLanguage);
+    this.seasonalThemes.set(s.seasonalThemes);
     this.mediaTypeBadge.set(s.mediaTypeBadge);
     this.language.set(s.language);
   }
@@ -45,6 +49,11 @@ export class DisplaySettingsPageComponent implements OnInit {
   onSortTracksByLanguageChange(value: boolean) {
     this.sortTracksByLanguage.set(value);
     this.displaySettings.save({ sortTracksByLanguage: value });
+  }
+
+  onSeasonalThemesChange(value: boolean) {
+    this.seasonalThemes.set(value);
+    this.displaySettings.save({ seasonalThemes: value });
   }
 
   onMediaTypeBadgeChange(value: MediaTypeBadgeScope) {
