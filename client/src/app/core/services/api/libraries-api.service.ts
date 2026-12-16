@@ -70,6 +70,14 @@ export const SECONDARY_TYPES = [
 export const RELEASE_STATUSES = [
   'official', 'promotion', 'bootleg', 'pseudo-release', 'withdrawn', 'expunged', 'cancelled', 'unknown',
 ] as const;
+/** Primary types of each release preset; a preset wants no secondary type. */
+export const RELEASE_PRESETS = {
+  studio: ['album'],
+  album_ep: ['album', 'ep'],
+  album_ep_single: ['album', 'ep', 'single'],
+} as const satisfies Record<string, readonly (typeof PRIMARY_TYPES)[number][]>;
+export type ReleasePreset = keyof typeof RELEASE_PRESETS;
+
 export const DEFAULT_METADATA_PROFILE: MetadataProfile = {
   primaryTypes: ['album', 'ep'],
   secondaryTypes: [],
