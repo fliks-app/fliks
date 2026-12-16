@@ -18,18 +18,21 @@ const SCOPE_KEY = 'fliks-search-scope';
 
 /** What one search asks: the library and the providers, each of its own kinds. */
 export type SearchSource =
-  | 'media' | 'music' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book' | 'podcast';
+  | 'media' | 'music' | 'music-catalog' | 'authors' | 'series' | 'persons' | 'people' | 'movie' | 'tv' | 'book' | 'podcast';
 
 export type MoreList = 'media' | 'video' | 'discover';
 
 export const LOCAL_SOURCES: SearchSource[] = ['media', 'music', 'authors', 'series', 'persons'];
-export const PROVIDER_SOURCES: SearchSource[] = ['music', 'movie', 'tv', 'book', 'podcast'];
+export const PROVIDER_SOURCES: SearchSource[] = ['music-catalog', 'movie', 'tv', 'book', 'podcast'];
 
 @Injectable({ providedIn: 'root' })
 export class SearchStateService {
   readonly query = signal('');
   readonly scope = signal<SearchScope>(SCOPES.find((v) => v === localStorage.getItem(SCOPE_KEY)) ?? 'all');
   readonly externalEnabled = signal(localStorage.getItem(EXTERNAL_KEY) !== 'false');
+
+  /** The music filter "To add": the catalog on, what the library holds hidden. */
+  readonly musicAdd = signal(false);
 
   private readonly persistExternal = effect(() => {
     localStorage.setItem(EXTERNAL_KEY, String(this.externalEnabled()));
@@ -61,6 +64,8 @@ export class SearchStateService {
   /** Sources asked and not answered yet, and those that failed or timed out. */
   readonly pending = signal<ReadonlySet<SearchSource>>(new Set());
   readonly failed = signal<ReadonlySet<SearchSource>>(new Set());
+  /** The music kinds whose catalog walk has not answered yet, each landing on its own. */
+  readonly musicPending = signal<ReadonlySet<'tracks' | 'albums' | 'artists'>>(new Set());
   readonly localLoading = computed(() => LOCAL_SOURCES.some((k) => this.pending().has(k)));
   readonly externalLoading = computed(() => PROVIDER_SOURCES.some((k) => this.pending().has(k)));
   readonly externalFailed = computed(() => PROVIDER_SOURCES.some((k) => this.failed().has(k)));

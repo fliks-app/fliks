@@ -225,6 +225,8 @@ const BREAKER_FAILURES: u32 = 3;
 /// Replays of a 429 or 503; an interactive one also stops at its wait budget.
 const RETRIES: u32 = 3;
 const SLOW_CALL_MS: u64 = 1_000;
+/// How long a call waits for the replay ahead of it to take its token.
+const REPLAY_YIELD_MS: u64 = 20;
 const DAY_MS: u64 = 86_400_000;
 /// The largest request body the host keeps to replay it.
 const MAX_REPLAY: usize = 64 * 1024;
@@ -311,6 +313,8 @@ struct Lane {
     limiter: Mutex<Limiter>,
     /// Waiters of each priority take their token in arrival order.
     turns: [tokio::sync::Mutex<()>; 2],
+    /// Replays of a throttled call: they keep their place, so the callers queued behind wait for them.
+    replaying: AtomicU32,
 }
 
 impl Lane {
@@ -318,6 +322,7 @@ impl Lane {
         Self {
             limiter: Mutex::new(Limiter::new(limits)),
             turns: Default::default(),
+            replaying: AtomicU32::new(0),
         }
     }
 }
@@ -535,16 +540,27 @@ impl Gate {
         waited: &mut u64,
         queued: Option<&Arc<RateWait>>,
         lane: &Lane,
+        replay: bool,
     ) -> Result<(), Refusal> {
         let _waiting = queued.map(RateWait::enter);
         let since = self.clock.now_ms();
-        let line = lane.turns[usize::from(p == Priority::Background)].lock();
-        let left = Duration::from_millis(budget_ms.saturating_sub(*waited));
-        let Ok(_turn) = tokio::time::timeout(left, line).await else {
-            return Err(self.refusal(429, Some(1), "rate limit reached, try again shortly"));
+        let _turn = if replay {
+            None
+        } else {
+            let line = lane.turns[usize::from(p == Priority::Background)].lock();
+            let left = Duration::from_millis(budget_ms.saturating_sub(*waited));
+            let Ok(turn) = tokio::time::timeout(left, line).await else {
+                return Err(self.refusal(429, Some(1), "rate limit reached, try again shortly"));
+            };
+            *waited += self.clock.now_ms().saturating_sub(since);
+            Some(turn)
         };
-        *waited += self.clock.now_ms().saturating_sub(since);
         loop {
+            if !replay && lane.replaying.load(Ordering::Acquire) > 0 {
+                self.clock.sleep(REPLAY_YIELD_MS).await;
+                *waited += REPLAY_YIELD_MS;
+                continue;
+            }
             let taken = lane
                 .limiter
                 .lock_clean()
@@ -618,13 +634,22 @@ impl Gate {
         let mut last: Option<Reply<R>> = None;
         loop {
             if !self.breaker.lock_clean().allow(self.clock.now_ms()) {
+                if retries > 0 {
+                    lane.replaying.fetch_sub(1, Ordering::AcqRel);
+                }
                 return Done::Refused(self.refusal(
                     503,
                     None,
                     "circuit open, upstream temporarily unreachable",
                 ));
             }
-            if let Err(refused) = self.admit(p, budget, &mut waited, queued, lane).await {
+            let admitted = self
+                .admit(p, budget, &mut waited, queued, lane, retries > 0)
+                .await;
+            if retries > 0 {
+                lane.replaying.fetch_sub(1, Ordering::AcqRel);
+            }
+            if let Err(refused) = admitted {
                 return match last {
                     Some(r) => {
                         self.settle(&r);
@@ -653,6 +678,7 @@ impl Gate {
                     Priority::Interactive => retries < RETRIES && waited + pause <= budget,
                 };
                 if fits && replayable() {
+                    lane.replaying.fetch_add(1, Ordering::AcqRel);
                     (retries, last) = (retries + 1, Some(reply));
                     continue;
                 }
@@ -1363,6 +1389,45 @@ mod tests {
         assert_eq!(hits(&h), 1);
         assert_eq!(sleeps(&clock), [4_000]);
         assert_eq!(failures(&g), 0);
+    }
+
+    #[tokio::test]
+    async fn a_replayed_call_goes_before_the_callers_queued_behind_it() {
+        let (g, _) = gate(Limits::new(1.0, 1));
+        let order = Mutex::new(Vec::new());
+        let run = |name: &'static str, first: u16| {
+            let tries = AtomicU32::new(0);
+            let order = &order;
+            let g = &g;
+            async move {
+                g.run(
+                    "",
+                    Interactive,
+                    Duration::MAX,
+                    None,
+                    || {
+                        order.lock_clean().push(name);
+                        let status = if tries.fetch_add(1, Ordering::Relaxed) == 0 {
+                            first
+                        } else {
+                            200
+                        };
+                        async move {
+                            Ok::<_, ()>(Reply {
+                                status,
+                                retry_after_ms: None,
+                                inner: (),
+                            })
+                        }
+                    },
+                    || true,
+                )
+                .await
+            }
+        };
+        let (a, b, c) = tokio::join!(run("a", 503), run("b", 200), run("c", 200));
+        assert!([a, b, c].iter().all(|d| status(d) == 200));
+        assert_eq!(*order.lock_clean(), ["a", "a", "b", "c"]);
     }
 
     #[tokio::test]

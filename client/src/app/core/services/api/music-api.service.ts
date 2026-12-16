@@ -64,9 +64,10 @@ export class MusicApiService {
     return abortable(this.http.get<MusicPersonRow[]>('/api/persons', { params }), signal);
   }
 
-  /** The library and the catalog of the music search, in one request. */
-  search(q: string, opts: { limit: number; catalog: boolean; kinds?: string }, signal?: AbortSignal): Promise<MusicSearchResult> {
+  /** The music search; `library: false` asks the catalog alone. */
+  search(q: string, opts: { limit: number; catalog: boolean; library?: boolean; kinds?: string }, signal?: AbortSignal): Promise<MusicSearchResult> {
     let params = new HttpParams().set('q', q).set('limit', opts.limit).set('catalog', opts.catalog ? 1 : 0);
+    if (opts.library === false) params = params.set('library', 0);
     if (opts.kinds) params = params.set('kinds', opts.kinds);
     return abortable(this.http.get<MusicSearchResult>('/api/music/search', { params }), signal);
   }

@@ -17,14 +17,13 @@ describe('ArtistRowComponent', () => {
     expect(render([]).nativeElement.querySelector('[data-testid=artist-row]')).toBeNull();
   });
 
-  it('emits the picked artist and links held ones to the library', () => {
+  it('emits the picked artist and marks held ones', () => {
     const a = { key: 'a', title: 'Alpha', cover: null, personId: 4 };
     const f = render([a, { key: 'b', title: 'Beta', cover: null }]);
     const picked: unknown[] = [];
     f.componentInstance.pick.subscribe((x) => picked.push(x));
-    f.nativeElement.querySelector('button').click();
+    f.nativeElement.querySelector('app-person-avatar-card a').click();
     expect(picked).toEqual([a]);
-    expect(f.nativeElement.querySelectorAll('a[href="/artists/4"]').length).toBe(1);
-    expect(f.nativeElement.querySelectorAll('a').length).toBe(1);
+    expect(f.nativeElement.querySelectorAll('app-person-avatar-card').length).toBe(2);
   });
 });

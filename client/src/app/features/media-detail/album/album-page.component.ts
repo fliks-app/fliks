@@ -1,3 +1,4 @@
+import { HitStateComponent } from '../../search/hit-state/hit-state';
 import { Component, ElementRef, afterRenderEffect, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
 import { NgTemplateOutlet } from '@angular/common';
@@ -65,7 +66,7 @@ interface DiscView {
   imports: [
     ModalComponent,
     AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
-    ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, PlayShuffleButtonsComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon],
+    ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, PlayShuffleButtonsComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon, HitStateComponent],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },
 })

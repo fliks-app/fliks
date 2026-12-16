@@ -2,7 +2,7 @@ import type { MediaType } from '../../core/enums/media-type.enum';
 import type { BooksApiService } from '../../core/services/api/books-api.service';
 import type { MediaService, SearchParams } from '../../core/services/api/media.service';
 import { searchResultKey, type MetadataService, type SearchHit, type SearchOptions } from '../../core/services/api/metadata.service';
-import type { MusicApiService } from '../../core/services/api/music-api.service';
+import type { MusicApiService, MusicSearchResult } from '../../core/services/api/music-api.service';
 import type { MoreList, SearchScope, SearchSource, SearchStateService } from '../../core/services/search-state.service';
 import type { SocialApiService } from '../../core/services/api/social-api.service';
 import type { PersonsApiService } from '../../core/services/api/persons-api.service';
@@ -25,6 +25,9 @@ export const SOURCES: Record<SearchScope, { local: SearchSource[]; provider: Sea
 };
 
 type MusicKind = 'tracks' | 'albums' | 'artists';
+
+/** The order the catalog's kinds are asked and answer in: the best-result priority. */
+const CATALOG_ORDER: MusicKind[] = ['artists', 'albums', 'tracks'];
 
 /** The kinds of the music search a scope lists; the other kinds of the one response are dropped. */
 export const MUSIC_KINDS: Partial<Record<SearchScope, MusicKind[]>> = {
@@ -63,6 +66,8 @@ export interface RunDeps {
   social: SocialApiService;
   persons: PersonsApiService;
   providerDelayMs?: number;
+  /** The server answers the library and the catalog as two calls (`SERVER_SINCE.musicSearchSplit`). */
+  splitMusic?: () => boolean;
 }
 
 /** Runs the sources of one query together: each lands in the state on its own, and a new run cancels the one before. */
@@ -81,6 +86,7 @@ export class SearchRunner {
     this.library = null;
     this.video.clear();
     this.d.state.pending.set(new Set());
+    this.d.state.musicPending.set(new Set());
   }
 
   private flag(list: 'canMore' | 'loadingMore', key: MoreList, on: boolean): void {
@@ -124,20 +130,49 @@ export class SearchRunner {
 
     const kinds = MUSIC_KINDS[scope] ?? [];
     const pick = <T>(kind: MusicKind, rows: T[]): T[] => (kinds.includes(kind) ? rows : []);
+    const catalogOn = opts.external && q.length >= PROVIDER_MIN_CHARS && kinds.length > 0;
+    const musicAsk = { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, kinds: kinds.join(',') };
+    const split = this.d.splitMusic?.() ?? true;
+    const setCatalog = (r: MusicSearchResult, of: MusicKind[] = kinds) => {
+      if (of.includes('albums')) s.albumHits.set(r.catalog.albums);
+      if (of.includes('tracks')) s.recordingHits.set(r.catalog.recordings);
+      if (of.includes('artists')) s.artistHits.set(r.catalog.artists);
+      if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music-catalog'));
+    };
+    // The library's rows never wait for a provider; a server before the split answers both in one call.
     const musicJob = async () => {
-      const r = await music.search(q, { limit: kinds.length === 3 ? MUSIC_LIMIT : MUSIC_TAB_LIMIT, catalog: opts.external && q.length >= PROVIDER_MIN_CHARS, kinds: kinds.join(',') }, signal);
+      const r = await music.search(q, { ...musicAsk, catalog: catalogOn && !split }, signal);
       if (signal.aborted) return;
       s.localAlbums.set(pick('albums', r.library.albums));
       s.localTracks.set(pick('tracks', r.library.tracks));
       s.localArtists.set(pick('artists', r.library.artists));
-      s.albumHits.set(pick('albums', r.catalog.albums));
-      s.recordingHits.set(pick('tracks', r.catalog.recordings));
-      s.artistHits.set(pick('artists', r.catalog.artists));
-      if (r.catalogFailed) s.failed.update((f) => new Set(f).add('music'));
+      if (!split) setCatalog(r);
     };
+    // Artists first, then albums, then tracks: each lands as its own walk answers, in best-result order.
+    // A musicSearch provider answers every kind in one walk, so the rest go as one call once it shows.
+    const catalogJob = async () => {
+      const groups = CATALOG_ORDER.filter((k) => kinds.includes(k)).map((k) => [k]);
+      while (groups.length) {
+        const group = groups.shift()!;
+        try {
+          const r = await music.search(q, { ...musicAsk, kinds: group.join(','), catalog: true, library: false }, signal);
+          if (signal.aborted) return;
+          setCatalog(r, group);
+          if (r.provider && groups.length) groups.splice(0, groups.length, groups.flat());
+        } catch (e) {
+          if (signal.aborted || isAbort(e)) return;
+          s.failed.update((f) => new Set(f).add('music-catalog'));
+        } finally {
+          if (!signal.aborted) s.musicPending.update((p) => new Set([...p].filter((k) => !group.includes(k))));
+        }
+      }
+    };
+    s.musicPending.set(new Set(catalogOn && split ? kinds : []));
+    if (!catalogOn) for (const l of [s.albumHits, s.recordingHits, s.artistHits]) l.set([]);
     const jobs: [SearchSource, (() => Promise<void>)][] = [
       ['media', async () => s.localResults.set(await this.libraryRows(q, scope, opts.mediaParams, mediaSignal))],
       ['music', musicJob],
+      ['music-catalog', catalogJob],
       ['authors', async () => s.localAuthors.set(await books.persons({ role: 'author', q, limit: 12 }, signal))],
       ['series', async () => s.localSeries.set(await books.collections({ kind: 'book', q, limit: 12 }, signal))],
       ['persons', async () => s.localPersons.set(await persons.search(q, signal))],
@@ -147,7 +182,7 @@ export class SearchRunner {
       ['book', async () => s.bookHits.set(await metadata.search('book', q, {}, signal))],
       ['podcast', async () => s.podcastHits.set((await metadata.search('podcast', q, {}, signal)).map((h) => ({ ...h, mediaType: 'podcast' as const })))],
     ];
-    const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k));
+    const asked = jobs.filter(([k]) => local.includes(k) || provider.includes(k) || (k === 'music-catalog' && catalogOn && split));
     s.pending.set(new Set(asked.map(([k]) => k)));
     for (const [key, job] of asked) {
       const late = provider.includes(key) && wait > 0;

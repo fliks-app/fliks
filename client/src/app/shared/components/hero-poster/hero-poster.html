@@ -36,6 +36,7 @@
   } @else {
     <div
       class="rounded-xl bg-base-300 flex items-center justify-center text-base-content/60"
+      [style.view-transition-name]="viewTransitionName()"
       [class.aspect-2/3]="mode() === 'poster' && !square()"
       [class.aspect-square]="square()"
       [class.aspect-video]="mode() === 'still'"

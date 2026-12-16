@@ -1,0 +1,80 @@
+<section class="flex flex-col gap-3 rounded-box bg-base-200 p-4" data-testid="best-result" [attr.aria-label]="'search.best_result' | translate">
+  <div class="flex items-center gap-4">
+    <ng-content select="[cover]" />
+    <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <span class="text-sm font-medium uppercase tracking-wide text-base-content/60">{{ 'search.best_result' | translate }}</span>
+      <span class="truncate text-xl font-semibold" data-testid="best-title">{{ item().title }}</span>
+      @if (item().subtitle) {
+        <span class="truncate text-sm text-base-content/60">{{ item().subtitle }}{{ duration() ? ' · ' + duration() : '' }}</span>
+      }
+      <div class="flex h-6 items-center text-sm" data-testid="best-status">
+        @switch (item().kind) {
+          @case ('artist') {
+            @if (item().personId == null) {
+              <span class="text-base-content/60">{{ 'search.state_catalog' | translate }}</span>
+            } @else if (disco(); as d) {
+              <span>{{ 'search.best_artist_summary' | translate: { albums: ('music.album_count' | translatePlural: d.albums.length), tracks: ('music.track_count' | translatePlural: (d.stats?.trackCount ?? 0)) } }}</span>
+            } @else if (loading()) {
+              <span class="h-4 w-48 animate-pulse rounded bg-base-300/60" aria-hidden="true"></span>
+            }
+          }
+          @default {
+            @if (partial(); as p) {
+              <span>{{ 'search.best_album_partial' | translate: { owned: p.owned, total: p.total } }}</span>
+            } @else {
+              <span class="text-base-content/60">{{ 'search.state_' + item().state | translate }}</span>
+            }
+          }
+        }
+      </div>
+    </div>
+    @if (item().kind !== 'artist' && canAdd()) {
+      <app-hit-state [state]="item().state" [canAct]="canAct()" [auto]="auto()" (add)="add.emit(item())" />
+    }
+  </div>
+
+  @if (item().kind === 'track' && item().mediaId != null) {
+    <p class="flex h-6 items-center gap-2 text-sm text-base-content/60" data-testid="best-track-album">
+      <span class="truncate">{{ 'search.track_in_album' | translate: { album: media()?.title ?? item().recording?.album?.title ?? '' } }}</span>
+      @if (partial(); as p) {
+        <span class="shrink-0">· {{ 'search.state_partial' | translatePlural: p.owned : p }}</span>
+      }
+    </p>
+  }
+
+  @if (showTracks()) {
+    <ul class="scroll-ring-safe overflow-y-auto" [attr.tabindex]="tracks().length > listRows ? 0 : null" [style.height.rem]="listRem()" data-testid="best-tracks">
+      @if (tracks().length) {
+        @for (t of tracks(); track t.itemId) {
+          <li class="flex h-7 items-center gap-2 text-sm" [class.opacity-60]="!t.hasFile">
+            <svg [lucideIcon]="t.hasFile ? icons.Check : icons.Minus" class="size-4 shrink-0" [class.text-success]="t.hasFile" role="img" [attr.aria-label]="(t.hasFile ? 'search.state_owned' : 'search.track_missing') | translate"></svg>
+            <span class="min-w-0 flex-1 truncate">{{ t.title }}</span>
+            <span class="text-sm tabular-nums text-base-content/60">{{ t.durationSeconds ? formatTime(t.durationSeconds) : '' }}</span>
+          </li>
+        }
+      } @else if (loading()) {
+        <li class="h-full animate-pulse rounded bg-base-300/40" aria-hidden="true"></li>
+      }
+    </ul>
+  }
+
+  <div class="flex min-h-11 flex-wrap items-center gap-2">
+    @switch (item().kind) {
+      @case ('artist') {
+        <button type="button" class="btn btn-primary btn-sm" data-card-link data-testid="best-open" (click)="openItem()">{{ 'search.open_artist' | translate }}</button>
+      }
+      @case ('album') {
+        @if (owned() > 0) {
+          <button type="button" class="btn btn-primary btn-sm" data-card-link data-testid="best-play" (click)="play()">{{ 'music.play' | translate }}</button>
+        }
+        <button type="button" class="btn btn-ghost btn-sm" data-card-link data-testid="best-open" (click)="openItem()">{{ 'search.open_album' | translate }}</button>
+      }
+      @default {
+        @if (trackIsOwned()) {
+          <button type="button" class="btn btn-primary btn-sm" data-card-link data-testid="best-play" (click)="play()">{{ 'music.play' | translate }}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-card-link (click)="enqueue()">{{ 'music.add_to_queue' | translate }}</button>
+        }
+      }
+    }
+  </div>
+</section>

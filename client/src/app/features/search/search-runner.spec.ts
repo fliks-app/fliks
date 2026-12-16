@@ -44,9 +44,10 @@ function setup(delay = 0) {
       search: (k: string, q: string, o: unknown, s?: AbortSignal) => searchAnswer(k, q, o, s).then((a) => (a as { hits: unknown[] }).hits),
     } as never,
     music: {
-      search: (q: string, o: unknown, s?: AbortSignal) => {
-        (calls['music'] ??= []).push([q, o]);
-        return ask('music', s);
+      search: (q: string, o: { library?: boolean }, s?: AbortSignal) => {
+        const name = o.library === false ? 'music-catalog' : 'music';
+        (calls[name] ??= []).push([q, o]);
+        return ask(name, s);
       },
     } as never,
     books: { persons: (_q: unknown, s?: AbortSignal) => ask('authors', s), collections: (_q: unknown, s?: AbortSignal) => ask('series', s) } as never,
@@ -63,7 +64,7 @@ describe('SearchRunner', () => {
   it('starts the library and the provider calls of the All chip together', () => {
     const { runner, asked } = setup();
     runner.run('matrix', 'all', { external: true, people: false, mediaParams: {} });
-    expect(Object.keys(asked).sort()).toEqual(['book', 'media', 'movie', 'music', 'persons', 'series']);
+    expect(Object.keys(asked).sort()).toEqual(['book', 'media', 'movie', 'music', 'music-catalog', 'persons', 'series']);
   });
 
   it('asks the podcast providers for the podcast scope and tags the hits', async () => {
@@ -106,41 +107,65 @@ describe('SearchRunner', () => {
     ...extra,
   });
 
-  it('asks the music scope in one request and fills every list from it', async () => {
+  it('asks the library, then the catalog one kind at a time, artists first', async () => {
     const { runner, asked, calls, state } = setup(350);
     runner.run('sample', 'music', { external: true, people: false, mediaParams: {} });
-    expect(Object.keys(asked)).toEqual(['music']);
-    expect(calls['music']).toEqual([['sample', { limit: 10, catalog: true, kinds: 'tracks,albums,artists' }]]);
-    expect(state.pending().has('music')).toBe(true);
+    expect(Object.keys(asked).sort()).toEqual(['music', 'music-catalog']);
+    expect(calls['music']).toEqual([['sample', { limit: 10, catalog: false, kinds: 'tracks,albums,artists' }]]);
+    expect(calls['music-catalog']).toEqual([['sample', { limit: 10, catalog: true, library: false, kinds: 'artists' }]]);
+    expect([...state.musicPending()].sort()).toEqual(['albums', 'artists', 'tracks']);
     asked['music']![0]!.resolve(answer());
-    await vi.waitFor(() => expect(state.albumHits()).toHaveLength(1));
-    expect(state.localAlbums().map((m) => m.title)).toEqual(['Sample Album']);
+    await vi.waitFor(() => expect(state.localAlbums()).toHaveLength(1));
     expect(state.localTracks()).toHaveLength(1);
     expect(state.localArtists()).toHaveLength(1);
-    expect(state.artistHits()).toHaveLength(1);
-    expect(state.recordingHits()).toHaveLength(1);
+    expect(state.albumHits()).toEqual([]);
+    asked['music-catalog']![0]!.resolve(answer({ provider: null }));
+    await vi.waitFor(() => expect(state.artistHits()).toHaveLength(1));
+    expect(state.albumHits()).toEqual([]);
+    expect([...state.musicPending()].sort()).toEqual(['albums', 'tracks']);
+    expect(calls['music-catalog']![1]![1]).toMatchObject({ kinds: 'albums' });
+    asked['music-catalog']![1]!.resolve(answer({ provider: null }));
+    await vi.waitFor(() => expect(state.albumHits()).toHaveLength(1));
+    expect(state.recordingHits()).toEqual([]);
+    asked['music-catalog']![2]!.resolve(answer({ provider: null }));
+    await vi.waitFor(() => expect(state.recordingHits()).toHaveLength(1));
+    expect(state.musicPending().size).toBe(0);
     expect(state.pending().size).toBe(0);
     expect(state.failed().size).toBe(0);
+  });
+
+  it('asks the other kinds in one call once a provider answers the first', async () => {
+    const { runner, asked, calls, state } = setup();
+    runner.run('sample', 'music', { external: true, people: false, mediaParams: {} });
+    asked['music-catalog']![0]!.resolve(answer());
+    await vi.waitFor(() => expect(calls['music-catalog']).toHaveLength(2));
+    expect(calls['music-catalog']![1]![1]).toMatchObject({ kinds: 'albums,tracks' });
+    asked['music-catalog']![1]!.resolve(answer());
+    await vi.waitFor(() => expect(state.recordingHits()).toHaveLength(1));
+    expect(state.albumHits()).toHaveLength(1);
+    expect(state.musicPending().size).toBe(0);
   });
 
   it('skips the catalog when external search is off or the query is short, and widens a kind tab', () => {
     const a = setup();
     a.runner.run('sample', 'music-tracks', { external: false, people: false, mediaParams: {} });
     expect(a.calls['music']).toEqual([['sample', { limit: 25, catalog: false, kinds: 'tracks' }]]);
+    expect(a.calls['music-catalog']).toBeUndefined();
     TestBed.resetTestingModule();
     const b = setup();
     b.runner.run('s', 'music', { external: true, people: false, mediaParams: {} });
-    expect(b.calls['music']![0]![1]).toMatchObject({ catalog: false });
+    expect(b.calls['music-catalog']).toBeUndefined();
   });
 
   it('lists only the kind of a tab, and flags a catalog that failed', async () => {
     const { runner, asked, state } = setup();
     runner.run('sample', 'music-artists', { external: true, people: false, mediaParams: {} });
-    asked['music']![0]!.resolve(answer({ catalogFailed: true }));
+    asked['music']![0]!.resolve(answer());
+    asked['music-catalog']![0]!.resolve(answer({ catalogFailed: true, provider: null }));
     await vi.waitFor(() => expect(state.artistHits()).toHaveLength(1));
     expect(state.albumHits()).toEqual([]);
     expect(state.localTracks()).toEqual([]);
-    expect(state.failed().has('music')).toBe(true);
+    expect(state.failed().has('music-catalog')).toBe(true);
   });
 
   it('asks the providers from two characters and never when external search is off', () => {

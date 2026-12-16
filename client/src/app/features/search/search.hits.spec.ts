@@ -149,7 +149,7 @@ describe('SearchComponent hits', () => {
     expect(albumTracks).toHaveBeenCalledWith(9);
     expect(playTracks).toHaveBeenCalledWith([{ itemId: 3 }, { itemId: 4 }], 1);
     await v.openItem(v.musicCatalog().tracks[1]!);
-    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'rel'], { queryParams: { track: 'n' } });
+    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'rel'], { queryParams: { track: 'n' }, state: { preview: expect.objectContaining({ externalId: 'rel' }) } });
   });
 
   it('opens a provider artist on its catalog page, creating no person', async () => {
@@ -159,9 +159,9 @@ describe('SearchComponent hits', () => {
     state.artistHits.set([a, { ...a, externalId: 'z', personId: 5 }]);
     const v = c as unknown as View;
     await v.openItem(v.musicCatalog().artists[0]!);
-    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'x']);
+    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'x'], { state: { preview: expect.objectContaining({ externalId: 'x' }) } });
     await v.openItem(v.musicCatalog().artists[1]!);
-    expect(navigate).toHaveBeenLastCalledWith(['/discover/artist', 'musicbrainz', 'z']);
+    expect(navigate).toHaveBeenLastCalledWith(['/discover/artist', 'musicbrainz', 'z'], { state: { preview: expect.objectContaining({ externalId: 'z' }) } });
   });
 
   it('resolves a search-only artist to its MusicBrainz page, even when the library holds it', async () => {
@@ -171,7 +171,7 @@ describe('SearchComponent hits', () => {
     const v = c as unknown as View;
     await v.openItem(v.musicCatalog().artists[0]!);
     expect(resolve).toHaveBeenCalledWith({ kind: 'artist', provider: 'deezer', externalId: '7', title: 'N', artist: undefined });
-    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'g']);
+    expect(navigate).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'g'], { state: { preview: expect.objectContaining({ externalId: 'g' }) } });
   });
 
   it('opens a library artist on its library page', async () => {
@@ -180,7 +180,7 @@ describe('SearchComponent hits', () => {
     state.localArtists.set([{ id: 3, name: 'N', avatarUrl: null } as never]);
     const v = c as unknown as { musicLibrary(): { artists: object[] }; openItem(i: object): Promise<void> };
     await v.openItem(v.musicLibrary().artists[0]!);
-    expect(navigate).toHaveBeenCalledWith(['/artists', 3]);
+    expect(navigate).toHaveBeenCalledWith(['/artists', 3], { state: { person: { id: 3, name: 'N', avatarUrl: null } } });
   });
 
   it('keeps a held podcast out of the catalog list and badges it', () => {
@@ -199,7 +199,7 @@ describe('SearchComponent hits', () => {
     const v = c as unknown as View;
     await v.openItem(v.musicCatalog().albums[0]!);
     expect(resolve).toHaveBeenCalledWith({ kind: 'album', provider: 'acme', externalId: 'd1', title: 'Sample Album', artist: 'Sample Artist' });
-    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'g'], { queryParams: undefined });
+    expect(navigate).toHaveBeenCalledWith(['/discover/album', 'musicbrainz', 'g'], { queryParams: undefined, state: { preview: expect.objectContaining({ externalId: 'g' }) } });
     await v.openItem(v.musicCatalog().albums[0]!);
     expect(resolve).toHaveBeenCalledTimes(1);
   });

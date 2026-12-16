@@ -303,6 +303,19 @@ async fn the_music_search_answers_the_library_and_one_catalog_call_with_marks_by
     );
     assert_eq!(c["artists"][0]["personId"], 1);
     assert!(c["artists"][0]["imageUrl"].is_string());
+    let (hit, stats) = (&c["albums"][0], &v["library"]["albums"][0]["episodeStats"]);
+    assert!(
+        hit["trackCount"].is_i64() && hit["ownedTrackCount"].is_i64(),
+        "{hit}"
+    );
+    assert_eq!(
+        (
+            stats["totalEpisodes"].clone(),
+            stats["downloadedEpisodes"].clone()
+        ),
+        (hit["trackCount"].clone(), hit["ownedTrackCount"].clone()),
+        "one definition for both"
+    );
     assert_eq!(
         (
             c["recordings"][0]["trackId"].as_i64(),

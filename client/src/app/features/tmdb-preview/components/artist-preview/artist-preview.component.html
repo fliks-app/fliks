@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-6 pt-4">
   @if (head(); as h) {
-    <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero">
+    <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero" [viewTransitionName]="posterTransitionName()">
       @if (subtitle()) {
         <p class="text-sm text-base-content/60">{{ subtitle() }}</p>
       }

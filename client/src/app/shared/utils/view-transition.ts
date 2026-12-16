@@ -20,6 +20,12 @@ export function clearPosterStamps(): void {
   clearHeroTitle();
 }
 
+/** The stamped card was resolved to another page since the press: it takes that page's name. */
+export function renameStamp(name: string): void {
+  const el = stamped[0];
+  if (el) el.style.viewTransitionName = name;
+}
+
 export function clearHeroTitle(): void {
   heroTitle?.style.removeProperty('view-transition-name');
   heroTitle?.removeAttribute(STAMPED);
@@ -123,6 +129,8 @@ const POSTER_ROUTES = new Set<string | undefined>([
   'discover/movie/:provider/:externalId',
   'discover/tv/:provider/:externalId',
   'discover/book/:provider/:externalId',
+  'discover/album/:provider/:externalId',
+  'discover/artist/:provider/:externalId',
   'parties/:id',
   'playlists/:id',
   'artists/:id',

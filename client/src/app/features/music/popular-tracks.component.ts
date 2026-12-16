@@ -1,3 +1,4 @@
+import { HitStateComponent } from '../search/hit-state/hit-state';
 import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -17,7 +18,7 @@ import { trackRowRequest } from './music-utils';
 /** An artist's most listened tracks: the held ones play; with `wantable`, a missing one can be requested. */
 @Component({
   selector: 'app-popular-tracks',
-  imports: [NgTemplateOutlet, TranslatePipe, ResolveUrlPipe, CachedSrcDirective, AddDialogComponent, TrackLineComponent, LucideDynamicIcon],
+  imports: [NgTemplateOutlet, TranslatePipe, ResolveUrlPipe, CachedSrcDirective, AddDialogComponent, TrackLineComponent, LucideDynamicIcon, HitStateComponent],
   templateUrl: './popular-tracks.component.html',
 })
 export class PopularTracksComponent {

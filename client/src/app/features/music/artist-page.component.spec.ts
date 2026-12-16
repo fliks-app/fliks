@@ -132,7 +132,7 @@ describe('ArtistPageComponent', () => {
     expect(rows.length).toBe(2);
     rows[0]!.querySelector<HTMLButtonElement>('button')!.click();
     expect(playTracks).toHaveBeenCalledOnce();
-    expect(el.querySelector('[data-testid="add-track"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hit-add"]')).toBeNull();
   });
 
   it('says the discography failed instead of no albums, and retries', async () => {

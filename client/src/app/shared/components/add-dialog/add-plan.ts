@@ -13,6 +13,8 @@ export interface AddRequest {
   title: string;
   /** Music: one track of the album is wanted, not the whole album. */
   recording?: { externalId: string; albumExternalId: string };
+  /** Music: these tracks of the album, a held one being completed, in place of the whole album. */
+  recordings?: string[];
   /** A page that shows the choices anyway always opens the dialog. */
   alwaysAsk?: boolean;
   /** What a video request is keyed by, when it is not the provider and id above. */
@@ -97,7 +99,7 @@ export function profileDefaults(lib: LibrarySummary | null, c: Choices) {
 /** Whether the add needs no question: one library takes the kind (a track: or the remembered one fits) and nothing else is to be picked. */
 export function askNothing(req: AddRequest, c: Choices): boolean {
   if (req.alwaysAsk || req.pending?.length || req.requesterCount || kindOf(req.kind).hasSeasons) return false;
-  if (req.kind === 'album' && !req.recording) return false;
+  if (req.kind === 'album' && !req.recording && !req.recordings) return false;
   const fit = compatible(c.libraries, req.kind);
   if (req.kind === 'album') return fit.length > 0 && c.wantQuality.length > 0 && (fit.length === 1 || fit.some((l) => l.id === lastLibrary('album')));
   if (fit.length !== 1) return false;

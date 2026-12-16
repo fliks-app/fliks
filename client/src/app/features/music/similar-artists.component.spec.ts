@@ -35,7 +35,7 @@ describe('SimilarArtistsComponent', () => {
     const f = await render([artist({ personId: 7 }), artist({ name: 'Beta', provider: 'deezer', externalId: 'd2', resolve: true })]);
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     api.resolve.mockResolvedValue({ provider: 'musicbrainz', externalId: 'm2' });
-    const buttons = f.nativeElement.querySelectorAll('button');
+    const buttons = f.nativeElement.querySelectorAll('app-person-avatar-card a');
     buttons[0].click();
     expect(nav).toHaveBeenCalledWith(['/artists', 7]);
     buttons[1].click();
@@ -49,12 +49,12 @@ describe('SimilarArtistsComponent', () => {
     let done!: (v: unknown) => void;
     api.resolve.mockReset();
     api.resolve.mockReturnValue(new Promise((r) => (done = r)));
-    const button = f.nativeElement.querySelector('button');
+    const button = f.nativeElement.querySelector('app-person-avatar-card a');
     button.click();
     button.click();
     f.detectChanges();
     expect(api.resolve).toHaveBeenCalledTimes(1);
-    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.closest('app-person-avatar-card').getAttribute('aria-busy')).toBe('true');
     done({ provider: 'musicbrainz', externalId: 'm2' });
     await f.whenStable();
   });

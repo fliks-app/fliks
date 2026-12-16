@@ -8,6 +8,7 @@ import { PersonHeaderComponent } from '../../../../shared/components/person-head
 import { DiscographyViewComponent } from '../../../music/discography-view.component';
 import { SimilarArtistsComponent } from '../../../music/similar-artists.component';
 import { musicbrainzId } from '../../../../core/utils/catalog-link';
+import { previewPosterName } from '../../../../shared/utils/view-transition';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 
 /** The catalog page of an artist a provider knows: the card first, then the discography in its own request; reading it writes nothing. */
@@ -24,6 +25,7 @@ export class ArtistPreviewComponent implements OnInit {
   readonly externalId = input.required<string>();
   readonly seed = input<PreviewSeed | null>(null);
 
+  protected readonly posterTransitionName = computed(() => previewPosterName('artist', this.provider(), this.externalId()));
   protected readonly page = signal<ArtistCard | null>(null);
   protected readonly failed = signal(false);
   protected readonly discography = signal<ArtistDiscography | null>(null);

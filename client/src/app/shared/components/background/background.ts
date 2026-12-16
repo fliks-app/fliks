@@ -129,6 +129,13 @@ export class BackgroundComponent {
       });
   }
 
+  /** An image that cannot load leaves no backdrop rather than the previous page's. */
+  onError(index: number): void {
+    if (index !== this.pending) return;
+    this.pending = null;
+    this.show(null);
+  }
+
   layerClass(index: number): string {
     const active = this.active();
     const fade = this.reduced || this.instant() ? '' : ' transition-opacity duration-1500';
