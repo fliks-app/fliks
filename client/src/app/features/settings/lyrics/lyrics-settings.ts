@@ -1,18 +1,10 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, Signal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import {
-  CdkDrag,
-  CdkDragHandle,
-  CdkDragPlaceholder,
-  CdkDropList,
-  moveItemInArray,
-} from '@angular/cdk/drag-drop';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../../shared/icons';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
-import { TvService } from '../../../core/services/tv.service';
-import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import type { PluginUiEntry } from '../../../core/plugin-ui/plugin-ui-response';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
+import { moveInOrder, ProviderOrderComponent, ProviderRow } from '../../../shared/components/provider-order/provider-order';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
@@ -24,6 +16,8 @@ const KEYS = {
   sidecars: 'lyrics.sidecars',
   writeBack: 'lyrics.write_back',
   autoFetch: 'lyrics.auto_fetch',
+  discoveryOrder: 'music.discovery_order',
+  discoveryDisabled: 'music.discovery_disabled',
 };
 
 export function listOf(raw: string | null | undefined): string[] {
@@ -46,11 +40,6 @@ export function ranked(shown: string[], stored: string[]): string[] {
   return shown.map((n, i) => ({ n, i })).sort((a, b) => rank(a.n) - rank(b.n) || a.i - b.i).map((x) => x.n);
 }
 
-interface Row {
-  namespace: string;
-  name: string;
-}
-
 export function listJson(text: string, split: RegExp): string {
   return JSON.stringify(
     text
@@ -60,28 +49,48 @@ export function listJson(text: string, split: RegExp): string {
   );
 }
 
+/** An admin-ordered list of the providers declaring one capability, with on/off per provider. */
+class ProviderList {
+  /** The stored order, kept whole so a namespace whose plugin is not installed keeps its slot. */
+  readonly order = signal<string[]>([]);
+  readonly disabled = signal<ReadonlySet<string>>(new Set());
+  readonly rows: Signal<ProviderRow[]>;
+
+  constructor(names: Signal<Map<string, string>>) {
+    this.rows = computed(() =>
+      ranked([...names().keys()], this.order()).map((namespace) => ({ namespace, name: names().get(namespace)! })),
+    );
+  }
+
+  load(order: string | null | undefined, disabled: string | null | undefined) {
+    this.order.set(listOf(order));
+    this.disabled.set(new Set(listOf(disabled)));
+  }
+
+  move(from: number, to: number) {
+    const next = moveInOrder(this.order(), this.rows().map((r) => r.namespace), from, to);
+    if (next) this.order.set(next);
+  }
+
+  toggle(namespace: string, on: boolean) {
+    const next = new Set(this.disabled());
+    if (on) next.delete(namespace);
+    else next.add(namespace);
+    this.disabled.set(next);
+  }
+}
+
 @Component({
   selector: 'app-lyrics-settings',
-  imports: [
-    LoadFailedComponent,
-    FormsModule,
-    TranslatePipe,
-    ToggleFieldComponent,
-    CdkDropList,
-    DropListSettleDirective,
-    CdkDrag,
-    CdkDragHandle,
-    CdkDragPlaceholder, LucideDynamicIcon],
+  imports: [LoadFailedComponent, FormsModule, TranslatePipe, ToggleFieldComponent, ProviderOrderComponent],
   templateUrl: './lyrics-settings.html',
 })
 export class LyricsSettingsComponent implements OnInit {
-  protected readonly icons = icons;
-
   private readonly api = inject(SettingsApiService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly registry = inject(PluginUiRegistryService);
-  readonly tv = inject(TvService);
+  private readonly version = inject(ServerVersionService);
 
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
@@ -90,22 +99,21 @@ export class LyricsSettingsComponent implements OnInit {
   readonly autoFetch = signal(true);
   readonly writeBack = signal(false);
   readonly sidecars = signal('');
-  /** The stored order, kept whole so a namespace whose plugin is not installed keeps its slot. */
-  private readonly order = signal<string[]>([]);
-  readonly disabled = signal<ReadonlySet<string>>(new Set());
 
-  private readonly names = computed(() => {
-    const out = new Map<string, string>();
-    for (const e of this.registry.pluginEntries()) {
-      if (e.provider?.lyrics) for (const n of e.provider.namespaces) out.set(n, e.name ?? e.pluginId);
-    }
-    return out;
-  });
-  readonly rows = computed<Row[]>(() =>
-    ranked([...this.names().keys()], this.order()).map((namespace) => ({
-      namespace,
-      name: this.names().get(namespace)!,
-    })),
+  private namesOf(has: (p: NonNullable<PluginUiEntry['provider']>) => boolean) {
+    return computed(() => {
+      const out = new Map<string, string>();
+      for (const e of this.registry.pluginEntries()) {
+        if (e.provider && has(e.provider)) for (const n of e.provider.namespaces) out.set(n, e.name ?? e.pluginId);
+      }
+      return out;
+    });
+  }
+
+  readonly lyricsProviders = new ProviderList(this.namesOf((p) => !!p.lyrics));
+  readonly discovery = new ProviderList(this.namesOf((p) => !!p.discovery?.length));
+  readonly showDiscovery = computed(
+    () => this.version.supports(SERVER_SINCE.musicDiscovery) && this.discovery.rows().length > 0,
   );
 
   ngOnInit(): void {
@@ -119,8 +127,8 @@ export class LyricsSettingsComponent implements OnInit {
       const map = await this.api.getAll(true);
       this.autoFetch.set(map[KEYS.autoFetch] !== 'false');
       this.writeBack.set(map[KEYS.writeBack] === 'true');
-      this.order.set(listOf(map[KEYS.order]));
-      this.disabled.set(new Set(listOf(map[KEYS.disabled])));
+      this.lyricsProviders.load(map[KEYS.order], map[KEYS.disabled]);
+      this.discovery.load(map[KEYS.discoveryOrder], map[KEYS.discoveryDisabled]);
       this.sidecars.set(listText(map[KEYS.sidecars], ', '));
     } catch {
       this.loadFailed.set(true);
@@ -129,30 +137,20 @@ export class LyricsSettingsComponent implements OnInit {
     }
   }
 
-  reorder(from: number, to: number) {
-    const shown = this.rows().map((r) => r.namespace);
-    if (from === to || to < 0 || to >= shown.length) return;
-    moveItemInArray(shown, from, to);
-    const set = new Set(shown);
-    const base = [...this.order(), ...shown.filter((n) => !this.order().includes(n))];
-    this.order.set(base.map((n) => (set.has(n) ? shown.shift()! : n)));
-  }
-
-  toggle(namespace: string, on: boolean) {
-    const next = new Set(this.disabled());
-    if (on) next.delete(namespace);
-    else next.add(namespace);
-    this.disabled.set(next);
-  }
-
   async save() {
     this.saving.set(true);
     try {
       await this.api.setBulk({
         [KEYS.autoFetch]: String(this.autoFetch()),
         [KEYS.writeBack]: String(this.writeBack()),
-        [KEYS.order]: JSON.stringify(this.order()),
-        [KEYS.disabled]: JSON.stringify([...this.disabled()]),
+        [KEYS.order]: JSON.stringify(this.lyricsProviders.order()),
+        [KEYS.disabled]: JSON.stringify([...this.lyricsProviders.disabled()]),
+        ...(this.showDiscovery()
+          ? {
+              [KEYS.discoveryOrder]: JSON.stringify(this.discovery.order()),
+              [KEYS.discoveryDisabled]: JSON.stringify([...this.discovery.disabled()]),
+            }
+          : {}),
         [KEYS.sidecars]: listJson(this.sidecars(), /[,\s]+/),
       });
       this.toast.success(this.translate.instant('settings.lyrics.saved'));

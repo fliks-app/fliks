@@ -45,6 +45,7 @@ import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { MediaCardComponent, CardBadge, SEARCH_CARD_CONTEXT } from '../../shared/components/media-card/media-card';
 import { HorizontalScrollerComponent } from '../../shared/components/horizontal-scroller';
+import { ArtistRowComponent } from '../../shared/components/artist-row/artist-row';
 import { NgTemplateOutlet } from '@angular/common';
 import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { SearchFiltersComponent } from '../../shared/components/search-filters/search-filters';
@@ -85,7 +86,7 @@ const discoveryKind = (s: SearchScope): 'all' | MediaType | null =>
 
 @Component({
   selector: 'app-search',
-  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, HitStateComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
+  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, ArtistRowComponent, HitStateComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
   templateUrl: './search.html',
   providers: [{ provide: SEARCH_CARD_CONTEXT, useValue: true }],
 })

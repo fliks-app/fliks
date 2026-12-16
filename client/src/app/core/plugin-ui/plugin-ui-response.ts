@@ -36,5 +36,5 @@ export interface PluginUiEntry {
   /** Present on an acquisition provider (a plugin declaring `ui.releasePicker`). */
   acquisition?: AcquisitionEntry;
   /** Present on a metadata provider plugin. */
-  provider?: { namespaces: string[]; kinds: string[]; lyrics?: boolean };
+  provider?: { namespaces: string[]; kinds: string[]; lyrics?: boolean; discovery?: string[] };
 }

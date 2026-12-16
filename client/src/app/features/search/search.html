@@ -480,19 +480,7 @@
   }
 
   @if (m.artists.length) {
-    <app-horizontal-scroller [title]="'music.section_artists' | translate" class="block min-h-48" data-testid="music-artists">
-      @for (i of m.artists; track i.key) {
-        <div class="flex w-28 shrink-0 flex-col items-center gap-1 text-center">
-          <button type="button" class="flex w-full flex-col items-center gap-2 rounded-lg p-1 focus-visible:outline-2" [class.opacity-60]="i.state === 'pending'" [attr.aria-busy]="i.state === 'pending'" data-card-link (click)="openItem(i)">
-            <ng-container *ngTemplateOutlet="cover; context: { $implicit: i.cover, cls: 'size-24', round: true, name: i.title }" />
-            <span class="w-full truncate text-sm font-medium">{{ i.title }}</span>
-          </button>
-          @if (zone === 'catalog' && i.personId != null) {
-            <a class="link text-sm" data-card-link [routerLink]="['/artists', i.personId]">{{ 'search.state_owned' | translate }}</a>
-          }
-        </div>
-      }
-    </app-horizontal-scroller>
+    <app-artist-row [heading]="'music.section_artists' | translate" [artists]="m.artists" [libraryLink]="zone === 'catalog'" (pick)="openItem($event)" />
   } @else if (zone === 'catalog' && musicLoading() && asksArtists()) {
     <div class="h-48" aria-hidden="true"><div class="h-48 rounded-lg bg-base-300/40 animate-pulse"></div></div>
   }

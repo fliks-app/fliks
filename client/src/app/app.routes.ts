@@ -634,7 +634,8 @@ export const routes: Routes = [
           { path: 'api-keys', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/api-keys/api-keys').then((m) => m.ApiKeysSettingsComponent) },
           { path: 'sso', canActivate: [isAdminGuard], loadComponent: () => import('./features/settings/sso/sso').then((m) => m.SsoSettingsComponent) },
           { path: 'acquisition', loadComponent: () => import('./features/settings/acquisition/acquisition-settings').then((m) => m.AcquisitionSettingsComponent) },
-          { path: 'lyrics', loadComponent: () => import('./features/settings/lyrics/lyrics-settings').then((m) => m.LyricsSettingsComponent) },
+          { path: 'lyrics', redirectTo: 'music', pathMatch: 'full' },
+          { path: 'music', loadComponent: () => import('./features/settings/lyrics/lyrics-settings').then((m) => m.LyricsSettingsComponent) },
           { path: 'subtitle-providers', loadComponent: () => import('./features/settings/subtitle-providers/subtitle-providers').then((m) => m.SubtitleProvidersSettingsComponent) },
           { path: 'subtitles-activity', canActivate: [permissionGuard('media.read')], loadComponent: () => import('./features/settings/subtitles-activity/subtitles-activity').then((m) => m.SubtitlesActivityComponent) },
           {
