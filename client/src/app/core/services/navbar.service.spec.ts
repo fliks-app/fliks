@@ -34,6 +34,10 @@ function pinSessionHistoryLength(length: number): void {
 }
 
 describe('NavbarService', () => {
+  // jsdom 31.1 matches media queries against its 1024px window: these specs run the phone layout.
+  beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+  afterEach(() => vi.unstubAllGlobals());
+
   afterEach(() => {
     delete (window.history as unknown as { length?: number }).length;
   });
