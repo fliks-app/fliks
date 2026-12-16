@@ -19,6 +19,7 @@ export class ModalHeaderComponent {
   protected readonly icons = icons;
 
   readonly title = input('');
+  readonly subtitle = input('');
   readonly flush = input(false, { transform: booleanAttribute });
   readonly closed = output<void>();
 
