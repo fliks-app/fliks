@@ -3,7 +3,6 @@ import { TvSelectDirective } from '../../../../../shared/directives/tv-select.di
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
-  LIBRARY_COLOR_OPTIONS,
   LIBRARY_ICON_OPTIONS,
   libraryColorVar,
 } from '../../../../../core/constants/library-appearance';
@@ -22,6 +21,7 @@ import {
 } from '../../../../../core/constants/metadata-locale';
 import { LucideIconComponent } from '../../../../../shared/components/lucide-icon';
 import { LucideDynamicIcon } from '@lucide/angular';
+import { ColorSwatchesComponent } from '../../../../../shared/components/color-swatches';
 import { icons } from '../../../../../shared/icons';
 import {
   MetadataProfile,
@@ -35,7 +35,7 @@ import { LibraryDetailState } from '../library-detail.state';
 
 @Component({
   selector: 'app-library-form-fields',
-  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent, LucideDynamicIcon],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, LucideIconComponent, LucideDynamicIcon, ColorSwatchesComponent],
   templateUrl: './library-form-fields.html',
   host: { class: 'flex flex-col gap-5' },
 })
@@ -45,7 +45,6 @@ export class LibraryFormFieldsComponent {
   private readonly metadata = inject(MetadataService);
 
   readonly iconOptions = LIBRARY_ICON_OPTIONS;
-  readonly colorOptions = LIBRARY_COLOR_OPTIONS;
 
   readonly kinds = MEDIA_KINDS;
   readonly registry = KIND_REGISTRY;

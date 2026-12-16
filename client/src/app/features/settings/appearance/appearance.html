@@ -53,33 +53,11 @@
 
           <fieldset class="flex flex-col gap-2">
             <legend class="label-text mb-2">{{ 'settings.appearance.accent' | translate }}</legend>
-            <div class="flex flex-wrap gap-3 p-1" role="radiogroup" [attr.aria-label]="'settings.appearance.accent' | translate">
-              <button
-                type="button"
-                class="btn btn-circle btn-sm border-2"
-                [class.border-base-content]="accent() === null"
-                [class.border-transparent]="accent() !== null"
-                role="radio"
-                [attr.aria-checked]="accent() === null"
-                [attr.aria-label]="'settings.appearance.accent_default' | translate"
-                (click)="accent.set(null)"
-              >
-                <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
-              </button>
-              @for (p of presets; track p.id) {
-                <button
-                  type="button"
-                  class="btn btn-circle btn-sm border-2"
-                  [class.border-base-content]="accent() === p.id"
-                  [class.border-transparent]="accent() !== p.id"
-                  [style.background-color]="p.color"
-                  role="radio"
-                  [attr.aria-checked]="accent() === p.id"
-                  [attr.aria-label]="'settings.appearance.accent_' + p.id | translate"
-                  (click)="accent.set(p.id)"
-                ></button>
-              }
-            </div>
+            <app-color-swatches
+              [(value)]="accent"
+              [label]="'settings.appearance.accent' | translate"
+              [defaultLabel]="'settings.appearance.accent_default' | translate"
+            />
           </fieldset>
 
           <div class="card-actions justify-end">

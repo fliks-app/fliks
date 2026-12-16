@@ -1,3 +1,5 @@
+import { ACCENT_PRESETS } from '../services/branding.service';
+
 export interface LibraryAppearanceOption {
   value: string;
   label?: string;
@@ -32,23 +34,11 @@ export const LIBRARY_ICON_OPTIONS: readonly LibraryAppearanceOption[] = [
   { value: 'swords', labelKey: 'settings.libraries.icons.swords' },
 ] as const;
 
-/** daisyUI role names — proper nouns of the theme, not translated. */
-export const LIBRARY_COLOR_OPTIONS: readonly LibraryAppearanceOption[] = [
-  { value: 'primary', label: 'Primary' },
-  { value: 'secondary', label: 'Secondary' },
-  { value: 'accent', label: 'Accent' },
-  { value: 'info', label: 'Info' },
-  { value: 'success', label: 'Success' },
-  { value: 'warning', label: 'Warning' },
-  { value: 'error', label: 'Error' },
-] as const;
-
-const DAISY_COLORS = ['primary', 'secondary', 'accent', 'info', 'success', 'warning', 'error'];
-
-/** CSS color for a library color: daisyUI role names map to their theme variable. */
+/** CSS color for a library color: `primary` follows the server accent, else an accent preset. */
 export function libraryColorVar(color: string | null | undefined): string {
   const c = color || 'primary';
-  return DAISY_COLORS.includes(c) ? `var(--color-${c})` : c;
+  if (c === 'primary') return 'var(--color-primary)';
+  return ACCENT_PRESETS.find((p) => p.id === c)?.color ?? c;
 }
 
 /** Route of a library page. */

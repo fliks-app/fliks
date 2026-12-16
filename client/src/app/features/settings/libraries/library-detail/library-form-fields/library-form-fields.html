@@ -44,23 +44,13 @@
           </button>
         }
       </div>
-      <div class="flex flex-wrap gap-2">
-        @for (opt of colorOptions; track opt.value) {
-          <button
-            type="button"
-            class="btn btn-square"
-            [class.btn-primary]="state.formColor() === opt.value"
-            [class.btn-outline]="state.formColor() !== opt.value"
-            [attr.aria-pressed]="state.formColor() === opt.value"
-            [title]="opt.labelKey ? (opt.labelKey | translate) : opt.label"
-            [attr.aria-label]="opt.labelKey ? (opt.labelKey | translate) : opt.label"
-            (click)="state.formColor.set(opt.value)"
-          >
-            <span class="h-5 w-5 rounded-full border border-base-content/20"
-              [style.background]="colorVar(opt.value)"></span>
-          </button>
-        }
-      </div>
+      <app-color-swatches
+        [(value)]="state.formColor"
+        defaultValue="primary"
+        defaultColor="var(--color-primary)"
+        [label]="'settings.libraries.color' | translate"
+        [defaultLabel]="'settings.libraries.color_primary' | translate"
+      />
     </div>
   }
 </div>

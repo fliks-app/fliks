@@ -7,13 +7,14 @@ import { ACCENT_PRESETS, BrandingService } from '../../../core/services/branding
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
+import { ColorSwatchesComponent } from '../../../shared/components/color-swatches';
 
 const NAME_KEY = 'branding.server_name';
 const ACCENT_KEY = 'branding.accent';
 
 @Component({
   selector: 'app-appearance-settings',
-  imports: [FormsModule, TranslatePipe, LoadFailedComponent, LucideDynamicIcon],
+  imports: [FormsModule, TranslatePipe, LoadFailedComponent, LucideDynamicIcon, ColorSwatchesComponent],
   templateUrl: './appearance.html',
 })
 export class AppearanceSettingsComponent implements OnInit {

@@ -3467,7 +3467,9 @@
       "release_preset_album_ep": "Álbuns e EPs",
       "release_preset_album_ep_single": "Álbuns, EPs e singles",
       "release_preset_custom": "Personalizado",
-      "section_library_wide": "Toda a biblioteca"
+      "section_library_wide": "Toda a biblioteca",
+      "color": "Cor",
+      "color_primary": "Cor principal"
     },
     "users": {
       "title": "Utilizadores",
