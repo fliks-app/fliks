@@ -544,13 +544,9 @@
 </ng-template>
 
 <!-- The placeholder stays under the image: it shows while the image loads and when it fails. -->
-<ng-template #cover let-url let-cls="cls" let-round="round" let-name="name">
-  <span class="relative flex shrink-0 items-center justify-center overflow-hidden bg-base-300 font-bold text-base-content/60" [class]="(cls ?? 'size-10') + (round ? ' rounded-full' : ' rounded')">
-    @if (round) {
-      {{ name.charAt(0) }}
-    } @else {
-      <svg [lucideIcon]="icons.Music" class="size-1/3 max-w-8 text-base-content/40"></svg>
-    }
+<ng-template #cover let-url let-cls="cls">
+  <span class="relative flex shrink-0 items-center justify-center overflow-hidden bg-base-300 font-bold text-base-content/60" [class]="(cls ?? 'size-10') + ' rounded'">
+    <svg [lucideIcon]="icons.Music" class="size-1/3 max-w-8 text-base-content/40"></svg>
     @if (url) {
       <img [cachedSrc]="url | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
     }

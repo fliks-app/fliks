@@ -1,4 +1,4 @@
-import { moveInOrder } from './provider-order';
+import { moveInOrder, ranked } from './provider-order';
 
 describe('moveInOrder', () => {
   it('moves a shown namespace and keeps the slots of the others', () => {
@@ -12,5 +12,15 @@ describe('moveInOrder', () => {
   it('refuses a no-op or out-of-range move', () => {
     expect(moveInOrder([], ['a', 'b'], 0, 0)).toBeNull();
     expect(moveInOrder([], ['a', 'b'], 1, 2)).toBeNull();
+  });
+});
+
+describe('ranked', () => {
+  it('ranks by the stored order, the unnamed ones last', () => {
+    expect(ranked(['a', 'b', 'c'], ['c', 'x', 'a'])).toEqual(['c', 'a', 'b']);
+  });
+
+  it('ranks objects by key', () => {
+    expect(ranked([{ n: 'a' }, { n: 'b' }], ['b'], (r) => r.n)).toEqual([{ n: 'b' }, { n: 'a' }]);
   });
 });

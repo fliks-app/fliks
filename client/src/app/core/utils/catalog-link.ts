@@ -8,6 +8,11 @@ interface ExternalId {
   value: string;
 }
 
+/** The MusicBrainz id among an artist's external ids. */
+export function musicbrainzId(externalIds: readonly ExternalId[] | null | undefined): string | null {
+  return externalIds?.find((e) => e.provider === 'musicbrainz')?.value ?? null;
+}
+
 /** Catalog page of a library artist, person or author, from its external ids. */
 export function catalogLink(
   kind: 'artist' | 'person' | 'author',
@@ -17,8 +22,8 @@ export function catalogLink(
   const find = (...providers: string[]) =>
     providers.map((p) => externalIds?.find((e) => e.provider === p)).find((e) => !!e);
   if (kind === 'artist') {
-    const id = find('musicbrainz');
-    return id ? { commands: ['/discover/artist', id.provider, id.value] } : null;
+    const mbid = musicbrainzId(externalIds);
+    return mbid ? { commands: ['/discover/artist', 'musicbrainz', mbid] } : null;
   }
   if (kind === 'person') {
     const id = find('tmdb', 'tvdb');

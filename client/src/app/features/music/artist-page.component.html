@@ -79,7 +79,7 @@
 
     @switch (pageTab()) {
       @case ('overview') {
-        <app-popular-tracks [tracks]="d.popular" [seeAll]="canSeeAllTracks()" (seeAllClick)="pickTab('tracks')" />
+        <app-popular-tracks [tracks]="d.popular" [artist]="d.artist.name" [seeAll]="canSeeAllTracks()" (seeAllClick)="pickTab('tracks')" />
         @if (allCards().length) {
           <app-horizontal-scroller [title]="'music.tab_albums' | translate" data-testid="albums-row">
             <button scrollerActions type="button" class="btn btn-ghost btn-sm" (click)="pickTab('albums')">{{ 'music.see_all' | translate }}</button>
@@ -97,7 +97,7 @@
           </app-horizontal-scroller>
         }
         @if (mbid(); as m) {
-          <app-similar-artists [mbid]="m" />
+          <app-similar-artists class="contents" [mbid]="m" />
         }
       }
       @case ('tracks') {

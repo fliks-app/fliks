@@ -17,7 +17,8 @@ import { SettingsApiService } from '../../../core/services/api/settings-api.serv
 import { ToastService } from '../../../core/services/toast.service';
 import { TvService } from '../../../core/services/tv.service';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
-import { listOf, ranked } from '../lyrics/lyrics-settings';
+import { listOf } from '../lyrics/lyrics-settings';
+import { ranked } from '../../../shared/components/provider-order/provider-order';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
 
 /** `visible` in its new order, placed in the slots `stored` gives the visible ids; an id that is not shown (a provider that is down) keeps its place. */

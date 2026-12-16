@@ -124,4 +124,18 @@ describe('ArtistPreviewComponent', () => {
     expect(el.querySelector('[data-testid="discography-failed"]')).toBeNull();
     expect(el.querySelectorAll('[data-testid="add-album"]').length).toBe(1);
   });
+
+  it('still shows the similar artists when the discography fails', async () => {
+    const { fixture, http } = setup();
+    await settle(fixture);
+    http.expectOne(CARD).flush(page(5));
+    await settle(fixture);
+    http.expectOne(DISCO).flush('x', { status: 503, statusText: 'err' });
+    const similar = http.match((r) => r.url.endsWith('/similar'));
+    expect(similar.length).toBe(1);
+    similar[0]!.flush([{ name: 'Beta', provider: 'musicbrainz', externalId: 'm2', imageUrl: null, personId: null, resolve: false }]);
+    const el = await settle(fixture);
+    expect(el.querySelector('[data-testid="discography-failed"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="artist-row"]')).not.toBeNull();
+  });
 });

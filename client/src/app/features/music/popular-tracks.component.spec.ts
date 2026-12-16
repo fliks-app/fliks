@@ -15,19 +15,26 @@ const row = (over: Partial<PopularTrack>): PopularTrack => ({
 
 describe('PopularTracksComponent', () => {
   const resolve = vi.fn();
+  const error = vi.fn();
+
+  beforeEach(() => {
+    resolve.mockReset();
+    error.mockReset();
+  });
 
   function setup(tracks: PopularTrack[]) {
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService(),
         { provide: MusicApiService, useValue: { resolve } },
-        { provide: ToastService, useValue: { error: vi.fn() } },
+        { provide: ToastService, useValue: { error } },
         { provide: AudioPlayerService, useValue: {} },
         { provide: RequestsService, useValue: { canAdd: () => true, autoKinds: () => new Set() } },
       ],
     }).overrideComponent(PopularTracksComponent, { remove: { imports: [AddDialogComponent] }, add: { schemas: [NO_ERRORS_SCHEMA] } });
     const f = TestBed.createComponent(PopularTracksComponent);
     f.componentRef.setInput('tracks', tracks);
+    f.componentRef.setInput('artist', 'Band');
     f.componentRef.setInput('wantable', true);
     f.detectChanges();
     return f;
@@ -44,7 +51,40 @@ describe('PopularTracksComponent', () => {
     const add = vi.fn();
     Object.assign(f.componentInstance, { addDialog: () => ({ idle: true, add }) });
     await (f.componentInstance as unknown as { want(r: PopularTrack, i: number): Promise<void> }).want(f.componentInstance.tracks()[0]!, 0);
-    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'recording', provider: 'deezer', externalId: 'd1' }));
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'recording', provider: 'deezer', externalId: 'd1', artist: 'Band' }));
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'alb', recording: { externalId: 'rec', albumExternalId: 'alb' } }));
+  });
+
+  it('tells the album and artist apart, and keeps the album the server gave', async () => {
+    resolve.mockResolvedValue({ provider: 'musicbrainz', externalId: 'rec' });
+    const f = setup([row({ provider: 'deezer', externalId: 'd1', resolve: true, albumTitle: 'LP', albumExternalId: 'alb0' })]);
+    const add = vi.fn();
+    Object.assign(f.componentInstance, { addDialog: () => ({ idle: true, add }) });
+    await (f.componentInstance as unknown as { want(r: PopularTrack, i: number): Promise<void> }).want(f.componentInstance.tracks()[0]!, 0);
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ artist: 'Band', album: { title: 'LP' } }));
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'alb0' }));
+  });
+
+  it('says so when the track resolves without an album', async () => {
+    resolve.mockResolvedValue({ provider: 'musicbrainz', externalId: 'rec' });
+    const f = setup([row({ provider: 'deezer', externalId: 'd1', resolve: true })]);
+    const add = vi.fn();
+    Object.assign(f.componentInstance, { addDialog: () => ({ idle: true, add }) });
+    await (f.componentInstance as unknown as { want(r: PopularTrack, i: number): Promise<void> }).want(f.componentInstance.tracks()[0]!, 0);
+    expect(add).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+  });
+
+  it('drops a second tap while the first resolves', async () => {
+    let done!: (v: unknown) => void;
+    resolve.mockReturnValue(new Promise((r) => (done = r)));
+    const f = setup([row({ provider: 'deezer', externalId: 'd1', resolve: true })]);
+    Object.assign(f.componentInstance, { addDialog: () => ({ idle: true, add: vi.fn() }) });
+    const want = f.componentInstance as unknown as { want(r: PopularTrack, i: number): Promise<void> };
+    const first = want.want(f.componentInstance.tracks()[0]!, 0);
+    await want.want(f.componentInstance.tracks()[0]!, 0);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    done({ provider: 'musicbrainz', externalId: 'rec' });
+    await first;
   });
 });

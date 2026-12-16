@@ -42,4 +42,20 @@ describe('SimilarArtistsComponent', () => {
     await f.whenStable();
     expect(nav).toHaveBeenCalledWith(['/discover/artist', 'musicbrainz', 'm2']);
   });
+
+  it('resolves a provider artist once while the first tap is in flight', async () => {
+    const f = await render([artist({ name: 'Beta', provider: 'deezer', externalId: 'd2', resolve: true })]);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    let done!: (v: unknown) => void;
+    api.resolve.mockReset();
+    api.resolve.mockReturnValue(new Promise((r) => (done = r)));
+    const button = f.nativeElement.querySelector('button');
+    button.click();
+    button.click();
+    f.detectChanges();
+    expect(api.resolve).toHaveBeenCalledTimes(1);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    done({ provider: 'musicbrainz', externalId: 'm2' });
+    await f.whenStable();
+  });
 });

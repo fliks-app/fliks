@@ -4682,7 +4682,8 @@
     },
     "lyrics": {
       "title": "Musik",
-      "subtitle": "Anbieter für Songtexte und Musikentdeckung.",
+      "subtitle": "Songtext-Anbieter und -Dateien.",
+      "subtitle_discovery": "Anbieter für Songtexte und Musikentdeckung.",
       "section_fetch": "Abruf",
       "auto_fetch": "Automatischer Abruf",
       "auto_fetch_hint": "Fragt die Anbieter nach den Songtexten jedes neuen Titels, sobald sein Album importiert ist.",

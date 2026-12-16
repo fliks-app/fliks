@@ -4682,7 +4682,8 @@
     },
     "lyrics": {
       "title": "Música",
-      "subtitle": "Fornecedores de letras e de descoberta musical.",
+      "subtitle": "Fornecedores e ficheiros de letras.",
+      "subtitle_discovery": "Fornecedores de letras e de descoberta musical.",
       "section_fetch": "Obtenção",
       "auto_fetch": "Obtenção automática",
       "auto_fetch_hint": "Pede aos fornecedores a letra de cada faixa nova depois de importado o seu álbum.",

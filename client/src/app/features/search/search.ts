@@ -15,12 +15,11 @@ import {
 import { FormsModule } from '@angular/forms';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { ToastService } from '../../core/services/toast.service';
+import { TranslatePipe } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { MediaService, Media, SearchParams } from '../../core/services/api/media.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
+import { MusicResolveService } from '../music/music-resolve.service';
 import { MusicApiService } from '../../core/services/api/music-api.service';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
@@ -97,9 +96,8 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly metadata = inject(MetadataService);
   private readonly booksApi = inject(BooksApiService);
   private readonly musicApi = inject(MusicApiService);
+  private readonly resolver = inject(MusicResolveService);
   private readonly serverVersion = inject(ServerVersionService);
-  private readonly toast = inject(ToastService);
-  private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   protected readonly recent = inject(RecentSearchesService);
   private readonly auth = inject(AuthService);
@@ -478,8 +476,10 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
           recordings: this.asksTracks() ? t!.recordings : [], albums: this.asksAlbums() ? t!.albums : [], artists: this.asksArtists() ? t!.artists : [], autoAlbum: this.autoAlbum(),
         });
     const ov = this.optimistic();
-    if (!ov.size) return items;
-    const apply = (rows: MusicItem[]) => rows.map((i) => (ov.has(i.key) ? { ...i, state: ov.get(i.key)! } : i));
+    const busy = this.resolver.pending();
+    if (!ov.size && !busy.size) return items;
+    const apply = (rows: MusicItem[]) =>
+      rows.map((i) => (busy.has(i.key) ? { ...i, state: 'pending' as const } : ov.has(i.key) ? { ...i, state: ov.get(i.key)! } : i));
     return { tracks: apply(items.tracks), albums: apply(items.albums), artists: apply(items.artists) };
   });
   /** The track rows of a zone; the music tab lists a first page, a kind tab all of them. */
@@ -969,44 +969,31 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ── Artists, albums and tracks ──
 
-  private readonly resolving = new Set<string>();
-
   /** A hit of a search-only provider becomes the same item where the page is served, swapped into the results; null when not found. */
   private async resolveHit(i: MusicItem): Promise<MusicItem | null> {
-    if (this.resolving.has(i.key)) return null;
     const { recording: rec, album: alb, artist: art, key } = i;
     const kind = rec ? 'recording' : alb ? 'album' : 'artist';
     const hit = (rec ?? alb ?? art)!;
-    this.resolving.add(key);
-    this.optimistic.update((m) => new Map(m).set(key, 'pending'));
-    try {
-      const r = await this.musicApi.resolve({
-        kind, provider: hit.provider, externalId: hit.externalId, title: i.title, artist: rec?.artists[0] ?? alb?.artists?.[0],
-        ...(rec ? { album: { title: rec.album.title, primaryType: rec.album.primaryType } } : {}),
-      });
-      const ids = { provider: r.provider, externalId: r.externalId, resolve: false, origin: hit.origin ?? `${hit.provider}:${hit.externalId}` };
-      const st = this.state;
-      if (rec) {
-        const next = { ...rec, ...ids, album: { ...rec.album, ...r.album }, release: r.release ?? null };
-        st.recordingHits.update((l) => l.map((x) => (x === rec ? next : x)));
-        return { ...i, recording: next };
-      }
-      if (alb) {
-        const next = { ...alb, ...ids };
-        st.albumHits.update((l) => l.map((x) => (x === alb ? next : x)));
-        return { ...i, album: next };
-      }
-      const next = { ...art!, ...ids };
-      st.artistHits.update((l) => l.map((x) => (x === art ? next : x)));
-      return { ...i, artist: next };
-    } catch (e) {
-      const missing = e instanceof HttpErrorResponse && e.status === 404;
-      this.toast.error(this.translate.instant(missing ? 'search.not_in_catalog' : 'errors.unknown', { code: (e as HttpErrorResponse).status }));
-      return null;
-    } finally {
-      this.resolving.delete(key);
-      this.optimistic.update((m) => new Map([...m].filter(([k]) => k !== key)));
+    const r = await this.resolver.resolve(key, {
+      kind, provider: hit.provider, externalId: hit.externalId, title: i.title, artist: rec?.artists[0] ?? alb?.artists?.[0],
+      ...(rec ? { album: { title: rec.album.title, primaryType: rec.album.primaryType } } : {}),
+    });
+    if (!r) return null;
+    const ids = { provider: r.provider, externalId: r.externalId, resolve: false, origin: hit.origin ?? `${hit.provider}:${hit.externalId}` };
+    const st = this.state;
+    if (rec) {
+      const next = { ...rec, ...ids, album: { ...rec.album, ...r.album }, release: r.release ?? null };
+      st.recordingHits.update((l) => l.map((x) => (x === rec ? next : x)));
+      return { ...i, recording: next };
     }
+    if (alb) {
+      const next = { ...alb, ...ids };
+      st.albumHits.update((l) => l.map((x) => (x === alb ? next : x)));
+      return { ...i, album: next };
+    }
+    const next = { ...art!, ...ids };
+    st.artistHits.update((l) => l.map((x) => (x === art ? next : x)));
+    return { ...i, artist: next };
   }
 
   /** A library artist opens its page, a provider artist its catalog page (its library page on a server without one). */
