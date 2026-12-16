@@ -374,7 +374,16 @@ async fn link_release(
         return Ok(Outcome::Applied);
     }
     let src = Source { fetched, edition };
-    write_album(st, media, NS, &src, &release, lang, (Create::No, prio)).await?;
+    write_album(
+        st,
+        media,
+        NS,
+        &src,
+        &release,
+        lang,
+        (Create::Unmonitored, prio),
+    )
+    .await?;
     Ok(Outcome::Applied)
 }
 
