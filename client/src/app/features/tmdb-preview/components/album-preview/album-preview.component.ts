@@ -84,9 +84,11 @@ export class AlbumPreviewComponent implements OnInit {
     const posterUrl = s?.posterUrl ?? a?.posterUrl ?? null;
     return a ? { title: a.title, posterUrl } : s ? { title: s.title, posterUrl } : null;
   });
+  /** The credited artists: the card's names until the page's own, which link, arrive. */
+  protected readonly seedArtists = computed(() => (this.album() ? [] : (this.seed()?.artists ?? [])));
   protected readonly metaParts = computed(() => {
     const a = this.album();
-    if (!a) return [];
+    if (!a) return this.seed()?.year ? [String(this.seed()!.year)] : [];
     const count = a.trackCount ? translatePlural(this.translate, 'music.track_count', a.trackCount) : '';
     return [a.year ? String(a.year) : '', count, formatDuration(a.durationMs / 1000)].filter(Boolean);
   });

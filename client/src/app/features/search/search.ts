@@ -16,8 +16,8 @@ import {
 import { FormsModule } from '@angular/forms';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
-import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePluralPipe, translatePlural } from '../../core/pipes/translate-plural.pipe';
 import { MediaService, Media, SearchParams } from '../../core/services/api/media.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { MusicResolveService } from '../music/music-resolve.service';
@@ -65,9 +65,9 @@ import { RequestsService } from '../../core/services/api/requests.service';
 import { TrackLineComponent } from '../music/track-line.component';
 import { MusicDownloadsService } from '../../core/services/music-downloads.service';
 import { HitStateComponent } from './hit-state/hit-state';
-import { catalogItems, countItems, hitResolves, libraryItems, mergeItems, needsResolve, othersBlock, pickBest, statusText, toAddItems, withoutKey, type MusicItem, type MusicItems, type RowState } from './music-rows';
+import { albumTarget, catalogItems, countItems, hitResolves, libraryItems, mergeItems, needsResolve, othersBlock, pickBest, statusText, toAddItems, withoutKey, type MusicItem, type MusicItems, type RowState } from './music-rows';
 import { BestResultComponent } from './best-result/best-result';
-import { stampCover } from './cover-stamp';
+import { restampCover, stampCover } from './cover-stamp';
 import { clearPosterStamps } from '../../shared/utils/view-transition';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
@@ -531,7 +531,11 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
   protected readonly titlesCap = 5;
   protected readonly hasRows = (m: MusicItems) => countItems(m) > 0;
-  protected readonly status = statusText;
+  private readonly translate = inject(TranslateService);
+  protected statusLabel(i: MusicItem): string {
+    const s = statusText(i);
+    return s.params ? translatePlural(this.translate, s.key, s.params.owned, s.params) : this.translate.instant(s.key);
+  }
   /** Sources asked and not answered yet; the trends until they load. */
   protected readonly musicLoading = computed(() =>
     this.state.hasQuery() ? this.state.pending().has('music') || this.state.pending().has('music-catalog') : this.state.musicTrending() == null,
@@ -1050,7 +1054,10 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   /** A library artist opens its page, a provider artist its catalog page (its library page on a server without one). */
   private async openArtist(i: MusicItem): Promise<boolean> {
     if (!i.artist) return this.router.navigate(['/artists', i.personId], { state: { person: { id: i.personId, name: i.title, avatarUrl: i.cover } } });
-    if (this.serverVersion.supports(SERVER_SINCE.catalogPages)) return this.router.navigate(['/discover/artist', i.artist.provider, i.artist.externalId]);
+    if (this.serverVersion.supports(SERVER_SINCE.catalogPages)) {
+      const preview = { externalId: i.artist.externalId, title: i.title, posterUrl: i.cover };
+      return this.router.navigate(['/discover/artist', i.artist.provider, i.artist.externalId], { state: { preview } });
+    }
     return this.router.navigate(['/artists', (await this.musicApi.resolveArtist({ provider: i.artist.provider, externalId: i.artist.externalId })).id]);
   }
 
@@ -1080,6 +1087,7 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
       const r = await this.resolveHit(i);
       if (!r || this.state.query() !== q) return;
       i = r;
+      restampCover(i);
     }
     if (i.kind === 'artist') {
       void this.openArtist(i);
@@ -1102,14 +1110,12 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** The album page scrolls to the track named in `track`: its library item id, else its provider recording id. */
   private openAlbum(i: MusicItem): Promise<boolean> {
-    const hit = i.recording?.album ?? i.album;
     const queryParams = i.kind === 'track' ? { track: i.itemId ?? i.recording?.externalId } : undefined;
-    const state = i.media ? { media: i.media } : undefined;
-    const route =
-      i.mediaId != null
-        ? mediaDetailLink('album', i.mediaId)
-        : ['/discover/album', hit!.provider, i.recording?.release?.externalId ?? hit!.externalId];
-    return this.router.navigate(route, { queryParams, state });
+    if (i.mediaId != null) return this.router.navigate(mediaDetailLink('album', i.mediaId), { queryParams, state: i.media ? { media: i.media } : undefined });
+    const t = albumTarget(i)!;
+    const hit = i.recording?.album ?? i.album!;
+    const preview = { externalId: t.externalId, title: hit.title, posterUrl: i.cover, artists: hit.artists, year: hit.year };
+    return this.router.navigate(['/discover/album', t.provider, t.externalId], { queryParams, state: { preview } });
   }
 
   protected readonly placeholders = [0, 1, 2, 3, 4, 5];

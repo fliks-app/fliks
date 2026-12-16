@@ -69,12 +69,18 @@ export function partialOf(i: Pick<MusicItem, 'kind' | 'trackCount' | 'ownedTrack
   return i.kind === 'album' && owned > 0 && owned < total ? { owned, total } : null;
 }
 
+/** The catalog album a row opens when the library holds none: a track opens its release, else its album. */
+export function albumTarget(i: MusicItem): { provider: string; externalId: string } | null {
+  const hit = i.recording?.album ?? i.album;
+  return hit ? { provider: hit.provider, externalId: i.recording?.release?.externalId ?? hit.externalId } : null;
+}
+
 /** The words of a row's status, next to its glyph. */
 export function statusText(i: MusicItem): { key: string; params?: { owned: number; total: number } } {
   const p = partialOf(i);
   if (p) return { key: 'search.state_partial', params: p };
   if (i.kind === 'artist') return { key: i.personId != null ? 'search.state_owned' : 'search.state_catalog' };
-  return { key: `search.state_${i.state}` };
+  return { key: i.state === 'add' ? 'search.state_add_short' : `search.state_${i.state}` };
 }
 
 /** What the library holds of a row, partial albums apart: they can still be completed. */

@@ -6,6 +6,9 @@ export interface PreviewSeed {
   title: string;
   posterUrl: string | null;
   fanartUrl?: string | null;
+  /** An album's credited artists and year, shown before its page loads. */
+  artists?: string[];
+  year?: number | null;
 }
 
 /** The shell around a kind's preview body: the hero chrome, which the shell hands back when the page goes. */

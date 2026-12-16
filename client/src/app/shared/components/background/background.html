@@ -8,6 +8,7 @@
       decoding="async"
       fetchpriority="low"
       (load)="onLoad($index, $event)"
+      (error)="onError($index)"
       class="absolute inset-0 w-full h-full object-cover object-[50%_25%]"
       [class]="layerClass($index)"
       [style.filter]="layer.blur && !reduced ? 'blur(40px)' : null"

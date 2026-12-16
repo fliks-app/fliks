@@ -7,6 +7,9 @@
   [metaParts]="metaParts()"
   [chips]="chips"
 >
+  @if (seedArtists().length) {
+    <p heroMeta class="mt-1 font-medium">{{ seedArtists().join(', ') }}</p>
+  }
   @if (album()?.artists?.length) {
     <p heroMeta class="mt-1 flex flex-wrap items-center font-medium">
       @for (a of album()!.artists; track $index) {

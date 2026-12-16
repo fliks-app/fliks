@@ -455,7 +455,7 @@
                 <ng-container ngProjectAs="[lead]" *ngTemplateOutlet="cover; context: { $implicit: i.cover }" />
               </app-track-line>
             </button>
-            <span class="max-w-28 shrink-0 truncate text-sm text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
+            <span class="max-w-28 shrink-0 truncate text-sm text-base-content/60" data-testid="music-status">{{ statusLabel(i) }}</span>
             <app-hit-state [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
           </li>
         }
@@ -484,7 +484,7 @@
             <ng-container *ngTemplateOutlet="cover; context: { $implicit: i.cover, cls: 'aspect-square w-full' }" />
             <span class="mt-2 block truncate text-sm font-medium">{{ i.title }}</span>
             <span class="block h-5 truncate text-sm text-base-content/60">{{ i.subtitle }}</span>
-            <span class="block h-5 truncate text-sm text-base-content/60" data-testid="music-status">{{ status(i).key | translate: status(i).params }}</span>
+            <span class="block h-5 truncate text-sm text-base-content/60" data-testid="music-status">{{ statusLabel(i) }}</span>
           </button>
           <div class="pointer-events-none absolute inset-x-0 top-0 aspect-square">
             <app-hit-state class="pointer-events-auto absolute! bottom-1 right-1 rounded-full bg-base-100/80" [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />

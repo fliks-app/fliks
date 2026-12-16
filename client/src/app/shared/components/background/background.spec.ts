@@ -40,6 +40,30 @@ describe('BackgroundComponent', () => {
     expect(fixture.componentInstance.layers().filter((l) => l.url).at(-1)).toEqual({ url: '/fanart.jpg', blur: false, hero: true });
   });
 
+  it('shows no backdrop when the next image fails to load, never the previous page\'s', async () => {
+    const url = signal<string | null>('/a.jpg');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+        provideZonelessChangeDetection(),
+        { provide: BackgroundService, useValue: { url, blur: signal(false), hero: signal(false) } },
+        { provide: DeviceService, useValue: { isTv: () => false, reducedEffects: () => false } },
+        { provide: NavbarService, useValue: { railWidth: signal('0px') } },
+      ],
+    });
+    const fixture = TestBed.createComponent(BackgroundComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const c = fixture.componentInstance;
+    c.onLoad(0, { target: { currentSrc: '', decode: () => Promise.resolve() } } as unknown as Event);
+    c.active.set(0);
+    url.set('/b.jpg');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    c.onError(1);
+    expect(c.active()).toBeNull();
+  });
+
   it('shades a hero claim continuously from the scroll position, never leaving the veil off', () => {
     const { fixture, hero } = hero$();
     const bottomAlpha = () => {

@@ -37,7 +37,7 @@
     <p class="flex h-6 items-center gap-2 text-sm text-base-content/60" data-testid="best-track-album">
       <span class="truncate">{{ 'search.track_in_album' | translate: { album: media()?.title ?? item().recording?.album?.title ?? '' } }}</span>
       @if (partial(); as p) {
-        <span class="shrink-0">· {{ 'search.state_partial' | translate: p }}</span>
+        <span class="shrink-0">· {{ 'search.state_partial' | translatePlural: p.owned : p }}</span>
       }
     </p>
   }

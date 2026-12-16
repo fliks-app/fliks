@@ -123,6 +123,8 @@ const POSTER_ROUTES = new Set<string | undefined>([
   'discover/movie/:provider/:externalId',
   'discover/tv/:provider/:externalId',
   'discover/book/:provider/:externalId',
+  'discover/album/:provider/:externalId',
+  'discover/artist/:provider/:externalId',
   'parties/:id',
   'playlists/:id',
   'artists/:id',
