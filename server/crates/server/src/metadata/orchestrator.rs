@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-/// The artist credits snapshot: albums and top recordings.
+/// The artist credits snapshot: the discography.
 const ARTIST_CREDITS: &str = "credits-2";
 
 /// What one provider answer is stored and shared under.
@@ -217,7 +217,7 @@ impl Metadata {
         Ok(self.artist_credits(p, id, lang, prio).await?.albums)
     }
 
-    /// The discography and top recordings of the artist `id` as `p` lists them, from one snapshot.
+    /// The discography of the artist `id` as `p` lists it, from its snapshot or the provider.
     pub async fn artist_credits(
         &self,
         p: Namespace,
@@ -233,7 +233,7 @@ impl Metadata {
                 let c = provider
                     .person_credits(&id_owned, &lang_owned, prio)
                     .await?;
-                Ok(serde_json::json!({"albums": c.albums, "topRecordings": c.top_recordings}))
+                Ok(serde_json::json!({"albums": c.albums}))
             }
             .boxed()
         };
@@ -247,9 +247,42 @@ impl Metadata {
             .await?;
         Ok(Credits {
             albums: body["albums"].as_array().cloned().unwrap_or_default(),
-            top_recordings: crate::plugins::provider::top_recordings(&body["topRecordings"]),
             ..Credits::default()
         })
+    }
+
+    /// What the discovery provider `p` answers for the artist `mbid` under `resource` (`top-tracks`, `similar`),
+    /// from its snapshot or `fetch`; stored for `snapshotTtlSecs.discovery`.
+    pub async fn discovery<T>(
+        &self,
+        p: Namespace,
+        resource: &'static str,
+        mbid: &str,
+        prio: Priority,
+        fetch: impl FnOnce() -> BoxFuture<'static, Result<T, Upstream>>,
+    ) -> Result<T, MetaError>
+    where
+        T: serde::Serialize + serde::de::DeserializeOwned + Send + 'static,
+    {
+        let ttl = self.of(p).snapshot_ttl("discovery");
+        let key = Key {
+            provider: p,
+            resource,
+            kind: MediaKind::Album,
+            id: mbid.to_owned(),
+            language: String::new(),
+        };
+        let call = move || {
+            let call = fetch();
+            async move { Ok(serde_json::to_value(call.await?).unwrap_or_default()) }.boxed()
+        };
+        let body = self
+            .snapshot_valid(key, prio, ttl, call, |b| {
+                serde_json::from_value::<T>(b.clone()).is_ok()
+            })
+            .await?;
+        serde_json::from_value(body)
+            .map_err(|_| Upstream::new(None, "malformed discovery snapshot").into())
     }
 
     /// The person `id` as `p` describes it, from its snapshot or the provider.

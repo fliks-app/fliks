@@ -774,6 +774,40 @@ interface kind-finder {
   find-by-kind: func(kind: kind, source: external-id, lang: lang) -> result<option<external-id>, provider-error>;
 }
 
+/// An optional export of a provider that declares `topTracks`, `similarArtists`, `trackPopularity` or `trending`
+/// under `album`.
+interface music-discovery {
+  use types.{external-id, json};
+  use metadata-provider.{provider-error, lang};
+
+  /// The artist asked about: its name, its MusicBrainz id and the ids the host holds for it (`deezer`, `spotify`).
+  record artist-ref { name: string, mbid: option<string>, ids: list<external-id> }
+  /// The track asked about, with the identifiers the library knows.
+  record track-ref {
+    title: string,
+    artist: string,
+    album: option<string>,
+    duration-ms: option<u32>,
+    recording-id: option<string>,
+    isrc: option<string>,
+  }
+  /// A json list of `{ title, recordingId?, isrc?, externalId?, durationMs?, albumTitle?, coverUrl?, listenCount? }`,
+  /// best first, at most `limit`. Declared with `topTracks`.
+  top-tracks: func(artist: artist-ref, limit: u32) -> result<json, provider-error>;
+  /// A json list of `{ name, mbid?, externalId?, imageUrl?, score? }`, closest first, at most `limit`. Declared with
+  /// `similarArtists`.
+  /// Since fliks 7.8.0.
+  similar-artists: func(artist: artist-ref, limit: u32) -> result<json, provider-error>;
+  /// One entry per track, in order: 0 to 100, higher is more listened; none when unknown. Declared with
+  /// `trackPopularity`.
+  /// Since fliks 7.8.0.
+  track-popularity: func(tracks: list<track-ref>) -> result<list<option<f32>>, provider-error>;
+  /// The search records of `metadata.md` rule 52 (`hitType` album, artist or recording) for `target`. Declared with
+  /// `trending`.
+  /// Since fliks 7.8.0.
+  trending: func(target: string, lang: lang) -> result<json, provider-error>;
+}
+
 world plugin {
   include wasi:cli/imports@0.2.12;
   import wasi:http/types@0.2.12;
@@ -797,14 +831,15 @@ world scene-provider {
 }
 
 /// The world a provider built with the SDK exports: `metadata-provider`, `scene`, `lyrics-provider`,
-/// `image-provider`, `image-source` and `kind-finder`; the host reads the last five only for a manifest that declares
-/// the capability.
+/// `image-provider`, `image-source`, `kind-finder` and `music-discovery`; the host reads the last six only for a
+/// manifest that declares the capability.
 world full-provider {
   include scene-provider;
   export lyrics-provider;
   export image-provider;
   export image-source;
   export kind-finder;
+  export music-discovery;
 }
 ```
 

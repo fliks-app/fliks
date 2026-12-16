@@ -3658,7 +3658,7 @@
         "tags": [
           "metadata"
         ],
-        "summary": "The week's most listened albums, artists or recordings (`target`), as search hits; empty when\nno music provider serves lists (`docs/spec/metadata.md` rule 56).",
+        "summary": "The week's most listened albums, artists or recordings (`target`), as search hits; empty when\nno provider declares `trending` (`docs/spec/metadata.md` rule 56).",
         "operationId": "trending_album",
         "responses": {
           "200": {}
@@ -3740,6 +3740,18 @@
         ],
         "summary": "`GET /api/metadata/{provider}/artist/{externalId}/discography` (`docs/spec/persons.md` Catalog).",
         "operationId": "artist_discography",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/metadata/{provider}/artist/{externalId}/similar": {
+      "get": {
+        "tags": [
+          "metadata::catalog"
+        ],
+        "summary": "`GET /api/metadata/{provider}/artist/{externalId}/similar` (`docs/spec/persons.md` Catalog).",
+        "operationId": "artist_similar",
         "responses": {
           "200": {}
         }

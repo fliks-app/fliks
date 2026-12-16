@@ -1,5 +1,5 @@
 //! Provider plugins: the `full-provider` world, which adds `metadata-provider`, `scene`, `lyrics-provider`,
-//! `image-provider`, `image-source` and `kind-finder` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
+//! `image-provider`, `image-source`, `kind-finder` and `music-discovery` to the `plugin` world (a provider without those capabilities is also a valid `provider` world).
 //! Its imports are those of `fliks_plugin_sdk::bindings`; only the new exports are generated here.
 
 pub mod bindings {
@@ -55,6 +55,7 @@ pub use bindings::exports::fliks::plugin::lyrics_provider::{LyricsHit, LyricsQue
 pub use bindings::exports::fliks::plugin::metadata_provider::{
     Lang, ProviderError, SearchQuery, UpstreamError,
 };
+pub use bindings::exports::fliks::plugin::music_discovery::{ArtistRef, TrackRef};
 pub use bindings::exports::fliks::plugin::scene::ScenePair;
 #[doc(hidden)]
 pub use fliks_plugin_sdk as sdk;
@@ -190,6 +191,26 @@ pub trait MetadataProvider {
     ) -> Result<Option<fliks_plugin_sdk::ExternalId>, ProviderError> {
         Err(ProviderError::Unsupported)
     }
+    /// A json list of the artist's best tracks, at most `limit`. Called only for a manifest that declares `topTracks`
+    /// under `album`.
+    fn top_tracks(_artist: ArtistRef, _limit: u32) -> Result<String, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
+    /// A json list of artists close to `artist`, at most `limit`. Called only for a manifest that declares
+    /// `similarArtists` under `album`.
+    fn similar_artists(_artist: ArtistRef, _limit: u32) -> Result<String, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
+    /// One popularity (0 to 100) per track, in order, none when unknown. Called only for a manifest that declares
+    /// `trackPopularity` under `album`.
+    fn track_popularity(_tracks: Vec<TrackRef>) -> Result<Vec<Option<f32>>, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
+    /// A json list of search records trending for `target`. Called only for a manifest that declares `trending`
+    /// under `album`.
+    fn trending(_target: String, _lang: Lang) -> Result<String, ProviderError> {
+        Err(ProviderError::Unsupported)
+    }
 }
 
 /// Exports a type that is both a [`Plugin`](fliks_plugin_sdk::Plugin) and a [`MetadataProvider`].
@@ -316,6 +337,31 @@ macro_rules! export_provider {
                 <$t as $crate::MetadataProvider>::find_by_kind(kind, source, lang)
             }
         }
+        impl $crate::bindings::exports::fliks::plugin::music_discovery::Guest for __FliksProvider {
+            fn top_tracks(
+                artist: $crate::ArtistRef,
+                limit: u32,
+            ) -> Result<String, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::top_tracks(artist, limit)
+            }
+            fn similar_artists(
+                artist: $crate::ArtistRef,
+                limit: u32,
+            ) -> Result<String, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::similar_artists(artist, limit)
+            }
+            fn track_popularity(
+                tracks: Vec<$crate::TrackRef>,
+            ) -> Result<Vec<Option<f32>>, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::track_popularity(tracks)
+            }
+            fn trending(
+                target: String,
+                lang: $crate::Lang,
+            ) -> Result<String, $crate::ProviderError> {
+                <$t as $crate::MetadataProvider>::trending(target, lang)
+            }
+        }
         // Native builds (unit tests, clippy) cannot link the component export names.
         #[cfg(target_arch = "wasm32")]
         $crate::bindings::__export_provider_world!(
@@ -330,6 +376,7 @@ macro_rules! export_provider {
             use $crate::bindings::exports::fliks::plugin::image_source::Guest as B;
             use $crate::bindings::exports::fliks::plugin::kind_finder::Guest as K;
             use $crate::bindings::exports::fliks::plugin::lyrics_provider::Guest as L;
+            use $crate::bindings::exports::fliks::plugin::music_discovery::Guest as D;
             use $crate::bindings::exports::fliks::plugin::scene::Guest as S;
             let _ = (
                 <__FliksProvider as G>::hello,
@@ -358,6 +405,10 @@ macro_rules! export_provider {
                 <__FliksProvider as I>::fetch_images,
                 <__FliksProvider as B>::fetch_image,
                 <__FliksProvider as K>::find_by_kind,
+                <__FliksProvider as D>::top_tracks,
+                <__FliksProvider as D>::similar_artists,
+                <__FliksProvider as D>::track_popularity,
+                <__FliksProvider as D>::trending,
             );
         };
     };

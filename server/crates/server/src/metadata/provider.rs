@@ -1,5 +1,6 @@
 //! The one surface the server asks a metadata provider through (`metadata-orchestrator.md` rules 1-7).
 use super::{Credits, PersonDetails, Upstream};
+use fliks_domain::music::discovery::{SimilarArtist, TopTrack};
 use fliks_domain::{
     external_id::Namespace,
     media::kind::MediaKind,
@@ -115,6 +116,45 @@ impl Target {
             Self::Artist => "artistSearch",
             Self::Recording => "recordingSearch",
             Self::All => "musicSearch",
+        }
+    }
+}
+
+/// The artist a discovery call is about: its name, its MusicBrainz id and the ids the host holds for it.
+#[derive(Debug, Clone, Default)]
+pub struct ArtistRef {
+    pub name: String,
+    pub mbid: Option<String>,
+    pub ids: Vec<(String, String)>,
+}
+
+/// The track a popularity call is about.
+#[derive(Debug, Clone, Default)]
+pub struct TrackRef {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub duration_ms: Option<u32>,
+    pub recording_id: Option<String>,
+    pub isrc: Option<String>,
+}
+
+/// The calls of the `music-discovery` export, each declared as a capability under `album`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discovery {
+    TopTracks,
+    SimilarArtists,
+    TrackPopularity,
+    Trending,
+}
+
+impl Discovery {
+    pub fn capability(self) -> &'static str {
+        match self {
+            Self::TopTracks => "topTracks",
+            Self::SimilarArtists => "similarArtists",
+            Self::TrackPopularity => "trackPopularity",
+            Self::Trending => "trending",
         }
     }
 }
@@ -335,6 +375,55 @@ pub trait MetadataProvider: Send + Sync {
         _p: Priority,
     ) -> Call<'a, Option<LyricsHit>> {
         Box::pin(async { Err(Upstream::new(Some(404), "the provider has no lyrics")) })
+    }
+    /// Whether the discovery call `d` answers (its capability under `album`).
+    fn has_discovery(&self, _d: Discovery) -> bool {
+        false
+    }
+    /// The artist's most listened tracks, best first, at most `limit`.
+    fn top_tracks<'a>(
+        &'a self,
+        _artist: &'a ArtistRef,
+        _limit: usize,
+        _p: Priority,
+    ) -> Call<'a, Vec<TopTrack>> {
+        Box::pin(async { Err(Upstream::new(Some(404), "the provider has no top tracks")) })
+    }
+    /// The artists closest to this one, closest first, at most `limit`.
+    fn similar_artists<'a>(
+        &'a self,
+        _artist: &'a ArtistRef,
+        _limit: usize,
+        _p: Priority,
+    ) -> Call<'a, Vec<SimilarArtist>> {
+        Box::pin(async {
+            Err(Upstream::new(
+                Some(404),
+                "the provider has no similar artists",
+            ))
+        })
+    }
+    /// One popularity (0 to 100) per track, in order; `None` when the provider does not know the track.
+    fn track_popularity<'a>(
+        &'a self,
+        _tracks: &'a [TrackRef],
+        _p: Priority,
+    ) -> Call<'a, Vec<Option<f32>>> {
+        Box::pin(async {
+            Err(Upstream::new(
+                Some(404),
+                "the provider has no track popularity",
+            ))
+        })
+    }
+    /// The week's most listened albums, artists or recordings (`target`) as search records.
+    fn trending<'a>(
+        &'a self,
+        _target: &'a str,
+        _lang: &'a Resolved,
+        _p: Priority,
+    ) -> Call<'a, Vec<Value>> {
+        Box::pin(async { Err(Upstream::new(Some(404), "the provider has no trends")) })
     }
     /// Whether `images` answers for `kind` (the `images` capability).
     fn has_images(&self, _kind: MediaKind) -> bool {

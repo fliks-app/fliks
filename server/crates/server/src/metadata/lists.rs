@@ -47,6 +47,18 @@ impl Metadata {
             lang.tmdb_locale,
             lang.region
         );
+        self.fresh_or_stale(key, self.of(id).list(kind, name, params, lang, p))
+            .await
+            .map_err(|e| (id, e))
+    }
+
+    /// `call` unless a copy of `key` younger than [`FRESH`] exists; its answer replaces the copy, and the last
+    /// good copy answers when it fails.
+    pub(crate) async fn fresh_or_stale(
+        &self,
+        key: String,
+        call: impl Future<Output = Result<Value, Upstream>>,
+    ) -> Result<Value, Upstream> {
         // Off with the search cache, so a parity run counts every provider call.
         let fresh = super::search_cache::enabled()
             .then(|| {
@@ -58,7 +70,7 @@ impl Metadata {
         if let Some(v) = fresh {
             return Ok(v);
         }
-        match self.of(id).list(kind, name, params, lang, p).await {
+        match call.await {
             Ok(v) => {
                 let mut stale = self.stale.lock_clean();
                 while stale.len() >= STALE_CAP && !stale.contains_key(&key) {
@@ -79,7 +91,7 @@ impl Metadata {
                     tracing::warn!("{key} unavailable, serving last cached copy");
                     Ok(v.clone())
                 }
-                None => Err((id, e)),
+                None => Err(e),
             },
         }
     }

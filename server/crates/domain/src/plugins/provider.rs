@@ -13,7 +13,7 @@ pub const EXPORT: &str = "fliks:plugin/metadata-provider@3.0.0";
 /// The kinds of work a provider may serve (the documented set of the WIT `kind`).
 pub const KINDS: [&str; 6] = ["movie", "series", "book", "comic", "album", "podcast"];
 /// The capabilities a kind lists, one per `metadata-provider` function family.
-pub const CAPABILITIES: [&str; 19] = [
+pub const CAPABILITIES: [&str; 23] = [
     "search",
     "work",
     "children",
@@ -33,9 +33,13 @@ pub const CAPABILITIES: [&str; 19] = [
     "recordingSearch",
     "recordingReleases",
     "musicSearch",
+    "topTracks",
+    "similarArtists",
+    "trackPopularity",
+    "trending",
 ];
 /// The resources `snapshotTtlSecs` may name.
-pub const RESOURCES: [&str; 8] = [
+pub const RESOURCES: [&str; 9] = [
     "find-by",
     "work",
     "children",
@@ -44,6 +48,7 @@ pub const RESOURCES: [&str; 8] = [
     "chapters",
     "credits",
     "recording",
+    "discovery",
 ];
 
 /// The longest `snapshotTtlSecs` value: ten years.
@@ -271,6 +276,10 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
                                     | "recordingSearch"
                                     | "recordingReleases"
                                     | "musicSearch"
+                                    | "topTracks"
+                                    | "similarArtists"
+                                    | "trackPopularity"
+                                    | "trending"
                             )
                         )
                     })
@@ -278,7 +287,7 @@ pub fn validate_block(b: &Value) -> Result<(), &'static str> {
         })
     {
         return Err(
-            "provider.kinds: lyrics, artistSearch, recordingSearch, recordingReleases and musicSearch go under album only",
+            "provider.kinds: lyrics, artistSearch, recordingSearch, recordingReleases, musicSearch, topTracks, similarArtists, trackPopularity and trending go under album only",
         );
     }
     // A show has a search, a work record, its episodes as children and images; nothing else applies to it.
@@ -675,6 +684,19 @@ mod tests {
             json!({"album": ["search", "artistSearch", "recordingSearch", "recordingReleases"]});
         assert_eq!(validate_block(&block(album)), Ok(()));
         for cap in ["artistSearch", "recordingSearch", "recordingReleases"] {
+            assert!(validate_block(&block(json!({ "movie": [cap] }))).is_err());
+        }
+    }
+
+    #[test]
+    fn music_discovery_capabilities_go_under_album_only() {
+        let block = |kinds: Value| {
+            json!({"namespaces": [{"name": "musicbrainz"}], "kinds": kinds,
+                   "limits": {"ratePerSec": 1, "burst": 1}})
+        };
+        let caps = ["topTracks", "similarArtists", "trackPopularity", "trending"];
+        assert_eq!(validate_block(&block(json!({ "album": caps }))), Ok(()));
+        for cap in caps {
             assert!(validate_block(&block(json!({ "movie": [cap] }))).is_err());
         }
     }

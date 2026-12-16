@@ -3,6 +3,7 @@
 pub mod aliases;
 pub(crate) mod apply;
 pub(crate) mod catalog;
+pub mod discovery;
 pub mod lookup;
 pub mod people;
 mod release;

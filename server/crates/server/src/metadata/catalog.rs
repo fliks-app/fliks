@@ -1,8 +1,12 @@
 //! Catalog entity pages keyed by provider id, no database row needed (`docs/spec/persons.md` Catalog).
 use super::{
-    Credits, MetaError, Metadata, PersonDetails, Upstream, mark_artists, mark_existing,
-    music::meta_fail,
+    ArtistRef, Credits, MetaError, Metadata, PersonDetails, Upstream, mark_artists, mark_existing,
+    music::{
+        discovery::{self, Walked},
+        meta_fail,
+    },
     routes::{Ids, Res, keyed, lang, target},
+    search::DEGRADED_HEADER,
 };
 use crate::{
     http::{AppError, auth::Authed, validate::PathParams},
@@ -11,15 +15,17 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    Router,
+    Json, Router,
     extract::{Query, State},
+    http::{HeaderMap, HeaderValue},
     routing::get,
 };
 use fliks_domain::{
     acl::{Action, Subject},
-    external_id::{ExternalProvider, Namespace},
+    external_id::Namespace,
     media::kind::MediaKind,
     metadata::{language::Resolved, limiter::Priority},
+    music::discovery::{self as parse, OwnedTrack, TopTrack},
 };
 use serde_json::{Value, json};
 
@@ -28,6 +34,10 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         .route(
             "/api/metadata/{provider}/artist/{externalId}/discography",
             get(artist_discography),
+        )
+        .route(
+            "/api/metadata/{provider}/artist/{externalId}/similar",
+            get(artist_similar),
         )
         .route("/api/metadata/{provider}/person/{externalId}", get(person))
 }
@@ -68,7 +78,7 @@ pub(crate) async fn artist_details(
     Ok(d)
 }
 
-/// The artist's discography and top recordings from the first provider that answers.
+/// The artist's discography from the first provider that answers.
 async fn first_artist_credits(
     md: &Metadata,
     lang: &Resolved,
@@ -92,47 +102,121 @@ async fn first_artist_credits(
     ))))
 }
 
-/// The provider's top recordings, each with the caller's readable track of that recording.
-async fn top_tracks(
+type OwnedRow = (
+    i32,
+    Option<String>,
+    Option<i32>,
+    Option<String>,
+    Option<String>,
+);
+
+/// The top tracks of the artist `mbid` from the discovery providers; none when it has no name or no provider answers.
+async fn top_tracks_of(st: &AppState, lang: &Resolved, mbid: &str) -> Walked<Vec<TopTrack>> {
+    match artist_ref(st, lang, mbid).await {
+        Some(artist) => discovery::top_tracks(st, &artist, Priority::Interactive).await,
+        None => Walked {
+            provider: None,
+            items: vec![],
+            degraded: false,
+        },
+    }
+}
+
+/// The artist the discovery providers are asked about: its name and ids from its `person` snapshot.
+async fn artist_ref(st: &AppState, lang: &Resolved, mbid: &str) -> Option<ArtistRef> {
+    let d = artist_details(&st.metadata, lang, mbid, Priority::Interactive)
+        .await
+        .ok()?;
+    Some(ArtistRef {
+        name: d.name.filter(|n| !n.trim().is_empty())?,
+        mbid: Some(mbid.to_owned()),
+        ids: d.external_ids,
+    })
+}
+
+/// The provider's top tracks, each with the caller's readable track it matches: by recording id, then ISRC, then
+/// title and duration among the artist's own tracks.
+async fn popular(
     st: &AppState,
     a: &Authed,
     vis: &Visibility,
-    top: &[Value],
+    mbid: &str,
+    found: &Walked<Vec<TopTrack>>,
+    albums: &[Value],
 ) -> Result<Vec<Value>, AppError> {
-    let ids: Vec<String> = top
+    let recordings: Vec<String> = found
+        .items
         .iter()
-        .filter_map(|t| t["recordingId"].as_str())
-        .filter_map(|r| ExternalProvider::MusicBrainz.normalize(r))
+        .filter_map(|t| t.recording_id.clone())
         .collect();
-    let owned: Vec<(String, i32)> = sqlx::query_as(
-        r#"SELECT DISTINCT ON (td."recordingMbid") td."recordingMbid"::text, i.id FROM track_details td
-           JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
-           JOIN editions e ON e.id = i."editionId"
-           WHERE td."recordingMbid" = ANY($1::uuid[])
-             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
-             AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
-           ORDER BY td."recordingMbid", i.id"#,
-    )
-    .bind(&ids)
-    .bind(&vis.libs)
-    .bind(vis.max_age)
-    .bind(vis.unrated)
-    .fetch_all(&st.db)
-    .await?;
-    let items: Vec<i32> = owned.iter().map(|(_, i)| *i).collect();
-    let rows = crate::media::music::track_rows(&st.db, Some(a.user.id), vis, &items).await?;
-    let track_of = |recording: &str| {
-        let item = owned.iter().find(|(r, _)| r == recording)?.1;
-        rows.iter().find(|r| r["itemId"] == item).cloned()
-    };
-    Ok(top
+    let isrcs: Vec<String> = found.items.iter().filter_map(|t| t.isrc.clone()).collect();
+    let rows: Vec<OwnedRow> =
+        sqlx::query_as(
+            r#"SELECT i.id, i.title, td."durationMs", td."recordingMbid"::text, td.isrc
+               FROM track_details td JOIN items i ON i.id = td."itemId" JOIN media m ON m.id = i."mediaId"
+               WHERE (td."recordingMbid" = ANY($1::uuid[]) OR td.isrc = ANY($2)
+                 OR i.id IN (SELECT c."itemId" FROM item_credits c JOIN person_external_ids x ON x."personId" = c."personId"
+                              WHERE x.provider = 'musicbrainz' AND x.value = $5 AND c.role = 'artist'
+                             UNION SELECT i2.id FROM items i2 JOIN media_credits c ON c."mediaId" = i2."mediaId"
+                               JOIN person_external_ids x ON x."personId" = c."personId"
+                              WHERE x.provider = 'musicbrainz' AND x.value = $5 AND c.role = 'artist'))
+                 AND media_visible(m."libraryId", m.type, m."ageRating", $3, $4, $6)
+                 AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
+               ORDER BY i.id"#,
+        )
+        .bind(&recordings)
+        .bind(&isrcs)
+        .bind(&vis.libs)
+        .bind(vis.max_age)
+        .bind(mbid)
+        .bind(vis.unrated)
+        .fetch_all(&st.db)
+        .await?;
+    let owned: Vec<OwnedTrack> = rows
+        .into_iter()
+        .map(|(id, title, duration, recording_id, isrc)| OwnedTrack {
+            id: i64::from(id),
+            title: title.unwrap_or_default(),
+            duration_ms: duration.and_then(|d| u32::try_from(d).ok()),
+            recording_id,
+            isrc,
+        })
+        .collect();
+    let matched: Vec<Option<i64>> = found
+        .items
         .iter()
-        .map(|t| {
-            let recording = t["recordingId"].as_str().unwrap_or_default();
+        .map(|t| parse::match_owned(t, &owned))
+        .collect();
+    let items: Vec<i32> = matched
+        .iter()
+        .flatten()
+        .filter_map(|i| i32::try_from(*i).ok())
+        .collect();
+    let track_rows = crate::media::music::track_rows(&st.db, Some(a.user.id), vis, &items).await?;
+    let titled = albums
+        .iter()
+        .filter_map(|al| Some((al["externalId"].as_str()?, al["title"].as_str()?)));
+    Ok(found
+        .items
+        .iter()
+        .zip(&matched)
+        .map(|(t, m)| {
+            let track = m.and_then(|m| track_rows.iter().find(|r| r["itemId"] == m).cloned());
+            let album = t
+                .album_title
+                .as_deref()
+                .and_then(|title| parse::album_by_title(title, titled.clone()));
+            let resolve = t.recording_id.is_none() && t.external_id.is_some();
+            let (provider, external_id) = if resolve {
+                (found.provider.as_ref().map(Namespace::as_str), t.external_id.as_deref())
+            } else {
+                (None, None)
+            };
             json!({
-                "recordingId": recording, "title": t["title"], "durationMs": t["durationMs"],
-                "listenCount": t["listenCount"], "albumExternalId": t["albumExternalId"],
-                "albumTitle": t["albumTitle"], "coverUrl": t["coverUrl"], "track": track_of(recording),
+                "recordingId": t.recording_id, "title": t.title, "durationMs": t.duration_ms,
+                "listenCount": t.listen_count, "albumExternalId": album, "albumTitle": t.album_title,
+                "coverUrl": t.cover_url, "track": track,
+                "provider": provider, "externalId": external_id, "resolve": resolve,
             })
         })
         .collect())
@@ -183,9 +267,11 @@ pub async fn artist_discography(State(st): State<AppState>, a: Authed, ids: Ids)
     a.require(Action::Read, Subject::Media)?;
     let (ns, mbid) = artist_ids(&st, ids)?;
     let lang = lang(&st, &a).await?;
-    let credits = first_artist_credits(&st.metadata, &lang, &mbid)
-        .await
-        .map_err(|e| meta_fail(e.0, e.1))?;
+    let (credits, found) = tokio::join!(
+        first_artist_credits(&st.metadata, &lang, &mbid),
+        top_tracks_of(&st, &lang, &mbid)
+    );
+    let credits = credits.map_err(|e| meta_fail(e.0, e.1))?;
     let mut albums: Vec<Value> = fliks_domain::music::provider::albums(&credits.albums)
         .kept
         .into_iter()
@@ -216,8 +302,45 @@ pub async fn artist_discography(State(st): State<AppState>, a: Authed, ids: Ids)
     } else {
         Visibility::default()
     };
-    let popular = top_tracks(&st, &a, &vis, &credits.top_recordings).await?;
+    let popular = popular(&st, &a, &vis, &mbid, &found, &albums).await?;
     Ok(keyed(&st, json!({"albums": albums, "popular": popular})).await)
+}
+
+/// `GET /api/metadata/{provider}/artist/{externalId}/similar` (`docs/spec/persons.md` Catalog).
+#[utoipa::path(get, path = "/api/metadata/{provider}/artist/{externalId}/similar", responses((status = 200)))]
+pub async fn artist_similar(
+    State(st): State<AppState>,
+    a: Authed,
+    ids: Ids,
+) -> Result<(HeaderMap, Json<Value>), AppError> {
+    a.require(Action::Read, Subject::Media)?;
+    let (_, mbid) = artist_ids(&st, ids)?;
+    let lang = lang(&st, &a).await?;
+    let Some(artist) = artist_ref(&st, &lang, &mbid).await else {
+        return Ok((HeaderMap::new(), Json(json!([]))));
+    };
+    let found = discovery::similar_artists(&st, &artist, Priority::Interactive).await;
+    let provider = found.provider.as_ref().map_or("", Namespace::as_str);
+    let mut hits: Vec<Value> = found
+        .items
+        .iter()
+        .map(|s| match &s.mbid {
+            Some(id) => json!({
+                "name": s.name, "provider": Namespace::MUSICBRAINZ.as_str(), "externalId": id,
+                "imageUrl": s.image_url, "personId": null, "resolve": false,
+            }),
+            None => json!({
+                "name": s.name, "provider": provider, "externalId": s.external_id,
+                "imageUrl": s.image_url, "personId": null, "resolve": true,
+            }),
+        })
+        .collect();
+    mark_artists(&st.db, &mut hits).await?;
+    let mut headers = HeaderMap::new();
+    if found.degraded && found.provider.is_none() {
+        headers.insert(DEGRADED_HEADER, HeaderValue::from_static("1"));
+    }
+    Ok((headers, keyed(&st, Value::Array(hits)).await))
 }
 
 /// `GET /api/metadata/{provider}/person/{externalId}?name=` (`docs/spec/persons.md` Catalog).

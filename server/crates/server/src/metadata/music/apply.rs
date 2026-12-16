@@ -229,6 +229,7 @@ pub async fn write_album(
     }
     tx.commit().await?;
     write_release(st, media, &src.edition, (create, curated.is_some())).await?;
+    super::discovery::fill_popularity(st, media).await;
     Ok(Written::Done)
 }
 
@@ -378,14 +379,14 @@ async fn write_track(
     .await?;
     sqlx::query(
         r#"UPDATE track_details SET position = $2,
-             "discNumber" = CASE WHEN $15 OR ($17 AND "discNumber" IS NOT NULL) THEN "discNumber" ELSE $3 END, "discTitle" = COALESCE($4, "discTitle"),
-             "trackNumber" = CASE WHEN $16 OR ($17 AND "trackNumber" IS NOT NULL) THEN "trackNumber"
+             "discNumber" = CASE WHEN $14 OR ($16 AND "discNumber" IS NOT NULL) THEN "discNumber" ELSE $3 END, "discTitle" = COALESCE($4, "discTitle"),
+             "trackNumber" = CASE WHEN $15 OR ($16 AND "trackNumber" IS NOT NULL) THEN "trackNumber"
                                   ELSE COALESCE($5, "trackNumber") END,
              label = COALESCE($6, label),
              "recordingMbid" = COALESCE($7::uuid, "recordingMbid"),
              "releaseTrackMbid" = COALESCE($8::uuid, "releaseTrackMbid"), isrc = COALESCE($9, isrc),
              "durationMs" = COALESCE("durationMs", $10), explicit = $11, gain = COALESCE(gain, $12),
-             peak = COALESCE(peak, $13), popularity = COALESCE($14, popularity), "orphanedAt" = NULL
+             peak = COALESCE(peak, $13), "orphanedAt" = NULL
            WHERE "itemId" = $1"#,
     )
     .bind(item)
@@ -401,7 +402,6 @@ async fn write_track(
     .bind(t.explicit)
     .bind(t.gain.map(|g| g as f32))
     .bind(t.peak.map(|g| g as f32))
-    .bind(t.popularity)
     .bind(held("discNumber"))
     .bind(held("trackNumber"))
     .bind(curated)

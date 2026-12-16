@@ -6254,7 +6254,10 @@ mod music_ingest {
             tracks[0].2.as_deref(),
             Some("21111111-1111-4111-8111-111111111111")
         );
-        assert_eq!(tracks[0].3, Some(12.5));
+        assert_eq!(
+            tracks[0].3, None,
+            "the edition's track popularity is not read"
+        );
         assert_eq!(tracks[1].0, "Two");
         // The file the release does not list is flagged, not deleted.
         let extra = tracks.iter().find(|t| t.0 == "Extra").unwrap();

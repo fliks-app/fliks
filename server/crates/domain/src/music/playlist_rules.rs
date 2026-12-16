@@ -164,7 +164,11 @@ fn valid(c: &Criterion) -> bool {
             min_seconds,
             max_seconds,
         } => bounds(*min_seconds, *max_seconds, 0.0),
-        Criterion::Popularity { min, max } => bounds(*min, *max, 0.0),
+        Criterion::Popularity { min, max } => {
+            bounds(*min, *max, 0.0)
+                && min.is_none_or(|m| m <= 100.0)
+                && max.is_none_or(|m| m <= 100.0)
+        }
         Criterion::Codec { codecs } => !codecs.is_empty() && codecs.iter().all(|c| text(c)),
         Criterion::Library { ids } => !ids.is_empty(),
         Criterion::Compilation { .. }
@@ -228,6 +232,7 @@ mod tests {
             json!([{"type": "releaseType", "types": ["nope"]}]),
             json!([{"type": "library", "ids": []}]),
             json!([{"type": "popularity", "min": -1.0}]),
+            json!([{"type": "popularity", "max": 100.5}]),
         ] {
             assert!(rules(bad.clone()).unwrap().validate().is_err(), "{bad}");
         }
