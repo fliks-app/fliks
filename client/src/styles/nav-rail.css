@@ -89,6 +89,10 @@ body.tv {
 .rail-dim > .drawer-content::after {
   opacity: 1;
 }
+/* A tap on the dimmed page only closes the rail. */
+body:not(.tv) .rail-dim > .drawer-content::after {
+  pointer-events: auto;
+}
 
 /* TV at rest: no panel over the page, the icons carry a shadow to stay readable over bright art. */
 body.tv .nav-rail.rail-collapsed:not(.rail-open) .rail-bg {

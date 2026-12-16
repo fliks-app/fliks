@@ -5,9 +5,7 @@
      [class.rail-open]="open()"
      [class.rail-collapsed]="mode() === 'collapsed'"
      (focusin)="onFocusIn($event)"
-     (focusout)="onFocusOut($event, root)"
-     (pointerenter)="onPointer($event, true)"
-     (pointerleave)="onPointer($event, false)">
+     (focusout)="onFocusOut($event, root)">
   <div class="rail-bg"
        [class.bg-base-100]="!background.url()"
        [class.app-sidebar-veil]="!!background.url()"
