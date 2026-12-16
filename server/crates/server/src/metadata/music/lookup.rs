@@ -18,7 +18,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue},
     routing::{get, post},
 };
 use fliks_domain::{
@@ -33,9 +33,9 @@ use std::time::Duration;
 
 type Pairs = Query<Vec<(String, String)>>;
 
-/// How long one catalog walk gets, rate waits included, before the library parts answer alone; each
-/// provider gets half, so a failover still has time.
-const CATALOG_CUT: Duration = Duration::from_secs(3);
+/// How long each provider gets to answer a walk, rate-limit waits not counted (a call queued behind the
+/// limiter is never cut for it); a failover has as long again.
+const CATALOG_CUT: Duration = Duration::from_millis(1500);
 /// How long a resolve waits for a provider.
 const RESOLVE_CUT: Duration = Duration::from_secs(10);
 
@@ -71,7 +71,7 @@ async fn cached(
     (locale, viewer_lang): (&str, Option<&'static str>),
 ) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
     let key = cache_key(search, target, (None, None), locale);
-    let walk = Walk::search(target, CATALOG_CUT / 2, viewer_lang, alone);
+    let walk = Walk::search(target, CATALOG_CUT, viewer_lang, alone);
     walk_cached(st, first.into_iter(), search, &walk, key, |_| {}).await
 }
 
@@ -103,17 +103,7 @@ async fn catalog(st: &AppState, a: &Authed, text: &str, k: Kinds) -> Catalog {
     };
     let search = &Search::text(MediaKind::Album, text, None);
     let locale = lang.tmdb_locale.as_str();
-    let walk = |target, first| async move {
-        let asked = cached(st, search, target, first, (locale, a.lang()));
-        tokio::time::timeout(CATALOG_CUT, asked)
-            .await
-            .unwrap_or_else(|_| {
-                Err(AppError::with_message(
-                    StatusCode::GATEWAY_TIMEOUT,
-                    "timed out",
-                ))
-            })
-    };
+    let walk = |target, first| cached(st, search, target, first, (locale, a.lang()));
     let mut c = Catalog::default();
     let all = st.metadata.music_search_providers();
     if !all.is_empty() {
