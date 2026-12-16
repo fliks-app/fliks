@@ -1070,8 +1070,8 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly coverName = coverName;
 
   /** The usual card corner mark of an album row. */
-  protected cardBadge(i: MusicItem): 'library' | 'wanted' | 'absent' {
-    return i.state === 'owned' ? 'library' : i.state === 'pending' || i.state === 'downloading' ? 'wanted' : 'absent';
+  protected cardBadge(i: MusicItem): CardBadge {
+    return ({ owned: 'library', pending: 'pending', downloading: 'wanted', failed: 'declined', add: null } as const)[i.state];
   }
 
   private downAt: [number, number] | null = null;
