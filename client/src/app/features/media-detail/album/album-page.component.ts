@@ -48,7 +48,6 @@ import { mediaDetailLink } from '../../../core/media-kinds';
 import { asAlbumMedia, versionMeta } from './album-media';
 import { mediaTitleKey } from '../request-flow-controller';
 import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
-import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
 import { AcquisitionViewService, acquisitionIcon, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { TONE_TEXT, acquisitionGlyph, type AcquisitionActionId } from '../../../shared/utils/acquisition-status';
 import { heroAcquisitionChip } from '../acquisition-hero';
@@ -65,7 +64,7 @@ interface DiscView {
   selector: 'app-album-page',
   imports: [
     ModalComponent,
-    AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
+    AcquisitionStatusComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
     ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, PlayShuffleButtonsComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon, HitStateComponent],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },

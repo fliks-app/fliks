@@ -497,7 +497,7 @@ export interface AcquisitionGlyph {
 /** Null where the row has nothing to draw: a unit that has its file or is not wanted. */
 export function acquisitionGlyph(v: AcquisitionView): AcquisitionGlyph | null {
   if (v.state === 'available' || v.state === 'unmonitored') return null;
-  const kind = v.percent != null && v.state === 'downloading' ? 'progress' : v.spin || v.state === 'importing' ? 'spinner' : 'icon';
+  const kind = v.percent && v.state === 'downloading' ? 'progress' : v.spin || ['queued', 'downloading', 'importing'].includes(v.state) ? 'spinner' : 'icon';
   return { kind, percent: kind === 'progress' ? v.percent : null, icon: v.icon, tone: v.tone };
 }
 
