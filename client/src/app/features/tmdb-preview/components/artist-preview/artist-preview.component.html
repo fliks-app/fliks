@@ -1,13 +1,11 @@
-<div class="flex flex-col gap-6 pt-4">
+<div class="flex flex-col gap-6">
   @if (head(); as h) {
     <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero" [viewTransitionName]="posterTransitionName()">
-      @if (subtitle()) {
-        <p class="text-sm text-base-content/60">{{ subtitle() }}</p>
-      }
+      <app-artist-meta [type]="page()?.artist?.artistType" [disambiguation]="page()?.artist?.disambiguation" />
       @if (page(); as p) {
         <div headerActions class="flex flex-wrap items-center gap-2">
           @if (p.artist.personId; as id) {
-            <a class="btn btn-primary btn-sm" [routerLink]="['/artists', id]" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
+            <a class="btn btn-primary" [routerLink]="['/artists', id]" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
           }
           <app-follow-toggle kind="person" role="artist" [targetId]="p.artist.personId" [resolveTarget]="resolve" (targetResolved)="onResolved($event)" />
         </div>

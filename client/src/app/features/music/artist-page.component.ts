@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { ArtistMetaComponent } from './artist-meta.component';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -31,7 +32,6 @@ import { MusicTracksComponent } from './music-tracks.component';
 import { DISCOGRAPHY_TABS, albumSubtitle, type DiscographyTab, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest } from './music-utils';
 
 type ArtistTab = 'overview' | 'tracks' | 'albums' | 'appears';
-const ARTIST_TYPES = ['group', 'orchestra', 'choir', 'character', 'other'];
 const TRACK_PAGE = 200;
 const TRACK_PAGES = 5;
 
@@ -45,7 +45,7 @@ export interface HandedPerson {
 /** An artist: header, then tabs for the top tracks and albums, every track, the discography by release type and the albums they appear on. */
 @Component({
   selector: 'app-artist-page',
-  imports: [NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, SimilarArtistsComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
+  imports: [ArtistMetaComponent, NgTemplateOutlet, TranslatePipe, TranslatePluralPipe, RouterLink, MediaTabsDirective, TvRowDirective, HorizontalScrollerComponent, PlayShuffleButtonsComponent, MusicTracksComponent, PopularTracksComponent, SimilarArtistsComponent, CardSkeletonComponent, FollowToggleComponent, MusicDownloadButtonComponent, MediaCardComponent, MediaGridComponent, PersonHeaderComponent, LucideDynamicIcon],
   templateUrl: './artist-page.component.html',
 })
 export class ArtistPageComponent {
@@ -119,10 +119,6 @@ export class ArtistPageComponent {
     return a && this.serverVersion.supports(SERVER_SINCE.catalogPages) ? catalogLink('artist', a.externalIds) : null;
   });
   protected readonly mbid = computed(() => musicbrainzId(this.data()?.artist.externalIds));
-  protected readonly typeKey = computed(() => {
-    const t = this.data()?.artist.artistType?.toLowerCase();
-    return t && ARTIST_TYPES.includes(t) ? `music.artist_type_${t}` : null;
-  });
   protected readonly stats = computed(() => this.data()?.stats ?? null);
   protected readonly duration = computed(() => formatHoursMinutes(this.stats()?.durationSeconds ?? 0));
   private readonly tabsSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.artistTabs));

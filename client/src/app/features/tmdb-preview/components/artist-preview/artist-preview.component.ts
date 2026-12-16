@@ -6,6 +6,7 @@ import type { ArtistCard, ArtistDiscography } from '../../../../core/services/ap
 import { FollowToggleComponent } from '../../../../shared/components/follow-toggle/follow-toggle';
 import { PersonHeaderComponent } from '../../../../shared/components/person-header/person-header';
 import { DiscographyViewComponent } from '../../../music/discography-view.component';
+import { ArtistMetaComponent } from '../../../music/artist-meta.component';
 import { SimilarArtistsComponent } from '../../../music/similar-artists.component';
 import { musicbrainzId } from '../../../../core/utils/catalog-link';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
@@ -15,7 +16,7 @@ import { keepRouteFresh } from '../../../../core/services/keep-route-fresh';
 /** The catalog page of an artist a provider knows: the card first, then the discography in its own request; reading it writes nothing. */
 @Component({
   selector: 'app-artist-preview',
-  imports: [RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent, SimilarArtistsComponent],
+  imports: [ArtistMetaComponent, RouterLink, TranslatePipe, FollowToggleComponent, PersonHeaderComponent, DiscographyViewComponent, SimilarArtistsComponent],
   templateUrl: './artist-preview.component.html',
 })
 export class ArtistPreviewComponent implements OnInit {
@@ -45,10 +46,6 @@ export class ArtistPreviewComponent implements OnInit {
   protected readonly mbid = computed(() => {
     const a = this.page()?.artist;
     return a ? musicbrainzId([{ provider: a.provider, value: a.externalId }]) : null;
-  });
-  protected readonly subtitle = computed(() => {
-    const a = this.page()?.artist;
-    return [a?.artistType, a?.disambiguation].filter(Boolean).join(' · ');
   });
   /** The library person is created only when the user follows. */
   protected readonly resolve = async (): Promise<number> => {

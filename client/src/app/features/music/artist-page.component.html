@@ -2,13 +2,7 @@
   @if (head(); as h) {
     <app-person-header [name]="h.name" [avatarUrl]="h.avatarUrl" [biography]="h.biography" size="hero" [viewTransitionName]="'person-avatar-' + id()">
       @if (data(); as d) {
-        <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70" data-testid="artist-meta">
-          @if (typeKey(); as k) {
-            <span class="badge badge-ghost" data-testid="artist-type">{{ k | translate }}</span>
-          }
-          @if (d.artist.disambiguation) {
-            <span class="text-sm text-base-content/60">{{ d.artist.disambiguation }}</span>
-          }
+        <app-artist-meta [type]="d.artist.artistType" [disambiguation]="d.artist.disambiguation">
           @if (held().length) {
             <span>{{ 'music.album_count' | translatePlural: held().length }}</span>
           }
@@ -18,7 +12,7 @@
               <span>{{ duration() }}</span>
             }
           }
-        </p>
+        </app-artist-meta>
       }
       @if (data(); as d) {
         <div headerActions class="flex flex-wrap items-center gap-2">
