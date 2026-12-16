@@ -10,6 +10,7 @@ import { SimilarArtistsComponent } from '../../../music/similar-artists.componen
 import { musicbrainzId } from '../../../../core/utils/catalog-link';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
+import { keepRouteFresh } from '../../../../core/services/keep-route-fresh';
 
 /** The catalog page of an artist a provider knows: the card first, then the discography in its own request; reading it writes nothing. */
 @Component({
@@ -20,6 +21,8 @@ import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 export class ArtistPreviewComponent implements OnInit {
   private readonly host = inject(PREVIEW_HOST);
   private readonly music = inject(MusicApiService);
+  /** Back from an album page: the marks may have changed (an album requested there). */
+  private readonly routeFresh = keepRouteFresh({ refresh: () => void this.loadDiscography() });
 
   readonly provider = input.required<string>();
   readonly externalId = input.required<string>();
@@ -80,7 +83,7 @@ export class ArtistPreviewComponent implements OnInit {
     try {
       this.discography.set(await this.music.artistDiscography(this.provider(), this.externalId()));
     } catch {
-      this.discographyFailed.set(true);
+      if (!this.discography()) this.discographyFailed.set(true);
     }
   }
 }

@@ -252,7 +252,14 @@ async fn the_track_text_filter_matches_track_album_and_artist(pool: PgPool) {
 async fn a_media_text_search_finds_an_album_by_its_artist(pool: PgPool) {
     let (app, t) = ctx(&pool).await;
     for (q, n) in [("ana", 1), ("alph", 1), ("wolf", 0)] {
-        let (_, v) = call(&app, &t, "GET", &format!("/api/media?type=album&q={q}"), None).await;
+        let (_, v) = call(
+            &app,
+            &t,
+            "GET",
+            &format!("/api/media?type=album&q={q}"),
+            None,
+        )
+        .await;
         assert_eq!(v["data"].as_array().unwrap().len(), n, "{q}");
     }
 }

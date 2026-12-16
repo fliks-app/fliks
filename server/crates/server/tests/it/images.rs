@@ -497,6 +497,24 @@ async fn a_keyed_remote_url_serves_anonymously(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_remote_thumb_fetch_also_makes_the_medium_rendition(pool: PgPool) {
+    let (app, st, img) = with_remote(pool).await;
+    let mut wide = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(1200, 1200)
+        .write_to(&mut wide, image::ImageFormat::Jpeg)
+        .unwrap();
+    img.put("/cover/front.jpg", wide.into_inner());
+    let keyed = st
+        .image_keys
+        .ring()
+        .await
+        .wrap("http://image.tmdb.org/cover/front.jpg");
+    assert_eq!(get(&app, &format!("{keyed}?size=thumb"), &[]).await, 200);
+    assert_eq!(get(&app, &format!("{keyed}?size=medium"), &[]).await, 200);
+    assert_eq!(img.seen("/cover/").len(), 1, "one fetch for both sizes");
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_keyed_remote_route_keeps_the_host_list_and_the_redirect_guard(pool: PgPool) {
     let (app, st, img) = with_remote(pool).await;
     let ring = st.image_keys.ring().await;

@@ -484,7 +484,7 @@
     <app-horizontal-scroller [title]="'music.section_albums' | translate" class="block min-h-60" data-testid="music-albums">
       @for (i of m.albums; track i.key) {
         <app-media-card
-          class="w-40 shrink-0 self-start!"
+          class="w-40 shrink-0"
           [square]="true"
           kind="album"
           [imageUrl]="i.cover"

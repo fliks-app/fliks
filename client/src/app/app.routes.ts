@@ -295,6 +295,7 @@ export const routes: Routes = [
       { path: 'add/album/:provider/:externalId', redirectTo: 'discover/album/:provider/:externalId' },
       {
         path: 'discover/artist/:provider/:externalId',
+        data: { reuse: true },
         loadComponent: () =>
           import('./features/tmdb-preview/tmdb-preview').then((m) => m.TmdbPreviewComponent),
         resolve: { page: () => import('./features/tmdb-preview/components/artist-preview/artist-preview.component').then((m) => m.ArtistPreviewComponent) },
