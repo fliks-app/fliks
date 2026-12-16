@@ -7,6 +7,9 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
 import { WantsEditorComponent } from '../wants-editor/wants-editor';
+import { ModalComponent } from '../modal';
+import { ModalHeaderComponent } from '../modal-header';
+import { ModalFooterComponent } from '../modal-footer';
 
 interface Current {
   libraryId: number;
@@ -44,7 +47,7 @@ const ARTIST_WANTS = (): WantSpec[] => [{ family: 'audio', language: null }];
 /** Follow the new releases of an author, or watch a series: where new titles land and what they are wished in. */
 @Component({
   selector: 'app-follow-toggle',
-  imports: [FormsModule, TranslatePipe, TvSelectDirective, WantsEditorComponent],
+  imports: [FormsModule, TranslatePipe, TvSelectDirective, WantsEditorComponent, ModalComponent, ModalHeaderComponent, ModalFooterComponent],
   templateUrl: './follow-toggle.html',
   host: { class: 'block', '[class.hidden]': '!available()' },
 })

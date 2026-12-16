@@ -35,6 +35,13 @@ async function setup(kind: 'person' | 'series', reply: object, canCreate = true,
   return { fixture, http, el, by };
 }
 
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute('open');
+};
+
 describe('FollowToggleComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
