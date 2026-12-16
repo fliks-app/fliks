@@ -25,7 +25,7 @@ import { keyboardModality } from '../../core/services/focusable.constants';
 /** Libraries listed in the rail before "Plus" takes the rest. */
 const RAIL_LIBRARIES = 3;
 
-/** The one navigation list: a left column on desktop, tablet and TV (collapsed to icons, opening on focus or hover, or
+/** The one navigation list: a left column on desktop, tablet and TV (collapsed to icons, opening on focus or from the topbar burger, or
  *  expanded when pinned) and the content of the drawer on phones. Entries come from the nav contributions and the libraries. */
 @Component({
   selector: 'app-nav-rail',
@@ -76,14 +76,13 @@ export class NavRailComponent {
 
   protected readonly plusOpen = signal(false);
   protected readonly userMenuOpen = signal(false);
-  private readonly hovered = signal(false);
   private readonly focused = signal(false);
   private readonly tapped = signal(false);
   /** WebView clicks carry no reliable `pointerType`: the pointerdown before them does. */
   private lastPointer = '';
-  /** Labels show when pinned or in the drawer, while hovered, focused or tapped open, and while one of its menus ("Plus", the user menu) is open. */
+  /** Labels show when pinned or in the drawer, while focused or tapped open, and while one of its menus ("Plus", the user menu) is open. */
   protected readonly open = computed(
-    () => this.mode() === 'expanded' || this.hovered() || this.focused() || this.tapped() || this.plusOpen() || this.userMenuOpen(),
+    () => this.mode() === 'expanded' || this.focused() || this.tapped() || this.plusOpen() || this.userMenuOpen(),
   );
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
 
@@ -119,14 +118,13 @@ export class NavRailComponent {
     if (keyboardModality()) this.focused.set(true);
   }
 
-  /** Leaving with the keyboard closes it even under a resting pointer: a new hover reopens it. */
+  /** Leaving with the keyboard closes it. */
   protected onFocusOut(e: FocusEvent, host: HTMLElement): void {
     if (host.contains(e.relatedTarget as Node | null)) return;
     this.focused.set(false);
-    this.hovered.set(false);
   }
 
-  /** Touch has no hover: a first tap opens the collapsed rail, a tap outside or a navigation closes it. */
+  /** A first touch tap opens the collapsed rail, a tap outside or a navigation closes it. */
   private onTap(e: MouseEvent): void {
     if (this.mode() !== 'collapsed' || this.open() || (this.lastPointer !== 'touch' && this.lastPointer !== 'pen')) return;
     e.preventDefault();
@@ -141,10 +139,5 @@ export class NavRailComponent {
 
   protected onDocumentPointer(e: PointerEvent): void {
     if (this.tapped() && !this.host.contains(e.target as Node | null)) this.tapped.set(false);
-  }
-
-  /** Hover opens it for a mouse only: touch emulates it on tap. */
-  protected onPointer(e: PointerEvent, over: boolean): void {
-    if (e.pointerType === 'mouse') this.hovered.set(over);
   }
 }
