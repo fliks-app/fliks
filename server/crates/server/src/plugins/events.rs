@@ -401,6 +401,11 @@ pub async fn publish(
                     season_number: season,
                     episode_number: episode,
                 });
+                let claim = st.plugins.item_claims.claimed(plugin, g.media_id as i32);
+                // The plugin reported the grab's queue row first: that row already stands for it.
+                if matches!(claim, Some((_, true))) {
+                    continue;
+                }
                 let placeholder = Download {
                     r#ref: match Family::from(g.family) {
                         Family::Video => format!(
@@ -412,7 +417,7 @@ pub async fn publish(
                     },
                     season_number: season,
                     episode_number: episode,
-                    item_ids: st.plugins.item_claims.claimed(plugin, g.media_id as i32),
+                    item_ids: claim.map(|(items, _)| items).unwrap_or_default(),
                     progress: Num(0.0),
                     dlspeed: Num(0.0),
                     eta: Num(0.0),

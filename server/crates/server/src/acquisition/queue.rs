@@ -41,7 +41,8 @@ impl Grab {
 #[derive(Default)]
 pub struct Claims(std::sync::Mutex<Held>);
 
-type Held = HashMap<(String, i32), (Grab, std::time::Instant)>;
+/// The grab, when it was claimed, and whether a queue row already took it.
+type Held = HashMap<(String, i32), (Grab, std::time::Instant, bool)>;
 
 impl Claims {
     fn map(&self) -> std::sync::MutexGuard<'_, Held> {
@@ -53,7 +54,7 @@ impl Claims {
     pub fn claim(&self, plugin: &str, media: i32, grab: Grab) {
         self.map().insert(
             (plugin.to_owned(), media),
-            (grab, std::time::Instant::now()),
+            (grab, std::time::Instant::now(), false),
         );
     }
 
@@ -67,19 +68,25 @@ impl Claims {
         self.map().retain(|(p, _), _| p != plugin);
     }
 
-    /// The tracks held for `plugin` on `media`, as the wire carries them.
-    pub fn claimed(&self, plugin: &str, media: i32) -> Vec<i64> {
+    /// The tracks held for `plugin` on `media`, as the wire carries them, and whether a queue row took them.
+    pub fn claimed(&self, plugin: &str, media: i32) -> Option<(Vec<i64>, bool)> {
         match self.map().get(&(plugin.to_owned(), media)) {
-            Some((g, at)) if at.elapsed() < CLAIM_TTL => {
-                g.items.iter().map(|i| i64::from(*i)).collect()
+            Some((g, at, taken)) if at.elapsed() < CLAIM_TTL => {
+                Some((g.items.iter().map(|i| i64::from(*i)).collect(), *taken))
             }
-            _ => vec![],
+            _ => None,
         }
     }
 
+    /// The grab for the first queue row that follows it; kept, marked taken, for the plugin's grab event.
     fn take(&self, plugin: &str, media: i32) -> Option<Grab> {
-        let (grab, at) = self.map().remove(&(plugin.to_owned(), media))?;
-        (at.elapsed() < CLAIM_TTL).then_some(grab)
+        let mut m = self.map();
+        let (grab, at, taken) = m.get_mut(&(plugin.to_owned(), media))?;
+        if *taken || at.elapsed() >= CLAIM_TTL {
+            return None;
+        }
+        *taken = true;
+        Some(grab.clone())
     }
 }
 
@@ -758,6 +765,23 @@ pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_taken_claim_stays_readable_but_serves_one_row() {
+        let c = Claims::default();
+        c.claim(
+            "p",
+            1,
+            Grab {
+                items: vec![7],
+                want: None,
+            },
+        );
+        assert_eq!(c.claimed("p", 1), Some((vec![7], false)));
+        assert_eq!(c.take("p", 1).map(|g| g.items), Some(vec![7]));
+        assert_eq!(c.claimed("p", 1), Some((vec![7], true)));
+        assert!(c.take("p", 1).is_none());
+    }
+
     fn entry(r: &str) -> t::QueueEntry {
         t::QueueEntry {
             ref_: r.into(),
@@ -866,8 +890,8 @@ mod tests {
             },
         );
         c.forget("a");
-        assert!(c.claimed("a", 1).is_empty());
-        assert_eq!(c.claimed("b", 1), [6]);
+        assert!(c.claimed("a", 1).is_none());
+        assert_eq!(c.claimed("b", 1), Some((vec![6], false)));
     }
 
     #[sqlx::test(migrations = false)]
