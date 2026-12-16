@@ -229,7 +229,8 @@ pub async fn write_album(
     }
     tx.commit().await?;
     write_release(st, media, &src.edition, (create, curated.is_some())).await?;
-    super::discovery::fill_popularity(st, media).await;
+    let st = st.clone();
+    tokio::spawn(async move { super::discovery::fill_popularity(&st, media).await });
     Ok(Written::Done)
 }
 

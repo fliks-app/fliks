@@ -117,7 +117,7 @@ async fn top_tracks_of(st: &AppState, lang: &Resolved, mbid: &str) -> Walked<Vec
         None => Walked {
             provider: None,
             items: vec![],
-            degraded: false,
+            failed: None,
         },
     }
 }
@@ -337,7 +337,7 @@ pub async fn artist_similar(
         .collect();
     mark_artists(&st.db, &mut hits).await?;
     let mut headers = HeaderMap::new();
-    if found.degraded && found.provider.is_none() {
+    if found.degraded() && found.provider.is_none() {
         headers.insert(DEGRADED_HEADER, HeaderValue::from_static("1"));
     }
     Ok((headers, keyed(&st, Value::Array(hits)).await))

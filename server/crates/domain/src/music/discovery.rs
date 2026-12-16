@@ -49,13 +49,16 @@ fn id(v: &Value, key: &str, p: ExternalProvider) -> Option<String> {
     p.normalize(v.get(key)?.as_str()?.trim())
 }
 
-/// The entries of a provider list, at most `limit` of them (more is a malformed answer).
+/// The first `limit` entries of a provider list; more than [`MAX_ENTRIES`] is a malformed answer.
 fn entries(v: &Value, limit: usize) -> Result<&[Value], String> {
     let list = v.as_array().ok_or("malformed: not a list")?;
-    if list.len() > limit {
-        return Err(format!("malformed: {} entries over {limit}", list.len()));
+    if list.len() > MAX_ENTRIES {
+        return Err(format!(
+            "malformed: {} entries over {MAX_ENTRIES}",
+            list.len()
+        ));
     }
-    Ok(&list[..list.len().min(MAX_ENTRIES)])
+    Ok(&list[..list.len().min(limit)])
 }
 
 pub fn top_tracks(v: &Value, limit: usize) -> Result<Vec<TopTrack>, String> {
@@ -193,13 +196,13 @@ mod tests {
     }
 
     #[test]
-    fn a_list_over_the_limit_is_malformed_and_one_over_fifty_is_cut() {
+    fn a_list_over_fifty_is_malformed_and_one_over_the_limit_is_cut() {
         let many =
             |n: usize| Value::Array((0..n).map(|i| json!({"title": format!("t{i}")})).collect());
         assert!(top_tracks(&json!({"title": "x"}), 5).is_err());
-        assert!(top_tracks(&many(6), 5).is_err());
-        assert_eq!(top_tracks(&many(5), 5).unwrap().len(), 5);
-        assert_eq!(top_tracks(&many(80), 100).unwrap().len(), 50);
+        assert!(top_tracks(&many(51), 100).is_err());
+        assert_eq!(top_tracks(&many(6), 5).unwrap().len(), 5);
+        assert_eq!(top_tracks(&many(50), 100).unwrap().len(), 50);
     }
 
     #[test]
@@ -217,7 +220,7 @@ mod tests {
         assert_eq!(s[0].score, Some(0.5));
         assert_eq!(s[1].external_id.as_deref(), Some("9"));
         assert!(similar_artists(&json!(1), 10).is_err());
-        assert!(similar_artists(&json!([{"name": "A", "externalId": "1"}, {"name": "B", "externalId": "2"}, {"name": "C", "externalId": "3"}]), 2).is_err());
+        assert!(similar_artists(&json!([{"name": "A", "externalId": "1"}, {"name": "B", "externalId": "2"}, {"name": "C", "externalId": "3"}]), 2).unwrap().len() == 2);
     }
 
     #[test]

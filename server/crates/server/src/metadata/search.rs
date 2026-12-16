@@ -544,18 +544,7 @@ pub async fn trending_album(State(st): State<AppState>, a: Authed, Query(q): Pai
     else {
         return Ok(Json(json!([])));
     };
-    let known = st.namespaces();
-    let resolve = !st.metadata.of(p).has_work(kind);
-    let mut hits: Vec<Value> = records
-        .iter()
-        .filter_map(|v| target_hit(&known, kind, p, target, v))
-        .map(|mut h| {
-            if resolve {
-                h["resolve"] = true.into();
-            }
-            h
-        })
-        .collect();
+    let mut hits = provider_hits(&st, kind, p, target, &records);
     mark_target(&st.db, &a, kind, target, &mut hits).await?;
     Ok(super::routes::keyed(&st, Value::Array(hits)).await)
 }
@@ -831,6 +820,28 @@ pub async fn walk(
     .hits)
 }
 
+/// The hits of a provider's records; an album provider with no work page of its own marks them `resolve`.
+fn provider_hits(
+    st: &AppState,
+    kind: MediaKind,
+    p: Namespace,
+    target: Option<Target>,
+    records: &[Value],
+) -> Vec<Value> {
+    let known = st.namespaces();
+    let resolve = kind == MediaKind::Album && !st.metadata.of(p).has_work(kind);
+    records
+        .iter()
+        .filter_map(|v| target_hit(&known, kind, p, target, v))
+        .map(|mut h| {
+            if resolve {
+                h["resolve"] = true.into();
+            }
+            h
+        })
+        .collect()
+}
+
 /// The answer of the first usable provider (`first`, then those serving the kind); an error when none answered.
 pub(crate) async fn walk_with(
     st: &AppState,
@@ -839,7 +850,7 @@ pub(crate) async fn walk_with(
     prio: Priority,
     how: &Walk,
 ) -> Result<Found, AppError> {
-    let (md, kind, known) = (&st.metadata, search.kind, st.namespaces());
+    let (md, kind) = (&st.metadata, search.kind);
     let mut order: Vec<Namespace> = vec![];
     let serving = if how.alone { vec![] } else { md.serving(kind) };
     for p in first.chain(serving) {
@@ -871,17 +882,7 @@ pub(crate) async fn walk_with(
         };
         match r {
             Ok(r) => {
-                let resolve = kind == MediaKind::Album && !provider.has_work(kind);
-                let hits: Vec<Value> = r
-                    .iter()
-                    .filter_map(|v| target_hit(&known, kind, p, how.target, v))
-                    .map(|mut h| {
-                        if resolve {
-                            h["resolve"] = true.into();
-                        }
-                        h
-                    })
-                    .collect();
+                let hits = provider_hits(st, kind, p, how.target, &r);
                 if !hits.is_empty() || !how.on_empty {
                     return Ok(Found {
                         provider: (!hits.is_empty()).then_some(p),

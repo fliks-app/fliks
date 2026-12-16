@@ -670,6 +670,23 @@ async fn similar_artists_resolve_unless_they_carry_a_musicbrainz_id(pool: PgPool
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_similar_artist_with_no_id_held_is_marked_by_name(pool: PgPool) {
+    let f = named_fake();
+    *f.similar.lock_clean() = Some(vec![SimilarArtist {
+        name: "ana".into(),
+        mbid: None,
+        external_id: Some("x9".into()),
+        image_url: None,
+        score: None,
+    }]);
+    let (app, t) = ctx(&pool, f).await;
+    credit_ana(&pool).await;
+    let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}/similar");
+    let (s, v) = get(&app, &t, &uri).await;
+    assert_eq!((s, &v[0]["personId"]), (200, &json!(1)), "{v}");
+}
+
+#[sqlx::test(migrations = false)]
 async fn without_a_discovery_provider_the_sections_are_empty(pool: PgPool) {
     let (app, t) = ctx(&pool, named_fake()).await;
     let uri = format!("/api/metadata/musicbrainz/artist/{ARTIST}");

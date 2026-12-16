@@ -272,19 +272,36 @@ WHERE id = $1"#,
     .execute(db)
     .await
     .map_err(|e| e.to_string())?;
-    for (provider, value) in &d.external_ids {
-        sqlx::query(
+    store_external_ids(db, p.id, &d.external_ids).await?;
+    Ok(())
+}
+
+/// Stores the ids other providers hold the person under. An id another person already holds, or one the
+/// table refuses, is skipped (never a failed refresh); only a database outage is an error.
+async fn store_external_ids(
+    db: &PgPool,
+    person: i32,
+    ids: &[(String, String)],
+) -> Result<(), String> {
+    for (provider, value) in ids {
+        let stored = sqlx::query(
             r#"INSERT INTO person_external_ids ("personId", provider, value)
                SELECT $1, $2, $3 WHERE NOT EXISTS (
                  SELECT 1 FROM person_external_ids WHERE provider = $2 AND value = $3 AND "personId" <> $1)
                ON CONFLICT ("personId", provider) DO UPDATE SET value = EXCLUDED.value"#,
         )
-        .bind(p.id)
+        .bind(person)
         .bind(provider)
         .bind(value)
         .execute(db)
-        .await
-        .map_err(|e| e.to_string())?;
+        .await;
+        match stored {
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() || e.is_check_violation() => {
+                tracing::warn!("person {person}: id {provider} skipped: {e}");
+            }
+            Err(e) => return Err(e.to_string()),
+            Ok(_) => {}
+        }
     }
     Ok(())
 }
@@ -832,4 +849,55 @@ async fn popular(
             }))
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn seed(pool: &PgPool) {
+        crate::db::migrate(pool).await.unwrap();
+        sqlx::raw_sql("INSERT INTO persons (id, name) VALUES (1, 'A'), (2, 'B')")
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    fn ids(v: &[(&str, &str)]) -> Vec<(String, String)> {
+        v.iter().map(|(p, v)| ((*p).into(), (*v).into())).collect()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_refused_id_skips_that_entry_only(pool: PgPool) {
+        seed(&pool).await;
+        let bad = ids(&[("tmdb", "not-a-number"), ("deezer", "27")]);
+        store_external_ids(&pool, 1, &bad).await.unwrap();
+        let held: Vec<(String,)> =
+            sqlx::query_as(r#"SELECT provider FROM person_external_ids WHERE "personId" = 1"#)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(held, [("deezer".to_owned(),)]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn two_persons_racing_for_one_id_never_fail(pool: PgPool) {
+        seed(&pool).await;
+        for n in 0..30 {
+            let one = ids(&[("deezer", &format!("{}", 100 + n))]);
+            let (a, b) = tokio::join!(
+                store_external_ids(&pool, 1, &one),
+                store_external_ids(&pool, 2, &one)
+            );
+            assert_eq!((a, b), (Ok(()), Ok(())));
+        }
+        let (n,): (i64,) = sqlx::query_as(
+            r#"SELECT count(*) FROM (SELECT provider, value FROM person_external_ids
+               GROUP BY 1, 2 HAVING count(*) > 1) d"#,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 0);
+    }
 }

@@ -183,9 +183,10 @@ impl Plugins {
                     let lyrics = block["kinds"]["album"]
                         .as_array()
                         .is_some_and(|c| c.iter().any(|c| c == "lyrics"));
+                    let discovery = discovery_of(block);
                     e.insert(
                         "provider".into(),
-                        json!({"namespaces": names, "kinds": kinds, "lyrics": lyrics}),
+                        json!({"namespaces": names, "kinds": kinds, "lyrics": lyrics, "discovery": discovery}),
                     );
                 }
                 Value::Object(e)
@@ -221,9 +222,25 @@ impl Plugins {
     }
 }
 
+/// The discovery capabilities the provider declares under `album`.
+fn discovery_of(block: &Value) -> Vec<&'static str> {
+    let caps = block["kinds"]["album"].as_array();
+    super::runtime::DISCOVERY
+        .into_iter()
+        .filter(|d| caps.is_some_and(|c| c.iter().any(|c| c == d)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn discovery_lists_the_album_capabilities_declared() {
+        let block = json!({"kinds": {"album": ["search", "trending", "topTracks"], "movie": ["similarArtists"]}});
+        assert_eq!(discovery_of(&block), ["topTracks", "trending"]);
+        assert!(discovery_of(&json!({"kinds": {"album": ["search"]}})).is_empty());
+    }
 
     #[test]
     fn a_lang_keeps_that_locale_and_the_fallback_one() {

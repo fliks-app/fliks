@@ -74,10 +74,10 @@ pub use provider_world::exports::fliks::plugin::{
     music_discovery as wit_discovery, scene as wit_scene,
 };
 
-/// Whether the manifest's `provider` block declares `cap` under any kind.
 /// The capabilities that make a provider export `music-discovery`.
 pub const DISCOVERY: [&str; 4] = ["topTracks", "similarArtists", "trackPopularity", "trending"];
 
+/// Whether the manifest's `provider` block declares `cap` under any kind.
 fn declares(manifest: &Json, cap: &str) -> bool {
     manifest["provider"]["kinds"]
         .as_object()
