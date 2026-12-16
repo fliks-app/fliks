@@ -25,10 +25,12 @@ export class CountsApiService {
 
   /** Open health checks in error, for the red dot of the Administration entry. */
   readonly systemAttention = signal(0);
+  readonly openProblems = signal(0);
 
   async get() {
     const counts = await firstValueFrom(this.http.get<SidebarCounts>('/api/counts'));
     this.systemAttention.set(counts.systemAttention ?? 0);
+    this.openProblems.set(counts.openProblems ?? 0);
     return counts;
   }
 }

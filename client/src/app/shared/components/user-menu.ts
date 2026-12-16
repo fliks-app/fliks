@@ -1,9 +1,10 @@
-import { Component, inject, input, model } from '@angular/core';
+import { Component, computed, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { PopoverMenuComponent } from './popover-menu';
 import { UserAvatarComponent } from './user-avatar/user-avatar';
@@ -27,9 +28,15 @@ export class UserMenuComponent {
   readonly open = model(false);
   readonly auth = inject(AuthService);
   readonly tv = inject(TvService);
-  protected readonly systemAttention = inject(CountsApiService).systemAttention;
+  private readonly counts = inject(CountsApiService);
+  protected readonly systemAttention = this.counts.systemAttention;
+  protected readonly openProblems = this.counts.openProblems;
+  protected readonly showProblems = computed(
+    () => !this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems),
+  );
   private readonly router = inject(Router);
   private readonly serverConfig = inject(ServerConfigService);
+  private readonly serverVersion = inject(ServerVersionService);
   /** Only a standalone bundle can point elsewhere: web is served by the very
    *  backend it talks to. */
   protected readonly canChangeServer = this.serverConfig.isNative;
