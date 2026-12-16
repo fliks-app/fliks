@@ -181,7 +181,7 @@ impl Plain {
         })
         .then(|| {
             let bytes = serde_json::to_vec(&*self).expect("typed plaintext");
-            #[cfg(any(debug_assertions, feature = "parity"))]
+            #[cfg(any(debug_assertions, feature = "test-seams"))]
             crate::images::guard::deny_json(
                 "a push message",
                 &serde_json::from_slice(&bytes).expect("json"),

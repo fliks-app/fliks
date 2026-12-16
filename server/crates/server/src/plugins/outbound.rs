@@ -99,7 +99,6 @@ pub struct Outbound {
     pub deadline: Instant,
     /// The `RATE_WAIT` of the caller of the export in progress.
     pub queued: Option<Arc<RateWait>>,
-    pub over: Arc<Override>,
 }
 
 type IoFuture = Box<dyn Future<Output = Result<(), Error>> + Send>;
@@ -109,7 +108,7 @@ type Attempt = (http::Response<WasiBody>, IoFuture);
 impl WasiHttpHooks for Outbound {
     fn send_request(
         &mut self,
-        mut request: http::Request<WasiBody>,
+        request: http::Request<WasiBody>,
         options: Option<RequestOptions>,
         fut: IoFuture,
     ) -> Box<dyn Future<Output = Sent> + Send> {
@@ -122,7 +121,7 @@ impl WasiHttpHooks for Outbound {
         let priority = self.priority;
         let queued = self.queued.clone();
         let left = self.deadline.saturating_duration_since(Instant::now());
-        let internal = self.internal | self.over.rewrite(request.uri_mut());
+        let internal = self.internal;
         let path = request.uri().path().to_owned();
         let gate = gate.map(|g| g.for_host(request.uri().host().unwrap_or_default()));
         let failed = Arc::new(AtomicBool::new(false));
@@ -861,87 +860,6 @@ impl http_body::Body for Tee {
 
     fn size_hint(&self) -> http_body::SizeHint {
         self.inner.size_hint()
-    }
-}
-
-struct Target {
-    scheme: http::uri::Scheme,
-    authority: http::uri::Authority,
-    prefix: String,
-}
-
-/// `FLIKS_PLUGIN_UPSTREAM_OVERRIDE`: guest requests for a host go to another base (rule 59).
-#[derive(Default)]
-pub struct Override(HashMap<String, Target>);
-
-impl Override {
-    /// `<host>=<url>,...`; a malformed pair is skipped with a warn.
-    pub fn parse(spec: &str) -> Self {
-        let mut map = HashMap::new();
-        for pair in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-            let target = pair.split_once('=').and_then(|(host, url)| {
-                let uri: http::Uri = url.trim().parse().ok()?;
-                let scheme = uri
-                    .scheme()
-                    .filter(|s| matches!(s.as_str(), "http" | "https"))?;
-                let target = Target {
-                    scheme: scheme.clone(),
-                    authority: uri.authority()?.clone(),
-                    prefix: uri.path().trim_end_matches('/').to_owned(),
-                };
-                Some((host.trim().to_ascii_lowercase(), target))
-            });
-            match target {
-                Some((host, t)) => {
-                    tracing::warn!("plugin upstream override: {host} -> {}", t.authority);
-                    map.insert(host, t);
-                }
-                None => tracing::warn!("plugin upstream override: pair \"{pair}\" skipped"),
-            }
-        }
-        Self(map)
-    }
-
-    /// Empty unless the `parity` feature is compiled in.
-    pub fn from_env() -> Self {
-        #[cfg(feature = "parity")]
-        if let Ok(v) = std::env::var("FLIKS_PLUGIN_UPSTREAM_OVERRIDE") {
-            return Self::parse(&v);
-        }
-        Self::default()
-    }
-
-    /// `rewrite` for a `reqwest` URL.
-    pub(crate) fn rewrite_url(&self, url: &mut reqwest::Url) -> bool {
-        let mut uri: http::Uri = match url.as_str().parse() {
-            Ok(u) => u,
-            Err(_) => return false,
-        };
-        let hit = self.rewrite(&mut uri);
-        if hit && let Ok(u) = reqwest::Url::parse(&uri.to_string()) {
-            *url = u;
-        }
-        hit
-    }
-
-    /// Points `uri` at the target of its host; true when it did.
-    fn rewrite(&self, uri: &mut http::Uri) -> bool {
-        let Some(t) = uri.host().and_then(|h| self.0.get(&h.to_ascii_lowercase())) else {
-            return false;
-        };
-        let pq = uri.path_and_query().map_or("/", |p| p.as_str());
-        let rewritten = http::Uri::builder()
-            .scheme(t.scheme.clone())
-            .authority(t.authority.clone())
-            .path_and_query(format!("{}{pq}", t.prefix))
-            .build();
-        match rewritten {
-            Ok(u) => {
-                *uri = u;
-                true
-            }
-            Err(_) => false,
-        }
     }
 }
 
@@ -1854,22 +1772,6 @@ mod tests {
         assert_eq!(g.limits().background_share, 0.75);
     }
 
-    #[test]
-    fn the_override_rewrites_listed_hosts_only() {
-        let o = Override::parse(
-            "API.example.com=http://127.0.0.1:9100/v3/, bad, x=ftp://h, other.test=https://stub.test",
-        );
-        let mut u: http::Uri = "https://api.example.com/search?q=a".parse().unwrap();
-        assert!(o.rewrite(&mut u));
-        assert_eq!(u.to_string(), "http://127.0.0.1:9100/v3/search?q=a");
-        let mut u: http::Uri = "https://other.test/x".parse().unwrap();
-        assert!(o.rewrite(&mut u));
-        assert_eq!(u.to_string(), "https://stub.test/x");
-        let mut u: http::Uri = "https://x/y".parse().unwrap();
-        assert!(!o.rewrite(&mut u));
-        assert_eq!(u.to_string(), "https://x/y");
-    }
-
     fn body(n: usize) -> WasiBody {
         Full::new(Bytes::from(vec![b'a'; n]))
             .map_err(|e| match e {})
@@ -1944,7 +1846,6 @@ mod tests {
             deadline: Instant::now() + Duration::from_secs(600),
             last_refused: Arc::default(),
             queued: None,
-            over: Arc::new(Override::default()),
         }
     }
 

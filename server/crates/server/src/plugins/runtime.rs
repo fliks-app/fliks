@@ -149,7 +149,6 @@ pub struct HostConfig {
     pub http_max: usize,
     pub http_queue: usize,
     pub task_max: usize,
-    pub upstream_override: Arc<super::outbound::Override>,
     /// Listener ports of this server, which a plugin never reaches on loopback.
     pub own_ports: Arc<[u16]>,
     /// The image the compile child runs (`/proc/self/exe` in production).
@@ -157,8 +156,8 @@ pub struct HostConfig {
     pub compile_kill: Duration,
     /// Directory of a shared compile cache keyed by wasm and engine; set by test harnesses only.
     pub compile_cache: Option<PathBuf>,
-    /// A `parity` seam for the SDK harness, which has no server image to start.
-    #[cfg(feature = "parity")]
+    /// A test seam for the SDK harness, which has no server image to start.
+    #[cfg(feature = "test-seams")]
     pub compile_in_process: bool,
 }
 
@@ -187,12 +186,11 @@ impl HostConfig {
             http_max: 4,
             http_queue: 32,
             task_max: 2,
-            upstream_override: Arc::new(super::outbound::Override::from_env()),
             own_ports: Arc::default(),
             compiler: super::compile::own_image(),
             compile_kill: Duration::from_secs(600),
             compile_cache: None,
-            #[cfg(feature = "parity")]
+            #[cfg(feature = "test-seams")]
             compile_in_process: false,
         }
     }
@@ -826,7 +824,6 @@ impl PluginRt {
                 deadline: Instant::now() + env.cfg.deadlines.hello,
                 last_refused: Arc::default(),
                 queued: None,
-                over: env.cfg.upstream_override.clone(),
             },
             sh: self.sh.clone(),
             deadline: Instant::now() + env.cfg.deadlines.hello,

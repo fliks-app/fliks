@@ -154,7 +154,7 @@ none. Each connection carries its own configuration in `settings`: `url` | `webh
 
 none (no retry queue, no periodic job; senders are one-shot with a 10 s timeout, rule 12).
 
-## Vectors/parity
+## Vectors
 
 Vector set `notifications` (`server/fixtures/notifications/cases.json`, 410 cases, replayed by `server/crates/domain/tests/notifications.rs`; `BLESS=1` rewrites `expected`). Input `{fn, type, settings, event, payload}`, expected `{message}`, `{url, headers, body}` or `{error}`. Cases:
 - `format-<event>`: the 18 rows of rule 16 × 5 channels = 90 cases with payloads from rule 19 (e.g. `request.available {title:'Dune', mediaType:'movie'}` → discord `{username:'Fliks', content:'Request available: Dune', allowed_mentions:{parse:[]}}`, slack `{text}`, webhook `{event:'request.available', title:'Dune', mediaType:'movie'}`, gotify `{title:'Fliks — request.available', message, priority:5}` at `…/message?token=<enc>`, ntfy body + `Title: Fliks - request.available`).
@@ -166,7 +166,6 @@ Vector set `notifications` (`server/fixtures/notifications/cases.json`, 410 case
 
 Rust integration tests (`server/crates/server/tests/it/notifications.rs`, axum mock receiver, no external network) cover transport behaviour the vectors cannot: non-2xx → `Request failed with status code <n>`, closed port, redirect handling, no URL/token in logged or returned error text (rule 26), a receiver that never answers → timeout after 10 s with `ok:false` (rule 27; the test uses a paused clock), the Discord `allowed_mentions` body (rule 28), and the dispatch path (enabled and subscribed connections only, unknown event refused).
 
-Parity scenarios (`server/parity/scenarios/notifications/`, 23 scenarios; the runner has no outbound receiver, so `test-*` scenarios need a loopback mock URL in the seeded connection or run as Rust integration tests): `create-ntfy`, `create-gotify-no-token-400`, `create-validation-400` (bad type, bad event, bad endpoint), `create-webhook-legacy-url`, `list` (token never present, `secretsSet` present), `events-list` (the 25 names of rule 2), `get`, `get-404`, `get-badid` (id beyond int4: 400/404), `get-nonnumeric-400`, `update-keeps-token`, `update-null-clears-token`, `update-null-fields`, `update-type-switch`, `update-validation-400`, `update-404`, `webhookurl-masked` (discord: `secretsSet:['webhookUrl']`), `delete`, `delete-404`, `test-404`, `test-fail`, plus `unauthenticated` (401) and `forbidden` (403 for a `user`/`readonly` actor, no `settings.access`).
 
 ## Open questions
 

@@ -69,7 +69,7 @@ No auth route has a policy beyond the extractor.
 ### C. Error bodies
 
 15. Error bodies: with a string message `{"message": <string>, "error": <reason phrase>, "statusCode": n}` (`error` = `Unauthorized`, `Forbidden`, `Bad Request`, `Not Found`, `Conflict`, `Payload Too Large`); bare (no message) `{"message": <reason phrase>, "statusCode": n}` with no `error` key. Key order irrelevant. `AppError{status, message: Value, error}` omits `error` for the bare form.
-16. Validation failure: 400 `{"message": [<validation messages>], "error": "Bad Request", "statusCode": 400}`; request bodies reject unknown keys and do not coerce JSON types (a boolean field rejects `"true"`, a number field accepts non-integers, an optional field accepts `null` and the value stays `null`). Message text is free-form for the parity runner unless it matches `^[a-z0-9_.]+$`. Unknown body keys: 400 `property <k> should not exist`.
+16. Validation failure: 400 `{"message": [<validation messages>], "error": "Bad Request", "statusCode": 400}`; request bodies reject unknown keys and do not coerce JSON types (a boolean field rejects `"true"`, a number field accepts non-integers, an optional field accepts `null` and the value stays `null`). Unknown body keys: 400 `property <k> should not exist`.
 17. Authentication and authorisation run before body validation: an unauthenticated or forbidden request with an invalid body is 401/403, never 400.
 18. Integer path params: non-integer string → 400 `Validation failed (numeric string is expected)`. Pairing `:pairingId` is a plain string.
 
@@ -238,13 +238,12 @@ Env vars: see `config.md` (Auth table). No other settings keys.
 | refresh-token prune | the daily prune tick (`PRUNE_CRON`, 03:00 server timezone; none under `FLIKS_DISABLE_CRON`) | rule 61 |
 | sign-in row cleanup | hourly | rule 85 |
 
-## Vectors/parity
+## Vectors
 
 Fixture set `acl`: `server/fixtures/acl/cases.json`, 35 cases, each `input {label, userId, isAdmin, rolePermissions[], instances[]}` and `expected.checks[{action, subject, allowed}]` over 9 actions x core subjects, `plugin:<id>:<name>` subjects and instance subjects (`User.self`, `User.other`, `FliksRequest.ownPending`, `FliksRequest.ownApproved`, `FliksRequest.otherPending`,...), replayed by the Rust `acl` test. Covers rules 19-26.
 
 Rust unit tests: cookie attribute matrix (rule 47: secure x origin, `X-Forwarded-Proto` list), `ms` duration parse, refresh state machine with an injected clock (rule 34, incl. the 30 s boundary `<=` and replay after the grace), JWT verify matrix (cookie shadows Bearer, empty cookie, `?token=`, expired, HS384 rejected, `scope`, disabled user), pairing state machine incl. the 3-pending cap with expired-but-unflipped rows.
 
-Parity scenarios: 60 files in `server/parity/scenarios/auth/`. Cookie assertions use `expect.headers` for `Set-Cookie` (`ignore` timestamps and tokens). The 30 s grace and replay-after-grace cannot be aged by the runner (no SQL step): the Rust unit tests above cover them.
 
 The payload of a user carries `bookQuotaLimit` (`books.md` rule 19) `comicQuotaLimit` (`comics.md` rule 12) and `albumQuotaLimit` (`music.md` rule 5).
 

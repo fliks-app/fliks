@@ -1,5 +1,4 @@
-//! Test and parity fixture: the parity routes follow `server/parity/plugins/`;
-//! `/test/*` routes exercise one host behaviour each.
+//! Test fixture: each route exercises one host behaviour.
 
 use fliks_plugin_sdk::bindings::fliks::plugin::types as t;
 use fliks_plugin_sdk::bindings::wasi::http::types::Method;

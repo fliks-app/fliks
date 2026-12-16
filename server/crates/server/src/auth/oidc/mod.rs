@@ -197,7 +197,7 @@ impl Oidc {
         if u.scheme() == "http" && addrs.iter().any(|a| classify(a.ip()) != Class::Private) {
             return Err("http needs a private address".into());
         }
-        #[cfg(any(test, feature = "parity"))]
+        #[cfg(any(test, feature = "test-seams"))]
         let addrs: Vec<_> = addrs.into_iter().map(|a| self.net.route(a)).collect();
         let mut b = guard::client_builder()
             .redirect(reqwest::redirect::Policy::none())

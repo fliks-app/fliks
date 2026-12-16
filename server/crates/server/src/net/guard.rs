@@ -16,8 +16,8 @@ pub trait Net: Send + Sync {
     fn lookup(&self, host: &str, port: u16) -> BoxFuture<'static, io::Result<Vec<SocketAddr>>>;
     fn connect(&self, addr: SocketAddr) -> BoxFuture<'static, io::Result<TcpStream>>;
     fn tls(&self) -> Arc<rustls::ClientConfig>;
-    /// Where a host-side client dials a vetted address; only a test or `parity` build redirects it.
-    #[cfg(any(test, feature = "parity"))]
+    /// Where a host-side client dials a vetted address; only a test build redirects it.
+    #[cfg(any(test, feature = "test-seams"))]
     fn route(&self, addr: SocketAddr) -> SocketAddr {
         addr
     }

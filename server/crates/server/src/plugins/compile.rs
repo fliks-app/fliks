@@ -142,7 +142,7 @@ pub async fn compile_in_child(
 }
 
 async fn compile(env: &Env, wasm: &[u8]) -> Result<Vec<u8>, LoadError> {
-    #[cfg(feature = "parity")]
+    #[cfg(feature = "test-seams")]
     if env.cfg.compile_in_process {
         let (engine, wasm) = (env.engine.clone(), wasm.to_vec());
         return tokio::task::spawn_blocking(move || engine.precompile_component(&wasm))

@@ -2,7 +2,7 @@
 
 ## Spec index
 
-Per-domain specs live under [`spec/`](spec/), one file per domain. The parity scenarios and golden vectors that pin them are described in [`../parity/README.md`](../parity/README.md).
+Per-domain specs live under [`spec/`](spec/), one file per domain. The golden vectors that pin them are described in [`../fixtures/README.md`](../fixtures/README.md).
 
 Client kinds: [`spec/client-kinds.md`](spec/client-kinds.md) (`X-Fliks-Kinds`: the media kinds a client declares, the default, the filtered routes).
 

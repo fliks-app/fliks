@@ -211,7 +211,7 @@ struct Out {
 impl Out {
     fn sse(ev: SseEvent) -> Self {
         let json = serde_json::to_string(&ev).expect("typed event");
-        #[cfg(any(debug_assertions, feature = "parity"))]
+        #[cfg(any(debug_assertions, feature = "test-seams"))]
         crate::images::guard::deny_json(
             "an SSE event",
             &serde_json::from_str(&json).expect("json"),

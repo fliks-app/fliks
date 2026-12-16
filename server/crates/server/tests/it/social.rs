@@ -1,4 +1,4 @@
-//! `/api/social/*` and `/api/likes/*` rules that parity cannot show: the visibility matrix, the
+//! `/api/social/*` and `/api/likes/*` rules: the visibility matrix, the
 //! four SSE events and the atomic leave-social teardown (`docs/spec/social.md`).
 use crate::session;
 use axum::{Router, body::Body, http::Request};

@@ -10,7 +10,7 @@ The Fliks HTTP server (Rust), run behind the `fliks-engine` supervisor.
 
 ## Rules
 
-Spec first: change behaviour in `docs/spec/` first, then the code. No workarounds; stop and report if blocked. A behaviour change updates its spec, the parity `expect`s and the golden vectors (`BLESS=1`) in the same PR. Comments: one line, non-obvious why only. Commits: Conventional Commits, no `Co-Authored-By`, identity `clementdelestre@gmail.com`. Real media read-only; parity uses `/tmp/fliks-parity/`. Never read `docker-compose.yml` or `CHANGELOG.md`.
+Spec first: change behaviour in `docs/spec/` first, then the code. No workarounds; stop and report if blocked. A behaviour change updates its spec and the golden vectors (`BLESS=1`) in the same PR. Comments: one line, non-obvious why only. Commits: Conventional Commits, no `Co-Authored-By`, identity `clementdelestre@gmail.com`. Real media read-only. Never read `docker-compose.yml` or `CHANGELOG.md`.
 
 ## Docs
 
@@ -27,7 +27,6 @@ export CARGO_TARGET_DIR=$HOME/Documents/clement/code/fliks/server/target   # mai
 cargo test -p fliks_domain -- --test-threads=4 2>&1 | tail -30
 ../scripts/with-test-postgres.sh cargo test -p fliks-server -- --test-threads=4 2>&1 | tail -30
 cargo clippy --all-targets -- -D warnings 2>&1 | tail -30
-parity/run-all.sh   # full parity suite (parity/README.md)
 ```
 
 Name the test binary: `--lib <module>::` for unit tests, `--test it <module>::` for integration tests. A bare `<module>::` builds both, and the unit-test binary alone is half of a cold build.
@@ -48,10 +47,7 @@ export CARGO_TARGET_DIR=$PWD/target RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0   
 
 ## Before you open a PR
 
-- Wire: a route or a response field a released client of the current major calls or reads is never removed, renamed or retyped before the next major (`docs/spec/compatibility.md`; `route-retention.sh` and `field-retention.sh` guard it in CI).
-- A new GET route the client calls needs a parity recording with its optional fields populated, never a line in `parity/uncovered.txt` (`wire-coverage.sh`; that list only shrinks).
-- A migration: update `parity/seed/build.sh`, and the per-group `parity/seed/<group>.sql` when it adds a required column or table; CI rebuilds the seeds, so a break fails there.
-- Parity: don't run the full suite locally. `parity.yml` runs it nightly on main, on a PR labelled `parity` and on demand (`gh workflow run parity.yml --ref <branch>`; all modes, sharded, not a required check); label a PR that changes behaviour, a seed or an `expect`. Read the job summary for the failing scenarios and the `parity-*-logs` artifact. Run a group locally (`PARITY_MODES=up0 parity/run-all.sh <group>`, own slot, not under `fliks-heavy`) only to debug a CI failure or to record `expect`s for a changed behaviour. Provider scenarios are `engine: down`: `up0` alone leaves their `expect`s stale.
+- Wire: a route or a response field a released client of the current major calls or reads is never removed, renamed or retyped before the next major (`docs/spec/compatibility.md`; `route-retention.sh` guards the routes in CI).
 - A backfill (`UPDATE` in a migration) must not bump `updatedAt`: `ALTER TABLE t DISABLE TRIGGER set_updated_at` around it, then re-enable.
 - Every FK gets a non-partial index led by its columns (`tests/it/migrations.rs` asserts it); a partial index is useless to the cascade.
 - Wire bodies (`playlists/items.rs`): name the columns, never `to_jsonb(row)` of a whole table, so moving a column cannot move the wire.
@@ -62,4 +58,4 @@ export CARGO_TARGET_DIR=$PWD/target RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0   
 
 ## Layout
 
-`migrations/` (sqlx; a 4.x database is adopted from its TypeORM ledger by `db/migrate.rs`), `parity/`, `fixtures/`, `public/` (emoji assets), `docs/spec/`.
+`migrations/` (sqlx; a 4.x database is adopted from its TypeORM ledger by `db/migrate.rs`), `fixtures/`, `public/` (emoji assets), `docs/spec/`.

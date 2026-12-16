@@ -80,7 +80,7 @@ Emits nothing of its own. The save fires the `settings.changed` domain event thr
 
 None.
 
-## Vectors/parity
+## Vectors
 
 No fixture set. Rust tests (`server/crates/server/tests/it/settings.rs`, `setup_checklist_items_and_dismissal`): `#[sqlx::test]` per item (empty table -> false, one row -> true; `subtitle-provider` with only a disabled row -> false; `non-admin-user` with only admins -> false, only a disabled non-admin -> true; `notification` and `auto-approval-rule` with a disabled row -> true), dismissed-keys parser (absent, `null`, `""`, `not json`, `{"a":1}`, `[1,"library","gone"]` -> `["library"]`), dismiss/undismiss idempotence (no second write, check `updatedAt` unchanged), insertion order, concurrent dismiss of two keys keeps both, a failing check yields `done:false` with the other six intact.
 

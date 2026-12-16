@@ -139,15 +139,12 @@ No secret settings key. Xtream credentials are **columns** of `livetv_sources` (
 
 Rules 46-47. No other timer on this side (engine and session timers are the sibling's).
 
-## Vectors/parity
+## Vectors
 
 Vector set `livetv-parsing` (fixtures `server/fixtures/livetv-parsing/cases.json`, replay `crates/domain/tests/livetv_parsing.rs`); a `kind` field per case selects the function. Cases: `parseM3u` (a BOM first line, CRLF, `tvg-chno=""`, a comma inside `tvg-name`, two `#EXTM3U` lines, `max-conn="0"`, `billed-till` as epoch, date and small number, encoded KODIPROP headers, duplicate externalId, url without extension, `index.m3u8`), `deriveExternalId`, `isOnDemandUrl`, `normalizeGroupName` (U+FEFF, U+00A0, U+0085), `normalizeChannelName` and `nameSimilarity` (a seeded corpus: diacritics, `[..]`, `(..)`, country prefixes, noise words, `plus+`, CJK, empty), `classifyEntries`, `liveTvAccountStateOf` (injected `now`), `detectXtreamFromUrl`, `detectXtreamFromStreamUrl`, `xtreamPlaylistUrl` (passwords with `~!'()* @`), `pickOutputFormat`, `compileGroupPattern` and the pattern test of `classifyEntries` (look-ahead, back-reference, `\d` on non-ASCII digits, a catastrophic pattern as a Rust-only case, rule 30). Xtream mapping (`liveStreams`) is replayed from recorded panel JSON `server/fixtures/livetv-parsing/xtream-*.json` (numeric and string ids, missing category, padded names, `direct_source`). Guide cases are in `livetv-guide.md`.
 
-Parity: external services are mocked by a loopback server `server/parity/external/livetv/server.py`: an M3U playlist (live, `/movie/` and `/series/` urls, a duplicate id, a group-less entry, `tvg-shift="-0.5"`, EXTVLCOPT, two quality variants), an ETag variant (304 on a matching `If-None-Match`), a shrunk playlist (2 entries), `player_api.php` for an Xtream account (`auth`, `exp_date`, `max_connections`, `allowed_output_formats`, 3 categories, 5 streams incl. a duplicate `stream_id`), a `get.php` panel link, an upload fixture.
 
-Scenarios (`server/parity/scenarios/livetv/`): `sources-crud`, `sources-validation`, `sources-authz`, `sources-null-not-null`, `sources-ftp`, `sources-patch-null-password`, `sources-blank-password-keeps`, `sources-test-suggestion`, `sources-test-ssrf-refused`, `sources-playlist-upload`, `sources-playlist-upload-invalid`, `sources-sync-m3u`, `sources-sync-304`, `sources-sync-error`, `sources-sync-shrink-refused`, `sources-sync-stale-window`, `sources-sync-stale-window-zero-days`, `sources-sync-fold-cross-source`, `sources-fold-touched`, `sources-sync-group-realign-manual`, `sources-sync-xtream`, `sources-xtream-duplicate`, `sources-xtream-guide-urls`, `sources-sync-adult-guard`, `sources-sync-409`, `sources-sync-pattern-change`, `sources-delete-orphans`, `sources-delete-cascades-guide`, `jobs-trigger-source-refresh`, `jobs-trigger-guide-refresh`, `jobs-trigger-guide-prune`. `ignore`: `$..createdAt`, `$..updatedAt`, `$..lastSyncAt`, `$..expiresAt` where derived from `now`.
 
-Seed: one m3u source, one xtream source with streams, 3 channels (one with `groupNameSource = 'manual'`); `livetv_group_access` rows come from the access spec's seed.
 
 ## Open questions
 

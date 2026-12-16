@@ -61,7 +61,7 @@ Scope: how the host delivers the audio and text items of a book: resolving an it
 
 ## Migration
 
-25. `1789000000400_playback-progression.sql` adds `progression` and `locator` and the `CHECK`. It backfills nothing and drops nothing. `parity/seed/build.sh` needs no change beyond the migration list.
+25. `1789000000400_playback-progression.sql` adds `progression` and `locator` and the `CHECK`. It backfills nothing and drops nothing.
 
 26. The state row of a beat or replay is one upsert on `("userId", "itemId")`: two first writes at once (two devices, or the web reader and kosync) both succeed, the later one updating the row. `Watch.clear_locator` makes the same statement store a NULL `locator` (`kosync.md` rule 14).
 

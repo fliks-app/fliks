@@ -175,9 +175,9 @@ None: mobile push is the `enabled` flag of the `fliks-relay` connection; browser
 | sweep | boot and every 10 minutes | rule 45 |
 | new-episode flush | 5 minutes after the first import of a group | rule 35 |
 
-## Vectors/parity
+## Vectors
 
-Vector sets: the relay's `vectors.json` (signature, ticket and clock-skew cases), RFC 8291 Appendix A (encryption), and a domain set for locale normalisation, `{{param}}` interpolation, English fallbacks and plaintext shortening (`fliks_domain::push`). Parity: the `notifications` scenarios gain the `fliks-relay` row, plus scenarios for its create, delete and update refusals (`notifications.md` rules 30 to 36); the `counts` scenarios gain `attention`.
+Vector sets: the relay's `vectors.json` (signature, ticket and clock-skew cases), RFC 8291 Appendix A (encryption), and a domain set for locale normalisation, `{{param}}` interpolation, English fallbacks and plaintext shortening (`fliks_domain::push`).
 
 ## Open questions
 

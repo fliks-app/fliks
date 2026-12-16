@@ -2,7 +2,7 @@
 
 Scope: the HTTP surface the clients read for books: the `book` object on media payloads, the list filters and sorts, the editions and chapters routes, collections as series, persons as authors and narrators. The data model is `books.md`; the metadata routes (search, preview, sources, import) are `book-metadata.md`. After the contract PR this file belongs to the data and API track (rules A1-A9); the shapes below are frozen and mirrored in the client's `books.models.ts`.
 
-Keys absent for other kinds: a movie or series payload carries no `book` key, so video parity does not move. **Decision:** book objects exist only on book payloads, not as generic `authors` or `series` keys on every media.
+Keys absent for other kinds: a movie or series payload carries no `book` key, so video payloads do not change. **Decision:** book objects exist only on book payloads, not as generic `authors` or `series` keys on every media.
 
 ## Routes
 

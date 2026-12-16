@@ -1,4 +1,4 @@
-//! Debug and parity guard (`image-store.md` "Keys"): a response, hub event or push body that carries a
+//! Debug and test guard (`image-store.md` "Keys"): a response, hub event or push body that carries a
 //! keyless image URL, or an absolute URL on an image host, is a bug in an emitter. Never in a release build.
 use super::paths::canonical;
 use crate::sync::RwLockExt;

@@ -96,10 +96,9 @@ Settings `{apiKey}` (secret). User-Agent `Fliks/1.0`.
 
 44. Owned by `subtitle-files.md` rule 37 (the hash is the engine probe's; stored values are recomputed on re-enrich). Providers only forward `params.moviehash` (rules 2, 22), read by the orchestrator from `media_files.osdbHash`.
 
-### I. Outbound HTTP in tests and parity
+### I. Outbound HTTP in tests
 
 45. Every provider struct takes its base URL(s) as constructor fields defaulting to the constants above (`api.opensubtitles.com`, `api.subdl.com`, `dl.subdl.com`, `www.subsynchro.com`, `feliratok.eu`, `yifysubtitles.ch`, `api.gestdown.info`). `providerUrl` checks the origin against the configured base, so a stub on `http://127.0.0.1:<port>` works unchanged. Unit and integration tests start an axum stub per test and point the structs at it; no production env switch exists (a base-URL env var would let a config change redirect credentials). The OpenSubtitles `link` rule (https only, rule 24) is relaxed to `http` by a constructor field (`allow_http_link`, false in the production wiring): `cfg(test)` would not reach the `tests/` integration tests, which link the non-test build.
-46. Parity (black box over HTTP, `PARITY_TARGET`): a release binary cannot be repointed (provider bases are constants); only a build with the `parity` cargo feature reads `FLIKS_SUBTITLE_PROVIDERS_URL` (`config.md`), which `subtitles-provider/` scenarios use against a Subdl stub. Parity covers CRUD, redaction, validation, rate-limits (empty), and test-connection with an unsupported type (`ok:false`, no network). Network behaviour is covered by Rust integration tests against stubs and by the fixtures below.
 
 ### J. Settled behaviours
 
@@ -127,7 +126,7 @@ WHERE s."providerId" = $1 AND s."queryDate" >= $2
 GROUP BY 1 ORDER BY date DESC
 ```
 
-Types: `date` is the instant of server-local midnight, serialised as UTC ISO (`2026-10-14T22:00:00.000Z` under UTC+2; `T00:00:00.000Z` only when TZ is UTC; `subtitles.md` rule 53), `queries` is a numeric STRING (pg `bigint` count), the three `::int` columns are numbers (`null` for an all-null group is impossible: `avg`/`sum` of non-null columns). Pin it in parity (`providers-stats`, recorded under TZ=UTC and Europe/Paris). Insert of stats rows: `INSERT INTO subtitle_provider_stats ("providerId","queryType","responseTimeMs","resultCount","errorMessage")`.
+Types: `date` is the instant of server-local midnight, serialised as UTC ISO (`2026-10-14T22:00:00.000Z` under UTC+2; `T00:00:00.000Z` only when TZ is UTC; `subtitles.md` rule 53), `queries` is a numeric STRING (pg `bigint` count), the three `::int` columns are numbers (`null` for an all-null group is impossible: `avg`/`sum` of non-null columns). Insert of stats rows: `INSERT INTO subtitle_provider_stats ("providerId","queryType","responseTimeMs","resultCount","errorMessage")`.
 
 ## Events
 
@@ -141,7 +140,7 @@ No app-setting keys. Provider settings live in `subtitle_providers.settings` (js
 
 none in this spec. Timeouts and limits: fetch 30 s (via `rateLimitedFetch`), OpenSubtitles CDN file 60 s, 429/423 retry sleep `min(delay, 10)` s with 2 retries, breaker 3 failures / 5 min, token TTL 23 h, OpenSubtitles quota-zero cooldown 1 h, default cooldown 60 s (5 s for OpenSubtitles search and Gestdown). Body cap 10 MiB, extracted subtitle 5 MiB (rule 19).
 
-## Vectors/parity
+## Vectors
 
 No vector set: the provider classes are tested in Rust (`crates/server/src/subtitles/tests/providers.rs`) against loopback stubs and the saved provider pages of `server/fixtures/subtitle-providers/`: `html/supersubtitles-movie.html`, `html/yify-movie.html`, `html/yify-subtitle.html`, `json/subsynchro-search.json`, `json/supersubtitles-{hit,miss,episode}.json`. Each case records `{url, method, headers (secret values masked), body}` of the calls and the result or error text; the limiter state and the OpenSubtitles token cache live in the per-test `Shared`, and the 10 s retry sleeps and the 5 min breaker run on a paused tokio clock.
 - `provider-url-*`: relative path, same-origin absolute URL, other origin, `file:` scheme, plus `//host`, `\\host`, `http://` same host different scheme, empty candidate, query-only.
@@ -154,7 +153,7 @@ No vector set: the provider classes are tested in Rust (`crates/server/src/subti
 - `zip-*`: stored entry, deflated entry, no subtitle entry (throws), non-first entry, data-descriptor entry (documented limitation), Subsynchro fallback-first-entry variant, directory entries.
 - `provider-test-*`: `testResultFromResponse` (200-char truncation, `error_description`, whitespace-only message), `missing username or password`.
 
-Rust integration tests (axum stub servers, no external network): breaker over real 5xx/closed-port/timeout (paused clock), `Retry-After` handling, redirect to another origin refused (rule 16), oversized and zip-bomb bodies refused (rule 19), error text and logs carry no URL and no key (rule 49), probes with a 30 s timeout. Parity scenarios (`server/parity/scenarios/subtitles/`): `providers-list` (redacted, `secretsSet`), `providers-create-opensubtitles`, `providers-create-validation-400` (bad type, `priority` -1), `providers-get-404`, `providers-update-keeps-password`, `providers-update-null-clears-apikey`, `providers-test-connection-unsupported-type`, `providers-rate-limits-empty`, `providers-stats` (seeded rows), `providers-delete-cascades-stats`, plus 401/403 variants (`readonly` user: `media.read` can list/get/stats/rate-limits, not create/update/delete/test-connection/`:id/test` (rule 53)).
+Rust integration tests (axum stub servers, no external network): breaker over real 5xx/closed-port/timeout (paused clock), `Retry-After` handling, redirect to another origin refused (rule 16), oversized and zip-bomb bodies refused (rule 19), error text and logs carry no URL and no key (rule 49), probes with a 30 s timeout.
 
 ## Open questions
 

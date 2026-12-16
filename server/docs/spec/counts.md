@@ -71,7 +71,7 @@ None.
 
 None.
 
-## Vectors/parity
+## Vectors
 
 No fixture set (no pure logic beyond the permission derivation in the `acl` set). The integration test in `server/crates/server/tests/it/settings.rs` covers the admin response shape (one library, own pending request, `badgeCounts: {}`), a plain user's `pendingRequests: 0` and the 401 without a token. The plugin counts cache has a unit test for validation and the sum across plugins (`server/crates/server/src/plugins/counts.rs`).
 

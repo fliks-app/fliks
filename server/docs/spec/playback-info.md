@@ -2,7 +2,7 @@
 
 Out of scope here: `LiveSessionRegistry` internals and `engine-events.service.ts` (presence/engine glue), the SSE hub, remote control, `PUT /api/playback/media/:id/state` (`heartbeat.md`), QoE (`qoe.md`). Where this file needs them it states the observable behaviour only.
 
-Golden parity source: `server/fixtures/playback-info/engine-playback.recorded.json`. Top-level keys `engine` (the engine's `POST /v1/sessions` answer: `sessionId, profileHash, playPath, decision{response,useHdrLadder,audioPlans,muxFlavour,transcodeTonemapping,videoVariant}, hints, playbackClockOffsetS, qoePipeline`) and `host` (the playback-info body expected for it: web device, 1280x720 h264/aac mkv, `startQuality=360p`). The Rust test feeds `engine` through a fake engine and asserts the body equals `host` (same setup as the first case of: user id 1 `edlEnabled:true`, query `tokenParam:'?token=tok'`, `startQuality:'360p'`, `sseConnectionId:'conn-9'`, `userAgent:'livecheck/1.0'`, file id 1 / media id 5 / no episode, no sidecar, no saved state).
+Golden source: `server/fixtures/playback-info/engine-playback.recorded.json`. Top-level keys `engine` (the engine's `POST /v1/sessions` answer: `sessionId, profileHash, playPath, decision{response,useHdrLadder,audioPlans,muxFlavour,transcodeTonemapping,videoVariant}, hints, playbackClockOffsetS, qoePipeline`) and `host` (the playback-info body expected for it: web device, 1280x720 h264/aac mkv, `startQuality=360p`). The Rust test feeds `engine` through a fake engine and asserts the body equals `host` (same setup as the first case of: user id 1 `edlEnabled:true`, query `tokenParam:'?token=tok'`, `startQuality:'360p'`, `sseConnectionId:'conn-9'`, `userAgent:'livecheck/1.0'`, file id 1 / media id 5 / no episode, no sidecar, no saved state).
 
 ## Routes
 
@@ -43,7 +43,7 @@ Every route here is under `/api/stream` and takes `JwtOrApiKeyGuard`; none takes
 | `systemName` | string, max 60 | no |
 | `appVersion` | string, max 40 | no |
 
-Validation failure -> 400 `{statusCode:400, message:string[], error:"Bad Request"}` (validator messages; parity compares `statusCode`+`error` only).
+Validation failure -> 400 `{statusCode:400, message:string[], error:"Bad Request"}` (validator messages).
 
 ## Rules
 
@@ -223,12 +223,10 @@ Read through `SettingsService.get(key)` (string or null) by `StreamingSettingsCa
 | Hardware re-detect | boot, engine (re)connect, GPU re-pin | rule 47 |
 | Engine open retry | inside `openSession`, 503 + `Retry-After` up to 15 s | rule 13 |
 
-## Vectors/parity
+## Vectors
 
 - Vector sets: `burn-in` = `server/fixtures/burn-in/cases.json` (39 `listTextSubtitleRenditions` cases, replayed in `fliks_domain`; `resolve` is not covered by vectors: DB + fs, a Rust case asserts the `BurnInSpec` sent for each image source and each styled source, and the drop of an SRT or of a styled one with the setting off); `edl` = `server/fixtures/edl/cases.json` (158 cases: `parseEdl` 120, `shiftRanges` 18, `edlPathFor` 8, `readEdlSidecar` 9, `readEdlSidecarSteps` 3, the last two with a virtual `files` map).
 - Golden: `server/fixtures/playback-info/engine-playback.recorded.json` (header of this file). Rust unit cases cover: open request body, the burn-in source sent (`streamIndex` or `path` for an image; `text` for a styled track when the setting is on; SRT, or styled with the setting off, dropped), presence fields, attribution take/give-back, resume from saved position, download pins and skips history, markers/pre-roll/chapters, EDL shift by `playbackClockOffsetS`, 503/400 mapping.
-- Parity scenarios (`server/parity/scenarios/stream/`): `playback-info-*` (`transcode`, `direct-play`, `remux`, `episode`, `download`, `unauthenticated`, `bearer-and-query-auth`, `unknown-file`, `unknown-file-engine-down`, `readonly-library-denied`, `validation`, `validation-bad-device-type`, `extra-properties-stripped`, `non-integer-id`, `engine-down`, `start-at-audio-quality`, `start-at-non-numeric`, `then-qualities-and-edl`), `qualities-*`, `edl-*`, `hw-accel-*`, `tonemap-algos-*`, `effective-settings-*`, `gpus-*` (each `ok` and `unauthenticated`), `session-delete-*` (`own`, `other-user-forbidden`, `unknown`, `unauthenticated`), `streams-list-*`, `streams-command-*` (`pause`, `stop`, `message`, `unknown-session`, `forbidden`, `unauthenticated`), `transcode-cache-*` (`get`, `delete`, `delete-media`, each with its `forbidden`, `unauthenticated`, `ok`, and `unknown` / `non-integer` cases). Scenarios needing a running engine use the engine of `parity/run-all.sh` (up and down modes).
-- Ignore paths: `$..sessionId`, `$..profileHash`, `$..playUrl` (sid), `$..startedAt`, `$..lastActivity`.
 
 ## Open questions
 

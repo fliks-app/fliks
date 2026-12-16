@@ -101,7 +101,7 @@ Written by `PUT /api/settings` (`settings.md`), not validated (a format with no 
 
 none.
 
-## Vectors/parity
+## Vectors
 
 Set `naming` (fixtures `server/fixtures/naming/cases.json`, replay `crates/domain/tests/naming.rs`). Case `fn` tags and outputs: `getFormats` (`rows` -> the seven-field object), `applyMovieFormat`, `applySeriesFormat`, `applyMovieFolderFormat`, `applySeriesFolderFormat`, `applySeasonFolderFormat`, `applyBookFormat` (`{format, data}` -> string), `extractReleaseGroup` (`title` -> string), `parseEpisodeNumbers` (`{title, filePath?}` -> object or null), `isSpecialFile` (`path` -> bool), `matchSpecialByTitle` (`{filename, specials}` -> the index of the returned element, or null). No `$` in generated values (rule 9).
 
@@ -109,7 +109,6 @@ Generated (seed `0x4a31`): format strings from the token vocabularies of rule 4 
 
 Tests without a vector: `$` literals (rule 9); `.` and `..` movie/series folder results (rule 10); the win32 `basename`/`extname` cases (rule 19); a movie folder format `''` and a file format `''` (rule 3).
 
-Parity: none (no route). The importers' and ingest scenarios exercise naming through the generated media at `/tmp/fliks-parity/`.
 
 ## Open questions
 

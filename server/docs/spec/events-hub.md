@@ -234,11 +234,10 @@ none (the hub reads no setting; `engine_*`/`streaming_*` keys are in `engine-glu
 | Polled queue bound | 20 events | rule 21 |
 | SSE connection queue bound | 1024 frames | rule 15a |
 
-## Vectors/parity
+## Vectors
 
 No fixture set. The Rust unit tests in `server/crates/server/src/events/` (hub) cover the remote target registry, the audience filter, the wire format (rule 7 byte-exact incl. the `id:` counter and the leading blank line) and the 30 s ping with a paused clock.
 
-Parity scenarios (`tasks/activity` covers the tasks half of the list): `server/parity/scenarios/events/` (16 files: keepalive unknown connection and unauthenticated, SSE handshake and auth variants, `remote.targets_changed` and `pairing.requested` delivery, superseded-connection close, activity list, pagination and 403).
 
 ## Open questions
 

@@ -170,11 +170,11 @@ none
 
 none (boot-time admin seed only, rule 7)
 
-## Vectors/parity
+## Vectors
 
 No fixture set for users. The permission predicates rely on the `acl` set (`auth.md`). Rust unit tests: the 26-field authorisation matrix (S vs M, each `403` message) and the engine-revoke condition table.
 
-Parity scenarios: one file per case in `server/parity/scenarios/users/` The seed needs a `users.manage`-without-`roles.manage` account (`users/create-manager-with-role-forbidden`), and the runner's multipart step covers the avatar scenarios. SSE drop and engine revoke are not observable through HTTP parity (the parity engine is a stub): covered by Rust tests.
+SSE drop and engine revoke are covered by Rust tests.
 
 ## Open questions
 

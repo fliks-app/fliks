@@ -2,7 +2,7 @@
 
 Engine contract: `[engine:docs/spec/subtitle-jobs.md]`, `[engine:PROTOCOL.md]`.
 
-Companion of `subtitles.md` (routes, search, score, scheduler; cited "subtitles rule N"). Path model: `L` = the folder root of the file's folder (`ingest.md` rule 1; for a sidecar, rule 40), `M` = `Media.path` (`L` joined with `folderName`, or `L` for a root-level movie), `Mc` = `realpath(M)`; a video's and a sidecar's stored `relativePath` are relative to `L`, so every `join(M, relativePath)` and `resolveSubtitleAbsolutePath(M, relativePath)` below reads `L` as its base while the confinement stays `within(M, ...)`; `within(M, p)` is the containment predicate of `ingest.md` rule 5 applied to `M` (deepest existing ancestor resolved with `realpath`, must have `Mc` as ancestor). Every write below is exercised only on generated media under `/tmp/fliks-parity/`; no test, parity run or agent points a write at real media.
+Companion of `subtitles.md` (routes, search, score, scheduler; cited "subtitles rule N"). Path model: `L` = the folder root of the file's folder (`ingest.md` rule 1; for a sidecar, rule 40), `M` = `Media.path` (`L` joined with `folderName`, or `L` for a root-level movie), `Mc` = `realpath(M)`; a video's and a sidecar's stored `relativePath` are relative to `L`, so every `join(M, relativePath)` and `resolveSubtitleAbsolutePath(M, relativePath)` below reads `L` as its base while the confinement stays `within(M, ...)`; `within(M, p)` is the containment predicate of `ingest.md` rule 5 applied to `M` (deepest existing ancestor resolved with `realpath`, must have `Mc` as ancestor). Every write below is exercised only on generated media; no test or agent points a write at real media.
 
 This spec has no HTTP routes of its own: the routes that reach these rules are in `subtitles.md` (`upload`, `download`, `auto`, `post-process`, `sync`, `ocr`, `delete`). Writes of this module (inventory, every site that touches the disk):
 
@@ -77,7 +77,7 @@ This spec has no HTTP routes of its own: the routes that reach these rules are i
 
 ### H. Hash
 
-37. Moviehash: no host function computes it. `media_files.osdbHash`/`osdbBytesize` come from the engine's `POST /v1/probe` `moviehash` option: the OpenSubtitles hash, the sum modulo 2^64 of the file size and of every little-endian u64 of the first and last 65536 bytes, `hash` = 16 lowercase hex digits (high word then low word), `bytesize` = size; a file below 131072 bytes has none; the sum is in u64, so sizes with bit 31 set hash correctly (`[engine:crates/core/src/probe/moviehash.rs]`, `[engine:docs/spec/probe.md:38]`). The rescan and the post-import queue probe each file (`ingest.md` rules 46, 49, 50: one probe call also takes `moviehash: true`) and store that result; no subtitle route passes `filePath` (`subtitles.md` rule 7); `subtitle-providers.md` rule 44 points here. Test: a sparse file of each size `2^31`, `3·2^30`, `6·2^30` and `5·2^30` under `/tmp/fliks-parity/`, hashed by an independent reference implementation in the test.
+37. Moviehash: no host function computes it. `media_files.osdbHash`/`osdbBytesize` come from the engine's `POST /v1/probe` `moviehash` option: the OpenSubtitles hash, the sum modulo 2^64 of the file size and of every little-endian u64 of the first and last 65536 bytes, `hash` = 16 lowercase hex digits (high word then low word), `bytesize` = size; a file below 131072 bytes has none; the sum is in u64, so sizes with bit 31 set hash correctly (`[engine:crates/core/src/probe/moviehash.rs]`, `[engine:docs/spec/probe.md:38]`). The rescan and the post-import queue probe each file (`ingest.md` rules 46, 49, 50: one probe call also takes `moviehash: true`) and store that result; no subtitle route passes `filePath` (`subtitles.md` rule 7); `subtitle-providers.md` rule 44 points here. Test: a sparse file of each size `2^31`, `3·2^30`, `6·2^30` and `5·2^30` hashed by an independent reference implementation in the test.
 
 ### I. Reconcile guard and timestamp rounding
 
@@ -106,15 +106,14 @@ Emitted: `subtitle.synced` (rule 22), `subtitle.downloaded` / `subtitle.failed` 
 
 None of its own. Engine jobs (`SubtitleOcr`, `SubtitleSync`, `runJob`), and the sync task (`subtitles.md` rule 47). Every OCR run, transcription and sync is a tracked task (activity rows `SubtitleSync:<id>`, `SubtitleOcr:<placeholderId>`, `SubtitleTranscribe:<placeholderId>`).
 
-## Vectors/parity
+## Vectors
 
 Fixture set `server/fixtures/subtitle-files/cases.json` (852 cases: cleaner, post-processor, filename, path, language-suffix and SRT helpers), replayed by `crates/domain/tests/subtitle_files.rs`. The `subtitles` set covers `parseSubtitleFilename` and `matchSubtitleVideo`.
 - Cleaner: the ad pattern table + HI cases (spans across lines, CJK, labels recurring vs once, caps ratio 0.69/0.7, orphan dash) with fixed seeds for generated cues; options matrix `removeAds` x `removeHiTags` x exclusions.
 - Post-processor: one corpus per function (CRLF, LF, BOM, astral on RTL, `adjustTimes` clamp, `changeFrameRate` ratio). The ASS to SRT cases live in the engine's `fixtures/jobs/subtitles/ass.json`.
 - Filename helpers: `resolveLanguageCode`, `stripHiFromFilename`; lang suffix; path (lexical helpers only: `..`, absolute, trailing separators, `..foo`). There is no `moviehash` vector set: the algorithm lives in the engine (`core::probe::moviehash`) and the integration test of rule 37 covers the sizes.
-- Confinement is not a vector: Rust integration tests on `/tmp/fliks-parity/` trees assert rules 7 and 23 (a symlinked subdirectory, a symlinked sidecar, a dangling symlink, `..` in a stored path, a sidecar whose video lives in a symlinked folder, a root-level movie, a `-N` race) and that no byte lands outside the temp media directory.
+- Confinement is not a vector: Rust integration tests on generated trees assert rules 7 and 23 (a symlinked subdirectory, a symlinked sidecar, a dangling symlink, `..` in a stored path, a sidecar whose video lives in a symlinked folder, a root-level movie, a `-N` race) and that no byte lands outside the temp media directory.
 
-No scenario directory exists for this module: the routes that reach these rules are replayed by the `subtitles` and `subtitles-media` scenarios (`subtitles.md`), for instance `subtitles-post-process-validates-first`, `subtitles-media-post-process-no-file`, `subtitles-media-ocr-placeholder-shape`, `subtitles-media-ocr-validation` and `subtitles-media-sync-validation`.
 
 ## Open questions
 

@@ -183,8 +183,7 @@ Env: `FLIKS_ENGINE_URL`, `FLIKS_ENGINE_TOKEN`, `FLIKS_HOST_URL`, `PORT`, `FLIKS_
 | resolver answer TTL | 60 s (live 0) |
 | `capabilitiesFor` repin poll | 1 s, deadline 5 min |
 
-## Vectors/parity
+## Vectors
 
 Rust tests against a fake engine (axum test server) cover: hello gating, background connection, config push, capabilities, probe, host callback, revoke, runtime and session calls, remote config, jobs, the engine client, the resolver (table tests: credential forms x purposes x ACL) and the events follower, `sseData` and job cases (the `handle`/`resync` presence cases are in `presence.md`). Further cases: a 409 on a lower config revision refetches the revision and retries (rule 18), a refusal does not stop polling (rule 9), the idle watchdog of 45 s with a paused clock (rule 49), backoff reset only after resync (rule 50).
 
-Fixture sets: none. HTTP parity scenarios (`server/parity/scenarios/engine/`): `engine-remote-get`, `engine-remote-get-forbidden` (403 non-admin, 401 anon), `engine-remote-put-validation` (400), `engine-remote-test-unreachable` (200 `{ok:false,...}` against a closed port), `engine-resolve-denied-bad-token` (401), `engine-resolve-allow-stream`, `engine-resolve-deny-unknown-user`, `engine-resolve-subtitle-embedded`; the resolver scenarios use the runner's `as: "engine"` credential (the per-boot host token, `PARITY_HOST_TOKEN`, read from the engine's `GET /v1/config`).

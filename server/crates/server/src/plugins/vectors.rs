@@ -1,4 +1,4 @@
-//! Golden plugin vectors replayed on the server side (`plugins.md` "Vectors/parity").
+//! Golden plugin vectors replayed on the server side (`plugins.md` "Vectors").
 use serde_json::{Value, json};
 
 fn replay(text: &str, run: impl Fn(&Value) -> Value) {

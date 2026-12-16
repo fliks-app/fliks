@@ -33,6 +33,6 @@ Provider administration for single sign-on (`auth.md` rules 68 to 86 hold the si
 
 Tables `oidc_providers`, `oidc_role_mappings`, `user_identities`, `oidc_logins` and the `sessions` columns `providerId`, `subject`, `sid`, `idToken` are in the migration `1789000000800_oidc.sql`. `oidc_role_mappings` and `user_identities` cascade with their provider and their user.
 
-## Vectors/parity
+## Vectors
 
-Integration tests in `server/crates/server/tests/it/oidc.rs` run against a fake provider (discovery, JWKS with an ES256 key, token with PKCE check, userinfo, end session). No parity scenario: the flow needs a provider.
+Integration tests in `server/crates/server/tests/it/oidc.rs` run against a fake provider (discovery, JWKS with an ES256 key, token with PKCE check, userinfo, end session).

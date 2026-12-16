@@ -16,8 +16,8 @@ path = "src/main.rs"
 default = ["libarchive"]
 # 7z and RAR comics; needs cmake, libclang and system libs, so plugin tooling opts out.
 libarchive = ["dep:libarchive2-sys"]
-# Test seams for the parity runs; never enabled in a release build.
-parity = []
+# Test seams for the integration tests and the plugin SDK harness; never enabled in a release build.
+test-seams = []
 
 [build-dependencies]
 sha2 = "0.11"
@@ -98,7 +98,7 @@ libarchive2 = "0.2"
 
 [dev-dependencies]
 # The integration tests reroute vetted addresses through `Net::route`.
-fliks-server = { path = ".", features = ["parity"] }
+fliks-server = { path = ".", features = ["test-seams"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart"] }
 tokio = { version = "1", features = ["time", "test-util"] }
 tokio-stream = "0.1"

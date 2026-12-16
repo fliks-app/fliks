@@ -18,7 +18,7 @@ CASL semantics and error bodies are in `auth.md` (cited as "auth rule N").
 ## Rules
 
 1. `Role` JSON = `{id: number, createdAt: ISO, updatedAt: ISO, name: string, permissions: string[], isDefault: bool, defaultLibraries: Library[], defaultLibraryIds: number[]}`. `permissions` is a `jsonb` column holding an array of strings (`CHECK (jsonb_typeof(permissions) = 'array')`), returned as is. `Library` items are full `libraries` rows: `id, createdAt, updatedAt, name, icon (string), color (string), mediaTypes (('movie'|'series')[]), preferredProvider (string|null), metadataLanguage (string|null), metadataRegion (string|null), defaultQualityProfileId (number|null), defaultLanguageProfileId (number|null), path (string|null), label (string|null)` (no nested profile objects: those relations are not loaded).
-2. `defaultLibraryIds` is always fresh: `POST` and `PUT` return the ids just written, and `defaultLibraries` matches. The `POST` response's `defaultLibraries` items omit `defaultQualityProfileId` and `defaultLanguageProfileId` (the freshly loaded libraries lack those columns); `PUT`, `GET` and the list carry them (scenarios `roles/create-ok`, `roles/update-libraries`).
+2. `defaultLibraryIds` is always fresh: `POST` and `PUT` return the ids just written, and `defaultLibraries` matches. The `POST` response's `defaultLibraries` items omit `defaultQualityProfileId` and `defaultLanguageProfileId` (the freshly loaded libraries lack those columns); `PUT`, `GET` and the list carry them.
 3. Order of `defaultLibraries` and `defaultLibraryIds` inside a role: library id ascending.
 4. `GET /roles`: all roles `ORDER BY name ASC` (database collation) with `defaultLibraries` joined.
 5. `GET /roles/:id`: role with `defaultLibraries` else 404 `Role #<id> not found`.
@@ -32,7 +32,7 @@ CASL semantics and error bodies are in `auth.md` (cited as "auth rule N").
 13. Plugin grants, read from `plugin_packages`: the rows with `enabled = true` and `status = 'active'` whose `manifest.kind = 'process'` (open question below). With the env var `FLIKS_PLUGINS_DISABLED=1` only the rows with `origin = 'bundled'` are granted (no other plugin is loaded). Per plugin row: `subjects` = for each name in `manifest.permissions` the string `plugin:<pluginId>:<name>`; a name must match `^[a-z][a-z0-9_-]{0,63}$` and be unique, else the plugin fails registration and contributes nothing; a plugin with no subjects contributes nothing. For each route in `manifest.routes`: `subject = route.policy` after the first `:`; if `subject` is in `subjects`, add `route.policy` (e.g. `read:plugin:fliks.a:queue`, action-prefixed) and mark the subject covered. Then add every uncovered subject as the bare string. The union over plugins is **sorted** (UTF-16 code-unit order; ASCII-only here, so byte order is equal).
 14. Granting a plugin permission to a role is shape-only (`auth.md` rule 23); plugin route authorisation re-checks the subject per plugin.
 15. Policy notes: `users.manage` grants `read Role` (list, get) but not `GET /roles/permissions` nor any write; `roles.manage` (`manage Role`) matches every action including read; `manage:all` everything (auth rules 21, 25).
-16. `defaultLibraries[].path` is serialised only for callers who can manage libraries (`libraries::paths_visible`); the `roles-list-manager` scenario records it for a `users.manage` caller.
+16. `defaultLibraries[].path` is serialised only for callers who can manage libraries (`libraries::paths_visible`).
 17. `limits` (the access policy, `access/policy.rs`) is on the `Role` JSON: `{maxStreams, maxTranscodes, maxBitrateKbps, maxHeight, maxAge, downloadsConcurrent, downloadsPerPeriod, downloadPeriodDays, downloadRateKbps: number|null, unratedVisible: bool, downloadsAllowed: bool}`. `null` is unlimited; `unratedVisible` (default `false`, read only when `maxAge` is set) and `downloadsAllowed` (default `true`) are never `null`. Columns of the same names on `roles` (`CHECK >= 1`, `maxAge` 0 to 99; `maxAge` 99 is an explicit "no age limit", which on a user overrides the role's limit, unlike `NULL` = inherit), added by migration `1789000001270_plugin-policy-access-limits-podcasts.sql`.
 18. Resolution, `access::policy(db, user, admin)` and `Authed::policy()`: per field the user's own value (`users` columns, `NULL` = inherit), else the role's, else the default (`null` = unlimited, `unratedVisible` false, `downloadsAllowed` true); an admin (`isAdmin` or `manage:all`) gets every default, never a limit. `users.md` rule 37 gives the wire form (`effectiveLimits`). `Visibility` takes its `max_age` and `unrated` from it (`libraries.md` rule 34); the stream and download limits are read by playback (`playback-info.md`).
 19. `POST` and `PUT` take an optional `limits` object with any subset of the keys (unknown keys 400, `limits must be an object`); a number key set to `null` clears it, an integer below 1 (below 0 for `maxAge`, above 99) is 400 `limits.<key> must not be less than 1` / `limits.maxAge must be between 0 and 99`, `null` on a flag is 400. An absent key is left as it is; the response carries the saved `limits`.
@@ -66,11 +66,10 @@ none
 
 none (boot-time role seed only, rule 11)
 
-## Vectors/parity
+## Vectors
 
 Fixture set: none. The `acl` set (`auth.md`) covers the `Role` checks (`users.manage` reads roles, `roles.manage` manages them). Plugin-grant derivation: Rust unit tests cover route policies keeping read and manage separate and sorted, the bare subject fallback, and no declared permission giving `[]`, plus a case for a plugin row with `enabled = false`, one with `status = 'failed'`, and `FLIKS_PLUGINS_DISABLED=1` (bundled rows still granted).
 
-Parity scenarios: one file per case in `server/parity/scenarios/roles/` (`grant-manage-all-forbidden` and `permission-unknown-string` cover rule 9). The seed needs a `users.manage` account to show `read Role` without `manage Role` (403 on create and on `roles-permissions`), see `users.md`.
 
 ## Open questions
 

@@ -84,7 +84,7 @@ jobs:
             # The native shells compile against the Capacitor plugins, never against the web bundle.
             echo "mobile=$(hit '^client/(android/|ios/|package(-lock)?\.json$|capacitor\.config\.ts$)')"
             echo "desktop=$(hit '^desktop/')"
-            echo "tvos=$(hit '^(appletv/|server/parity/scenarios/|client/public/i18n/)')"
+            echo "tvos=$(hit '^(appletv/|client/public/i18n/)')"
             echo "macos=$(hit '^(macos/|scripts/embedded-postgres\.conf$)')"
             echo "ios_push=$(hit '^client/ios/App/(FliksPush[^/]*/|FliksNotificationService/|Push/|App/(StoredSessions|SessionVaultPlugin|AppDelegate)\.swift)')"
             echo "receiver=$(hit '^(cast-receiver/|server/public/emoji/)')"
@@ -192,28 +192,6 @@ jobs:
         run: |
           sqlx migrate run --source migrations
           cargo sqlx prepare --check --workspace -- --all-targets
-      # build.sh reads two probe fixtures of the pinned engine release; with PGHOST set it uses the runner's psql, no dump.
-      # Each group seed is then applied on a copy of the template, as the parity runner does.
-      - name: parity seeds build on the migrated schema
-        env:
-          PGHOST: localhost
-          PGUSER: fliks
-          PGPASSWORD: fliks
-          PGOPTIONS: -c client_min_messages=warning
-          FLIKS_ENGINE_FIXTURES: ${{ runner.temp }}/probe
-        run: |
-          ver=$(sed -n 's/^version=//p' ../engine.lock)
-          mkdir -p "$FLIKS_ENGINE_FIXTURES"
-          for n in h264-aac-mkv h264-aac-mp4; do
-            curl -fsSL --retry 5 --retry-all-errors -o "$FLIKS_ENGINE_FIXTURES/$n.json" "https://raw.githubusercontent.com/fliks-app/engine/v$ver/fixtures/probe/$n.json"
-          done
-          parity/seed/build.sh
-          for f in parity/seed/*.sql; do
-            [ "$f" = parity/seed/base.sql ] && continue
-            db=fliks_parity_$(basename "$f" .sql | tr - _)
-            psql -v ON_ERROR_STOP=1 -q -d postgres -c "CREATE DATABASE $db TEMPLATE fliks_parity_tpl"
-            psql -v ON_ERROR_STOP=1 -q -d "$db" -f "$f" >/dev/null
-          done
 
   # Compiles the test binaries once; the test jobs run them. Two halves, each compiling the server crate once:
   # on one 4-core runner the lib and its test build take turns.
@@ -325,20 +303,6 @@ jobs:
           git fetch -q origin "refs/tags/$tag:refs/tags/$tag"
           git show "$tag:server/openapi.json" > "$RUNNER_TEMP/released-openapi.json"
           .github/scripts/route-retention.sh "$RUNNER_TEMP/released-openapi.json" server/openapi.json
-      # Same rule for the key paths of the responses the parity scenarios recorded at the last release.
-      - name: no response key of the last release is gone
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          tag=$(gh release view --json tagName --jq .tagName)
-          git fetch -q origin "refs/tags/$tag:refs/tags/$tag"
-          mkdir "$RUNNER_TEMP/released"
-          git archive "$tag" server/parity/scenarios | tar -x -C "$RUNNER_TEMP/released"
-          .github/scripts/field-retention.sh "$RUNNER_TEMP/released/server/parity/scenarios" server/parity/scenarios
-      # A GET route the client calls needs a recorded non-empty body, or a line in server/parity/uncovered.txt (shrinks only).
-      - name: client GET routes are recorded by parity
-        run: .github/scripts/wire-coverage.sh
       # A client URL the oldest release of the window (the last patch of the previous minor) does not serve needs SERVER_SINCE.
       - name: client routes are gated on the support window
         env:
@@ -772,7 +736,7 @@ jobs:
             test
         working-directory: client/ios/App
 
-  # Unit and server-contract tests on a simulator: ServerContractTests decode the parity scenarios and the i18n files.
+  # Unit tests on a simulator.
   tvos:
     needs: changes
     # Pull requests only: a push to main must stay green without a simulator runner, main gates the release.

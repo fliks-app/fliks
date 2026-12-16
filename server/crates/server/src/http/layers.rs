@@ -111,8 +111,8 @@ async fn json_etag(req: Request, next: Next) -> Response {
     Response::from_parts(parts, Body::from(bytes))
 }
 
-/// Debug and parity guard: a JSON or XML response carrying a keyless image URL is an emitter bug.
-#[cfg(any(debug_assertions, feature = "parity"))]
+/// Debug and test guard: a JSON or XML response carrying a keyless image URL is an emitter bug.
+#[cfg(any(debug_assertions, feature = "test-seams"))]
 async fn image_guard(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let res = next.run(req).await;
@@ -260,7 +260,7 @@ pub fn apply(
         .and(NotForContentType::const_new("application/zip"))
         .and(NotForContentType::const_new("application/epub"));
     let router = router;
-    #[cfg(any(debug_assertions, feature = "parity"))]
+    #[cfg(any(debug_assertions, feature = "test-seams"))]
     let router = router.layer(from_fn(image_guard));
     router
         .layer(CatchPanicLayer::custom(panic_response))
