@@ -9,6 +9,8 @@ export interface Branding {
   name: string | null;
   logoUrl: string | null;
   accent: string | null;
+  /** Enabled seasonal theme ids. */
+  seasonal: string[];
 }
 
 /** The server's accent presets; `content` is the text colour that keeps the contrast on `color`. */
@@ -23,7 +25,7 @@ export const ACCENT_PRESETS = [
   { id: 'pink', color: '#ec4899', content: '#1a1a1a' },
 ] as const;
 
-const EMPTY: Branding = { name: null, logoUrl: null, accent: null };
+const EMPTY: Branding = { name: null, logoUrl: null, accent: null, seasonal: [] };
 
 /** The connected server's name, logo and accent, applied to the primary colour. */
 @Injectable({ providedIn: 'root' })
@@ -35,6 +37,7 @@ export class BrandingService {
   private readonly state = signal<Branding>(EMPTY);
   readonly name = computed(() => this.state().name);
   readonly accent = computed(() => this.state().accent);
+  readonly seasonal = computed(() => this.state().seasonal ?? []);
   readonly logoSrc = computed(() => {
     const url = this.state().logoUrl;
     return url ? this.config.resolveUrl(url) : null;

@@ -33,6 +33,9 @@ import { RemoteService } from '../../core/services/remote.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
+import { SeasonalOverlayComponent } from '../seasonal/seasonal-overlay';
+import { SeasonBadgeComponent } from '../seasonal/season-badge';
+import { SeasonalService } from '../seasonal/seasonal.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { NetworkService } from '../../core/services/network.service';
@@ -88,6 +91,8 @@ const PAIRING_TTL_MS = 600_000;
   selector: 'app-layout',
   imports: [
     CachedSrcDirective,
+    SeasonalOverlayComponent,
+    SeasonBadgeComponent,
     RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe,
     RemotePickerComponent,
     CastOverlayComponent,
@@ -342,6 +347,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** The libraries sheet rests still on the dock, which then lets the sheet's surface run on under it. */
   protected readonly librarySheetSettled = signal(false);
   readonly isLibraryRoute = signal(this.router.url.startsWith('/libraries/'));
+  readonly isHomeRoute = signal(this.router.url.split('?')[0] === '/');
+  protected readonly seasonal = inject(SeasonalService);
   /** The dock's Library cell opens the library itself when there is only one, else a sheet. */
   readonly soleLibrary = computed(() => (this.displayLibraries().length === 1 ? this.displayLibraries()[0] : null));
   readonly dockRequests = computed(() => this.acquisitionItems().find((i) => i.id === 'core.requests'));
@@ -448,6 +455,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.replayPageEnter();
           this.bottomMenuOpen.set(false);
           this.isLibraryRoute.set(e.urlAfterRedirects.startsWith('/libraries/'));
+          this.isHomeRoute.set(e.urlAfterRedirects.split('?')[0] === '/');
           this.librarySheetOpen.set(false);
           this.isDownloadsRoute.set(e.urlAfterRedirects.split('?')[0] === '/downloads');
           this.syncNavbarTitleFromRoute();

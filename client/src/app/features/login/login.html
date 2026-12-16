@@ -5,7 +5,14 @@
   <div class="flex w-full max-w-sm flex-col items-center gap-4">
     <div class="card w-full bg-base-100 shadow-xl">
       <div class="card-body gap-5 p-6 sm:p-8">
-        <img [src]="brand.logoSrc() ?? 'fliks-logo-ondark.svg'" [alt]="brand.name() ?? ('app.name' | translate)" class="h-12 w-auto mx-auto mb-2 object-contain" />
+        <div class="relative mx-auto mb-2 w-fit">
+          <img [src]="brand.logoSrc() ?? 'fliks-logo-ondark.svg'" [alt]="brand.name() ?? ('app.name' | translate)" class="h-12 w-auto object-contain" />
+          @if (seasonal.season()) {
+            @defer (on immediate) {
+              <app-season-badge class="absolute -top-5 left-6 h-8 w-8 rotate-[20deg]" />
+            }
+          }
+        </div>
         @if (brand.name(); as name) {
           <div class="text-center text-xl font-semibold">{{ name }}</div>
         }

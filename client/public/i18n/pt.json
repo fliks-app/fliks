@@ -550,6 +550,8 @@
     "gray_unreleased_hint": "Mostra a imagem a preto e branco até o episódio ser emitido.",
     "sort_tracks_by_language": "Ordenar as faixas por idioma",
     "sort_tracks_by_language_hint": "Ordena os seletores de áudio e legendas por ordem alfabética de idioma; as faixas sem idioma identificado ficam no fim.",
+    "seasonal_themes": "Temas sazonais",
+    "seasonal_themes_hint": "Neve e decorações nas festas",
     "language": "Idioma da aplicação",
     "language_auto": "Sistema",
     "language_hint": "Idioma da interface. Por predefinição, o do seu navegador ou sistema.",
@@ -4760,7 +4762,10 @@
       "accent_yellow": "Amarelo",
       "accent_orange": "Laranja",
       "accent_red": "Vermelho",
-      "accent_pink": "Rosa"
+      "accent_pink": "Rosa",
+      "seasonal": "Temas sazonais",
+      "seasonal_hint": "Efeitos festivos leves no Início e nas Bibliotecas",
+      "seasonal_enable": "Mostrar temas festivos"
     },
     "limits": {
       "playback": "Reprodução",
@@ -7838,5 +7843,30 @@
       "cpu": "CPU",
       "gpu": "GPU"
     }
+  },
+  "seasonal": {
+    "christmas": "Natal",
+    "winter": "Inverno",
+    "epiphany": "Dia de Reis",
+    "lunar_new_year": "Ano Novo Lunar",
+    "eid": "Eid",
+    "hanukkah": "Hanucá",
+    "diwali": "Diwali",
+    "new_year": "Ano Novo",
+    "candlemas": "Candelária",
+    "valentine": "São Valentim",
+    "st_patrick": "São Patrício",
+    "holi": "Holi",
+    "nowruz": "Nowruz",
+    "april_fools": "Dia das Mentiras",
+    "easter": "Páscoa",
+    "pride": "Mês do Orgulho",
+    "music_day": "Festa da Música",
+    "rosh_hashanah": "Rosh Hashaná",
+    "halloween": "Halloween",
+    "muertos": "Dia dos Mortos",
+    "thanksgiving": "Ação de Graças",
+    "bean": "Fava",
+    "bean_found": "Encontraste a fava! 👑"
   }
 }

@@ -90,5 +90,49 @@
         </div>
       </div>
     </div>
+
+    <div class="card bg-panel border border-panel-edge">
+      <div class="card-body gap-6">
+        <div>
+          <h2 class="text-lg font-semibold">{{ 'settings.appearance.seasonal' | translate }}</h2>
+          <p class="text-sm text-base-content/60 mt-1">{{ 'settings.appearance.seasonal_hint' | translate }}</p>
+        </div>
+
+        <label class="flex items-center gap-3 cursor-pointer w-fit">
+          <input
+            type="checkbox"
+            class="toggle toggle-primary"
+            [checked]="seasonal().length > 0"
+            (change)="seasonal.set($any($event.target).checked ? seasons : [])"
+          />
+          <span class="label-text">{{ 'settings.appearance.seasonal_enable' | translate }}</span>
+        </label>
+
+        @if (seasonal().length > 0) {
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (row of seasonRows; track row.id) {
+              <label class="flex items-start gap-3 rounded-box border border-panel-edge p-4 cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-sm mt-0.5"
+                  [checked]="seasonal().includes(row.id)"
+                  (change)="toggleSeason(row.id, $any($event.target).checked)"
+                />
+                <span class="flex flex-col gap-0.5">
+                  <span class="text-sm font-medium">{{ 'seasonal.' + row.id | translate }}</span>
+                  <span class="text-sm text-base-content/60">{{ row.dates }}</span>
+                </span>
+              </label>
+            }
+          </div>
+        }
+
+        <div class="card-actions justify-end">
+          <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+            {{ 'common.save' | translate }}
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

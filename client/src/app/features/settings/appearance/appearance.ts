@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, LOCALE_ID, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -8,9 +8,11 @@ import { SettingsApiService } from '../../../core/services/api/settings-api.serv
 import { ToastService } from '../../../core/services/toast.service';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
 import { ColorSwatchesComponent } from '../../../shared/components/color-swatches';
+import { SEASON_IDS, nextDates } from '../../../shared/seasonal/seasons';
 
 const NAME_KEY = 'branding.server_name';
 const ACCENT_KEY = 'branding.accent';
+const SEASONAL_KEY = 'branding.seasonal';
 
 @Component({
   selector: 'app-appearance-settings',
@@ -24,12 +26,20 @@ export class AppearanceSettingsComponent implements OnInit {
   protected readonly brand = inject(BrandingService);
   protected readonly icons = icons;
   protected readonly presets = ACCENT_PRESETS;
+  protected readonly seasons = SEASON_IDS;
+  private readonly dayMonth = new Intl.DateTimeFormat(inject(LOCALE_ID), { day: 'numeric', month: 'short' });
+  /** In calendar order, each with its running or next dates. */
+  protected readonly seasonRows = SEASON_IDS.map((id) => {
+    const d = nextDates(id);
+    return { id, start: d?.start.getTime() ?? Infinity, dates: d ? this.dayMonth.formatRange(d.start, d.end) : '' };
+  }).sort((a, b) => a.start - b.start);
 
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly name = signal('');
   readonly accent = signal<string | null>(null);
+  readonly seasonal = signal<readonly string[]>([]);
 
   /** The draft accent, as the preview paints it. */
   protected readonly preview = computed(() => ACCENT_PRESETS.find((p) => p.id === this.accent()) ?? null);
@@ -45,6 +55,7 @@ export class AppearanceSettingsComponent implements OnInit {
       const map = await this.api.getAll(true);
       this.name.set(map[NAME_KEY] ?? '');
       this.accent.set(map[ACCENT_KEY] || null);
+      this.seasonal.set((map[SEASONAL_KEY] ?? '').split(',').filter(Boolean));
     } catch {
       this.loadFailed.set(true);
     } finally {
@@ -55,7 +66,11 @@ export class AppearanceSettingsComponent implements OnInit {
   async save(): Promise<void> {
     this.saving.set(true);
     try {
-      await this.api.setBulk({ [NAME_KEY]: this.name().trim(), [ACCENT_KEY]: this.accent() ?? '' });
+      await this.api.setBulk({
+        [NAME_KEY]: this.name().trim(),
+        [ACCENT_KEY]: this.accent() ?? '',
+        [SEASONAL_KEY]: this.seasonal().join(','),
+      });
       await this.brand.load();
       this.toast.success(this.translate.instant('settings.appearance.saved'));
     } catch {
@@ -63,6 +78,10 @@ export class AppearanceSettingsComponent implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  protected toggleSeason(id: string, on: boolean): void {
+    this.seasonal.update((ids) => (on ? [...ids, id] : ids.filter((s) => s !== id)));
   }
 
   async pickLogo(event: Event): Promise<void> {

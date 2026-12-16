@@ -14,6 +14,8 @@ export interface DisplaySettings {
   sortTracksByLanguage: boolean;
   /** Where media cards show the movie / series badge. */
   mediaTypeBadge: MediaTypeBadgeScope;
+  /** Show the holiday themes the server enabled. */
+  seasonalThemes: boolean;
 }
 
 export type MediaTypeBadgeScope = 'search' | 'needed';
@@ -27,6 +29,7 @@ const DEFAULTS: DisplaySettings = {
   grayUnreleased: true,
   sortTracksByLanguage: false,
   mediaTypeBadge: 'search',
+  seasonalThemes: true,
 };
 
 @Injectable({ providedIn: 'root' })

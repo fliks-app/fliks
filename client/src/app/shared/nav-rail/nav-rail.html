@@ -16,6 +16,11 @@
     <div class="rail-item pointer-events-none">
       <span class="rail-icon relative">
         <img [src]="brand.logoSrc() ?? 'fliks-icon.svg'" alt="" class="h-8 w-8 max-w-none -m-1.5 object-contain" />
+        @if (seasonal.season()) {
+          @defer (on immediate) {
+            <app-season-badge class="absolute -top-3 left-2 h-4 w-4 rotate-[20deg]" />
+          }
+        }
         @if (!network.isOnline()) {
           <span class="badge badge-xs badge-warning absolute -right-1 -top-1" [attr.title]="'downloads.offline' | translate"></span>
         }

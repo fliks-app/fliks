@@ -550,6 +550,8 @@
     "gray_unreleased_hint": "Affiche l'image en noir et blanc tant que l'épisode n'est pas diffusé.",
     "sort_tracks_by_language": "Trier les pistes par langue",
     "sort_tracks_by_language_hint": "Classe les sélecteurs audio et sous-titres par ordre alphabétique de langue ; les pistes sans langue identifiée restent à la fin.",
+    "seasonal_themes": "Thèmes de saison",
+    "seasonal_themes_hint": "Neige et décorations pendant les fêtes",
     "language": "Langue de l'application",
     "language_auto": "Système",
     "language_hint": "Langue de l'interface. Par défaut, celle de votre navigateur ou de votre système.",
@@ -4760,7 +4762,10 @@
       "accent_yellow": "Jaune",
       "accent_orange": "Orange",
       "accent_red": "Rouge",
-      "accent_pink": "Rose"
+      "accent_pink": "Rose",
+      "seasonal": "Thèmes de saison",
+      "seasonal_hint": "Effets légers pour les fêtes, sur l'accueil et les bibliothèques",
+      "seasonal_enable": "Afficher les thèmes de fête"
     },
     "limits": {
       "playback": "Lecture",
@@ -7838,5 +7843,30 @@
       "cpu": "CPU",
       "gpu": "GPU"
     }
+  },
+  "seasonal": {
+    "christmas": "Noël",
+    "winter": "Hiver",
+    "epiphany": "Galette des rois",
+    "lunar_new_year": "Nouvel an lunaire",
+    "eid": "Aïd",
+    "hanukkah": "Hanoucca",
+    "diwali": "Diwali",
+    "new_year": "Nouvel an",
+    "candlemas": "Chandeleur",
+    "valentine": "Saint-Valentin",
+    "st_patrick": "Saint-Patrick",
+    "holi": "Holi",
+    "nowruz": "Norouz",
+    "april_fools": "Poisson d'avril",
+    "easter": "Pâques",
+    "pride": "Mois des fiertés",
+    "music_day": "Fête de la musique",
+    "rosh_hashanah": "Roch Hachana",
+    "halloween": "Halloween",
+    "muertos": "Jour des morts",
+    "thanksgiving": "Thanksgiving",
+    "bean": "Fève",
+    "bean_found": "Vous avez trouvé la fève ! 👑"
   }
 }
