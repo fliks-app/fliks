@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
+import type { ProviderOrder } from './libraries-api.service';
 
 export interface OrphanFileEntry {
   filePath: string;
@@ -56,7 +57,7 @@ export interface OrphanScanResult {
 export interface PreviewOrphansBody {
   path: string;
   mediaTypes?: MediaType[];
-  preferredProvider?: string | null;
+  providerOrder?: ProviderOrder;
 }
 
 /** Files sit outside the library: copy or move them into its naming layout. */

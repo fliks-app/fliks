@@ -14,7 +14,7 @@ DROP TRIGGER IF EXISTS persons_search_vector ON persons;
 CREATE TRIGGER persons_search_vector BEFORE INSERT OR UPDATE OF name
   ON persons FOR EACH ROW EXECUTE FUNCTION persons_search_vector_update();
 ALTER TABLE libraries DISABLE TRIGGER set_updated_at;
-UPDATE libraries SET "preferredProvider" = 'tvdb' WHERE id = 2;
+UPDATE libraries SET "providerOrder" = '{"series":["tvdb"]}' WHERE id = 2;
 INSERT INTO libraries (id, "createdAt", "updatedAt", name, icon, color, "mediaTypes", "metadataLanguage", "metadataRegion") VALUES
  (6, '2026-01-01', '2026-01-01', 'Plain Series', 'tv', '#444444', '["series"]', NULL, NULL),
  (7, '2026-01-01', '2026-01-01', 'French Movies', 'film', '#555555', '["movie"]', 'fr', 'FR'),

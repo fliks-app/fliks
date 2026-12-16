@@ -248,6 +248,14 @@ impl Metadata {
         self.pick(name, self.order(kind), |p| p.supports(kind))
     }
 
+    /// The first of `names` that is available and supports `kind`: a library's preference for it.
+    pub fn first_serving(&self, names: &[String], kind: MediaKind) -> Option<Namespace> {
+        names
+            .iter()
+            .filter_map(|n| Namespace::parse(n))
+            .find(|p| self.available(*p) && self.of(*p).supports(kind))
+    }
+
     /// The providers that answer ids of `ns`: an ASIN is Audible's and Audnexus's, an ISBN the
     /// edition read of the book providers whose manifests declare it.
     fn owners(ns: Namespace) -> Vec<Namespace> {

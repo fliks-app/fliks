@@ -12,7 +12,10 @@ use crate::{
         auth::{ApiAuthed, Authed, Caller},
         validate::PathParams,
     },
-    libraries::visibility,
+    libraries::{
+        order::{Stored, for_kind},
+        visibility,
+    },
     state::AppState,
 };
 use axum::{
@@ -82,8 +85,13 @@ pub(crate) fn page(q: &[(String, String)]) -> Result<u32, AppError> {
     Ok(n as u32)
 }
 
-/// Media override, then library, else no preference; a bad id is no preference.
-async fn preferred(db: &PgPool, media_id: Option<&str>) -> Result<Option<String>, sqlx::Error> {
+/// Media override, then the library's first provider for `kind` that can serve it, else no preference;
+/// a bad id is no preference.
+async fn preferred(
+    st: &AppState,
+    media_id: Option<&str>,
+    kind: MediaKind,
+) -> Result<Option<Namespace>, sqlx::Error> {
     let Some(id) = media_id
         .and_then(js_parse_int)
         .and_then(|n| i32::try_from(n).ok())
@@ -92,13 +100,22 @@ async fn preferred(db: &PgPool, media_id: Option<&str>) -> Result<Option<String>
         return Ok(None);
     };
     let row = sqlx::query!(
-        r#"SELECT m."preferredProvider" AS media_pref, l."preferredProvider" AS library_pref
+        r#"SELECT m."preferredProvider" AS media_pref,
+                  l."providerOrder" AS "library_order: Stored"
            FROM media m LEFT JOIN libraries l ON l.id = m."libraryId" WHERE m.id = $1"#,
         id
     )
-    .fetch_optional(db)
+    .fetch_optional(&st.db)
     .await?;
-    Ok(row.and_then(|r| r.media_pref.or(r.library_pref)))
+    Ok(row.and_then(|r| {
+        r.media_pref
+            .as_deref()
+            .and_then(Namespace::parse)
+            .or_else(|| {
+                let order = r.library_order?;
+                st.metadata.first_serving(for_kind(&order.0, kind), kind)
+            })
+    }))
 }
 
 /// The hit core every kind answers; `existingMediaId` is filled by `mark_existing`.
@@ -465,9 +482,7 @@ pub async fn search_hits(
                 .ok_or_else(|| unknown_provider(&n))
         })
         .transpose()?;
-    let pinned = preferred(&st.db, bare(&q, "mediaId").as_deref())
-        .await?
-        .and_then(|n| Namespace::parse(&n));
+    let pinned = preferred(&st, bare(&q, "mediaId").as_deref(), kind).await?;
     let wanted_year = year(bare(&q, "year").as_deref());
     let search = Search {
         kind,

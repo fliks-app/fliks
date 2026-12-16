@@ -175,7 +175,8 @@
             "metadataRegion": null,
             "name": "Rescan Series",
             "path": "/tmp/fliks-parity/s5-ingest/work/provider-series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 9,
           "logoUrl": null,

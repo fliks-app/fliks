@@ -58,7 +58,7 @@ export class LibraryWizardMediaComponent {
     await this.scanPanel()?.scanPath(
       path,
       this.state.mediaTypes() as MediaType[],
-      this.state.formProvider(),
+      this.state.formProviderOrder(),
     );
     this.scannedPath.set(path);
   }

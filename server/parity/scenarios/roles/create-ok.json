@@ -34,7 +34,8 @@
               "metadataRegion": null,
               "name": "Movies",
               "path": "/tmp/fliks-parity/media/movies",
-              "preferredProvider": null
+              "preferredProvider": null,
+              "providerOrder": {}
             }
           ],
           "defaultLibraryIds": [
@@ -124,7 +125,8 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               }
             ],
             "defaultLibraryIds": [
@@ -217,7 +219,8 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               },
               {
                 "color": "#10b981",
@@ -233,7 +236,8 @@
                 "metadataRegion": null,
                 "name": "Series",
                 "path": "/tmp/fliks-parity/media/series",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               }
             ],
             "defaultLibraryIds": [

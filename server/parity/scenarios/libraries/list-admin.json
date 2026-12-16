@@ -47,6 +47,7 @@
             "optimizeProfileId": null,
             "path": "/tmp/fliks-parity/media/movies",
             "preferredProvider": null,
+            "providerOrder": {},
             "userIds": [
               2,
               3,
@@ -93,6 +94,7 @@
             "optimizeProfileId": null,
             "path": "/tmp/fliks-parity/media/series",
             "preferredProvider": null,
+            "providerOrder": {},
             "userIds": [
               2,
               4,

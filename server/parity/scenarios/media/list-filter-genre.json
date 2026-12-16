@@ -61,6 +61,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -152,6 +153,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -240,6 +242,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -328,6 +331,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -416,6 +420,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -549,6 +554,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -684,6 +690,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -818,6 +825,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -953,6 +961,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1087,6 +1096,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1221,6 +1231,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1355,6 +1366,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,
@@ -1673,6 +1685,7 @@
                 "name": "Series",
                 "path": "/tmp/fliks-parity/media/series",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 2,
@@ -1992,6 +2005,7 @@
                 "name": "Series",
                 "path": "/tmp/fliks-parity/media/series",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 2,
@@ -2098,6 +2112,7 @@
                 "name": "Series",
                 "path": "/tmp/fliks-parity/media/series",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 2,
@@ -2191,6 +2206,7 @@
                 "name": "Series",
                 "path": "/tmp/fliks-parity/media/series",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 2,
@@ -2289,6 +2305,7 @@
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
                 "preferredProvider": null,
+                "providerOrder": {},
                 "updatedAt": "2026-01-01T00:00:00.000Z"
               },
               "libraryId": 1,

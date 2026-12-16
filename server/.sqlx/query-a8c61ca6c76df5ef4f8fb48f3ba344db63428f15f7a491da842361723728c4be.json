@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \"preferredProvider\" AS pref, \"metadataLanguage\" AS lang, \"metadataRegion\" AS region\n           FROM libraries WHERE id = $1",
+  "query": "SELECT \"providerOrder\" AS \"pref: Stored\", \"metadataLanguage\" AS lang, \"metadataRegion\" AS region\n           FROM libraries WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "pref",
-        "type_info": "Varchar",
+        "name": "pref: Stored",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "libraries",
-            "name": "preferredProvider"
+            "name": "providerOrder"
           }
         }
       },
@@ -43,10 +43,10 @@
       ]
     },
     "nullable": [
-      true,
+      false,
       true,
       true
     ]
   },
-  "hash": "4dd78c7fdd3d6036c8fae361ebffa4c70374f4aa457e04534faa4a84cac1d150"
+  "hash": "a8c61ca6c76df5ef4f8fb48f3ba344db63428f15f7a491da842361723728c4be"
 }

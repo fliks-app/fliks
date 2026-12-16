@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \"mediaTypes\" AS types, \"preferredProvider\" AS provider, \"watchMode\" AS mode,\n                  \"watchPollSeconds\" AS poll, \"watchSettleSeconds\" AS settle, \"watchUserId\" AS user_id\n           FROM libraries WHERE id = $1",
+  "query": "SELECT \"mediaTypes\" AS types, \"providerOrder\" AS \"order: Stored\", \"watchMode\" AS mode,\n                  \"watchPollSeconds\" AS poll, \"watchSettleSeconds\" AS settle, \"watchUserId\" AS user_id\n           FROM libraries WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "provider",
-        "type_info": "Varchar",
+        "name": "order: Stored",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "libraries",
-            "name": "preferredProvider"
+            "name": "providerOrder"
           }
         }
       },
@@ -77,12 +77,12 @@
     },
     "nullable": [
       false,
-      true,
+      false,
       false,
       false,
       false,
       true
     ]
   },
-  "hash": "506bc111df0d4b27ebe48e5e181e15666b92318e3e2a6bb3be6df0b97a67c124"
+  "hash": "db5c1cdfe0a07d23266149b7ced39d117d4ed0be1928bd9e881e1e0df1889e9d"
 }

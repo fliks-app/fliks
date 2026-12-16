@@ -271,10 +271,12 @@ async fn search_asks_the_preferred_provider_of_the_media_first(pool: PgPool) {
     gb.found = vec![json!({"externalId": "gb1", "title": "Gamma", "authors": ["Sol"]})];
     let (c, _) = ctx(pool, vec![full_anchor(), gb]).await;
     let m = c.book(1).await;
-    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'googlebooks' WHERE id = 1"#)
-        .execute(&c.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        r#"UPDATE libraries SET "providerOrder" = '{"book":["googlebooks"]}' WHERE id = 1"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
     let (_, v) = c.get("/api/metadata/search/book?q=a").await;
     assert_eq!(v[0]["provider"], "openlibrary");
     let (_, v) = c

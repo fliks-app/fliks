@@ -33,7 +33,7 @@ function setup() {
         icon: body.icon ?? null,
         color: body.color ?? null,
         mediaTypes: body.mediaTypes ?? [],
-        preferredProvider: body.preferredProvider ?? null,
+        providerOrder: body.providerOrder ?? {},
         metadataLanguage: body.metadataLanguage ?? null,
         metadataRegion: body.metadataRegion ?? null,
         defaultQualityProfileId: body.defaultQualityProfileId ?? null,

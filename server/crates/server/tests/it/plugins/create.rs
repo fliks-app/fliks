@@ -734,7 +734,7 @@ async fn a_plugin_record_never_links_or_collides_on_a_tmdb_id() {
         "a plugin record writes no core id"
     );
     // A library preferring TMDB does not look the plugin's imdbId or tvdbId up there either.
-    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tmdb' WHERE id = 1"#)
+    sqlx::query(r#"UPDATE libraries SET "providerOrder" = '{"movie":["tmdb"],"series":["tmdb"]}' WHERE id = 1"#)
         .execute(&s.pool)
         .await
         .unwrap();

@@ -1,6 +1,7 @@
 use super::grants::PERMISSIONS;
 use crate::access::Limits;
 use crate::http::json::iso_ms;
+use crate::libraries::order::Stored;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
@@ -19,6 +20,7 @@ pub struct Library {
     pub color: String,
     pub media_types: Json<Vec<String>>,
     pub preferred_provider: Option<String>,
+    pub provider_order: crate::libraries::order::Stored,
     pub metadata_language: Option<String>,
     pub metadata_region: Option<String>,
     pub default_quality_profile_id: Option<i32>,
@@ -102,7 +104,8 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
     let libs = sqlx::query!(
         r#"SELECT rdl."roleId" AS role_id,
                   l.id, l."createdAt" AS created_at, l."updatedAt" AS updated_at, l.name, l.icon, l.color,
-                  l."mediaTypes" AS "media_types: Json<Vec<String>>", l."preferredProvider" AS preferred_provider,
+                  l."mediaTypes" AS "media_types: Json<Vec<String>>", NULL::text AS preferred_provider,
+                  l."providerOrder" AS "provider_order: Stored",
                   l."metadataLanguage" AS metadata_language, l."metadataRegion" AS metadata_region,
                   l."defaultQualityProfileId" AS default_quality_profile_id,
                   l."defaultLanguageProfileId" AS default_language_profile_id,
@@ -129,6 +132,7 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
                     color: l.color.clone(),
                     media_types: Json(l.media_types.0.clone()),
                     preferred_provider: l.preferred_provider.clone(),
+                    provider_order: l.provider_order.clone(),
                     metadata_language: l.metadata_language.clone(),
                     metadata_region: l.metadata_region.clone(),
                     default_quality_profile_id: l.default_quality_profile_id,

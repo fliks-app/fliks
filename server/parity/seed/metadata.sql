@@ -2,7 +2,7 @@
 -- Series library prefers TVDB; media 19 shares tmdb id 1001 with movie 1 (kind collision); persons cover fresh,
 -- stale and never-refreshed rows. Refresh times are relative to the template build.
 ALTER TABLE libraries DISABLE TRIGGER set_updated_at;
-UPDATE libraries SET "preferredProvider" = 'tvdb' WHERE id = 2;
+UPDATE libraries SET "providerOrder" = '{"series":["tvdb"]}' WHERE id = 2;
 ALTER TABLE libraries ENABLE TRIGGER set_updated_at;
 INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES
  (18, 'series', 'tvdb', '81189'),

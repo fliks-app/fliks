@@ -264,7 +264,8 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               },
               "libraryId": 1,
               "logoUrl": null,
@@ -331,7 +332,8 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               },
               "libraryId": 1,
               "logoUrl": null,
@@ -398,7 +400,8 @@
                 "metadataRegion": null,
                 "name": "Movies",
                 "path": "/tmp/fliks-parity/media/movies",
-                "preferredProvider": null
+                "preferredProvider": null,
+                "providerOrder": {}
               },
               "libraryId": 1,
               "logoUrl": null,

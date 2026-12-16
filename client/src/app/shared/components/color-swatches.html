@@ -1,0 +1,32 @@
+<div class="flex flex-wrap gap-3 p-1" role="radiogroup" [attr.aria-label]="label()">
+  <button
+    type="button"
+    class="btn btn-circle btn-sm border-2"
+    [class.border-base-content]="value() === defaultValue()"
+    [class.border-transparent]="value() !== defaultValue()"
+    [style.background-color]="defaultColor()"
+    role="radio"
+    [attr.aria-checked]="value() === defaultValue()"
+    [attr.aria-label]="defaultLabel()"
+    [title]="defaultLabel()"
+    (click)="value.set(defaultValue())"
+  >
+    @if (!defaultColor()) {
+      <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+    }
+  </button>
+  @for (p of presets; track p.id) {
+    <button
+      type="button"
+      class="btn btn-circle btn-sm border-2"
+      [class.border-base-content]="value() === p.id"
+      [class.border-transparent]="value() !== p.id"
+      [style.background-color]="p.color"
+      role="radio"
+      [attr.aria-checked]="value() === p.id"
+      [attr.aria-label]="'settings.appearance.accent_' + p.id | translate"
+      [title]="'settings.appearance.accent_' + p.id | translate"
+      (click)="value.set(p.id)"
+    ></button>
+  }
+</div>

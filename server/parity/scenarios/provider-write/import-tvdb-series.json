@@ -76,7 +76,8 @@
             "metadataRegion": null,
             "name": "Plain Series",
             "path": "/tmp/fliks-parity/providers/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 6,
           "logoUrl": "/api/images/remote/H5j5mLQcUrW01jK5ZbzB4A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nby5wbmc",
@@ -238,7 +239,8 @@
             "metadataRegion": null,
             "name": "Plain Series",
             "path": "/tmp/fliks-parity/providers/series",
-            "preferredProvider": null
+            "preferredProvider": null,
+            "providerOrder": {}
           },
           "libraryId": 6,
           "logoUrl": "/api/images/remote/H5j5mLQcUrW01jK5ZbzB4A/aHR0cHM6Ly9pbWFnZS50bWRiLm9yZy90L3Avb3JpZ2luYWwvbG9nby5wbmc",

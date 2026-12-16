@@ -243,6 +243,144 @@ async fn validation_conflicts_and_acl(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_library_orders_its_providers_per_kind(pool: PgPool) {
+    let c = ctx(pool).await;
+    let order = json!({"movie": ["tvdb", "tmdb", "tvdb"], "series": [], "book": ["openlibrary"]});
+    let (s, lib) = call(
+        &c,
+        "POST",
+        "/api/libraries",
+        &c.admin,
+        json!({"name": "O", "providerOrder": order}),
+    )
+    .await;
+    assert_eq!(s, 201, "{lib}");
+    assert_eq!(
+        (&lib["providerOrder"], &lib["preferredProvider"]),
+        (
+            &json!({"movie": ["tvdb", "tmdb"], "book": ["openlibrary"]}),
+            &Value::Null
+        )
+    );
+    let uri = format!("/api/libraries/{}", lib["id"]);
+    let (_, one) = call(&c, "GET", &uri, &c.admin, json!(null)).await;
+    assert_eq!(one["providerOrder"], lib["providerOrder"]);
+    let (s, lib) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"providerOrder": {"series": ["tmdb"]}}),
+    )
+    .await;
+    assert_eq!(
+        (s, &lib["providerOrder"]),
+        (200, &json!({"series": ["tmdb"]})),
+        "PATCH replaces the object"
+    );
+    for bad in [
+        json!([]),
+        json!("tmdb"),
+        json!({"music": ["tmdb"]}),
+        json!({"movie": "tmdb"}),
+        json!({"movie": [1]}),
+        json!({"movie": [""]}),
+        json!({"movie": ["imdb"]}),
+        json!({"movie": ["nope"]}),
+    ] {
+        let (s, _) = call(&c, "PATCH", &uri, &c.admin, json!({"providerOrder": bad})).await;
+        assert_eq!(s, 400, "{bad}");
+        let (s, _) = call(
+            &c,
+            "POST",
+            "/api/libraries",
+            &c.admin,
+            json!({"name": "Bad", "providerOrder": bad}),
+        )
+        .await;
+        assert_eq!(s, 400, "{bad}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_legacy_preferred_provider_leads_every_kind_of_the_library(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (s, lib) = call(
+        &c,
+        "POST",
+        "/api/libraries",
+        &c.admin,
+        json!({"name": "L", "mediaTypes": ["movie", "series"], "preferredProvider": "tvdb"}),
+    )
+    .await;
+    assert_eq!(s, 201, "{lib}");
+    assert_eq!(
+        lib["providerOrder"],
+        json!({"movie": ["tvdb"], "series": ["tvdb"]})
+    );
+    let uri = format!("/api/libraries/{}", lib["id"]);
+    let (s, lib) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"providerOrder": {"movie": ["tmdb", "tvdb"]}}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    let (_, lib2) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"preferredProvider": null}),
+    )
+    .await;
+    assert_eq!(
+        lib2["providerOrder"], lib["providerOrder"],
+        "null changes nothing"
+    );
+    let (s, lib) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"preferredProvider": "tvdb", "mediaTypes": ["movie", "series"]}),
+    )
+    .await;
+    assert_eq!(s, 200);
+    assert_eq!(
+        (&lib["providerOrder"], &lib["preferredProvider"]),
+        (
+            &json!({"movie": ["tvdb", "tmdb"], "series": ["tvdb"]}),
+            &Value::Null
+        )
+    );
+    let (s, _) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"preferredProvider": "nope"}),
+    )
+    .await;
+    assert_eq!(s, 400);
+    let (_, lib) = call(
+        &c,
+        "PATCH",
+        &uri,
+        &c.admin,
+        json!({"preferredProvider": "tmdb", "providerOrder": {"movie": ["tvdb"]}}),
+    )
+    .await;
+    assert_eq!(
+        lib["providerOrder"],
+        json!({"movie": ["tvdb"]}),
+        "providerOrder wins"
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_library_of_albums_carries_a_metadata_profile(pool: PgPool) {
     let c = ctx(pool).await;
     let (s, lib) = call(

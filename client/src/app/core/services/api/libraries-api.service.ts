@@ -70,11 +70,22 @@ export const SECONDARY_TYPES = [
 export const RELEASE_STATUSES = [
   'official', 'promotion', 'bootleg', 'pseudo-release', 'withdrawn', 'expunged', 'cancelled', 'unknown',
 ] as const;
+/** Primary types of each release preset; a preset wants no secondary type. */
+export const RELEASE_PRESETS = {
+  studio: ['album'],
+  album_ep: ['album', 'ep'],
+  album_ep_single: ['album', 'ep', 'single'],
+} as const satisfies Record<string, readonly (typeof PRIMARY_TYPES)[number][]>;
+export type ReleasePreset = keyof typeof RELEASE_PRESETS;
+
 export const DEFAULT_METADATA_PROFILE: MetadataProfile = {
   primaryTypes: ['album', 'ep'],
   secondaryTypes: [],
   statuses: ['official'],
 };
+
+/** Per media kind, the providers read first, most preferred first; a kind absent follows the global order. */
+export type ProviderOrder = Partial<Record<MediaType, string[]>>;
 
 export type WatchMode = 'off' | 'auto' | 'notifications' | 'polling';
 
@@ -84,7 +95,8 @@ export interface Library {
   icon: string | null;
   color: string | null;
   mediaTypes: MediaType[];
-  preferredProvider: string | null;
+  /** Absent from older servers. */
+  providerOrder?: ProviderOrder;
   metadataLanguage: string | null;
   metadataRegion: string | null;
   defaultQualityProfileId: number | null;
@@ -113,7 +125,7 @@ export interface CreateLibraryBody {
   icon?: string | null;
   color?: string | null;
   mediaTypes?: MediaType[];
-  preferredProvider?: string | null;
+  providerOrder?: ProviderOrder;
   metadataLanguage?: string | null;
   metadataRegion?: string | null;
   defaultQualityProfileId?: number | null;

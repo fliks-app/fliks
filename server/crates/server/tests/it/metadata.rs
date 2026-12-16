@@ -226,7 +226,7 @@ async fn search_input_rules(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn provider_choice_and_fallback(pool: PgPool) {
     let c = ctx(pool.clone()).await;
-    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tmdb' WHERE id = 1"#)
+    sqlx::query(r#"UPDATE libraries SET "providerOrder" = '{"series":["tmdb"]}' WHERE id = 1"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -435,7 +435,7 @@ async fn a_season_override_asks_its_provider_for_that_season_only(pool: PgPool) 
 #[sqlx::test(migrations = false)]
 async fn an_id_the_preferred_provider_dropped_falls_back(pool: PgPool) {
     let c = ctx(pool.clone()).await;
-    sqlx::query(r#"UPDATE libraries SET "preferredProvider" = 'tvdb' WHERE id = 1"#)
+    sqlx::query(r#"UPDATE libraries SET "providerOrder" = '{"series":["tvdb"]}' WHERE id = 1"#)
         .execute(&pool)
         .await
         .unwrap();
@@ -461,6 +461,26 @@ async fn an_id_the_preferred_provider_dropped_falls_back(pool: PgPool) {
         .err()
         .unwrap();
     assert_eq!(e.status().as_u16(), 404);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_library_order_tries_its_next_entry_when_the_first_cannot_resolve(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    sqlx::query(r#"UPDATE libraries SET "providerOrder" = '{"series":["openlibrary","tvdb"]}' WHERE id = 1"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    media(&pool, 7, "series", Some(700), Some(70000), 1).await;
+    c.tvdb.ok(
+        "work/series/70000",
+        json!({"tvdbId": 70000, "title": "Show", "year": 2020}),
+    );
+    c.tvdb.ok("children/70000", json!([]));
+    let prio = fliks_domain::metadata::limiter::Priority::Interactive;
+    let found = fliks_server::metadata::service::for_media(&c.st, 7, prio)
+        .await
+        .unwrap();
+    assert_eq!(found.provider, (Namespace::TVDB, "70000".to_owned()));
 }
 
 #[sqlx::test(migrations = false)]

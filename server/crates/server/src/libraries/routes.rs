@@ -1,6 +1,7 @@
 use super::{
     accessible_library_ids,
     db::{self, Summary, not_found},
+    order::{self, Stored},
     path,
 };
 use crate::http::json::{Patch, present};
@@ -36,6 +37,7 @@ struct CreateDto {
     color: Option<String>,
     media_types: Option<Vec<String>>,
     preferred_provider: Option<String>,
+    provider_order: Option<Value>,
     metadata_language: Option<String>,
     metadata_region: Option<String>,
     default_quality_profile_id: Option<i32>,
@@ -65,6 +67,7 @@ struct UpdateDto {
     media_types: Patch<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
     preferred_provider: Patch<String>,
+    provider_order: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     metadata_language: Patch<String>,
     #[serde(default, deserialize_with = "present")]
@@ -107,17 +110,14 @@ fn max_len(field: &str, v: Option<&str>, max: usize) -> Result<(), AppError> {
     }
 }
 
-/// An empty name clears the preference; any other is a namespace a provider serves, or the value
-/// already stored (a form sends it back as it got it).
-fn check_preferred(st: &AppState, v: Option<&str>, stored: Option<&str>) -> Result<(), AppError> {
+/// The pre-upgrade `preferredProvider`: empty or `null` changes nothing, any other is a namespace a provider serves.
+fn check_preferred(st: &AppState, v: Option<&str>) -> Result<Option<String>, AppError> {
     let known = st.namespaces();
     match v.filter(|p| !p.is_empty()) {
-        Some(p)
-            if Some(p) != stored && crate::media::external_ids::preferred(&known, p).is_none() =>
-        {
+        Some(p) if crate::media::external_ids::preferred(&known, p).is_none() => {
             Err(bad("preferredProvider must be a provider namespace"))
         }
-        _ => Ok(()),
+        p => Ok(p.map(str::to_owned)),
     }
 }
 
@@ -246,7 +246,7 @@ pub async fn create(
 ) -> Result<Response, AppError> {
     a.require(Action::Manage, Subject::Settings)?;
     let dto: CreateDto = body(req).await?;
-    check_preferred(&st, dto.preferred_provider.as_deref(), None)?;
+    let first = check_preferred(&st, dto.preferred_provider.as_deref())?;
     max_len("icon", dto.icon.as_deref(), 48)?;
     max_len("color", dto.color.as_deref(), 32)?;
     max_len("metadataLanguage", dto.metadata_language.as_deref(), 8)?;
@@ -259,6 +259,12 @@ pub async fn create(
             .collect()
     });
     check_media_types(&media_types)?;
+    let none = order::ProviderOrder::new();
+    let provider_order = match (&dto.provider_order, first) {
+        (Some(v), _) => order::parse(&st, v, &none)?,
+        (None, Some(p)) => order::with_first(none, &p, &media_types),
+        (None, None) => none,
+    };
     check_watch(
         dto.watch_mode.as_deref(),
         dto.watch_poll_seconds,
@@ -268,7 +274,7 @@ pub async fn create(
     let metadata_profile = metadata_profile(dto.metadata_profile.as_ref())?;
     let mut tx = st.db.begin().await?;
     let id = sqlx::query_scalar!(
-        r#"INSERT INTO libraries (name, icon, color, "mediaTypes", "preferredProvider", "metadataLanguage",
+        r#"INSERT INTO libraries (name, icon, color, "mediaTypes", "providerOrder", "metadataLanguage",
         "metadataRegion", "defaultQualityProfileId", "defaultLanguageProfileId", "mergeM4b", "mergeM4bReplace",
         "watchMode", "watchPollSeconds", "watchSettleSeconds", "watchUserId")
         VALUES ($1, COALESCE(NULLIF($2, ''), 'library'), COALESCE(NULLIF($3, ''), 'primary'), $4, $5, $6, $7, $8, $9, $10, $11,
@@ -277,7 +283,7 @@ pub async fn create(
         dto.icon,
         dto.color,
         serde_json::json!(media_types),
-        dto.preferred_provider,
+        serde_json::json!(provider_order),
         or_null(dto.metadata_language.as_deref()),
         or_null(dto.metadata_region.as_deref()),
         profile(dto.default_quality_profile_id),
@@ -369,7 +375,7 @@ pub async fn update(
     }
     let Some(before) = sqlx::query!(
         r#"SELECT "mergeM4b" AS merge_m4b, "watchMode" AS watch_mode, "watchUserId" AS watch_user_id,
-                  "mediaTypes" AS media_types
+                  "mediaTypes" AS media_types, "providerOrder" AS "provider_order: Stored"
            FROM libraries WHERE id = $1 FOR NO KEY UPDATE"#,
         id
     )
@@ -386,17 +392,22 @@ pub async fn update(
         .filter(|m| *m != "off")
         .filter(|_| before.watch_mode == "off" || before.watch_user_id.is_none())
         .map(|_| a.user.id);
-    let stored: Option<String> =
-        sqlx::query_scalar(r#"SELECT "preferredProvider" FROM libraries WHERE id = $1"#)
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?;
-    check_preferred(
-        &st,
-        dto.preferred_provider.clone().flatten().as_deref(),
-        stored.as_deref(),
-    )?;
-    patch(&mut tx, id, &dto, profile_value, watch_user)
+    let first = check_preferred(&st, dto.preferred_provider.clone().flatten().as_deref())?;
+    let provider_order = match (&dto.provider_order, first) {
+        (Some(v), _) => Some(order::parse(&st, v, &before.provider_order.0)?),
+        (None, Some(p)) => {
+            let kinds: Vec<String> = dto.media_types.clone().flatten().unwrap_or_else(|| {
+                serde_json::from_value(before.media_types.clone()).unwrap_or_default()
+            });
+            Some(order::with_first(
+                before.provider_order.0.clone(),
+                &p,
+                &kinds,
+            ))
+        }
+        (None, None) => None,
+    };
+    patch(&mut tx, id, &dto, profile_value, provider_order, watch_user)
         .await
         .map_err(db::constraint)?;
     let orphan_new_files = sqlx::query_scalar::<_, bool>(
@@ -429,6 +440,7 @@ async fn patch(
     id: i32,
     dto: &UpdateDto,
     metadata_profile: Option<Option<Value>>,
+    provider_order: Option<order::ProviderOrder>,
     watch_user: Option<i32>,
 ) -> Result<(), sqlx::Error> {
     let mut q = QueryBuilder::new("UPDATE libraries SET ");
@@ -459,7 +471,10 @@ async fn patch(
         "mediaTypes",
         dto.media_types.clone().map(|t| serde_json::json!(t))
     );
-    set!("preferredProvider", dto.preferred_provider.clone());
+    set!(
+        "providerOrder",
+        provider_order.clone().map(sqlx::types::Json)
+    );
     set!(
         "metadataLanguage",
         dto.metadata_language
@@ -497,7 +512,7 @@ async fn patch(
         || dto.icon.is_some()
         || dto.color.is_some()
         || dto.media_types.is_some()
-        || dto.preferred_provider.is_some()
+        || provider_order.is_some()
         || dto.metadata_language.is_some()
         || dto.metadata_region.is_some()
         || dto.default_quality_profile_id.is_some()

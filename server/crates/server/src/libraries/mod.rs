@@ -2,6 +2,7 @@
 pub mod acl;
 mod db;
 pub mod folders;
+pub mod order;
 pub(crate) mod path;
 mod routes;
 pub mod watch;

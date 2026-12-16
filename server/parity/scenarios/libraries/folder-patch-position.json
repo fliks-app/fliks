@@ -129,6 +129,7 @@
           "optimizeProfileId": null,
           "path": "/tmp/fliks-parity/libs/p2",
           "preferredProvider": null,
+          "providerOrder": {},
           "userIds": [
             2,
             4,

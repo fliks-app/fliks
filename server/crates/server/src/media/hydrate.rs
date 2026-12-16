@@ -146,7 +146,7 @@ pub async fn items_view(
       WHEN $2 THEN jsonb_build_object('id', l.id, 'name', l.name, 'path', df.path) ELSE
       jsonb_build_object('id', l.id, 'createdAt', iso_ms(l."createdAt"), 'updatedAt', iso_ms(l."updatedAt"),
         'name', l.name, 'icon', l.icon, 'color', l.color, 'mediaTypes', l."mediaTypes",
-        'preferredProvider', l."preferredProvider", 'path', df.path, 'label', NULL,
+        'preferredProvider', NULL, 'providerOrder', l."providerOrder", 'path', df.path, 'label', NULL,
         'metadataLanguage', l."metadataLanguage", 'metadataRegion', l."metadataRegion",
         'defaultQualityProfileId', l."defaultQualityProfileId", 'defaultLanguageProfileId', l."defaultLanguageProfileId") END,
     'qualityProfile', CASE WHEN qp.id IS NULL THEN 'null'::jsonb
