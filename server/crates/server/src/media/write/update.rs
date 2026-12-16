@@ -869,7 +869,7 @@ pub async fn patch_season(
     Ok(Json(season_json(&st, &a, id).await?))
 }
 
-/// `PATCH /api/media/episodes/:episodeId` (rule 34): no hook, no event.
+/// `PATCH /api/media/episodes/:episodeId` (rule 34): no hook, no event but the acquisition of a newly monitored one.
 #[utoipa::path(patch, path = "/api/media/episodes/{episodeId}", responses((status = 200)))]
 pub async fn patch_episode(
     State(st): State<AppState>,
@@ -890,13 +890,19 @@ pub async fn patch_episode(
     assert_media_accessible(&st.db, media, &vis).await?;
     let b = Body::new(v, &["monitored"])?;
     let m = b.required(b.bool("monitored")?, "monitored", "must be a boolean value")?;
-    sqlx::query!(
+    let set = sqlx::query!(
         r#"UPDATE items SET monitored = $1 WHERE id = $2 AND monitored IS DISTINCT FROM $1"#,
         m,
         id
     )
     .execute(&st.db)
-    .await?;
+    .await?
+    .rows_affected();
+    if m && set > 0 {
+        crate::media::service::MonitoredChange::wanting(media)
+            .announce(&st)
+            .await;
+    }
     Ok(Json(episode_json(&st, id).await?))
 }
 

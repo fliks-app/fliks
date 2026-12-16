@@ -10,11 +10,30 @@ pub struct MonitoredChange {
     seasons: Vec<(MediaRef, i32)>,
     /// Media whose derived flag flipped under a season write or a rescan: the event only, no hook.
     flipped: Vec<(i32, bool)>,
+    /// Media the write made something of wanted: their acquisition starts now, not at the next sweep.
+    wanted: Vec<i32>,
 }
 
 impl MonitoredChange {
+    /// An episode monitored alone: nothing flips, only its acquisition starts.
+    pub fn wanting(media: i32) -> Self {
+        Self {
+            monitored: true,
+            media: vec![],
+            seasons: vec![],
+            flipped: vec![],
+            wanted: vec![media],
+        }
+    }
+
     /// Rule 38/39 events and request hooks, for every media or season whose flag flipped.
     pub async fn announce(self, st: &AppState) {
+        if !self.wanted.is_empty() {
+            st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
+                media_ids: self.wanted.iter().map(|&id| i64::from(id)).collect(),
+                reason: "monitored".into(),
+            });
+        }
         let lifecycle = crate::requests::Lifecycle::of(st);
         for m in self.media {
             st.hub.emit_domain(DomainEvent::MediaMonitoredChanged {
@@ -156,6 +175,11 @@ pub async fn apply_media_monitored(
         media,
         seasons: vec![],
         flipped: vec![],
+        wanted: if monitored {
+            before.iter().map(|r| r.id).collect()
+        } else {
+            vec![]
+        },
     })
 }
 
@@ -203,6 +227,7 @@ pub async fn apply_season_monitored(
     .execute(&mut *c)
     .await?;
     let mut seasons = vec![];
+    let mut wanted = vec![];
     let mut flipped = vec![];
     if let (Some((id, kind, before)), Some(w)) = (media_before, was) {
         let after = sqlx::query_scalar!("SELECT monitored FROM media WHERE id = $1", id)
@@ -210,6 +235,9 @@ pub async fn apply_season_monitored(
             .await?;
         if after != before {
             flipped.push((id, after));
+        }
+        if monitored {
+            wanted.push(id);
         }
         if w.was != monitored {
             seasons.push((
@@ -227,6 +255,7 @@ pub async fn apply_season_monitored(
         media: vec![],
         seasons,
         flipped,
+        wanted,
     })
 }
 
@@ -256,6 +285,7 @@ pub async fn flip_since(
         media: vec![],
         seasons: vec![],
         flipped,
+        wanted: vec![],
     })
 }
 
@@ -283,7 +313,7 @@ pub async fn apply_items_monitored(
             return Ok(None);
         }
     }
-    sqlx::query!(
+    let set = sqlx::query!(
         r#"UPDATE items SET monitored = $3
            WHERE "mediaId" = $1 AND monitored IS DISTINCT FROM $3
              AND ($2::int[] IS NULL OR id = ANY($2))
@@ -294,8 +324,13 @@ pub async fn apply_items_monitored(
         monitored
     )
     .execute(&mut *c)
-    .await?;
-    flip_since(c, id, before).await.map(Some)
+    .await?
+    .rows_affected();
+    let mut change = flip_since(c, id, before).await?;
+    if monitored && set > 0 {
+        change.wanted.push(id);
+    }
+    Ok(Some(change))
 }
 
 /// The single owner of media monitoring outside a larger write: apply, commit, announce.
