@@ -1,4 +1,4 @@
-//! `/api/media` read routes and the library ACL on a small fixture (the rest is parity).
+//! `/api/media` read routes and the library ACL on a small fixture.
 use crate::session;
 use axum::{Router, body::Body, http::Request};
 use fliks_server::{config::Config, media, state::AppState};

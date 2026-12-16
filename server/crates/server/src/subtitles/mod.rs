@@ -58,26 +58,6 @@ impl Default for Bases {
     }
 }
 
-impl Bases {
-    /// Production bases are constants; only a `parity` build reads `FLIKS_SUBTITLE_PROVIDERS_URL`.
-    pub fn from_env() -> Self {
-        #[allow(unused_mut)]
-        let mut b = Self::default();
-        #[cfg(feature = "parity")]
-        {
-            let url = std::env::var("FLIKS_SUBTITLE_PROVIDERS_URL").unwrap_or_default();
-            let url = url.trim().trim_end_matches('/');
-            if !url.is_empty() {
-                b.opensubtitles = format!("{url}/opensubtitles/api/v1");
-                b.subdl_api = format!("{url}/subdl/api/v1/subtitles");
-                b.subdl_dl = url.to_owned();
-                b.allow_http_link = true;
-            }
-        }
-        b
-    }
-}
-
 /// Process-wide subtitle state: provider limiter and token cache, in-memory queues and guards.
 pub struct Shared {
     pub limiter: Limiter,
@@ -132,7 +112,7 @@ impl Shared {
 
 impl Default for Shared {
     fn default() -> Self {
-        Self::new(Bases::from_env())
+        Self::new(Bases::default())
     }
 }
 

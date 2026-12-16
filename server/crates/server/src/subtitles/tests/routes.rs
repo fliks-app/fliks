@@ -499,7 +499,6 @@ async fn search_download_list_upgrade_post_process_and_delete(pool: PgPool) {
     assert_eq!(s, 201, "{v}");
     let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
     keys.sort();
-    // Parity `subtitles-provider-download-shape`).
     let want = [
         "codec",
         "createdAt",

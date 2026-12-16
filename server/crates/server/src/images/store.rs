@@ -3,7 +3,6 @@ use super::paths::{Kind, Size, Target, Variant};
 use super::remote::{self, Art};
 use crate::ingest::KeyedLocks;
 use crate::net::guard::{self, Net};
-use crate::plugins::outbound::Override;
 use crate::sync::RwLockExt;
 use crate::{atomic_file::write_atomic, paths::data_dir};
 use fliks_domain::plugins::image_ref;
@@ -51,8 +50,6 @@ pub struct ImageStore {
     /// `None` is the shared data directory, resolved on first use.
     root: Option<PathBuf>,
     plugin_hosts: RwLock<HashMap<String, PluginImages>>,
-    /// `FLIKS_PLUGIN_UPSTREAM_OVERRIDE`, empty outside the `parity` feature (`image-store.md` rule 26).
-    over: Override,
     dns: Arc<dyn Net>,
     net: Semaphore,
     cpu: Semaphore,
@@ -267,7 +264,7 @@ impl ImageStore {
         self.root.as_deref().unwrap_or_else(|| data_dir())
     }
 
-    /// Replaces the resolver and dialler, for a test or `parity` run that stubs the network.
+    /// Replaces the resolver and dialler, for a test that stubs the network.
     pub fn with_net(mut self, net: Arc<dyn Net>) -> Self {
         self.dns = net;
         self
@@ -287,7 +284,7 @@ impl ImageStore {
         bundled: bool,
         source: Option<Arc<dyn ImageSource>>,
     ) {
-        #[cfg(any(debug_assertions, feature = "parity"))]
+        #[cfg(any(debug_assertions, feature = "test-seams"))]
         super::guard::register_hosts(&hosts);
         self.plugin_hosts.write_clean().insert(
             plugin.to_owned(),
@@ -330,7 +327,6 @@ impl ImageStore {
         Self {
             root,
             plugin_hosts: RwLock::default(),
-            over: Override::from_env(),
             dns: guard::system(),
             net: Semaphore::new(NETWORK_SLOTS),
             cpu: Semaphore::new(1),
@@ -362,12 +358,7 @@ impl ImageStore {
 
     /// A client for one hop: the host is listed (a Live TV logo is not held to a list), every address
     /// of its one lookup is vetted, and the connection is pinned to them.
-    async fn client(
-        &self,
-        url: &reqwest::Url,
-        live: bool,
-        over: bool,
-    ) -> Result<reqwest::Client, String> {
+    async fn client(&self, url: &reqwest::Url, live: bool) -> Result<reqwest::Client, String> {
         let host = url
             .host_str()
             .unwrap_or_default()
@@ -376,21 +367,19 @@ impl ImageStore {
             .to_owned();
         let port = url.port_or_known_default().unwrap_or(80);
         let b = guard::client_builder().redirect(reqwest::redirect::Policy::none());
-        let internal = live || over;
-        if !internal && !self.listed(&host) {
+        if !live && !self.listed(&host) {
             return Err("host not allowed".into());
         }
-        let addrs = guard::vet(&*self.dns, &host, port, internal, &[])
+        let addrs = guard::vet(&*self.dns, &host, port, live, &[])
             .await
             .map_err(|e| format!("address refused: {e:?}"))?;
-        if !over
-            && addrs
-                .iter()
-                .any(|a| fliks_domain::net::is_loopback_or_metadata(a.ip()))
+        if addrs
+            .iter()
+            .any(|a| fliks_domain::net::is_loopback_or_metadata(a.ip()))
         {
             return Err("address refused: loopback or metadata".into());
         }
-        #[cfg(any(test, feature = "parity"))]
+        #[cfg(any(test, feature = "test-seams"))]
         let addrs: Vec<_> = addrs.into_iter().map(|a| self.dns.route(a)).collect();
         Ok(b.resolve_to_addrs(&host, &addrs)
             .build()
@@ -417,9 +406,8 @@ impl ImageStore {
             if !matches!(url.scheme(), "http" | "https") {
                 return Err("unsupported scheme".into());
             }
-            let over = self.over.rewrite_url(&mut url);
             let resp = self
-                .client(&url, live, over)
+                .client(&url, live)
                 .await?
                 .get(url.clone())
                 .send()

@@ -94,7 +94,7 @@ All `Read Settings` unless stated (auth rule 25: `settings.access` or `manage:al
 ### F. Retention, boot recovery, restore
 
 32. Boot (D12), after the migrations and before the dispatcher starts: a `running` row with `stoppedBy` ends `cancelled` (a `committing` worker job is left to `queue::recover`); an active row of a kind the registry does not know ends `failed` with `{"key": "system.command_interrupted"}`; a `running` row whose `phase` is `children` has no body to restart: it stays `running` and its descendants go on, except a `resume` root, which is requeued; another `running` `server` row follows its kind's restart rule: `resume` (requeue; a root goes back to `queued`; a payload the kind does not resume, such as an `Import` that transfers files or calls a plugin, counts as `fail`), `fail` (`system.command_interrupted`), `rollback` (the kind's rollback, then failed). `engine` rows stay `running` until the first engine adoption; worker rows are left to their lease. Recovery increments `recoveries` on each row it requeues; a task's body resets it to 0 when it ends or enqueues a child, and a root whose `phase` is `children` is not counted; a row reaching 2 fails with `tasks.error.crash_loop` instead of resuming. A `queued` row stays queued. Warn `Recovered <n> task(s) at startup`.
-33. Under `FLIKS_DISABLE_CRON=1` (exactly `1`, the parity target) the boot recovery and every scheduled producer are skipped and the dispatcher runs, so a manual trigger of a dispatchable kind completes as before; seeded `queued` rows carry a `notBefore` far in the future and seeded `running` rows stay as recorded.
+33. Under `FLIKS_DISABLE_CRON=1` (exactly `1`) the boot recovery and every scheduled producer are skipped and the dispatcher runs, so a manual trigger of a dispatchable kind completes as before; seeded `queued` rows carry a `notBefore` far in the future and seeded `running` rows stay as recorded.
 34. Retention (D13) applies to roots. History keeps every root whose origin is `manual`, `playback`, `scheduled`, `boot`, `download`, `library` or `watch`, whatever its outcome; a `system` root stays only when it failed; internal kinds are deleted when they end. When a root ends its `done` and `skipped` descendants, and those cancelled by stopping the root, are deleted and counted in `result.counts`; `failed` ones and those stopped one by one stay and are re-attached to the root before their done ancestor goes. Tasks a legacy producer writes keep `all` until the next major, so `/api/commands` shows them as before. The 03:00 maintenance tick prunes terminal rows older than 30 days (`createdAt < now() - interval '720 hours'`) and no longer runs `post_import::recover`. `DELETE /api/tasks/history` deletes every terminal root with its descendants and answers `{deleted}` (the roots); active rows stay.
 
 ### G. Reading
@@ -146,13 +146,11 @@ Keys are written in this order; an absent optional key is omitted, never `null`.
 
 Environment: `FLIKS_DISABLE_CRON` (rule 33). `scheduler.<name>.enabled` switches a schedule.
 
-## Vectors/parity
+## Vectors
 
 Unit tests (scratch database): dispatcher order with bands and positions, `after` and `requires`, a duplicate joins, reruns, is ignored or refused per kind, stop against finish, pause against dispatch, the global pause with every exemption class and its inheritance and exemption on join, retention by origin and re-attachment, boot recovery with the crash-loop cap, the restore gate both ways, the migration of `commands` on a seeded copy, the FK index test.
 
-Parity: group `tasks` (`parity/scenarios/tasks/`, seed `tasks`): `list-live`, `list-flat`, `list-history`, `detail`, `children`, `summary`, `not-found`, `forbidden`, `requires-auth`, `activity`. Group `commands` (seed `commands`, rows now on `tasks` with the same ids): its `expect`s are the oracle of rule 41 and never change.
 
-A scenario that seeds active tasks leaves `GET /api/system/activity` non-empty: the runner's idle wait must not count tasks (`parity/README.md`).
 
 ## Open questions
 

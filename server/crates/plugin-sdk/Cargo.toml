@@ -30,7 +30,7 @@ build = ["dep:fliks-plugin-manifest", "dep:wit-parser", "dep:ed25519-dalek", "de
 harness = [
   "build",
   "dep:fliks-server",
-  "fliks-server/parity",
+  "fliks-server/test-seams",
   "dep:tokio",
   "dep:tokio-rustls",
   "dep:axum",

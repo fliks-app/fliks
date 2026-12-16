@@ -12,7 +12,7 @@ pub mod podcasts;
 mod provider;
 pub(crate) mod ratings;
 mod routes;
-#[cfg(any(test, feature = "parity"))]
+#[cfg(any(test, feature = "test-seams"))]
 pub mod scene_stub;
 mod search;
 mod search_cache;

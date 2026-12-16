@@ -109,11 +109,10 @@ None emitted by this module except the `settings.changed` domain events caused b
 
 None here. The vanished-group sweep runs inside the source sync (`livetv-sources.md`, hourly job); this module only provides `restrictAdultGroups` and `expireVanishedGroups`. The mutex of rule 7 is the only coordination.
 
-## Vectors/parity
+## Vectors
 
 Fixture set `server/fixtures/livetv-groups`, replayed by a Rust test: `{ restricted[], exempt[], vanished{}, grants[], user:{permissions[]} } -> denied_groups`, `{ names[] } -> restrict_adult_groups additions`, `{ live[], restricted[], exempt[], vanished{}, graceDays, now } -> expire_vanished_groups`, plus the adult-pattern table: positive `ADULTES, Adulte, Adultes FR, FOR ADULTS, PORNO, Eroticos, Erotik, SEX, X-RATED, +18, 18+`; negative `HOT, HOT TV Israel, Hot Hits, Adult Swim, News, FR | SPORT`; `éxxx` (ASCII `\b`: positive), `Sussex`, `Essex`, `xxxl` (negative), `18+Movies` and `+18Movies` (`(?![a-z0-9])` after `18+` fails on `M`: negative).
 
-HTTP parity scenarios: the `livetv-access-*`, `livetv-admin-channels-*`, `livetv-channels-*`, `livetv-logo-*`, `livetv-prefs-*` and `livetv-status*` files in `server/parity/scenarios/livetv/`.
 
 ## Open questions
 

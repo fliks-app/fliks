@@ -28,7 +28,7 @@ Store and encoding
 3. `GET /api/settings` returns every row as one object `{key: value}`; a row whose value is NULL appears as `key: null`. Rows are sorted by key; clients do not depend on the order.
 4. `GET /api/settings/:key` returns `{ key, value }` with `value: null` for an unknown key, status 200.
 5. `PUT /api/settings/:key`: absent `value` and `value: null` both store NULL ; a non-string non-null `value` (number, boolean, object) is a 400 validation error. Empty string is stored as `''`. Body `{}` therefore clears the key. Extra body properties = 400.
-6. `PUT /api/settings/:key` is an upsert on the unique `key` (`INSERT ... ON CONFLICT (key) DO UPDATE`, `updatedAt = now()`), so two concurrent first-writes of one key cannot fail on the unique constraint. Response is the saved row (parity ignores `$..updatedAt`, `$..createdAt`).
+6. `PUT /api/settings/:key` is an upsert on the unique `key` (`INSERT ... ON CONFLICT (key) DO UPDATE`, `updatedAt = now()`), so two concurrent first-writes of one key cannot fail on the unique constraint. Response is the saved row.
 7. `PUT /api/settings` (bulk): `data` must be a non-array object (`@IsObject` rejects arrays, null, strings). Values are not type-checked: each is written as-is with no origin. Any protected key refuses the whole request (400) before anything is written; otherwise the whole object is written in one transaction. Response `{ ok: true }` (status 200). Non-string values are stored as text: numbers and booleans via JS `toString`, objects via `JSON.stringify` (keys in sorted order), arrays as a Postgres array literal (`{"1","a",NULL}`).
 8. Every successful write (a single `PUT`, each bulk entry, and a `delete`) sends the change notification `(key, origin)` unconditionally, even when the stored value did not change.
 
@@ -53,10 +53,10 @@ Filesystem browse (`/api/fs/browse`)
 19. Same admin gate as settings (`Manage Settings`), "same gate as library management".
 20. Empty / whitespace-only / absent `path` -> roots view. Otherwise `path` is trimmed and resolved against the process cwd (a relative path is allowed and resolved).
 21. POSIX roots view = the listing of `/` (`current: "/"`, `parent: null`). Windows roots view = drive letters `A:\`..`Z:\` that exist, `{ current: "", parent: null, entries: [{name: "C:\\", path: "C:\\", isDirectory: true}] }`; a drive root's `parent` is `""` (back to the roots view).
-22. Entries: sub-directories only (a symlink to a directory is NOT listed, files are not listed, hidden directories are listed); `path` = `dir` joined with `name`; `isDirectory` is always `true`; entries are sorted case-insensitively by `name`, lowercase first (no accent folding); parity compares `entries` unordered. No limit or pagination.
+22. Entries: sub-directories only (a symlink to a directory is NOT listed, files are not listed, hidden directories are listed); `path` = `dir` joined with `name`; `isDirectory` is always `true`; entries are sorted case-insensitively by `name`, lowercase first (no accent folding). No limit or pagination.
 23. `parent` = the parent directory of `dir`, `null` when it equals `dir` (the root).
-24. Any `readdir` failure (missing, not a directory, EACCES) -> `400 BadRequest` with message `Cannot read "<resolved path>": <os error message>`. The OS part of the message is free text, not matched by clients, parity compares `statusCode`+`error` only.
-25. Read-only: nothing is created, written or deleted. Parity browses generated dirs under `/tmp/fliks-parity/` only.
+24. Any `readdir` failure (missing, not a directory, EACCES) -> `400 BadRequest` with message `Cannot read "<resolved path>": <os error message>`. The OS part of the message is free text, not matched by clients.
+25. Read-only: nothing is created, written or deleted.
 
 ### Branding
 
@@ -129,8 +129,8 @@ Defaults and parsing live in each consumer's spec; unlisted keys are legal.
 
 none (no cron, no timer in this domain).
 
-## Vectors/parity
+## Vectors
 
 No fixture set (no pure logic beyond the protected-key map, covered by the Rust tests in `server/crates/server/tests/it/settings.rs`).
 
-Parity scenarios: 25 files in `server/parity/scenarios/settings/` and 5 in `server/parity/scenarios/fs/` (`fs` browses generated dirs under `/tmp/fliks-parity/` only; list and `entries` arrays are compared unordered). Ignore paths: `$..createdAt`, `$..updatedAt`, `$..id` on `PUT /api/settings/:key` responses. Cross-process effects (consumers refreshed, no origin echo to a plugin writer) are not observable through the HTTP runner; Rust tests cover them.
+Cross-process effects (consumers refreshed, no origin echo to a plugin writer) are covered by Rust tests.

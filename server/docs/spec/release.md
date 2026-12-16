@@ -195,7 +195,7 @@ none.
 
 none.
 
-## Vectors/parity
+## Vectors
 
 Fixtures `server/fixtures/<set>/cases.json`, replayed in `crates/domain/tests/` (`release_quality.rs`, `release_parsing.rs`, `release_scoring.rs`, `custom_formats.rs`). Sets are JSON-roundtripped: a set is a sorted array, a map a list of `[key, value]` pairs; the replay rebuilds them.
 
@@ -207,7 +207,6 @@ Fixtures `server/fixtures/<set>/cases.json`, replayed in `crates/domain/tests/` 
 - `release-audio`, `release-text`, `release-book-scoring`, `audio-qualities` (1), `text-qualities` (1): rule 57-64, replayed by `release_book.rs`; every title is a placeholder name.
 - `quality-definition-defaults`: `profiles.md` Vectors.
 
-Parity: no route of its own; the matcher is covered by `custom-formats-test` (`profiles.md`).
 
 ## Open questions (user decisions)
 

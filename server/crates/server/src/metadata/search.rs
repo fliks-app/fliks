@@ -615,14 +615,13 @@ pub(crate) async fn walk_cached(
     rank: impl FnOnce(&mut Vec<Value>),
 ) -> Result<(Vec<Value>, Option<Namespace>, bool), AppError> {
     let cache = &st.metadata.search_cache;
-    let enabled = super::search_cache::enabled();
-    if let Some((hits, provider)) = enabled.then(|| cache.get(&key, Instant::now())).flatten() {
+    if let Some((hits, provider)) = cache.get(&key, Instant::now()) {
         return Ok((hits, provider, false));
     }
     let mut found = walk_with(st, order, search, Priority::Interactive, walk).await?;
     rank(&mut found.hits);
     let answer = (found.hits, found.provider);
-    if enabled && !found.degraded {
+    if !found.degraded {
         cache.put(key, answer.clone(), Instant::now());
     }
     Ok((answer.0, answer.1, found.degraded))

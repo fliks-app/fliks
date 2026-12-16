@@ -962,7 +962,7 @@ async fn the_sync_queue_dedupes_live_items_and_runs_each_with_its_own_options(po
             == 3
     })
     .await;
-    // The queue item shape (parity `subtitles-provider-sync-queue-shape`).
+    // The queue item shape.
     let first = sfiles_sync::queue(&c.st).await.unwrap().remove(0);
     let mut keys: Vec<&String> = first.as_object().unwrap().keys().collect();
     keys.sort();

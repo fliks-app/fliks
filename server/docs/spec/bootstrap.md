@@ -40,7 +40,3 @@ Cross-cutting HTTP stack: prefix, validation, serialization, error bodies, CORS,
 ## Jobs/timers
 
 (none at bootstrap)
-
-## Vectors/parity
-
-Cross-cutting layers are verified by parity scenarios through the front door, not by domain fixtures.

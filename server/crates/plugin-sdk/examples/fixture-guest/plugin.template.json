@@ -4,7 +4,7 @@
   "name": "Fixture",
   "fliks": ">=5.0.0 <7.0.0",
   "author": "Fliks",
-  "description": "Test and parity fixture: every route exercises one host behaviour.",
+  "description": "Test fixture: every route exercises one host behaviour.",
   "license": "MIT",
   "logo": "logo.svg",
   "kind": "process",

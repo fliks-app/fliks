@@ -88,8 +88,7 @@ none. Env (lazy, positive int else default): `STREAM_LIVE_SESSION_TTL_MS` 30 000
 - No host timer for presence. Engine events consumer: reconnect backoff 500 ms doubling to 15 s, idle watchdog 45 s (engine ping 15 s), resync on every (re)connect.
 - Heartbeat cadence (client): about 10 s per playing session (fan-out comment in the remote service); presence staleness thresholds 30 s (rule 12).
 
-## Vectors/parity
+## Vectors
 
 No `server/fixtures` set: the Rust tests in `crates/server/src/presence/tests.rs` cover the rules (snapshot to `LiveSession` mapping, `toTags`, `jobKeyOf`).
 
-Parity: presence has no scenario directory of its own; it is exercised through `server/parity/scenarios/playback/` (`heartbeat-live-session`, `heartbeat-other-user-session`, `heartbeat-session-lost`), `qoe/` (`events-own-session`, `events-not-your-session`, `events-unknown-session`) and `stream/`. The cross-process behaviours (resync after a server restart restores the session with the engine's `startedAt`/`lastActivity`, and a heartbeat then refills `volume`/`subtitleId`; a session ended while the server is down is absent after restart) are manual runner steps.

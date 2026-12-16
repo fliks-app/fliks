@@ -90,15 +90,14 @@ None read by this domain directly. The provider language comes through the metad
 
 The 7-day refresh is the `RefreshPerson` task the `RefreshMetadata` job queues (rules 9 and 10). The 04:00 `RefreshMetadata` job updates `persons.name` / avatars of cast members through the media import code (media spec), not this module.
 
-## Vectors/parity
+## Vectors
 
 Rust tests in `crates/domain/src/persons.rs` cover the rules: the provider-call decision table (error kind × fallback availability → rethrow / retry on other provider / pin), owned-media linking (empty ids, duplicate ids, tmdb vs tvdb column, `(type, id)` collisions), the refresh-condition boundary (exactly 7 d), the update-set builder (unset vs `null`, rule 14) and the tsquery builder (`o'brien` and `Jean-Luc` match; `a&`, `a|b`, `!a`, `(`, `-`, accents, multiple spaces). No `server/fixtures` set exists for this domain.
 
 External HTTP is always mocked: `GET /person/<id>` and `/person/<id>/combined_credits` TMDB fixtures, TVDB `/people/<id>/extended`, and `images/person-600x900.jpg` served as the avatar (a generated JPEG, never real artwork).
 
-Seed delta (deterministic SQL, no external calls): ~12 persons (provider `tmdb` and `tvdb`; one with `metadataRefreshedAt` = fresh, one stale (> 7 d), one `NULL`; names with apostrophe, accent and hyphen; `searchVector` computed for all but one), `media_credits` rows across both libraries (`readonly` sees only one, `user` sees two), one TMDB id shared by a seeded movie and series.
 
-Scenarios (`server/parity/scenarios/persons/`, 21 files, `as` in `admin|user|readonly|anon`): `search-prefix` (`q=cla` ranked, `LIMIT 50`), `search-multi-word`, `search-empty-lists-all` (order by name), `search-blank-spaces`, `search-none`, `search-accents`, `search-apostrophe`, `search-unauth` (401), `search-syntax-chars`, `detail-fresh` (no HTTP, mock hit counter 0), `detail-stale-no-refresh` (a stale person is served as stored, mock hit counter 0), `detail-tvdb`, `detail-notfound` (404 body), `detail-bad-id` (`abc`, `007`, `1e1` → 400), `detail-unauth`, `detail-acl` (`as readonly`: restricted library credits omitted, `path` omitted), `credits-owned` (mediaId linked), `credits-404-fallback`, `credits-type-collision`, `credits-upstream-fail` (503), `credits-unauth`. Image file assertions (`persons/<id>.jpg` bytes equal the mock's, `persons/<id>-thumb.jpg` width 45, `persons/<id>.src.json`) are covered by the integration tests of the `RefreshPerson` body (`tests/it/metadata.rs`); the refresh paths (404 fallback and pin, provider failure, null fields, avatar failure) no longer run behind a `GET`.
+Image file assertions (`persons/<id>.jpg` bytes equal the mock's, `persons/<id>-thumb.jpg` width 45, `persons/<id>.src.json`) are covered by the integration tests of the `RefreshPerson` body (`tests/it/metadata.rs`); the refresh paths (404 fallback and pin, provider failure, null fields, avatar failure) no longer run behind a `GET`.
 
 `persons."sortName"` and the authors and narrators lists and works routes: `books.md` rule 14 and `books-api.md`.
 

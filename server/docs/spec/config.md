@@ -54,7 +54,6 @@ Environment variables read by `fliks-server`, with defaults and parsing rules.
 |---|---|---|
 | `FLIKS_PLUGINS_DISABLED` | none (enabled unless value is exactly `'1'`) | `=== '1'` |
 | `TZ` | `'UTC'` | string as-is (`??`) |
-| `FLIKS_DISABLE_SEARCH_CACHE` | none (the search cache of `metadata.md` rule 11 and the fresh window of its global lists are on unless value is exactly `1`) | `== "1"` |
 | `FLIKS_DISABLE_CRON` | none (timers run unless value is exactly `1`; `scheduler.md` rule 8) | `== "1"` |
 
 ## Metadata
@@ -95,5 +94,3 @@ The stream-lifetime cache TTL and max bytes are fixed constants, not env. The pe
 | Variable | Default |
 |---|---|
 | `FLIKS_CAST_DIR` | `public` relative to cwd (`.trim`, empty = unset); the public assets directory (`emoji/`), not a cast receiver |
-| `FLIKS_SUBTITLE_PROVIDERS_URL` | none; test-only seam, compiled only with the `parity` cargo feature (release builds do not enable it, the shipped binary ignores the variable; production provider bases are constants, `subtitle-providers.md` rule 46): the OpenSubtitles and Subdl bases move under `<url>/opensubtitles/api/v1`, `<url>/subdl/api/v1/subtitles` and `<url>` (`.trim`, empty = unset) |
-| `FLIKS_PLUGIN_UPSTREAM_OVERRIDE` | none; test-only seam, compiled only with the `parity` cargo feature (`provider-plugins.md` rule 59): `<host>=<url>,...` redirects a guest's outbound requests for `<host>` to `<url>` (an `http` or `https` base, its path prefixed), the target exempt from the private address class; read once at the first plugin registration, logged at warn; a malformed pair is skipped with a warn |

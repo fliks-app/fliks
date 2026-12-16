@@ -3,7 +3,6 @@
     "deny": [
       "Read(server/target/**)",
       "Read(server/.sqlx/**)",
-      "Read(server/parity/seed/base.sql)",
       "Read(CHANGELOG.md)"
     ]
   }

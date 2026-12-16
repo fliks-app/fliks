@@ -166,11 +166,11 @@ Env: `STREAM_SESSION_REVIVE_TTL_MS` (tracker idle window, see rule 39).
 | purge | the daily prune tick (`PRUNE_CRON`, 03:00 server timezone; none under `FLIKS_DISABLE_CRON`) | rule 39 |
 | exit flush | on `sessionEnded` and shutdown | rule 36, 39 |
 
-## Vectors/parity
+## Vectors
 
 - Vector set `qoe`: `server/fixtures/qoe/cases.json` (inputs are JSON, so `Infinity`/`-0`/`undefined` follow JSON): 359 cases: `classifyStall` 91, `diagnose` 102, `aggregate` 52 (input `{steps:[{op:'sample'|'event'|'segment'|'cmcd'|'pipeline', ...}]}`, expected `{results, summary, lastStall, pipeline}`), `merge` 14, `parseEvents` 43, `parsePlaybackId` 4, `parseSample` 21, `readCmcd` 18, `readCmcdRaw` 14. Replay tests in `crates/domain/tests/qoe.rs`; `BLESS=1` rewrites `expected`.
 - Extra Rust unit cases for the RFC 8941 parser beyond the fixture (rule 8 list): `bl=1.5`, `bl=100;x=1`, `BL=1`, `ot="v"`, `bl=1 , mtp=2`, `bl=1,`, `bl=1.1234`, `bl=1,bl=2`, `bl=?1`, `bl=-0`, 15- and 16-digit integers, `bl=1;`.
-- Not covered by vectors: the service (trackers, flush, merge verdict, purge, `liveSummary`), the SQL of rules 24-27 and the routes: Rust tests cover them; parity scenarios (`server/parity/scenarios/qoe/`): `qoe-events-204`, `qoe-events-unknown-session-204`, `qoe-events-foreign-403`, `qoe-events-stream-token-403`, `qoe-events-unauthenticated-401`, `qoe-sessions-list`, `qoe-sessions-list-filters` (verdict, userId, repeated device, days clamp, limit/offset), `qoe-sessions-forbidden-403`, `qoe-session-detail`, `qoe-session-not-found-404`, `qoe-summary`, `qoe-summary-days-clamp`, with the seed holding sessions of one playback across several sids. Ignore `$..at`, `$..startedAt`, `$..lastSeenAt`.
+- Not covered by vectors: the service (trackers, flush, merge verdict, purge, `liveSummary`), the SQL of rules 24-27 and the routes: Rust tests cover them.
 
 ## Open questions
 

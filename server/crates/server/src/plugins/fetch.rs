@@ -83,7 +83,7 @@ impl Fetcher {
             .to_owned();
         let port = url.port_or_known_default().unwrap_or(443);
         let addrs = guard::vet(&*self.net, &host, port, false, &[]).await?;
-        #[cfg(any(test, feature = "parity"))]
+        #[cfg(any(test, feature = "test-seams"))]
         let addrs: Vec<_> = addrs.into_iter().map(|a| self.net.route(a)).collect();
         Ok(self
             .builder(timeout, ua)

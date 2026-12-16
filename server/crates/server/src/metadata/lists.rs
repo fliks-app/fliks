@@ -59,14 +59,13 @@ impl Metadata {
         key: String,
         call: impl Future<Output = Result<Value, Upstream>>,
     ) -> Result<Value, Upstream> {
-        // Off with the search cache, so a parity run counts every provider call.
-        let fresh = super::search_cache::enabled()
-            .then(|| {
-                let stale = self.stale.lock_clean();
-                let (at, v) = stale.get(&key)?;
-                at.elapsed().is_ok_and(|age| age < FRESH).then(|| v.clone())
-            })
-            .flatten();
+        let fresh = {
+            let stale = self.stale.lock_clean();
+            stale
+                .get(&key)
+                .filter(|(at, _)| at.elapsed().is_ok_and(|age| age < FRESH))
+                .map(|(_, v)| v.clone())
+        };
         if let Some(v) = fresh {
             return Ok(v);
         }
