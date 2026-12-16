@@ -1,5 +1,9 @@
 <dialog #dialog appModal boxClass="max-w-lg">
-  <app-modal-header [title]="'problems.report.title' | translate" (closed)="close()" />
+  <app-modal-header
+    [title]="'problems.report.title' | translate"
+    [subtitle]="subtitle()"
+    (closed)="close()"
+  />
 
   @if (target(); as t) {
     @if (sent()) {
@@ -15,8 +19,6 @@
       </app-modal-footer>
     } @else {
       <div class="flex flex-col gap-4">
-        <p class="text-sm text-base-content/70 truncate">{{ t.title }}@if (scopeLabel()) { <span>, {{ scopeLabel() }}</span> }</p>
-
         <div class="scroll-ring-safe grid grid-cols-2 sm:grid-cols-5 gap-2" role="radiogroup" [attr.aria-label]="'problems.report.kind_label' | translate">
           @for (k of kinds(); track k) {
             <button

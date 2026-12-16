@@ -1,5 +1,10 @@
 @if (title()) {
-  <h3 [id]="titleId" class="text-lg font-bold">{{ title() }}</h3>
+  <div class="min-w-0">
+    <h3 [id]="titleId" class="text-lg font-bold">{{ title() }}</h3>
+    @if (subtitle()) {
+      <p class="text-sm text-base-content/60 truncate">{{ subtitle() }}</p>
+    }
+  </div>
 } @else {
   <ng-content />
 }

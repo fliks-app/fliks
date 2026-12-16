@@ -888,6 +888,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       title: this.media?.title ?? '',
       ...(kind ? { kind, locked: true } : {}),
       ...(this.episodeId != null ? { itemId: this.episodeId } : {}),
+      ...(this.episodeTitle() ? { scopeLabel: this.episodeTitle() } : {}),
       mediaFileId: this.mediaFileId,
     });
   }

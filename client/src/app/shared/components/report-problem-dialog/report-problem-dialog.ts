@@ -64,13 +64,14 @@ export class ReportProblemDialogComponent {
     return m.seasons?.length ? [] : m.files;
   });
   protected readonly showFile = computed(() => !this.target()?.locked && this.files().length > 1);
-  protected readonly scopeLabel = computed(() => {
+  private readonly scopeLabel = computed(() => {
     const t = this.target();
     const ep = this.episodes().find((e) => e.id === this.episodeId());
     if (ep) return `S${String(this.season()).padStart(2, '0')}E${String(ep.episodeNumber).padStart(2, '0')}`;
     if (this.season() != null) return this.translate.instant('problems.report.season', { n: this.season() });
     return t?.scopeLabel ?? '';
   });
+  protected readonly subtitle = computed(() => [this.target()?.title, this.scopeLabel()].filter(Boolean).join(', '));
 
   constructor() {
     effect(() => {
