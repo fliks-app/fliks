@@ -796,15 +796,15 @@ interface music-discovery {
   top-tracks: func(artist: artist-ref, limit: u32) -> result<json, provider-error>;
   /// A json list of `{ name, mbid?, externalId?, imageUrl?, score? }`, closest first, at most `limit`. Declared with
   /// `similarArtists`.
-  /// Since fliks 7.8.0.
+  /// Since fliks 7.7.0.
   similar-artists: func(artist: artist-ref, limit: u32) -> result<json, provider-error>;
   /// One entry per track, in order: 0 to 100, higher is more listened; none when unknown. Declared with
   /// `trackPopularity`.
-  /// Since fliks 7.8.0.
+  /// Since fliks 7.7.0.
   track-popularity: func(tracks: list<track-ref>) -> result<list<option<f32>>, provider-error>;
   /// The search records of `metadata.md` rule 52 (`hitType` album, artist or recording) for `target`. Declared with
   /// `trending`.
-  /// Since fliks 7.8.0.
+  /// Since fliks 7.7.0.
   trending: func(target: string, lang: lang) -> result<json, provider-error>;
 }
 

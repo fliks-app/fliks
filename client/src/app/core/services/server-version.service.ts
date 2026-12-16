@@ -63,8 +63,8 @@ export const SERVER_SINCE = {
   catalogPages: '7.7.0',
   artistTabs: '7.7.0',
   // First release with discovery providers: similar artists route, popular tracks and trends from plugins.
-  similarArtists: '7.8.0',
-  musicDiscovery: '7.8.0',
+  similarArtists: '7.7.0',
+  musicDiscovery: '7.7.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */
