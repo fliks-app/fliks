@@ -54,6 +54,11 @@ describe('SseService — download.progress', () => {
     expect(leaf).toMatchObject({ percent: 40, state: 'paused', episodeNumber: 8, dlspeed: 10, eta: 60 });
   });
 
+  it("keeps a track download's items and size", () => {
+    const store = handle(progressEvent({ mediaType: 'album', downloads: [{ ref: 't', itemIds: [7], size: 9, progress: 0, dlspeed: 0, eta: 0, state: 'active' }] }));
+    expect(store.progress().get(1)!.leaves![0]).toMatchObject({ itemIds: [7], size: 9 });
+  });
+
   it('an explicit empty set retires the media — that is what a removal looks like', () => {
     const store = handle(progressEvent());
     expect(store.progress().has(1)).toBe(true);

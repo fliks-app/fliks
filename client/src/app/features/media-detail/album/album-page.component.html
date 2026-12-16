@@ -71,27 +71,6 @@
   }
 </ng-template>
 
-@if (candidates(); as list) {
-  <app-detail-section [heading]="'music.candidates' | translate" [collapsible]="false">
-    @if (!list.length) {
-      <p class="text-base-content/60" data-testid="no-candidates">{{ 'music.no_candidates' | translate }}</p>
-    }
-    <ul class="flex flex-col gap-1">
-      @for (c of list; track c.release) {
-        <li>
-          <button type="button" class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-base-200 focus-visible:outline-2" [disabled]="reviewing()" (click)="pick(c)" data-testid="candidate">
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ c.title }}</span>
-              <span class="block truncate text-sm text-base-content/60">{{ c.artists.join(', ') }}{{ c.year ? ' · ' + c.year : '' }}</span>
-            </span>
-            <span class="badge badge-ghost badge-sm tabular-nums">{{ (c.similarity * 100).toFixed(0) }}%</span>
-          </button>
-        </li>
-      }
-    </ul>
-  </app-detail-section>
-}
-
 @if (a) {
   <ng-template #row let-t>
     @let st = rowState().get(t.itemId)!;
@@ -113,7 +92,6 @@
           </span>
         </span>
       </button>
-      <app-acquisition-line class="pb-2 md:ps-14" [facts]="trackFacts().get(t.itemId)!" />
       </div>
       <span class="flex size-11 shrink-0 items-center justify-center" data-testid="track-state">
         @let g = trackGlyph().get(t.itemId);
@@ -131,15 +109,20 @@
             @if (g) {
               @switch (g.kind) {
                 @case ('progress') {
-                  <span class="radial-progress text-primary" [style.--value]="g.percent" style="--size: 1.25rem; --thickness: 2px" role="progressbar" [attr.aria-valuenow]="g.percent" [attr.aria-label]="g.label" data-testid="track-downloading"></span>
+                  <span class="radial-progress text-primary" [style.--value]="g.percent" style="--size: 1.25rem; --thickness: 2px" role="progressbar" [attr.aria-valuenow]="g.percent" [attr.aria-label]="g.label" [attr.title]="g.label" data-testid="track-downloading"></span>
                 }
                 @case ('spinner') {
-                  <span class="loading loading-spinner loading-xs" [class]="toneText[g.tone]" role="progressbar" [attr.aria-label]="g.label" data-testid="track-downloading"></span>
+                  <span class="loading loading-spinner loading-xs" [class]="toneText[g.tone]" role="progressbar" [attr.aria-label]="g.label" [attr.title]="g.label" data-testid="track-downloading"></span>
                 }
                 @default {
-                  <svg [lucideIcon]="icon(g.icon)" [class]="'size-5 ' + toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
+                  <svg [lucideIcon]="icon(g.icon)" [class]="'size-5 ' + toneText[g.tone]" role="img" [attr.aria-label]="g.label" [attr.title]="g.label" [attr.data-testid]="g.tone === 'error' ? 'track-failed' : 'track-wanted'"></svg>
                 }
               }
+            } @else if (canMonitor() && !t.monitored) {
+              <!-- The monitor column is desktop only: a phone reads and sets the flag here. -->
+              <button type="button" class="flex size-10 cursor-pointer items-center justify-center md:hidden" [disabled]="monitorBusy()" [attr.aria-label]="'media_detail.monitor' | translate" (click)="setMonitored([t.itemId], true)" data-testid="track-monitor-mobile">
+                <svg [lucideIcon]="icons.BookmarkOff" class="size-5"></svg>
+              </button>
             } @else if (canRequest() && !canMonitor() && t.recordingId) {
               <app-hit-state state="add" [canAct]="true" [auto]="auto()" (add)="addTrack(t)" />
             }

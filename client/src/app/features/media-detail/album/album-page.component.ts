@@ -18,9 +18,8 @@ import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { MediaService, type Media } from '../../../core/services/api/media.service';
 import { RequestsService, pendingRequest, titleRef, type TitleRequestState } from '../../../core/services/api/requests.service';
 import { MusicApiService } from '../../../core/services/api/music-api.service';
-import type { AlbumCandidate, Track } from '../../../core/services/api/music.models';
+import type { Track } from '../../../core/services/api/music.models';
 import { PartyService } from '../../../core/services/party/party.service';
-import { IdentifyModalService } from '../../../core/services/identify-modal.service';
 import { MetadataEditorService } from '../../../core/services/metadata-editor.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { CardActionsService, type CardAction } from '../../../core/services/card-actions.service';
@@ -48,7 +47,6 @@ import { mediaDetailLink } from '../../../core/media-kinds';
 import { asAlbumMedia, versionMeta } from './album-media';
 import { mediaTitleKey } from '../request-flow-controller';
 import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
-import { AcquisitionLineComponent } from '../../../shared/components/acquisition-line/acquisition-line';
 import { AcquisitionViewService, acquisitionIcon, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { TONE_TEXT, acquisitionGlyph, type AcquisitionActionId } from '../../../shared/utils/acquisition-status';
 import { heroAcquisitionChip } from '../acquisition-hero';
@@ -65,7 +63,7 @@ interface DiscView {
   selector: 'app-album-page',
   imports: [
     ModalComponent,
-    AcquisitionStatusComponent, AcquisitionLineComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
+    AcquisitionStatusComponent, NgTemplateOutlet, RouterLink, TranslatePipe, TranslatePluralPipe, DetailHeroComponent, TrackDownloadGlyphComponent, MediaCardComponent, DetailSectionComponent, HorizontalScrollerComponent, FactsGridComponent,
     ModalHeaderComponent, MediaWantsComponent, MusicDownloadButtonComponent, PlayShuffleButtonsComponent, AddDialogComponent, TvRowDirective, LucideDynamicIcon, HitStateComponent],
   templateUrl: './album-page.component.html',
   host: { class: 'block' },
@@ -81,7 +79,6 @@ export class AlbumPageComponent {
   private readonly likes = inject(LikesApiService);
   protected readonly player = inject(AudioPlayerService);
   private readonly playlists = inject(AddToPlaylistService);
-  private readonly identifyModal = inject(IdentifyModalService);
   private readonly editor = inject(MetadataEditorService);
   private readonly auth = inject(AuthService);
   private readonly requestsApi = inject(RequestsService);
@@ -119,9 +116,7 @@ export class AlbumPageComponent {
   protected readonly playable = computed(() => this.tracks().filter((t) => t.hasFile));
   protected readonly orphaned = computed(() => !!this.album()?.orphaned);
   protected readonly desktop = heroDesktopLayout();
-  /** Identify lists the releases the files may be, instead of the title search of the other kinds. */
   protected readonly actions = computed<MediaActionHandlers>(() => ({
-    'media.identify': () => void this.review(),
     'media.details': () => this.detailsDialog()?.nativeElement.showModal(),
     ...(this.canMonitor() && {
       'media.monitor-album-all': () => void this.setMonitored(null, true),
@@ -471,33 +466,6 @@ export class AlbumPageComponent {
   protected readonly creditsOf = signal<Track | null>(null);
   private readonly detailsDialog = viewChild<string, ElementRef<HTMLDialogElement>>('detailsDialog', { read: ElementRef });
   private readonly creditsDialog = viewChild<string, ElementRef<HTMLDialogElement>>('creditsDialog', { read: ElementRef });
-  protected readonly candidates = signal<AlbumCandidate[] | null>(null);
-  protected readonly reviewing = signal(false);
-
-  /** Lists the releases the files may be; the viewer picks one to identify the album. */
-  protected async review(): Promise<void> {
-    this.reviewing.set(true);
-    try {
-      this.candidates.set(await this.music.candidates(this.media().id));
-    } catch {
-      this.candidates.set(null);
-    } finally {
-      this.reviewing.set(false);
-    }
-  }
-
-  protected async pick(c: AlbumCandidate): Promise<void> {
-    this.reviewing.set(true);
-    try {
-      await this.music.identify(this.media().id, c);
-      this.candidates.set(null);
-      this.identifyModal.markIdentified();
-    } catch {
-      // The global interceptor toasts the failure.
-    } finally {
-      this.reviewing.set(false);
-    }
-  }
 
   private patch(itemId: number, p: Partial<Track>): void {
     this.overrides.update((m) => new Map(m).set(itemId, { ...m.get(itemId), ...p }));

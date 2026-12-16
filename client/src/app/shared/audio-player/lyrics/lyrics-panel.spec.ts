@@ -101,6 +101,17 @@ describe('LyricsPanelComponent karaoke', () => {
     await vi.waitFor(() => expect(lyrics.patch).toHaveBeenCalledWith(4, { reviewed: true }));
   });
 
+  it('leaves a tap-sync when the track changes, so it never saves onto the next one', async () => {
+    const synced = { id: 4, kind: 'main', lang: 'en', synced: true, offset: 0, source: 'lrclib', reviewed: false, preferred: false, line: [{ start: 0, value: 'x' }] };
+    const { f, el } = await create([synced]);
+    const panel = f.componentInstance as unknown as { mode: { (): string; set(m: string): void } };
+    panel.mode.set('tap');
+    f.componentRef.setInput('itemId', 8);
+    f.detectChanges();
+    expect(panel.mode()).toBe('view');
+    expect(el.querySelector('[data-testid="lyrics-tap"]')).toBeNull();
+  });
+
   it('has no header row and shows the plain text, or the only text when it is word-synced', async () => {
     const doc = (id: number, value: string, cue: boolean) => ({
       id, kind: 'main', lang: 'en', synced: true, offset: 0, source: 'user', preferred: false,

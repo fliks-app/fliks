@@ -9,6 +9,11 @@ use tower::ServiceExt;
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
 async fn ctx(pool: &PgPool) -> (Router, String) {
+    let (app, t, _) = ctx_st(pool).await;
+    (app, t)
+}
+
+async fn ctx_st(pool: &PgPool) -> (Router, String, AppState) {
     fliks_server::db::migrate(pool).await.unwrap();
     let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
     sqlx::raw_sql(
@@ -41,8 +46,8 @@ async fn ctx(pool: &PgPool) -> (Router, String) {
         .merge(fliks_server::wanted::router())
         .merge(fliks_server::music::router())
         .merge(fliks_server::persons::router())
-        .with_state(st);
-    (app, t)
+        .with_state(st.clone());
+    (app, t, st)
 }
 
 async fn call(app: &Router, t: &str, method: &str, uri: &str, body: Option<Value>) -> (u16, Value) {
@@ -169,6 +174,54 @@ async fn bulk_monitored_sets_every_track(pool: PgPool) {
     assert_eq!(flag(&pool, 11).await, ("all".into(), true));
     let (_, d) = call(&app, &t, "GET", "/api/media/10", None).await;
     assert_eq!(d["episodeStats"]["missingMonitored"], 2);
+}
+
+/// The `media.acquisition.requested` reasons the hub carried since `rx` subscribed.
+fn requested(
+    rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<fliks_server::events::DomainEvent>>,
+) -> Vec<String> {
+    let mut out = vec![];
+    while let Ok(b) = rx.try_recv() {
+        if let fliks_server::events::DomainEvent::MediaAcquisitionRequested { reason, media_ids } =
+            &*b
+        {
+            out.push(format!("{reason} {media_ids:?}"));
+        }
+    }
+    out
+}
+
+#[sqlx::test(migrations = false)]
+async fn monitoring_a_track_starts_its_acquisition(pool: PgPool) {
+    let (app, t, st) = ctx_st(&pool).await;
+    let mut rx = st.hub.subscribe_domain();
+    let uri = "/api/media/10/items/monitored";
+    call(
+        &app,
+        &t,
+        "PATCH",
+        uri,
+        Some(json!({"itemIds": [3], "monitored": true})),
+    )
+    .await;
+    assert_eq!(requested(&mut rx), ["monitored [10]"]);
+    call(
+        &app,
+        &t,
+        "PATCH",
+        uri,
+        Some(json!({"itemIds": [3], "monitored": false})),
+    )
+    .await;
+    call(
+        &app,
+        &t,
+        "PATCH",
+        "/api/media/11",
+        Some(json!({"monitored": false})),
+    )
+    .await;
+    assert!(requested(&mut rx).is_empty(), "unmonitoring asks nothing");
 }
 
 #[sqlx::test(migrations = false)]

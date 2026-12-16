@@ -1,19 +1,11 @@
 <app-popular-tracks [tracks]="popular()" [provider]="provider()" [artist]="artist()" [wantable]="true" />
 
-@if (filled().length) {
+@if (discography.filled().length) {
   <section data-testid="discography">
     <h2 class="text-lg font-semibold mb-3">{{ 'music.discography' | translate }}</h2>
-    @if (filled().length > 1) {
-      <div class="flex flex-wrap gap-2 mb-4 scroll-ring-safe" data-testid="discography-tabs">
-        @for (t of filled(); track t) {
-          <button type="button" class="btn btn-sm" [class.btn-primary]="t === tab()" [attr.aria-pressed]="t === tab()" (click)="pick(t)">
-            {{ 'music.tab_' + (t === 'singles' ? 'singles_eps' : t === 'other' ? 'live_other' : t) | translate }}
-          </button>
-        }
-      </div>
-    }
+    <app-discography-tabs [picker]="discography" />
     <app-media-grid>
-      @for (a of shown(); track a.releaseGroupId ?? a.externalId ?? a.title) {
+      @for (a of discography.shown(); track a.releaseGroupId ?? a.externalId ?? a.title) {
         <app-media-card
           [square]="true"
           kind="album"

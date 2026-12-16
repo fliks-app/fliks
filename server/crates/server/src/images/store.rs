@@ -563,12 +563,13 @@ impl ImageStore {
             tracing::debug!("remote image {}: host not allowed", redacted(url));
             return None;
         }
-        let key = format!("{size:?} {url}");
-        if let Some(hit) = self.remote_cache.get(&key) {
+        let key = |s: Size| format!("{s:?} {url}");
+        if let Some(hit) = self.remote_cache.get(&key(size)) {
             return Some(hit);
         }
-        let _held = self.keys.lock(format!("remote {key}")).await;
-        if let Some(hit) = self.remote_cache.get(&key) {
+        // Per URL, not per size: the thumb and medium of one picture come from one fetch.
+        let _held = self.keys.lock(format!("remote {url}")).await;
+        if let Some(hit) = self.remote_cache.get(&key(size)) {
             return Some(hit);
         }
         let tmdb = remote::tmdb_sized(url, size);
@@ -583,30 +584,53 @@ impl ImageStore {
             tracing::warn!("remote image {}: not a decodable image", redacted(url));
             return None;
         };
-        let png = format == ImageFormat::Png;
-        let art = match remote::width(size).filter(|px| tmdb.is_none() && w > *px) {
-            Some(px) => {
-                let _cpu = self.remote_cpu.acquire().await.ok()?;
-                drop(slot);
-                let out =
-                    tokio::task::spawn_blocking(move || resized_all(&bytes, &[px], png, false))
-                        .await
-                        .ok()?
-                        .pop()??;
-                let mime = if png { "image/png" } else { "image/jpeg" };
-                Art {
-                    bytes: out.into(),
-                    mime,
-                }
-            }
-            None => Art {
+        if tmdb.is_some() || size == Size::Full {
+            let art = Arc::new(Art {
                 mime: remote::mime(format),
                 bytes: bytes.into(),
-            },
+            });
+            self.remote_cache.put(key(size), art.clone());
+            return Some(art);
+        }
+        let sized = [Size::Thumb, Size::Medium];
+        let wider: Vec<u32> = sized
+            .iter()
+            .filter_map(|s| remote::width(*s).filter(|px| w > *px))
+            .collect();
+        let png = format == ImageFormat::Png;
+        let (bytes, made) = if wider.is_empty() {
+            (bytes, vec![])
+        } else {
+            let _cpu = self.remote_cpu.acquire().await.ok()?;
+            drop(slot);
+            tokio::task::spawn_blocking(move || {
+                let made = resized_all(&bytes, &wider, png, false);
+                (bytes, made)
+            })
+            .await
+            .ok()?
         };
-        let art = Arc::new(art);
-        self.remote_cache.put(key, art.clone());
-        Some(art)
+        let fetched = Arc::new(Art {
+            mime: remote::mime(format),
+            bytes: bytes.into(),
+        });
+        let mut made = made.into_iter();
+        let mut served = None;
+        for s in sized {
+            let art = if remote::width(s).is_some_and(|px| w > px) {
+                Arc::new(Art {
+                    bytes: made.next()??.into(),
+                    mime: if png { "image/png" } else { "image/jpeg" },
+                })
+            } else {
+                fetched.clone()
+            };
+            if s == size {
+                served = Some(art.clone());
+            }
+            self.remote_cache.put(key(s), art);
+        }
+        served
     }
 
     /// `/api/images/...?v=<hash>`, or `None` when nothing could be stored.

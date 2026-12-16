@@ -169,13 +169,6 @@ describe('AlbumPageComponent', () => {
     expect(row.querySelector('[data-testid="shuffle"]')).not.toBeNull();
   });
 
-  it('identifies from the actions menu by listing the candidate releases', () => {
-    const { fixture, http } = setup([track(1)]);
-    const actions = (fixture.componentInstance as unknown as { actions: () => Record<string, () => void> }).actions();
-    actions['media.identify']!();
-    http.expectOne('/api/media/9/music/candidates').flush([]);
-  });
-
   it('opens the shared panel with the track actions on a track menu', () => {
     const { el, player } = setup([track(1), track(2, { hasFile: false })]);
     (el.querySelectorAll('[data-testid="track-menu"]')[0] as HTMLButtonElement).click();

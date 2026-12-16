@@ -10,6 +10,7 @@ export type HomeSectionKey =
   | 'received-recommendations'
   | 'libraries'
   | 'continue-watching'
+  | 'recently-played'
   | 'recommendations'
   | 'likes'
   | 'recently-added'
@@ -24,6 +25,7 @@ export type HomeSectionType =
   | 'received-recommendations'
   | 'libraries'
   | 'continue-watching'
+  | 'recently-played'
   | 'recommendations'
   | 'likes'
   | 'recently-added'
@@ -63,6 +65,7 @@ const BUILTIN_ORDER: HomeSectionKey[] = [
   'received-recommendations',
   'libraries',
   'continue-watching',
+  'recently-played',
   'recommendations',
   'likes',
   'recently-added',
@@ -149,7 +152,11 @@ export class HomeSettingsService {
 
     // Saved layouts predating this zone get it on top (new users get it first via DEFAULTS), so it skips the generic append.
     const otherBuiltins = DEFAULTS.order.filter(
-      (p) => p.key !== 'received-recommendations' && p.key !== 'watch-parties' && p.key !== 'hero-carousel',
+      (p) =>
+        p.key !== 'received-recommendations' &&
+        p.key !== 'watch-parties' &&
+        p.key !== 'hero-carousel' &&
+        p.key !== 'recently-played',
     );
     let merged = mergeOrdered(this.settings().order, otherBuiltins, available, (p) => p.key);
     if (!merged.some((p) => p.key === 'received-recommendations')) {
@@ -162,6 +169,11 @@ export class HomeSettingsService {
     // The carousel is pinned first, saved layout or not.
     if (!merged.some((p) => p.key === 'hero-carousel')) {
       merged = [{ key: 'hero-carousel', visible: true }, ...merged];
+    }
+    // Split out of "continue watching": a saved layout gets it where that zone drew it.
+    if (!merged.some((p) => p.key === 'recently-played')) {
+      const at = merged.findIndex((p) => p.key === 'continue-watching') + 1;
+      merged = [...merged.slice(0, at), { key: 'recently-played', visible: true }, ...merged.slice(at)];
     }
     // Permission-gated: defaults visible just above "recently-added" unless a saved order (handled above) wins.
     if (available.has('requests-recent') && !merged.some((p) => p.key === 'requests-recent')) {

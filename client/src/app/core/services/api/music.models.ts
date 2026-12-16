@@ -327,14 +327,3 @@ export interface AlbumPreviewTrack {
   durationMs: number | null;
 }
 
-// GET /api/media/:id/music/candidates
-export interface AlbumCandidate {
-  /** Release-group id and release id at the provider (MusicBrainz). */
-  group: string;
-  release: string;
-  title: string;
-  artists: string[];
-  year: number | null;
-  /** 0 to 1. */
-  similarity: number;
-}

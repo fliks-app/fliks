@@ -2,6 +2,7 @@ import { Component, OnDestroy, Type, computed, forwardRef, inject, signal, Eleme
 import { NgComponentOutlet } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { BackgroundService } from '../../core/services/background.service';
+import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { HeroPage } from '../../core/services/navbar.service';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 import { TvSectionDirective } from '../../shared/directives/tv-section.directive';
@@ -40,8 +41,17 @@ export class TmdbPreviewComponent implements PreviewHost, OnDestroy, HeroPage {
   private readonly centre = signal<{ title: string; logoUrl?: string | null }>({ title: this.seed?.title ?? '' });
   readonly heroChrome = computed(() => ({ host: this.heroHost, ...this.centre() }));
 
+  private background: [string | null, { blur?: boolean } | undefined] = [null, undefined];
+
+  /** A cached page (the artist's) hands the backdrop back on the way out and reclaims it on return. */
+  private readonly parked = keepRouteFresh({
+    onDetach: () => this.backgroundService.suspend(this),
+    onAttach: () => this.backgroundService.set(this, ...this.background),
+  });
+
   ngOnDestroy() {
-    this.backgroundService.release(this);
+    // Evicted from the route cache while another page is on screen: the backdrop is that page's.
+    if (!this.parked()) this.backgroundService.release(this);
   }
 
   setTitle(title: string, logoUrl?: string | null) {
@@ -49,6 +59,7 @@ export class TmdbPreviewComponent implements PreviewHost, OnDestroy, HeroPage {
   }
 
   setBackground(url: string | null, opts?: { blur?: boolean }) {
+    this.background = [url, opts];
     this.backgroundService.set(this, url, opts);
   }
 }

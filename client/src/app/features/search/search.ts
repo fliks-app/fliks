@@ -43,6 +43,7 @@ import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
+import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { MediaCardComponent, CardBadge, SEARCH_CARD_CONTEXT } from '../../shared/components/media-card/media-card';
 import { HorizontalScrollerComponent } from '../../shared/components/horizontal-scroller';
 import { ArtistRowComponent } from '../../shared/components/artist-row/artist-row';
@@ -89,7 +90,7 @@ const discoveryKind = (s: SearchScope): 'all' | MediaType | null =>
 
 @Component({
   selector: 'app-search',
-  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, ArtistRowComponent, HitStateComponent, BestResultComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
+  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, CardSkeletonComponent, ArtistRowComponent, HitStateComponent, BestResultComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
   templateUrl: './search.html',
   providers: [{ provide: SEARCH_CARD_CONTEXT, useValue: true }],
 })
@@ -1070,8 +1071,8 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly coverName = coverName;
 
   /** The usual card corner mark of an album row. */
-  protected cardBadge(i: MusicItem): 'library' | 'wanted' | 'absent' {
-    return i.state === 'owned' ? 'library' : i.state === 'pending' || i.state === 'downloading' ? 'wanted' : 'absent';
+  protected cardBadge(i: MusicItem): CardBadge {
+    return ({ owned: 'library', pending: 'pending', downloading: 'wanted', failed: 'declined', add: null } as const)[i.state];
   }
 
   private downAt: [number, number] | null = null;

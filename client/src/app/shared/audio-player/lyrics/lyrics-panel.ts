@@ -114,7 +114,13 @@ export class LyricsPanelComponent {
     });
     effect(() => {
       const id = this.itemId();
-      untracked(() => void this.load(id));
+      untracked(() => {
+        // An import or a tap-sync belongs to the track it began on: saving it would write onto the next one.
+        this.mode.set('view');
+        this.tap.set({ lines: [], next: 0 });
+        this.importText.set('');
+        void this.load(id);
+      });
     });
     effect(() => {
       this.audio.playing();

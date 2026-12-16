@@ -1,0 +1,9 @@
+<p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70" data-testid="artist-meta">
+  @if (typeKey(); as k) {
+    <span class="badge badge-ghost" data-testid="artist-type">{{ k | translate }}</span>
+  }
+  @if (disambiguation()) {
+    <span class="text-sm text-base-content/60">{{ disambiguation() }}</span>
+  }
+  <ng-content />
+</p>

@@ -10,7 +10,6 @@ import type { MusicTrackRequest } from '../audio-player/music-queue';
 import { trackRowRequest } from '../../../features/music/music-utils';
 import type { WantSpec } from './wants-api.service';
 import type {
-  AlbumCandidate,
   AlbumPreview,
   AlbumPreviewTrack,
   ArtistCard,
@@ -143,13 +142,6 @@ export class MusicApiService {
     return firstValueFrom(this.http.post<Media>('/api/media/import', { type: 'album', ...body }));
   }
 
-  candidates(mediaId: number): Promise<AlbumCandidate[]> {
-    return firstValueFrom(this.http.get<AlbumCandidate[]>(`/api/media/${mediaId}/music/candidates`));
-  }
-
-  identify(mediaId: number, c: Pick<AlbumCandidate, 'group'>): Promise<unknown> {
-    return firstValueFrom(this.http.post(`/api/media/${mediaId}/identify`, { provider: 'musicbrainz', externalId: c.group }));
-  }
 }
 
 /** Pairs each requested id with its row and its wire index: ids with no row are skipped, repeated ids keep their own place. */

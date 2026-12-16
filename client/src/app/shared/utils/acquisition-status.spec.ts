@@ -657,8 +657,9 @@ describe('acquisitionGlyph', () => {
     expect(acquisitionGlyph(view({ monitored: false }))).toBeNull();
   });
 
-  it('is a ring with the percent while downloading, a spinner while searching', () => {
+  it('is a ring with the percent while downloading, a spinner while searching or at 0 %', () => {
     expect(acquisitionGlyph(view({ leaves: [leaf({ percent: 40 })] }))).toMatchObject({ kind: 'progress', percent: 40 });
+    expect(acquisitionGlyph(view({ leaves: [leaf({ percent: 0 })] }))).toMatchObject({ kind: 'spinner', percent: null });
     expect(acquisitionGlyph(view({ leaves: [leaf({ state: 'searching' })] }))).toMatchObject({ kind: 'spinner', percent: null });
   });
 

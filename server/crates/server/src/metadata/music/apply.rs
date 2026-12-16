@@ -648,13 +648,17 @@ pub async fn refresh(st: &AppState, media: i32, prio: Priority) -> Result<bool, 
         }
         Err(e) => return Err(e),
     };
-    // An album with files never gets tracks made for it: they would double the ones its files did not pair with.
+    // The tracks an album with files lacks are left unwanted: the files chose a few, not the whole release.
     let filed: bool =
         sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM item_parts WHERE "mediaId" = $1)"#)
             .bind(media)
             .fetch_one(&st.db)
             .await?;
-    let create = if filed { Create::No } else { Create::AsAlbum };
+    let create = if filed {
+        Create::Unmonitored
+    } else {
+        Create::AsAlbum
+    };
     let src = Source { fetched, edition };
     write_album(st, media, ns, &src, &id, &lang, (create, prio)).await?;
     Ok(true)

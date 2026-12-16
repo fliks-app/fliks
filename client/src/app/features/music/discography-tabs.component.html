@@ -1,0 +1,9 @@
+@if (picker().filled().length > 1) {
+  <div class="flex flex-wrap gap-2 mb-4 scroll-ring-safe" data-testid="discography-tabs">
+    @for (t of picker().filled(); track t) {
+      <button type="button" class="btn btn-sm" [class.btn-primary]="t === picker().tab()" [attr.aria-pressed]="t === picker().tab()" (click)="picker().pick(t)">
+        {{ labels[t] | translate }}
+      </button>
+    }
+  </div>
+}

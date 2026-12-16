@@ -1,3 +1,4 @@
+import { type Signal, computed, signal } from '@angular/core';
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
 import { weightedProgress } from '../../core/services/karaoke/karaoke-prep';
 import type { CardAction } from '../../core/services/card-actions.service';
@@ -107,11 +108,12 @@ export function albumSubtitle(year: number | null | undefined, disambiguation: s
   return [year, disambiguation].filter(Boolean).join(' · ') || undefined;
 }
 
-export type DiscographyTab = 'albums' | 'singles' | 'compilations' | 'other';
-export const DISCOGRAPHY_TABS: readonly DiscographyTab[] = ['albums', 'singles', 'compilations', 'other'];
+export type DiscographyKind = 'albums' | 'singles' | 'compilations' | 'other';
+export type DiscographyTab = 'all' | DiscographyKind;
+export const DISCOGRAPHY_TABS: readonly DiscographyKind[] = ['albums', 'singles', 'compilations', 'other'];
 
 /** Albums holds studio albums only: live, remix, soundtrack and the like go to `other`. */
-export function discographyTab(a: Pick<ArtistAlbum, 'primaryType' | 'secondaryTypes'>): DiscographyTab {
+export function discographyTab(a: Pick<ArtistAlbum, 'primaryType' | 'secondaryTypes'>): DiscographyKind {
   const secondary = a.secondaryTypes.map((s) => s.toLowerCase());
   if (secondary.includes('compilation')) return 'compilations';
   const p = a.primaryType?.toLowerCase();
@@ -133,16 +135,38 @@ export function groupReleases<A extends ArtistAlbum>(albums: A[]): (A & { versio
 
 /** The albums by tab, owned and missing together: those holding a popular track first, in its order, then newest first. */
 export function discographyTabs<A extends ArtistAlbum>(albums: A[], popular: { albumExternalId?: string | null }[] = []): Record<DiscographyTab, (A & { versions: number })[]> {
-  const out: Record<DiscographyTab, (A & { versions: number })[]> = { albums: [], singles: [], compilations: [], other: [] };
-  for (const a of groupReleases(albums)) out[discographyTab(a)].push(a);
+  const all = groupReleases(albums);
+  const out: Record<DiscographyTab, (A & { versions: number })[]> = { all, albums: [], singles: [], compilations: [], other: [] };
+  for (const a of all) out[discographyTab(a)].push(a);
   const rank = new Map<string, number>();
   popular.forEach((p, i) => p.albumExternalId && !rank.has(p.albumExternalId) && rank.set(p.albumExternalId, i));
   const rankOf = (a: A) => Math.min(rank.get(a.externalId ?? '') ?? Infinity, rank.get(a.releaseGroupId ?? '') ?? Infinity);
   // Infinity - Infinity is NaN, which falls through to the year like a tie.
   const order = (a: A & { versions: number }, b: A & { versions: number }) =>
     rankOf(a) - rankOf(b) || (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title);
-  for (const k of DISCOGRAPHY_TABS) out[k].sort(order);
+  for (const k of ['all', ...DISCOGRAPHY_TABS] as const) out[k].sort(order);
   return out;
+}
+
+/** The discography's tab chips and the albums of the picked one: "all" first, only beside two kinds or more. */
+export function discographyPicker<A>(tabs: () => Record<DiscographyTab, A[]>) {
+  const filled = computed<DiscographyTab[]>(() => {
+    const kinds = DISCOGRAPHY_TABS.filter((t) => tabs()[t].length);
+    return kinds.length > 1 ? ['all', ...kinds] : kinds;
+  });
+  const picked = signal<DiscographyTab | null>(null);
+  const tab = computed(() => {
+    const p = picked();
+    return p && filled().includes(p) ? p : (filled()[0] ?? null);
+  });
+  return { filled, tab, shown: computed(() => (tab() ? tabs()[tab()!] : [])), pick: (t: DiscographyTab | null) => picked.set(t) };
+}
+
+/** What the tab chips read and write of a picker. */
+export interface DiscographyChips {
+  filled: Signal<DiscographyTab[]>;
+  tab: Signal<DiscographyTab | null>;
+  pick: (t: DiscographyTab) => void;
 }
 
 /** The release's own label as a chip, only when the group has several releases to tell apart. */

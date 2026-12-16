@@ -1,5 +1,5 @@
 @if (available()) {
-  <div class="flex flex-col gap-3" data-testid="follow-toggle">
+  <div data-testid="follow-toggle">
     <div class="flex flex-wrap items-center gap-2">
       @if (current()) {
         <span class="badge badge-success badge-outline" data-testid="following">{{ labels().on | translate }}</span>
@@ -16,46 +16,40 @@
       }
     </div>
 
-    @if (editing()) {
-      <div class="flex flex-col gap-3 rounded-lg bg-base-200 p-3 max-w-md" data-testid="follow-panel">
-        <p class="text-sm text-base-content/70">{{ labels().hint | translate }}</p>
-        @if (libraries().length > 1) {
-          <label class="form-control w-full">
-            <span class="label-text text-base-content/60">{{ 'follows.library' | translate }}</span>
-            <select
-              appTvSelect
-              class="select select-bordered select-sm w-full"
-              [ngModel]="libraryId()"
-              (ngModelChange)="libraryId.set(+$event)"
-            >
-              @for (l of libraries(); track l.id) {
-                <option [ngValue]="l.id">{{ l.name }}</option>
-              }
-            </select>
-          </label>
-        }
-        @if (role() === 'artist') {
-          <label class="form-control w-full">
-            <span class="label-text text-base-content/60">{{ 'follows.scope' | translate }}</span>
-            <select appTvSelect class="select select-bordered select-sm w-full" data-testid="follow-scope" [ngModel]="scope()" (ngModelChange)="scope.set($event)">
-              <option value="new">{{ 'follows.scope_new' | translate }}</option>
-              <option value="all">{{ 'follows.scope_all' | translate }}</option>
-            </select>
-          </label>
-        }
-        <div>
-          <span class="label-text text-base-content/60">{{ 'follows.wants' | translate }}</span>
-          <app-wants-editor [(wants)]="wants" />
+    <dialog appModal boxClass="max-w-md" [shown]="editing()" (close)="editing.set(false)">
+      <app-modal-header [title]="(current() ? 'follows.edit' : labels().start) | translate" />
+      @if (editing()) {
+        <div class="flex flex-col gap-3" data-testid="follow-panel">
+          <p class="text-sm text-base-content/70">{{ labels().hint | translate }}</p>
+          @if (libraries().length > 1) {
+            <label class="form-control w-full">
+              <span class="label-text text-base-content/60">{{ 'follows.library' | translate }}</span>
+              <select appTvSelect class="select select-bordered w-full" [ngModel]="libraryId()" (ngModelChange)="libraryId.set(+$event)">
+                @for (l of libraries(); track l.id) {
+                  <option [ngValue]="l.id">{{ l.name }}</option>
+                }
+              </select>
+            </label>
+          }
+          @if (role() === 'artist') {
+            <label class="form-control w-full">
+              <span class="label-text text-base-content/60">{{ 'follows.scope' | translate }}</span>
+              <select appTvSelect class="select select-bordered w-full" data-testid="follow-scope" [ngModel]="scope()" (ngModelChange)="scope.set($event)">
+                <option value="new">{{ 'follows.scope_new' | translate }}</option>
+                <option value="all">{{ 'follows.scope_all' | translate }}</option>
+              </select>
+            </label>
+          }
+          <div>
+            <span class="label-text text-base-content/60">{{ 'follows.wants' | translate }}</span>
+            <app-wants-editor [(wants)]="wants" />
+          </div>
         </div>
-        <div class="flex gap-2">
-          <button type="button" class="btn btn-primary btn-sm" data-testid="follow-save" [disabled]="busy() || libraryId() === null" (click)="save()">
-            {{ 'follows.save' | translate }}
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="editing.set(false)">
-            {{ 'follows.cancel' | translate }}
-          </button>
-        </div>
-      </div>
-    }
+      }
+      <app-modal-footer>
+        <button type="button" class="btn btn-ghost" (click)="editing.set(false)">{{ 'follows.cancel' | translate }}</button>
+        <button type="button" class="btn btn-primary" data-testid="follow-save" [disabled]="busy() || libraryId() === null" (click)="save()">{{ 'follows.save' | translate }}</button>
+      </app-modal-footer>
+    </dialog>
   </div>
 }

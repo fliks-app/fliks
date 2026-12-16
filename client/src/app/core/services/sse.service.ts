@@ -684,6 +684,8 @@ export class SseService implements OnDestroy {
               dlspeed: Number(d['dlspeed'] ?? 0),
               eta: Number(d['eta'] ?? 0),
               state: (d['state'] as DownloadProgressState | undefined) ?? 'active',
+              size: (d['size'] as number | null | undefined) ?? null,
+              ...(Array.isArray(d['itemIds']) ? { itemIds: d['itemIds'] as number[] } : {}),
             }),
           ),
         });

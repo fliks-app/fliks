@@ -50,10 +50,10 @@ describe('ArtistPageComponent', () => {
     expect(el.querySelector('[data-testid="person-name"]')?.textContent).toBe('Band');
     tabs(el)[1]!.click();
     fixture.detectChanges();
-    expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
+    expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(2);
     const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="discography-tabs"] button');
-    expect(chips.length).toBe(2);
-    chips[1]!.click();
+    expect(chips.length).toBe(3);
+    chips[2]!.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('[data-testid="discography"] app-media-card').length).toBe(1);
   });
