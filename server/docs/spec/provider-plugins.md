@@ -17,7 +17,7 @@ The pluginApi stays 3: the `metadata-provider` interface and the `provider` worl
 
 | Key | Required | Shape |
 |---|---|---|
-| `namespaces` | yes | 1 to 8 entries, no name twice. A core namespace: `{name}` alone. A plugin namespace: `{name, label, idPattern, case?}`, `label` 1 to 64 characters, `idPattern` a string (rule 20), `case` `preserve` (default), `lower` or `upper`. |
+| `namespaces` | yes | 1 to 8 entries, no name twice. A core namespace: `{name}` alone. A plugin namespace: `{name, label, idPattern, case?}`, `label` 1 to 64 characters, `idPattern` a pattern rule 20 accepts, checked at install and at build, `case` `preserve` (default), `lower` or `upper`. |
 | `kinds` | yes | Object, at least one key from `movie series book comic album podcast`; each value a non-empty array of distinct capabilities from `search work children childStubs edition chapters person credits findBy findByKind lists scene lyrics images imageBytes artistSearch recordingSearch recordingReleases musicSearch topTracks similarArtists trackPopularity trending` (`lyrics`, `artistSearch`, `recordingSearch`, `recordingReleases`, `topTracks`, `similarArtists`, `trackPopularity` and `trending` under `album` only, the last four since fliks 7.7.0 (rule 18g); `podcast` takes `search`, `work`, `children`, `images` and `imageBytes` only). |
 | `findBy` | no | Distinct namespace names the `find-by` call accepts as input. |
 | `sceneNamespaces` | with `scene` | Distinct core namespace names the `scene-mapped-ids` and `scene-mapping` calls accept as origin (`tvdb`). Required, and non-empty, when a kind lists the `scene` capability; absent otherwise. |

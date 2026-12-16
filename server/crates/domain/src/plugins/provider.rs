@@ -162,7 +162,9 @@ fn namespace_entry(v: &Value) -> Option<&str> {
                 .get("case")
                 .is_none_or(|c| matches!(c.as_str(), Some("preserve" | "lower" | "upper")));
             ((1..=64).contains(&label.chars().count())
-                && o.get("idPattern").is_some_and(Value::is_string)
+                && o.get("idPattern")
+                    .and_then(Value::as_str)
+                    .is_some_and(|p| IdRule::new(p, "preserve").is_some())
                 && case_ok)
                 .then_some(name)
         }
@@ -672,6 +674,16 @@ mod tests {
             validate_block(&block(json!({"movie": ["credits"], "series": ["credits"]}))),
             Ok(())
         );
+    }
+
+    #[test]
+    fn a_namespace_pattern_too_big_to_compile_is_refused() {
+        let block = |pattern: &str| {
+            json!({"namespaces": [{"name": "org.x:feed", "label": "Feed", "idPattern": pattern}],
+                   "kinds": {"podcast": ["search"]}, "limits": {"ratePerSec": 1, "burst": 1}})
+        };
+        assert_eq!(validate_block(&block(r"^https?://\S+$")), Ok(()));
+        assert!(validate_block(&block(r"^https?://\S{4,2000}$")).is_err());
     }
 
     #[test]
