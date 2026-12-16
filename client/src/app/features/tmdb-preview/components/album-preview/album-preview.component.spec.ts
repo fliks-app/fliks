@@ -100,4 +100,19 @@ describe('AlbumPreviewComponent', () => {
     expect(rows[1]!.classList.contains('bg-primary/20')).toBe(true);
     expect(rows[0]!.classList.contains('bg-primary/20')).toBe(false);
   });
+
+  it('marks the tracks the library holds and words a partial album', async () => {
+    const { fixture, http } = setup();
+    http.expectOne('/api/metadata/musicbrainz/album/g1').flush(preview({ existingMediaId: 5 }));
+    await new Promise((r) => setTimeout(r));
+    http.expectOne((r) => r.url === '/api/media/5').flush({
+      id: 5, type: 'album', title: 'Alpha',
+      album: { tracks: [{ itemId: 1, recordingId: 'x1', hasFile: true, monitored: true }, { itemId: 2, recordingId: 'x2', hasFile: false, monitored: false }] },
+    });
+    const el = await settle(fixture);
+    const rows = [...el.querySelectorAll('[data-testid="preview-track"]')].map((r) => r.getAttribute('data-state'));
+    expect(rows).toEqual(['owned', 'add']);
+    expect(el.querySelector('[data-testid="album-status"]')!.textContent).toContain('search.state_partial');
+    expect(el.querySelectorAll('[data-testid="hit-add"]').length).toBe(1);
+  });
 });

@@ -67,7 +67,7 @@ import { MusicDownloadsService } from '../../core/services/music-downloads.servi
 import { HitStateComponent } from './hit-state/hit-state';
 import { albumTarget, catalogItems, countItems, hitResolves, libraryItems, mergeItems, needsResolve, othersBlock, pickBest, statusText, toAddItems, withoutKey, type MusicItem, type MusicItems, type RowState } from './music-rows';
 import { BestResultComponent } from './best-result/best-result';
-import { restampCover, stampCover } from './cover-stamp';
+import { coverName, restampCover, stampCover } from './cover-stamp';
 import { clearPosterStamps } from '../../shared/utils/view-transition';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
@@ -1067,8 +1067,11 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (e instanceof PointerEvent) this.downAt = [e.clientX, e.clientY];
   }
 
-  protected stampArtist(e: { item: MusicItem; el: HTMLElement }): void {
-    stampCover(e.el, e.item);
+  protected readonly coverName = coverName;
+
+  /** The usual card corner mark of an album row. */
+  protected cardBadge(i: MusicItem): 'library' | 'wanted' | 'absent' {
+    return i.state === 'owned' ? 'library' : i.state === 'pending' || i.state === 'downloading' ? 'wanted' : 'absent';
   }
 
   private downAt: [number, number] | null = null;

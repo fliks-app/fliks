@@ -1,10 +1,16 @@
-import { Component, ElementRef, OnInit, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
 import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
+import { AudioPlayerService } from '../../../../core/services/audio-player/audio-player.service';
+import { MediaService, type Media } from '../../../../core/services/api/media.service';
+import { MusicDownloadsService } from '../../../../core/services/music-downloads.service';
+import { asAlbumMedia } from '../../../media-detail/album/album-media';
+import { HitStateComponent } from '../../../search/hit-state/hit-state';
+import type { RowState } from '../../../search/music-rows';
 import { MusicApiService } from '../../../../core/services/api/music-api.service';
 import type { AlbumPreview, AlbumPreviewTrack } from '../../../../core/services/api/music.models';
 import { LibrariesApiService, type LibrarySummary } from '../../../../core/services/api/libraries-api.service';
@@ -28,7 +34,7 @@ import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 /** The add page of an album: the hit's title and cover at once, then its artists and tracklist, and Add, or Request for a user who cannot add. */
 @Component({
   selector: 'app-album-preview',
-  imports: [RouterLink, TranslatePipe, AddDialogComponent, HeroBaseComponent, TrackLineComponent, LucideDynamicIcon, RequestDeclineModalComponent, RequestEditModalComponent, RequestPendingPanelComponent, RequestWantsComponent, RequestWatchComponent],
+  imports: [RouterLink, TranslatePipe, HitStateComponent, AddDialogComponent, HeroBaseComponent, TrackLineComponent, LucideDynamicIcon, RequestDeclineModalComponent, RequestEditModalComponent, RequestPendingPanelComponent, RequestWantsComponent, RequestWatchComponent],
   templateUrl: './album-preview.component.html',
 })
 export class AlbumPreviewComponent implements OnInit {
@@ -42,6 +48,8 @@ export class AlbumPreviewComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly auth = inject(AuthService);
   private readonly librariesApi = inject(LibrariesApiService);
+  private readonly mediaApi = inject(MediaService);
+  private readonly injector = inject(Injector);
   private readonly addDialog = viewChild(AddDialogComponent);
   private readonly declineModal = viewChild(RequestDeclineModalComponent);
   private readonly editModal = viewChild(RequestEditModalComponent);
@@ -63,6 +71,20 @@ export class AlbumPreviewComponent implements OnInit {
 
   protected readonly album = signal<AlbumPreview | null>(null);
   protected readonly failed = signal(false);
+  /** The library's copy of the album, which says which tracks it holds. */
+  private readonly library = signal<Media | null>(null);
+  private readonly libraryFailed = signal(false);
+  private readonly asked = signal<ReadonlySet<string>>(new Set());
+  private readonly askedAll = signal(false);
+  private pendingRecording: string | null = null;
+  private readonly held = computed(() => new Map((asAlbumMedia(this.library())?.album.tracks ?? []).filter((t) => t.recordingId).map((t) => [t.recordingId!, t])));
+  /** The library album is on its way: no add yet, or it would flash before the counts. */
+  protected readonly awaitingLibrary = computed(() => !!this.album()?.existingMediaId && !this.library() && !this.libraryFailed());
+  protected readonly ownedCount = computed(() => (this.album()?.tracks ?? []).filter((t) => this.trackState(t) === 'owned').length);
+  protected readonly partial = computed(() => this.ownedCount() > 0 && this.ownedCount() < (this.album()?.trackCount || this.album()?.tracks.length || 0));
+  /** Every track is held or already wanted. */
+  protected readonly nothingToAdd = computed(() => !!this.album()?.tracks.length && this.album()!.tracks.every((t) => this.trackState(t) !== 'add'));
+  protected readonly fullyOwned = computed(() => !!this.album()?.tracks.length && this.ownedCount() === this.album()!.tracks.length);
   /** The active request on this album, any user; null until fetched or when the caller cannot request. */
   protected readonly titleState = signal<TitleRequestState | null>(null);
   /** An add approves the title's pending rows, so only an approved or processing one leaves nothing to add. */
@@ -106,6 +128,61 @@ export class AlbumPreviewComponent implements OnInit {
     return id ? mediaDetailLink('album', id) : null;
   });
 
+  /** The row's own state: held with a file, wanted (monitored or requested), or still to add. */
+  protected trackState(t: AlbumPreviewTrack): RowState {
+    const h = t.recordingId ? this.held().get(t.recordingId) : undefined;
+    if (h?.hasFile) return 'owned';
+    const s = this.titleState();
+    const asked = t.recordingId && (this.asked().has(t.recordingId) || s?.requestedRecordings?.includes(t.recordingId));
+    return h?.monitored || asked || this.askedAll() || s?.wholeAlbumRequested ? 'pending' : 'add';
+  }
+
+  /** The album's one status line, in the search's words. */
+  protected statusLine(): string {
+    const total = this.album()?.trackCount || this.album()?.tracks.length || 0;
+    if (this.partial()) return translatePlural(this.translate, 'search.state_partial', this.ownedCount(), { owned: this.ownedCount(), total });
+    if (this.fullyOwned()) return this.translate.instant('search.state_owned');
+    const rows = this.album()?.tracks ?? [];
+    return this.translate.instant(rows.length && rows.every((t) => this.trackState(t) === 'pending') ? 'search.state_pending' : 'search.state_catalog');
+  }
+
+  protected async play(t: AlbumPreviewTrack): Promise<void> {
+    const id = this.album()?.existingMediaId;
+    const h = t.recordingId ? this.held().get(t.recordingId) : undefined;
+    if (id == null || !h) return;
+    try {
+      const queue = await this.injector.get(MusicDownloadsService).albumTracks(id);
+      const at = queue.findIndex((q) => q.itemId === h.itemId);
+      if (at >= 0) await this.injector.get(AudioPlayerService).playTracks(queue, at);
+    } catch {
+      // the global error toast says why
+    }
+  }
+
+  /** An album the library holds is completed by monitoring its tracks, as its own page does; a request would be a 409. */
+  private get monitors(): boolean {
+    return this.album()?.existingMediaId != null && this.auth.hasPermission('media.edit');
+  }
+
+  private async monitor(itemIds: number[] | null, recordingId?: string): Promise<void> {
+    try {
+      await this.mediaApi.updateItemsMonitored(this.album()!.existingMediaId!, itemIds, true);
+      if (recordingId) this.asked.update((s) => new Set([...s, recordingId]));
+      else this.askedAll.set(true);
+      await this.loadLibrary(this.album()!.existingMediaId!);
+    } catch {
+      // the global error toast says why
+    }
+  }
+
+  protected addTrack(t: AlbumPreviewTrack): void {
+    const h = t.recordingId ? this.held().get(t.recordingId) : undefined;
+    if (h && this.monitors) return void this.monitor([h.itemId], t.recordingId!);
+    if (!t.recordingId || this.addDialog()?.idle === false) return;
+    this.pendingRecording = t.recordingId;
+    void this.addDialog()?.add({ kind: 'album', provider: this.provider(), externalId: this.externalId(), title: this.hero()?.title ?? '', recording: { externalId: t.recordingId, albumExternalId: this.externalId() } });
+  }
+
   private titleKey(): TitleKey {
     return { provider: this.provider(), externalId: this.externalId() };
   }
@@ -134,10 +211,19 @@ export class AlbumPreviewComponent implements OnInit {
     try {
       const a = await this.music.albumPreview(this.provider(), this.externalId());
       this.album.set(a);
+      if (a.existingMediaId != null) void this.loadLibrary(a.existingMediaId);
       this.host.setTitle(a.title);
       if (!this.seed()?.posterUrl) this.host.setBackground(a.posterUrl, { blur: true });
     } catch {
       this.failed.set(true);
+    }
+  }
+
+  private async loadLibrary(id: number): Promise<void> {
+    try {
+      this.library.set(await this.mediaApi.getOne(id, { silent: true, force: true }));
+    } catch {
+      this.libraryFailed.set(true);
     }
   }
 
@@ -151,6 +237,8 @@ export class AlbumPreviewComponent implements OnInit {
   }
 
   protected open(): void {
+    if (this.monitors) return void this.monitor(null);
+    this.pendingRecording = null;
     void this.addDialog()?.add({
       kind: 'album',
       provider: this.provider(),
@@ -161,7 +249,16 @@ export class AlbumPreviewComponent implements OnInit {
   }
 
   protected onAdded(r: AddResult): void {
-    if (r.status === 'pending') void this.loadRequests();
-    else if (r.mediaId != null) void this.router.navigate(mediaDetailLink('album', r.mediaId));
+    const track = this.pendingRecording;
+    this.pendingRecording = null;
+    const ids = r.recordings ?? (track ? [track] : []);
+    if (!ids.length && r.status !== 'pending' && r.mediaId != null && this.album()?.existingMediaId == null) {
+      void this.router.navigate(mediaDetailLink('album', r.mediaId));
+      return;
+    }
+    this.asked.update((s) => new Set([...s, ...ids]));
+    if (!ids.length) this.askedAll.set(true);
+    void this.loadRequests();
+    if (r.status !== 'pending') void this.load();
   }
 }

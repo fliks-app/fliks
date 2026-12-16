@@ -1,24 +1,16 @@
 @if (artists().length) {
   <app-horizontal-scroller [title]="heading()" class="block min-h-48" data-testid="artist-row">
     @for (a of artists(); track a.key) {
-      <div class="flex w-28 shrink-0 flex-col items-center gap-1 text-center">
-        <button type="button" class="flex w-full flex-col items-center gap-2 rounded-lg p-1 focus-visible:outline-2" [class.opacity-60]="a.state === 'pending'" [attr.aria-busy]="a.state === 'pending'" data-card-link (pointerdown)="stamp.emit({ item: a, el: avatar })" (keydown.enter)="stamp.emit({ item: a, el: avatar })" (keydown.space)="stamp.emit({ item: a, el: avatar })" (click)="pick.emit(a)">
-          <span #avatar class="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-base-300 font-bold text-base-content/60">
-            {{ a.title.charAt(0) }}
-            @if (a.cover) {
-              <img [cachedSrc]="a.cover | resolveUrl:'thumb'" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" (error)="$any($event.target).hidden = true" />
-            }
-          </span>
-          <span class="w-full truncate text-sm font-medium">{{ a.title }}</span>
-        </button>
-        @if (libraryLink()) {
-          @if (a.personId != null) {
-            <a class="link text-sm" data-card-link [routerLink]="['/artists', a.personId]">{{ 'search.state_owned' | translate }}</a>
-          } @else {
-            <span class="text-sm text-base-content/60">{{ 'search.state_catalog' | translate }}</span>
-          }
-        }
-      </div>
+      <app-person-avatar-card
+        class="w-28 shrink-0"
+        [class.opacity-60]="a.state === 'pending'"
+        [attr.aria-busy]="a.state === 'pending'"
+        [name]="a.title"
+        [avatarUrl]="a.cover"
+        [posterName]="posterName()(a)"
+        [subtitle]="libraryLink() ? ((a.personId != null ? 'search.state_owned' : 'search.state_catalog') | translate) : null"
+        (picked)="pick.emit(a)"
+      />
     }
   </app-horizontal-scroller>
 }

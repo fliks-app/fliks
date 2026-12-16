@@ -479,17 +479,24 @@
   @if (m.albums.length) {
     <app-horizontal-scroller [title]="'music.section_albums' | translate" class="block min-h-60" data-testid="music-albums">
       @for (i of m.albums; track i.key) {
-        <div class="relative w-32 shrink-0 sm:w-36" [class.opacity-70]="i.state !== 'owned'">
-          <button type="button" class="block w-full text-left focus-visible:outline-2" data-card-link (pointerdown)="touchRow($event, i)" (keydown.enter)="touchRow($event, i)" (keydown.space)="touchRow($event, i)" (pointerup)="warmRow($event, i)" (click)="openItem(i)">
-            <ng-container *ngTemplateOutlet="cover; context: { $implicit: i.cover, cls: 'aspect-square w-full' }" />
-            <span class="mt-2 block truncate text-sm font-medium">{{ i.title }}</span>
-            <span class="block h-5 truncate text-sm text-base-content/60">{{ i.subtitle }}</span>
-            <span class="block h-5 truncate text-sm text-base-content/60" data-testid="music-status">{{ statusLabel(i) }}</span>
-          </button>
-          <div class="pointer-events-none absolute inset-x-0 top-0 aspect-square">
-            <app-hit-state class="pointer-events-auto absolute! bottom-1 right-1 rounded-full bg-base-100/80" [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
+        <app-media-card
+          class="w-32 shrink-0 sm:w-36"
+          [square]="true"
+          kind="album"
+          [imageUrl]="i.cover"
+          [title]="i.title"
+          [subtitle]="i.subtitle"
+          [badge]="cardBadge(i)"
+          [hideStatusBar]="true"
+          [posterName]="coverName(i)"
+          [dimmed]="i.state !== 'owned'"
+          (clicked)="openItem(i)"
+        >
+          <div cardCaption class="flex items-center gap-1">
+            <span class="min-w-0 flex-1 truncate text-sm text-base-content/60" data-testid="music-status">{{ statusLabel(i) }}</span>
+            <app-hit-state [state]="i.state" [canAct]="canRequest()" [auto]="autoAlbum()" (add)="addItem(i)" />
           </div>
-        </div>
+        </app-media-card>
       }
     </app-horizontal-scroller>
   } @else if (kindLoading('albums')) {
@@ -497,7 +504,7 @@
   }
 
   @if (m.artists.length) {
-    <app-artist-row [heading]="'music.section_artists' | translate" [artists]="m.artists" (stamp)="stampArtist($event)" (pick)="openItem($event)" />
+    <app-artist-row [heading]="'music.section_artists' | translate" [artists]="m.artists" [posterName]="coverName" (pick)="openItem($event)" />
   } @else if (kindLoading('artists')) {
     <div class="h-48" aria-hidden="true"><div class="h-48 rounded-lg bg-base-300/40 animate-pulse"></div></div>
   }

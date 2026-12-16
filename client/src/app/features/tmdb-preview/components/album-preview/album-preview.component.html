@@ -7,6 +7,9 @@
   [metaParts]="metaParts()"
   [chips]="chips"
 >
+  @if (album()) {
+    <p heroMeta class="text-sm text-base-content/60" data-testid="album-status">{{ statusLine() }}</p>
+  }
   @if (seedArtists().length) {
     <p heroMeta class="mt-1 font-medium">{{ seedArtists().join(', ') }}</p>
   }
@@ -25,19 +28,24 @@
 
   <ng-container ngProjectAs="[heroActions]">
     @if (inLibraryLink(); as link) {
-      <a class="btn btn-primary" [routerLink]="link" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
-    } @else if (showAdd()) {
-      <button type="button" class="btn btn-primary gap-2" (click)="open()" data-hero-actions>
-        <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ 'discover.add_to_library' | translate }}
-      </button>
-    } @else if (canRequest() && titleState(); as state) {
-      @if (state.requested) {
-        <app-request-watch [state]="state" [canManage]="canManageRequests()" (changed)="loadRequests()" data-hero-actions />
-      } @else {
-        <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ 'discover.request' | translate }}</button>
+      <a class="btn" [class.btn-primary]="!partial()" [class.btn-outline]="partial()" [routerLink]="link" data-hero-actions>{{ 'music.open_in_library' | translate }}</a>
+    }
+    @if (!fullyOwned() && !awaitingLibrary()) {
+      @if (showAdd()) {
+        @if (!nothingToAdd()) {
+          <button type="button" class="btn btn-primary gap-2" (click)="open()" data-hero-actions>
+            <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>{{ (partial() ? 'music.complete_album' : 'discover.add_to_library') | translate }}
+          </button>
+        }
+      } @else if (canRequest() && titleState(); as state) {
+        @if (state.requested) {
+          <app-request-watch [state]="state" [canManage]="canManageRequests()" (changed)="loadRequests()" data-hero-actions />
+        } @else {
+          <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ (partial() ? 'music.complete_album' : 'discover.request') | translate }}</button>
+        }
+      } @else if (canRequest()) {
+        <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ (partial() ? 'music.complete_album' : 'discover.request') | translate }}</button>
       }
-    } @else if (canRequest()) {
-      <button type="button" class="btn btn-secondary" (click)="open()" data-hero-actions>{{ 'discover.request' | translate }}</button>
     }
   </ng-container>
 
@@ -74,10 +82,16 @@
       }
       <ol class="flex flex-col gap-1">
         @for (t of d.tracks; track t.position) {
-          <li class="flex items-center gap-3 rounded-lg px-3 py-2 transition-colors duration-500" [attr.data-track-id]="t.recordingId" data-testid="preview-track">
-            <app-track-line [title]="t.title" [subtitle]="null" [durationSeconds]="t.durationMs == null ? null : t.durationMs / 1000">
-              <span lead class="w-6 shrink-0 text-right text-sm tabular-nums text-base-content/60">{{ t.number ?? t.position }}</span>
-            </app-track-line>
+          @let st = trackState(t);
+          <li class="flex items-center gap-1 rounded-lg pe-1 transition-colors duration-500 hover:bg-base-200" [class.opacity-60]="partial() && st !== 'owned'" [attr.data-track-id]="t.recordingId" [attr.data-state]="st" data-testid="preview-track">
+            <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left focus-visible:outline-2 disabled:cursor-default" [disabled]="st !== 'owned'" [attr.aria-label]="st === 'owned' ? ('music.play_track' | translate: { title: t.title }) : null" (click)="play(t)">
+              <app-track-line class="min-w-0 flex-1" [title]="t.title" [subtitle]="null" [durationSeconds]="t.durationMs == null ? null : t.durationMs / 1000">
+                <span lead class="w-6 shrink-0 text-right text-sm tabular-nums text-base-content/60">{{ t.number ?? t.position }}</span>
+              </app-track-line>
+            </button>
+            @if (t.recordingId) {
+              <app-hit-state [state]="st" [canAct]="canRequest()" [auto]="auto()" (add)="addTrack(t)" />
+            }
           </li>
         }
       </ol>
