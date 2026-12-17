@@ -78,6 +78,7 @@ import { PlayerScreen } from './player-screen';
 import { ImageSize, ImageUrls } from '../../core/pipes/resolve-url.pipe';
 import { PlayerStateService } from '../../core/services/player-state.service';
 import { dropClearsPick, subtitleManifestRank } from '../../core/utils/subtitle-tracks';
+import { isImageBasedSubtitleCodec } from '../../core/utils/subtitle-codecs';
 import { TrackManagerService, SubtitleOption, type LaunchTracks, launchPickFor, streamIndexForTrack, trackForStreamIndex } from '../../core/services/track-manager.service';
 import { BEST_QUALITY_ID, QualityManagerService } from '../../core/services/quality-manager.service';
 import { SpeedTestService } from '../../core/services/speed-test.service';
@@ -3574,6 +3575,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       url,
       language: sub.language,
       languageTag: sub.languageTag,
+      isImage: isImageBasedSubtitleCodec(sub.codec),
+      imageFile: isImageBasedSubtitleCodec(sub.codec),
       forced: sub.forced ?? false,
       hearingImpaired: sub.hearingImpaired,
       providerType: sub.providerType,

@@ -55,8 +55,10 @@ export class SubtitleController {
   );
   /** Tracks shown as soft text on this device: the only ones the resync panel can shift. */
   readonly syncTextTracks = computed(() => this.availableSubtitles().filter((s) => !s.isImage && !this.burnsIn(s)));
-  /** The resync control is on offer: a soft text track exists and the one on screen is one of them. */
+  /** The resync control is on offer: a soft text track exists and the one on screen is one of them. A
+   *  download keeps its own copy, which a resync on the server never reaches. */
   readonly canSync = computed(() => {
+    if (this.host.isOfflinePlayback()) return false;
     const tracks = this.syncTextTracks();
     const active = this.syncSubtitle();
     return tracks.length > 0 && (!active || tracks.includes(active));
@@ -256,13 +258,14 @@ export class SubtitleController {
   }
 
   /** Whether `sub` is burned into the video: the single rule every consumer asks. A bitmap sub is engine-rendered
-   *  only when it can be and the playback carries the track, which only a DirectPlay container does. */
+   *  only when it can be and the engine is on the source timeline (DirectPlay) with the track: in the container,
+   *  or as a file of its own the engine loads. */
   burnsIn(sub: SubtitleOption, mode: PlaybackMode = this.host.playbackMode()): boolean {
     const traits = this.deviceProfileService.engineTraits();
     const embedded = sub.id.startsWith('emb-');
-    const inContainer = embedded && mode === 'direct';
+    const reachesEngine = embedded || (!!sub.imageFile && traits.sideloadsImageSubtitles === true);
     return burnsInTrack(sub, {
-      image: traits.supportsImageSubtitles === true && inContainer,
+      image: traits.supportsImageSubtitles === true && mode === 'direct' && reachesEngine,
       styled: traits.rendersStyledSubtitles === true && (!embedded || this.drawnFromContainer(sub, mode)),
     });
   }

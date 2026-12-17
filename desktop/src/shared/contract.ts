@@ -351,6 +351,7 @@ export const DOWNLOAD_IPC = {
   getLocalUrl: 'download:getLocalUrl',
   saveFile: 'download:saveFile',
   fileUrl: 'download:fileUrl',
+  filePlayerUrl: 'download:filePlayerUrl',
   deleteFile: 'download:deleteFile',
   freeSpace: 'download:freeSpace',
   /** main → renderer (discriminated by DesktopDownloadStatus.state). */
@@ -367,10 +368,12 @@ export interface FliksDownloaderApi {
   list(): Promise<DesktopDownloadItem[]>;
   /** file:// URL of a completed download, or null. */
   getLocalUrl(id: string): Promise<string | null>;
-  /** Fetch a small sidecar file (e.g. a VTT subtitle) to disk under `key`. */
+  /** Fetch a small sidecar file (e.g. a subtitle) to disk under `key`. */
   saveFile(key: string, url: string): Promise<boolean>;
-  /** file:// URL of a saved sidecar file, or null. */
+  /** The URL the page loads a saved sidecar file from, or null. */
   fileUrl(key: string): Promise<string | null>;
+  /** The file:// URL the player opens a saved sidecar file from, or null. */
+  filePlayerUrl(key: string): Promise<string | null>;
   deleteFile(key: string): Promise<void>;
   /** Free and total bytes of the volume holding the downloads. */
   freeSpace(): Promise<{ freeBytes: number; totalBytes: number }>;
