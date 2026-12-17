@@ -52,6 +52,7 @@ pub fn router() -> Router<AppState> {
             get(episode_progress),
         )
         .route("/api/playback/media/{mediaId}", get(resume_info))
+        .route("/api/playback/media/{mediaId}/next-up", get(next_up))
         .route(
             "/api/playback/media/{mediaId}/state",
             get(get_state).put(super::heartbeat).delete(delete_state),
@@ -289,6 +290,24 @@ pub async fn resume_info(
     Ok(
         match db::resume_info(&st.db, a.user.id, media, &vis).await? {
             Some(info) => Json(info).into_response(),
+            None => empty(),
+        },
+    )
+}
+
+#[utoipa::path(get, path = "/api/playback/media/{mediaId}/next-up", responses((status = 200)))]
+pub async fn next_up(
+    State(st): State<AppState>,
+    a: Authed,
+    PathParams(media): PathParams<i32>,
+) -> Result<Response, AppError> {
+    let vis = visibility(&st.db, &a).await?;
+    Ok(
+        match db::next_ups(&st.db, a.user.id, &[media], &vis)
+            .await?
+            .remove(&media)
+        {
+            Some(n) => Json(n).into_response(),
             None => empty(),
         },
     )

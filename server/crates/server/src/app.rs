@@ -218,6 +218,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         playback::watched_episodes,
         playback::episode_progress,
         playback::resume_info,
+        playback::next_up,
         playback::get_state,
         playback::heartbeat,
         playback::delete_state,

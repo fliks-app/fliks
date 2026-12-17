@@ -2,7 +2,7 @@ import { Directive, computed, effect, inject, input, signal, untracked, viewChil
 import { TranslateService } from '@ngx-translate/core';
 import { MediaService, type Media, type MediaCastEntry, type MediaCollection, type MediaCrewEntry, type Season } from '../../core/services/api/media.service';
 import type { CacheRead } from '../../core/interceptors/cache.interceptor';
-import { StreamingApiService, type MediaResumeInfo } from '../../core/services/api/streaming-api.service';
+import { StreamingApiService, type MediaResumeInfo, type NextUp } from '../../core/services/api/streaming-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { SpoilerService } from '../../core/services/spoiler.service';
@@ -40,6 +40,7 @@ export interface TitlePlaybackState {
   resume: MediaResumeInfo | null;
   watchedIds?: number[];
   progress?: Record<number, number>;
+  nextUp?: NextUp | null;
 }
 
 /** What the movie and series pages share: the title's files and playback state, cast, downloads, subtitles and the hero's menu.

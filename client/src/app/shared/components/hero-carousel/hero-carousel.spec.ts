@@ -17,7 +17,11 @@ import { NavbarService } from '../../../core/services/navbar.service';
 import { HeroCarouselComponent } from './hero-carousel';
 import { ServerVersionService } from '../../../core/services/server-version.service';
 
-const item = (id: number, type: string): Media =>
+const next = { episodeId: 21, seasonNumber: 2, episodeNumber: 7, episodeTitle: null, stillUrl: null, mediaFileId: 1, resuming: true };
+
+const item = (id: number, type: string, nextUp: typeof next | null = type === 'series' ? next : null) => ({ media: media(id, type), nextUp });
+
+const media = (id: number, type: string): Media =>
   ({ id, type, title: `T${id}`, year: 2020, runtime: 90, rating: 7, genres: ['Drama'], overview: 'o', fanartUrl: `/f${id}.jpg`, logoUrl: null, files: [{ id }] }) as unknown as Media;
 
 @Component({
@@ -28,7 +32,7 @@ class Host {
   items = [item(1, 'movie'), item(2, 'series'), item(3, 'movie')];
 }
 
-function setup(tv = true, items?: Media[]) {
+function setup(tv = true, items?: ReturnType<typeof item>[]) {
   const attached$ = new Subject<string>();
   const detached$ = new Subject<string>();
   const background = { set: vi.fn(), suspend: vi.fn() };
@@ -36,7 +40,6 @@ function setup(tv = true, items?: Media[]) {
   const start = {
     start: vi.fn().mockResolvedValue(undefined),
     playNext: vi.fn().mockResolvedValue(undefined),
-    nextUpOf: vi.fn().mockResolvedValue({ media: { id: 2 }, next: { episode: { id: 21, episodeNumber: 7 }, season: { seasonNumber: 2 }, file: { id: 1 } }, resuming: true }),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -148,53 +151,19 @@ describe('HeroCarouselComponent', () => {
     expect(title(el)).toBe('T3');
   });
 
-  it('keeps the same primary element while a series swaps Details for Play', async () => {
-    const { fixture, el, start } = setup();
-    let resolve!: (v: unknown) => void;
-    start.nextUpOf.mockReturnValue(new Promise((r) => (resolve = r)));
-    el.querySelectorAll<HTMLButtonElement>('.hc-dot')[1].click();
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(10);
-    fixture.detectChanges();
-    const before = el.querySelector('.hc-slide:not(.hc-out) .btn-light');
-    resolve({ media: {}, next: { episode: { id: 21, episodeNumber: 7 }, season: { seasonNumber: 2 }, file: { id: 1 } }, resuming: false });
-    await vi.advanceTimersByTimeAsync(10);
-    fixture.detectChanges();
-    const after = el.querySelector('.hc-slide:not(.hc-out) .btn-light');
-    expect(after).toBe(before);
-    expect(after?.textContent).toContain('hero_carousel.play_episode');
-  });
-
-  it('resolves the series on screen again when the route comes back', async () => {
-    const { fixture, el, start, detached$, attached$ } = setup();
-    el.querySelectorAll<HTMLButtonElement>('.hc-dot')[1].click();
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(10);
-    detached$.next('k');
-    attached$.next('k');
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(10);
-    fixture.detectChanges();
-    expect(start.nextUpOf).toHaveBeenCalledTimes(2);
-    expect(el.querySelector('.hc-slide:not(.hc-out) .btn-light')?.textContent).toContain('hero_carousel.resume_episode');
-  });
-
-  it('plays a movie, and a series at its next episode with a Details link beside it', async () => {
+  it('plays a movie, and a series at its next episode with a Details link beside it', () => {
     const { fixture, el, start } = setup();
     el.querySelector<HTMLButtonElement>('.btn-light')!.click();
     expect(start.start).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     el.querySelectorAll<HTMLButtonElement>('.hc-dot')[1].click();
     fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(10);
-    fixture.detectChanges();
-    expect(start.nextUpOf).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
     const slide = el.querySelector('.hc-slide:not(.hc-out)')!;
     const primary = slide.querySelector('.btn-light')!;
     expect(primary.tagName).toBe('BUTTON');
     expect(primary.textContent).toContain('hero_carousel.resume_episode');
     expect(slide.querySelector('a.btn-glass')?.getAttribute('href')).toBe('/series/2');
     (primary as HTMLButtonElement).click();
-    expect(start.playNext).toHaveBeenCalledWith({ id: 2 }, expect.objectContaining({ episode: expect.objectContaining({ id: 21 }) }));
+    expect(start.playNext).toHaveBeenCalledWith(2, next, { backdropUrl: '/f2.jpg' });
     expect(start.start).toHaveBeenCalledTimes(1);
   });
 
@@ -207,13 +176,10 @@ describe('HeroCarouselComponent', () => {
     expect(meta.querySelector('.badge')).toBeNull();
   });
 
-  it('keeps one primary button that opens the detail page while a series has nothing to play', async () => {
-    const { fixture, el, start } = setup();
-    start.nextUpOf.mockResolvedValue({ media: {}, next: null, resuming: false });
+  it('keeps one primary button that opens the detail page while a series has nothing to play', () => {
+    const { fixture, el } = setup(true, [item(1, 'movie'), item(2, 'series', null)]);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     el.querySelectorAll<HTMLButtonElement>('.hc-dot')[1].click();
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(10);
     fixture.detectChanges();
     const primary = el.querySelector<HTMLButtonElement>('.hc-slide:not(.hc-out) .btn-light')!;
     expect(primary.tagName).toBe('BUTTON');

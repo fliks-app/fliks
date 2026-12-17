@@ -101,6 +101,7 @@ export function videoSpecProviders(
         getMediaResumeInfo: vi.fn(async () => null),
         getWatchedEpisodeIds: vi.fn(async () => []),
         getEpisodeProgress: vi.fn(async () => ({})),
+        getNextUp: vi.fn(async () => null),
         landedPlaybackState: () => null,
       },
     },

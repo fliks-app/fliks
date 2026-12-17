@@ -1,10 +1,11 @@
-import { AnimationCallbackEvent, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { AnimationCallbackEvent, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { Media } from '../../../core/services/api/media.service';
 import { BackgroundService } from '../../../core/services/background.service';
 import { kindOf, mediaDetailLink } from '../../../core/media-kinds';
-import { episodeCode, type NextUp } from '../../../shared/utils/media-play.util';
+import type { FeaturedItem } from '../../../core/services/api/streaming-api.service';
+import { episodeCode } from '../../../shared/utils/media-play.util';
 import { keepRouteFresh } from '../../../core/services/keep-route-fresh';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
@@ -19,13 +20,6 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { clearHeroTitle, clearPosterStamps, stampHeroTitle, stampPoster } from '../../utils/view-transition';
-
-/** The episode a series slide plays, with the loaded series it belongs to. */
-interface SeriesStart {
-  series: Media;
-  next: NextUp;
-  resuming: boolean;
-}
 
 /** A few featured titles, one at a time: backdrop through the global background, text swapped with the keyframes in the stylesheet.
  *  Before its items arrive it draws an empty frame of its final size, so the page under it never moves. */
@@ -50,7 +44,7 @@ interface SeriesStart {
 export class HeroCarouselComponent {
   protected readonly icons = icons;
 
-  readonly items = input.required<Media[]>();
+  readonly items = input.required<Pick<FeaturedItem, 'media' | 'nextUp'>[]>();
   readonly autoAdvanceMs = input(7000);
 
   private readonly background = inject(BackgroundService);
@@ -74,20 +68,16 @@ export class HeroCarouselComponent {
       clearTimeout(this.timer);
       this.background.suspend(this);
     },
-    // Episodes may have been watched meanwhile: each series resolves its next one again.
-    onAttach: () => {
-      this.episodes.set(new Map());
-      this.epoch.update((n) => n + 1);
-      this.claimBackdrop();
-    },
+    onAttach: () => this.claimBackdrop(),
   });
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly reducedMotion = mediaQuerySignal('(prefers-reduced-motion: reduce)');
 
-  protected readonly current = computed(() => {
+  private readonly currentItem = computed(() => {
     const list = this.items();
     return list.length ? list[this.index() % list.length] : null;
   });
+  protected readonly current = computed(() => this.currentItem()?.media ?? null);
   protected readonly running = computed(
     () =>
       !this.reducedMotion() && !this.hovered() && !this.focused() && !this.hidden() && !this.parked() && this.items().length > 1,
@@ -100,18 +90,14 @@ export class HeroCarouselComponent {
     return [m.year ? String(m.year) : '', runtime, (m.genres ?? []).slice(0, 2).join(', ')].filter(Boolean);
   });
 
-  /** The episode a series slide plays, resolved once per series while the page is on screen; null when none is on disk. */
-  private readonly episodes = signal(new Map<number, SeriesStart | null>());
-  /** Bumped on each return: re-resolves the slide on screen and drops answers fetched before it. */
-  private readonly epoch = signal(0);
-  /** What the primary button does: play (a series once its episode is known, with its code), else open the detail page. */
+  /** What the primary button does: play (a series when the server named its episode, with its code), else open the detail page. */
   protected readonly primary = computed<{ play: boolean; labelKey: string; code?: string }>(() => {
     const m = this.current();
     if (!m) return { play: false, labelKey: 'hero_carousel.details' };
     if (!kindOf(m.type).hasSeasons) return { play: true, labelKey: 'hero_carousel.play' };
-    const ep = this.episodes().get(m.id);
-    if (!ep) return { play: false, labelKey: 'hero_carousel.details' };
-    return { play: true, labelKey: ep.resuming ? 'hero_carousel.resume_episode' : 'hero_carousel.play_episode', code: episodeCode(ep.next) };
+    const next = this.currentItem()?.nextUp;
+    if (!next) return { play: false, labelKey: 'hero_carousel.details' };
+    return { play: true, labelKey: next.resuming ? 'hero_carousel.resume_episode' : 'hero_carousel.play_episode', code: episodeCode(next) };
   });
   protected readonly detailLink = computed(() => {
     const m = this.current();
@@ -119,18 +105,6 @@ export class HeroCarouselComponent {
   });
 
   constructor() {
-    effect(() => {
-      const m = this.current();
-      const epoch = this.epoch();
-      if (!m || !kindOf(m.type).hasSeasons || untracked(() => this.episodes().has(m.id))) return;
-      void this.start
-        .nextUpOf(m)
-        .then((r) => (r.next ? { series: r.media, next: r.next, resuming: r.resuming } : null))
-        .catch(() => null)
-        .then((v) => {
-          if (epoch === this.epoch()) this.episodes.update((map) => new Map(map).set(m.id, v));
-        });
-    });
     effect((onCleanup) => {
       if (!this.running()) return;
       this.index();
@@ -185,8 +159,8 @@ export class HeroCarouselComponent {
       void this.router.navigate(this.detailLink(), { state: { media: m } });
       return;
     }
-    const ep = this.episodes().get(m.id);
-    const started = ep ? this.start.playNext(ep.series, ep.next) : this.start.start(m);
+    const next = this.currentItem()?.nextUp;
+    const started = next ? this.start.playNext(m.id, next, { backdropUrl: m.fanartUrl ?? m.posterUrl }) : this.start.start(m);
     started.catch(() => {
       /* the global error toast reports it */
     });

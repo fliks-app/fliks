@@ -7,9 +7,8 @@ import { asBookMedia, readable, type BookMedia } from './api/book-media';
 import { BooksApiService } from './api/books-api.service';
 import type { BookDetail, BookEdition, BookFormatFamily } from './api/books.models';
 import { Media, MediaService } from './api/media.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { StreamingApiService, type NextUp } from './api/streaming-api.service';
 import { kindOf } from '../media-kinds';
-import { nextUp, type NextUp } from '../../shared/utils/media-play.util';
 import { MusicDownloadsService } from './music-downloads.service';
 import type { ContinueWatchingItem } from './api/streaming-api.service';
 import type { QueueItem } from './playback-queue.service';
@@ -111,33 +110,16 @@ export class MediaStartService {
     );
   }
 
-  /** The episode a series' Play launches (see {@link nextUp}), with the loaded series; `next` is null when no episode is on disk. */
-  async nextUpOf(media: StartTarget): Promise<{ media: Media; next: NextUp | null; resuming: boolean }> {
-    const [full, resume, watched] = await Promise.all([
-      this.mediaService.getOne(media.id),
-      this.streamingApi.getMediaResumeInfo(media.id).catch(() => null),
-      this.streamingApi.getWatchedEpisodeIds(media.id).catch(() => [] as number[]),
-    ]);
-    const next = nextUp(full, resume, new Set(watched));
-    return { media: full, next, resuming: !!next && next.episode.id === resume?.episodeId };
-  }
-
   private async startSeries(media: StartTarget, opts: { backdropUrl?: string | null }): Promise<void> {
-    const { media: full, next } = await this.nextUpOf(media);
-    if (!next) return void this.openDetail(full);
-    await this.playNext(full, next, opts);
+    const next = await this.streamingApi.getNextUp(media.id);
+    if (!next) return void this.openDetail(media);
+    await this.playNext(media.id, next, opts);
   }
 
-  /** Plays an episode a caller already resolved with {@link nextUpOf}, so what it labelled is what plays. */
-  playNext(series: Media, next: NextUp, opts: { backdropUrl?: string | null } = {}): Promise<void> {
+  /** Plays the episode the server picked; the output loads the series itself. */
+  playNext(mediaId: number, next: NextUp, opts: { backdropUrl?: string | null } = {}): Promise<void> {
     return this.playable.play(
-      {
-        fileId: next.file.id,
-        mediaId: series.id,
-        episodeId: next.episode.id,
-        media: series,
-        backdropUrl: opts.backdropUrl ?? next.episode.stillUrl ?? series.fanartUrl ?? series.posterUrl ?? null,
-      },
+      { fileId: next.mediaFileId, mediaId, episodeId: next.episodeId, backdropUrl: opts.backdropUrl ?? next.stillUrl },
       false,
     );
   }

@@ -1,24 +1,23 @@
 import { computed, type Signal } from '@angular/core';
 import type { TranslateService } from '@ngx-translate/core';
 import type { Episode, Media, Season } from '../../core/services/api/media.service';
-import type { MediaResumeInfo } from '../../core/services/api/streaming-api.service';
+import type { NextUp } from '../../core/services/api/streaming-api.service';
 import type { SpoilerService } from '../../core/services/spoiler.service';
 import { episodeBadgeLabel, filesForEpisode, hideShadowedEpisodes } from './media-detail.utils';
 import type { MediaFileRow } from './media-detail.utils';
-import { nextUp, type NextUp } from '../../shared/utils/media-play.util';
 
 export interface EpisodeViewHost {
   media(): Media | null;
   focusedEpisode(): Episode | null;
   focusedSeason(): Season | null;
   selectedFileId(): number | null;
-  resumeInfo(): MediaResumeInfo | null;
 }
 
 export interface EpisodeViewDeps {
   spoilers: SpoilerService;
   translate: TranslateService;
   watchedEpisodeIds: Signal<Set<number>>;
+  nextUp: Signal<NextUp | null>;
 }
 
 /** What the episode page and the series header derive from the loaded tree: the focused
@@ -121,24 +120,16 @@ export class EpisodeViewController {
       .sort((a, b) => a.seasonNumber - b.seasonNumber);
   });
 
-  /** Episode the header's Play launches: see {@link nextUp}. */
-  readonly nextPlayEpisode = computed<NextUp | null>(() => {
-    const m = this.host.media();
-    return m ? nextUp(m, this.host.resumeInfo(), this.deps.watchedEpisodeIds()) : null;
-  });
-
   /** Resume episode label for series header (e.g. "S01:E03 - Title") */
   readonly resumeEpisodeLabel = computed(() => {
-    const ctx = this.nextPlayEpisode();
-    if (!ctx) return null;
-    const sn = String(ctx.season.seasonNumber).padStart(2, '0');
-    const en = String(ctx.episode.episodeNumber).padStart(2, '0');
-    const code = `S${sn}:E${en}`;
-    return ctx.episode.title ? `${code} - ${ctx.episode.title}` : code;
+    const n = this.deps.nextUp();
+    if (!n) return null;
+    const code = `S${String(n.seasonNumber).padStart(2, '0')}:E${String(n.episodeNumber).padStart(2, '0')}`;
+    return n.episodeTitle ? `${code} - ${n.episodeTitle}` : code;
   });
 
-  readonly nextPlayEpisodeId = computed(() => this.nextPlayEpisode()?.episode.id);
-  readonly nextPlayMediaFileId = computed(() => this.nextPlayEpisode()?.file.id);
+  readonly nextPlayEpisodeId = computed(() => this.deps.nextUp()?.episodeId);
+  readonly nextPlayMediaFileId = computed(() => this.deps.nextUp()?.mediaFileId);
 
   constructor(
     private readonly host: EpisodeViewHost,

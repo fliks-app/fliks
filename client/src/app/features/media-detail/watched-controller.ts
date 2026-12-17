@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import type { Media, Season, Episode } from '../../core/services/api/media.service';
-import type { StreamingApiService } from '../../core/services/api/streaming-api.service';
+import type { NextUp, StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { filesForEpisode } from './media-detail.utils';
 import { kindOf } from '../../core/media-kinds';
 
@@ -14,6 +14,9 @@ export class WatchedController {
   readonly episodeIds = signal<Set<number>>(new Set());
   readonly episodeProgress = signal<Record<number, number>>({});
   readonly seasonBusy = signal<number | null>(null);
+  /** The episode the server says Play launches; read again after each toggle. */
+  readonly nextUp = signal<NextUp | null>(null);
+  private nextUpRead = 0;
 
   /** True iff every downloaded episode in a non-special season is watched; drives the series root toggle. */
   readonly seriesFullyWatched = computed(() => {
@@ -40,6 +43,16 @@ export class WatchedController {
   reset(): void {
     this.episodeIds.set(new Set());
     this.episodeProgress.set({});
+    this.nextUpRead++;
+    this.nextUp.set(null);
+  }
+
+  /** The latest read wins, so a slow answer never overwrites a newer one. */
+  private refreshNextUp(): void {
+    const m = this.host.media();
+    if (!m) return;
+    const read = ++this.nextUpRead;
+    void this.streamingApi.getNextUp(m.id).then((n) => read === this.nextUpRead && this.nextUp.set(n));
   }
 
   /** True iff every downloaded episode of `season` is watched. Drives the
@@ -75,6 +88,7 @@ export class WatchedController {
       }
       this.episodeIds.set(nextWatched);
       this.episodeProgress.set(nextProgress);
+      this.refreshNextUp();
     } catch {
       /* ignore — global error toast handles it */
     } finally {
@@ -93,6 +107,7 @@ export class WatchedController {
 
     try {
       await this.streamingApi.toggleWatched(mediaId, fileId, episode.id);
+      this.refreshNextUp();
     } catch {
       this.episodeIds.set(prev);
     }
@@ -101,6 +116,7 @@ export class WatchedController {
   /** Mirror the header's episode toggle (API already called): refresh local watched/progress for the surrounding cards. */
   onEpisodeToggledFromHeader(payload: { episodeId: number; watched: boolean }) {
     this.applyEpisodeLocal(payload.episodeId, payload.watched);
+    this.refreshNextUp();
   }
 
   private applyEpisodeLocal(episodeId: number, watched: boolean): void {
@@ -120,6 +136,7 @@ export class WatchedController {
     // Bulk toggle wipes every episode's positionSeconds server-side — mirror
     // that locally so progress bars on episode cards disappear immediately.
     this.episodeProgress.set({});
+    this.refreshNextUp();
     if (!payload.watched) {
       this.episodeIds.set(new Set());
       return;
