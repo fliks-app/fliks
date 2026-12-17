@@ -1,4 +1,4 @@
-import { parseWhatsNew, versionsToShow } from './whats-new-modal';
+import { parseWhatsNew, seenLater, versionsToShow } from './whats-new-modal';
 
 describe('parseWhatsNew', () => {
   const base = 'https://fliks.test/whats-new/7.0.0/';
@@ -47,5 +47,15 @@ describe('versionsToShow', () => {
 
   it('shows nothing again for a pre-release that already recorded itself as seen', () => {
     expect(versionsToShow(['6.0.0', '7.0.0'], '7.0.0-beta.1', '7.0.0-beta.1')).toEqual([]);
+  });
+});
+
+describe('seenLater', () => {
+  it('is true only for a newer release than the other side', () => {
+    expect(seenLater('7.7.0', '7.6.0')).toBe(true);
+    expect(seenLater('7.7.0', null)).toBe(true);
+    expect(seenLater('7.6.0', '7.6.0')).toBe(false);
+    expect(seenLater('7.5.0', '7.6.0')).toBe(false);
+    expect(seenLater(null, '7.6.0')).toBe(false);
   });
 });

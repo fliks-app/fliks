@@ -70,6 +70,11 @@ async function fetchText(url: string): Promise<string | null> {
   return res.ok && !res.headers.get('content-type')?.includes('html') ? res.text() : null;
 }
 
+/** True when `a` records notes newer than `b`. */
+export function seenLater(a: string | null, b: string | null): boolean {
+  return a !== null && (b === null || compareVersions(releaseOf(a), releaseOf(b)) > 0);
+}
+
 /** Carousel of `public/whats-new/<version>/<lang>.md` for the versions listed in `whats-new/index.json`, shown everywhere but TV, once per account. */
 @Component({
   selector: 'app-whats-new-modal',
@@ -106,11 +111,18 @@ export class WhatsNewModalComponent {
 
   private async showIfNew(id: number): Promise<void> {
     const current = environment.version;
+    const local = this.auth.user()?.whatsNewSeen ?? null;
     // The stored profile can predate notes seen on another device.
     await this.auth.refreshUser();
-    const user = this.auth.user();
-    const seen = user?.whatsNewSeen ?? null;
-    if (user?.id !== id || (seen !== null && compareVersions(releaseOf(seen), releaseOf(current)) >= 0)) return;
+    let user = this.auth.user();
+    if (user?.id !== id) return;
+    // Seen while the server was unreachable: it still holds the older version.
+    if (seenLater(local, user.whatsNewSeen ?? null)) {
+      this.markSeen(id, local!);
+      user = this.auth.user()!;
+    }
+    const seen = user.whatsNewSeen ?? null;
+    if (seen !== null && compareVersions(releaseOf(seen), releaseOf(current)) >= 0) return;
     if (await this.updatePending()) return;
     // An account without a value, or with the popup off, only records the version.
     if (seen === null || user.whatsNewEnabled === false) return this.markSeen(id, current);
@@ -138,11 +150,10 @@ export class WhatsNewModalComponent {
     this.dialog()?.nativeElement.showModal();
   }
 
+  /** Recorded locally at once, so an offline server doesn't show the notes again on every launch. */
   private markSeen(id: number, version: string): void {
-    this.api.update(id, { whatsNewSeen: version }, { skipErrorToast: true }).then(
-      () => this.auth.patchUser({ whatsNewSeen: version }),
-      () => undefined,
-    );
+    this.auth.patchUser({ whatsNewSeen: version });
+    this.api.update(id, { whatsNewSeen: version }, { skipErrorToast: true }).catch(() => undefined);
   }
 
   /** True when the PWA is about to reload into a newer version: its own notes will show then. */
