@@ -180,6 +180,17 @@ export interface MediaResumeInfo {
   episodeNumber?: number;
 }
 
+/** The episode a series' Play launches, decided by the server. */
+export interface NextUp {
+  episodeId: number;
+  seasonNumber: number;
+  episodeNumber: number;
+  episodeTitle: string | null;
+  stillUrl: string | null;
+  mediaFileId: number;
+  resuming: boolean;
+}
+
 export interface PlaybackState {
   id: number;
   mediaId: number;
@@ -236,6 +247,8 @@ export interface FeaturedItem {
   media: Media;
   reason: 'recommended' | 'recent';
   becauseTitle: string | null;
+  /** Null for a kind without seasons or with no episode on disk; absent from an older server. */
+  nextUp?: NextUp | null;
 }
 
 export interface RecommendationItem {
@@ -670,32 +683,48 @@ export class StreamingApiService {
     return firstValueFrom(this.http.get<T>(url));
   }
 
-  private static playbackUrls(mediaId: number, series: boolean): string[] {
+  private playbackUrls(mediaId: number, series: boolean): string[] {
     const base = `/api/playback/media/${mediaId}`;
-    return series ? [base, `${base}/watched-episodes`, `${base}/episode-progress`] : [base];
+    if (!series) return [base];
+    const urls = [base, `${base}/watched-episodes`, `${base}/episode-progress`];
+    return this.serverVersion.supports(SERVER_SINCE.nextUp) ? [...urls, `${base}/next-up`] : urls;
   }
 
   /** The warmed reads, once all have landed, taken without waiting; null while one is in flight. */
-  landedPlaybackState(mediaId: number, series: boolean): { resume: MediaResumeInfo | null; watchedIds?: number[]; progress?: Record<number, number> } | null {
-    const urls = StreamingApiService.playbackUrls(mediaId, series);
+  landedPlaybackState(
+    mediaId: number,
+    series: boolean,
+  ): { resume: MediaResumeInfo | null; watchedIds?: number[]; progress?: Record<number, number>; nextUp?: NextUp | null } | null {
+    const urls = this.playbackUrls(mediaId, series);
     const landed = urls.map((url) => this.warmed.get(url)?.landed);
     if (landed.some((l) => !l)) return null;
     urls.forEach((url) => this.warmed.delete(url));
-    const [resume, watchedIds, progress] = landed.map((l) => l!.value);
+    const [resume, watchedIds, progress, nextUp] = landed.map((l) => l!.value);
     return series
-      ? { resume: resume as MediaResumeInfo | null, watchedIds: watchedIds as number[], progress: progress as Record<number, number> }
+      ? {
+          resume: resume as MediaResumeInfo | null,
+          watchedIds: watchedIds as number[],
+          progress: progress as Record<number, number>,
+          nextUp: (nextUp as NextUp | null | undefined) ?? null,
+        }
       : { resume: resume as MediaResumeInfo | null };
   }
 
   /** Starts what a detail page reads first, so it lands before the page's view transition captures it. */
   warmPlaybackState(mediaId: number, series: boolean): void {
-    for (const url of StreamingApiService.playbackUrls(mediaId, series)) {
+    for (const url of this.playbackUrls(mediaId, series)) {
       if (this.warmed.has(url)) continue;
       const entry: { read: Promise<unknown>; landed?: { value: unknown } } = { read: firstValueFrom(this.http.get(url)) };
       entry.read.then((value) => (entry.landed = { value }), () => undefined);
       this.warmed.set(url, entry);
       setTimeout(() => this.warmed.get(url) === entry && this.warmed.delete(url), WARM_TTL_MS);
     }
+  }
+
+  /** The episode a series' Play launches; null when none is on disk or the server predates it. */
+  async getNextUp(mediaId: number): Promise<NextUp | null> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.nextUp))) return null;
+    return this.warmedOr<NextUp | null>(`/api/playback/media/${mediaId}/next-up`).catch(() => null);
   }
 
   getWatchedEpisodeIds(mediaId: number) {

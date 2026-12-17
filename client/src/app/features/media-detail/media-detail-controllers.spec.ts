@@ -5,7 +5,6 @@ import type { Episode, Media, Season } from '../../core/services/api/media.servi
 import type { LikesApiService } from '../../core/services/api/likes-api.service';
 import type { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { EpisodeViewController } from './episode-view-controller';
-import { nextUp } from '../../shared/utils/media-play.util';
 import { LikeController } from '../../shared/utils/like-controller';
 import { WatchedController } from './watched-controller';
 
@@ -89,34 +88,22 @@ describe('LikeController', () => {
   });
 });
 
-describe('EpisodeViewController.nextPlayEpisode', () => {
-  const media = series(
-    [season(1, 1, [ep(10, 1), ep(11, 2)]), season(2, 2, [ep(20, 1)])],
-    [10, 11, 20].map((id) => ({ id: id * 10, episodeId: id })),
-  );
-  function setup(watched: number[], resume: { episodeId: number; mediaFileId: number } | null = null) {
+describe('EpisodeViewController next up', () => {
+  const next = { episodeId: 11, seasonNumber: 1, episodeNumber: 2, episodeTitle: 'E2', stillUrl: null, mediaFileId: 110, resuming: false };
+  function setup(n: typeof next | null) {
     return new EpisodeViewController(
-      {
-        media: () => media,
-        focusedEpisode: () => null,
-        focusedSeason: () => null,
-        selectedFileId: () => null,
-        resumeInfo: () => resume as never,
-      },
-      { spoilers: {} as never, translate: {} as never, watchedEpisodeIds: signal(new Set(watched)) },
+      { media: () => null, focusedEpisode: () => null, focusedSeason: () => null, selectedFileId: () => null },
+      { spoilers: {} as never, translate: {} as never, watchedEpisodeIds: signal(new Set<number>()), nextUp: signal(n) },
     );
   }
 
-  it('prefers the resume target, then the first unwatched episode, then the first one', () => {
-    expect(setup([10], { episodeId: 20, mediaFileId: 5 }).nextPlayEpisode()?.file.id).toBe(5);
-    expect(setup([10]).nextPlayEpisodeId()).toBe(11);
-    expect(setup([10, 11, 20]).nextPlayEpisodeId()).toBe(10);
-    expect(setup([10]).resumeEpisodeLabel()).toBe('S01:E02 - E2');
+  it('reads the episode, its file and its label from the server next up', () => {
+    const c = setup(next);
+    expect([c.nextPlayEpisodeId(), c.nextPlayMediaFileId(), c.resumeEpisodeLabel()]).toEqual([11, 110, 'S01:E02 - E2']);
   });
 
-  it('picks the very episode the shared start path picks', () => {
-    for (const [watched, resume] of [[[10], { episodeId: 20, mediaFileId: 5 }], [[10], null], [[10, 11, 20], null], [[], null]] as const) {
-      expect(setup([...watched], resume).nextPlayEpisode()).toEqual(nextUp(media, resume as never, new Set(watched)));
-    }
+  it('shows no label without a next up', () => {
+    const c = setup(null);
+    expect([c.nextPlayEpisodeId(), c.resumeEpisodeLabel()]).toEqual([undefined, null]);
   });
 });

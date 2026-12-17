@@ -118,9 +118,8 @@ export class SeriesWorkComponent extends VideoWorkBase {
       focusedEpisode: () => this.focusedEpisode(),
       focusedSeason: () => this.focusedSeason(),
       selectedFileId: () => this.selectedFileId(),
-      resumeInfo: () => this.resumeInfo(),
     },
-    { spoilers: this.spoilers, translate: this.translate, watchedEpisodeIds: this.watched.episodeIds },
+    { spoilers: this.spoilers, translate: this.translate, watchedEpisodeIds: this.watched.episodeIds, nextUp: this.watched.nextUp },
   );
 
   /** The facts of every season and episode: the one place the page's acquisition statuses read from. */
@@ -357,17 +356,19 @@ export class SeriesWorkComponent extends VideoWorkBase {
   }
 
   protected override async fetchPlaybackState(id: number): Promise<TitlePlaybackState> {
-    const [resume, watchedIds, progress] = await Promise.all([
+    const [resume, watchedIds, progress, nextUp] = await Promise.all([
       this.streamingApi.getMediaResumeInfo(id).catch(() => null),
       this.streamingApi.getWatchedEpisodeIds(id).catch(() => [] as number[]),
       this.streamingApi.getEpisodeProgress(id).catch(() => ({}) as Record<number, number>),
+      this.streamingApi.getNextUp(id),
     ]);
-    return { resume, watchedIds, progress };
+    return { resume, watchedIds, progress, nextUp };
   }
 
-  protected override applyPlaybackState(m: Media, { resume: resumeInfo, watchedIds = [], progress = {} }: TitlePlaybackState): void {
+  protected override applyPlaybackState(m: Media, { resume: resumeInfo, watchedIds = [], progress = {}, nextUp = null }: TitlePlaybackState): void {
     this.playbackLoaded = true;
     this.applyResume(m, resumeInfo);
+    this.watched.nextUp.set(nextUp);
     const watchedSet = new Set(watchedIds);
     this.watched.episodeIds.set(watchedSet);
     this.watched.episodeProgress.set(progress);

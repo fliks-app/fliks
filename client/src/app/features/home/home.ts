@@ -8,7 +8,7 @@ import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MediaService, Media, CalendarEntry } from '../../core/services/api/media.service';
-import { StreamingApiService, ContinueWatchingItem, RecommendationItem, featuredSupported } from '../../core/services/api/streaming-api.service';
+import { StreamingApiService, ContinueWatchingItem, RecommendationItem, FeaturedItem, featuredSupported } from '../../core/services/api/streaming-api.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
@@ -185,10 +185,10 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly leavingLabel = (m: Media) => leavingLabel(this.translate, m.deleteAt!);
   private readonly recommendationsRaw = signal<RecommendationItem[]>([]);
   /** The carousel's picks; its own ids leave the recommendations row so the two never repeat. */
-  protected readonly featured = signal<Media[]>([]);
+  protected readonly featured = signal<FeaturedItem[]>([]);
   private readonly featuredLoaded = signal(false);
   readonly recommendations = computed(() => {
-    const shown = new Set(this.heroVisible() ? this.featured().map((m) => m.id) : []);
+    const shown = new Set(this.heroVisible() ? this.featured().map((f) => f.media.id) : []);
     return this.recommendationsRaw().filter((r) => !shown.has(r.media.id));
   });
   /** Accessible playlists ordered by last modification, for the "playlists" zone. */
@@ -552,7 +552,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       if (cw) this.continueWatchingRaw.set(cw);
       if (recs) this.recommendationsRaw.set(recs);
       if (featured) {
-        this.featured.set(featured.map((f) => f.media));
+        this.featured.set(featured);
         this.featuredLoaded.set(true);
       }
     } catch { /* ignore */ }

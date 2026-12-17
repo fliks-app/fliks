@@ -39,7 +39,7 @@ import {
   ReceivedRecommendation,
 } from '../../core/services/api/social-api.service';
 import { LikesApiService, LikedItem } from '../../core/services/api/likes-api.service';
-import { StreamingApiService, featuredSupported } from '../../core/services/api/streaming-api.service';
+import { StreamingApiService, featuredSupported, type FeaturedItem } from '../../core/services/api/streaming-api.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
@@ -300,7 +300,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly libraryIcon = libraryIcon;
   protected readonly libraryColor = (lib: LibrarySummary) => libraryColorVar(lib.color);
   /** The carousel above the tabs, the same on every view. */
-  protected readonly featured = signal<Media[]>([]);
+  protected readonly featured = signal<FeaturedItem[]>([]);
   /** The library the picks answered for. Until then, the library itself included, the carousel keeps its place from the
    *  first frame, so the tabs never move down; an empty answer gives the place back once. */
   private readonly featuredOf = signal<number | undefined>(undefined);
@@ -345,7 +345,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       if (opts.force) this.featuredOf.set(id);
       return;
     }
-    this.featured.set(list.map((f) => f.media));
+    this.featured.set(list);
     this.featuredOf.set(id);
   }
   readonly mixedLibrary = computed(() => (this.library()?.mediaTypes.length ?? 0) > 1);
