@@ -41,6 +41,7 @@ const EXPECTED: Record<EngineKind, EngineTraits> = {
     rendersStyledSubtitles: true,
     readsContainerSubtitles: true,
     supportsImageSubtitles: true,
+    sideloadsImageSubtitles: true,
     sideloadsDirectPlaySubtitles: true,
     probesSegZero: true,
     supportsDirectPlay: true,
