@@ -61,19 +61,21 @@
       >
         {{ 'whats_new.previous' | translate }}
       </button>
-      <!-- A phone has no room for a dozen dots between the buttons: they take their own row above. -->
-      <div class="flex gap-2 order-first basis-full justify-center sm:order-none sm:basis-auto">
-        @for (slide of slides(); track $index) {
-          <button
-            class="h-2 rounded-full transition-all"
-            [class]="$index === index() ? 'w-6 bg-primary' : 'w-2 bg-base-content/40'"
-            [class.ml-3]="startsGroup($index)"
-            [attr.aria-label]="slide.title"
-            [attr.aria-current]="$index === index()"
-            (click)="go($index)"
-          ></button>
-        }
-      </div>
+      @if (slides().length > 1) {
+        <!-- A phone has no room for a dozen dots between the buttons: they take their own row above. -->
+        <div class="flex gap-2 order-first basis-full justify-center sm:order-none sm:basis-auto">
+          @for (slide of slides(); track $index) {
+            <button
+              class="h-2 rounded-full transition-all"
+              [class]="$index === index() ? 'w-6 bg-primary' : 'w-2 bg-base-content/40'"
+              [class.ml-3]="startsGroup($index)"
+              [attr.aria-label]="slide.title"
+              [attr.aria-current]="$index === index()"
+              (click)="go($index)"
+            ></button>
+          }
+        </div>
+      }
       <button class="btn btn-primary rounded-full px-5 min-w-28" (click)="next()">
         {{ (index() === slides().length - 1 ? 'whats_new.done' : 'whats_new.next') | translate }}
       </button>
