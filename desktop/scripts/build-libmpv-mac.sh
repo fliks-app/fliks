@@ -34,9 +34,9 @@ DAV1D_VERSION=1.5.5
 UNIBREAK_VERSION=6.1
 LIBASS_VERSION=0.17.4
 FFMPEG_VERSION=8.1.2
-LIBPLACEBO_VERSION=v7.351.0
-LIBPLACEBO_COMMIT=3188549fba13bbdf3a5a98de2a38c2e71f04e21e
-MPV_VERSION=0.41.0
+LIBPLACEBO_VERSION=v7.387.0
+LIBPLACEBO_COMMIT=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+MPV_VERSION=0.42.0
 
 PREFIX="$WORK/prefix"
 SRC="$WORK/src"
@@ -218,7 +218,7 @@ fi
 
 step mpv
 fetch "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VERSION.tar.gz" \
-  ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209 mpv.tar.gz
+  bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd mpv.tar.gz
 rm -rf "$SRC/mpv-$MPV_VERSION" "$BUILD/mpv"; tar -xf "$SRC/mpv.tar.gz" -C "$SRC"
 # gnu_symbol_visibility only covers mpv's own objects; the static FFmpeg, libass
 # and libplacebo archives would re-export ~1400 symbols without this list.
