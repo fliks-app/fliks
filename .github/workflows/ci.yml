@@ -88,7 +88,7 @@ jobs:
             echo "macos=$(hit '^(macos/|scripts/embedded-postgres\.conf$)')"
             echo "ios_push=$(hit '^client/ios/App/(FliksPush[^/]*/|FliksNotificationService/|Push/|App/(StoredSessions|SessionVaultPlugin|AppDelegate)\.swift)')"
             echo "receiver=$(hit '^(cast-receiver/|server/public/emoji/)')"
-            echo "libmpv_mac=$(hit '^desktop/(scripts/(build-libmpv-mac|verify-libmpv-mac|verify-minos-mac)\.sh|native/(binding\.gyp|player_mac/))')"
+            echo "libmpv_mac=$(hit '^desktop/(scripts/(build-libmpv-mac|verify-libmpv-mac|verify-minos-mac)\.sh|scripts/mpv-patches/|native/(binding\.gyp|player_mac/))')"
           } | tee -a "$GITHUB_OUTPUT"
 
   # Added lines only: older files carry dashes. A data fixture that tests a dash spells it with its escape.
