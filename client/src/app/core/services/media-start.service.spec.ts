@@ -18,7 +18,7 @@ const book = (editions: unknown[], progress: unknown = null, series: unknown[] =
 });
 const issue = (o: Record<string, unknown>) => ({ itemId: 1, mediaFileId: 1, kind: 'issue', finished: false, progression: null, ...o });
 
-function setup(full?: unknown, tracks: unknown[] = [], resume: unknown = null, watched: number[] = []) {
+function setup(full?: unknown, tracks: unknown[] = [], nextUp: unknown = null) {
   const router = { navigate: vi.fn().mockResolvedValue(true) };
   const playable = { play: vi.fn().mockResolvedValue(undefined), resume: vi.fn().mockResolvedValue(undefined), playFromPlaylist: vi.fn().mockResolvedValue(true) };
   const audio = { play: vi.fn().mockResolvedValue(undefined), playTracks: vi.fn().mockResolvedValue(undefined) };
@@ -33,7 +33,7 @@ function setup(full?: unknown, tracks: unknown[] = [], resume: unknown = null, w
       { provide: AudioPlayerService, useValue: audio },
       { provide: PlaybackQueueService, useValue: queue },
       { provide: MediaService, useValue: media },
-      { provide: StreamingApiService, useValue: { getMediaResumeInfo: vi.fn().mockResolvedValue(resume), getWatchedEpisodeIds: vi.fn().mockResolvedValue(watched) } },
+      { provide: StreamingApiService, useValue: { getNextUp: vi.fn().mockResolvedValue(nextUp) } },
       { provide: BooksApiService, useValue: books },
       { provide: MusicDownloadsService, useValue: music },
     ],
@@ -48,15 +48,11 @@ describe('MediaStartService', () => {
     expect(h.playable.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 9, mediaId: 3 }), false);
   });
 
-  it('starts a series at the episode to resume, else the next unwatched one', async () => {
-    const series = { id: 7, type: 'series', files: [{ id: 100, episodeId: 10 }, { id: 110, episodeId: 11 }], seasons: [{ id: 1, seasonNumber: 1, episodes: [{ id: 10, episodeNumber: 1, hasFile: true }, { id: 11, episodeNumber: 2, hasFile: true }] }] };
-    const next = setup(series, [], null, [10]);
-    await next.svc.start({ id: 7, type: 'series' } as any);
-    expect(next.playable.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 110, episodeId: 11, mediaId: 7 }), false);
-    TestBed.resetTestingModule();
-    const resume = setup(series, [], { episodeId: 10, mediaFileId: 100 }, [10]);
-    await resume.svc.start({ id: 7, type: 'series' } as any);
-    expect(resume.playable.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 100, episodeId: 10 }), false);
+  it('starts a series at the episode the server names', async () => {
+    const next = { episodeId: 11, seasonNumber: 1, episodeNumber: 2, episodeTitle: null, stillUrl: null, mediaFileId: 110, resuming: false };
+    const h = setup(undefined, [], next);
+    await h.svc.start({ id: 7, type: 'series' } as any);
+    expect(h.playable.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 110, episodeId: 11, mediaId: 7 }), false);
   });
 
   it('opens the detail page of a series with nothing on disk', async () => {

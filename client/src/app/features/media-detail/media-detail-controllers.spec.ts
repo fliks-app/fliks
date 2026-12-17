@@ -19,7 +19,7 @@ describe('WatchedController', () => {
   const m = series([season(1, 1, [ep(10, 1), ep(11, 2, false)]), season(2, 0, [ep(20, 1)])]);
 
   it('marks every downloaded episode of a non-special season when the series is toggled watched', () => {
-    const c = new WatchedController({ media: () => m }, {} as StreamingApiService);
+    const c = new WatchedController({ media: () => m }, { getNextUp: async () => null } as unknown as StreamingApiService);
     c.episodeProgress.set({ 10: 30 });
     c.onSeriesToggled({ watched: true });
     expect([...c.episodeIds()]).toEqual([10]);
@@ -30,7 +30,7 @@ describe('WatchedController', () => {
   });
 
   it('flips an episode optimistically and puts it back when the call fails', async () => {
-    const api = { toggleWatched: vi.fn().mockRejectedValue(new Error('x')) };
+    const api = { toggleWatched: vi.fn().mockRejectedValue(new Error('x')), getNextUp: vi.fn().mockResolvedValue(null) };
     const withFile = series([season(1, 1, [ep(10, 1)])], [{ id: 99, episodeId: 10 }]);
     const c = new WatchedController({ media: () => withFile }, api as unknown as StreamingApiService);
     await c.onToggleEpisodeWatched(7, ep(10, 1), true);
