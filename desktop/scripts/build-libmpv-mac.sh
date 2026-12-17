@@ -220,6 +220,9 @@ step mpv
 fetch "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VERSION.tar.gz" \
   bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd mpv.tar.gz
 rm -rf "$SRC/mpv-$MPV_VERSION" "$BUILD/mpv"; tar -xf "$SRC/mpv.tar.gz" -C "$SRC"
+# Upstream f32e7ef1e8 (after 0.42.0): 0.42.0 does not build with Vulkan disabled.
+sed -i '' 's/layer as? MetalLayer {/layer as? CAMetalLayer {/' "$SRC/mpv-$MPV_VERSION/video/out/mac/view.swift"
+grep -q 'layer as? CAMetalLayer {' "$SRC/mpv-$MPV_VERSION/video/out/mac/view.swift"
 # gnu_symbol_visibility only covers mpv's own objects; the static FFmpeg, libass
 # and libplacebo archives would re-export ~1400 symbols without this list.
 printf '_mpv_*\n' > "$WORK/libmpv.exp"
