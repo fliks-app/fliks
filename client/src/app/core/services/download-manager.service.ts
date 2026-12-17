@@ -461,6 +461,7 @@ export class DownloadManagerService {
     task.sessionId = playbackInfo.sessionId;
     task.offlineCrop = offlineCropOf(playbackInfo);
     task.offlineEdl = playbackInfo.edl;
+    task.offlineMarkers = playbackInfo.markers;
 
     this.titles.set(taskId, { title, episode });
     this.persistTask(task);

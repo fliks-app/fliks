@@ -1,9 +1,9 @@
 import { Injectable, Signal, effect, inject, signal, untracked } from '@angular/core';
-import { episodeLabel } from '../../../shared/utils/media-play.util';
+import { episodeLabel, seriesEpisodeLabel } from '../../../shared/utils/media-play.util';
 import { Media, MediaService } from '../api/media.service';
 import { MusicApiService } from '../api/music-api.service';
 import type { MusicTrackRequest } from '../audio-player/music-queue';
-import type { DownloadTask } from '../download-cache.service';
+import { downloadEpisode, type DownloadTask } from '../download-cache.service';
 import type { MediaType } from '../../enums/media-type.enum';
 
 /** What identifies a playing item; every output exposes this and nothing more. */
@@ -164,11 +164,11 @@ export class NowPlayingMetadataService {
 
   /** The header of a downloaded item, which has to show without the network. */
   describeDownload(task: DownloadTask): NowPlayingMetadata {
-    const m = /^S(\d+)E(\d+)\s*(.*)$/.exec(task.episodeLabel ?? '');
+    const ep = downloadEpisode(task);
     return {
       ...NO_NOW_PLAYING,
       title: task.media?.title ?? '',
-      episodeLabel: m ? `S${+m[1]}:E${+m[2]}${m[3] ? ` - ${m[3]}` : ''}` : (task.episodeLabel ?? ''),
+      episodeLabel: ep.season != null && ep.episode != null ? seriesEpisodeLabel(ep.season, ep.episode, ep.title) : ep.title,
       logoUrl: task.media?.logoUrl ?? null,
     };
   }

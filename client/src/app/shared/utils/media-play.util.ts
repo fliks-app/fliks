@@ -2,6 +2,7 @@ import type { Media } from '../../core/services/api/media.service';
 import type { NextUp } from '../../core/services/api/streaming-api.service';
 import { QueueItem } from '../../core/services/playback-queue.service';
 import { kindOf } from '../../core/media-kinds';
+import { downloadEpisode, type DownloadTask } from '../../core/services/download-cache.service';
 
 /** One entry of {@link Media.files}. */
 export type MediaFile = NonNullable<Media['files']>[number];
@@ -19,44 +20,60 @@ export function resolvePlayableFile(
   return files.find((f) => f.episodeId == null) ?? files[0] ?? null;
 }
 
-/** The series' episodes as queue items in S/E order, excluding specials and episodes with no available file; empty for non-series. */
+/** `S1:E2 - title`, the episode line of the player header and the queue. */
+export function seriesEpisodeLabel(season: number, episode: number, title?: string | null): string {
+  return `S${season}:E${episode}${title ? ` - ${title}` : ''}`;
+}
+
+interface SeriesEpisode {
+  season: number | null;
+  episode: number | null;
+  episodeId: number;
+  mediaFileId: number;
+  title?: string | null;
+  stillUrl?: string | null;
+}
+
+/** Playable episodes as queue items in S/E order, without specials or episodes whose season is unknown. */
+function toSeriesQueue(media: Pick<QueueItem, 'mediaId' | 'title' | 'fanartUrl'>, episodes: SeriesEpisode[]): QueueItem[] {
+  return episodes
+    .filter((e): e is SeriesEpisode & { season: number } => (e.season ?? 0) > 0)
+    .sort((a, b) => a.season - b.season || (a.episode ?? 0) - (b.episode ?? 0))
+    .map((e) => ({
+      ...media,
+      episodeId: e.episodeId,
+      mediaFileId: e.mediaFileId,
+      episodeTitle: seriesEpisodeLabel(e.season, e.episode ?? 0, e.title),
+      stillUrl: e.stillUrl ?? null,
+    }));
+}
+
+/** The series' episodes that have a file, as queue items; empty for non-series. */
 export function buildSeriesQueueItems(m: Media): QueueItem[] {
   if (!kindOf(m.type).hasSeasons || !m.seasons?.length) return [];
-  const flat: {
-    seasonNumber: number;
-    episodeNumber: number;
-    id: number;
-    title?: string | null;
-    stillUrl?: string | null;
-  }[] = [];
+  const episodes: SeriesEpisode[] = [];
   for (const s of m.seasons) {
-    if ((s.seasonNumber ?? 0) <= 0) continue;
     for (const ep of s.episodes ?? []) {
-      flat.push({
-        seasonNumber: s.seasonNumber,
-        episodeNumber: ep.episodeNumber ?? 0,
-        id: ep.id,
+      const file = (m.files ?? []).find((f) => f.episodeId === ep.id);
+      if (!file) continue;
+      episodes.push({
+        season: s.seasonNumber,
+        episode: ep.episodeNumber ?? 0,
+        episodeId: ep.id,
+        mediaFileId: file.id,
         title: ep.title,
         stillUrl: ep.stillUrl,
       });
     }
   }
-  flat.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
-  const items: QueueItem[] = [];
-  for (const e of flat) {
-    const file = (m.files ?? []).find((f) => f.episodeId === e.id);
-    if (!file) continue;
-    items.push({
-      mediaId: m.id,
-      episodeId: e.id,
-      mediaFileId: file.id,
-      title: m.title,
-      episodeTitle: `S${e.seasonNumber}:E${e.episodeNumber}${e.title ? ` - ${e.title}` : ''}`,
-      fanartUrl: m.fanartUrl,
-      stillUrl: e.stillUrl ?? null,
-    });
-  }
-  return items;
+  return toSeriesQueue({ mediaId: m.id, title: m.title, fanartUrl: m.fanartUrl }, episodes);
+}
+
+/** The series' finished downloads as queue items: the series as the device knows it without the server. */
+export function buildDownloadedSeriesQueueItems(tasks: readonly DownloadTask[], mediaId: number): QueueItem[] {
+  const ready = tasks.filter((t) => t.mediaId === mediaId && t.episodeId != null && t.status === 'ready');
+  const episodes = ready.map((t) => ({ ...downloadEpisode(t), episodeId: t.episodeId!, mediaFileId: t.mediaFileId }));
+  return toSeriesQueue({ mediaId, title: ready[0]?.media?.title ?? '' }, episodes);
 }
 
 /** The item after `episodeId` in {@link buildSeriesQueueItems}, or null on the
@@ -71,7 +88,7 @@ export function resolveNextEpisodeItem(m: Media, episodeId: number): QueueItem |
 export function episodeLabel(m: Pick<Media, 'seasons'>, episodeId: number): string | null {
   for (const season of m.seasons ?? []) {
     const ep = season.episodes?.find((e) => e.id === episodeId);
-    if (ep) return `S${season.seasonNumber}:E${ep.episodeNumber}${ep.title ? ` - ${ep.title}` : ''}`;
+    if (ep) return seriesEpisodeLabel(season.seasonNumber, ep.episodeNumber, ep.title);
   }
   return null;
 }

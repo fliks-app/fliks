@@ -6,6 +6,7 @@ import type { OfflineCrop } from '../utils/player.utils';
 import type { EdlRange } from '../utils/edl-policy';
 import { normalizeStatus, type DownloadStatus } from './download-status';
 import type { MusicTrackRequest } from './audio-player/music-queue';
+import type { PlaybackInfoResponse } from './api/streaming-api.service';
 
 /** Client-side download task tracked in localStorage. */
 export interface OfflineSubtitle {
@@ -70,6 +71,8 @@ export interface DownloadTask {
   offlineCrop?: OfflineCrop;
   /** `.edl` ranges captured at download time, on the playback clock of the stored copy. */
   offlineEdl?: EdlRange[];
+  /** Intro and credits markers captured at download time. */
+  offlineMarkers?: PlaybackInfoResponse['markers'];
   /** Audio stream info for offline audio track picker. */
   audioStreams?: { language?: string; languageTag?: string; title?: string; codec?: string; channels?: number }[];
   /** Set on a book download: the files sit in the book store, not in an HLS bundle. */
@@ -81,6 +84,20 @@ export interface DownloadTask {
     type: string;
     /** Title logo, kept so the offline player header has it. */
     logoUrl?: string | null;
+  };
+}
+
+/** A download's season, episode and title; tasks saved before the numbers were stored only have the `S01E02 Title` label. */
+export function downloadEpisode(t: Pick<DownloadTask, 'seasonNumber' | 'episodeNumber' | 'episodeLabel'>): {
+  season: number | null;
+  episode: number | null;
+  title: string;
+} {
+  const m = /^S(\d+)E(\d+)\s*(.*)$/i.exec(t.episodeLabel ?? '');
+  return {
+    season: t.seasonNumber ?? (m ? Number(m[1]) : null),
+    episode: t.episodeNumber ?? (m ? Number(m[2]) : null),
+    title: m ? m[3] : (t.episodeLabel ?? ''),
   };
 }
 

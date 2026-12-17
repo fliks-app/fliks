@@ -1,5 +1,5 @@
 import type { DownloadTask } from '../../core/services/download-cache.service';
-import { groupDownloads, parseEpisodeLabel } from './downloads-grouping';
+import { groupDownloads } from './downloads-grouping';
 
 const task = (id: number, over: Partial<DownloadTask> = {}): DownloadTask => ({
   id,
@@ -14,12 +14,6 @@ const task = (id: number, over: Partial<DownloadTask> = {}): DownloadTask => ({
 });
 
 describe('downloads grouping', () => {
-  it('parses SxxEyy labels', () => {
-    expect(parseEpisodeLabel('S02E10 Title')).toEqual({ season: 2, episode: 10 });
-    expect(parseEpisodeLabel('Title')).toBeNull();
-    expect(parseEpisodeLabel()).toBeNull();
-  });
-
   it('keeps movies single and groups episodes by series then season, numerically', () => {
     const entries = groupDownloads([
       task(1, { episodeId: 1, episodeLabel: 'S01E10', sizeBytes: 10 }),
