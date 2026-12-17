@@ -106,7 +106,7 @@ final class FlixDownloadNotifications {
         // Samsung's collapsed progress layout shows only the title and the bar, so the percentage joins the title.
         String title = name + " · " + percent + "%";
 
-        NotificationCompat.Builder b = base(ctx)
+        NotificationCompat.Builder b = base(ctx, FlixDownloadUtil.FOREGROUND_NOTIFICATION_ID)
             .setSmallIcon(paused ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(text)
@@ -138,7 +138,7 @@ final class FlixDownloadNotifications {
         int id = itemId(d.request.id);
         if (d.state == Download.STATE_COMPLETED || d.state == Download.STATE_FAILED) {
             boolean ok = d.state == Download.STATE_COMPLETED;
-            nm.notify(id, base(ctx)
+            nm.notify(id, base(ctx, id)
                 .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(titleOf(ctx, d))
                 .setContentText(str(ctx, ok ? "complete" : "failed", ""))
@@ -172,11 +172,12 @@ final class FlixDownloadNotifications {
         else nm.cancel(id);
     }
 
-    private static NotificationCompat.Builder base(Context ctx) {
+    /** {@code notificationId} gives each notification its own tap intent, so each is opened once. */
+    private static NotificationCompat.Builder base(Context ctx, int notificationId) {
         Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
-        open.putExtra(EXTRA_OPEN_DOWNLOADS, true);
+        MainActivity.oneShot(open).putExtra(EXTRA_OPEN_DOWNLOADS, true);
         return new NotificationCompat.Builder(ctx, FlixDownloadUtil.DOWNLOAD_CHANNEL_ID)
-            .setContentIntent(PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(ctx, notificationId, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .setCategory(NotificationCompat.CATEGORY_PROGRESS);
     }
 

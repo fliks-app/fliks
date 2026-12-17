@@ -1,12 +1,9 @@
 import { Component, computed, effect, inject, untracked, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter, take } from 'rxjs';
+import { Router, RouterOutlet } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { Immersive } from './core/plugins/immersive.plugin';
 import { App as CapApp } from '@capacitor/app';
 import { hasPending } from './core/services/oidc';
-import { SplashScreen } from '@capacitor/splash-screen';
 import { AuthService } from './core/services/auth.service';
 import { PartySync } from './core/services/party/party-sync';
 import { CastPartyRelayService } from './core/services/party/cast-party-relay.service';
@@ -155,23 +152,6 @@ export class App implements OnInit, OnDestroy {
       void import('./core/plugins/web-auth.plugin').then((m) =>
         m.listenOidcCallbacks((route) => void this.router.navigateByUrl(route), hasPending, () => !!this.auth.user()),
       );
-
-      // Hide the native splash (launchAutoHide:false) on the first NavigationEnd, once real content has rendered.
-      this.router.events.pipe(
-        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-        take(1),
-      ).subscribe(() => {
-        // Defer one frame so the rendered template has actually painted before
-        // the splash fades out — otherwise the user briefly sees a blank app.
-        requestAnimationFrame(() => {
-          void SplashScreen.hide({ fadeOutDuration: 200 });
-          // Cold start: splash teardown drops the window insets, leaving the status bar opaque; re-assert edge-to-edge after hide() settles
-          // (chaining directly on hide() resolves too early).
-          if (Capacitor.getPlatform() === 'android') {
-            setTimeout(() => void Immersive.applyEdgeToEdge().catch(() => {}), 200);
-          }
-        });
-      });
 
       CapApp.addListener('backButton', () => {
         this.handleBackButton();

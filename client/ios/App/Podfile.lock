@@ -1,5 +1,5 @@
 PODS:
-  - Capacitor (9.1.0)
+  - Capacitor (9.2.0)
   - CapacitorApp (9.0.2):
     - Capacitor
   - CapacitorBrowser (9.0.2):
@@ -17,8 +17,6 @@ PODS:
     - Capacitor
   - CapacitorShare (9.0.2):
     - Capacitor
-  - CapacitorSplashScreen (9.0.2):
-    - Capacitor
   - google-cast-sdk (4.8.4)
   - IONFilesystemLib (2.0.1)
 
@@ -32,7 +30,6 @@ DEPENDENCIES:
   - "CapacitorNetwork (from `../../node_modules/@capacitor/network`)"
   - "CapacitorPreferences (from `../../node_modules/@capacitor/preferences`)"
   - "CapacitorShare (from `../../node_modules/@capacitor/share`)"
-  - "CapacitorSplashScreen (from `../../node_modules/@capacitor/splash-screen`)"
   - google-cast-sdk (~> 4.8)
 
 SPEC REPOS:
@@ -59,23 +56,20 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/preferences"
   CapacitorShare:
     :path: "../../node_modules/@capacitor/share"
-  CapacitorSplashScreen:
-    :path: "../../node_modules/@capacitor/splash-screen"
 
 SPEC CHECKSUMS:
-  Capacitor: 8452a7a15cf2fedc0c3788745e1136e9b87bce42
-  CapacitorApp: 4b00545c6136b0e07fcee4ed6fb4181c43c441c4
-  CapacitorBrowser: 88c1ed5fc23a6a4955d881e173d05dadfb8d2e89
-  CapacitorDevice: e824b73f7ee1fb58d47840b173bee2aacb0ada47
-  CapacitorFilesystem: 7c6d728f0cbc772160e7403bb48636d188a23e75
-  CapacitorKeyboard: 95efecc28f175b5b9c8133f376dbf960bfc17120
-  CapacitorNetwork: a713bae441f6b3698d56097b0e72fd4e883a74b1
-  CapacitorPreferences: ded43848490f291ba662d04aaf53b848686f6a82
-  CapacitorShare: bcff2a0c71c2f6c231d2f5c54ad1c8f11b12dfd3
-  CapacitorSplashScreen: 793f91232157876d40b77c0fe70e8aa7e0de1beb
+  Capacitor: 6affe93abfb3564dcf46873da037b79c8c9aa841
+  CapacitorApp: 7a7b06d9bb54e629b82bc00257dc4ff129c6763e
+  CapacitorBrowser: 1349ea902f98fc1ed9caef8da1504d33f2474eb0
+  CapacitorDevice: fe3816deb5bb46369d244d49f049bc990e2b248c
+  CapacitorFilesystem: a8855b604ae1228e6a2239a7e362e9327d58e51f
+  CapacitorKeyboard: e83f70475eba1ad40d04ea1bc91789a844058d76
+  CapacitorNetwork: b66377d2511588a5d881dee83b1fafb5a946c483
+  CapacitorPreferences: f24628d14d2b79cb5fedd83a6e62374a50cb8954
+  CapacitorShare: acfea262a5272b101b13a8ab1d69582a1d9237bb
   google-cast-sdk: 32f65af50d164e3c475e79ad123db3cc26fbcd37
   IONFilesystemLib: 306469e4c563f61de82d7bca2bbfed9e64d1b2d2
 
-PODFILE CHECKSUM: 8492f9ee2abdc2ba52eb51a8615eba172f1ed9c0
+PODFILE CHECKSUM: 45966ccb753f74057d52dcf68fdaaa6fe70c0c31
 
 COCOAPODS: 1.16.2

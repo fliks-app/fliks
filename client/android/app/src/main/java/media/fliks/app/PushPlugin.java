@@ -225,7 +225,6 @@ public class PushPlugin extends Plugin {
         String server = intent.getStringExtra(PushNotifier.EXTRA_SERVER);
         String user = intent.getStringExtra(PushNotifier.EXTRA_USER);
         String tag = intent.getStringExtra(PushNotifier.EXTRA_TAG);
-        intent.removeExtra(PushNotifier.EXTRA_URL);
         if (tag != null) PushNotifier.cancel(ctx, tag);
         if (url == null || url.isEmpty()) return;
         // The extras are not trusted: only a session this device holds a subscription for is forwarded.

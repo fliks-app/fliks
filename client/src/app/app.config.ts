@@ -35,6 +35,7 @@ import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
 [localeEn, localeFr, localeEs, localeDe, localeIt, localePt].forEach(registerLocaleData);
 import { preloadVideoDetailPages, routes } from './app.routes';
 import { whenIdle } from './core/utils/when-idle';
+import { hideLaunchScreenOnFirstPage } from './core/utils/launch-screen';
 import { resolveInitialLocale, DEFAULT_LOCALE } from './core/constants/app-locale';
 import { serverUrlInterceptor } from './core/interceptors/server-url.interceptor';
 import { credentialsInterceptor } from './core/interceptors/credentials.interceptor';
@@ -118,6 +119,7 @@ export const appConfig: ApplicationConfig = {
     { provide: ErrorHandler, useClass: AppErrorHandler },
     provideZonelessChangeDetection(),
     provideAppInitializer(loadPersistedState),
+    provideAppInitializer(hideLaunchScreenOnFirstPage),
     // Instantiated at launch so a notification tap is handled on any page.
     provideAppInitializer(() => void inject(PushService)),
     provideAppInitializer(() => void inject(ShellLanguageService)),

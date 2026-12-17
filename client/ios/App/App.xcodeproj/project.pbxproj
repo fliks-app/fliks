@@ -26,6 +26,7 @@
 		71341FA2F278CDBBCBA36D97 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B7D38D4C0C960DAD1D945B5A /* Localizable.strings */; };
 		722AA908B0EFB6D9C5D823FB /* PushStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E824DE4C0A219E49AA346A /* PushStore.swift */; };
 		79822AAD3016E70BE5CD5A83 /* BundledText.swift in Sources */ = {isa = PBXBuildFile; fileRef = E602C63295CCFAA90DB4CE13 /* BundledText.swift */; };
+		7CEE312ABDA510BF6342727D /* splash-logo@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = B3935820EDF6D4A5A0B11452 /* splash-logo@3x.png */; };
 		8EC13A645AB0A3781521BCA1 /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFBB3FB5003BF8A113A43BF /* PushRelay.swift */; };
 		9C2BCC01916B819D1E233AEE /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEFBB3FB5003BF8A113A43BF /* PushRelay.swift */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
@@ -41,6 +42,7 @@
 		C1C0000000000000000A0002 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
 		C1C0000000000000000A0003 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C0000000000000000F0001 /* Keychain.swift */; };
 		C7DE5EC0740E18AE7F2C32B8 /* PushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EAB82DEF990FC867EB3A259 /* PushPlugin.swift */; };
+		CF0BB1FBE9B288C5A6C1A059 /* splash-logo@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 9B7C508EEE0039B138552642 /* splash-logo@2x.png */; };
 		D8CF1F0AE41B7CE25C014719 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202EEC1969DA16E6AB79EA32 /* PushNotifications.swift */; };
 		DDA1A6BB527B466CBB92C6F9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6F95214B133B7B5140D7D297 /* Foundation.framework */; };
 		DFF3BCB3A2B4F8B24CB89B95 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07942ED5C199A687191A184 /* App.swift */; };
@@ -56,6 +58,7 @@
 		F1000001AAAA000000000008 /* SubtitleOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000018 /* SubtitleOverlayView.swift */; };
 		F1000001AAAA000000000009 /* DownloadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA000000000019 /* DownloadPlugin.swift */; };
 		F1000001AAAA00000000000A /* OrientationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA00000000001A /* OrientationPlugin.swift */; };
+		1A5C00000000000000000B01 /* LaunchScreenPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A5C00000000000000000F01 /* LaunchScreenPlugin.swift */; };
 		F1000001AAAA00000000000B /* BackGesturePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA00000000001B /* BackGesturePlugin.swift */; };
 		F1000001AAAA0000000000A92 /* RemoteNotificationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000A91 /* RemoteNotificationPlugin.swift */; };
 		F1000001AAAA0000000000C2 /* CalendarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001AAAA0000000000C1 /* CalendarPlugin.swift */; };
@@ -145,10 +148,12 @@
 		8546BB7ADC2E5B59E726E7ED /* DownloadActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadActivityAttributes.swift; sourceTree = "<group>"; };
 		8CF0FCA4483F5E6E515EF794 /* FliksNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FliksNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		93F07ADB48AD724D32DB8BC0 /* StoredSessions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoredSessions.swift; sourceTree = "<group>"; };
+		9B7C508EEE0039B138552642 /* splash-logo@2x.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "splash-logo@2x.png"; sourceTree = "<group>"; };
 		A89664499363506F1B6D7298 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
 		B1CFB5B9999E3F369F363538 /* DownloadLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadLiveActivity.swift; sourceTree = "<group>"; };
+		B3935820EDF6D4A5A0B11452 /* splash-logo@3x.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "splash-logo@3x.png"; sourceTree = "<group>"; };
 		BC99CC4CB53DBB4F24A90E57 /* it */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C1C0000000000000000F0001 /* Keychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		C8C44AE1EF39FC107144FD0F /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -166,6 +171,7 @@
 		F1000001AAAA000000000018 /* SubtitleOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleOverlayView.swift; sourceTree = "<group>"; };
 		F1000001AAAA000000000019 /* DownloadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA00000000001A /* OrientationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationPlugin.swift; sourceTree = "<group>"; };
+		1A5C00000000000000000F01 /* LaunchScreenPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchScreenPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA00000000001B /* BackGesturePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackGesturePlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA0000000000A91 /* RemoteNotificationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteNotificationPlugin.swift; sourceTree = "<group>"; };
 		F1000001AAAA0000000000C1 /* CalendarPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarPlugin.swift; sourceTree = "<group>"; };
@@ -290,6 +296,7 @@
 				F1000001AAAA000000000A11 /* NativePlayerTypes.swift */,
 				F1000001AAAA000000000014 /* ImmersivePlugin.swift */,
 				F1000001AAAA00000000001A /* OrientationPlugin.swift */,
+				1A5C00000000000000000F01 /* LaunchScreenPlugin.swift */,
 				F1000001AAAA00000000001B /* BackGesturePlugin.swift */,
 				F1000001AAAA000000000015 /* PipPlugin.swift */,
 				F1000001AAAA000000000016 /* CastPlugin.swift */,
@@ -319,6 +326,8 @@
 				B7D38D4C0C960DAD1D945B5A /* Localizable.strings */,
 				E07942ED5C199A687191A184 /* App.swift */,
 				5289895C6285A8FD6DFCC0F4 /* CapacitorView.swift */,
+				9B7C508EEE0039B138552642 /* splash-logo@2x.png */,
+				B3935820EDF6D4A5A0B11452 /* splash-logo@3x.png */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -511,6 +520,8 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				71341FA2F278CDBBCBA36D97 /* Localizable.strings in Resources */,
+				CF0BB1FBE9B288C5A6C1A059 /* splash-logo@2x.png in Resources */,
+				7CEE312ABDA510BF6342727D /* splash-logo@3x.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -612,6 +623,7 @@
 				F1000001AAAA000000000A12 /* NativePlayerTypes.swift in Sources */,
 				F1000001AAAA000000000004 /* ImmersivePlugin.swift in Sources */,
 				F1000001AAAA00000000000A /* OrientationPlugin.swift in Sources */,
+				1A5C00000000000000000B01 /* LaunchScreenPlugin.swift in Sources */,
 				F1000001AAAA00000000000B /* BackGesturePlugin.swift in Sources */,
 				F1000001AAAA000000000005 /* PipPlugin.swift in Sources */,
 				F1000001AAAA000000000006 /* CastPlugin.swift in Sources */,
