@@ -165,6 +165,8 @@ struct State {
 };
 
 State g_state;
+// nextDrawable reads the layer's EDR metadata off the main thread: writes to it must not interleave.
+std::mutex g_drawableMutex;
 
 // CGL proc loader for mpv's OpenGL render backend.
 void* GetProcGL(void*, const char* name) {
@@ -388,7 +390,11 @@ void RenderThreadMain(State* s) {
       // be cropped into it.
       const CGSize drawableSize = g_layer.drawableSize;
       if (drawableSize.width < 1 || drawableSize.height < 1) continue;  // nextDrawable would fail at once
-      id<CAMetalDrawable> drawable = [g_layer nextDrawable];
+      id<CAMetalDrawable> drawable;
+      {
+        std::lock_guard<std::mutex> lk(g_drawableMutex);
+        drawable = [g_layer nextDrawable];
+      }
       if (!drawable) {
         s->dirty.store(true);  // retry next wake instead of dropping the frame
         continue;
@@ -589,6 +595,7 @@ void ApplyLayerColorConfig(int clsInt, HdrMeta meta) {
   M::set_property_string(g_state.mpv, "target-trc", trc);
   M::set_property_string(g_state.mpv, "target-peak", peak);
 
+  std::lock_guard<std::mutex> lk(g_drawableMutex);
   if (@available(macOS 10.15, *)) g_layer.wantsExtendedDynamicRangeContent = wantsEDR;
   CGColorSpaceRef cs = CGColorSpaceCreateWithName(csName);
   if (cs) {
