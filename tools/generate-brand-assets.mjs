@@ -170,8 +170,11 @@ await write(await splash(iconSvg, 1920, 1080, 0.25), 'client/webos/splash.png');
 
 // Splash — icon only, on the brand base
 for (const [d, [w, h]] of Object.entries(AND_SPLASH)) await write(await splash(iconSvg, w, h, 0.40), `${AND_RES}/${d}/splash.png`);
-for (const f of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) {
-  await write(await splash(iconSvg, 2732, 2732, 0.16), `client/ios/App/App/Assets.xcassets/Splash.imageset/${f}`); // iOS, slightly smaller
+// iOS: the mark alone, centred on the brand base by LaunchScreen.storyboard. A loose bundle file: the system's
+// launch snapshot leaves asset-catalog images out (black for a full-screen one).
+for (const scale of [2, 3]) {
+  const mark = await sharp(iconSvg, { density: 900 }).resize(118 * scale).png().toBuffer();
+  await write(mark, `client/ios/App/App/splash-logo@${scale}x.png`);
 }
 
 // macOS .icns (PNG entries 32→1024) + colour menu-bar icon

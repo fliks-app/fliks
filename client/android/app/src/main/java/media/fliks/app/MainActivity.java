@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -21,7 +22,13 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
+import java.util.UUID;
+
 public class MainActivity extends BridgeActivity {
+    static final String EXTRA_INTENT_ID = "fliks.intentId";
+    private static final String LAUNCH_PREFS = "fliks_launch";
+    private static final String HANDLED_KEY = "handled";
+
     private boolean immersiveMode = false;
     private boolean pipOnLeave = false;
     private boolean lightStatusBar = false;
@@ -35,15 +42,36 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // BridgeActivity.load() passes the launch intent here again on every creation of the activity.
+        if (intent == getIntent() && (relaunchedFromRecents(intent) || !firstLaunch(intent))) return;
         handleDownloadsIntent(intent);
         PushPlugin.handleIntent(this, intent);
     }
 
     private static void handleDownloadsIntent(Intent intent) {
         if (intent != null && intent.getBooleanExtra(FlixDownloadNotifications.EXTRA_OPEN_DOWNLOADS, false)) {
-            intent.removeExtra(FlixDownloadNotifications.EXTRA_OPEN_DOWNLOADS);
             DownloadNotificationPlugin.openDownloads();
         }
+    }
+
+    /** Marks a notification's intent so {@link #firstLaunch} opens it once. */
+    static Intent oneShot(Intent intent) {
+        return intent.putExtra(EXTRA_INTENT_ID, UUID.randomUUID().toString());
+    }
+
+    private static boolean relaunchedFromRecents(Intent intent) {
+        return (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+    }
+
+    /** A launch intent is opened once, whatever re-creates the activity (process death included). */
+    private boolean firstLaunch(Intent intent) {
+        String id = intent == null ? null : intent.getStringExtra(EXTRA_INTENT_ID);
+        if (id == null) return false;
+        SharedPreferences prefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE);
+        if (id.equals(prefs.getString(HANDLED_KEY, null))) return false;
+        // Synchronous: the process can die right after this launch.
+        prefs.edit().putString(HANDLED_KEY, id).commit();
+        return true;
     }
 
     @Override
@@ -64,6 +92,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CalendarPlugin.class);
         registerPlugin(WebAuthPlugin.class);
         registerPlugin(PushPlugin.class);
+        registerPlugin(LaunchScreenPlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
         registerPlugins(Flavor.PLUGINS);
         registerPlugins(SelfUpdate.PLUGINS);
@@ -76,10 +105,6 @@ public class MainActivity extends BridgeActivity {
                 return true;
             }
         });
-        if (savedInstanceState == null) {
-            handleDownloadsIntent(getIntent());
-            PushPlugin.handleIntent(this, getIntent());
-        }
 
         // Tag the WebView UA when running on Android TV so the frontend can adapt its
         // layout (focus rings, larger fonts, no touch gestures, …). The frontend reads

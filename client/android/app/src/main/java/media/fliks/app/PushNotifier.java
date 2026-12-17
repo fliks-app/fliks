@@ -136,7 +136,7 @@ final class PushNotifier {
     }
 
     private static PendingIntent openIntent(Context ctx, String server, String userId, String url, String tag, String purpose) {
-        Intent i = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN)
+        Intent i = MainActivity.oneShot(new Intent(ctx, MainActivity.class)).setAction(Intent.ACTION_MAIN)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_URL, url).putExtra(EXTRA_SERVER, server).putExtra(EXTRA_USER, userId).putExtra(EXTRA_TAG, tag);
         return PendingIntent.getActivity(ctx, PushRules.requestCode(tag, purpose), i,

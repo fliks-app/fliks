@@ -60,6 +60,7 @@ class FlksViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { orientationLock }
 
     override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(LaunchScreenPlugin())
         bridge?.registerPluginInstance(NativePlayerPlugin())
         bridge?.registerPluginInstance(AudioPlayerPlugin())
         bridge?.registerPluginInstance(HdrPlugin())
