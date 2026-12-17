@@ -320,6 +320,11 @@ export class RequestsComponent implements OnInit, OnDestroy {
     );
   }
 
+  /** The corner cluster sits over the title below lg. */
+  hasCorner(row: FliksRequestRow): boolean {
+    return this.mobileActionsAvailable(row) || (row.status === 'declined' && !!row.declinedReason?.trim());
+  }
+
   openViewDeclineReason(row: FliksRequestRow) {
     const reason = row.declinedReason?.trim();
     if (row.status !== 'declined' || !reason) return;
