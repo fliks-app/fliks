@@ -1267,8 +1267,8 @@ dependencies = [
 
 [[package]]
 name = "fliks-engine-core"
-version = "1.52.1"
-source = "git+https://github.com/fliks-app/engine?tag=v1.52.1#741b8644abb85ca019a6deb81681237bac479814"
+version = "1.53.1"
+source = "git+https://github.com/fliks-app/engine?tag=v1.53.1#05d2c37162e2cf60c690fdd5d8d7a0874e16e474"
 dependencies = [
  "dolby_vision",
  "serde",
@@ -2044,9 +2044,9 @@ dependencies = [
 
 [[package]]
 name = "if-addrs"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
