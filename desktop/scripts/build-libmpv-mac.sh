@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #
 # Build desktop/native/vendor/libmpv.dylib — the runtime libmpv for the macOS
-# desktop client. Counterpart of build-libmpv-linux.sh (same FFmpeg / mpv /
-# libass / libplacebo pins).
+# desktop client. Counterpart of build-libmpv-linux.sh.
 #
 # Everything is built from source into one prefix and linked statically into a
 # single dylib that depends on system libraries and frameworks only:

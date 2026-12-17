@@ -52,6 +52,7 @@ void InitLiveFullscreen(Napi::Env env, Napi::Object exports);  // live_fullscree
 #include <cstring>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -165,8 +166,14 @@ struct State {
 };
 
 State g_state;
-// nextDrawable reads the layer's EDR metadata off the main thread: writes to it must not interleave.
-std::mutex g_drawableMutex;
+// nextDrawable reads the layer's color state unlocked: only the render thread writes it, from here.
+struct LayerColor {
+  BOOL wantsEDR = NO;
+  CFStringRef csName = nullptr;
+  CAEDRMetadata* edr = nil;
+};
+std::mutex g_pendingColorMutex;
+std::optional<LayerColor> g_pendingColor;
 
 // CGL proc loader for mpv's OpenGL render backend.
 void* GetProcGL(void*, const char* name) {
@@ -268,6 +275,25 @@ id g_backingObserver = nil;
 id g_frameObserver = nil;
 id g_screenObserver = nil;        // window moved onto/off a screen
 id g_screenParamsObserver = nil;  // display config / EDR headroom changed
+
+void ApplyPendingLayerColor() {
+  std::optional<LayerColor> c;
+  {
+    std::lock_guard<std::mutex> lk(g_pendingColorMutex);
+    c.swap(g_pendingColor);
+  }
+  if (!c) return;
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  g_layer.wantsExtendedDynamicRangeContent = c->wantsEDR;
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(c->csName);
+  if (cs) {
+    g_layer.colorspace = cs;
+    CGColorSpaceRelease(cs);
+  }
+  g_layer.EDRMetadata = c->edr;
+  [CATransaction commit];
+}
 
 // Render thread: owns a headless CGL context end to end (create → rc_create →
 // per-frame render → rc_free → destroy). Replaces CAOpenGLLayer's
@@ -390,11 +416,8 @@ void RenderThreadMain(State* s) {
       // be cropped into it.
       const CGSize drawableSize = g_layer.drawableSize;
       if (drawableSize.width < 1 || drawableSize.height < 1) continue;  // nextDrawable would fail at once
-      id<CAMetalDrawable> drawable;
-      {
-        std::lock_guard<std::mutex> lk(g_drawableMutex);
-        drawable = [g_layer nextDrawable];
-      }
+      ApplyPendingLayerColor();
+      id<CAMetalDrawable> drawable = [g_layer nextDrawable];
       if (!drawable) {
         s->dirty.store(true);  // retry next wake instead of dropping the frame
         continue;
@@ -535,8 +558,8 @@ void BootLayerColorDefaults(CAMetalLayer* layer) {
 }
 
 // Apply the color configuration for a classified content class. MUST run on the
-// main queue: it mutates CALayer state (colorspace / wantsEDR / EDRMetadata) and
-// reads NSScreen, both AppKit-main-thread only. The mpv target properties are set
+// main queue: it reads NSScreen, AppKit-main-thread only, and hands the layer state
+// (colorspace / wantsEDR / EDRMetadata) to the render thread. The mpv target properties are set
 // here as well (thread-safe from any thread) so the FBO encoding and the layer
 // tag — which must describe the SAME transfer + primaries — always change together.
 //
@@ -595,36 +618,26 @@ void ApplyLayerColorConfig(int clsInt, HdrMeta meta) {
   M::set_property_string(g_state.mpv, "target-trc", trc);
   M::set_property_string(g_state.mpv, "target-peak", peak);
 
-  std::lock_guard<std::mutex> lk(g_drawableMutex);
-  if (@available(macOS 10.15, *)) g_layer.wantsExtendedDynamicRangeContent = wantsEDR;
-  CGColorSpaceRef cs = CGColorSpaceCreateWithName(csName);
-  if (cs) {
-    g_layer.colorspace = cs;
-    CGColorSpaceRelease(cs);
-  }
+  LayerColor next{wantsEDR, csName, nil};
 
   // Buffer encoding context: the PQ path writes PQ-encoded fp16 in [0,1] and the
   // layer colorspace is ITUR_2100_PQ, an ABSOLUTE transfer function (signal 1.0
   // == 10000 nits) — hence opticalOutputScale=10000 (scale=100 is only correct
   // for an extended-linear recipe, which would need target-trc=linear instead).
-  // Takes effect on subsequent nextDrawable calls, same one-frame lag as colorspace.
-  if (@available(macOS 10.15, *)) {
-    bool hwOk = true;
-    if (@available(macOS 13.0, *)) hwOk = CAEDRMetadata.isAvailable;
-    if (wantsEDR && hwOk && cls == CC_HDR_PQ) {
-      g_layer.EDRMetadata =
-          meta.maxLuma > 0
-              ? [CAEDRMetadata HDR10MetadataWithMinLuminance:(float)meta.minLuma
-                                                 maxLuminance:(float)meta.maxLuma
-                                           opticalOutputScale:10000.0f]
-              : [CAEDRMetadata HDR10MetadataWithDisplayInfo:nil
-                                                 contentInfo:nil
-                                          opticalOutputScale:10000.0f];
-    } else if (wantsEDR && hwOk && cls == CC_HLG) {
-      g_layer.EDRMetadata = CAEDRMetadata.HLGMetadata;
-    } else {
-      g_layer.EDRMetadata = nil;
-    }
+  if (CAEDRMetadata.isAvailable && wantsEDR && cls == CC_HDR_PQ) {
+    next.edr = meta.maxLuma > 0
+                   ? [CAEDRMetadata HDR10MetadataWithMinLuminance:(float)meta.minLuma
+                                                      maxLuminance:(float)meta.maxLuma
+                                                opticalOutputScale:10000.0f]
+                   : [CAEDRMetadata HDR10MetadataWithDisplayInfo:nil
+                                                      contentInfo:nil
+                                               opticalOutputScale:10000.0f];
+  } else if (CAEDRMetadata.isAvailable && wantsEDR && cls == CC_HLG) {
+    next.edr = CAEDRMetadata.HLGMetadata;
+  }
+  {
+    std::lock_guard<std::mutex> lk(g_pendingColorMutex);
+    g_pendingColor = next;
   }
 
   // Repaint even when paused (no fresh mpv frame) — mirrors UpdateLayerGeometry.
@@ -1167,6 +1180,7 @@ Napi::Value Stop(const Napi::CallbackInfo& info) {
   }
   g_state.wakeCv.notify_all();
   if (g_state.renderThread.joinable()) g_state.renderThread.join();
+  g_pendingColor.reset();
 
   [g_view removeFromSuperview];
   if (g_frameObserver) {
