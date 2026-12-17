@@ -8,6 +8,7 @@ import { StreamingApiService } from '../../core/services/api/streaming-api.servi
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
+import { DownloadCacheService, type DownloadTask } from '../../core/services/download-cache.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
@@ -17,7 +18,7 @@ import { PlayerStateService } from '../../core/services/player-state.service';
 import { ToastService } from '../../core/services/toast.service';
 import { QueueController } from './queue-controller';
 
-function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
+function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: DownloadTask[] = []) {
   const session = { partyActive: signal(false), isLocal: () => isLocal, output: () => undefined, play: vi.fn(async () => 'cast') };
   const stub = (token: unknown) => ({ provide: token, useValue: {} });
   TestBed.configureTestingModule({
@@ -38,6 +39,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
       stub(LikesApiService),
+      { provide: DownloadCacheService, useValue: { load: () => downloads } },
     ],
   });
   const ctl = TestBed.inject(QueueController);
@@ -166,5 +168,25 @@ describe('QueueController auto-advance into an unavailable item', () => {
     await advancing;
     expect(close).toHaveBeenCalledOnce();
     TestBed.resetTestingModule();
+  });
+});
+
+describe('QueueController offline', () => {
+  const dl = (id: number, episodeNumber: number) =>
+    ({ id, mediaId: 1, episodeId: id, mediaFileId: 10 + id, status: 'ready', seasonNumber: 1, episodeNumber }) as DownloadTask;
+  const offline = (media: unknown) => ({ isOfflinePlayback: () => true, media: () => media, mediaId: () => 1, episodeId: () => 1 });
+
+  it('builds the series queue from the downloads without the media record', () => {
+    const { ctl, queue } = setup(true, offline(null), [dl(2, 2), dl(1, 1)]);
+    queue.clear();
+    ctl.syncSeriesQueue();
+    expect(queue.items().map((i) => i.mediaFileId)).toEqual([11, 12]);
+    expect(ctl.upNext()?.episodeId).toBe(2);
+  });
+
+  it('has nothing next with a single download', () => {
+    const { ctl, queue } = setup(true, offline(null), [dl(1, 1)]);
+    ctl.syncSeriesQueue();
+    expect(queue.active()).toBe(false);
   });
 });

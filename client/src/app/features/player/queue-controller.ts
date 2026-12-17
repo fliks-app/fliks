@@ -6,6 +6,7 @@ import { MediaService } from '../../core/services/api/media.service';
 import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { DeviceService } from '../../core/services/device.service';
+import { DownloadCacheService } from '../../core/services/download-cache.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { NotificationLike } from '../../core/services/notification-like';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
@@ -15,7 +16,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
-import { buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
+import { buildDownloadedSeriesQueueItems, buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
 
 export interface QueueHost {
   media(): Media | null;
@@ -51,6 +52,7 @@ export class QueueController {
   private readonly toast = inject(ToastService);
   private readonly party = inject(PartyService);
   private readonly translate = inject(TranslateService);
+  private readonly downloads = inject(DownloadCacheService);
   private host!: QueueHost;
 
   readonly notificationLike = new NotificationLike(inject(LikesApiService));
@@ -129,19 +131,21 @@ export class QueueController {
    *  work outside a playlist. No-op while a playlist or a party owns the queue. */
   syncSeriesQueue(): void {
     if (this.queue.source() === 'playlist' || this.queue.source() === 'party') return;
-    const m = this.host.media();
     const episodeId = this.host.episodeId();
-    if (!m || !episodeId) {
-      this.queue.clear();
-      return;
-    }
-    const items = buildSeriesQueueItems(m);
+    const items = this.seriesItems();
     const idx = items.findIndex((it) => it.episodeId === episodeId);
-    if (idx < 0 || items.length <= 1) {
+    if (!episodeId || idx < 0 || items.length <= 1) {
       this.queue.clear();
       return;
     }
-    this.queue.start(items, idx, { source: 'series', sourceId: m.id, autoplay: false });
+    this.queue.start(items, idx, { source: 'series', sourceId: items[idx].mediaId, autoplay: false });
+  }
+
+  /** The series from its media record, else from the downloads, the only record a local copy has offline. */
+  private seriesItems(): QueueItem[] {
+    const m = this.host.media();
+    if (m) return buildSeriesQueueItems(m);
+    return this.host.isOfflinePlayback() ? buildDownloadedSeriesQueueItems(this.downloads.load(), this.host.mediaId()) : [];
   }
 
   /** Moves the cursor to the item an output switched to on its own. */

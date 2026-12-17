@@ -1,4 +1,4 @@
-import type { DownloadTask } from '../../core/services/download-cache.service';
+import { downloadEpisode, type DownloadTask } from '../../core/services/download-cache.service';
 
 export interface SeasonGroup<T extends DownloadTask = DownloadTask> {
   /** Null for episodes whose season could not be determined. */
@@ -35,17 +35,6 @@ export function entryKey(e: DownloadEntry): string {
   return e.kind === 'movie' ? `m${e.task.id}` : e.kind === 'show' ? `s${e.show.mediaId}` : `a${e.album.mediaId}`;
 }
 
-/** Reads `S01E02 Title` labels saved before the numbers were stored. */
-export function parseEpisodeLabel(label?: string): { season: number; episode: number } | null {
-  const m = /^S(\d+)E(\d+)/i.exec(label ?? '');
-  return m ? { season: Number(m[1]), episode: Number(m[2]) } : null;
-}
-
-const numbers = (t: DownloadTask) => {
-  const parsed = parseEpisodeLabel(t.episodeLabel);
-  return { season: t.seasonNumber ?? parsed?.season ?? null, episode: t.episodeNumber ?? parsed?.episode ?? null };
-};
-
 const sum = (tasks: DownloadTask[]) => tasks.reduce((n, t) => n + (t.sizeBytes ?? 0), 0);
 
 /** Movies stay single entries; episodes group by series then season, sorted numerically; entries oldest first, so the latest download ends the list. */
@@ -65,13 +54,13 @@ export function groupDownloads<T extends DownloadTask>(tasks: T[]): DownloadEntr
   for (const [mediaId, list] of shows) {
     const bySeason = new Map<number | null, T[]>();
     for (const t of list) {
-      const s = numbers(t).season;
+      const s = downloadEpisode(t).season;
       bySeason.set(s, [...(bySeason.get(s) ?? []), t]);
     }
     const seasons = [...bySeason]
       .map(([seasonNumber, st]) => ({
         seasonNumber,
-        tasks: st.sort((a, b) => (numbers(a).episode ?? Infinity) - (numbers(b).episode ?? Infinity) || a.id - b.id),
+        tasks: st.sort((a, b) => (downloadEpisode(a).episode ?? Infinity) - (downloadEpisode(b).episode ?? Infinity) || a.id - b.id),
         sizeBytes: sum(st),
       }))
       .sort((a, b) => (a.seasonNumber ?? Infinity) - (b.seasonNumber ?? Infinity));

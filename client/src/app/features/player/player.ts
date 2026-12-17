@@ -1428,6 +1428,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           .load()
           .find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready');
         this.applyOfflineHeader(offlineTask);
+        this.applyMarkers(offlineTask?.offlineMarkers);
+        this.queueCtl.syncSeriesQueue();
         this.loadMediaAside();
         const offlineEdl = this.authService.user()?.edlEnabled === false ? undefined : offlineTask?.offlineEdl;
         this.edl.load(this.mediaFileId, offlineEdl);
@@ -2975,11 +2977,15 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.qualityManager.buildQualityOptions(pi);
     this.qualityManager.adoptNegotiatedQuality(pi.quality);
     this.applyVideoCrop();
-    this.introMarker.set(pi.markers?.intro ?? null);
-    this.outroMarker.set(pi.markers?.outro ?? null);
+    this.applyMarkers(pi.markers);
     this.chapters.set(pi.chapters ?? []);
     this.edl.load(this.mediaFileId, pi.edl);
     this.keyframeGrid.use(this.state.playbackMode() === 'direct' ? this.mediaFileId : null);
+  }
+
+  private applyMarkers(markers: PlaybackInfoResponse['markers']): void {
+    this.introMarker.set(markers?.intro ?? null);
+    this.outroMarker.set(markers?.outro ?? null);
   }
 
   /** Mint a fresh LiveSession via `playback-info` and reload the engine at
