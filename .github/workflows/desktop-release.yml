@@ -198,9 +198,9 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         env:
-          LIBMPV_LINUX_TAG: "libmpv-linux-16ce51f1"
-          LIBMPV_LINUX_ASSET: "libmpv-linux-x86_64-16ce51f1.so.2"
-          LIBMPV_LINUX_SHA256: "16ce51f14e86dd72caa7d0ba0dc12ca82c037d56fb191d8d06928902164085ed"
+          LIBMPV_LINUX_TAG: "libmpv-linux-633b172d"
+          LIBMPV_LINUX_ASSET: "libmpv-linux-x86_64-633b172d.so.2"
+          LIBMPV_LINUX_SHA256: "633b172d9f29f1318d78caff608f197dd5b140cb4fbb7cd0e6953e15c49e7565"
         run: bash desktop/scripts/fetch-libmpv-linux.sh
 
       - name: Vendor libmpv runtime deps (Linux)
