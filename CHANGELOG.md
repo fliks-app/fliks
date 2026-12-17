@@ -1,5 +1,15 @@
 # Changelog
 
+## [7.7.1](https://github.com/fliks-app/fliks/compare/v7.7.0...v7.7.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **home:** serve the series next-up episode from the server ([#3593](https://github.com/fliks-app/fliks/issues/3593)) ([9e80710](https://github.com/fliks-app/fliks/commit/9e80710665d4a3082d8ac0911a7fa2ca649b511f))
+* **mobile:** open each notification once and smooth the launch screen ([#3590](https://github.com/fliks-app/fliks/issues/3590)) ([769478c](https://github.com/fliks-app/fliks/commit/769478cb7a5e7bb63e4057d5df1ad34ddc199deb))
+* **requests:** keep long titles clear of the card menu on mobile ([#3589](https://github.com/fliks-app/fliks/issues/3589)) ([d667c5f](https://github.com/fliks-app/fliks/commit/d667c5f12958975b26ab373316753b69f9d00772))
+* **whats-new:** remember seen notes locally when the server is offline ([#3591](https://github.com/fliks-app/fliks/issues/3591)) ([49fcacd](https://github.com/fliks-app/fliks/commit/49fcacdabce2cab7a1bf253131fad9020706be39))
+
 ## [7.7.0](https://github.com/fliks-app/fliks/compare/v7.6.0...v7.7.0) (2026-12-16)
 
 
