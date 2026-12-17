@@ -69,9 +69,11 @@ RUN printf '%s\n' \
       -Dalsa=enabled -Dpulse=enabled \
       > mpv_options
 
-# rebuild = update + clean + build; split so the version script can be patched
-# into the mpv tree the update step clones.
+# rebuild = update + clean + build; split so the version script and mpv-patches/
+# (fixes carried until an mpv release has them) go into the tree the update step clones.
+COPY mpv-patches/ /build/mpv-patches/
 RUN ./update \
+ && for p in /build/mpv-patches/*.patch; do patch -d mpv -p1 < "$p"; done \
  && sed -i "s|'-Wl,-Bsymbolic'|'-Wl,-Bsymbolic', '-Wl,--version-script=/build/libmpv.ver'|" \
       mpv/meson.build \
  && grep -q 'version-script' mpv/meson.build \
