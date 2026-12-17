@@ -382,7 +382,7 @@ async function getLocalUrl(id: string): Promise<string | null> {
   return null;
 }
 
-/** Fetch a small sidecar file (VTT) to disk under `key`. */
+/** Fetch a small sidecar file (a subtitle) to disk under `key`. */
 async function saveFile(key: string, url: string, tries = 1): Promise<boolean> {
   await fsp.mkdir(filesDir(), { recursive: true });
   const dest = path.join(filesDir(), safe(key));
@@ -425,6 +425,11 @@ async function fileUrl(key: string): Promise<string | null> {
   return localFilePath(key) ? localFileUrl(key) : null;
 }
 
+async function filePlayerUrl(key: string): Promise<string | null> {
+  const p = localFilePath(key);
+  return p ? pathToFileURL(p).toString() : null;
+}
+
 async function deleteFile(key: string): Promise<void> {
   await fsp.rm(path.join(filesDir(), safe(key)), { force: true }).catch(() => {});
 }
@@ -447,6 +452,7 @@ export function registerDownloadIpc(): void {
   handle(DOWNLOAD_IPC.getLocalUrl, id, (i) => getLocalUrl(i));
   handle(DOWNLOAD_IPC.saveFile, (a): [string, string] => [str(a[0], 200), httpUrl(a[1])], (key, url) => saveFile(key, url));
   handle(DOWNLOAD_IPC.fileUrl, id, (key) => fileUrl(key));
+  handle(DOWNLOAD_IPC.filePlayerUrl, id, (key) => filePlayerUrl(key));
   handle(DOWNLOAD_IPC.deleteFile, id, (key) => deleteFile(key));
   handle(DOWNLOAD_IPC.freeSpace, none, () => freeSpace());
 }

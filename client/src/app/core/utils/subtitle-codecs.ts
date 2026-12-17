@@ -11,6 +11,11 @@ export function isImageBasedSubtitleCodec(codec: string | null | undefined): boo
   return IMAGE_BASED_SUBTITLE_CODECS.has(codec ?? '');
 }
 
+/** True for a bitmap subtitle stored as one file (`.sup`); a VobSub is an `.idx`/`.sub` pair. */
+export function isSingleFileImageSubtitle(codec: string | null | undefined): boolean {
+  return codec === 'hdmv_pgs_subtitle';
+}
+
 /** Image codecs the backend OCR pipeline can turn into text; mirrors the backend set so the UI offers extraction only where it can run. */
 const OCR_SUPPORTED_SUBTITLE_CODECS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle']);
 

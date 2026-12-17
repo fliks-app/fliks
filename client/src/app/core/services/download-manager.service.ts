@@ -4,7 +4,7 @@ import { StreamingApiService, type PlaybackInfoResponse } from './api/streaming-
 import { audioExtension } from './audio-direct-play';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService, type Media } from './api/media.service';
-import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
+import { isImageBasedSubtitleCodec, isSingleFileImageSubtitle } from '../utils/subtitle-codecs';
 import { embeddedSubtitleTag, embeddedSubtitleTitle, subtitleTrackKey } from '../utils/subtitle-tracks';
 import { OfflineStorageService } from './offline-storage.service';
 import { DownloadCacheService, DownloadTask, type OfflineBook, type OfflineSubtitle } from './download-cache.service';
@@ -796,15 +796,30 @@ export class DownloadManagerService {
 
   // ===== HELPERS =====
 
-  /** Download subtitle VTTs for offline playback. Called after native download completes. */
+  /** What an offline copy of a subtitle is: text as WebVTT; a bitmap, for an engine that loads one as a file,
+   *  the track itself (a `.sup`, or the server's Matroska copy of an embedded track). */
+  private offlineSubtitleUrl(
+    fileId: number,
+    sub: { id: number; codec?: string | null; streamIndex?: number | null; relativePath?: string | null },
+  ): string | null {
+    if (isImageBasedSubtitleCodec(sub.codec)) {
+      if (!this.deviceProfile.engineTraits().sideloadsImageSubtitles) return null;
+      if (sub.streamIndex != null) return this.streamingApi.getEmbeddedSubtitleDownloadUrl(fileId, sub.streamIndex);
+      return sub.relativePath && isSingleFileImageSubtitle(sub.codec)
+        ? this.streamingApi.getSubtitleDownloadUrl(fileId, sub.id)
+        : null;
+    }
+    if (sub.streamIndex != null) return this.streamingApi.getEmbeddedSubtitleUrl(fileId, sub.streamIndex);
+    return sub.relativePath ? this.streamingApi.getSubtitleUrl(fileId, sub.id) : null;
+  }
+
+  /** Download the subtitle files for offline playback. Called after the media download completes. */
   private async preDownloadSubtitles(taskId: number) {
     const task = this.cache.load().find((t) => t.id === taskId);
     if (!task?.mediaId || !task.mediaFileId) return;
     try {
       const allSubs = await this.subtitlesApi.getForMedia(task.mediaId);
-      const subs = allSubs.filter(
-        (s) => s.mediaFileId === task.mediaFileId && !isImageBasedSubtitleCodec(s.codec),
-      );
+      const subs = allSubs.filter((s) => s.mediaFileId === task.mediaFileId);
       const media = await this.mediaService.getOne(task.mediaId).catch(() => null);
       const si = (media?.files?.find((f: any) => f.id === task.mediaFileId) as any)?.streamInfo;
       const offlineSubs: OfflineSubtitle[] = [];
@@ -814,14 +829,10 @@ export class DownloadManagerService {
           title: embeddedSubtitleTitle(row, si?.subtitles),
           languageTag: embeddedSubtitleTag(row, si?.subtitles),
         };
-        const url = sub.streamIndex != null
-          ? this.streamingApi.getEmbeddedSubtitleUrl(task.mediaFileId, sub.streamIndex)
-          : sub.relativePath
-            ? this.streamingApi.getSubtitleUrl(task.mediaFileId, sub.id)
-            : null;
+        const url = this.offlineSubtitleUrl(task.mediaFileId, sub);
         if (!url) continue;
         const key = `sub-${task.mediaFileId}-${sub.id}`;
-        // Only record the subtitle if its VTT was actually written — a dangling
+        // Only record the subtitle if its file was actually written: a dangling
         // entry makes offline playback attach a subtitle track that renders nothing.
         const stored = await this.storage.downloadSmallFile(url, key);
         if (!stored) continue;

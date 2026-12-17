@@ -15,7 +15,7 @@ import { StreamingApiService } from './api/streaming-api.service';
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
-import { isImageBasedSubtitleCodec } from '../utils/subtitle-codecs';
+import { isImageBasedSubtitleCodec, isSingleFileImageSubtitle } from '../utils/subtitle-codecs';
 import type { CacheRead } from '../interceptors/cache.interceptor';
 import { buildSubtitleTracks } from '../utils/subtitle-tracks';
 import { normalizeLangCode, normalizeLangTag } from '../utils/language.utils';
@@ -30,6 +30,8 @@ export interface SubtitleOption {
   languageTag?: string | null;
   /** Bitmap sub (PGS/VOBSUB): burned in server-side unless the engine renders it (see `SubtitleController.burnsIn`). */
   isImage?: boolean;
+  /** A bitmap sub `url` serves as a file of its own (a `.sup`, a downloaded copy), outside the container. */
+  imageFile?: boolean;
   /** ASS/SSA the server lets burn-in carry; see `SubtitleController.burnsIn`. */
   styled?: boolean;
   /** Database subtitle ID (for burn-in request) */
@@ -191,6 +193,7 @@ export class TrackManagerService {
         language: t.language,
         languageTag: t.languageTag,
         isImage: t.isImage,
+        imageFile: t.kind === 'external' && isSingleFileImageSubtitle(t.codec),
         styled: t.styled,
         subtitleDbId: t.subtitleId,
         forced: t.forced,

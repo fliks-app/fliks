@@ -3268,6 +3268,17 @@ describe('PlayerComponent subtitle delivery', () => {
       expect(h.engine.addTextTrack.mock.calls[0][0]).toBe('');
     });
 
+    it('draws a bitmap file in DirectPlay on an engine that loads one, burns it in elsewhere', async () => {
+      const sup = { ...dbSub('ext-7', 'fr'), isImage: true, imageFile: true };
+      const desktop = await deliveryHarness(EngineKind.DESKTOP);
+      expect(desktop.component.subs.burnsIn(sup, 'direct')).toBe(false);
+      expect(desktop.component.subs.burnsIn(sup, 'remux')).toBe(true);
+      expect(desktop.component.subs.burnsIn({ ...sup, imageFile: false }, 'direct')).toBe(true);
+      TestBed.resetTestingModule();
+      const android = await deliveryHarness(EngineKind.ANDROID);
+      expect(android.component.subs.burnsIn(sup, 'direct')).toBe(true);
+    });
+
     describe('a list that changed under the player', () => {
       const reloadWith = async (h: Harness, fresh: unknown[]) => {
         (TestBed.inject(TrackManagerService) as any).loadSubtitles = vi.fn(async () => fresh);
@@ -3706,6 +3717,19 @@ describe('PlayerComponent offline subtitle order', () => {
     const [sub] = h.component.subs.availableSubtitles();
 
     expect([sub.menuHead, sub.menuSub]).toEqual(['s0', '']);
+  });
+
+  it('offers a downloaded bitmap track as a file the engine loads, and no resync offline', async () => {
+    const h = await offlineHarness(['emb-4', 'ext-2'], { codec: 'hdmv_pgs_subtitle' });
+    h.component.isOfflinePlayback = true;
+    await h.component.loadOfflineSubtitles();
+    const subs = h.component.subs.availableSubtitles();
+
+    expect(subs.map((s: any) => [s.url, s.isImage, s.imageFile])).toEqual([
+      ['file://sub-0', true, true],
+      ['file://sub-1', true, true],
+    ]);
+    expect(h.component.subs.canSync()).toBe(false);
   });
 
   it('keeps the stored order for a download saved before the source was recorded', async () => {

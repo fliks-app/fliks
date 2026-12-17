@@ -12,6 +12,7 @@ import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadNotificationService } from './download-notification.service';
 import { AuthService } from './auth.service';
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
+import type { EngineTraits } from './engine-traits';
 import { AppSettingsService } from './app-settings.service';
 import { DownloadSettingsService } from './download-settings.service';
 import { ImageCacheService } from './image-cache.service';
@@ -70,26 +71,32 @@ describe('DownloadManagerService, offline crop metadata', () => {
 describe('DownloadManagerService, offline subtitle identity', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('records each subtitle\'s online id and descriptors, so offline playback ranks and labels it like online', async () => {
+  /** Runs the subtitle pre-download of task 5 over `rows`; returns the stored entries and the URLs fetched. */
+  async function preDownload(rows: object[], traits: EngineTraits = { supportsAbr: true }) {
     let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
-    const rows = [
-      { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' },
-      { id: 41, mediaFileId: 9, language: 'en', relativePath: null, streamIndex: 3, codec: 'subrip', forced: true },
-    ];
+    const fetched: string[] = [];
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
         {
           provide: StreamingApiService,
-          useValue: { getEmbeddedSubtitleUrl: () => 'emb', getSubtitleUrl: () => 'ext' },
+          useValue: {
+            getEmbeddedSubtitleUrl: (_: number, i: number) => `emb-${i}.vtt`,
+            getEmbeddedSubtitleDownloadUrl: (_: number, i: number) => `emb-${i}/download`,
+            getSubtitleUrl: (_: number, id: number) => `ext-${id}.vtt`,
+            getSubtitleDownloadUrl: (_: number, id: number) => `ext-${id}/download`,
+          },
         },
         { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
         { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [] }) } },
-        { provide: OfflineStorageService, useValue: { downloadSmallFile: () => Promise.resolve(true) } },
+        {
+          provide: OfflineStorageService,
+          useValue: { downloadSmallFile: (url: string) => (fetched.push(url), Promise.resolve(true)) },
+        },
         { provide: DownloadCacheService, useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t) } },
         { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject() } },
         { provide: AuthService, useValue: {} },
-        { provide: BrowserDeviceProfileService, useValue: {} },
+        { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => traits } },
         { provide: TranslateService, useValue: { instant: (k: string) => k, currentLang: () => 'en', fallbackLang: () => 'en' } },
         { provide: AppSettingsService, useValue: { showSubtitleFormat: () => false } },
         { provide: ImageCacheService, useValue: { prefetch: () => Promise.resolve(), pin: vi.fn(), unpin: vi.fn() } },
@@ -99,11 +106,38 @@ describe('DownloadManagerService, offline subtitle identity', () => {
         { provide: PushService, useValue: { askInContext: vi.fn() } },
       ],
     });
-
     await (TestBed.inject(DownloadManagerService) as any).preDownloadSubtitles(5);
+    return { stored: saved[0].offlineSubtitles ?? [], fetched };
+  }
 
-    expect(saved[0].offlineSubtitles?.map((s) => s.trackKey)).toEqual(['ext-40', 'emb-3']);
-    expect(saved[0].offlineSubtitles?.[1]).toMatchObject({ forced: true, hearingImpaired: false, codec: 'subrip' });
+  const bitmaps = [
+    { id: 50, mediaFileId: 9, language: 'fr', relativePath: null, streamIndex: 4, codec: 'hdmv_pgs_subtitle' },
+    { id: 51, mediaFileId: 9, language: 'fr', relativePath: 'a.sup', streamIndex: null, codec: 'hdmv_pgs_subtitle' },
+    { id: 52, mediaFileId: 9, language: 'fr', relativePath: 'a.idx', streamIndex: null, codec: 'dvd_subtitle' },
+  ];
+
+  it('records each subtitle\'s online id and descriptors, so offline playback ranks and labels it like online', async () => {
+    const { stored } = await preDownload([
+      { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' },
+      { id: 41, mediaFileId: 9, language: 'en', relativePath: null, streamIndex: 3, codec: 'subrip', forced: true },
+    ]);
+
+    expect(stored.map((s) => s.trackKey)).toEqual(['ext-40', 'emb-3']);
+    expect(stored[1]).toMatchObject({ forced: true, hearingImpaired: false, codec: 'subrip' });
+  });
+
+  it('keeps bitmap tracks as files of their own where the engine loads one, VobSub pairs aside', async () => {
+    const { stored, fetched } = await preDownload(bitmaps, { supportsAbr: false, sideloadsImageSubtitles: true });
+
+    expect(fetched).toEqual(['emb-4/download', 'ext-51/download']);
+    expect(stored.map((s) => s.trackKey)).toEqual(['emb-4', 'ext-51']);
+  });
+
+  it('skips bitmap tracks where the engine only draws them from the container', async () => {
+    const { stored, fetched } = await preDownload(bitmaps, { supportsAbr: true, supportsImageSubtitles: true });
+
+    expect(fetched).toEqual([]);
+    expect(stored).toEqual([]);
   });
 });
 

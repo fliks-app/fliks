@@ -283,7 +283,8 @@ export class OfflineStorageService {
     await this.shakaRemove(mfid);
   }
 
-  /** Downloads a small text file (VTT); true only when written, so callers never record a subtitle entry for a failed file. */
+  /** Downloads a subtitle file (text on web and mobile, any file on desktop); true only when written, so callers never
+   *  record a subtitle entry for a failed file. */
   async downloadSmallFile(url: string, key: string): Promise<boolean> {
     if (this.isDesktop) return this.downloader!.saveFile(this.scoped(key), url);
     try {
@@ -363,7 +364,7 @@ export class OfflineStorageService {
 
   /** Get native file URI for a small file (for ExoPlayer / mpv — not a blob URL). */
   async getSmallFileNativeUri(key: string): Promise<string | null> {
-    if (this.isDesktop) return (await this.downloader!.fileUrl(this.scoped(key))) ?? this.downloader!.fileUrl(key);
+    if (this.isDesktop) return (await this.downloader!.filePlayerUrl(this.scoped(key))) ?? this.downloader!.filePlayerUrl(key);
     if (!this.isNative) return this.getSmallFileUrl(key);
     const { Filesystem, Directory } = await getFs();
     for (const name of [this.scoped(key), key]) {
