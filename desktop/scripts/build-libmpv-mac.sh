@@ -192,7 +192,7 @@ if ! built ffmpeg-$FFMPEG_VERSION; then
   unpack ffmpeg.tar.xz ffmpeg-$FFMPEG_VERSION
   mkdir -p "$BUILD/ffmpeg" && (cd "$BUILD/ffmpeg" \
     && "$SRC/ffmpeg-$FFMPEG_VERSION/configure" --prefix="$PREFIX" --arch=arm64 --target-os=darwin \
-         --enable-static --disable-shared --enable-pic --disable-programs --disable-doc --disable-debug \
+         --pkg-config="$PKG_CONFIG" --enable-static --disable-shared --enable-pic --disable-programs --disable-doc --disable-debug \
          --disable-autodetect --disable-indevs --disable-outdevs \
          --enable-openssl --enable-zlib --enable-libdav1d --enable-videotoolbox --enable-audiotoolbox \
          "--extra-cflags=$CFLAGS" "--extra-ldflags=$LDFLAGS" \
