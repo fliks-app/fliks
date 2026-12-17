@@ -831,7 +831,7 @@ export class DownloadManagerService {
         const url = this.offlineSubtitleUrl(task.mediaFileId, sub);
         if (!url) continue;
         const key = `sub-${task.mediaFileId}-${sub.id}`;
-        // Only record the subtitle if its file was actually written — a dangling
+        // Only record the subtitle if its file was actually written: a dangling
         // entry makes offline playback attach a subtitle track that renders nothing.
         const stored = await this.storage.downloadSmallFile(url, key);
         if (!stored) continue;
