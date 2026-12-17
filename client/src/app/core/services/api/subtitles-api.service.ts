@@ -55,6 +55,7 @@ export class SubtitlesApiService {
   private readonly http = inject(HttpClient);
   private readonly serverVersion = inject(ServerVersionService);
   readonly ocrRerunSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.ocrRerun));
+  readonly toSrtSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.embeddedToSrt));
 
   getStreams(mediaId: number, mediaFileId: number) {
     return firstValueFrom(
@@ -103,6 +104,12 @@ export class SubtitlesApiService {
         `/api/media/${mediaId}/subtitles/${subtitleId}/ocr`,
         language ? { language } : {},
       ),
+    );
+  }
+
+  toSrt(mediaId: number, subtitleId: number) {
+    return firstValueFrom(
+      this.http.post<SubtitleFileRow | null>(`/api/media/${mediaId}/subtitles/${subtitleId}/to-srt`, {}),
     );
   }
 

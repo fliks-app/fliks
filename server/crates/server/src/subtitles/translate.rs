@@ -355,7 +355,9 @@ async fn try_run(
         crate::ingest::fsx::safe_rel(&file.relative_path)
             .ok_or_else(|| other(&"media file path is invalid"))?,
     );
-    let srt_in = load_source_srt(st, &dirs, source, &file, &video).await?;
+    let srt_in = load_source_srt(st, &dirs, source, &file, &video)
+        .await
+        .map_err(TranslationError::Other)?;
     let cues = parse_srt(&srt_in);
     if cues.is_empty() {
         return Err(other(&"source subtitle has no text"));
@@ -468,14 +470,14 @@ async fn try_run(
     Ok(media.title.clone())
 }
 
-async fn load_source_srt(
+/// The subtitle's text as SRT: a sidecar `.srt` as read, anything else converted by the engine.
+pub(super) async fn load_source_srt(
     st: &AppState,
     dirs: &files::Dirs,
     source: &Row,
     file: &files::FileRow,
     video: &std::path::Path,
-) -> Result<String, TranslationError> {
-    let other = |m: String| TranslationError::Other(m);
+) -> Result<String, String> {
     let info: Option<MediaInfo> = file
         .stream_info
         .clone()
@@ -492,16 +494,14 @@ async fn load_source_srt(
     };
     let srt_of = |r: JobResult| match r {
         JobResult::SubtitleToSrt { srt } => Ok(srt),
-        _ => Err(other("engine job answered another kind".into())),
+        _ => Err("engine job answered another kind".to_owned()),
     };
     if let Some(stored) = source.file_path.as_deref().filter(|p| !p.is_empty()) {
         let abs = dirs
             .resolve_file(stored)
-            .map_err(|_| other("source subtitle path is invalid".into()))?;
+            .map_err(|_| "source subtitle path is invalid".to_owned())?;
         if source.codec.as_deref() == Some("subrip") || stored.to_lowercase().ends_with(".srt") {
-            let bytes = tokio::fs::read(&abs)
-                .await
-                .map_err(|e| other(e.to_string()))?;
+            let bytes = tokio::fs::read(&abs).await.map_err(|e| e.to_string())?;
             return Ok(decode_text(&bytes));
         }
         let info = info.unwrap_or_else(empty_info);
@@ -517,14 +517,13 @@ async fn load_source_srt(
                 None,
             )
             .await
-            .map_err(|e| other(e.to_string()))?;
+            .map_err(|e| e.to_string())?;
         return srt_of(r);
     }
-    let info =
-        info.ok_or_else(|| other("No probe data for this file; rescan the media first".into()))?;
+    let info = info.ok_or("No probe data for this file; rescan the media first")?;
     let index = source
         .stream_index
-        .ok_or_else(|| other("embedded subtitle has no stream index".into()))?;
+        .ok_or("embedded subtitle has no stream index")?;
     let r = st
         .engine
         .run_job(
@@ -537,7 +536,7 @@ async fn load_source_srt(
             None,
         )
         .await
-        .map_err(|e| other(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     srt_of(r)
 }
 

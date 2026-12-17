@@ -15,6 +15,7 @@ pub mod sidecars;
 pub mod sync;
 #[cfg(test)]
 mod tests;
+pub mod to_srt;
 pub mod transcribe;
 pub mod translate;
 pub mod translation;
@@ -157,6 +158,7 @@ use utoipa::OpenApi;
     routes_media::upgrade,
     routes_media::post_process,
     routes_media::ocr,
+    routes_media::to_srt,
     routes_media::transcribe,
     routes_media::sync,
     routes_media::cancel_sync,
@@ -284,6 +286,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/media/{id}/subtitles/{subtitleId}/ocr",
             post(routes_media::ocr),
+        )
+        .route(
+            "/api/media/{id}/subtitles/{subtitleId}/to-srt",
+            post(routes_media::to_srt),
         )
         .route(
             "/api/subtitles/files/{fileId}/transcribe",

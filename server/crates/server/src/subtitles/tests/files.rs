@@ -1196,3 +1196,66 @@ async fn a_rerun_replaces_the_ocr_of_each_track_that_still_has_its_image_track(p
         .unwrap();
     assert_eq!(kept, 1);
 }
+
+#[sqlx::test]
+async fn an_embedded_text_track_is_extracted_as_a_plain_sidecar(pool: PgPool) {
+    let c = ctx(pool).await;
+    let ass = row(&c, "en", "embedded", None, Some("ass"), Some(3)).await;
+    let img = row(
+        &c,
+        "en",
+        "embedded",
+        None,
+        Some("hdmv_pgs_subtitle"),
+        Some(2),
+    )
+    .await;
+    let uri = |id: i32| format!("/api/media/{}/subtitles/{id}/to-srt", c.media);
+    let c = &c;
+    let message = |id: i32| async move {
+        call(c, "POST", &uri(id), &c.admin, None).await.1["message"].clone()
+    };
+    assert_eq!(message(img).await, "errors.subtitle_needs_ocr");
+    script_job(
+        c,
+        "t1",
+        job_snapshot(
+            "t1",
+            "SubtitleToSrt",
+            "done",
+            json!({"type": "SubtitleToSrt", "srt": SRT}),
+            None,
+        ),
+    );
+    let (s, ph) = call(c, "POST", &uri(ass), &c.admin, None).await;
+    assert_eq!(
+        (s, ph["status"].clone(), ph["providerType"].clone()),
+        (201, json!("processing"), json!("disk")),
+        "{ph}"
+    );
+    let pid = ph["id"].as_i64().unwrap() as i32;
+    until("extraction done", || async {
+        let s: String = sqlx::query_scalar("SELECT status::text FROM subtitle_files WHERE id = $1")
+            .bind(pid)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+        s == "downloaded"
+    })
+    .await;
+    let path: String = sqlx::query_scalar(r#"SELECT "filePath" FROM subtitle_files WHERE id = $1"#)
+        .bind(pid)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(path, "Movie (2020)/Movie.2020.1080p.BluRay.x264-GRP.en.srt");
+    let sent = &c.fake.seen("POST", "/v1/jobs")[0].body;
+    assert_eq!(
+        sent["kind"]["source"],
+        json!({"type": "stream", "index": 3})
+    );
+    assert_eq!(
+        message(pid).await,
+        "Only embedded subtitles can be extracted"
+    );
+}

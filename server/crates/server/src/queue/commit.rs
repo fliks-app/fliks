@@ -642,7 +642,7 @@ async fn subtitle_rows(
     };
     if let Some(new) = &info {
         let old = old.as_ref().or(f.info.as_ref()).unwrap_or(new);
-        for provider in ["ocr", "whisper"] {
+        for provider in ["ocr", "disk", "whisper"] {
             let rows = sqlx::query(
                 r#"SELECT id, "sourceStreamIndex" AS idx FROM subtitle_files
                    WHERE "mediaFileId" = $1 AND "providerType"::text = $2 AND "sourceStreamIndex" IS NOT NULL"#,
@@ -654,10 +654,10 @@ async fn subtitle_rows(
             .map_err(sql)?;
             for r in rows {
                 let (sid, idx): (i32, i32) = (r.get("id"), r.get("idx"));
-                let to = if provider == "ocr" {
-                    follow_track(old, new, idx as u32)
-                } else {
+                let to = if provider == "whisper" {
                     follow_audio(old, new, idx as u32)
+                } else {
+                    follow_track(old, new, idx as u32)
                 };
                 if to != Some(idx as u32) {
                     sqlx::query(
