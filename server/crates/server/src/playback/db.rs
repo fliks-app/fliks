@@ -53,7 +53,7 @@ pub struct ResumeInfo {
     episode_number: Option<i32>,
 }
 
-/// The episode a series' Play launches (`playback-state.md` rule 29).
+/// The episode a series' Play launches (`playback-state.md` rule 30).
 #[derive(Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct NextUp {
