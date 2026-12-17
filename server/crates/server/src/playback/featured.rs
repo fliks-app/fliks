@@ -45,6 +45,7 @@ pub async fn featured(
     }
     let ids: Vec<i32> = picks.iter().map(|(id, _)| *id).collect();
     let media = hydrate::items_view(db, &ids, see_paths, true).await?;
+    let mut next_ups = super::db::next_ups(db, user, &ids, vis).await?;
     Ok(media
         .into_iter()
         .zip(picks)
@@ -54,7 +55,10 @@ pub async fn featured(
             } else {
                 "recent"
             };
-            json!({"media": media, "reason": reason, "becauseTitle": because})
+            let next_up = media["id"]
+                .as_i64()
+                .and_then(|id| next_ups.remove(&(id as i32)));
+            json!({"media": media, "reason": reason, "becauseTitle": because, "nextUp": next_up})
         })
         .collect())
 }

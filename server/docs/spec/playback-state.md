@@ -11,6 +11,7 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 | Method path | Auth (extractor + policy) | Request (fields, constraints) | Response (fields, types, nesting) | Errors (status, message/code) | Side effects |
 |---|---|---|---|---|---|
 | `GET /api/playback/recommendations` | `JwtOrApiKeyGuard` (class); policies none | query `libraryId?`, `limit?` (rule 1) | `RecommendationItem[]` (rule 28) | 401 | none |
+| `GET /api/home/featured` | `JwtOrApiKeyGuard`; `read` on `Media` | query `libraryId?`, `limit?` (default 4) | `{ media, reason: "recommended"\|"recent", becauseTitle, nextUp: NextUp \| null }[]` (rule 31) | 401, 403 | none |
 | `POST /api/playback/recommendations/:mediaId/dismiss` | `JwtOrApiKeyGuard` (class); policies none | path | 204, no body | 400 pipe | insert dismissal (idempotent) |
 | `GET /api/playback/recommendations/dismissed/count` | `JwtOrApiKeyGuard` (class); policies none | - | `{ count: number }` | - | none |
 | `DELETE /api/playback/recommendations/dismissed` | `JwtOrApiKeyGuard` (class); policies none | - | `{ removed: number }` | - | deletes all the user's dismissals |
@@ -20,6 +21,7 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 | `GET /api/playback/media/:mediaId/watched-episodes` | `JwtOrApiKeyGuard` (class); policies none | path | `number[]` (episode ids) | 400 pipe | none |
 | `GET /api/playback/media/:mediaId/episode-progress` | `JwtOrApiKeyGuard` (class); policies none | path | `{ [episodeId]: number }` (percent 1..99) | 400 pipe | none |
 | `GET /api/playback/media/:mediaId` | `JwtOrApiKeyGuard` (class); policies none | path | `MediaResumeInfo` or empty body | 400 pipe | none |
+| `GET /api/playback/media/:mediaId/next-up` | `JwtOrApiKeyGuard` (class); policies none | path | `NextUp` (rule 30) or empty body | 400 pipe | none |
 | `GET /api/playback/media/:mediaId/state` | `JwtOrApiKeyGuard` (class); policies none | path; query `episodeId?` | `PlaybackState` entity or empty body | 400 pipe | none |
 | `DELETE /api/playback/media/:mediaId/state` | `JwtOrApiKeyGuard` (class); policies none | path; query `episodeId?` | 200 empty | 400 pipe | deletes the row if present |
 | `DELETE /api/playback/hide/:mediaId` | `JwtOrApiKeyGuard` (class); policies none | path | 200 empty | 400 pipe | hides every row of that media |
@@ -82,6 +84,11 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 27. **Availability**: one query for the `top` ids marks `available = true` when the media has at least one `media_files` row (every file carries its `mediaId`, an episode's included) (SQL below).
 28. **Output item**: `{ media: { id, title, type, year, posterUrl, fanartUrl: m.fanartUrl ?? null, additionalFanartUrls: m.additionalFanartUrls ?? [], genres, available, ...the card acquisition keys of `media-query.md` rule 55a }, becauseTitle: genreSource.get(topGenre) ?? recentMedia[0].media.title, score: Math.round(score * 100) / 100 }`; `year` and `posterUrl` are passed through (JSON `null` when null).
 29. `getTopGenres(userId, limit = 8)` (no route here; used by the social profile): same 15-state window, skip/dedup and weights as rules 21-22 (stops after 10 kept media); returns `[{genre, weight}]` sorted by weight DESC (stable), truncated to `limit`; weights are the raw sums, not rounded.
+
+### Next up
+
+30. `NextUp` is `{ episodeId, seasonNumber, episodeNumber, episodeTitle: string|null, stillUrl: string|null, mediaFileId, resuming }` for a media of a kind made of seasons (`seasonal_names`), visible to the user. Candidates are the items of groups numbered `> 0` that have a part (specials never count). Pick, in order: (a) the resume target of rule 7 (its item is a candidate), `resuming: true`, `mediaFileId` as rule 7 computes it; (b) the first candidate (group number, item number ascending) the user has not completed; (c) the first candidate (everything watched); `resuming: false`, `mediaFileId` the first part of the item's highest version. No candidate, a movie or an unknown or invisible media: the route answers an empty body. `GET media/:mediaId/next-up` is that pick for one media; it is the only definition of the rule, the clients compute nothing. Continue watching (rule 11) is a separate rule and unchanged.
+31. `GET /api/home/featured` (same scope as `recommendations` for `libraryId`; `limit` default 4): up to `limit` available items with a fanart, recommendations first (rule 28 candidates), then the newest unwatched and undismissed additions. Each item adds `nextUp` (rule 30), `null` for a kind without seasons or with no episode on disk, computed in one query for all the items.
 
 ## SQL
 

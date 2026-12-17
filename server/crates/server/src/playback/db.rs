@@ -4,8 +4,10 @@ use crate::{
     libraries::Visibility,
 };
 use chrono::{DateTime, Utc};
+use fliks_domain::media::kind::MediaKind;
 use serde::Serialize;
 use sqlx::PgPool;
+use std::collections::HashMap;
 
 const RESUME_FROM_START_UNDER_SECONDS: f64 = 10.0;
 const CONTINUE_MAX: usize = 20;
@@ -49,6 +51,21 @@ pub struct ResumeInfo {
     season_number: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     episode_number: Option<i32>,
+}
+
+/// The episode a series' Play launches (`playback-state.md` rule 29).
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct NextUp {
+    #[serde(skip)]
+    media_id: i32,
+    episode_id: i32,
+    season_number: i32,
+    episode_number: i32,
+    episode_title: Option<String>,
+    still_url: Option<String>,
+    media_file_id: i32,
+    resuming: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -281,6 +298,59 @@ pub async fn resume_info(
         season_number: r.season_number,
         episode_number: r.episode_number,
     }))
+}
+
+/// The next up of each visible seasonal media of `media`, keyed by media id.
+pub async fn next_ups(
+    db: &PgPool,
+    user: i32,
+    media: &[i32],
+    vis: &Visibility,
+) -> sqlx::Result<HashMap<i32, NextUp>> {
+    let rows = sqlx::query_as::<_, NextUp>(
+        r#"WITH ms AS (
+             SELECT m.id FROM media m
+             WHERE m.id = ANY($2) AND m.type = ANY($3)
+               AND media_visible(m."libraryId", m.type, m."ageRating", $4, $5, $6)
+           ),
+           resume AS (
+             SELECT DISTINCT ON (e."mediaId") e."mediaId", e.id AS item,
+                    ps."mediaFileId" AS file, ps."version"
+             FROM playback_states ps JOIN items e ON e.id = ps."itemId"
+             WHERE ps."userId" = $1 AND e."mediaId" IN (SELECT id FROM ms)
+               AND ps.completed = false AND ps."positionSeconds" > 0
+             ORDER BY e."mediaId", ps."lastPlayedAt" DESC
+           ),
+           cand AS (
+             SELECT e."mediaId", e.id AS item, s."number" AS gnum, e."number" AS inum,
+                    e.title, image_url(e."stillUrl") AS still, f.id AS file,
+                    (r.item IS NOT NULL) AS resuming, COALESCE(ps.completed, false) AS done
+             FROM ms
+             JOIN items e ON e."mediaId" = ms.id
+             JOIN item_groups s ON s.id = e."groupId" AND s."number" > 0
+             LEFT JOIN playback_states ps ON ps."userId" = $1 AND ps."itemId" = e.id
+             LEFT JOIN resume r ON r.item = e.id
+             JOIN LATERAL (
+               SELECT p."mediaFileId" AS id FROM item_parts p WHERE p."itemId" = e.id
+               ORDER BY (p."mediaFileId" = r.file) DESC NULLS LAST,
+                        (p."version" = r."version") DESC NULLS LAST, p."version" DESC, p."position"
+               LIMIT 1) f ON true
+           )
+           SELECT DISTINCT ON ("mediaId") "mediaId" AS media_id, item AS episode_id,
+                  gnum AS season_number, inum AS episode_number, title AS episode_title,
+                  still AS still_url, file AS media_file_id, resuming
+           FROM cand
+           ORDER BY "mediaId", resuming DESC, done, gnum, inum"#,
+    )
+    .bind(user)
+    .bind(media)
+    .bind(MediaKind::seasonal_names())
+    .bind(&vis.libs)
+    .bind(vis.max_age)
+    .bind(vis.unrated)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.media_id, r)).collect())
 }
 
 pub async fn watched_episodes(db: &PgPool, user: i32, media: i32) -> sqlx::Result<Vec<i32>> {

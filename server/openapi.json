@@ -5032,6 +5032,17 @@
         }
       }
     },
+    "/api/playback/media/{mediaId}/next-up": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "next_up",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/playback/media/{mediaId}/seasons/{seasonId}/toggle-watched": {
       "post": {
         "tags": [

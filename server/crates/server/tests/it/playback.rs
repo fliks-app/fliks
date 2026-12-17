@@ -794,3 +794,173 @@ async fn featured_library_filter_and_access_scope(pool: PgPool) {
     assert_eq!(s, 200);
     assert_eq!(picks(&body), [(i64::from(a), "recent")]);
 }
+
+async fn series_shell(c: &Ctx, library: i32) -> i32 {
+    let m = c
+        .id(&format!(
+            r#"INSERT INTO media (title, type, "fanartUrl", "libraryId") VALUES ('s', 'series', '/f.jpg', {library}) RETURNING id"#
+        ))
+        .await;
+    c.id(&format!(
+        r#"INSERT INTO editions ("mediaId", family) VALUES ({m}, 'video') RETURNING id"#
+    ))
+    .await;
+    m
+}
+
+/// An episode of `media` in season `season`; a part (file) only when `file`.
+async fn episode(c: &Ctx, media: i32, season: i32, number: i32, file: bool) -> i32 {
+    let group = c
+        .id(&format!(
+            r#"WITH g AS (INSERT INTO item_groups ("number", "mediaId") VALUES ({season}, {media})
+                 ON CONFLICT DO NOTHING RETURNING id)
+               SELECT id FROM g UNION ALL SELECT id FROM item_groups
+               WHERE "mediaId" = {media} AND "number" = {season} LIMIT 1"#
+        ))
+        .await;
+    let item = c
+        .id(&format!(
+            r#"INSERT INTO items ("number", title, "groupId", "mediaId", "editionId")
+               SELECT {number}, 'ep{season}x{number}', {group}, {media}, id
+               FROM editions WHERE "mediaId" = {media} RETURNING items.id"#
+        ))
+        .await;
+    if file {
+        c.id(&format!(
+            r#"WITH f AS (INSERT INTO media_files ("mediaId", "relativePath", size, quality, "folderId")
+                 VALUES ({media}, 'e{item}.mkv', 1, 'q', (SELECT min(id) FROM library_folders)) RETURNING id)
+               INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", "version")
+               SELECT {item}, id, {media}, 0 FROM f RETURNING "mediaFileId""#
+        ))
+        .await;
+    }
+    item
+}
+
+async fn state(c: &Ctx, item: i32, position: f64, completed: bool) {
+    sqlx::query(
+        r#"INSERT INTO playback_states ("userId", "itemId", "positionSeconds", completed)
+           VALUES ($1, $2, $3, $4)"#,
+    )
+    .bind(c.user)
+    .bind(item)
+    .bind(position)
+    .bind(completed)
+    .execute(&c.pool)
+    .await
+    .unwrap();
+}
+
+async fn next_up(c: &Ctx, media: i32) -> Value {
+    let (s, body) = c
+        .api("GET", &format!("/api/playback/media/{media}/next-up"), None)
+        .await;
+    assert_eq!(s, 200, "{body}");
+    body
+}
+
+#[sqlx::test(migrations = false)]
+async fn next_up_follows_the_resume_then_the_first_unwatched_then_the_first(pool: PgPool) {
+    let c = ctx(pool).await;
+    let lib = c.id("SELECT min(id) FROM libraries").await;
+    let m = series_shell(&c, lib).await;
+    let special = episode(&c, m, 0, 1, true).await;
+    let e1 = episode(&c, m, 1, 1, true).await;
+    let e2 = episode(&c, m, 1, 2, true).await;
+    let e3 = episode(&c, m, 2, 1, true).await;
+    episode(&c, m, 2, 2, false).await;
+
+    let n = next_up(&c, m).await;
+    assert_eq!(
+        (n["episodeId"].as_i64(), n["resuming"].as_bool()),
+        (Some(e1 as i64), Some(false)),
+        "{n}"
+    );
+    assert_eq!(n["episodeTitle"], "ep1x1");
+    assert!(n["mediaFileId"].is_i64() && n["stillUrl"].is_null(), "{n}");
+
+    state(&c, e1, 0.0, true).await;
+    let n = next_up(&c, m).await;
+    assert_eq!(n["episodeId"], e2, "{n}");
+
+    state(&c, e3, 120.0, false).await;
+    let n = next_up(&c, m).await;
+    assert_eq!(
+        (n["episodeId"].as_i64(), n["resuming"].as_bool()),
+        (Some(e3 as i64), Some(true)),
+        "{n}"
+    );
+    assert_eq!(
+        (n["seasonNumber"].as_i64(), n["episodeNumber"].as_i64()),
+        (Some(2), Some(1))
+    );
+
+    state(&c, special, 50.0, false).await;
+    sqlx::query(r#"UPDATE playback_states SET "lastPlayedAt" = now() + interval '1 hour' WHERE "itemId" = $1"#)
+        .bind(special)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let n = next_up(&c, m).await;
+    assert_eq!(
+        n["episodeId"], e2,
+        "a special as resume target falls to the first unwatched: {n}"
+    );
+
+    for item in [e2, e3] {
+        sqlx::query(r#"DELETE FROM playback_states WHERE "itemId" = $1"#)
+            .bind(item)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        state(&c, item, 0.0, true).await;
+    }
+    sqlx::query(r#"DELETE FROM playback_states WHERE "itemId" = $1"#)
+        .bind(special)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let n = next_up(&c, m).await;
+    assert_eq!(
+        (n["episodeId"].as_i64(), n["resuming"].as_bool()),
+        (Some(e1 as i64), Some(false)),
+        "{n}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn next_up_is_empty_without_an_episode_on_disk_and_for_a_movie(pool: PgPool) {
+    let c = ctx(pool).await;
+    let lib = c.id("SELECT min(id) FROM libraries").await;
+    let m = series_shell(&c, lib).await;
+    episode(&c, m, 1, 1, false).await;
+    episode(&c, m, 0, 1, true).await;
+    let movie = featured_media(&c, lib, "mov", "Drama", true, true).await;
+    for id in [m, movie, m + 1000] {
+        let (s, body) = c
+            .api("GET", &format!("/api/playback/media/{id}/next-up"), None)
+            .await;
+        assert_eq!((s, &body), (200, &Value::Null), "{id}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn featured_carries_the_next_up_of_a_series(pool: PgPool) {
+    let c = ctx(pool).await;
+    let lib = c.id("SELECT min(id) FROM libraries").await;
+    let m = series_shell(&c, lib).await;
+    let e1 = episode(&c, m, 1, 1, true).await;
+    sqlx::query(r#"UPDATE media SET "lastFileAddedAt" = now() WHERE id = $1"#)
+        .bind(m)
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let movie = featured_media(&c, lib, "mov", "Drama", true, true).await;
+    let (s, body) = c.api("GET", "/api/home/featured", None).await;
+    assert_eq!(s, 200, "{body}");
+    let items = body.as_array().unwrap();
+    let of = |id: i32| items.iter().find(|i| i["media"]["id"] == id).unwrap();
+    assert_eq!(of(m)["nextUp"]["episodeId"], e1, "{body}");
+    assert_eq!(of(m)["nextUp"]["resuming"], false);
+    assert!(of(movie)["nextUp"].is_null(), "{body}");
+}
