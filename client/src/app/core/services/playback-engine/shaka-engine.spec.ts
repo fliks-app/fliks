@@ -9,6 +9,7 @@ const player = vi.hoisted(() => {
     getTextTracks: () => [] as unknown[],
     load: () => Promise.resolve(),
     destroy: () => Promise.resolve(),
+    getConfiguration: () => ({ cmcd: { enabled: true } }),
   };
   const p = {
     attach: vi.fn(),
@@ -20,6 +21,7 @@ const player = vi.hoisted(() => {
     getVariantTracks: vi.fn(),
     selectVariantTrack: vi.fn(),
     getStats: vi.fn(),
+    getConfiguration: vi.fn(),
     getTextTracks: vi.fn(),
     addTextTrackAsync: vi.fn(),
     load: vi.fn(),
@@ -205,6 +207,14 @@ describe('ShakaEngine.getQoeSample', () => {
     expect(player.configure).toHaveBeenCalledWith(
       expect.objectContaining({ cmcd: { enabled: true, useHeaders: false } }),
     );
+  });
+
+  it('turns CMCD off for a stored copy and back on for a stream', async () => {
+    const engine = await initEngine();
+    await engine.load('offline:manifest/idb/v5/2');
+    expect(player.configure).toHaveBeenLastCalledWith({ cmcd: { enabled: false } });
+    await engine.load('/api/stream/1/master.m3u8');
+    expect(player.configure).toHaveBeenLastCalledWith({ cmcd: { enabled: true } });
   });
 
   it('keeps the segment timestamps instead of realigning them on the playlist', async () => {

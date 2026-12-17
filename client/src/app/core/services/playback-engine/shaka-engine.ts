@@ -196,6 +196,8 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.sessionExpiredInFlight = false;
     this.networkRetries = 0;
     this.sideloadedTextTracks.clear();
+    // CMCD reports to the origin: a stored copy has none, and its query would break the offline: URI.
+    this.player.configure({ cmcd: { enabled: !url.startsWith('offline:') } });
     this.loading = this.player.load(url, startTime, mimeType);
     try {
       await this.loading;
@@ -455,7 +457,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     const num = (n: number | undefined | null) => (Number.isFinite(n) ? (n as number) : null);
     return {
       engine: 'shaka',
-      cmcd: true,
+      cmcd: this.player.getConfiguration().cmcd.enabled,
       droppedFrames: num(stats.droppedFrames),
       decodedFrames: num(stats.decodedFrames),
       bandwidthBps: num(stats.estimatedBandwidth),
