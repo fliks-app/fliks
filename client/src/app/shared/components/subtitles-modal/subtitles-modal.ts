@@ -166,7 +166,6 @@ export class SubtitlesModalComponent {
     return true;
   }
 
-  /** The row's offerings as one declarative tree for the shared actions panel (dropdown on desktop, sheet on touch / TV). */
   private hasExtractedSrt(sub: SubtitleFileRow): boolean {
     return this.subtitles().some(
       (s) =>
@@ -177,6 +176,7 @@ export class SubtitlesModalComponent {
     );
   }
 
+  /** The row's offerings as one declarative tree for the shared actions panel (dropdown on desktop, sheet on touch / TV). */
   private buildSubActions(sub: SubtitleFileRow): CardAction[] {
     if (this.isSyncing(sub)) {
       return [

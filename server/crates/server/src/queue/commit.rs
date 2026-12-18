@@ -763,24 +763,26 @@ fn trash_file(from: &Path, slot: &Path) -> std::io::Result<()> {
     fsx::move_file(from, slot, false).map(drop)
 }
 
-/// The track `idx` of `old` in `new`: the same language and flags, at the same rank among those; none
-/// when the new file has fewer.
-fn follow_track(old: &MediaInfo, new: &MediaInfo, idx: u32) -> Option<u32> {
+/// The subtitle track `idx` of `old` in `new`: the same kind, language and flags, at the same rank among
+/// those; none when the new file has fewer.
+pub(super) fn follow_track(old: &MediaInfo, new: &MediaInfo, idx: u32) -> Option<u32> {
     let key = |s: &fliks_engine_core::api::SubtitleStreamInfo| {
-        (s.language.clone(), s.forced, s.hearing_impaired)
+        (
+            s.is_image_based,
+            s.language.clone(),
+            s.forced,
+            s.hearing_impaired,
+        )
     };
-    let images = |i: &MediaInfo| {
-        i.subtitles
-            .iter()
-            .filter(|s| s.is_image_based)
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    let (o, n) = (images(old), images(new));
-    let pos = o.iter().position(|s| s.stream_index == idx)?;
-    let rank = o[..pos].iter().filter(|s| key(s) == key(&o[pos])).count();
-    n.iter()
-        .filter(|s| key(s) == key(&o[pos]))
+    let pos = old.subtitles.iter().position(|s| s.stream_index == idx)?;
+    let want = key(&old.subtitles[pos]);
+    let rank = old.subtitles[..pos]
+        .iter()
+        .filter(|s| key(s) == want)
+        .count();
+    new.subtitles
+        .iter()
+        .filter(|s| key(s) == want)
         .nth(rank)
         .map(|s| s.stream_index)
 }

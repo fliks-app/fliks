@@ -187,27 +187,34 @@ async fn discovery_reconcile_carry_over_and_delete(pool: PgPool) {
     assert!(c.dir.join(format!("{stem}.en.forced.srt")).exists());
     // Carry-over renames after the new video and drops the hash flag.
     let new_file: i32 = sqlx::query_scalar(r#"INSERT INTO media_files ("relativePath", size, quality, "mediaId", "folderId") VALUES ('Movie (2020)/New.Movie.mkv', 1, '1080p', $1, (SELECT min(id) FROM library_folders)) RETURNING id"#).bind(c.media).fetch_one(&c.pool).await.unwrap();
-    sqlx::query(r#"UPDATE subtitle_files SET "hashMatched" = true WHERE id = $1"#)
-        .bind(dup)
-        .execute(&c.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        r#"UPDATE subtitle_files SET "hashMatched" = true, "sourceStreamIndex" = 3 WHERE id = $1"#,
+    )
+    .bind(dup)
+    .execute(&c.pool)
+    .await
+    .unwrap();
     let moved = sidecars::carry_over(&c.st, c.media, c.file, new_file).await;
     assert!(moved.contains(&dup), "{moved:?}");
     assert!(
         c.dir.join("New.Movie.en.forced.srt").exists()
             && !c.dir.join(format!("{stem}.en.forced.srt")).exists()
     );
-    let (path, file, hm): (String, i32, bool) = sqlx::query_as(
-        r#"SELECT "filePath", "mediaFileId", "hashMatched" FROM subtitle_files WHERE id = $1"#,
+    let (path, file, hm, source): (String, i32, bool, Option<i32>) = sqlx::query_as(
+        r#"SELECT "filePath", "mediaFileId", "hashMatched", "sourceStreamIndex" FROM subtitle_files WHERE id = $1"#,
     )
     .bind(dup)
     .fetch_one(&c.pool)
     .await
     .unwrap();
     assert_eq!(
-        (path.as_str(), file, hm),
-        ("Movie (2020)/New.Movie.en.forced.srt", new_file, false)
+        (path.as_str(), file, hm, source),
+        (
+            "Movie (2020)/New.Movie.en.forced.srt",
+            new_file,
+            false,
+            None
+        )
     );
     // Deleting with the video unlinks the sidecars, except a file another video lists.
     sidecars::delete_files_on_disk(&c.st, c.media, new_file).await;
@@ -1258,5 +1265,11 @@ async fn an_embedded_text_track_is_extracted_as_a_plain_sidecar(pool: PgPool) {
         message(pid).await,
         "Only embedded subtitles can be extracted"
     );
+    assert_eq!(message(ass).await, "errors.subtitle_already_converted");
+    sqlx::query("UPDATE subtitle_files SET status = 'synced' WHERE id = $1")
+        .bind(pid)
+        .execute(&c.pool)
+        .await
+        .unwrap();
     assert_eq!(message(ass).await, "errors.subtitle_already_converted");
 }

@@ -311,7 +311,7 @@ pub async fn carry_over(st: &AppState, media_id: i32, from_file: i32, to_file: i
             tracing::warn!("Could not carry subtitle {} over: {e}", src.display());
             continue;
         }
-        let up = sqlx::query(r#"UPDATE subtitle_files SET "filePath" = $2, "mediaFileId" = $3, "hashMatched" = false WHERE id = $1"#)
+        let up = sqlx::query(r#"UPDATE subtitle_files SET "filePath" = $2, "mediaFileId" = $3, "hashMatched" = false, "sourceStreamIndex" = NULL WHERE id = $1"#)
             .bind(r.id)
             .bind(&rel)
             .bind(to.id)

@@ -72,9 +72,10 @@ describe('DownloadManagerService, offline subtitle identity', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Runs the subtitle pre-download of task 5 over `rows`; returns the stored entries and the URLs fetched. */
-  async function preDownload(rows: object[], traits: EngineTraits = { supportsAbr: true }) {
+  async function preDownload(rows: object[], traits: EngineTraits = { supportsAbr: true }, onStore = () => {}) {
     let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
     const fetched: string[] = [];
+    const deleted: string[] = [];
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
@@ -91,9 +92,15 @@ describe('DownloadManagerService, offline subtitle identity', () => {
         { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [] }) } },
         {
           provide: OfflineStorageService,
-          useValue: { downloadSmallFile: (url: string) => (fetched.push(url), Promise.resolve(true)) },
+          useValue: {
+            downloadSmallFile: (url: string) => (fetched.push(url), onStore(), Promise.resolve(true)),
+            deleteSmallFile: (key: string) => (deleted.push(key), Promise.resolve()),
+          },
         },
-        { provide: DownloadCacheService, useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t) } },
+        {
+          provide: DownloadCacheService,
+          useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t), drop: () => (saved = []) },
+        },
         { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject() } },
         { provide: AuthService, useValue: {} },
         { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => traits } },
@@ -107,7 +114,7 @@ describe('DownloadManagerService, offline subtitle identity', () => {
       ],
     });
     await (TestBed.inject(DownloadManagerService) as any).preDownloadSubtitles(5);
-    return { stored: saved[0].offlineSubtitles ?? [], fetched };
+    return { stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted };
   }
 
   const bitmaps = [
@@ -124,6 +131,25 @@ describe('DownloadManagerService, offline subtitle identity', () => {
 
     expect(stored.map((s) => s.trackKey)).toEqual(['ext-40', 'emb-3']);
     expect(stored[1]).toMatchObject({ forced: true, hearingImpaired: false, codec: 'subrip' });
+  });
+
+  it('fetches text tracks before bitmap ones', async () => {
+    const text = { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' };
+    const { fetched } = await preDownload([bitmaps[0], text], { supportsAbr: false, sideloadsImageSubtitles: true });
+
+    expect(fetched).toEqual(['ext-40.vtt', 'emb-4/download']);
+  });
+
+  it('stops and drops the file it just stored when the download is deleted meanwhile', async () => {
+    let cache!: DownloadCacheService;
+    const { fetched, deleted } = await preDownload(
+      bitmaps,
+      { supportsAbr: false, sideloadsImageSubtitles: true },
+      () => (cache ??= TestBed.inject(DownloadCacheService), (cache as any).drop()),
+    );
+
+    expect(fetched).toEqual(['emb-4/download']);
+    expect(deleted).toEqual(['sub-9-50']);
   });
 
   it('keeps bitmap tracks as files of their own where the engine loads one, VobSub pairs aside', async () => {

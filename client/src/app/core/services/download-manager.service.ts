@@ -849,6 +849,14 @@ export class DownloadManagerService {
         // Only record the subtitle if its file was actually written: a dangling
         // entry makes offline playback attach a subtitle track that renders nothing.
         const stored = await this.storage.downloadSmallFile(url, key);
+        const tasks = this.cache.load();
+        if (!tasks.some((t) => t.id === taskId)) {
+          // Deleted meanwhile: its cleanup ran without this file.
+          if (stored && !tasks.some((t) => t.mediaFileId === task.mediaFileId && t.status !== 'failed')) {
+            await this.storage.deleteSmallFile(key);
+          }
+          return;
+        }
         if (!stored) continue;
         offlineSubs.push({
           key,

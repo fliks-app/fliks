@@ -7,12 +7,12 @@ export class MpvErrorLog {
   private transport = false;
 
   /** Only error and fatal lines count. A transport failure is mpv's own signature: prefix exactly
-   *  `curl`/`tls` or a "Failed to open" message; anything looser would label a decode failure as network. */
+   *  `tls` or a "Failed to open" message; anything looser would label a decode failure as network. */
   record(level: string, prefix: string | undefined, text: string | undefined): void {
     if (level !== 'error' && level !== 'fatal') return;
     this.lines.push(`${prefix ? `${prefix}: ` : ''}${text ?? ''}`.trim());
     if (this.lines.length > MAX_LINES) this.lines.shift();
-    if (prefix === 'curl' || prefix === 'tls' || (text ?? '').includes('Failed to open')) this.transport = true;
+    if (prefix === 'tls' || (text ?? '').includes('Failed to open')) this.transport = true;
   }
 
   /** A frame plays again: what was buffered was resolved or belongs to the segment that succeeded. */
