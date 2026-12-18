@@ -100,8 +100,8 @@ cd desktop && npm install
 The runtime libmpv lives under `native/vendor/` and is **not in git** (`vendor/`
 is ignored). `scripts/fetch-libmpv.sh` downloads this OS's build pinned in `desktop/libmpv.lock`
 (sha256) from the `libmpv` release. Every OS builds the same mpv, the tag of the fork that
-`scripts/mpv-source.sh` pins (upstream release + the fixes Fliks carries); `libmpv.yml` builds the
-three on a PR that changes the build scripts and prints the new lock lines. It must be
+`scripts/mpv-source.sh` pins (upstream release + the fixes Fliks carries); after changing the build
+scripts, run `gh workflow run libmpv.yml --ref <branch>`: it builds the three and prints the new lock lines. It must be
 *self-contained* with hidden FFmpeg symbols, or Electron's bundled libffmpeg
 clashes with libmpv's FFmpeg and crashes (`free(): invalid pointer` / abort).
 Override the path with `FLIKS_MPV_PATH`.

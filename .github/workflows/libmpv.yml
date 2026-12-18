@@ -1,17 +1,10 @@
 # Builds Fliks' mpv (desktop/scripts/mpv-source.sh) for the three desktop OSes and uploads each
-# build, named by its sha256, to the `libmpv` release. The run summary holds the
-# desktop/libmpv.lock lines that make the desktop app ship these builds.
+# build, named by its sha256, to the `libmpv` release. Run it on the branch that changes the build
+# scripts (builds aren't reproducible, so once); its summary holds the desktop/libmpv.lock lines.
 name: libmpv
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - desktop/scripts/mpv-source.sh
-      - desktop/scripts/build-libmpv-*.sh
-      - desktop/scripts/build-mpv-windows.sh
-      - desktop/scripts/libmpv-linux.Dockerfile
-      - .github/workflows/libmpv.yml
 
 permissions:
   contents: read
@@ -22,7 +15,6 @@ concurrency:
 
 jobs:
   linux:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -41,7 +33,6 @@ jobs:
         with: { name: linux, path: dist }
 
   macos:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # The self-hosted Mac keeps the dependency prefix between runs (~/.cache/fliks-libmpv-mac).
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-latest' }}
     timeout-minutes: 120
@@ -59,7 +50,6 @@ jobs:
         with: { name: macos, path: dist }
 
   windows:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
