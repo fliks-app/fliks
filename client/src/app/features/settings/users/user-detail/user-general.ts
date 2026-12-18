@@ -18,6 +18,7 @@ import {
   LibrariesApiService,
   Library,
 } from '../../../../core/services/api/libraries-api.service';
+import { Passkey, PasskeysApiService } from '../../../../core/services/api/passkeys-api.service';
 import { OidcApiService } from '../../../../core/services/api/oidc-api.service';
 import { LimitsFieldsComponent } from '../../limits/limits-fields';
 import { LimitKey, UserLimits } from '../../../../core/services/api/roles-api.service';
@@ -47,6 +48,8 @@ function quotasOf(user: UserRow): Record<QuotaKey, number> {
 export class UserGeneralComponent implements OnInit {
   private readonly api = inject(UsersApiService);
   private readonly oidcApi = inject(OidcApiService);
+  private readonly passkeysApi = inject(PasskeysApiService);
+  readonly passkeys = signal<Passkey[]>([]);
   private readonly librariesApi = inject(LibrariesApiService);
   private readonly translate = inject(TranslateService);
   readonly state = inject(UserDetailState);
@@ -104,6 +107,35 @@ export class UserGeneralComponent implements OnInit {
       this.formLimits.set(user.limits ?? null);
     }
     void this.loadLibraries();
+    void this.loadPasskeys();
+  }
+
+  private async loadPasskeys() {
+    const user = this.state.user();
+    if (!user) return;
+    try {
+      this.passkeys.set(await this.passkeysApi.listForUser(user.id));
+    } catch {
+      this.passkeys.set([]);
+    }
+  }
+
+  async removePasskey(p: Passkey) {
+    const user = this.state.user();
+    if (!user) return;
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('passkey.delete_title'),
+      message: this.translate.instant('passkey.delete_message', { name: p.name }),
+      confirmLabel: this.translate.instant('common.delete'),
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await this.passkeysApi.removeForUser(user.id, p.id);
+      await this.loadPasskeys();
+    } catch {
+      // handled by global error interceptor
+    }
   }
 
   private async loadLibraries() {

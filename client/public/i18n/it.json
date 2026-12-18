@@ -335,7 +335,8 @@
       "method_password": "Password",
       "method_pairing": "Quick Connect",
       "method_oidc": "Autenticazione OAuth",
-      "last_seen": "Ultima attività: {{date}}"
+      "last_seen": "Ultima attività: {{date}}",
+      "method_passkey": "Passkey"
     },
     "sso_title": "Autenticazione OAuth",
     "sso_manage": "Gestisci il tuo account",
@@ -4316,7 +4317,8 @@
       "uri_backchannel": "URI di disconnessione back-channel",
       "uri_logout": "URI di reindirizzamento dopo la disconnessione",
       "copied": "Copiato",
-      "insecure_context": "L'autenticazione OAuth richiede di raggiungere il server in https. Con http semplice i pulsanti di accesso restano nascosti."
+      "insecure_context": "L'autenticazione OAuth richiede di raggiungere il server in https. Con http semplice i pulsanti di accesso restano nascosti.",
+      "passkeys": "Passkey"
     },
     "optimize": {
       "profiles": {
@@ -7954,5 +7956,25 @@
     "thanksgiving": "Ringraziamento",
     "bean": "Fava",
     "bean_found": "Hai trovato la fava! 👑"
+  },
+  "passkey": {
+    "title": "Passkey",
+    "sign_in": "Accedi con una passkey",
+    "continue": "Continua",
+    "create": "Crea passkey",
+    "add": "Aggiungi una passkey",
+    "added": "Passkey aggiunta",
+    "rename": "Rinomina",
+    "name": "Nome della passkey",
+    "created": "Aggiunta il {{date}}",
+    "last_used": "Usata il {{date}}",
+    "never_used": "Mai usata",
+    "delete_title": "Elimina passkey",
+    "delete_message": "Eliminare «{{name}}»?",
+    "failed": "Passkey non riuscita",
+    "disabled": "Le passkey sono disattivate",
+    "expired": "Richiesta scaduta, riprova",
+    "invalid": "Passkey non accettata",
+    "already_registered": "Questa passkey è già aggiunta"
   }
 }

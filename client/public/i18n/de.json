@@ -335,7 +335,8 @@
       "method_password": "Passwort",
       "method_pairing": "Quick Connect",
       "method_oidc": "OAuth-Authentifizierung",
-      "last_seen": "Zuletzt aktiv: {{date}}"
+      "last_seen": "Zuletzt aktiv: {{date}}",
+      "method_passkey": "Passkey"
     },
     "sso_title": "OAuth-Authentifizierung",
     "sso_manage": "Dein Konto verwalten",
@@ -4316,7 +4317,8 @@
       "uri_backchannel": "Back-Channel-Abmelde-URI",
       "uri_logout": "Redirect-URI nach der Abmeldung",
       "copied": "Kopiert",
-      "insecure_context": "OAuth-Authentifizierung braucht den Zugriff auf den Server über https. Über einfaches http bleiben die Anmeldeschaltflächen verborgen."
+      "insecure_context": "OAuth-Authentifizierung braucht den Zugriff auf den Server über https. Über einfaches http bleiben die Anmeldeschaltflächen verborgen.",
+      "passkeys": "Passkeys"
     },
     "optimize": {
       "profiles": {
@@ -7954,5 +7956,25 @@
     "thanksgiving": "Thanksgiving",
     "bean": "Bohne",
     "bean_found": "Du hast die Bohne gefunden! 👑"
+  },
+  "passkey": {
+    "title": "Passkeys",
+    "sign_in": "Mit Passkey anmelden",
+    "continue": "Weiter",
+    "create": "Passkey erstellen",
+    "add": "Passkey hinzufügen",
+    "added": "Passkey hinzugefügt",
+    "rename": "Umbenennen",
+    "name": "Passkey-Name",
+    "created": "Hinzugefügt am {{date}}",
+    "last_used": "Verwendet am {{date}}",
+    "never_used": "Nie verwendet",
+    "delete_title": "Passkey löschen",
+    "delete_message": "„{{name}}“ löschen?",
+    "failed": "Passkey fehlgeschlagen",
+    "disabled": "Passkeys sind deaktiviert",
+    "expired": "Anfrage abgelaufen, erneut versuchen",
+    "invalid": "Passkey nicht akzeptiert",
+    "already_registered": "Dieser Passkey ist schon hinzugefügt"
   }
 }

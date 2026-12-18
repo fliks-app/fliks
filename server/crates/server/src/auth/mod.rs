@@ -2,6 +2,7 @@
 mod db;
 mod jobs;
 pub mod oidc;
+pub mod passkeys;
 mod password;
 mod routes;
 #[cfg(test)]

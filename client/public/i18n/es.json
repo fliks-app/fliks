@@ -335,7 +335,8 @@
       "method_password": "Contraseña",
       "method_pairing": "Quick Connect",
       "method_oidc": "Inicio de sesión único",
-      "last_seen": "Última actividad: {{date}}"
+      "last_seen": "Última actividad: {{date}}",
+      "method_passkey": "Passkey"
     },
     "sso_title": "Inicio de sesión único",
     "sso_manage": "Gestionar tu cuenta",
@@ -4316,7 +4317,8 @@
       "uri_backchannel": "URI de cierre de sesión back-channel",
       "uri_logout": "URI de redirección tras cerrar sesión",
       "copied": "Copiado",
-      "insecure_context": "El inicio de sesión único necesita acceder al servidor por https. Con http simple los botones quedan ocultos."
+      "insecure_context": "El inicio de sesión único necesita acceder al servidor por https. Con http simple los botones quedan ocultos.",
+      "passkeys": "Passkeys"
     },
     "optimize": {
       "profiles": {
@@ -7954,5 +7956,25 @@
     "thanksgiving": "Acción de Gracias",
     "bean": "Haba",
     "bean_found": "¡Has encontrado el haba! 👑"
+  },
+  "passkey": {
+    "title": "Passkeys",
+    "sign_in": "Iniciar sesión con passkey",
+    "continue": "Continuar",
+    "create": "Crear passkey",
+    "add": "Añadir un passkey",
+    "added": "Passkey añadido",
+    "rename": "Renombrar",
+    "name": "Nombre del passkey",
+    "created": "Añadido el {{date}}",
+    "last_used": "Usado el {{date}}",
+    "never_used": "Nunca usado",
+    "delete_title": "Eliminar passkey",
+    "delete_message": "¿Eliminar «{{name}}»?",
+    "failed": "Error con el passkey",
+    "disabled": "Los passkeys están desactivados",
+    "expired": "Solicitud caducada, inténtalo de nuevo",
+    "invalid": "Passkey no aceptado",
+    "already_registered": "Este passkey ya está añadido"
   }
 }

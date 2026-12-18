@@ -335,7 +335,8 @@
       "method_password": "Palavra-passe",
       "method_pairing": "Quick Connect",
       "method_oidc": "Início de sessão único",
-      "last_seen": "Última atividade: {{date}}"
+      "last_seen": "Última atividade: {{date}}",
+      "method_passkey": "Passkey"
     },
     "sso_title": "Início de sessão único",
     "sso_manage": "Gerir a sua conta",
@@ -4316,7 +4317,8 @@
       "uri_backchannel": "URI de terminação de sessão back-channel",
       "uri_logout": "URI de redirecionamento após terminar sessão",
       "copied": "Copiado",
-      "insecure_context": "O início de sessão único precisa de aceder ao servidor por https. Com http simples os botões ficam ocultos."
+      "insecure_context": "O início de sessão único precisa de aceder ao servidor por https. Com http simples os botões ficam ocultos.",
+      "passkeys": "Passkeys"
     },
     "optimize": {
       "profiles": {
@@ -7954,5 +7956,25 @@
     "thanksgiving": "Ação de Graças",
     "bean": "Fava",
     "bean_found": "Encontraste a fava! 👑"
+  },
+  "passkey": {
+    "title": "Passkeys",
+    "sign_in": "Entrar com uma passkey",
+    "continue": "Continuar",
+    "create": "Criar passkey",
+    "add": "Adicionar uma passkey",
+    "added": "Passkey adicionada",
+    "rename": "Renomear",
+    "name": "Nome da passkey",
+    "created": "Adicionada em {{date}}",
+    "last_used": "Usada em {{date}}",
+    "never_used": "Nunca usada",
+    "delete_title": "Eliminar passkey",
+    "delete_message": "Eliminar «{{name}}»?",
+    "failed": "Falha na passkey",
+    "disabled": "As passkeys estão desativadas",
+    "expired": "Pedido expirado, tente de novo",
+    "invalid": "Passkey não aceite",
+    "already_registered": "Esta passkey já foi adicionada"
   }
 }

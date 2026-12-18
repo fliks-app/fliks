@@ -16,6 +16,8 @@ export interface OidcInfo {
   userPicker?: boolean;
   /** Origin of `public_url`: where the provider's callback returns to. */
   origin: string;
+  /** Passkey sign-in is on and the server's public URL can host it. */
+  passkeys?: boolean;
 }
 
 export const NO_OIDC: OidcInfo = { providers: [], autoLaunch: null, passwordLogin: 'everyone', origin: '' };
@@ -42,7 +44,7 @@ export interface OidcPlatform {
   abort?(): void;
   /** Web leaves the page and resolves never; a shell resolves with the callback query string (`code`
    *  and `state`, or `error`), or null when the user gave up (on the Android Custom Tab fallback the app listener gets the callback). */
-  open(authorizeUrl: string): Promise<string | null>;
+  open(url: string, state: string): Promise<string | null>;
 }
 
 /** Whether this shell can run the sheet: the native WebAuth plugin (Android falls back to the Browser
@@ -66,9 +68,9 @@ export function oidcPlatform(): OidcPlatform | null {
         return `http://127.0.0.1:${listener.port}/oidc`;
       },
       abort: () => void oidcCancel?.(id),
-      open: (authorizeUrl) => {
-        window.open(authorizeUrl, '_blank');
-        return oidcWait(id, new URL(authorizeUrl).searchParams.get('state') ?? '');
+      open: (url, state) => {
+        window.open(url, '_blank');
+        return oidcWait(id, state);
       },
     };
   }
@@ -81,9 +83,9 @@ export function oidcPlatform(): OidcPlatform | null {
   if (!window.isSecureContext) return null;
   return {
     returnTo: 'web',
-    open: (authorizeUrl) => {
+    open: (url) => {
       // replace, so the browser's back button from the provider page does not re-run an automatic start.
-      location.replace(authorizeUrl);
+      location.replace(url);
       // Resolves only when the browser restores this page from its back-forward cache.
       return new Promise((resolve) => addEventListener('pageshow', (e) => e.persisted && resolve(null), { once: true }));
     },
@@ -116,6 +118,8 @@ export interface PendingOidc {
   link: boolean;
   /** A `prompt=none` re-run: a refusal goes back to the login page without a message. */
   silent: boolean;
+  /** A passkey handoff comes back through the same callback; absent for an SSO entry. */
+  kind?: 'passkey-login' | 'passkey-register';
   expiresAt: number;
 }
 
@@ -245,6 +249,11 @@ export function recentOidcFailure(): boolean {
 /** The translated text of a server refusal kind; an unknown kind reads as the generic provider error. */
 export function oidcErrorText(translate: { instant(key: string): string }, kind: string | null): string {
   if (!kind) return '';
+  // A passkey refusal is a translation key of its own.
+  if (kind.includes('.')) {
+    const text = translate.instant(kind);
+    return text === kind ? translate.instant('passkey.failed') : text;
+  }
   const key = `oidc.error.${kind}`;
   const text = translate.instant(key);
   return text === key ? translate.instant('oidc.error.idp') : text;

@@ -335,7 +335,8 @@
       "method_password": "Mot de passe",
       "method_pairing": "Quick Connect",
       "method_oidc": "Authentification OAuth",
-      "last_seen": "Dernière activité : {{date}}"
+      "last_seen": "Dernière activité : {{date}}",
+      "method_passkey": "Clé d'accès"
     },
     "sso_title": "Authentification OAuth",
     "sso_manage": "Gérer votre compte",
@@ -4316,7 +4317,8 @@
       "uri_backchannel": "URI de déconnexion back-channel",
       "uri_logout": "URI de redirection après déconnexion",
       "copied": "Copié",
-      "insecure_context": "L'authentification OAuth demande d'accéder au serveur en https. En http simple, les boutons de connexion restent masqués."
+      "insecure_context": "L'authentification OAuth demande d'accéder au serveur en https. En http simple, les boutons de connexion restent masqués.",
+      "passkeys": "Clés d'accès"
     },
     "optimize": {
       "profiles": {
@@ -7954,5 +7956,25 @@
     "thanksgiving": "Thanksgiving",
     "bean": "Fève",
     "bean_found": "Vous avez trouvé la fève ! 👑"
+  },
+  "passkey": {
+    "title": "Clés d'accès",
+    "sign_in": "Se connecter avec une clé d'accès",
+    "continue": "Continuer",
+    "create": "Créer la clé d'accès",
+    "add": "Ajouter une clé d'accès",
+    "added": "Clé d'accès ajoutée",
+    "rename": "Renommer",
+    "name": "Nom de la clé d'accès",
+    "created": "Ajoutée le {{date}}",
+    "last_used": "Utilisée le {{date}}",
+    "never_used": "Jamais utilisée",
+    "delete_title": "Supprimer la clé d'accès",
+    "delete_message": "Supprimer « {{name}} » ?",
+    "failed": "Échec de la clé d'accès",
+    "disabled": "Les clés d'accès sont désactivées",
+    "expired": "Demande expirée, réessayez",
+    "invalid": "Clé d'accès refusée",
+    "already_registered": "Cette clé d'accès est déjà ajoutée"
   }
 }
