@@ -140,6 +140,7 @@ export class KaraokeStageComponent {
 
   protected readonly status = computed(() => {
     if (this.error()) return { error: true, text: this.error() };
+    if (!this.hasLines() && this.cdgFile() === null) return { error: false, text: this.translate.instant('lyrics.none') };
     if (!this.hasMelody()) return { error: false, text: this.translate.instant('karaoke.no_melody') };
     return null;
   });
