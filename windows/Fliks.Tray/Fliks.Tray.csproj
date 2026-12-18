@@ -18,6 +18,11 @@
     <EmbeddedResource Include="..\..\scripts\embedded-postgres.conf" LogicalName="embedded-postgres.conf" />
   </ItemGroup>
 
+  <!-- The installer's theme and controls, so the update window matches it. -->
+  <ItemGroup>
+    <Compile Include="..\Fliks.Setup\Controls.cs" Link="Tray\Controls.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>

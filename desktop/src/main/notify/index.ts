@@ -3,6 +3,7 @@ import { app, Menu, nativeImage, net, Notification, Tray } from 'electron';
 import { fliksClientHeader } from '../client-header.ts';
 import { handle, none } from '../ipc-handle.ts';
 import { appendLog } from '../log-file.ts';
+import { winAddon } from '../smtc-win.ts';
 import { NOTIFY_IPC } from '../../shared/contract.ts';
 import type { DesktopNotification, DesktopNotificationAction, DesktopNotifyLabels, DesktopNotifyPrefs } from '../../shared/contract.ts';
 import { setStartAtLogin, startedAtLogin } from './autostart.ts';
@@ -146,14 +147,14 @@ export class Notifier {
   private setLabels(labels: DesktopNotifyLabels): void {
     this.labels = labels;
     saveLabels(labels);
-    this.tray?.setContextMenu(this.menu());
+    if (process.platform !== 'win32') this.tray?.setContextMenu(Menu.buildFromTemplate(this.items()));
   }
 
-  private menu(): Electron.Menu {
-    return Menu.buildFromTemplate([
+  private items(): { label: string; click: () => void }[] {
+    return [
       { label: this.labels.open, click: () => this.show() },
       { label: this.labels.quit, click: () => app.quit() },
-    ]);
+    ];
   }
 
   private async syncTray(): Promise<void> {
@@ -166,8 +167,15 @@ export class Notifier {
     const size = process.platform === 'darwin' ? 18 : 32;
     this.tray = new Tray(nativeImage.createFromPath(this.trayIcon).resize({ width: size, height: size }));
     this.tray.setToolTip(app.getName());
-    this.tray.setContextMenu(this.menu());
+    // Windows draws this menu in its own style, like the taskbar's; Electron's is drawn by Chromium.
+    if (process.platform === 'win32') this.tray.on('right-click', () => this.popupWinMenu());
+    else this.tray.setContextMenu(Menu.buildFromTemplate(this.items()));
     this.tray.on('click', () => this.show());
+  }
+
+  private popupWinMenu(): void {
+    const items = this.items();
+    items[winAddon().popupMenu(items.map((i) => i.label))]?.click();
   }
 
   private async setBadge(count: number): Promise<void> {
