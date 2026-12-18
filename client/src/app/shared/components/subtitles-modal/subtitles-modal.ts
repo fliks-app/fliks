@@ -167,6 +167,16 @@ export class SubtitlesModalComponent {
   }
 
   /** The row's offerings as one declarative tree for the shared actions panel (dropdown on desktop, sheet on touch / TV). */
+  private hasExtractedSrt(sub: SubtitleFileRow): boolean {
+    return this.subtitles().some(
+      (s) =>
+        s.providerType === 'disk' &&
+        s.status !== 'failed' &&
+        s.mediaFileId === sub.mediaFileId &&
+        s.sourceStreamIndex === sub.streamIndex,
+    );
+  }
+
   private buildSubActions(sub: SubtitleFileRow): CardAction[] {
     if (this.isSyncing(sub)) {
       return [
@@ -235,7 +245,7 @@ export class SubtitlesModalComponent {
           icon: 'languages',
           run: run((s) => this.translateSubtitle(s)),
         });
-        if (embedded && isAssSubtitle(sub) && this.subtitlesApi.toSrtSupported()) {
+        if (embedded && isAssSubtitle(sub) && this.subtitlesApi.toSrtSupported() && !this.hasExtractedSrt(sub)) {
           actions.push({
             labelKey: 'media_detail.action_convert_srt',
             icon: 'file-text',

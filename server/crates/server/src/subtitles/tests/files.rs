@@ -1258,4 +1258,5 @@ async fn an_embedded_text_track_is_extracted_as_a_plain_sidecar(pool: PgPool) {
         message(pid).await,
         "Only embedded subtitles can be extracted"
     );
+    assert_eq!(message(ass).await, "errors.subtitle_already_converted");
 }

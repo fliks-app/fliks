@@ -25,6 +25,8 @@ export interface SubtitleFileRow {
   errorMessage?: string | null;
   syncOffset?: number;
   streamIndex?: number | null;
+  /** The embedded track an OCR or extracted row was made from. */
+  sourceStreamIndex?: number | null;
   codec?: string | null;
   /** The server shows this track burned in: an image, or ASS/SSA when the admin opted in. */
   burnIn?: boolean;
