@@ -34,6 +34,8 @@ pub struct Command {
 const STATUS: &str = "CASE state WHEN 'queued' THEN 'queued' WHEN 'running' THEN 'running' \
     WHEN 'paused' THEN 'running' WHEN 'done' THEN 'completed' WHEN 'skipped' THEN 'completed' ELSE 'failed' END";
 
+const TRIGGER: &str = r#"CASE "originKind" WHEN 'manual' THEN 'manual' WHEN 'scheduled' THEN 'scheduled' ELSE 'auto' END"#;
+
 /// Rows a bulk job's items are not listed (`TaskRow::unlisted`).
 const LISTED: &str = r#""parentId" IS NULL AND NOT COALESCE("originRef" ? 'unlisted', false)"#;
 
@@ -43,7 +45,7 @@ fn projection(from: &str) -> String {
     format!(
         r#"SELECT id::int4 AS id, "createdAt", "updatedAt", kind AS name, {STATUS} AS status,
              "startedAt" AS "startedOn", "endedAt" AS "endedOn",
-             CASE "originKind" WHEN 'manual' THEN 'manual' WHEN 'scheduled' THEN 'scheduled' ELSE 'auto' END AS trigger,
+             {TRIGGER} AS trigger,
              NULLIF(payload || CASE WHEN kind = 'UpdatePlugins' THEN COALESCE(result, '{{}}'::jsonb) ELSE '{{}}'::jsonb END || CASE WHEN state = 'cancelled' AND "stoppedBy" IS NOT NULL THEN '{{"error": "system.command_stopped"}}'::jsonb
                WHEN state = 'cancelled' THEN '{{"error": "system.command_interrupted"}}'::jsonb
                WHEN error IS NOT NULL THEN jsonb_build_object('error', error->>'key') ELSE '{{}}'::jsonb END,
@@ -52,11 +54,13 @@ fn projection(from: &str) -> String {
     )
 }
 
-/// The projected row of a task (a server kind enqueued by `POST /api/commands`).
-pub async fn command_of(db: &PgPool, id: i64) -> sqlx::Result<Command> {
+/// The row of a task as it was queued, even when the dispatcher already started or ended it.
+pub async fn queued_command(db: &PgPool, id: i64) -> sqlx::Result<Command> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{} WHERE id = $1",
-        projection("tasks")
+        r#"SELECT id::int4 AS id, "createdAt", "updatedAt", kind AS name, 'queued' AS status,
+             NULL::timestamptz AS "startedOn", NULL::timestamptz AS "endedOn", {TRIGGER} AS trigger,
+             NULLIF(payload, '{{}}'::jsonb) AS body
+           FROM tasks WHERE id = $1"#
     )))
     .bind(id)
     .fetch_one(db)
@@ -134,5 +138,28 @@ mod tests {
             &Some(json!({"updated": ["a"], "skipped": []}))
         );
         assert_eq!(by_name["Backup"], &None);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_queued_command_of_a_started_task_still_reads_queued(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, payload, "originKind", "startedAt", position)
+               VALUES (1, 1, 'LiveTvSourceSync', 'x', 'running', '{"sourceId": 1}', 'manual', now(), 1)"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let c = queued_command(&db, 1).await.unwrap();
+        assert_eq!(
+            (
+                c.status.as_str(),
+                c.started_on,
+                c.ended_on,
+                c.trigger.as_str(),
+                c.body
+            ),
+            ("queued", None, None, "manual", Some(json!({"sourceId": 1})))
+        );
     }
 }
