@@ -257,9 +257,8 @@ export class SubtitleController {
     if (this.host.readsSubtitlesAtLoad()) void this.host.reloadStream(undefined, { reason: 'other' });
   }
 
-  /** Whether `sub` is burned into the video: the single rule every consumer asks. A bitmap sub is engine-rendered
-   *  only when it can be and the engine is on the source timeline (DirectPlay) with the track: in the container,
-   *  or as a file of its own the engine loads. */
+  /** Whether `sub` is burned into the video. A bitmap is engine-rendered only in DirectPlay, with the track
+   *  in the container or as a file the engine loads. */
   burnsIn(sub: SubtitleOption, mode: PlaybackMode = this.host.playbackMode()): boolean {
     const traits = this.deviceProfileService.engineTraits();
     const embedded = sub.id.startsWith('emb-');

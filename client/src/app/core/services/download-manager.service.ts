@@ -822,8 +822,22 @@ export class DownloadManagerService {
       const subs = allSubs.filter((s) => s.mediaFileId === task.mediaFileId);
       const media = await this.mediaService.getOne(task.mediaId).catch(() => null);
       const si = (media?.files?.find((f: any) => f.id === task.mediaFileId) as any)?.streamInfo;
+      const save = (patch: (t: DownloadTask) => Partial<DownloadTask>) =>
+        this.cache.save(this.cache.load().map((t) => (t.id === taskId ? { ...t, ...patch(t) } : t)));
+      const logoUrl = media?.logoUrl ?? null;
+      this.prefetchArtwork(task.id, task.media?.posterUrl, media?.fanartUrl ?? null, logoUrl);
+      // Audio stream info feeds the offline audio track picker.
+      save((t) => ({
+        offlineSubtitles: [],
+        ...(si?.audio?.length > 1 ? { audioStreams: si.audio } : {}),
+        ...(t.media ? { media: { ...t.media, logoUrl } } : {}),
+      }));
       const offlineSubs: OfflineSubtitle[] = [];
-      for (const row of subs) {
+      // Text first, each saved as it lands: the server reads the whole video for every bitmap track.
+      const ordered = [...subs].sort(
+        (a, b) => Number(isImageBasedSubtitleCodec(a.codec)) - Number(isImageBasedSubtitleCodec(b.codec)),
+      );
+      for (const row of ordered) {
         const sub = {
           ...row,
           title: embeddedSubtitleTitle(row, si?.subtitles),
@@ -853,28 +867,8 @@ export class DownloadManagerService {
           languageTag: sub.languageTag,
           trackKey: subtitleTrackKey(sub)?.key,
         });
+        save(() => ({ offlineSubtitles: [...offlineSubs] }));
       }
-      // Fetch audio stream info for offline audio track picker
-      let audioStreams: { language?: string; languageTag?: string; title?: string; codec?: string; channels?: number }[] | undefined;
-      let fanartUrl: string | null = null;
-      fanartUrl = media?.fanartUrl ?? null;
-      if (si?.audio?.length > 1) audioStreams = si.audio;
-
-      const logoUrl = media?.logoUrl ?? null;
-      this.prefetchArtwork(task.id, task.media?.posterUrl, fanartUrl, logoUrl);
-
-      // Persist subtitle + audio metadata on the task
-      const tasks = this.cache.load();
-      this.cache.save(tasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              offlineSubtitles: offlineSubs,
-              ...(audioStreams ? { audioStreams } : {}),
-              ...(t.media ? { media: { ...t.media, logoUrl } } : {}),
-            }
-          : t,
-      ));
     } catch (e) {
       console.warn('[DL] Failed to pre-download subtitles:', e);
     }
