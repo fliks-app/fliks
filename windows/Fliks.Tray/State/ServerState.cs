@@ -25,10 +25,10 @@ internal readonly record struct ServerState(ServerPhase Phase, string? Message =
 
     public string DisplayText => Phase switch
     {
-        ServerPhase.Stopped => "Fliks is stopped",
+        ServerPhase.Stopped => "Fliks Server is stopped",
         ServerPhase.StartingPostgres => "Starting database…",
         ServerPhase.StartingServer => "Starting server…",
-        ServerPhase.Running => "Fliks is running",
+        ServerPhase.Running => "Fliks Server is running",
         ServerPhase.Stopping => "Stopping…",
         ServerPhase.Error => $"Error: {Message}",
         _ => "",

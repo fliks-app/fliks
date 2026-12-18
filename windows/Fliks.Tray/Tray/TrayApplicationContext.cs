@@ -26,7 +26,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext(bool openBrowserWhenReady)
     {
         _app = new AppState(openBrowserWhenReady);
-        _ui = SynchronizationContext.Current ?? new SynchronizationContext();
+        // Built here: Current is still null before the first Control, and a bare context posts to the pool.
+        _ui = new WindowsFormsSynchronizationContext();
 
         NativeMenu.FollowSystemTheme();
         _status = _menu.Add("");
@@ -99,10 +100,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private async Task UpdateAsync()
     {
         _update.Enabled = false;
+        using var progress = new UpdateProgressWindow(_updates.AvailableVersion);
+        progress.Show();
         try
         {
-            await _updates.DownloadAsync(p => _ui.Post(_ => _update.Text = $"Downloading update… {p}%", null));
-            _update.Text = "Installing update…";
+            await _updates.DownloadAsync(p => _ui.Post(_ => progress.Report(p), null));
+            progress.Installing();
             _updateTimer.Stop();
             await Task.Run(_app.ShutdownAsync);
             _icon.Visible = false;
@@ -111,7 +114,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             Log.Error($"update failed: {ex}");
-            _update.Text = $"Update to {_updates.AvailableVersion}";
             _update.Enabled = true;
             _icon.ShowBalloonTip(10000, "Fliks Server update failed", ex.Message, ToolTipIcon.Error);
             if (_app.State.Phase == ServerPhase.Stopped) _ = _app.StartAllAsync();
