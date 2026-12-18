@@ -1,5 +1,32 @@
 # Changelog
 
+## [7.7.2](https://github.com/fliks-app/fliks/compare/v7.7.1...v7.7.2) (2026-12-18)
+
+
+### Features
+
+* **subtitles:** convert an embedded ASS track to an SRT sidecar ([#3602](https://github.com/fliks-app/fliks/issues/3602)) ([ec8fc0f](https://github.com/fliks-app/fliks/commit/ec8fc0f003661b33f230143bace490b8cac09b15))
+
+
+### Bug Fixes
+
+* **desktop:** show bitmap subtitles right after a seek ([#3600](https://github.com/fliks-app/fliks/issues/3600)) ([2a41c4c](https://github.com/fliks-app/fliks/commit/2a41c4c6a6e1ee142b377f2c7cf8d7818102035a))
+* **desktop:** start mpv on Windows again ([#3618](https://github.com/fliks-app/fliks/issues/3618)) ([3312667](https://github.com/fliks-app/fliks/commit/33126670491a709f20458d0e16a4e201bb794d8d))
+* **desktop:** stop macOS crashes when the lid closes ([#3598](https://github.com/fliks-app/fliks/issues/3598)) ([f8a1859](https://github.com/fliks-app/fliks/commit/f8a18594e93093bc53796ba117701f59c32a46cc))
+* **downloads:** show the subtitles of downloaded videos on desktop, bitmap tracks too ([#3595](https://github.com/fliks-app/fliks/issues/3595)) ([986f171](https://github.com/fliks-app/fliks/commit/986f171b21f5e965eca3b812b9d2ce78f1302630))
+* **i18n:** make library hints media-agnostic ([#3609](https://github.com/fliks-app/fliks/issues/3609)) ([a27e79c](https://github.com/fliks-app/fliks/commit/a27e79cc38377dfbcc301524be64266bc30b1b1c))
+* **library:** stop the page from growing on a Safari bounce at the bottom ([#3617](https://github.com/fliks-app/fliks/issues/3617)) ([cb9075f](https://github.com/fliks-app/fliks/commit/cb9075f44bd701e7aa1bcf22e5f181c8c78d3ce0))
+* **lyrics:** keep the lyrics toggle while editing and say when a track has none ([#3610](https://github.com/fliks-app/fliks/issues/3610)) ([ff1f96f](https://github.com/fliks-app/fliks/commit/ff1f96f7d64380f4dcdb96608322de72ef681184))
+* **music:** ignore accents when pairing a file with a track by title ([#3611](https://github.com/fliks-app/fliks/issues/3611)) ([f65f95e](https://github.com/fliks-app/fliks/commit/f65f95e127c75ec8342e445874dc96e2b6c911b2))
+* **player:** offer the next episode when a download plays offline ([#3596](https://github.com/fliks-app/fliks/issues/3596)) ([76bdcf4](https://github.com/fliks-app/fliks/commit/76bdcf4a526543f46154b983c5a44a74fb6206fe))
+* **player:** play downloads again on the web ([#3599](https://github.com/fliks-app/fliks/issues/3599)) ([ceacc00](https://github.com/fliks-app/fliks/commit/ceacc00bba36a72593457d85429830124f0d687c))
+* **providers:** bundle the latest provider releases ([#3613](https://github.com/fliks-app/fliks/issues/3613)) ([72319f0](https://github.com/fliks-app/fliks/commit/72319f08a7c88f403f948271bff786f03b920264))
+* **subtitles:** keep a converted SRT tied to its own track ([#3622](https://github.com/fliks-app/fliks/issues/3622)) ([e35908f](https://github.com/fliks-app/fliks/commit/e35908f267ad8c651db2935bbc0e158405c34314))
+* **subtitles:** keep converted SRTs and save download subtitles as they land ([#3619](https://github.com/fliks-app/fliks/issues/3619)) ([2d10663](https://github.com/fliks-app/fliks/commit/2d106631ce1b4c37f0055041b027986e5edc84b8))
+* **tasks:** answer the queued row even when the task already started ([#3616](https://github.com/fliks-app/fliks/issues/3616)) ([44d45a2](https://github.com/fliks-app/fliks/commit/44d45a2cdeecbad57b3a0519ede538b1d3c6516b))
+* **windows:** keep tray alive on stop and main process live during tray menu ([#3621](https://github.com/fliks-app/fliks/issues/3621)) ([f5522a3](https://github.com/fliks-app/fliks/commit/f5522a3190aaf5acf28d75f239e455fd7cef93af))
+* **windows:** make the server tray update and restart work, with a progress window ([#3620](https://github.com/fliks-app/fliks/issues/3620)) ([200308c](https://github.com/fliks-app/fliks/commit/200308ce1c73265cd9547ac9c864e644aa0ce645))
+
 ## [7.7.1](https://github.com/fliks-app/fliks/compare/v7.7.0...v7.7.1) (2026-12-17)
 
 
