@@ -112,7 +112,9 @@
                   ? 'media_detail.translate_processing'
                   : sub.providerType === 'whisper'
                     ? 'media_detail.transcribe_processing'
-                    : 'media_detail.ocr_processing'
+                    : sub.providerType === 'disk'
+                      ? 'media_detail.to_srt_processing'
+                      : 'media_detail.ocr_processing'
                 ) | translate
               }}
             </span>

@@ -38,6 +38,18 @@ pub async fn start(st: &AppState, subtitle_id: i32, user: Option<i32>) -> Result
             "Subtitle #{subtitle_id} not found"
         )));
     };
+    let converted: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM subtitle_files WHERE "mediaFileId" = $1
+           AND "providerType"::text = 'disk' AND "sourceStreamIndex" = $2 AND status::text = 'downloaded')"#,
+    )
+    .bind(file_id)
+    .bind(stream)
+    .fetch_one(&st.db)
+    .await?;
+    // A second run would replace the earlier SRT and lose the user's corrections.
+    if converted {
+        return Err(AppError::conflict("errors.subtitle_already_converted"));
+    }
     let media_id = source.media_id;
     let new = New {
         media_id,
