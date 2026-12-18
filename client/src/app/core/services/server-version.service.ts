@@ -1,9 +1,8 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
-import { AuthService } from './auth.service';
 import { DeviceService } from './device.service';
 import { ServerConfigService } from './server-config.service';
 import { compareVersions, releaseOf } from '../utils/semver';
@@ -85,7 +84,6 @@ const STORAGE_PREFIX = 'fliks.serverVersion::';
 @Injectable({ providedIn: 'root' })
 export class ServerVersionService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
   private readonly device = inject(DeviceService);
   private readonly serverConfig = inject(ServerConfigService);
   /** A browser runs the build its server serves, so it never needs a gate. */
@@ -94,18 +92,19 @@ export class ServerVersionService {
   private inflight: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
+  private signedIn = false;
 
-  private readonly onUser = effect(() => {
-    if (this.auth.user())
-      untracked(() => {
-        this.version.set(this.stored());
-        void this.refresh();
-      });
-    else {
+  /** Called on each user change (`app.config.ts`): the version is read once signed in and forgotten on sign-out. */
+  userChanged(signedIn: boolean): void {
+    this.signedIn = signedIn;
+    if (signedIn) {
+      this.version.set(this.stored());
+      void this.refresh();
+    } else {
       this.version.set(null);
       this.stopRetrying();
     }
-  });
+  }
 
   refresh(): Promise<void> {
     const key = this.storageKey();
@@ -127,7 +126,7 @@ export class ServerVersionService {
   /** A server that was unreachable at login would otherwise leave every gate shut until the next login. */
   private retryLater(): void {
     const delay = RETRY_DELAYS_MS[this.attempt++];
-    if (delay === undefined || this.retryTimer || !this.auth.user()) return;
+    if (delay === undefined || this.retryTimer || !this.signedIn) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.refresh();

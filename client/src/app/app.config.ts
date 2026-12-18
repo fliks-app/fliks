@@ -1,12 +1,14 @@
 import {
   ErrorHandler,
   ApplicationConfig,
+  effect,
   inject,
   isDevMode,
   LOCALE_ID,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
+  untracked,
 } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localeEn from '@angular/common/locales/en';
@@ -47,6 +49,7 @@ import { cacheInterceptor } from './core/interceptors/cache.interceptor';
 import { offlineInterceptor } from './core/interceptors/offline.interceptor';
 import { CachingReuseStrategy } from './core/services/route-reuse.strategy';
 import { AuthService } from './core/services/auth.service';
+import { ServerVersionService } from './core/services/server-version.service';
 import { PushService } from './core/services/push.service';
 import { BrandingService } from './core/services/branding.service';
 import { ShellLanguageService } from './core/services/shell-language.service';
@@ -124,6 +127,14 @@ export const appConfig: ApplicationConfig = {
     // Instantiated at launch so a notification tap is handled on any page.
     provideAppInitializer(() => void inject(PushService)),
     provideAppInitializer(() => void inject(ShellLanguageService)),
+    provideAppInitializer(() => {
+      const auth = inject(AuthService);
+      const version = inject(ServerVersionService);
+      effect(() => {
+        const signedIn = !!auth.user();
+        untracked(() => version.userChanged(signedIn));
+      });
+    }),
     // The brand is in place before the first paint; a slow server only delays it by the timeout.
     provideAppInitializer(() =>
       Promise.race([inject(BrandingService).load(), new Promise<void>((resolve) => setTimeout(resolve, 1500))]),
