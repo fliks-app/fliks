@@ -89,7 +89,11 @@ impl Ctx {
         (
             status,
             h,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
+            },
         )
     }
 

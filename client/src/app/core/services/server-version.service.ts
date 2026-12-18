@@ -69,6 +69,7 @@ export const SERVER_SINCE = {
   musicSearchSplit: '7.7.0',
   // First release serving the episode a series plays: /api/playback/media/{id}/next-up and `nextUp` on the featured picks.
   nextUp: '7.7.0',
+  passkeys: '7.8.0',
   embeddedToSrt: '7.7.2',
   letterboxdImport: '7.8.0',
   // First release serving /api/stream/{id}/timeline.

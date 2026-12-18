@@ -7970,7 +7970,7 @@
     "last_used": "Utilisée le {{date}}",
     "never_used": "Jamais utilisée",
     "delete_title": "Supprimer la clé d'accès",
-    "delete_message": "Supprimer « {{name}} » ?",
+    "delete_message": "Supprimer « {{name}} » ?",
     "failed": "Échec de la clé d'accès",
     "disabled": "Les clés d'accès sont désactivées",
     "expired": "Demande expirée, réessayez",
