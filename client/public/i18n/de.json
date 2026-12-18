@@ -1288,7 +1288,7 @@
     "filter_watched": "Gesehen",
     "filter_unwatched": "Nicht gesehen",
     "suggestions_empty": "Noch keine Vorschläge",
-    "suggestions_empty_hint": "Schauen Sie einige Filme / Serien, um die auf Ihrem Verlauf basierenden Empfehlungen zu füttern.",
+    "suggestions_empty_hint": "Vorschläge basieren auf Ihrem Verlauf.",
     "suggestions_following": "Beliebt bei Ihren Abonnements",
     "genres_empty": "Kein Genre in dieser Bibliothek",
     "view_collections": "Sammlungen",
@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Suche läuft",
       "title_viewer": "Suche läuft",
-      "detail": "Fliks fragt die Indexer ab.",
+      "detail": "Fliks fragt seine Quellen ab.",
       "detail_viewer": "Fliks sucht eine Version.",
       "line": "Suche läuft…",
       "line_viewer": "Suche läuft…",

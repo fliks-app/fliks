@@ -1288,7 +1288,7 @@
     "filter_watched": "Visto",
     "filter_unwatched": "Não visto",
     "suggestions_empty": "Ainda não há sugestões",
-    "suggestions_empty_hint": "Veja alguns filmes / séries para alimentar as recomendações baseadas no seu histórico.",
+    "suggestions_empty_hint": "As sugestões baseiam-se no seu histórico.",
     "suggestions_following": "Popular entre quem segue",
     "genres_empty": "Nenhum género nesta biblioteca",
     "view_collections": "Coleções",
@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Pesquisa em curso",
       "title_viewer": "Pesquisa em curso",
-      "detail": "O Fliks está a consultar os indexadores.",
+      "detail": "O Fliks está a consultar as suas fontes.",
       "detail_viewer": "O Fliks está a procurar uma versão.",
       "line": "Pesquisa em curso…",
       "line_viewer": "Pesquisa em curso…",

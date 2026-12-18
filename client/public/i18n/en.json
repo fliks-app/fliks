@@ -1288,7 +1288,7 @@
     "filter_watched": "Watched",
     "filter_unwatched": "Not watched",
     "suggestions_empty": "No suggestions yet",
-    "suggestions_empty_hint": "Watch a few movies / series to feed recommendations based on your history.",
+    "suggestions_empty_hint": "Suggestions come from your history.",
     "suggestions_following": "Popular among people you follow",
     "genres_empty": "No genres in this library",
     "view_collections": "Collections",
@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Searching",
       "title_viewer": "Searching",
-      "detail": "Fliks is querying the indexers.",
+      "detail": "Fliks is querying its sources.",
       "detail_viewer": "Fliks is looking for a version.",
       "line": "Searching…",
       "line_viewer": "Searching…",

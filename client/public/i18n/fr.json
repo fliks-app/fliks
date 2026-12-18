@@ -1288,7 +1288,7 @@
     "filter_watched": "Vu",
     "filter_unwatched": "Pas vu",
     "suggestions_empty": "Pas encore de suggestions",
-    "suggestions_empty_hint": "Regardez quelques films / séries pour alimenter les recommandations basées sur votre historique.",
+    "suggestions_empty_hint": "Les suggestions viennent de votre historique.",
     "suggestions_following": "Populaire chez vos abonnements",
     "genres_empty": "Aucun genre dans cette bibliothèque",
     "view_collections": "Collections",
@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Recherche en cours",
       "title_viewer": "Recherche en cours",
-      "detail": "Fliks interroge les indexeurs.",
+      "detail": "Fliks interroge ses sources.",
       "detail_viewer": "Fliks cherche une version.",
       "line": "Recherche en cours…",
       "line_viewer": "Recherche en cours…",
