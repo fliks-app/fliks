@@ -7898,6 +7898,8 @@
     "failed": "Passkey fehlgeschlagen",
     "disabled": "Passkeys sind deaktiviert",
     "expired": "Anfrage abgelaufen, erneut versuchen",
+    "expired_app": "Anfrage abgelaufen. In der App neu starten.",
+    "retry": "Erneut versuchen",
     "invalid": "Passkey nicht akzeptiert",
     "already_registered": "Dieser Passkey ist schon hinzugefügt"
   }

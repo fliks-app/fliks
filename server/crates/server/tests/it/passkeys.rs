@@ -318,6 +318,17 @@ async fn the_app_signs_in_through_the_handoff_page(pool: PgPool) {
         )
         .await;
     assert_eq!(page["kind"], "login");
+    let stranger = Authenticator::new();
+    let refused = c
+        .finish(
+            &json!(state),
+            json!({"credential": stranger.get(&page["publicKey"])}),
+        )
+        .await;
+    assert_eq!(
+        refused.0, 401,
+        "a refused passkey leaves the handoff to try again"
+    );
     let (s, _, b) = c
         .finish(
             &json!(state),

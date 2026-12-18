@@ -7898,6 +7898,8 @@
     "failed": "Error con el passkey",
     "disabled": "Los passkeys están desactivados",
     "expired": "Solicitud caducada, inténtalo de nuevo",
+    "expired_app": "Solicitud caducada. Vuelve a empezar en la app.",
+    "retry": "Reintentar",
     "invalid": "Passkey no aceptado",
     "already_registered": "Este passkey ya está añadido"
   }

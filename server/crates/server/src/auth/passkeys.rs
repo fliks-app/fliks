@@ -43,7 +43,9 @@ use webauthn_rs::prelude::{
 const THROTTLE_KEY: &str = "passkey:";
 /// Starts per network and 15 minutes; the login page starts one for autofill at each visit.
 const START_LIMIT: u32 = 30;
-const TTL: Duration = Duration::from_secs(300);
+const TTL: Duration = Duration::from_secs(600);
+// Shorter than `TTL`: a sheet that timed out leaves time to try again.
+const SHEET_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_PENDING: usize = 10_000;
 const MAX_NAME: usize = 64;
 
@@ -63,6 +65,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+#[derive(Clone)]
 enum Step {
     Login(DiscoverableAuthentication),
     Register {
@@ -77,6 +80,7 @@ enum Step {
 }
 
 /// A ceremony run on the server's page for a shell that cannot run it itself.
+#[derive(Clone)]
 struct Handoff {
     return_to: ReturnTo,
     /// The S256 PKCE challenge of a login; a registration has none.
@@ -84,6 +88,7 @@ struct Handoff {
     code: String,
 }
 
+#[derive(Clone)]
 struct Pending {
     step: Step,
     public_key: Value,
@@ -175,6 +180,7 @@ pub(crate) fn relying_party(public_url: &str) -> Option<Webauthn> {
     WebauthnBuilder::new(host, &origin)
         .ok()?
         .rp_name("Fliks")
+        .timeout(SHEET_TIMEOUT)
         .build()
         .ok()
 }
@@ -362,26 +368,44 @@ pub(crate) async fn finish(
         .passkeys
         .take(&state, |s| !matches!(s, Step::SignedIn { .. }))
         .ok_or_else(expired)?;
-    let (rp, public) = enabled(&st).await?;
+    let retry = p.clone();
+    let res = complete(&st, &peer, &headers, &state, p, dto.credential, dto.name).await;
+    if res.is_err() {
+        st.passkeys.insert(state, retry);
+    }
+    res
+}
+
+/// Verifies the credential of a taken ceremony; the caller puts it back when this fails.
+async fn complete(
+    st: &AppState,
+    peer: &Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: &HeaderMap,
+    state: &str,
+    p: Pending,
+    credential: Value,
+    name: Option<String>,
+) -> Result<Response, AppError> {
+    let (rp, public) = enabled(st).await?;
     let done = |h: &Handoff| {
         let to = h
             .return_to
-            .redirect(&public, &[("code", &h.code), ("state", &state)]);
+            .redirect(&public, &[("code", &h.code), ("state", state)]);
         Json(json!({"redirect": to})).into_response()
     };
     match p.step {
         Step::Login(auth) => {
             let cred: PublicKeyCredential =
-                serde_json::from_value(dto.credential).map_err(|_| invalid())?;
-            let user_id = verify_login(&st, &rp, &cred, auth).await?;
+                serde_json::from_value(credential).map_err(|_| invalid())?;
+            let user_id = verify_login(st, &rp, &cred, auth).await?;
             let Some(h) = p.handoff else {
-                let ip = peer_ip(&st, &peer, &headers).await;
+                let ip = peer_ip(st, peer, headers).await;
                 st.login_throttle.forget(ip, THROTTLE_KEY);
-                return sign_in(&st, &headers, user_id, SessionKind::Passkey).await;
+                return sign_in(st, headers, user_id, SessionKind::Passkey).await;
             };
             let res = done(&h);
             st.passkeys.insert(
-                state.clone(),
+                state.to_owned(),
                 Pending {
                     step: Step::SignedIn { user_id },
                     public_key: Value::Null,
@@ -397,13 +421,13 @@ pub(crate) async fn finish(
             reg,
         } => {
             let cred: RegisterPublicKeyCredential =
-                serde_json::from_value(dto.credential).map_err(|_| invalid())?;
+                serde_json::from_value(credential).map_err(|_| invalid())?;
             let key = rp.finish_passkey_registration(&cred, &reg).map_err(|e| {
                 tracing::debug!(error = %e, "passkey registration refused");
                 invalid()
             })?;
-            let name = clean_name(dto.name.as_deref().unwrap_or("Passkey"))?;
-            let row = insert(&st, user_id, handle, &key, &name).await?;
+            let name = clean_name(name.as_deref().unwrap_or("Passkey"))?;
+            let row = insert(st, user_id, handle, &key, &name).await?;
             Ok(match p.handoff {
                 Some(h) => done(&h),
                 None => (StatusCode::CREATED, Json(row)).into_response(),
