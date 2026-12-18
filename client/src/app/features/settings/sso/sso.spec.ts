@@ -225,7 +225,7 @@ describe('SsoSettingsComponent', () => {
     expect(cmp.autoLaunch()).toBe('2');
     cmp.autoLaunch.set('');
     await cmp.savePolicy();
-    expect(settings.setBulk).toHaveBeenCalledWith({ password_login: 'admins', oidc_auto_launch: '' });
+    expect(settings.setBulk).toHaveBeenCalledWith({ password_login: 'admins', passkey_login: 'true', oidc_auto_launch: '' });
   });
 
   it('toggles a provider without touching its secret', async () => {

@@ -1,0 +1,22 @@
+<div class="min-h-screen flex items-center justify-center bg-base-200 px-4">
+  <div class="card w-full max-w-sm bg-base-100 shadow-xl">
+    <div class="card-body items-center gap-4 p-6 text-center">
+      <h1 class="text-xl font-semibold">{{ 'passkey.title' | translate }}</h1>
+      @if (loading()) {
+        <span class="loading loading-spinner loading-lg"></span>
+      } @else {
+        @if (error()) {
+          <p role="alert" class="text-error" data-testid="passkey-error">{{ error() }}</p>
+        }
+        @if (!dead()) {
+          <button type="button" class="btn btn-primary w-full" data-testid="passkey-run" [disabled]="busy()" (click)="run()">
+            @if (busy()) {
+              <span class="loading loading-spinner loading-sm"></span>
+            }
+            {{ (error() ? 'passkey.retry' : kind() === 'register' ? 'passkey.create' : 'passkey.continue') | translate }}
+          </button>
+        }
+      }
+    </div>
+  </div>
+</div>

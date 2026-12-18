@@ -56,6 +56,70 @@
       </div>
     </div>
   }
+  @if (showPasskeys()) {
+    <div class="card bg-panel border border-panel-edge" data-testid="account-passkeys">
+      <div class="card-body gap-4">
+        <h2 class="card-title text-base">{{ 'passkey.title' | translate }}</h2>
+        @for (p of passkeys(); track p.id) {
+          <div class="flex flex-wrap items-center gap-3" data-testid="account-passkey">
+            @if (renaming(); as r) {
+              @if (r.id === p.id) {
+                <input
+                  type="text"
+                  class="input input-bordered input-sm flex-1 min-w-0"
+                  data-testid="passkey-rename-input"
+                  maxlength="64"
+                  [attr.aria-label]="'passkey.name' | translate"
+                  [ngModel]="r.name"
+                  (ngModelChange)="renaming.set({ id: p.id, name: $event })"
+                  (keydown.enter)="renamePasskey()"
+                />
+                <button type="button" class="btn btn-primary btn-sm" (click)="renamePasskey()">{{ 'common.save' | translate }}</button>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="renaming.set(null)">{{ 'common.cancel' | translate }}</button>
+              }
+            }
+            @if (renaming()?.id !== p.id) {
+              <span class="flex flex-1 min-w-0 flex-col">
+                <span class="font-medium truncate">{{ p.name }}</span>
+                <span class="text-sm text-base-content/60 truncate">
+                  {{ 'passkey.created' | translate: { date: (p.createdAt | date: 'mediumDate') } }} ·
+                  @if (p.lastUsedAt) {
+                    {{ 'passkey.last_used' | translate: { date: (p.lastUsedAt | date: 'mediumDate') } }}
+                  } @else {
+                    {{ 'passkey.never_used' | translate }}
+                  }
+                </span>
+              </span>
+              <button type="button" class="btn btn-ghost btn-sm" data-testid="passkey-rename" (click)="renaming.set({ id: p.id, name: p.name })">
+                {{ 'passkey.rename' | translate }}
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm text-error" data-testid="passkey-delete" (click)="removePasskey(p)">
+                {{ 'common.delete' | translate }}
+              </button>
+            }
+          </div>
+        }
+        @if (passkeyMode()) {
+          @if (hasPassword()) {
+            <label for="account-passkey-password" class="label-text">{{ 'account.sso_link_password' | translate }}</label>
+            <input
+              id="account-passkey-password"
+              type="password"
+              class="input input-bordered input-sm w-full max-w-xs"
+              autocomplete="current-password"
+              [ngModel]="passkeyPassword()"
+              (ngModelChange)="passkeyPassword.set($event)"
+            />
+          }
+          <div>
+            <button type="button" class="btn btn-outline btn-sm" data-testid="passkey-add" [disabled]="addingPasskey()" (click)="addPasskey()">
+              {{ 'passkey.add' | translate }}
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  }
   @if (!passwordHidden()) {
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">

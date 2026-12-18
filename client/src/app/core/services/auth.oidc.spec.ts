@@ -7,7 +7,7 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AuthService } from './auth.service';
 import { DeviceService } from './device.service';
-import { lastProvider, noteOidcFailure, savePending, takePending, type OidcInfo } from './oidc';
+import { lastProvider, noteOidcFailure, oidcPlatform, savePending, takePending, type OidcInfo } from './oidc';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -46,7 +46,7 @@ describe('AuthService OpenID Connect', () => {
           lang: 'en',
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
-        { provide: DeviceService, useValue: { isTv: tv, reducedEffects: tv, tvPlatform: signal('none') } },
+        { provide: DeviceService, useValue: { isTv: tv, isDesktopNative: () => false, reducedEffects: tv, tvPlatform: signal('none') } },
       ],
     });
     auth = TestBed.inject(AuthService);
@@ -175,6 +175,21 @@ describe('AuthService OpenID Connect', () => {
         expect(open).not.toHaveBeenCalled();
       });
 
+      it('drops the pending sign-in when the wait fails', async () => {
+        oidcWait.mockRejectedValueOnce(new Error('ipc'));
+        const done = auth.oidcBegin(3).catch(() => 'failed');
+        (await next('/api/auth/oidc/3/start')).flush({ authorizeUrl: 'https://idp/a?state=st4', state: 'st4' });
+        expect(await done).toBe('failed');
+        expect(Object.keys(localStorage).filter((k) => k.endsWith('st4'))).toEqual([]);
+      });
+
+      it('waits on the state it is given, also when the url carries it in the fragment', async () => {
+        const platform = oidcPlatform()!;
+        await (platform.returnTo as (pages: () => never) => Promise<string>)(() => undefined as never);
+        await platform.open('https://srv/passkey#state=pk1', 'pk1');
+        expect(oidcWait).toHaveBeenCalledWith(7, 'pk1');
+      });
+
       it('hides the SSO buttons on a shell without the loopback bridge', async () => {
         vi.stubGlobal('fliksDesktop', {});
         await loadInfo(info());
@@ -225,6 +240,33 @@ describe('AuthService OpenID Connect', () => {
       (await next('/api/auth/me')).flush({ ...loginBody.user });
       expect(await done).toMatchObject({ ok: true });
       expect(lastProvider('', 5)).toBeNull();
+    });
+
+    it('exchanges a passkey login on its own route and signs in', async () => {
+      pending({ providerId: 0, kind: 'passkey-login' });
+      const done = auth.oidcReturned({ code: 'c', state: 'st' });
+      const req = await next('/api/auth/passkeys/login/exchange');
+      expect(req.request.body).toEqual({ state: 'st', code: 'c', verifier: 'ver' });
+      req.flush(loginBody);
+      expect(await done).toMatchObject({ ok: true });
+      expect(auth.user()?.username).toBe('ada');
+      expect(lastProvider('', 5)).toBeNull();
+    });
+
+    it('does not exchange a passkey registration', async () => {
+      pending({ providerId: 0, kind: 'passkey-register' });
+      expect(await auth.oidcReturned({ code: 'c', state: 'st' })).toMatchObject({ ok: true });
+      http.expectNone('/api/auth/passkeys/login/exchange');
+    });
+
+    it('reads the translation key of a passkey refusal', async () => {
+      pending({ providerId: 0, kind: 'passkey-login' });
+      const done = auth.oidcReturned({ code: 'c', state: 'st' });
+      (await next('/api/auth/passkeys/login/exchange')).flush(
+        { message: 'Unauthorized', key: 'passkey.invalid' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+      expect(await done).toMatchObject({ ok: false, kind: 'passkey.invalid' });
     });
 
     it('reports a provider error with the pending entry of its state', async () => {

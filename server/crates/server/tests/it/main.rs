@@ -45,6 +45,7 @@ mod oidc;
 mod opds;
 mod optimize;
 mod party;
+mod passkeys;
 mod playback;
 mod playlists;
 mod plugins;

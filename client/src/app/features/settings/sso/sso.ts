@@ -57,6 +57,7 @@ export class SsoSettingsComponent implements OnInit {
   readonly roles = signal<RoleRow[]>([]);
   readonly publicUrl = signal('');
   readonly passwordLogin = signal('everyone');
+  readonly passkeyLogin = signal(true);
   readonly autoLaunch = signal('');
   readonly togglingId = signal<number | null>(null);
   readonly savingPolicy = signal(false);
@@ -72,6 +73,7 @@ export class SsoSettingsComponent implements OnInit {
       this.roles.set(roles);
       this.publicUrl.set(all['public_url'] ?? '');
       this.passwordLogin.set(all['password_login'] === 'admins' ? 'admins' : 'everyone');
+      this.passkeyLogin.set(all['passkey_login'] !== 'false');
       this.autoLaunch.set(all['oidc_auto_launch'] ?? '');
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
@@ -134,7 +136,7 @@ export class SsoSettingsComponent implements OnInit {
   async savePolicy(): Promise<void> {
     this.savingPolicy.set(true);
     try {
-      await this.settings.setBulk({ password_login: this.passwordLogin(), oidc_auto_launch: this.autoLaunch() });
+      await this.settings.setBulk({ password_login: this.passwordLogin(), passkey_login: String(this.passkeyLogin()), oidc_auto_launch: this.autoLaunch() });
       this.toast.success(this.translate.instant('settings.sso.saved'));
     } catch {
       await this.reload();
