@@ -91,6 +91,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 kepub = { path = "../kepub" }
 notify = "9"
 unicode-normalization.workspace = true
+webauthn-rs = { version = "0.6", default-features = false, features = ["conditional-ui"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # Writes the 7z fixtures of the archive tests.

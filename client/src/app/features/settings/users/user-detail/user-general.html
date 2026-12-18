@@ -136,6 +136,20 @@
       </div>
     }
 
+    @if (passkeys().length) {
+      <div class="flex flex-col gap-2" data-testid="user-passkeys">
+        <span class="label-text font-semibold">{{ 'passkey.title' | translate }}</span>
+        @for (p of passkeys(); track p.id) {
+          <div class="flex items-center gap-3">
+            <span class="flex-1 text-sm">{{ p.name }}</span>
+            <button type="button" class="btn btn-ghost btn-sm text-error" data-testid="user-passkey-remove" (click)="removePasskey(p)">
+              {{ 'common.delete' | translate }}
+            </button>
+          </div>
+        }
+      </div>
+    }
+
     <!-- Request quotas: requests per period and kind, counted while pending or approved. -->
     <div class="flex flex-col gap-2" data-testid="user-quotas">
       <span class="label-text font-semibold">{{ 'settings.users.quotas' | translate }}</span>

@@ -51,7 +51,7 @@ const THROTTLE_KEY: &str = "oidc:";
 /// Starts per network and 15 minutes: a household behind one address signs in several times.
 const START_LIMIT: u32 = 30;
 
-fn random() -> String {
+pub(crate) fn random() -> String {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).expect("os rng");
     URL_SAFE_NO_PAD.encode(b)
@@ -84,6 +84,7 @@ pub(crate) struct Info {
     password_login: &'static str,
     user_picker: bool,
     origin: String,
+    passkeys: bool,
 }
 
 #[utoipa::path(get, path = "/api/auth/oidc", responses((status = 200)))]
@@ -118,6 +119,7 @@ pub(crate) async fn info(State(st): State<AppState>) -> Result<Json<Info>, AppEr
         password_login: if admins { "admins" } else { "everyone" },
         user_picker,
         origin,
+        passkeys: crate::auth::passkeys::available(&st).await?,
     }))
 }
 
@@ -134,7 +136,7 @@ pub(crate) struct StartDto {
     current_password: Option<String>,
 }
 
-async fn peer_ip(
+pub(crate) async fn peer_ip(
     st: &AppState,
     peer: &Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: &HeaderMap,
@@ -148,13 +150,13 @@ async fn peer_ip(
 }
 
 /// A base64url SHA-256 (the S256 challenge) or a 43 to 128 character verifier (RFC 7636 section 4.1).
-fn is_challenge(s: &str) -> bool {
+pub(crate) fn is_challenge(s: &str) -> bool {
     s.len() == 43
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn is_verifier(s: &str) -> bool {
+pub(crate) fn is_verifier(s: &str) -> bool {
     (43..=128).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))

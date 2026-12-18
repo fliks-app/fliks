@@ -5,6 +5,8 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { PasskeysApiService } from '../../core/services/api/passkeys-api.service';
+import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { LoginComponent } from './login';
@@ -21,6 +23,7 @@ function setup(opts: { query?: Record<string, string>; providers?: { id: number;
     ssoProviders: signal(opts.providers ?? []),
     passwordLogin: signal(opts.passwordLogin ?? 'everyone'),
     userPicker: signal(true),
+    passkeyMode: signal(null),
   };
   const queryParamMap = new Map(Object.entries(opts.query ?? {}));
   const queryParams$ = new BehaviorSubject(convertToParamMap(opts.query ?? {}));
@@ -32,6 +35,8 @@ function setup(opts: { query?: Record<string, string>; providers?: { id: number;
         loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
       }),
       { provide: AuthService, useValue: auth },
+      { provide: PasskeysApiService, useValue: {} },
+      { provide: ToastService, useValue: { error: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn() } },
       { provide: ServerConfigService, useValue: { lastUsernameForActiveServer: () => null, isNative: false, serverUrl: signal('') } },
       { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap }, queryParamMap: queryParams$ } },

@@ -461,6 +461,92 @@
         }
       }
     },
+    "/api/auth/passkeys": {
+      "get": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/ceremony": {
+      "post": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "ceremony",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/ceremony/finish": {
+      "post": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "finish",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/login/exchange": {
+      "post": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "exchange",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/login/start": {
+      "post": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "login_start",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/register/start": {
+      "post": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "register_start",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
+    "/api/auth/passkeys/{id}": {
+      "delete": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "remove",
+        "responses": {
+          "204": {}
+        }
+      },
+      "patch": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "rename",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/auth/refresh": {
       "post": {
         "tags": [
@@ -7851,6 +7937,28 @@
           "auth::oidc::providers"
         ],
         "operationId": "unlink_user",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/users/{id}/passkeys": {
+      "get": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "admin_list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/users/{id}/passkeys/{passkey_id}": {
+      "delete": {
+        "tags": [
+          "auth::passkeys"
+        ],
+        "operationId": "admin_remove",
         "responses": {
           "204": {}
         }

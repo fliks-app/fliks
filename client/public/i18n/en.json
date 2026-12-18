@@ -333,7 +333,8 @@
       "method_password": "Password",
       "method_pairing": "Quick Connect",
       "method_oidc": "OAuth authentication",
-      "last_seen": "Last active {{date}}"
+      "last_seen": "Last active {{date}}",
+      "method_passkey": "Passkey"
     },
     "sso_title": "OAuth authentication",
     "sso_manage": "Manage your account",
@@ -4244,7 +4245,8 @@
       "uri_backchannel": "Back-channel logout URI",
       "uri_logout": "Post-logout redirect URI",
       "copied": "Copied",
-      "insecure_context": "OAuth authentication needs the server to be reached over https. Over plain http the sign-in buttons stay hidden."
+      "insecure_context": "OAuth authentication needs the server to be reached over https. Over plain http the sign-in buttons stay hidden.",
+      "passkeys": "Passkeys"
     },
     "optimize": {
       "profiles": {
@@ -7878,5 +7880,25 @@
     "thanksgiving": "Thanksgiving",
     "bean": "Bean",
     "bean_found": "You found the bean! 👑"
+  },
+  "passkey": {
+    "title": "Passkeys",
+    "sign_in": "Sign in with a passkey",
+    "continue": "Continue",
+    "create": "Create passkey",
+    "add": "Add a passkey",
+    "added": "Passkey added",
+    "rename": "Rename",
+    "name": "Passkey name",
+    "created": "Added {{date}}",
+    "last_used": "Used {{date}}",
+    "never_used": "Never used",
+    "delete_title": "Delete passkey",
+    "delete_message": "Delete \"{{name}}\"?",
+    "failed": "Passkey failed",
+    "disabled": "Passkeys are turned off",
+    "expired": "Passkey request expired, try again",
+    "invalid": "Passkey not accepted",
+    "already_registered": "This passkey is already added"
   }
 }

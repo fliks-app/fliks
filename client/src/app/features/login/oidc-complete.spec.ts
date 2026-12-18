@@ -12,6 +12,7 @@ async function run(fragment: string, result: unknown, user: unknown = null) {
   const oidcReturned = vi.fn(async () => result);
   const navigate = vi.fn(async () => true);
   const error = vi.fn();
+  const success = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -21,12 +22,12 @@ async function run(fragment: string, result: unknown, user: unknown = null) {
       }),
       { provide: AuthService, useValue: { oidcReturned, user: () => user, takeSignInReturn: () => '/' } },
       { provide: Router, useValue: { navigate } },
-      { provide: ToastService, useValue: { error } },
+      { provide: ToastService, useValue: { error, success } },
       { provide: ActivatedRoute, useValue: { snapshot: { fragment, queryParamMap: new Map() } } },
     ],
   });
   await TestBed.createComponent(OidcCompleteComponent).componentInstance.ngOnInit();
-  return { oidcReturned, navigate, error };
+  return { oidcReturned, navigate, error, success };
 }
 
 describe('OidcCompleteComponent', () => {
@@ -71,5 +72,26 @@ describe('OidcCompleteComponent', () => {
   it('treats a callback without code or state as expired', async () => {
     const { oidcReturned } = await run('', { ok: false, kind: 'expired', pending: null });
     expect(oidcReturned).toHaveBeenCalledWith({ error: 'expired' }, undefined);
+  });
+
+  it('signs in after a passkey login handoff', async () => {
+    const { navigate } = await run('code=abc&state=xyz', { ok: true, pending: { link: false, kind: 'passkey-login' } });
+    expect(navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true });
+  });
+
+  it('confirms a passkey registration and goes back to the account page', async () => {
+    const { navigate, success } = await run('code=abc&state=xyz', { ok: true, pending: { link: false, kind: 'passkey-register' } });
+    expect(success).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/account/password'], { replaceUrl: true });
+  });
+
+  it('keeps a failed passkey registration on the account page', async () => {
+    const { navigate, error } = await run('error=x&state=xyz', {
+      ok: false,
+      kind: 'passkey.invalid',
+      pending: { link: false, kind: 'passkey-register' },
+    });
+    expect(error).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/account/password'], { replaceUrl: true });
   });
 });

@@ -6,10 +6,13 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { OidcApiService, OidcIdentity } from '../../core/services/api/oidc-api.service';
 import { UsersApiService, passwordErrorMessage } from '../../core/services/api/users-api.service';
 import { AuthSession, SessionsApiService } from '../../core/services/api/sessions-api.service';
+import { Passkey, PasskeysApiService } from '../../core/services/api/passkeys-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
+import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseDeviceLabel } from '../../core/utils/format-device-label';
+import { isPasskeyCancel } from '../../core/utils/webauthn';
 
 /** The server's translation key for a sensitive change that needs a fresh sign-in. */
 const RECENT_SIGN_IN = 'account.recent_sign_in_required';
@@ -27,6 +30,8 @@ export class AccountComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly oidcApi = inject(OidcApiService);
+  private readonly passkeysApi = inject(PasskeysApiService);
+  private readonly tv = inject(TvService);
 
   readonly saving = signal(false);
   readonly formCurrentPassword = signal('');
@@ -54,12 +59,27 @@ export class AccountComponent implements OnInit {
   /** A link started from another host name could not come back to this session. */
   readonly linkBlocked = computed(() => this.auth.ssoOtherOrigin() && this.unlinked().length > 0);
   readonly linkable = computed(() => (this.auth.ssoOtherOrigin() ? [] : this.unlinked()));
+  readonly passkeys = signal<Passkey[]>([]);
+  readonly renaming = signal<{ id: Passkey['id']; name: string } | null>(null);
+  readonly addingPasskey = signal(false);
+  readonly passkeyPassword = signal('');
+  readonly passkeyMode = this.auth.passkeyMode;
+  readonly showPasskeys = computed(() => !this.tv.isTv() && (this.passkeys().length > 0 || this.auth.passkeysEnabled()));
   readonly lastMethod = computed(() => this.identities().length === 1 && !this.hasPassword());
 
   async ngOnInit() {
     void this.loadSessions();
     await this.auth.oidcInfo();
     await this.loadIdentities();
+    await this.loadPasskeys();
+  }
+
+  private async loadPasskeys() {
+    try {
+      this.passkeys.set(await this.passkeysApi.list());
+    } catch {
+      this.passkeys.set([]);
+    }
   }
 
   private async loadIdentities() {
@@ -96,6 +116,50 @@ export class AccountComponent implements OnInit {
       });
     } else {
       this.toast.error(message);
+    }
+  }
+
+  async addPasskey() {
+    this.addingPasskey.set(true);
+    try {
+      if (await this.auth.passkeyRegister(this.passkeyPassword())) {
+        this.toast.success(this.translate.instant('passkey.added'));
+        await this.loadPasskeys();
+      }
+    } catch (err) {
+      if (isPasskeyCancel(err)) return;
+      if (err instanceof HttpErrorResponse) this.failedSensitive(err);
+      else this.toast.error(this.translate.instant('passkey.failed'));
+    } finally {
+      this.addingPasskey.set(false);
+    }
+  }
+
+  async renamePasskey() {
+    const r = this.renaming();
+    if (!r?.name.trim()) return;
+    try {
+      await this.passkeysApi.rename(r.id, r.name.trim());
+      this.renaming.set(null);
+      await this.loadPasskeys();
+    } catch {
+      // handled by global error interceptor
+    }
+  }
+
+  async removePasskey(p: Passkey) {
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('passkey.delete_title'),
+      message: this.translate.instant('passkey.delete_message', { name: p.name }),
+      confirmLabel: this.translate.instant('common.delete'),
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await this.passkeysApi.remove(p.id);
+      await this.loadPasskeys();
+    } catch {
+      // handled by global error interceptor
     }
   }
 

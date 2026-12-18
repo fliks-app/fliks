@@ -5,6 +5,7 @@ import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthSession, SessionsApiService } from '../../core/services/api/sessions-api.service';
+import { PasskeysApiService } from '../../core/services/api/passkeys-api.service';
 import { OidcApiService } from '../../core/services/api/oidc-api.service';
 import { UsersApiService, passwordErrorMessage } from '../../core/services/api/users-api.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -45,8 +46,11 @@ function setup(confirmed = true) {
           ssoProviders: () => [],
           ssoOtherOrigin: () => false,
           passwordLogin: () => 'everyone',
+          passkeyMode: () => null,
+          passkeysEnabled: () => false,
         },
       },
+      { provide: PasskeysApiService, useValue: { list: vi.fn(async () => []) } },
       { provide: OidcApiService, useValue: { identities: vi.fn(async () => ({ hasPassword: true, identities: [] })) } },
       { provide: ConfirmationService, useValue: { confirm: async () => confirmed } },
       { provide: ToastService, useValue: toast },
