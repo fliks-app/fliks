@@ -3491,6 +3491,17 @@
         }
       }
     },
+    "/api/media/{id}/subtitles/{subtitleId}/to-srt": {
+      "post": {
+        "tags": [
+          "routes_media"
+        ],
+        "operationId": "to_srt",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
     "/api/media/{id}/subtitles/{subtitleId}/translate": {
       "post": {
         "tags": [

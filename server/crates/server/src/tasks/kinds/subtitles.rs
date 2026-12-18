@@ -1,7 +1,7 @@
-//! Subtitle kinds: sync, OCR, transcription (and translation, in its own function).
+//! Subtitle kinds: sync, OCR, transcription, SRT extraction (and translation, in its own function).
 use super::{Dup, Duplicates, Exemption, Kind, Limit};
 use crate::{
-    subtitles::{ocr, sync, transcribe},
+    subtitles::{ocr, sync, to_srt, transcribe},
     tasks::model::band,
 };
 use futures_util::FutureExt;
@@ -27,7 +27,7 @@ fn keep_old(old: &Value, _: &Value) -> Value {
     old.clone()
 }
 
-/// Sync, OCR and transcription: server bodies that own their engine job; a stop drops the wait, which cancels it.
+/// Sync, OCR, transcription and SRT extraction: server bodies that own their engine job; a stop drops the wait, which cancels it.
 pub fn sync_ocr_kinds() -> Vec<Kind> {
     let sync = Kind {
         body: Some(|ctx| sync::body(ctx).boxed()),
@@ -96,7 +96,25 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
         }),
         ..Kind::server("SubtitleTranscribe", "subtitles")
     };
-    vec![sync, ocr, transcribe]
+    let to_srt = Kind {
+        body: Some(|ctx| to_srt::body(ctx).boxed()),
+        lane: |_, _| "subtitle-to-srt".to_owned(),
+        limit: Limit::Unlimited,
+        dedupe: |p| Some(format!("to-srt:{}:{}", num(p, "fileId"), num(p, "stream"))),
+        priority: band::USER,
+        interruptible: true,
+        exemption: Exemption::WhenManual,
+        dup: join_dups(),
+        merge: keep_old,
+        activity: Some(|r| {
+            Some((
+                to_srt::KIND.to_owned(),
+                format!("{}:{}", to_srt::KIND, num(&r.payload, "placeholder")),
+            ))
+        }),
+        ..Kind::server(to_srt::KIND, "subtitles")
+    };
+    vec![sync, ocr, transcribe, to_srt]
 }
 
 pub fn translate_kinds() -> Vec<Kind> {

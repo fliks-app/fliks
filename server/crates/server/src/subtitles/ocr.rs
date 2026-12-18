@@ -251,7 +251,7 @@ impl Drop for Placeholder {
 }
 
 /// Marks a still-processing placeholder failed.
-async fn settle_failed(st: &AppState, id: i32, media_id: i32, message: &str) {
+pub(super) async fn settle_failed(st: &AppState, id: i32, media_id: i32, message: &str) {
     let marked = sqlx::query(
         r#"UPDATE subtitle_files SET status = 'failed', "errorMessage" = $2
            WHERE id = $1 AND status = 'processing'"#,
@@ -431,9 +431,12 @@ pub(super) async fn attach(st: &AppState, a: &Attach<'_>, srt: &str) -> Result<(
     let (dirs, file) = files::fresh_dirs(&st.db, a.file, "no root")
         .await
         .map_err(|e| e.text())?;
-    let rel = dirs
-        .write_sidecar_generated(&file.relative_path, &suffix, a.provider, cleaned.as_bytes())
-        .map_err(|e| e.text())?;
+    // An extracted track is an ordinary sidecar: no generator tag in its name.
+    let rel = match a.provider {
+        "disk" => dirs.write_sidecar(&file.relative_path, &suffix, ".srt", cleaned.as_bytes()),
+        tag => dirs.write_sidecar_generated(&file.relative_path, &suffix, tag, cleaned.as_bytes()),
+    }
+    .map_err(|e| e.text())?;
     // One statement; no row back means the placeholder was deleted, so the file goes too.
     let attached: Option<i32> = sqlx::query_scalar(
         r#"UPDATE subtitle_files SET "filePath" = $2, "hearingImpaired" = $3, language = $4, status = 'downloaded'

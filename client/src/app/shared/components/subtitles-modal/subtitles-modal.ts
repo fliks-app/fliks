@@ -235,6 +235,13 @@ export class SubtitlesModalComponent {
           icon: 'languages',
           run: run((s) => this.translateSubtitle(s)),
         });
+        if (embedded && isAssSubtitle(sub) && this.subtitlesApi.toSrtSupported()) {
+          actions.push({
+            labelKey: 'media_detail.action_convert_srt',
+            icon: 'file-text',
+            run: run((s) => void this.triggerToSrt(s.id)),
+          });
+        }
       }
       if (!embedded) {
         actions.push(
@@ -833,6 +840,11 @@ export class SubtitlesModalComponent {
       language,
     );
     this.toast.info(this.translate.instant('media_detail.ocr_started'));
+  }
+
+  private async triggerToSrt(subtitleId: number) {
+    await this.subActions.toSrt(this.mediaId(), subtitleId, this.subtitles, this.subtitleActionBusy);
+    this.toast.info(this.translate.instant('media_detail.to_srt_started'));
   }
 
   private async triggerTranslate(

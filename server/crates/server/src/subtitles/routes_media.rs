@@ -462,6 +462,21 @@ pub async fn ocr(
     ))
 }
 
+#[utoipa::path(post, path = "/api/media/{id}/subtitles/{subtitleId}/to-srt", responses((status = 201)))]
+pub async fn to_srt(
+    State(st): State<AppState>,
+    a: Authed,
+    ids: Two,
+) -> Res<(StatusCode, Json<Value>)> {
+    policy(&a, Action::Create)?;
+    let PathParams((id, sub)) = ids?;
+    gate_subtitle(&st, &a, id, sub).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(super::to_srt::start(&st, sub, Some(a.user.id)).await?),
+    ))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TranscribeBody {
