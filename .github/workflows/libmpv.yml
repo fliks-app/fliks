@@ -1,6 +1,5 @@
-# Builds Fliks' mpv (desktop/scripts/mpv-source.sh) for the three desktop OSes and uploads each
-# build, named by its sha256, to the `libmpv` release. Run it on the branch that changes the build
-# scripts (builds aren't reproducible, so once); its summary holds the desktop/libmpv.lock lines.
+# Builds mpv for the three desktop OSes into the `libmpv` release, by sha256; builds aren't
+# reproducible, so run it once per build-script change and copy its summary into desktop/libmpv.lock.
 name: libmpv
 
 on:

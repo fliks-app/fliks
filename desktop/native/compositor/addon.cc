@@ -915,7 +915,6 @@ Napi::Value Start(const Napi::CallbackInfo& info) {
   if (g_state.mpv) {
     M::set_option_string(g_state.mpv, "vo", "libmpv");
     M::set_option_string(g_state.mpv, "hwdec", getenv("FLIKS_HWDEC") ? getenv("FLIKS_HWDEC") : "no");
-    M::set_option_string(g_state.mpv, "ytdl", "no");
     M::set_option_string(g_state.mpv, "terminal", "no");
     M::set_option_string(g_state.mpv, "load-unsafe-playlists", "yes");
     // Streaming/buffering/reconnect tuning is applied from TS after start

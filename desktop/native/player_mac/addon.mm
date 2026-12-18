@@ -919,7 +919,6 @@ Napi::Value Start(const Napi::CallbackInfo& info) {
   M::set_option_string(g_state.mpv, "vo", "libmpv");
   M::set_option_string(g_state.mpv, "hwdec",
       getenv("FLIKS_HWDEC") ? getenv("FLIKS_HWDEC") : "videotoolbox");
-  M::set_option_string(g_state.mpv, "ytdl", "no");
   M::set_option_string(g_state.mpv, "terminal", "no");
   M::set_option_string(g_state.mpv, "load-unsafe-playlists", "yes");
   // The app drives subtitle selection; don't let mpv auto-pick a track.
