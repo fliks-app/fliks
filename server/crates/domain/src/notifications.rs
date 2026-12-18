@@ -259,12 +259,13 @@ pub fn build_request(
             }
             let mut body =
                 json!({"title": "Fliks", "body": msg(), "type": "info", "format": "text"});
-            if let Some(tag) = settings.get("tag").filter(|t| truthy(Some(t))) {
-                body["tag"] = js_string(tag).into();
-            }
             let key = text(settings.get("key"), "");
             let urls = text(settings.get("urls"), "");
             let url = if !key.is_empty() {
+                // Only a saved config has tags: on stateless URLs a tag matches nothing.
+                if let Some(tag) = settings.get("tag").filter(|t| truthy(Some(t))) {
+                    body["tag"] = js_string(tag).into();
+                }
                 format!("{url}/notify/{}", encode_component(&key))
             } else if !urls.is_empty() {
                 body["urls"] = urls.into();
@@ -283,13 +284,16 @@ pub fn build_request(
     Ok(Some(req))
 }
 
-/// The error for a non-2xx answer; the body is never read.
-pub fn status_message(typ: &str, status: u16) -> String {
+/// The error an answer status means, `None` for a delivery; the body is never read.
+pub fn status_error(typ: &str, status: u16) -> Option<String> {
     match (typ, status) {
-        ("apprise", 401) => "Wrong Apprise username or password".into(),
-        ("apprise", 404) => "No Apprise config for this key".into(),
-        ("apprise", 424) => "Some Apprise services failed".into(),
-        _ => format!("Request failed with status code {status}"),
+        // Apprise API before 2.0 answers 204 when the key or the URLs reach no service.
+        ("apprise", 204) => Some("Apprise found nothing to notify".into()),
+        (_, 200..=299) => None,
+        ("apprise", 401) => Some("Wrong Apprise username or password".into()),
+        ("apprise", 404) => Some("Apprise URL or config key not found".into()),
+        ("apprise", 424) => Some("Apprise: nothing matched or a service failed".into()),
+        _ => Some(format!("Request failed with status code {status}")),
     }
 }
 

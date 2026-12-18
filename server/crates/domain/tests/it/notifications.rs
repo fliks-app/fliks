@@ -59,7 +59,7 @@ fn run(i: &Value) -> Value {
 
 #[test]
 fn notification_vectors() {
-    replay("notifications", 425, run);
+    replay("notifications", 426, run);
 }
 
 fn settings(v: Value) -> Map<String, Value> {
@@ -145,16 +145,19 @@ fn numbers_print_like_js() {
 
 #[test]
 fn apprise_statuses_read_as_its_errors() {
+    let err = |t, s| status_error(t, s);
+    assert_eq!(err("apprise", 200), None);
     assert_eq!(
-        status_message("apprise", 424),
-        "Some Apprise services failed"
+        err("apprise", 204).as_deref(),
+        Some("Apprise found nothing to notify")
+    );
+    assert_eq!(err("webhook", 204), None);
+    assert_eq!(
+        err("apprise", 500).as_deref(),
+        Some("Request failed with status code 500")
     );
     assert_eq!(
-        status_message("apprise", 500),
-        "Request failed with status code 500"
-    );
-    assert_eq!(
-        status_message("webhook", 424),
-        "Request failed with status code 424"
+        err("webhook", 424).as_deref(),
+        Some("Request failed with status code 424")
     );
 }

@@ -153,7 +153,7 @@
   appTvSelect
         class="select select-bordered select-sm w-full"
         [ngModel]="formType()"
-        (ngModelChange)="formType.set($event)"
+        (ngModelChange)="formType.set($event); formToken.set('')"
       >
         @for (t of connectionTypes; track t) {
           <option [value]="t">{{ t }}</option>

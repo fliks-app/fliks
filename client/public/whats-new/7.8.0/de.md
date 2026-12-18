@@ -6,4 +6,4 @@ Benachrichtigungen von Fliks erreichen jetzt über Apprise Telegram, Pushover, E
 - Nur für Admins: Wählen Sie unter Administration, Integrationen, Benachrichtigungen Neue Verbindung und dann apprise als Diensttyp.
 - Tragen Sie die Apprise-API-URL ein, dann einen auf diesem Server gespeicherten Konfigurationsschlüssel oder die Apprise-URLs Ihrer Dienste.
 - Tags wählt aus, welche Dienste einer gespeicherten Konfiguration die Nachricht erhalten.
-- Testbenachrichtigung senden prüft, ob alles funktioniert.
+- Nach dem Speichern prüft Testbenachrichtigung senden, ob alles funktioniert.

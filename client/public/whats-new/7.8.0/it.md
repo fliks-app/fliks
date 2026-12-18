@@ -6,4 +6,4 @@ Le notifiche di Fliks raggiungono ora Telegram, Pushover, email, Matrix, Teams e
 - Solo per gli admin: in Amministrazione, Integrazioni, Notifiche, scegli Nuova connessione, poi apprise come Tipo di servizio.
 - Compila URL dell'API Apprise, poi una Chiave di configurazione salvata su quel server oppure gli URL Apprise dei tuoi servizi.
 - Tag sceglie quali servizi di una configurazione salvata ricevono il messaggio.
-- Invia una notifica di test verifica che tutto funzioni.
+- Dopo il salvataggio, Invia una notifica di test verifica che tutto funzioni.
