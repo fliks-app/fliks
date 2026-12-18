@@ -11,8 +11,11 @@ export class ScrollHoldDirective {
     const hold = () => {
       frame = 0;
       const r = host.getBoundingClientRect();
-      const below = document.documentElement.scrollHeight - window.scrollY - r.bottom;
-      host.style.minHeight = `${Math.max(0, Math.floor(window.innerHeight - r.top - below))}px`;
+      const doc = document.documentElement.scrollHeight;
+      const below = doc - window.scrollY - r.bottom;
+      // Safari's rubber band reports a scrollY past the end: holding that would grow the page on every bounce.
+      const top = r.top + window.scrollY - Math.min(window.scrollY, doc - window.innerHeight);
+      host.style.minHeight = `${Math.max(0, Math.floor(window.innerHeight - top - below))}px`;
     };
     const schedule = () => (frame ||= requestAnimationFrame(hold));
     afterNextRender(() => {
