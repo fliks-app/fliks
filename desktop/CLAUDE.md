@@ -139,7 +139,7 @@ the addon compiles against go to `native/.libmpv/include`, as with `fetch-libmpv
 GPL/nonfree FFmpeg; `verify-minos-mac.sh` rejects a Mach-O that needs a newer macOS than
 `mac.minimumSystemVersion`.
 
-**Windows** — `native/vendor/mpv.exe` and its DLLs, built by `scripts/build-mpv-windows.sh` in an
+**Windows**: `native/vendor/mpv.exe` and its DLLs, built by `scripts/build-mpv-windows.sh` in an
 MSYS2 UCRT64 shell (CI only).
 
 ## Build
