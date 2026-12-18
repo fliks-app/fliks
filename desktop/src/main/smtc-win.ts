@@ -8,7 +8,7 @@ interface SmtcNative extends NowPlayingAddon {
   raise(): void;
   notifySetting(aumid: string): string;
   /** A native popup menu at the cursor: the index of the chosen label, -1 when dismissed. */
-  popupMenu(labels: string[]): number;
+  popupMenu(labels: string[]): Promise<number>;
 }
 
 let native: SmtcNative | null = null;

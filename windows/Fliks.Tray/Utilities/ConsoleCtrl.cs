@@ -32,9 +32,16 @@ internal static class ConsoleCtrl
     private const uint CtrlCEvent = 0;
     private static readonly object Gate = new();
 
-    // A registered routine, unlike an ignore flag, is not inherited by children, and it
-    // answers the event whenever the tray's handler thread runs, even after FreeConsole.
-    private static readonly HandlerRoutine SwallowCtrlC = ctrlType => ctrlType == CtrlCEvent;
+    private static readonly ManualResetEventSlim Handled = new(false);
+
+    // A registered routine, unlike an ignore flag, is not inherited by children. FreeConsole resets
+    // the handler table, so SendCtrlC waits for this to run before freeing the console.
+    private static readonly HandlerRoutine SwallowCtrlC = ctrlType =>
+    {
+        if (ctrlType != CtrlCEvent) return false;
+        Handled.Set();
+        return true;
+    };
 
     public static bool SendCtrlC(int processId)
     {
@@ -50,7 +57,10 @@ internal static class ConsoleCtrl
             {
                 // AttachConsole drops the handlers registered before it: one set earlier lets Ctrl-C kill the tray.
                 SetConsoleCtrlHandler(SwallowCtrlC, true);
-                return GenerateConsoleCtrlEvent(CtrlCEvent, 0);
+                Handled.Reset();
+                if (!GenerateConsoleCtrlEvent(CtrlCEvent, 0)) return false;
+                if (!Handled.Wait(TimeSpan.FromSeconds(2))) Log.Error($"Ctrl-C handler did not run for {processId}");
+                return true;
             }
             finally
             {
