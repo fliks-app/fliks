@@ -705,3 +705,28 @@ async fn the_preview_of_one_file_explains_an_old_probe(pool: PgPool) {
         }]
     ));
 }
+
+#[test]
+fn a_text_track_follows_its_language_like_an_image_track() {
+    let sub = |i: u32, codec: &str, lang: &str, image: bool| {
+        json!({"streamIndex": i, "codec": codec, "language": lang, "forced": false,
+            "hearingImpaired": false, "isImageBased": image})
+    };
+    let info = |subs: Vec<Value>| -> fliks_engine_core::api::MediaInfo {
+        serde_json::from_value(
+            json!({"video": [], "audio": [], "subtitles": subs, "durationSeconds": 1.0}),
+        )
+        .unwrap()
+    };
+    let old = info(vec![
+        sub(3, "hdmv_pgs_subtitle", "fre", true),
+        sub(4, "ass", "fre", false),
+    ]);
+    let new = info(vec![
+        sub(2, "ass", "fre", false),
+        sub(5, "hdmv_pgs_subtitle", "fre", true),
+    ]);
+    assert_eq!(super::commit::follow_track(&old, &new, 4), Some(2));
+    assert_eq!(super::commit::follow_track(&old, &new, 3), Some(5));
+    assert_eq!(super::commit::follow_track(&new, &old, 9), None);
+}

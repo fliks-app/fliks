@@ -40,7 +40,7 @@ pub async fn start(st: &AppState, subtitle_id: i32, user: Option<i32>) -> Result
     };
     let converted: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM subtitle_files WHERE "mediaFileId" = $1
-           AND "providerType"::text = 'disk' AND "sourceStreamIndex" = $2 AND status::text = 'downloaded')"#,
+           AND "providerType"::text = 'disk' AND "sourceStreamIndex" = $2 AND status::text NOT IN ('processing', 'failed'))"#,
     )
     .bind(file_id)
     .bind(stream)
