@@ -564,7 +564,7 @@
             <svg [lucideIcon]="icons.MicVocal" class="h-5 w-5"></svg>
           </a>
         }
-        @if (hasLyrics() || karaoke.cdgFile() !== null || karaoke.stage()) {
+        @if (lyricsShown() || hasLyrics() || karaoke.cdgFile() !== null || karaoke.stage()) {
           <button
             type="button"
             class="btn btn-ghost btn-circle tooltip tooltip-top"

@@ -68,6 +68,15 @@ describe('KaraokeStageComponent mix bar', () => {
     TestBed.resetTestingModule();
   });
 
+  it('says the track has no lyrics before saying it has no melody', () => {
+    const { f, el } = create();
+    const status = () => el.querySelector('[data-testid="karaoke-status"]')?.textContent?.trim();
+    expect(status()).toBe('lyrics.none');
+    f.componentRef.setInput('doc', { id: 1, synced: true, offset: 0, line: [{ start: 0, value: 'la' }], cueLine: [] } as unknown as StructuredLyrics);
+    f.detectChanges();
+    expect(status()).toBe('karaoke.no_melody');
+  });
+
   it('plays the original mix on Original and the stems on the other presets', () => {
     const { el, audio } = create();
     (el.querySelector('[data-testid="karaoke-mode-instrumental"]') as HTMLButtonElement).click();
