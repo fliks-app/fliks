@@ -1,6 +1,7 @@
 //! Rules of `music.md` (rules 32 and 33): which file belongs to which track, shared by the layout of a
 //! scan and the merge of two editions.
 use super::tags::TrackTags;
+use fliks_domain::media::wants::fold_name;
 
 /// How far a file's length may be from its track's for a pairing by position or title.
 pub const DURATION_TOLERANCE_MS: i32 = 3000;
@@ -104,10 +105,12 @@ pub fn assign(files: &[Key], tracks: &[Key]) -> Vec<Option<usize>> {
     out
 }
 
-/// A title as the pairing compares it: lowercase letters and digits, parenthesised parts dropped.
+/// A title as the pairing compares it: lowercase letters and digits, accents and parenthesised
+/// parts dropped.
 fn plain_title(s: &str) -> String {
     let mut depth = 0;
-    s.chars()
+    let outside: String = s
+        .chars()
         .filter(|c| match c {
             '(' | '[' => {
                 depth += 1;
@@ -117,10 +120,10 @@ fn plain_title(s: &str) -> String {
                 depth = (depth - 1).max(0);
                 false
             }
-            _ => depth == 0 && c.is_alphanumeric(),
+            _ => depth == 0,
         })
-        .flat_map(char::to_lowercase)
-        .collect()
+        .collect();
+    fold_name(&outside)
 }
 
 #[cfg(test)]
@@ -143,6 +146,15 @@ mod tests {
         assert!(!key("Song", 3, Some(306_000)).pairs(&studio));
         assert!(key("Song", 3, Some(239_500)).pairs(&studio));
         assert!(key("Song", 3, Some(306_000)).pairs(&key("Song", 3, None)));
+    }
+
+    #[test]
+    fn a_title_pairs_whatever_its_accents() {
+        assert!(key("Café Song (Remastered)", 3, Some(180_000)).pairs(&key(
+            "Cafe song",
+            9,
+            Some(178_000)
+        )));
     }
 
     #[test]
