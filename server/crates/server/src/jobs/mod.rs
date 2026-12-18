@@ -7,7 +7,7 @@ pub(crate) mod names;
 mod routes;
 mod runner;
 
-pub use audit::{Command, command_of};
+pub use audit::{Command, queued_command};
 pub use cron::{parse as parse_cron, server_tz, spawn as spawn_cron};
 pub use names::is_core;
 pub use routes::{

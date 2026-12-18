@@ -380,7 +380,7 @@ async fn detect_season_under(
             "Detection already running for season #{season}"
         )));
     }
-    Ok(jobs::command_of(&st.db, queued.id).await?)
+    Ok(jobs::queued_command(&st.db, queued.id).await?)
 }
 
 /// The task body: both passes of a season, progress on the task, its intro and outro counts as the result.

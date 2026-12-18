@@ -6,7 +6,7 @@ use super::{
     net::Validators,
 };
 use crate::{
-    jobs::{Command, command_of},
+    jobs::{Command, queued_command},
     notifications,
     state::AppState,
     tasks::{self, NewTask, Origin, Outcome},
@@ -123,7 +123,7 @@ pub async fn enqueue_task(
     Ok(out.id)
 }
 
-/// `enqueue_task` and the command row of the queued task.
+/// `enqueue_task` and the queued row of its task.
 pub async fn enqueue(
     st: &AppState,
     kind: &str,
@@ -131,7 +131,7 @@ pub async fn enqueue(
     manual: bool,
 ) -> Result<Command, SyncError> {
     let id = enqueue_task(st, kind, payload, manual, true).await?;
-    Ok(command_of(&st.db, id).await?)
+    Ok(queued_command(&st.db, id).await?)
 }
 
 /// The 202 of a `Prefer: respond-async` sync.
