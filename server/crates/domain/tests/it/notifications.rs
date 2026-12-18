@@ -142,3 +142,19 @@ fn numbers_print_like_js() {
     assert_eq!(t(json!(1u64 << 60)), "Grabbing: 1152921504606847000");
     assert_eq!(t(json!(1.5)), "Grabbing: 1.5");
 }
+
+#[test]
+fn apprise_statuses_read_as_its_errors() {
+    assert_eq!(
+        status_message("apprise", 424),
+        "Some Apprise services failed"
+    );
+    assert_eq!(
+        status_message("apprise", 500),
+        "Request failed with status code 500"
+    );
+    assert_eq!(
+        status_message("webhook", 424),
+        "Request failed with status code 424"
+    );
+}

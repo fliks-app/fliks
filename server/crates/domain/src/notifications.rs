@@ -283,6 +283,16 @@ pub fn build_request(
     Ok(Some(req))
 }
 
+/// The error for a non-2xx answer; the body is never read.
+pub fn status_message(typ: &str, status: u16) -> String {
+    match (typ, status) {
+        ("apprise", 401) => "Wrong Apprise username or password".into(),
+        ("apprise", 404) => "No Apprise config for this key".into(),
+        ("apprise", 424) => "Some Apprise services failed".into(),
+        _ => format!("Request failed with status code {status}"),
+    }
+}
+
 /// `mergeSecretFields`: a blank or absent secret keeps the stored one, `null` erases it, the
 /// read-only `secretsSet` marker is dropped.
 fn merge_secrets(

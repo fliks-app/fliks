@@ -1,7 +1,7 @@
 //! Senders and dispatch: one POST per matching connection, 10 s timeout, one retry after 5 s.
 use super::db::{self, Connection};
 use crate::{outbound, vetted};
-use fliks_domain::notifications::{Body, build_request};
+use fliks_domain::notifications::{Body, build_request, status_message};
 use reqwest::{Url, header::CONTENT_TYPE};
 use serde_json::{Map, Value};
 use sqlx::PgPool;
@@ -93,7 +93,7 @@ async fn deliver(
         return match res.status() {
             s if s.is_success() => Ok(()),
             s => Err(Failure {
-                text: format!("Request failed with status code {}", s.as_u16()),
+                text: status_message(&conn.typ, s.as_u16()),
                 transient: s.is_server_error(),
             }),
         };
