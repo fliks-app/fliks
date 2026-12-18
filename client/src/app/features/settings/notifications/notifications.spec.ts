@@ -84,6 +84,35 @@ describe('NotificationsSettingsComponent — endpoint settings key', () => {
     });
   });
 
+  it('sends apprise urls in place of a token and keeps stored urls on edit', async () => {
+    const c = await createComponent();
+    c.formType.set('apprise');
+    c.formWebhookUrl.set('http://apprise:8000');
+    c.formKey.set('cfg');
+    c.formTag.set('admins');
+    c.formToken.set('tgram://bot/chat');
+    expect(settingsOf(c)).toEqual({
+      url: 'http://apprise:8000',
+      key: 'cfg',
+      tag: 'admins',
+      urls: 'tgram://bot/chat',
+    });
+
+    c.openEdit({
+      id: 3,
+      name: 'Apprise',
+      type: 'apprise',
+      enabled: true,
+      events: [],
+      settings: { url: 'http://apprise:8000', key: 'cfg', secretsSet: ['urls'] },
+    });
+    expect(c.tokenStored()).toBe(true);
+    expect(c.formKey()).toBe('cfg');
+    expect(settingsOf(c)).toEqual({ url: 'http://apprise:8000', key: 'cfg', tag: '' });
+    c.formTokenCleared.set(true);
+    expect(settingsOf(c)['urls']).toBeNull();
+  });
+
   it('keeps discord and slack on webhookUrl', async () => {
     const c = await createComponent();
     c.formWebhookUrl.set('https://discord.test/hook');

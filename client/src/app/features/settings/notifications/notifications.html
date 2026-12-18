@@ -153,7 +153,7 @@
   appTvSelect
         class="select select-bordered select-sm w-full"
         [ngModel]="formType()"
-        (ngModelChange)="formType.set($event)"
+        (ngModelChange)="formType.set($event); formToken.set('')"
       >
         @for (t of connectionTypes; track t) {
           <option [value]="t">{{ t }}</option>
@@ -165,6 +165,8 @@
       <span class="label-text">
         @if (formType() === 'ntfy') {
           {{ 'settings.notifications.field_server_url' | translate }}
+        } @else if (formType() === 'apprise') {
+          {{ 'settings.notifications.field_apprise_url' | translate }}
         } @else {
           {{ 'settings.notifications.field_webhook_url' | translate }}
         }
@@ -183,10 +185,37 @@
       }
     </label>
 
+    @if (formType() === 'apprise') {
+      <label class="form-control w-full">
+        <span class="label-text">{{ 'settings.notifications.field_key' | translate }}</span>
+        <input
+          type="text"
+          class="input input-bordered input-sm w-full"
+          [ngModel]="formKey()"
+          (ngModelChange)="formKey.set($event)"
+        />
+        <span class="label-text-alt text-base-content/60">
+          {{ 'settings.notifications.key_hint' | translate }}
+        </span>
+      </label>
+      <label class="form-control w-full">
+        <span class="label-text">
+          {{ 'settings.notifications.field_tag' | translate }}
+          <span class="opacity-60">{{ 'settings.notifications.field_token_optional' | translate }}</span>
+        </span>
+        <input
+          type="text"
+          class="input input-bordered input-sm w-full"
+          [ngModel]="formTag()"
+          (ngModelChange)="formTag.set($event)"
+        />
+      </label>
+    }
+
     @if (supportsToken()) {
       <label class="form-control w-full">
         <span class="label-text">
-          {{ 'settings.notifications.field_token' | translate }}
+          {{ (formType() === 'apprise' ? 'settings.notifications.field_urls' : 'settings.notifications.field_token') | translate }}
           @if (formType() !== 'gotify') {
             <span class="opacity-60">
               {{ 'settings.notifications.field_token_optional' | translate }}
@@ -223,7 +252,7 @@
           }
         } @else if (tokenStored()) {
           <span class="label-text-alt text-base-content/60">
-            {{ 'settings.notifications.token_hint' | translate }}
+            {{ (formType() === 'apprise' ? 'settings.notifications.urls_hint' : 'settings.notifications.token_hint') | translate }}
           </span>
         }
       </label>

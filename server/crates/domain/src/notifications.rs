@@ -2,7 +2,7 @@
 use crate::js::{js_string, trim};
 use serde_json::{Map, Value, json};
 
-pub const TYPES: [&str; 5] = ["discord", "slack", "webhook", "gotify", "ntfy"];
+pub const TYPES: [&str; 6] = ["discord", "slack", "webhook", "gotify", "ntfy", "apprise"];
 
 /// The built-in mobile push connection: seeded, never created or deleted by a user, no settings.
 pub const BUILTIN: &str = "fliks-relay";
@@ -49,7 +49,7 @@ pub fn is_event(event: &str) -> bool {
 pub fn endpoint_key(typ: &str) -> Option<&'static str> {
     match typ {
         "discord" | "slack" => Some("webhookUrl"),
-        "webhook" | "gotify" | "ntfy" => Some("url"),
+        "webhook" | "gotify" | "ntfy" | "apprise" => Some("url"),
         _ => None,
     }
 }
@@ -58,6 +58,8 @@ pub fn endpoint_key(typ: &str) -> Option<&'static str> {
 pub fn secret_keys(typ: &str) -> &'static [&'static str] {
     match endpoint_key(typ) {
         Some("webhookUrl") => &["token", "webhookUrl"],
+        // Apprise URLs carry the target services' credentials.
+        _ if typ == "apprise" => &["urls"],
         _ => &["token"],
     }
 }
@@ -249,9 +251,50 @@ pub fn build_request(
                 body: Body::Text(msg()),
             }
         }
+        // Apprise API: a stored config by key, else stateless with the URLs themselves.
+        "apprise" => {
+            let url = trimmed();
+            if url.is_empty() {
+                return Err("url not configured".into());
+            }
+            let mut body =
+                json!({"title": "Fliks", "body": msg(), "type": "info", "format": "text"});
+            let key = text(settings.get("key"), "");
+            let urls = text(settings.get("urls"), "");
+            let url = if !key.is_empty() {
+                // Only a saved config has tags: on stateless URLs a tag matches nothing.
+                if let Some(tag) = settings.get("tag").filter(|t| truthy(Some(t))) {
+                    body["tag"] = js_string(tag).into();
+                }
+                format!("{url}/notify/{}", encode_component(&key))
+            } else if !urls.is_empty() {
+                body["urls"] = urls.into();
+                format!("{url}/notify")
+            } else {
+                return Err("key or urls required".into());
+            };
+            Request {
+                url,
+                headers: vec![],
+                body: Body::Json(body),
+            }
+        }
         _ => return Ok(None),
     };
     Ok(Some(req))
+}
+
+/// The error an answer status means, `None` for a delivery; the body is never read.
+pub fn status_error(typ: &str, status: u16) -> Option<String> {
+    match (typ, status) {
+        // Apprise API before 2.0 answers 204 when the key or the URLs reach no service.
+        ("apprise", 204) => Some("Apprise found nothing to notify".into()),
+        (_, 200..=299) => None,
+        ("apprise", 401) => Some("Wrong Apprise username or password".into()),
+        ("apprise", 404) => Some("Apprise URL or config key not found".into()),
+        ("apprise", 424) => Some("Apprise: nothing matched or a service failed".into()),
+        _ => Some(format!("Request failed with status code {status}")),
+    }
 }
 
 /// `mergeSecretFields`: a blank or absent secret keeps the stored one, `null` erases it, the
@@ -300,6 +343,9 @@ pub fn normalize_settings(
     merge_secrets(existing, &mut out, secret_keys(typ));
     if typ == "gotify" && !truthy(out.get("token")) {
         return Err("gotify requires a non-empty settings.token".into());
+    }
+    if typ == "apprise" && !truthy(out.get("key")) && !truthy(out.get("urls")) {
+        return Err("apprise requires settings.key or settings.urls".into());
     }
     Ok(out)
 }

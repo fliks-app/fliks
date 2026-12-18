@@ -59,7 +59,7 @@ fn run(i: &Value) -> Value {
 
 #[test]
 fn notification_vectors() {
-    replay("notifications", 417, run);
+    replay("notifications", 426, run);
 }
 
 fn settings(v: Value) -> Map<String, Value> {
@@ -141,4 +141,23 @@ fn numbers_print_like_js() {
     assert_eq!(t(json!(i64::MIN)), "Grabbing: -9223372036854776000");
     assert_eq!(t(json!(1u64 << 60)), "Grabbing: 1152921504606847000");
     assert_eq!(t(json!(1.5)), "Grabbing: 1.5");
+}
+
+#[test]
+fn apprise_statuses_read_as_its_errors() {
+    let err = |t, s| status_error(t, s);
+    assert_eq!(err("apprise", 200), None);
+    assert_eq!(
+        err("apprise", 204).as_deref(),
+        Some("Apprise found nothing to notify")
+    );
+    assert_eq!(err("webhook", 204), None);
+    assert_eq!(
+        err("apprise", 500).as_deref(),
+        Some("Request failed with status code 500")
+    );
+    assert_eq!(
+        err("webhook", 424).as_deref(),
+        Some("Request failed with status code 424")
+    );
 }

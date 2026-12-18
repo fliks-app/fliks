@@ -25,11 +25,14 @@ import { ModalComponent } from '../../../shared/components/modal';
 
 /** The types this editor knows how to render fields for — adding one server-side is not enough,
  *  each needs its own field set below. */
-const NOTIFICATION_TYPES = ['discord', 'slack', 'webhook', 'gotify', 'ntfy'] as const;
+const NOTIFICATION_TYPES = ['discord', 'slack', 'webhook', 'gotify', 'ntfy', 'apprise'] as const;
 
 type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 const isNotificationType = (t: string): t is NotificationType => (NOTIFICATION_TYPES as readonly string[]).includes(t);
+
+/** The settings key the secret field edits: Apprise URLs carry the services' credentials. */
+const secretKeyOf = (t: string) => (t === 'apprise' ? 'urls' : 'token');
 
 const EVENT_GROUPS = [
   { id: 'requests', prefixes: ['request.'], onByDefault: true },
@@ -128,6 +131,8 @@ export class NotificationsSettingsComponent implements OnInit {
   private readonly webhookUrlStoredType = signal<NotificationType | null>(null);
   readonly webhookUrlStored = computed(() => this.webhookUrlStoredType() === this.formType());
   readonly formTopic = signal('');
+  readonly formKey = signal('');
+  readonly formTag = signal('');
   readonly formEvents = signal<string[]>([]);
 
   /** Advertised by the API rather than restated here, so an event added server-side shows up. */
@@ -210,6 +215,8 @@ export class NotificationsSettingsComponent implements OnInit {
     this.tokenStoredType.set(null);
     this.formTokenCleared.set(false);
     this.formTopic.set('');
+    this.formKey.set('');
+    this.formTag.set('');
     this.formEvents.set(
       this.eventGroups().filter((g) => g.onByDefault).flatMap((g) => g.events),
     );
@@ -230,10 +237,12 @@ export class NotificationsSettingsComponent implements OnInit {
     const secretsSet = s[SECRETS_SET_KEY];
     const urlStored = Array.isArray(secretsSet) && secretsSet.includes('webhookUrl');
     this.webhookUrlStoredType.set(urlStored && isNotificationType(nc.type) ? nc.type : null);
-    const tokenStored = Array.isArray(secretsSet) && secretsSet.includes('token');
+    const tokenStored = Array.isArray(secretsSet) && secretsSet.includes(secretKeyOf(nc.type));
     this.tokenStoredType.set(tokenStored && isNotificationType(nc.type) ? nc.type : null);
     this.formTokenCleared.set(false);
     this.formTopic.set(String(s['topic'] ?? ''));
+    this.formKey.set(String(s['key'] ?? ''));
+    this.formTag.set(String(s['tag'] ?? ''));
     this.formEvents.set([...nc.events]);
     this.testResult.set(null);
     this.editorDialog()?.nativeElement.showModal();
@@ -289,7 +298,7 @@ export class NotificationsSettingsComponent implements OnInit {
     if (type === 'discord' || type === 'slack') {
       return { webhookUrl: this.formWebhookUrl() };
     }
-    // These three read `url` server-side. A blank token means "unchanged"; `null` erases the
+    // These read `url` server-side. A blank token means "unchanged"; `null` erases the
     // stored one, the way JSON Merge Patch spells removal.
     const token = this.formTokenCleared() && this.tokenStored() ? null : this.formToken().trim();
     if (type === 'gotify') {
@@ -304,6 +313,14 @@ export class NotificationsSettingsComponent implements OnInit {
         url: this.formWebhookUrl(),
         topic: this.formTopic(),
         ...optionalToken,
+      };
+    }
+    if (type === 'apprise') {
+      return {
+        url: this.formWebhookUrl(),
+        key: this.formKey(),
+        tag: this.formTag(),
+        ...(token === null || token ? { urls: token } : {}),
       };
     }
     return {};
