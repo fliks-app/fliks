@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.8.0](https://github.com/fliks-app/fliks/compare/v7.7.2...v7.8.0) (2026-12-18)
+
+
+### Features
+
+* **notifications:** add an Apprise connection type ([#3624](https://github.com/fliks-app/fliks/issues/3624)) ([486e6c2](https://github.com/fliks-app/fliks/commit/486e6c27a42e28cf5031b7bafaf2ea3d33638643))
+
 ## [7.7.2](https://github.com/fliks-app/fliks/compare/v7.7.1...v7.7.2) (2026-12-18)
 
 
