@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
@@ -15,6 +15,7 @@ export interface PasskeyStart {
   publicKey: Record<string, unknown>;
   url?: string;
 }
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 const BASE = '/api/auth/passkeys';
 const quiet = new HttpContext().set(SKIP_ERROR_TOAST, true);
@@ -22,8 +23,11 @@ const quiet = new HttpContext().set(SKIP_ERROR_TOAST, true);
 @Injectable({ providedIn: 'root' })
 export class PasskeysApiService {
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
 
-  list() {
+  /** Empty before `SERVER_SINCE.passkeys`, which has no such route. */
+  async list() {
+    if (!(await this.supported())) return [];
     return firstValueFrom(this.http.get<Passkey[]>(BASE));
   }
 
@@ -61,8 +65,19 @@ export class PasskeysApiService {
   }
 
   /** Admin view of another user's passkeys; quiet, the section just stays hidden without access. */
-  listForUser(userId: number) {
+  async listForUser(userId: number) {
+    if (!(await this.supported())) return [];
     return firstValueFrom(this.http.get<Passkey[]>(`/api/users/${userId}/passkeys`, { context: quiet }));
+  }
+
+  // Resolved late: AuthService injects this service, and ServerVersionService injects AuthService.
+  private supported() {
+    return this.injector.get(ServerVersionService).supportsWhenKnown(SERVER_SINCE.passkeys);
+  }
+
+  /** Quiet: the caller reports the failure. */
+  exchange<T>(body: { state: string; code: string; verifier: string }) {
+    return firstValueFrom(this.http.post<T>(`${BASE}/login/exchange`, body, { context: quiet }));
   }
 
   removeForUser(userId: number, id: Passkey['id']) {

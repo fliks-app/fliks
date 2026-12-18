@@ -562,7 +562,7 @@ export class AuthService {
     if (pending.kind === 'passkey-register') return;
     if (pending.kind === 'passkey-login') {
       await this.serverCache.clearAll();
-      const res = await firstValueFrom(this.http.post<LoginResponse>('/api/auth/passkeys/login/exchange', body, { context }));
+      const res = await this.passkeysApi.exchange<LoginResponse>(body);
       await this.finishLogin(this.rememberPasskey(res));
       return;
     }
