@@ -1,4 +1,4 @@
-import { Injectable, Injector, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
@@ -23,7 +23,7 @@ const quiet = new HttpContext().set(SKIP_ERROR_TOAST, true);
 @Injectable({ providedIn: 'root' })
 export class PasskeysApiService {
   private readonly http = inject(HttpClient);
-  private readonly injector = inject(Injector);
+  private readonly serverVersion = inject(ServerVersionService);
 
   /** Empty before `SERVER_SINCE.passkeys`, which has no such route. */
   async list() {
@@ -70,9 +70,8 @@ export class PasskeysApiService {
     return firstValueFrom(this.http.get<Passkey[]>(`/api/users/${userId}/passkeys`, { context: quiet }));
   }
 
-  // Resolved late: AuthService injects this service, and ServerVersionService injects AuthService.
   private supported() {
-    return this.injector.get(ServerVersionService).supportsWhenKnown(SERVER_SINCE.passkeys);
+    return this.serverVersion.supportsWhenKnown(SERVER_SINCE.passkeys);
   }
 
   /** Quiet: the caller reports the failure. */

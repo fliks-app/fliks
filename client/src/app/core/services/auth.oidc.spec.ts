@@ -46,7 +46,7 @@ describe('AuthService OpenID Connect', () => {
           lang: 'en',
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
-        { provide: DeviceService, useValue: { isTv: tv, reducedEffects: tv, tvPlatform: signal('none') } },
+        { provide: DeviceService, useValue: { isTv: tv, isDesktopNative: () => false, reducedEffects: tv, tvPlatform: signal('none') } },
       ],
     });
     auth = TestBed.inject(AuthService);
@@ -173,6 +173,14 @@ describe('AuthService OpenID Connect', () => {
         expect(await done).toBe('failed');
         expect(oidcCancel).toHaveBeenCalledWith(7);
         expect(open).not.toHaveBeenCalled();
+      });
+
+      it('drops the pending sign-in when the wait fails', async () => {
+        oidcWait.mockRejectedValueOnce(new Error('ipc'));
+        const done = auth.oidcBegin(3).catch(() => 'failed');
+        (await next('/api/auth/oidc/3/start')).flush({ authorizeUrl: 'https://idp/a?state=st4', state: 'st4' });
+        expect(await done).toBe('failed');
+        expect(Object.keys(localStorage).filter((k) => k.endsWith('st4'))).toEqual([]);
       });
 
       it('waits on the state it is given, also when the url carries it in the fragment', async () => {
