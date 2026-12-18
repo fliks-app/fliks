@@ -42,11 +42,14 @@ WORKDIR /build/mpv-build
 ARG FFMPEG_VERSION
 ARG LIBASS_VERSION
 ARG LIBPLACEBO_VERSION
-ARG MPV_VERSION
-RUN ./use-ffmpeg-custom "$FFMPEG_VERSION" \
+ARG MPV_REPO
+ARG MPV_COMMIT
+# update only fetches into an existing checkout, so cloning first makes it build Fliks' fork.
+RUN git clone -q --filter=blob:none "$MPV_REPO" mpv \
+ && ./use-ffmpeg-custom "$FFMPEG_VERSION" \
  && ./use-libass-custom "$LIBASS_VERSION" \
  && ./use-libplacebo-custom "$LIBPLACEBO_VERSION" \
- && ./use-mpv-custom "$MPV_VERSION"
+ && ./use-mpv-custom "$MPV_COMMIT"
 
 # gnu_symbol_visibility only covers mpv's own objects: without this script the
 # static ffmpeg, libass and libplacebo archives re-export ~1400 symbols. It goes
@@ -63,17 +66,15 @@ RUN printf '%s\n' \
  && printf '%s\n' \
       -Dlibmpv=true -Dcplayer=false -Dgpl=true \
       -Dlibbluray=disabled -Drubberband=disabled -Ddrm=disabled -Dwayland=disabled \
-      -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled -Duchardet=disabled \
+      -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled -Duchardet=disabled -Dlibcurl=disabled \
       -Dvapoursynth=disabled -Dzimg=disabled -Djpeg=disabled \
       -Dx11=enabled -Degl=enabled -Dgl=enabled -Dvaapi=enabled \
       -Dalsa=enabled -Dpulse=enabled \
       > mpv_options
 
-# rebuild = update + clean + build; split so the version script and mpv-patches/
-# (fixes carried until an mpv release has them) go into the tree the update step clones.
-COPY mpv-patches/ /build/mpv-patches/
+# rebuild = update + clean + build; split so the version script can be patched
+# into the mpv tree the update step checks out.
 RUN ./update \
- && for p in /build/mpv-patches/*.patch; do patch -d mpv -p1 < "$p"; done \
  && sed -i "s|'-Wl,-Bsymbolic'|'-Wl,-Bsymbolic', '-Wl,--version-script=/build/libmpv.ver'|" \
       mpv/meson.build \
  && grep -q 'version-script' mpv/meson.build \

@@ -30,9 +30,9 @@ BASE="${BASE:-ubuntu:24.04}"
 
 UNIBREAK_VERSION=6.1
 LIBASS_VERSION=0.17.4
-LIBPLACEBO_VERSION=v7.351.0
+LIBPLACEBO_VERSION=v7.387.0
 FFMPEG_VERSION=n8.1.2
-MPV_VERSION=v0.41.0
+. "$ROOT/desktop/scripts/mpv-source.sh"
 
 echo "==> building libmpv (mpv $MPV_VERSION, ffmpeg $FFMPEG_VERSION) on $BASE"
 docker build \
@@ -44,7 +44,8 @@ docker build \
   --build-arg "LIBASS_VERSION=$LIBASS_VERSION" \
   --build-arg "LIBPLACEBO_VERSION=$LIBPLACEBO_VERSION" \
   --build-arg "FFMPEG_VERSION=$FFMPEG_VERSION" \
-  --build-arg "MPV_VERSION=$MPV_VERSION" \
+  --build-arg "MPV_REPO=$MPV_REPO" \
+  --build-arg "MPV_COMMIT=$MPV_COMMIT" \
   "$ROOT/desktop/scripts"
 
 mkdir -p "$OUT"
