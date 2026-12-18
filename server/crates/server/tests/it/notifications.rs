@@ -435,6 +435,15 @@ async fn dispatch_reaches_enabled_subscribed_connections(pool: PgPool) {
     .await;
     add(
         &c,
+        "e2-apprise",
+        "apprise",
+        json!({"url": format!("{}/", base.replacen("://", "://u:p@", 1)), "key": "cfg", "tag": "admins"}),
+        ev.clone(),
+        true,
+    )
+    .await;
+    add(
+        &c,
         "f-off",
         "slack",
         json!({"webhookUrl": format!("{base}/off")}),
@@ -474,7 +483,7 @@ async fn dispatch_reaches_enabled_subscribed_connections(pool: PgPool) {
     );
 
     for _ in 0..200 {
-        if mock.0.lock_clean().len() >= 6 {
+        if mock.0.lock_clean().len() >= 7 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
@@ -486,7 +495,7 @@ async fn dispatch_reaches_enabled_subscribed_connections(pool: PgPool) {
             .unwrap_or_else(|| panic!("{p} not called: {seen:?}"))
     };
     let json_body = |s: &Seen| serde_json::from_str::<Value>(&s.body).unwrap();
-    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert_eq!(seen.len(), 7, "{seen:?}");
     assert_eq!(
         json_body(at("/discord")),
         json!({"username": "Fliks", "content": "Request available: Dune @everyone", "allowed_mentions": {"parse": []}})
@@ -505,6 +514,11 @@ async fn dispatch_reaches_enabled_subscribed_connections(pool: PgPool) {
     assert_eq!(
         json_body(gotify),
         json!({"title": "Fliks \u{2014} request.available", "message": "Request available: Dune @everyone", "priority": 5})
+    );
+    assert_eq!(at("/notify/cfg").headers["authorization"], "Basic dTpw");
+    assert_eq!(
+        json_body(at("/notify/cfg")),
+        json!({"title": "Fliks", "body": "Request available: Dune @everyone", "type": "info", "format": "text", "tag": "admins"})
     );
     let ntfy = at("/fliks");
     assert_eq!(ntfy.body, "Request available: Dune @everyone");
