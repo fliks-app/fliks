@@ -61,6 +61,7 @@ export class Notifier {
   private prefs = loadPrefs();
   private labels = loadLabels() ?? FALLBACK_LABELS;
   private tray: Tray | null = null;
+  private menuOpen = false;
   private active = true;
   private readonly live = new Map<string, Electron.Notification>();
   private readonly shown = new Set<Electron.Notification>();
@@ -168,14 +169,20 @@ export class Notifier {
     this.tray = new Tray(nativeImage.createFromPath(this.trayIcon).resize({ width: size, height: size }));
     this.tray.setToolTip(app.getName());
     // Windows draws this menu in its own style, like the taskbar's; Electron's is drawn by Chromium.
-    if (process.platform === 'win32') this.tray.on('right-click', () => this.popupWinMenu());
+    if (process.platform === 'win32') this.tray.on('right-click', () => void this.popupWinMenu());
     else this.tray.setContextMenu(Menu.buildFromTemplate(this.items()));
     this.tray.on('click', () => this.show());
   }
 
-  private popupWinMenu(): void {
-    const items = this.items();
-    items[winAddon().popupMenu(items.map((i) => i.label))]?.click();
+  private async popupWinMenu(): Promise<void> {
+    if (this.menuOpen) return;
+    this.menuOpen = true;
+    try {
+      const items = this.items();
+      items[await winAddon().popupMenu(items.map((i) => i.label))]?.click();
+    } finally {
+      this.menuOpen = false;
+    }
   }
 
   private async setBadge(count: number): Promise<void> {
