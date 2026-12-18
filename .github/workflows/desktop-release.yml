@@ -15,18 +15,7 @@
 #      desktop/web so electron-builder ships it at resources/web.
 #   + a vendored self-contained libmpv into desktop/native/vendor per OS.
 #
-# Release checklist: refresh the Windows mpv pin when convenient. Upstream
-# (zhongfly/mpv-winbuild) deletes releases after about a month, so we vendor
-# the exact 7z we build against into a Fliks-owned release instead of pointing
-# at upstream directly:
-#   1. Pick a build from https://github.com/zhongfly/mpv-winbuild/releases,
-#      download its `mpv-x86_64-*.7z` asset, and check it against that
-#      release's own `sha256.txt`.
-#   2. `gh release create mpv-winbuild-<upstream-tag> --repo fliks-app/fliks
-#      --prerelease --latest=false --notes "..." path/to/mpv-x86_64-*.7z`
-#   3. Update MPV_VENDOR_TAG / MPV_VENDOR_ASSET / MPV_VENDOR_SHA256 below.
-# The tag must never start with `v`; every `v*`/`desktop-v*` tag trigger in
-# this repo's workflows would otherwise fire on it.
+# mpv: every OS ships the build desktop/libmpv.lock pins (built by libmpv.yml).
 #
 # The native compositor addon (SDL3 + GL/EGL) is LINUX-ONLY by design — it is
 # the OSR self-compositor needed under Mutter/X11. macOS and Windows embed mpv
@@ -174,12 +163,6 @@ jobs:
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev \
             libxrender-dev libxss-dev apt-utils
 
-      # macOS embeds in-process libmpv (no SDL/GLES addon). Homebrew only supplies
-      # the build tools: build-libmpv-mac.sh compiles every library itself.
-      - name: Install macOS build tools
-        if: runner.os == 'macOS'
-        run: brew install meson ninja pkgconf
-
       # ── Install node deps (desktop + client) ──
       - name: Install desktop deps
         working-directory: desktop
@@ -189,19 +172,10 @@ jobs:
         working-directory: client
         run: npm ci
 
-      # The self-contained libmpv (FFmpeg statically linked, symbols hidden) comes from a Fliks-owned
-      # release (LIBMPV_LINUX_*), checked by sha256, and is bundled by electron-builder
-      # (files: native/vendor/**, asarUnpacked). Refresh: build-libmpv-linux.sh, then
-      # `gh release create libmpv-linux-<sha8> --prerelease --latest=false` with the file and
-      # update the three variables. The tag must never start with `v`.
-      - name: Fetch libmpv (Linux)
-        if: runner.os == 'Linux'
+      # Self-contained, FFmpeg symbols hidden on Linux and macOS; bundled from native/vendor/**.
+      - name: Fetch mpv
         shell: bash
-        env:
-          LIBMPV_LINUX_TAG: "libmpv-linux-633b172d"
-          LIBMPV_LINUX_ASSET: "libmpv-linux-x86_64-633b172d.so.2"
-          LIBMPV_LINUX_SHA256: "633b172d9f29f1318d78caff608f197dd5b140cb4fbb7cd0e6953e15c49e7565"
-        run: bash desktop/scripts/fetch-libmpv-linux.sh
+        run: bash desktop/scripts/fetch-libmpv.sh
 
       - name: Vendor libmpv runtime deps (Linux)
         if: runner.os == 'Linux'
@@ -220,25 +194,6 @@ jobs:
           bash desktop/scripts/build-sdl3-linux.sh
           echo "PKG_CONFIG_PATH=$PWD/desktop/native/.sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
 
-      # From a Fliks-owned release (MPV_VENDOR_TAG): zhongfly/mpv-winbuild prunes its
-      # releases after about a month. Refresh the pin per the checklist at the top.
-      - name: Vendor mpv (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          MPV_VENDOR_TAG: "mpv-winbuild-2026-09-28-e470f8986e"
-          MPV_VENDOR_ASSET: "mpv-x86_64-20260928-git-e470f8986e.7z"
-          MPV_VENDOR_SHA256: "ddef3932aed791cdc3f2585e5798802e55171ab9dce06d3275bdd9ed2967774d"
-        run: bash desktop/scripts/fetch-mpv-windows.sh
-
-      # macOS embeds in-process libmpv, built from source as one static LGPL dylib
-      # (FFmpeg + OpenSSL 3, deployment target 13.0). ci.yml builds it on every change
-      # to the script, so a release only repeats a build that already passed.
-      - name: Build libmpv (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: bash desktop/scripts/build-libmpv-mac.sh
-
       # ── Build the native compositor addon against the Electron 45 ABI ──
       # Linux-only: SDL3 + GL/EGL OSR compositor (the Mutter/X11 model). macOS
       # and Windows embed mpv natively (--wid) and have their own addons below.
@@ -253,8 +208,7 @@ jobs:
             --arch=x64
 
       # macOS: build the in-process libmpv addon (fliks_player_mac) for arm64.
-      # binding.gyp gates this target on OS=='mac' and finds the libmpv headers
-      # in the prefix build-libmpv-mac.sh installed them to.
+      # binding.gyp gates this target on OS=='mac'; fetch-libmpv.sh put the libmpv headers.
       - name: Build native addon (macOS)
         if: runner.os == 'macOS'
         working-directory: desktop/native

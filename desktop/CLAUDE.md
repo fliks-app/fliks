@@ -98,8 +98,10 @@ cd desktop && npm install
 ## Prerequisite: vendored libmpv (gitignored)
 
 The runtime libmpv lives under `native/vendor/` and is **not in git** (`vendor/`
-is ignored). On Linux, `scripts/fetch-libmpv-linux.sh` downloads it from the Fliks release
-pinned in `desktop-release.yml` (`LIBMPV_LINUX_*`, sha256-checked). It must be
+is ignored). `scripts/fetch-libmpv.sh` downloads this OS's build pinned in `desktop/libmpv.lock`
+(sha256) from the `libmpv` release. Every OS builds the same mpv, the tag of the fork that
+`scripts/mpv-source.sh` pins (upstream release + the fixes Fliks carries); `libmpv.yml` builds the
+three on a PR that changes the build scripts and prints the new lock lines. It must be
 *self-contained* with hidden FFmpeg symbols, or Electron's bundled libffmpeg
 clashes with libmpv's FFmpeg and crashes (`free(): invalid pointer` / abort).
 Override the path with `FLIKS_MPV_PATH`.
@@ -131,11 +133,14 @@ meson, ninja, pkg-config, git. Homebrew libraries are never used:
 ```bash
 desktop/scripts/build-libmpv-mac.sh     # ~/.cache/fliks-libmpv-mac, then verify-libmpv-mac.sh
 ```
-The dependency prefix is cached between runs (stamp per pinned version); it also holds the
-libmpv headers the addon compiles against (`FLIKS_MPV_INCLUDE` overrides the path).
+The dependency prefix is cached between runs (stamp per pinned version); the libmpv headers
+the addon compiles against go to `native/.libmpv/include`, as with `fetch-libmpv.sh`.
 `verify-libmpv-mac.sh` (MUST pass) rejects non-`mpv_*` exports, non-system dependencies and a
 GPL/nonfree FFmpeg; `verify-minos-mac.sh` rejects a Mach-O that needs a newer macOS than
 `mac.minimumSystemVersion`.
+
+**Windows** — `native/vendor/mpv.exe` and its DLLs, built by `scripts/build-mpv-windows.sh` in an
+MSYS2 UCRT64 shell (CI only).
 
 ## Build
 

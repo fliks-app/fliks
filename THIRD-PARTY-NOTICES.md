@@ -106,7 +106,7 @@ source URL in `Contents/Resources/licenses`.
 | dav1d 1.5.5 (macOS) | BSD-2-Clause | https://code.videolan.org/videolan/dav1d |
 | libunibreak 6.1 (macOS) | zlib | https://github.com/adah1972/libunibreak |
 | OpenSSL 3.5.9 (macOS, TLS for playback) | Apache-2.0 | https://www.openssl.org |
-| mpv.exe and its DLLs (Windows, zhongfly/mpv-winbuild, GPL variant, re-hosted unmodified on the Fliks releases) | GPL-3.0 | https://github.com/zhongfly/mpv-winbuild |
+| mpv.exe and its DLLs (Windows: Fliks' mpv built by `desktop/scripts/build-mpv-windows.sh` against the MSYS2 UCRT64 packages, GPL variant) | GPL-3.0 | https://github.com/clementdelestre/mpv and https://packages.msys2.org |
 | SDL3 (Linux, bundled with the compositor addon) | zlib | https://github.com/libsdl-org/SDL |
 | libva-x11 and libXpresent (Linux .deb and AppImage, from the Ubuntu 24.04 archive, `libva-x11-2` and `libxpresent1`) | MIT | https://github.com/intel/libva and https://gitlab.freedesktop.org/xorg/lib/libxpresent |
 | Electron (bundles Chromium) | MIT (Chromium: BSD-3-Clause and others) | https://github.com/electron/electron |

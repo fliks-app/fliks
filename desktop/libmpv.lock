@@ -1,0 +1,5 @@
+# sha256 of the mpv builds the desktop app ships, assets of the `libmpv` release (libmpv.yml
+# builds them from scripts/mpv-source.sh and prints these lines); fetch-libmpv.sh reads them.
+LIBMPV_LINUX_X86_64=
+LIBMPV_MACOS_ARM64=
+MPV_WINDOWS_X86_64=

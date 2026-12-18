@@ -62,9 +62,8 @@
           ],
           "include_dirs": [
             "<!@(node -p \"require('node-addon-api').include_dir\")",
-            # libmpv headers (mpv/client.h, render.h, render_gl.h) from the prefix
-            # build-libmpv-mac.sh installs to. Override with FLIKS_MPV_INCLUDE.
-            "<!@(node -e \"const {join}=require('path');process.stdout.write(process.env.FLIKS_MPV_INCLUDE || join(require('os').homedir(),'.cache/fliks-libmpv-mac/prefix/include'))\")"
+            # libmpv headers, put there by fetch-libmpv.sh or build-libmpv-mac.sh.
+            "<(module_root_dir)/.libmpv/include"
           ],
           "libraries": [
             "-framework Cocoa",

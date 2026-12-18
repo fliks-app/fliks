@@ -35,7 +35,7 @@ LIBASS_VERSION=0.17.4
 FFMPEG_VERSION=8.1.2
 LIBPLACEBO_VERSION=v7.387.0
 LIBPLACEBO_COMMIT=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
-MPV_VERSION=0.42.0
+. "$ROOT/desktop/scripts/mpv-source.sh"
 
 PREFIX="$WORK/prefix"
 SRC="$WORK/src"
@@ -216,14 +216,8 @@ if ! built libplacebo-$LIBPLACEBO_VERSION; then
 fi
 
 step mpv
-fetch "https://github.com/mpv-player/mpv/archive/refs/tags/v$MPV_VERSION.tar.gz" \
-  bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd mpv.tar.gz
-rm -rf "$SRC/mpv-$MPV_VERSION" "$BUILD/mpv"; tar -xf "$SRC/mpv.tar.gz" -C "$SRC"
-# Fixes carried until an mpv release has them (shared with libmpv-linux.Dockerfile).
-for p in "$ROOT/desktop/scripts/mpv-patches"/*.patch; do patch -d "$SRC/mpv-$MPV_VERSION" -p1 < "$p"; done
-# Upstream f32e7ef1e8 (after 0.42.0): 0.42.0 does not build with Vulkan disabled.
-sed -i '' 's/layer as? MetalLayer {/layer as? CAMetalLayer {/' "$SRC/mpv-$MPV_VERSION/video/out/mac/view.swift"
-grep -q 'layer as? CAMetalLayer {' "$SRC/mpv-$MPV_VERSION/video/out/mac/view.swift"
+rm -rf "$BUILD/mpv"; mpv_checkout "$SRC/mpv-$MPV_VERSION"
+SOURCE_URL="${MPV_REPO%.git}/tree/v$MPV_VERSION"
 # gnu_symbol_visibility only covers mpv's own objects; the static FFmpeg, libass
 # and libplacebo archives would re-export ~1400 symbols without this list.
 printf '_mpv_*\n' > "$WORK/libmpv.exp"
@@ -252,5 +246,6 @@ install_name_tool -id "@loader_path/libmpv.dylib" "$OUT/libmpv.dylib"
 otool -l "$OUT/libmpv.dylib" | awk '/cmd LC_RPATH/{r=1} r && $1=="path"{print $2; r=0}' | grep -vx '/usr/lib/swift' \
   | while read -r rp; do install_name_tool -delete_rpath "$rp" "$OUT/libmpv.dylib"; done
 codesign --force --sign - "$OUT/libmpv.dylib"
-echo "libmpv headers for the addon: FLIKS_MPV_INCLUDE=$PREFIX/include"
+rm -rf "$ROOT/desktop/native/.libmpv" && mkdir -p "$ROOT/desktop/native/.libmpv/include"
+cp -R "$PREFIX/include/mpv" "$ROOT/desktop/native/.libmpv/include/"
 bash "$ROOT/desktop/scripts/verify-libmpv-mac.sh"

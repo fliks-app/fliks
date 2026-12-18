@@ -1,0 +1,104 @@
+# Builds Fliks' mpv (desktop/scripts/mpv-source.sh) for the three desktop OSes and uploads each
+# build, named by its sha256, to the `libmpv` release. The run summary holds the
+# desktop/libmpv.lock lines that make the desktop app ship these builds.
+name: libmpv
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - desktop/scripts/mpv-source.sh
+      - desktop/scripts/build-libmpv-*.sh
+      - desktop/scripts/build-mpv-windows.sh
+      - desktop/scripts/libmpv-linux.Dockerfile
+      - .github/workflows/libmpv.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libmpv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The build script resolves every dependency of the result on this host.
+      - run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends libxpresent1 libva-x11-2 \
+            libva-drm2 libxss1 libasound2t64 libpulse0
+      - run: bash desktop/scripts/build-libmpv-linux.sh
+      - run: |
+          sha=$(sha256sum desktop/native/vendor/libmpv.so.2 | cut -d' ' -f1)
+          mkdir dist && cp desktop/native/vendor/libmpv.so.2 "dist/libmpv-linux-x86_64-${sha:0:8}.so.2"
+          echo "LIBMPV_LINUX_X86_64=$sha" > dist/linux.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: linux, path: dist }
+
+  macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # The self-hosted Mac keeps the dependency prefix between runs (~/.cache/fliks-libmpv-mac).
+    runs-on: ${{ vars.APPLE_RUNNER || 'macos-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: runner.environment == 'github-hosted'
+        run: brew install meson ninja pkgconf
+      - run: bash desktop/scripts/build-libmpv-mac.sh
+      - run: |
+          mkdir dist && tar -cJf dist/mac.tar.xz -C desktop/native/vendor libmpv.dylib licenses -C ../.libmpv include
+          sha=$(shasum -a 256 dist/mac.tar.xz | cut -d' ' -f1)
+          mv dist/mac.tar.xz "dist/libmpv-macos-arm64-${sha:0:8}.tar.xz"
+          echo "LIBMPV_MACOS_ARM64=$sha" > dist/macos.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: macos, path: dist }
+
+  windows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: ucrt64
+          update: true
+          install: git
+          pacboy: >-
+            cc:p meson:p ninja:p pkgconf:p python:p ffmpeg:p libplacebo:p libass:p lcms2:p
+            uchardet:p shaderc:p spirv-cross:p vulkan-devel:p
+      - run: bash desktop/scripts/build-mpv-windows.sh
+        shell: msys2 {0}
+      - shell: bash
+        run: |
+          mkdir dist && (cd desktop/native/vendor && 7z a -mx=9 ../../../dist/win.7z . >/dev/null)
+          sha=$(sha256sum dist/win.7z | cut -d' ' -f1)
+          mv dist/win.7z "dist/mpv-windows-x86_64-${sha:0:8}.7z"
+          echo "MPV_WINDOWS_X86_64=$sha" > dist/windows.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: windows, path: dist }
+
+  publish:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { path: dist, merge-multiple: true }
+      # The tag must never start with `v`: the `v*` release triggers would fire on it.
+      - run: |
+          gh release view libmpv >/dev/null 2>&1 || gh release create libmpv --prerelease --latest=false \
+            --title "libmpv builds" --notes "mpv builds of the desktop app, pinned by desktop/libmpv.lock."
+          gh release upload libmpv --clobber $(ls dist/* | grep -v '\.lock$')
+          { echo '```'; cat dist/linux.lock dist/macos.lock dist/windows.lock; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
