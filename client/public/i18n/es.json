@@ -1288,7 +1288,7 @@
     "filter_watched": "Visto",
     "filter_unwatched": "No visto",
     "suggestions_empty": "Aún no hay sugerencias",
-    "suggestions_empty_hint": "Vea algunas películas / series para alimentar las recomendaciones basadas en su historial.",
+    "suggestions_empty_hint": "Las sugerencias se basan en su historial.",
     "suggestions_following": "Popular entre sus seguidos",
     "genres_empty": "No hay géneros en esta biblioteca",
     "view_collections": "Colecciones",
