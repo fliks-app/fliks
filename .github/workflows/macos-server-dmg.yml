@@ -29,7 +29,8 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    runs-on: macos-15
+    # APPLE_RUNNER (repo variable) moves it to the self-hosted `macmini`.
+    runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -196,3 +197,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" macos/build/Fliks-*.dmg macos/build/appcast-server-macos.xml --clobber
         working-directory: ${{ github.workspace }}
+
+      # A self-hosted Mac keeps the home folder and keychain search list between jobs.
+      - name: Remove the signing material
+        if: always() && runner.environment == 'self-hosted'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+          rm -f ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8

@@ -71,7 +71,8 @@ jobs:
               desktop/release/*.AppImage
               desktop/*.snap
               desktop/release/latest-linux.yml
-          - os: macos-latest
+          # APPLE_RUNNER (repo variable) moves both macOS legs to the self-hosted `macmini`.
+          - os: ${{ vars.APPLE_RUNNER || 'macos-latest' }}
             label: dmg
             dist_script: dist:mac
             artifact_glob: |
@@ -79,7 +80,7 @@ jobs:
               desktop/release/*.zip
               desktop/release/latest-mac.yml
           # Mac App Store: a signed .pkg for App Store Connect (uploaded below), no GitHub asset.
-          - os: macos-latest
+          - os: ${{ vars.APPLE_RUNNER || 'macos-latest' }}
             label: mas
             dist_script: dist:mas
             artifact_glob: desktop/release/mas-arm64/*.pkg
@@ -474,6 +475,16 @@ jobs:
           if-no-files-found: warn
           # Installers and packages are already compressed.
           compression-level: 0
+
+      # A self-hosted Mac keeps the home folder and keychain search list between jobs.
+      - name: Remove the signing material
+        if: always() && runner.os == 'macOS' && runner.environment == 'self-hosted'
+        shell: bash
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+          rm -f ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8 desktop/build/embedded.provisionprofile
 
   # Submits the Mac App Store build once uploaded, even if another platform's leg failed.
   submit-mas-for-review:

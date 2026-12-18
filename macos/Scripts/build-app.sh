@@ -30,12 +30,12 @@ for arg in "$@"; do
 done
 
 # ── Verify prerequisites ──
-if ! command -v psql &>/dev/null; then
-    echo "Error: psql not found. Run: brew install postgresql@18"
+# postgresql@18 is keg-only: its binaries are bundled from the keg, never looked up on the PATH.
+PG_PREFIX="$(brew --prefix postgresql@18 2>/dev/null)"
+if [ ! -x "$PG_PREFIX/bin/postgres" ]; then
+    echo "Error: PostgreSQL 18 not found. Run: brew install postgresql@18"
     exit 1
 fi
-
-PG_PREFIX="$(brew --prefix postgresql@18)"
 
 echo "==> Build configuration"
 echo "    PostgreSQL: $PG_PREFIX ($($PG_PREFIX/bin/postgres --version | awk '{print $NF}'))"
