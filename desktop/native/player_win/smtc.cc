@@ -16,6 +16,8 @@
 #include <vector>
 
 using namespace winrt;
+
+Napi::Value PopupMenu(const Napi::CallbackInfo& info);  // tray_menu.cc
 using namespace winrt::Windows::Media;
 using namespace winrt::Windows::Storage::Streams;
 
@@ -227,6 +229,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("clearNowPlaying", Napi::Function::New(env, ClearNowPlaying));
   exports.Set("raise", Napi::Function::New(env, Raise));
   exports.Set("notifySetting", Napi::Function::New(env, NotifySetting));
+  exports.Set("popupMenu", Napi::Function::New(env, PopupMenu));
   return exports;
 }
 

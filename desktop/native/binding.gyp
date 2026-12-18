@@ -7,7 +7,7 @@
   #   - mac   → fliks_player_mac: in-process libmpv rendering offscreen via GL
   #     into an IOSurface, blit-copied by Metal into a CAMetalLayer inside the
   #     player window (Cocoa/QuartzCore/OpenGL/Metal/IOSurface).
-  #   - win   → fliks_smtc_win: System Media Transport Controls and the toast setting (C++/WinRT);
+  #   - win   → fliks_smtc_win: System Media Transport Controls, the toast setting (C++/WinRT) and the tray menu;
   #     playback itself is an mpv subprocess embedded via --wid.
   "targets": [],
   "conditions": [
@@ -37,7 +37,7 @@
       "targets": [
         {
           "target_name": "fliks_smtc_win",
-          "sources": [ "player_win/smtc.cc" ],
+          "sources": [ "player_win/smtc.cc", "player_win/tray_menu.cc" ],
           # include_dir has backslashes here, which gyp's shlex split eats.
           "include_dirs": [
             "<!@(node -p \"require('node-addon-api').include_dir.split(require('path').sep).join('/')\")"
