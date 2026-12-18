@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Searching",
       "title_viewer": "Searching",
-      "detail": "Fliks is querying the indexers.",
+      "detail": "Fliks is querying its sources.",
       "detail_viewer": "Fliks is looking for a version.",
       "line": "Searching…",
       "line_viewer": "Searching…",

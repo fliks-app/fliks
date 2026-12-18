@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Recherche en cours",
       "title_viewer": "Recherche en cours",
-      "detail": "Fliks interroge les indexeurs.",
+      "detail": "Fliks interroge ses sources.",
       "detail_viewer": "Fliks cherche une version.",
       "line": "Recherche en cours…",
       "line_viewer": "Recherche en cours…",

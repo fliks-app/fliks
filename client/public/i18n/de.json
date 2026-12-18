@@ -7292,7 +7292,7 @@
     "searching": {
       "title": "Suche läuft",
       "title_viewer": "Suche läuft",
-      "detail": "Fliks fragt die Indexer ab.",
+      "detail": "Fliks fragt seine Quellen ab.",
       "detail_viewer": "Fliks sucht eine Version.",
       "line": "Suche läuft…",
       "line_viewer": "Suche läuft…",
