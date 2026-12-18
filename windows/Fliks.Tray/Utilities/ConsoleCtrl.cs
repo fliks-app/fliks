@@ -20,6 +20,15 @@ internal static class ConsoleCtrl
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GenerateConsoleCtrlEvent(uint ctrlEvent, uint processGroupId);
 
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int stdHandle);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetStdHandle(int stdHandle, IntPtr handle);
+
+    // stdin, stdout, stderr.
+    private static readonly int[] StdHandles = { -10, -11, -12 };
+
     private const uint CtrlCEvent = 0;
     private static readonly object Gate = new();
 
@@ -27,12 +36,11 @@ internal static class ConsoleCtrl
     // answers the event whenever the tray's handler thread runs, even after FreeConsole.
     private static readonly HandlerRoutine SwallowCtrlC = ctrlType => ctrlType == CtrlCEvent;
 
-    static ConsoleCtrl() => SetConsoleCtrlHandler(SwallowCtrlC, true);
-
     public static bool SendCtrlC(int processId)
     {
         lock (Gate)
         {
+            var saved = Array.ConvertAll(StdHandles, GetStdHandle);
             if (!AttachConsole((uint)processId))
             {
                 Log.Error($"AttachConsole({processId}) failed: {Marshal.GetLastWin32Error()}");
@@ -40,11 +48,15 @@ internal static class ConsoleCtrl
             }
             try
             {
+                // AttachConsole drops the handlers registered before it: one set earlier lets Ctrl-C kill the tray.
+                SetConsoleCtrlHandler(SwallowCtrlC, true);
                 return GenerateConsoleCtrlEvent(CtrlCEvent, 0);
             }
             finally
             {
                 FreeConsole();
+                // FreeConsole keeps the dead console's handles as std handles, which the next spawn inherits.
+                for (var i = 0; i < StdHandles.Length; i++) SetStdHandle(StdHandles[i], saved[i]);
             }
         }
     }
