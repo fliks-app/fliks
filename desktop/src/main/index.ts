@@ -423,7 +423,13 @@ app.whenReady().then(async () => {
   );
   handle(IPC.oidcWait, (a) => [num(a[0]), str(a[1], 512)] as [number, string], async (id, state) => {
     const query = await oidcWait(id, state);
-    if (query) raiseWindow?.();
+    // Raising is a courtesy: a failure must not lose the sign-in it follows.
+    if (query)
+      try {
+        raiseWindow?.();
+      } catch (err) {
+        console.warn('[oidc] could not raise the window', err);
+      }
     return query;
   });
   handle1(IPC.oidcCancel, num, (id) => oidcCancel(id));
