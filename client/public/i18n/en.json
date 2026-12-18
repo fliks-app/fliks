@@ -7974,6 +7974,8 @@
     "failed": "Passkey failed",
     "disabled": "Passkeys are turned off",
     "expired": "Passkey request expired, try again",
+    "expired_app": "Request expired. Start again in the app.",
+    "retry": "Try again",
     "invalid": "Passkey not accepted",
     "already_registered": "This passkey is already added"
   }

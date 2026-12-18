@@ -7974,6 +7974,8 @@
     "failed": "Échec de la clé d'accès",
     "disabled": "Les clés d'accès sont désactivées",
     "expired": "Demande expirée, réessayez",
+    "expired_app": "Demande expirée. Recommencez depuis l'app.",
+    "retry": "Réessayer",
     "invalid": "Clé d'accès refusée",
     "already_registered": "Cette clé d'accès est déjà ajoutée"
   }

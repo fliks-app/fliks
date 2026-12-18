@@ -21,25 +21,34 @@ export class PasskeyComponent implements OnInit {
   readonly busy = signal(false);
   readonly kind = signal<'login' | 'register'>('login');
   readonly error = signal('');
-  /** A spent or unknown state cannot be retried. */
+  /** An expired or unknown state cannot be retried: the app starts a new one. */
   readonly dead = signal(false);
 
   async ngOnInit(): Promise<void> {
+    await this.load();
+    this.loading.set(false);
+  }
+
+  private async load(): Promise<void> {
     try {
       if (!this.state) throw new Error('state');
       this.ceremony = await this.api.ceremony(this.state);
       this.kind.set(this.ceremony.kind);
+      this.error.set('');
     } catch (err) {
-      this.dead.set(true);
-      this.error.set(this.messageOf(err));
-    } finally {
-      this.loading.set(false);
+      if (err instanceof HttpErrorResponse && err.status !== 400) this.error.set(this.messageOf(err));
+      else this.expire();
     }
   }
 
   async run(): Promise<void> {
-    if (!this.ceremony || this.busy()) return;
+    if (this.busy() || this.dead()) return;
     this.busy.set(true);
+    if (!this.ceremony) await this.load();
+    if (!this.ceremony) {
+      this.busy.set(false);
+      return;
+    }
     this.error.set('');
     const register = this.ceremony.kind === 'register';
     let credential: unknown;
@@ -57,12 +66,17 @@ export class PasskeyComponent implements OnInit {
       });
       location.replace(redirect);
     } catch (err) {
-      // The server spends the state on a failed finish: retrying would only say it expired.
-      this.dead.set(true);
-      this.error.set(this.messageOf(err));
+      // A refused passkey keeps the request on the server; only an expired one ends the page.
+      if (err instanceof HttpErrorResponse && err.error?.key === 'passkey.expired') this.expire();
+      else this.error.set(this.messageOf(err));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private expire(): void {
+    this.dead.set(true);
+    this.error.set(this.translate.instant('passkey.expired_app'));
   }
 
   private messageOf(err: unknown): string {

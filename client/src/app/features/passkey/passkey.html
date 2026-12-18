@@ -13,7 +13,7 @@
             @if (busy()) {
               <span class="loading loading-spinner loading-sm"></span>
             }
-            {{ (kind() === 'register' ? 'passkey.create' : 'passkey.continue') | translate }}
+            {{ (error() ? 'passkey.retry' : kind() === 'register' ? 'passkey.create' : 'passkey.continue') | translate }}
           </button>
         }
       }

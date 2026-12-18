@@ -7974,6 +7974,8 @@
     "failed": "Falha na passkey",
     "disabled": "As passkeys estão desativadas",
     "expired": "Pedido expirado, tente de novo",
+    "expired_app": "Pedido expirado. Recomece na app.",
+    "retry": "Tentar de novo",
     "invalid": "Passkey não aceite",
     "already_registered": "Esta passkey já foi adicionada"
   }
