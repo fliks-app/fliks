@@ -110,7 +110,7 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     proprietaryImplementation 'com.google.android.gms:play-services-cast-framework:23.0.0'
-    proprietaryImplementation 'androidx.mediarouter:mediarouter:1.9.0'
+    proprietaryImplementation 'androidx.mediarouter:mediarouter:1.9.1'
     // FCM only: no analytics library, auto-init is off in the manifest.
     proprietaryImplementation 'com.google.firebase:firebase-messaging:26.0.3'
     // ExoPlayer (Media3) for native HLS playback
