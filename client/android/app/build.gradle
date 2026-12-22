@@ -106,7 +106,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
-    testImplementation 'org.json:json:20260814'
+    testImplementation 'org.json:json:20261213'
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     proprietaryImplementation 'com.google.android.gms:play-services-cast-framework:23.0.0'
