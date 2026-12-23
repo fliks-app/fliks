@@ -1,5 +1,24 @@
 import ActivityKit
+import AppIntents
 import Foundation
+
+/// The card's button. It runs in the app's process, which sets `handler` at launch.
+@available(iOS 17.0, *)
+struct DownloadQueueIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Pause or resume downloads"
+    static var isDiscoverable = false
+    static var handler: (@MainActor (_ pause: Bool) -> Void)?
+
+    @Parameter(title: "Pause") var pause: Bool
+
+    init() {}
+    init(pause: Bool) { self.pause = pause }
+
+    func perform() async throws -> some IntentResult {
+        await Self.handler?(pause)
+        return .result()
+    }
+}
 
 /// Shared by the app and the Live Activity widget — the widget renders the
 /// state the `DownloadPlugin` publishes.
@@ -30,5 +49,13 @@ struct DownloadActivityAttributes: ActivityAttributes {
         /// Drives the icon and stops the count badge from lingering; the copy
         /// itself lives in `detail`.
         var finished: Bool
+        /// The whole queue is held by the user: the button resumes it.
+        var paused: Bool?
+        /// Button label; no button without one.
+        var action: String?
+        /// Estimated end of the running transfers, counted down by the system.
+        var endsAt: Date?
+        /// Pre-translated, `%s` standing for the countdown.
+        var timeLeft: String?
     }
 }

@@ -26,34 +26,73 @@ private func detailLabel(
     stale && !state.finished ? state.stale : state.detail
 }
 
+/// The system counts down by itself; past the stale date the estimate is no longer shown.
+@ViewBuilder
+private func timeLeftLabel(
+    _ state: DownloadActivityAttributes.ContentState,
+    stale: Bool
+) -> some View {
+    if !stale, let endsAt = state.endsAt, endsAt > .now, let format = state.timeLeft {
+        let parts = format.components(separatedBy: "%s")
+        (Text(parts.first ?? "") + Text(timerInterval: Date.now...endsAt, countsDown: true) + Text(parts.count > 1 ? parts[1] : ""))
+            .monospacedDigit()
+            .multilineTextAlignment(.trailing)
+    } else {
+        Text(percentLabel(state.progress)).monospacedDigit()
+    }
+}
+
+/// iOS 17 is the first to run a button on a card.
+@ViewBuilder
+private func queueButton(_ state: DownloadActivityAttributes.ContentState) -> some View {
+    if #available(iOS 17.0, *), !state.finished, let action = state.action {
+        let paused = state.paused == true
+        Button(intent: DownloadQueueIntent(pause: !paused)) {
+            Label(action, systemImage: paused ? "play.fill" : "pause.fill").font(.caption)
+        }
+        .tint(.white)
+    }
+}
+
+/// The lock-screen card.
+private struct DownloadCardView: View {
+    let state: DownloadActivityAttributes.ContentState
+    let stale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: iconName(state, stale: stale))
+                    .foregroundStyle(.white)
+                Text(state.headline)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            ProgressView(value: state.progress)
+                .tint(.white)
+                .opacity(stale ? 0.4 : 1)
+            HStack {
+                Text(detailLabel(state, stale: stale))
+                Spacer()
+                timeLeftLabel(state, stale: stale)
+            }
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.7))
+            queueButton(state)
+        }
+        .padding()
+    }
+}
+
 /// Live Activity for the offline download queue: a lock-screen card, plus the
 /// Dynamic Island presentations on the models that have one.
 struct DownloadLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: iconName(context.state, stale: context.isStale))
-                        .foregroundStyle(.white)
-                    Text(context.state.headline)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                }
-                ProgressView(value: context.state.progress)
-                    .tint(.white)
-                    .opacity(context.isStale ? 0.4 : 1)
-                HStack {
-                    Text(detailLabel(context.state, stale: context.isStale))
-                    Spacer()
-                    Text(percentLabel(context.state.progress)).monospacedDigit()
-                }
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-            }
-            .padding()
-            .activityBackgroundTint(brandBackground)
-            .activitySystemActionForegroundColor(.white)
+            DownloadCardView(state: context.state, stale: context.isStale)
+                .activityBackgroundTint(brandBackground)
+                .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -69,9 +108,14 @@ struct DownloadLiveActivity: Widget {
                         ProgressView(value: context.state.progress)
                             .tint(.white)
                             .opacity(context.isStale ? 0.4 : 1)
-                        Text(detailLabel(context.state, stale: context.isStale))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        HStack {
+                            Text(detailLabel(context.state, stale: context.isStale))
+                            Spacer()
+                            timeLeftLabel(context.state, stale: context.isStale)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        queueButton(context.state)
                     }
                 }
             } compactLeading: {
