@@ -5,14 +5,10 @@ use super::runtime::fliks::plugin::watchlist as w;
 use super::watched::linked;
 use crate::http::auth::Authed;
 use crate::libraries::{Visibility, visibility};
+use crate::requests::flow::{self, Asked};
 use crate::state::AppState;
 use axum::http::StatusCode;
-use fliks_domain::{
-    acl::{Action, Subject},
-    external_id::Namespace,
-    media::kind::MediaKind,
-};
-use serde_json::json;
+use fliks_domain::{external_id::Namespace, media::kind::MediaKind};
 use sqlx::PgPool;
 
 const MAX_TITLES: usize = 2_000;
@@ -131,29 +127,17 @@ pub async fn request(
     if !held(&st.db, kind, &title, &vis).await?.is_empty() {
         return Ok(w::RequestOutcome::Already);
     }
-    let refused = |why: String| {
-        tracing::info!(plugin, user, tmdb, "watchlist request refused: {why}");
-        Ok(w::RequestOutcome::Refused)
-    };
-    if let Err(e) = who.require(Action::Create, Subject::FliksRequest) {
-        return refused(e.text());
-    }
-    let body = json!({"mediaType": kind.as_str(), "tmdbId": tmdb, "title": title.title});
-    let dto = match crate::requests::dto::create_request(&st.namespaces(), body, false) {
-        Ok(dto) => dto,
-        Err(e) => return Err(host_err("ERR_VALIDATION", e.text())),
-    };
-    let st = st.clone();
-    // Its own task: the call's deadline only stops waiting, never a create half done.
-    let made =
-        tokio::spawn(async move { crate::requests::flow::create(&st, &who, dto).await }).await;
-    match made.map_err(|e| host_err("ERR_INTERNAL", e.to_string()))? {
-        Ok(_) => Ok(w::RequestOutcome::Requested),
-        Err(e) => match e.status() {
-            StatusCode::CONFLICT => Ok(w::RequestOutcome::Already),
-            StatusCode::FORBIDDEN => Ok(w::RequestOutcome::Quota),
-            StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND => refused(e.text()),
-            _ => Err(host_err("ERR_INTERNAL", e.text())),
-        },
+    match flow::ask(st, &who, kind, tmdb, &title.title).await {
+        Ok(Asked::Created) => Ok(w::RequestOutcome::Requested),
+        Ok(Asked::Already) => Ok(w::RequestOutcome::Already),
+        Ok(Asked::Quota) => Ok(w::RequestOutcome::Quota),
+        Ok(Asked::Refused(why)) => {
+            tracing::info!(plugin, user, tmdb, "watchlist request refused: {why}");
+            Ok(w::RequestOutcome::Refused)
+        }
+        Err(e) if e.status() == StatusCode::BAD_REQUEST => {
+            Err(host_err("ERR_VALIDATION", e.text()))
+        }
+        Err(e) => Err(host_err("ERR_INTERNAL", e.text())),
     }
 }

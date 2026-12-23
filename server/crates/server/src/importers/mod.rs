@@ -2,6 +2,7 @@
 pub(crate) mod arr;
 mod db;
 mod dto;
+mod letterboxd;
 pub(crate) mod lidarr;
 pub mod nfo;
 pub(crate) mod seerr;
@@ -15,6 +16,7 @@ use crate::{
 use arr::Arr;
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use fliks_domain::acl::{Action, Subject};
+use letterboxd::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -32,6 +34,7 @@ use utoipa::OpenApi;
     lidarr_test,
     lidarr_preview,
     lidarr_import,
+    letterboxd_import,
     seerr_test,
     seerr_import_requests,
     map_user
@@ -49,6 +52,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/imports/lidarr/test", post(lidarr_test))
         .route("/api/imports/lidarr/preview", post(lidarr_preview))
         .route("/api/imports/lidarr", post(lidarr_import))
+        .route(
+            "/api/imports/letterboxd",
+            post(letterboxd_import).layer(letterboxd::body_limit()),
+        )
         .route("/api/imports/seerr/test", post(seerr_test))
         .route(
             "/api/imports/seerr/import-requests",

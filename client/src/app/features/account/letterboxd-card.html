@@ -1,0 +1,48 @@
+<div class="card bg-base-200" data-testid="letterboxd-card">
+  <div class="card-body gap-3">
+    <h2 class="font-semibold truncate">Letterboxd</h2>
+    <p class="text-base-content/60 text-sm">{{ 'account_links.letterboxd.hint' | translate }}</p>
+    @if (canRequest) {
+      <app-toggle-field
+        [(value)]="requestMissing"
+        [label]="'account_links.letterboxd.request' | translate"
+        [hint]="'account_links.letterboxd.request_hint' | translate"
+      />
+    }
+    <input #zip type="file" accept=".zip,application/zip" class="hidden" (change)="importFile(zip)" />
+    <div class="card-actions">
+      <button type="button" class="btn btn-primary btn-sm" [attr.aria-busy]="busy()" (click)="busy() || zip.click()">
+        @if (busy()) {
+          <span class="loading loading-spinner loading-xs"></span>
+        }
+        {{ 'account_links.letterboxd.choose' | translate }}
+      </button>
+    </div>
+
+    @if (report(); as r) {
+      <ul class="text-sm" data-testid="letterboxd-report">
+        <li>{{ 'account_links.letterboxd.plays' | translatePlural: r.plays }}</li>
+        <li>{{ 'account_links.letterboxd.ratings' | translatePlural: r.ratings }}</li>
+        <li>{{ 'account_links.letterboxd.watchlist' | translatePlural: r.watchlist }}</li>
+        @if (r.requested) {
+          <li>{{ 'account_links.letterboxd.requested' | translatePlural: r.requested }}</li>
+        }
+      </ul>
+      @for (list of [
+        { key: 'account_links.letterboxd.missing', films: r.missing },
+        { key: 'account_links.letterboxd.ambiguous', films: r.ambiguous },
+      ]; track list.key) {
+        @if (list.films.length) {
+          <div>
+            <p class="text-sm font-semibold mb-1">{{ list.key | translate: { count: list.films.length } }}</p>
+            <ul class="max-h-52 overflow-y-auto scroll-ring-safe text-sm text-base-content/60">
+              @for (f of list.films; track $index) {
+                <li class="wrap-break-word">{{ f.title }}{{ f.year ? ' (' + f.year + ')' : '' }}</li>
+              }
+            </ul>
+          </div>
+        }
+      }
+    }
+  </div>
+</div>

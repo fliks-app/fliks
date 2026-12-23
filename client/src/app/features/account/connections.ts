@@ -2,20 +2,23 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { PluginLink, PluginLinksApiService } from '../../core/services/api/plugin-links-api.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
+import { ImportsApiService } from '../../core/services/api/imports-api.service';
 import { ConnectionCardComponent } from './connection-card';
+import { LetterboxdCardComponent } from './letterboxd-card';
 
 const PAGE_PATH = /^\/plugins\/([^/]+)\/([^/]+)$/;
 
-/** Account > Connected accounts: one card per `account.connections` contribution, whatever the plugin. */
+/** Account > Connected accounts: one card per `account.connections` contribution, whatever the plugin, then the file imports. */
 @Component({
   selector: 'app-account-connections',
-  imports: [TranslatePipe, ConnectionCardComponent],
+  imports: [TranslatePipe, ConnectionCardComponent, LetterboxdCardComponent],
   templateUrl: './connections.html',
 })
 export class AccountConnectionsComponent implements OnInit {
   private readonly registry = inject(PluginUiRegistryService);
   private readonly api = inject(PluginLinksApiService);
 
+  protected readonly letterboxd = inject(ImportsApiService).letterboxdSupported;
   private readonly links = signal<PluginLink[]>([]);
 
   readonly cards = computed(() =>

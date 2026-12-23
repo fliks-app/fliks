@@ -30,6 +30,7 @@ mod karaoke;
 mod karaoke_requests;
 mod kobo;
 mod kosync;
+mod letterboxd;
 mod libraries;
 mod media;
 mod media_servers;

@@ -391,7 +391,23 @@
     "expired": "The code has expired. Start again.",
     "denied": "The connection was refused.",
     "disconnect_title": "Disconnect this account?",
-    "disconnect_message": "{{name}} will stop syncing what you have watched. Your history on both sides is kept."
+    "disconnect_message": "{{name}} will stop syncing what you have watched. Your history on both sides is kept.",
+    "letterboxd": {
+      "hint": "Export your data in Letterboxd's settings, then choose the ZIP file here.",
+      "request": "Request missing watchlist films",
+      "request_hint": "Up to 10 new requests per import.",
+      "choose": "Import a file",
+      "plays_one": "{{count}} viewing added",
+      "plays_other": "{{count}} viewings added",
+      "ratings_one": "{{count}} rating added",
+      "ratings_other": "{{count}} ratings added",
+      "watchlist_one": "{{count}} film in your watchlist playlist",
+      "watchlist_other": "{{count}} films in your watchlist playlist",
+      "requested_one": "{{count}} film requested",
+      "requested_other": "{{count}} films requested",
+      "missing": "Not in your library ({{count}})",
+      "ambiguous": "Several films match ({{count}})"
+    }
   },
   "device_tokens": {
     "title": "Devices",
@@ -4909,6 +4925,7 @@
     "admin": "Administrator"
   },
   "errors": {
+    "letterboxd_invalid": "This isn't a Letterboxd export file.",
     "subtitle_translation_gone": "The subtitle was removed before the translation could finish.",
     "stream_user_at_capacity": "Your account can play on {{limit}} devices at once. Stop one to start this one.",
     "transcode_user_at_capacity": "This file must be converted and your account already converts {{limit}}.",

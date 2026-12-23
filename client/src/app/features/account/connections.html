@@ -11,7 +11,10 @@
         [consented]="consented(c.pluginId)"
         (changed)="load()"
       />
-    } @empty {
+    }
+    @if (letterboxd()) {
+      <app-letterboxd-card />
+    } @else if (!cards().length) {
       <p class="text-sm text-base-content/60" data-testid="connections-empty">{{ 'account_links.empty' | translate }}</p>
     }
   </div>

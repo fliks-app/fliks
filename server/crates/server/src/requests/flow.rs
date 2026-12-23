@@ -950,6 +950,43 @@ async fn after_create(st: AppState, by: i32, after: After) -> Res<Option<i32>> {
     }
 }
 
+/// What became of a title asked for by a sync or an import.
+pub(crate) enum Asked {
+    Created,
+    Already,
+    Quota,
+    Refused(String),
+}
+
+/// Requests a TMDB title as `a`, under the rules of a request made by hand.
+pub(crate) async fn ask(
+    st: &AppState,
+    a: &Authed,
+    kind: MediaKind,
+    tmdb: i32,
+    title: &str,
+) -> Result<Asked, AppError> {
+    if let Err(e) = a.require(Action::Create, Subject::FliksRequest) {
+        return Ok(Asked::Refused(e.text()));
+    }
+    let body = json!({"mediaType": kind.as_str(), "tmdbId": tmdb, "title": title});
+    let dto = dto::create_request(&st.namespaces(), body, false)?;
+    let (st, a) = (st.clone(), a.clone());
+    // Its own task: a caller's deadline or a closed connection only stops waiting, never a create half done.
+    let made = tokio::spawn(async move { create(&st, &a, dto).await })
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    match made {
+        Ok(_) => Ok(Asked::Created),
+        Err(e) => match e.status() {
+            StatusCode::CONFLICT => Ok(Asked::Already),
+            StatusCode::FORBIDDEN => Ok(Asked::Quota),
+            StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND => Ok(Asked::Refused(e.text())),
+            _ => Err(e),
+        },
+    }
+}
+
 pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Value> {
     if dto.delete {
         return create_delete(st, a, &dto).await;
