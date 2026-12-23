@@ -543,7 +543,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
     isOnline: () => this.network.isOnline(),
-    isNetworkAway: () => this.network.away(),
+    // A local copy that fails has nothing to wait for: the stream takes over, or the card goes up.
+    isNetworkAway: () => this.source.served && this.network.away(),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
@@ -1107,7 +1108,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     } else if (this.isNative) {
       // Android: ExoPlayer with CacheDataSource (offline HLS from cache)
       await this.createNativeEngine(op);
-      (this.engine as NativeEngine).setOffline(true);
       this.applyNativeSubtitleStyle();
       this.applyVideoCrop();
 
@@ -2831,6 +2831,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.configureAudioLanguage();
     if (this.engine) this.armStartPaused(this.engine);
     if (this.engine instanceof NativeEngine) {
+      this.engine.setOffline(!this.source.served);
       this.engine.setPreloadedSubtitles(await this.source.sidecars());
     }
   }
@@ -2852,6 +2853,16 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.source.served || !this.subs.availableSubtitles().length) return;
     const fresh = await this.readFreshSubtitles();
     if (fresh) this.subs.replaceAvailable(fresh);
+  }
+
+  /** What a local copy never asked for, once a stream replaces it; the viewer's picks move over. */
+  private async adoptServerTracks(): Promise<void> {
+    this.loadMediaAside();
+    const fresh = await this.readFreshSubtitles();
+    if (!fresh) return;
+    this.subs.replaceAvailable(fresh);
+    // This stream was negotiated without the pick: a burned-in one renegotiates on restore.
+    this.subs.activeBurnInId = null;
   }
 
   /** The subtitle the item opens on, once its list and audio are known. This is the one use
@@ -3916,13 +3927,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     },
   ): Promise<void> {
     const engine = this.engine!;
+    const leavesLocalCopy = !this.source.served;
     const pi = await op.negotiate((replaces) =>
       this.negotiatePlayback(o.negotiateAt, {}, { replaces, timeoutMs: o.timeoutMs }),
     );
     this.adoptPlaybackInfo(pi);
-    // Refresh a near-expiry stream token first: it's baked into every segment URL and can't be swapped after
-    // load.
+    // Refresh a near-expiry stream token first: segment and subtitle URLs bake it in.
     await op.wait(this.requireStreamToken());
+    if (leavesLocalCopy) await op.wait(this.adoptServerTracks());
     const start = o.start(pi);
     const { url, mimeType } = this.buildPlayUrl({ startTime: start.url });
     await op.wait(this.prepareLoad());

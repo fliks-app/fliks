@@ -197,9 +197,15 @@ export class SubtitleController {
     const id = this.activeSubtitleId();
     const old = id ? this.availableSubtitles().find((s) => s.id === id) : undefined;
     this.availableSubtitles.set(list);
-    if (old && !list.some((s) => s.id === id)) {
-      const kind = (s: SubtitleOption) => s.id.split('-')[0];
-      const next = list.find((s) => kind(s) === kind(old) && s.language === old.language && !!s.forced === !!old.forced);
+    if (old) {
+      // A downloaded copy names its track by `trackKey`; one saved before that matches on language alone.
+      const key = (s: SubtitleOption) => s.trackKey ?? s.id;
+      const kind = (s: SubtitleOption) => key(s).split('-')[0];
+      const next =
+        list.find((s) => key(s) === key(old)) ??
+        list.find(
+          (s) => (kind(s) === kind(old) || kind(old) === 'offline') && s.language === old.language && !!s.forced === !!old.forced,
+        );
       this.activeSubtitleId.set(next?.id ?? null);
     }
     // The reload that re-read the list negotiates from the active track as the list now describes it.
