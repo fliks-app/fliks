@@ -198,6 +198,9 @@ const LIVENESS_TIMEOUT_MS = 80_000;
 const LIVENESS_CHECK_MS = 5_000;
 const DIAL_TIMEOUT_MS = 10_000;
 const FIRST_RETRY_MS = 1000;
+const MAX_RETRY_MS = 30_000;
+/** A silent server with the page on screen: its return must show within seconds. */
+const SILENT_RETRY_MS = 5_000;
 
 /** Title plus episode identity as separate fields so a season import can lay them out; `seasonNumber` alone means a whole-season task. */
 export interface MediaProgressSubject {
@@ -490,12 +493,15 @@ export class SseService implements OnDestroy {
     };
   }
 
-  /** Backoff 1s to 30s: the quick first dial tells a dropped stream from a dead server within the grace. */
+  /** Backoff from 1s: the quick first dial tells a dropped stream from a dead server within the grace. */
   private retryLater() {
     // Whatever was missed until it answers is reread on connect, first dial included.
     this.dialled = true;
-    this.retryHandle = setTimeout(() => void this.connect(), this.retryDelay);
-    this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
+    const awaited = document.visibilityState === 'visible' && this.network.server() !== 'answered';
+    const delay = Math.min(this.retryDelay, awaited ? SILENT_RETRY_MS : MAX_RETRY_MS);
+    // Jitter: a restarted server drops every client at the same instant.
+    this.retryHandle = setTimeout(() => void this.connect(), delay * (1 - Math.random() / 5));
+    this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
   }
 
   /** Routes one frame to its Subject or signal; a frame that does not parse is dropped. */
