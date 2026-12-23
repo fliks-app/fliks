@@ -839,8 +839,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                     let after = Double(http?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
                     return self.requeue(id: id, after: restart ? 0.1 : (after > 0 ? after : 5), tries: 1)
                 }
-                // Still at capacity: a slot frees by itself.
-                if status == 429 { return self.wait(id: id) }
+                // Still full, relocating or restarting: a wait.
+                if [429, 502, 503, 504].contains(status) { return self.wait(id: id) }
                 // A bundle that cannot be carried on starts over, once.
                 if status < 400, again.startedOver != true, self.resolvedAssetURL(id: id) != nil,
                    let index = self.queue.firstIndex(where: { $0.id == id }) {
