@@ -22,6 +22,8 @@ pub struct Env<'a> {
     pub allow_rename: bool,
     /// `codec::resolve`, computed once per library.
     pub target: Option<Target>,
+    /// A worker encodes HEVC, the only target that keeps HDR10+ and Dolby Vision.
+    pub hevc: bool,
     pub audio_playable: &'a HashSet<String>,
     /// "Force re-encode": the video is re-encoded to the target whatever the condition and its codec.
     pub force: bool,
@@ -563,10 +565,16 @@ impl Builder<'_> {
             return false;
         }
         let src_codec = codec::canonical(&src.codec);
-        let protected = src.dv_profile.is_some() || src.hdr10_plus == Some(true);
+        let dynamic = src.dv_profile.is_some() || src.hdr10_plus == Some(true);
+        // Its metadata follows an encode from HEVC to HEVC that leaves the picture's size alone.
+        let carried = dynamic
+            && !v.when.skip_hdr10plus_dv
+            && src_codec == Some("hevc")
+            && matches!(src.dv_profile, None | Some(7 | 8))
+            && self.env.hevc;
         let hard_stop = if src.field_order.is_some() {
             Some("interlaced")
-        } else if src.dv_profile == Some(5) || (protected && v.when.skip_hdr10plus_dv) {
+        } else if dynamic && !carried {
             Some("hdr")
         } else {
             None
@@ -574,6 +582,7 @@ impl Builder<'_> {
         // The crop exception ignores the condition and the "already efficient" rule.
         let crop = src.crop.clone().filter(|c| {
             v.crop_in_file
+                && !carried
                 && src.crop_stable == Some(true)
                 && src
                     .width
@@ -592,7 +601,7 @@ impl Builder<'_> {
         let max_h = v
             .max_resolution
             .height()
-            .filter(|h| src.height.is_some_and(|sh| sh > *h));
+            .filter(|h| !carried && src.height.is_some_and(|sh| sh > *h));
         // A reduction without an improving codec keeps a codec the encoders know.
         let same = match src_codec {
             Some("hevc") => Some(Target::Hevc),
@@ -619,8 +628,9 @@ impl Builder<'_> {
         let Some(t) = improving.or(same) else {
             return false;
         };
+        let t = if carried { Target::Hevc } else { t };
         let crop_only = !(codec_change || resize) && crop.is_some();
-        let recompress = !(codec_change || resize) && crop.is_none();
+        let recompress = !(codec_change || resize) && crop.is_none() || carried && !self.env.force;
         if self.f.video_settled && !self.env.force && !crop_only {
             return false;
         }
@@ -1147,6 +1157,7 @@ mod tests {
             profile,
             allow_rename: false,
             target: Some(Target::Hevc),
+            hevc: true,
             audio_playable: &playable,
             force: false,
         };
@@ -1199,6 +1210,7 @@ mod tests {
             profile: &profile,
             allow_rename: false,
             target: None,
+            hevc: true,
             audio_playable: &playable,
             force: false,
         };
@@ -1333,6 +1345,7 @@ mod tests {
             profile: &profile,
             allow_rename: false,
             target: Some(Target::Hevc),
+            hevc: true,
             audio_playable: &playable,
             force: false,
         };
@@ -1517,6 +1530,75 @@ mod tests {
     }
 
     #[test]
+    fn a_dynamic_hdr_video_only_goes_from_hevc_to_hevc_with_its_picture_untouched() {
+        let mut profile = Preset::Balanced.document();
+        profile.video.when.skip_hdr10plus_dv = false;
+        profile.video.when.codec = vec![];
+        profile.video.crop_in_file = true;
+        let playable: HashSet<String> = ["aac"].map(String::from).into();
+        let mut i = info("hevc", vec![audio(1, "eng", "aac", 2)]);
+        let v = &mut i.video[0];
+        (v.dv_profile, v.crop_stable) = (Some(8), Some(true));
+        v.crop = Some(CropInfo {
+            width: 1920,
+            height: 800,
+            x: 0,
+            y: 140,
+        });
+        let run = |profile: &Profile, i: &MediaInfo, target, hevc| {
+            let env = Env {
+                profile,
+                allow_rename: false,
+                target: Some(target),
+                hevc,
+                audio_playable: &playable,
+                force: false,
+            };
+            let f = File {
+                relative_path: "a.mkv",
+                info: i,
+                probe_version: Some(PROBE_VERSION),
+                age_days: 30,
+                languages: &Languages::default(),
+                transcoded_recently: false,
+                ocr_failed: &[],
+                video_settled: false,
+            };
+            match compute(&env, &f) {
+                Outcome::Diff(d) => d.changes.into_iter().find_map(|c| match c {
+                    Change::Reencode {
+                        codec,
+                        crop,
+                        recompress,
+                        ..
+                    } => Some((codec, crop.is_some(), recompress)),
+                    _ => None,
+                }),
+                _ => None,
+            }
+        };
+        let kept = Some((Target::Hevc, false, true));
+        assert_eq!(run(&profile, &i, Target::Av1, true), kept);
+        assert_eq!(run(&profile, &i, Target::Av1, false), None);
+        // Already in the target's codec: only a listed codec asks to shrink it.
+        assert_eq!(run(&profile, &i, Target::Hevc, true), None);
+        let mut listed = profile.clone();
+        listed.video.when.codec = vec!["hevc".into()];
+        assert_eq!(run(&listed, &i, Target::Hevc, true), kept);
+        i.video[0].dv_profile = Some(5);
+        assert_eq!(run(&profile, &i, Target::Av1, true), None);
+        (i.video[0].dv_profile, i.video[0].hdr10_plus) = (None, Some(true));
+        assert_eq!(run(&profile, &i, Target::Av1, true), kept);
+        profile.video.when.skip_hdr10plus_dv = true;
+        assert_eq!(run(&profile, &i, Target::Av1, true), None);
+        i.video[0].hdr10_plus = None;
+        assert_eq!(
+            run(&profile, &i, Target::Av1, true),
+            Some((Target::Av1, true, false))
+        );
+    }
+
+    #[test]
     fn a_video_settled_by_an_earlier_job_is_not_re_encoded_again() {
         let profile = Preset::Balanced.document();
         let playable: HashSet<String> = ["aac"].map(String::from).into();
@@ -1524,6 +1606,7 @@ mod tests {
             profile: &profile,
             allow_rename: false,
             target: Some(Target::Hevc),
+            hevc: true,
             audio_playable: &playable,
             force: false,
         };

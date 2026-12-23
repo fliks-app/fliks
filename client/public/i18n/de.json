@@ -4394,7 +4394,7 @@
         "only_if_transcoding_here": "Nur wenn das Video während einer Wiedergabe umgewandelt werden musste",
         "only_if_transcoding_here_hint": "Auf einem Ihrer Geräte in den letzten 30 Tagen.",
         "skip_hdr10plus_dv": "HDR10+- und Dolby-Vision-Videos nicht anfassen",
-        "skip_hdr10plus_dv_hint": "Beim Neukodieren gingen diese Informationen verloren.",
+        "skip_hdr10plus_dv_hint": "Aus: Sie werden in HEVC neu kodiert und behalten diese Informationen.",
         "format": "Ausgabeformat",
         "quality": "Qualität der neuen Datei",
         "min_savings_pct": "Nur neu kodieren, wenn das Video mindestens so viel schrumpft (%)",

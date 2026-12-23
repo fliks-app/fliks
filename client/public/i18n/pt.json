@@ -4394,7 +4394,7 @@
         "only_if_transcoding_here": "Só se o vídeo teve de ser convertido durante uma reprodução",
         "only_if_transcoding_here_hint": "Num dos seus dispositivos, nos últimos 30 dias.",
         "skip_hdr10plus_dv": "Não tocar nos vídeos HDR10+ e Dolby Vision",
-        "skip_hdr10plus_dv_hint": "A recodificação perderia essa informação.",
+        "skip_hdr10plus_dv_hint": "Desligado: são recodificados em HEVC e mantêm essa informação.",
         "format": "Formato de saída",
         "quality": "Qualidade do novo ficheiro",
         "min_savings_pct": "Só recodificar se o vídeo encolher pelo menos (%)",

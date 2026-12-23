@@ -17,6 +17,7 @@ pub struct Context {
     pub profile: Profile,
     pub allow_rename: bool,
     pub target: Option<Target>,
+    pub hevc: bool,
     pub audio_playable: HashSet<String>,
     pub force: bool,
 }
@@ -36,6 +37,7 @@ impl Context {
         let devices: Vec<Device> = rows.iter().map(Device::from_profiles).collect();
         Ok(Self {
             target: codec::resolve(&profile.video, &devices, caps),
+            hevc: caps.can_encode(Target::Hevc),
             audio_playable: codec::audio_playable(&devices),
             profile,
             allow_rename,
@@ -48,6 +50,7 @@ impl Context {
             profile: &self.profile,
             allow_rename: self.allow_rename,
             target: self.target,
+            hevc: self.hevc,
             audio_playable: &self.audio_playable,
             force: self.force,
         }
@@ -89,7 +92,11 @@ pub async fn analyze(
                   EXISTS (SELECT 1 FROM optimize_encodes j WHERE j."mediaFileId" = mf.id AND j.kind = 'optimize'
                             AND j.outcome IN ('done', 'skipped')
                             AND (j."outSize" = mf.size OR j."inSize" = mf.size)
-                            AND j.payload #>> '{plan,codec}' IS NOT DISTINCT FROM $4::text
+                            AND (j.payload #>> '{plan,codec}' IS NOT DISTINCT FROM $4::text
+                              -- Dynamic HDR goes to HEVC whatever the target.
+                              OR (j.payload #>> '{plan,codec}' = 'hevc'
+                                AND (mf."streamInfo" #>> '{video,0,dvProfile}' IS NOT NULL
+                                  OR mf."streamInfo" #>> '{video,0,hdr10Plus}' = 'true')))
                             AND j.payload #>> '{plan,quality}' IS NOT DISTINCT FROM $6::text
                             AND COALESCE((j.payload #>> '{plan,minSavingsPct}')::float8, -1)
                                 IN ($5::float8, GREATEST($5::float8, $7::float8))) AS video_settled
