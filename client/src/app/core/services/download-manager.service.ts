@@ -493,15 +493,28 @@ export class DownloadManagerService {
       void this.restartSession(task);
     } else {
       if (event.failure === 'quota') this.toast.error(this.translate.instant('downloads.quota_reached'));
-      this.update(task.id, 'failed', 0, { failure: event.failure });
+      // A transfer cannot tell: a failed run 404s, a removed file is refused. Only the server knows.
+      const doubtful = !task.book && (event.failure === 'file_gone' || event.failure === 'refused');
+      this.update(task.id, 'failed', 0, { failure: doubtful && event.failure === 'file_gone' ? 'unknown' : event.failure });
+      if (doubtful) void this.confirmFileGone(task);
     }
     this.sync();
+  }
+
+  private async confirmFileGone({ id, mediaFileId }: DownloadTask): Promise<void> {
+    try {
+      await this.streamingApi.getDownloadQualities(mediaFileId);
+    } catch (e) {
+      if (failureOfError(e) !== 'file_gone' || this.find(id)?.status !== 'failed') return;
+      this.update(id, 'failed', 0, { failure: 'file_gone' });
+      this.sync();
+    }
   }
 
   /** The server dropped the session: once the platform let go of the transfer, it begins again from zero. */
   private async restartSession(task: DownloadTask, progress = task.progress): Promise<void> {
     if (!isPrepared(task)) return;
-    this.update(task.id, task.status === 'paused' ? 'paused' : 'waiting_network', 0, {
+    this.hold(task, 0, {
       hlsUrl: undefined,
       sessionId: undefined,
       downloadToken: undefined,
@@ -521,6 +534,11 @@ export class DownloadManagerService {
     // Lost again before any byte: the retry timer, not a loop.
     if (progress > 0) await this.resumeDownload(next);
     else this.retryLater();
+  }
+
+  /** Waits to be started again; a paused one stays paused. */
+  private hold(task: DownloadTask, progress: number, change?: Partial<DownloadTask>): void {
+    this.update(task.id, task.status === 'paused' ? 'paused' : 'waiting_network', progress, change);
   }
 
   private retryLater(): void {
@@ -671,7 +689,7 @@ export class DownloadManagerService {
     const transport = this.transportOf(task);
     if (transport.restartable) {
       // The bytes are kept: `followReach` starts it again on them.
-      if (task.status !== 'paused') this.update(task.id, 'waiting_network', task.progress);
+      this.hold(task, task.progress);
       return;
     }
     if (onStartup && task.auto) {
