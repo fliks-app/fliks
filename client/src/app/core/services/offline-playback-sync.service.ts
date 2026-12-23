@@ -1,4 +1,5 @@
-import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DownloadCacheService } from './download-cache.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
@@ -58,6 +59,7 @@ export class OfflinePlaybackSyncService {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly network = inject(NetworkService);
   private readonly scope = inject(StorageScopeService);
+  private readonly cache = inject(DownloadCacheService);
   private readonly appResume = inject(AppResumeService);
   private readonly injector = inject(Injector);
 
@@ -91,12 +93,32 @@ export class OfflinePlaybackSyncService {
 
     // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
     effect(() => {
-      if (this.network.isOnline()) void this.flush();
+      if (this.network.isOnline()) untracked(() => void this.reconnected());
     });
 
     // Reachability can recover with no status event of its own (server back up,
     // captive portal cleared) — a resume is the cheapest place to retry.
-    this.appResume.resume$.subscribe(() => void this.flush());
+    this.appResume.resume$.subscribe(() => void this.reconnected());
+  }
+
+  private async reconnected(): Promise<void> {
+    await this.flush();
+    await this.pullResumePoints();
+  }
+
+  /** Takes where downloaded titles were left elsewhere, so that they resume there offline. */
+  async pullResumePoints(): Promise<void> {
+    const titles = this.cache.load().filter((t) => !t.book && t.status !== 'failed');
+    if (!titles.length) return;
+    const items = await this.streamingApi.getContinueWatching(undefined, { force: true }).catch(() => []);
+    for (const { mediaId, mediaFileId, positionSeconds, durationSeconds, lastPlayedAt, ...item } of items) {
+      const episodeId = item.episodeId ?? undefined;
+      // A queued position stands: for a series `lastPlayedAt` is its latest, not this episode's.
+      if (!titles.some((t) => t.mediaId === mediaId && t.episodeId === episodeId) || this.queuedPositionFor(mediaId, episodeId)) continue;
+      const updatedAt = Date.parse(lastPlayedAt);
+      if (positionSeconds <= 0 || updatedAt <= (this.resumePositionFor(mediaId, episodeId)?.updatedAt ?? 0)) continue;
+      this.record({ mediaId, mediaFileId, episodeId, positionSeconds, durationSeconds, updatedAt });
+    }
   }
 
   /** Record a position the server hasn't got, and try to hand it over. */

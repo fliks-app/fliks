@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
@@ -52,7 +53,8 @@ describe('DownloadManagerService states', () => {
         { provide: VIDEO_TRANSPORT, useValue: video },
         { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
         { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
-        { provide: StreamingApiService, useValue: { stopSession: async () => {} } },
+        { provide: StreamingApiService, useValue: { stopSession: async () => {}, getDownloadQualities: async () => [{ key: '1080p' }] } },
+        { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
         { provide: MediaService, useValue: {} },
         { provide: ToastService, useValue: toast },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
@@ -168,12 +170,15 @@ describe('DownloadManagerService queued without the server', () => {
     const prepare = vi.fn(async (_: DownloadTask): Promise<Partial<DownloadTask>> => opened);
     const video = { ...fakeTransport(), prepare };
     const stopSession = vi.fn(async () => {});
+    const getDownloadQualities = vi.fn(async () => [{ key: '1080p' }]);
+    const pullResumePoints = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         { provide: VIDEO_TRANSPORT, useValue: video },
         { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
         { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
-        { provide: StreamingApiService, useValue: { stopSession } },
+        { provide: StreamingApiService, useValue: { stopSession, getDownloadQualities } },
+        { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints } },
         { provide: MediaService, useValue: {} },
         { provide: ToastService, useValue: { error: vi.fn() } },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
@@ -197,7 +202,7 @@ describe('DownloadManagerService queued without the server', () => {
         await settle();
       };
     };
-    return { service, video, prepare, stopSession, network, states, create, hold };
+    return { service, video, prepare, stopSession, getDownloadQualities, pullResumePoints, network, states, create, hold };
   }
 
   afterEach(() => {
@@ -283,6 +288,18 @@ describe('DownloadManagerService queued without the server', () => {
     expect(states()).not.toContain('failed');
   });
 
+  it('queues a download whose qualities went unanswered, and takes its rung on return', async () => {
+    const { service, prepare, states, getDownloadQualities, pullResumePoints } = await setup();
+    getDownloadQualities.mockRejectedValueOnce(noAnswer);
+    await service.createDownload(10, '2160p', 'T');
+    expect(states()).toEqual(['waiting_network']);
+    expect(prepare).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(prepare.mock.calls[0][0].quality).toBe('1080p');
+    expect(service.tasks()[0].quality).toBe('1080p');
+    expect(pullResumePoints).toHaveBeenCalled();
+  });
+
   it('keeps the earlier copy of a file until the new one has its session', async () => {
     const { prepare, service, create } = await setup([task(1, 'ready', 100)]);
     prepare.mockRejectedValueOnce(noAnswer);
@@ -297,17 +314,12 @@ describe('DownloadManagerService queued without the server', () => {
 describe('DownloadManagerService.createMany', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  function setup(onDevice: DownloadTask[], offered: Record<number, string[]>) {
+  function setup(onDevice: DownloadTask[]) {
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
-        {
-          provide: StreamingApiService,
-          useValue: {
-            getDownloadQualities: (id: number) =>
-              Promise.resolve(offered[id].map((key) => ({ key, label: key, estimatedSize: 1 }))),
-          },
-        },
+        { provide: StreamingApiService, useValue: {} },
+        { provide: OfflinePlaybackSyncService, useValue: {} },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: { load: () => onDevice } },
         { provide: AuthService, useValue: {} },
@@ -325,31 +337,28 @@ describe('DownloadManagerService.createMany', () => {
 
   const target = (mediaFileId: number) => ({ mediaId: 1, mediaFileId, title: 'T', posterUrl: null, type: 'series' });
 
-  it('skips files already on device and falls back to the nearest lower rung', async () => {
-    const { service, create } = setup(
-      [{ mediaFileId: 1, status: 'ready' } as DownloadTask, { mediaFileId: 4, status: 'failed' } as DownloadTask],
-      { 2: ['1080p', '720p'], 3: ['720p', '480p'], 4: ['1080p'] },
-    );
-    const res = await service.createMany([target(1), target(2), target(3), target(4)], '1080p');
-    expect(create.mock.calls.map((c) => [c[0], c[1]])).toEqual([[2, '1080p'], [3, '720p'], [4, '1080p']]);
-    expect(res).toEqual({ started: 3, failed: 0, skipped: 1 });
+  it('skips files already on device and asks the others at the wanted rung', async () => {
+    const { service, create } = setup([{ mediaFileId: 1, status: 'ready' } as DownloadTask, { mediaFileId: 4, status: 'failed' } as DownloadTask]);
+    const res = await service.createMany([target(1), target(2), target(4)], '1080p');
+    expect(create.mock.calls.map((c) => [c[0], c[1]])).toEqual([[2, '1080p'], [4, '1080p']]);
+    expect(res).toEqual({ started: 2, failed: 0, skipped: 1 });
   });
 
   it('never takes a second version of a title already on device', async () => {
-    const { service, create } = setup([{ mediaId: 1, mediaFileId: 9, status: 'ready' } as DownloadTask], {});
+    const { service, create } = setup([{ mediaId: 1, mediaFileId: 9, status: 'ready' } as DownloadTask]);
     expect(await service.createMany([target(1)], '720p')).toEqual({ started: 0, failed: 0, skipped: 1 });
     expect(create).not.toHaveBeenCalled();
   });
 
   it('counts a failing target and keeps going', async () => {
-    const { service, create } = setup([], { 1: ['720p'], 2: ['720p'] });
+    const { service, create } = setup([]);
     create.mockRejectedValueOnce(new Error('x'));
     const res = await service.createMany([target(1), target(2)], '720p');
     expect(res).toEqual({ started: 1, failed: 1, skipped: 0 });
   });
 
   it('stops before the next target once stop() turns true', async () => {
-    const { service, create } = setup([], { 1: ['720p'], 2: ['720p'] });
+    const { service, create } = setup([]);
     const res = await service.createMany([target(1), target(2)], '720p', { stop: () => create.mock.calls.length > 0 });
     expect(res).toEqual({ started: 1, failed: 0, skipped: 0 });
   });

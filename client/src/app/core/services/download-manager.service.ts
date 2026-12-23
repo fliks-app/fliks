@@ -1,4 +1,5 @@
 import { Injectable, inject, computed, effect, signal, untracked, type Signal } from '@angular/core';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { StreamingApiService } from './api/streaming-api.service';
@@ -92,6 +93,7 @@ export class DownloadManagerService {
   private readonly translate = inject(TranslateService);
   private readonly imageCache = inject(ImageCacheService);
   private readonly network = inject(NetworkService);
+  private readonly playbackSync = inject(OfflinePlaybackSyncService);
   private readonly toast = inject(ToastService);
   /** Injected here so the native queue is capped from app start, before any download can be requested. */
   private readonly downloadSettings = inject(DownloadSettingsService);
@@ -238,10 +240,7 @@ export class DownloadManagerService {
           skipped++;
           continue;
         }
-        const qualities = await this.streamingApi.getDownloadQualities(fileId);
-        const quality = rungFor(qualities, rungKey);
-        if (!quality) continue;
-        await this.createDownload(fileId, quality.key, t.title, t.episodeLabel, {
+        await this.createDownload(fileId, rungKey ?? '', t.title, t.episodeLabel, {
           mediaId: t.mediaId,
           posterUrl: t.posterUrl,
           type: t.type,
@@ -367,7 +366,7 @@ export class DownloadManagerService {
     if (!task || this.beginning.has(id)) return;
     this.beginning.add(id);
     try {
-      const fields = await this.video.prepare(task).catch((err: unknown) => {
+      const fields = await this.openSession(task).catch((err: unknown) => {
         if (failureOfError(err) !== 'network') throw err;
         return null;
       });
@@ -393,10 +392,18 @@ export class DownloadManagerService {
       this.patch(id, fields);
       await this.video.start({ ...held, ...fields });
       void this.assets.fetch(id);
+      void this.playbackSync.pullResumePoints();
       this.sync();
     } finally {
       this.beginning.delete(id);
     }
+  }
+
+  /** The server session, at the rung the file offers for the one asked: a download queued unanswered gets its rung here too. */
+  private async openSession(task: DownloadTask): Promise<Partial<DownloadTask>> {
+    const rung = rungFor(await this.streamingApi.getDownloadQualities(task.mediaFileId), task.quality);
+    if (!rung) throw new Error('no download quality');
+    return { quality: rung.key, ...(await this.video.prepare({ ...task, quality: rung.key })) };
   }
 
   /** Puts a book edition on the device, in the background: no HLS, the files are kept as they are on the server. */

@@ -21,6 +21,7 @@ import { DownloadSettingsService } from './download-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { NetworkService } from './network.service';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { ImageUrls } from '../pipes/resolve-url.pipe';
 
 const text: BookDownloadTarget = {
@@ -76,6 +77,7 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
       { provide: ImageUrls, useValue: { resolve: (u: string) => u } },
       { provide: NetworkService, useValue: { isOnline: () => true, reach: () => 'online', linkChanges: () => 0, connectionType: () => opts.connection ?? 'unknown' } },
       { provide: PushService, useValue: { askInContext: vi.fn() } },
+      { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
     ],
   });
   const service = TestBed.inject(DownloadManagerService);

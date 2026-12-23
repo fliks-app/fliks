@@ -12,7 +12,6 @@ import { AppSettingsService } from './app-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { AuthService } from './auth.service';
 import { NetworkService } from './network.service';
-import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { type ImageSize, ImageUrls } from '../pipes/resolve-url.pipe';
 import { sharesFile } from './download-transport/download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
@@ -32,7 +31,6 @@ export class DownloadAssetsService {
   private readonly images = inject(ImageUrls);
   private readonly auth = inject(AuthService);
   private readonly network = inject(NetworkService);
-  private readonly sync = inject(OfflinePlaybackSyncService);
 
   /** The last fetch of each task: a call made while one runs looks again after it. */
   private readonly runs = new Map<number, Promise<void>>();
@@ -57,7 +55,6 @@ export class DownloadAssetsService {
     // The native file download is not held back by the offline interceptor.
     if (this.network.reach() === 'offline_mode') return;
     try {
-      await this.resumePoint(task);
       // An older server has no timeline route: settled until it changes version.
       const wantsTimeline = !task.chapters && (await this.api.hasTimeline());
       const previewsSettled = !!task.spriteKey || this.withoutPreviews.has(task.mediaFileId);
@@ -112,16 +109,6 @@ export class DownloadAssetsService {
     if ((await this.save(task, this.api.getThumbnailMetadataUrl(task.mediaFileId), `${key}-meta`)) !== true) return;
     if ((await this.save(task, this.api.getThumbnailSpriteUrl(task.mediaFileId), key)) !== true) return;
     this.patch(task.id, () => ({ spriteKey: key }));
-  }
-
-  /** A title this device never played takes the server's position, so that it resumes there offline. */
-  private async resumePoint(task: DownloadTask): Promise<void> {
-    if (this.sync.resumePositionFor(task.mediaId, task.episodeId)) return;
-    const state = await this.api.getPlaybackState(task.mediaId, task.episodeId, undefined, { silent: true }).catch(() => null);
-    if (!state || state.completed || state.positionSeconds <= 0) return;
-    const { positionSeconds, durationSeconds, lastPlayedAt } = state;
-    const { mediaId, mediaFileId, episodeId } = task;
-    this.sync.record({ mediaId, mediaFileId, episodeId, positionSeconds, durationSeconds, updatedAt: Date.parse(lastPlayedAt) });
   }
 
   /** For a copy that did not store it at the start: an older download, a desktop original. */
