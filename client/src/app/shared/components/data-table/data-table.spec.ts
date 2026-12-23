@@ -271,7 +271,7 @@ describe('DataTableComponent — characterisation', () => {
       ],
     });
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('1.5 KB');
+    expect(text).toContain('1.5\u00a0KB');
     expect(text).not.toContain('1536');
     expect(text).toContain('43%');
     expect(text).not.toContain('42.7');
@@ -633,7 +633,7 @@ describe('DataTableComponent — formatting the moving values', () => {
       http: { get: () => of([{ id: 1, bytesPerSecond: 1536 }]) },
       columns: [{ key: 'bytesPerSecond', labelKey: 'x.speed', format: 'speed' }],
     });
-    expect(fixture.nativeElement.textContent).toContain('1.5 KB/s');
+    expect(fixture.nativeElement.textContent).toContain('1.5\u00a0KB/s');
   });
 
   it('leaves a non-numeric speed alone rather than printing NaN/s', async () => {

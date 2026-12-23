@@ -7,14 +7,15 @@ import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
-import type { DownloadTask } from './download-cache.service';
+import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 
 /** Resolve every already-queued microtask, including chained flush passes. */
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
-function setup(opts: { online?: boolean } = {}) {
+function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; watching?: object[] } = {}) {
   const online = signal(opts.online ?? false);
   const updatePlaybackState = vi.fn(async () => ({}));
+  const getContinueWatching = vi.fn(async () => opts.watching ?? []);
   const resume$ = new Subject<void>();
   const reconcile = vi.fn(async () => {});
   localStorage.clear();
@@ -23,7 +24,8 @@ function setup(opts: { online?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      { provide: StreamingApiService, useValue: { updatePlaybackState } },
+      { provide: StreamingApiService, useValue: { updatePlaybackState, getContinueWatching } },
+      { provide: DownloadCacheService, useValue: { load: () => opts.downloads ?? [] } },
       { provide: NetworkService, useValue: { isOnline: online } },
       { provide: StorageScopeService, useValue: { scope: () => 'srv::1', suffix: () => 'srv::1', canPersist: () => true } },
       { provide: AppResumeService, useValue: { resume$ } },
@@ -31,7 +33,7 @@ function setup(opts: { online?: boolean } = {}) {
     ],
   });
   const svc = TestBed.inject(OfflinePlaybackSyncService);
-  return { svc, online, updatePlaybackState, reconcile };
+  return { svc, online, updatePlaybackState, getContinueWatching, reconcile };
 }
 
 const update = (positionSeconds: number) => ({
@@ -41,7 +43,46 @@ const update = (positionSeconds: number) => ({
   durationSeconds: 1000,
 });
 
+const elsewhere = (positionSeconds: number, lastPlayedAt: string, mediaId = 7) =>
+  ({ mediaId, mediaFileId: 70, episodeId: null, positionSeconds, durationSeconds: 1000, lastPlayedAt });
+const downloads = [{ mediaId: 7, status: 'ready' as const }];
+
 describe('OfflinePlaybackSyncService', () => {
+  it('takes where a download never played here was left, and nothing for other titles', async () => {
+    const { svc } = setup({ downloads, watching: [elsewhere(600, '2026-01-02'), elsewhere(50, '2026-01-02', 8)] });
+    await svc.pullResumePoints();
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(600);
+    expect(svc.resumePositionFor(8)).toBeNull();
+    expect(svc.pending()).toEqual([]);
+  });
+
+  it('moves to a title continued elsewhere since, not to an older position', async () => {
+    const { svc } = setup({ downloads, watching: [elsewhere(600, '2026-01-02')] });
+    svc.record({ ...update(100), updatedAt: Date.parse('2026-01-01') });
+    await svc.pullResumePoints();
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(600);
+    svc.record({ ...update(900), updatedAt: Date.parse('2026-01-03') });
+    await svc.pullResumePoints();
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(900);
+  });
+
+  it('never replaces a position still queued', async () => {
+    const { svc } = setup({ downloads, watching: [elsewhere(600, '2999-01-01')] });
+    svc.queue(update(120));
+    await svc.pullResumePoints();
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(120);
+    expect(svc.pending()).toHaveLength(1);
+  });
+
+  it('reads them on reconnection, once the queue is sent', async () => {
+    const { online, svc, updatePlaybackState, getContinueWatching } = setup({ downloads });
+    svc.queue(update(10));
+    online.set(true);
+    await settle();
+    expect(getContinueWatching).toHaveBeenCalledTimes(1);
+    expect(updatePlaybackState.mock.invocationCallOrder[0]).toBeLessThan(getContinueWatching.mock.invocationCallOrder[0]);
+  });
+
   it('serves the queued position while it is still unsynced', () => {
     const { svc } = setup();
     svc.queue(update(120));

@@ -2452,7 +2452,8 @@
     "secret_required": "Chave obrigatória.",
     "secret_will_clear": "O valor guardado será removido ao guardar.",
     "label_colon": "{{label}}:",
-    "back": "Voltar"
+    "back": "Voltar",
+    "undo": "Anular"
   },
   "connectivity": {
     "leave_offline_mode": "Sair do modo offline",

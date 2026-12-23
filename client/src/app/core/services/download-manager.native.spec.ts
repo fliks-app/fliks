@@ -18,6 +18,7 @@ import { DownloadSettingsService } from './download-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { NetworkService } from './network.service';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 
 vi.mock('@capacitor/keyboard', () => ({ Keyboard: { addListener: vi.fn() } }));
 
@@ -46,7 +47,8 @@ describe('DownloadManagerService native events', () => {
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
-        { provide: StreamingApiService, useValue: {} },
+        { provide: StreamingApiService, useValue: { getDownloadQualities: async () => [{ key: '1080p' }] } },
+        { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         {
@@ -153,8 +155,14 @@ describe('DownloadManagerService native start', () => {
         DownloadManagerService,
         {
           provide: StreamingApiService,
-          useValue: { getPlaybackInfo: async () => ({ sessionId: 's' }), resolveDownloadUrl, stopSession: async () => undefined },
+          useValue: {
+            getPlaybackInfo: async () => ({ sessionId: 's' }),
+            getDownloadQualities: async () => [{ key: '1080p' }],
+            resolveDownloadUrl,
+            stopSession: async () => undefined,
+          },
         },
+        { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         {

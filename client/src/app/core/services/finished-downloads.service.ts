@@ -94,25 +94,29 @@ export class FinishedDownloadsService {
 
   /** "Remove once watched" for the downloads the user asked for, from the moment it is turned on. */
   private removeOnceWatched(): void {
-    const from = this.settings.removeWatchedSince();
-    if (!from) return;
+    // Read on every run: leaving the player is what brings a title started again back here.
+    const playing = this.session.playingHereFileId();
     for (const t of this.downloads.tasks()) {
-      if (t.status !== 'ready' || t.book || t.auto || t.kept || this.removing.has(t.id)) continue;
-      const watched = this.sync.progressFor(t).watchedSince;
-      // A film downloaded to watch again is not "watched" until it is finished anew.
-      if (!watched || watched < Math.max(from, Date.parse(t.createdAt) || t.id)) continue;
+      if (this.removing.has(t.id) || !this.finishedWith(t, playing)) continue;
       this.removing.add(t.id);
-      untracked(() => void this.onceLeft(t.mediaFileId, () => this.removeWithUndo(t)));
+      untracked(() => this.removeWithUndo(t));
     }
+  }
+
+  private finishedWith(t: DownloadTask, playing: number | undefined): boolean {
+    const from = this.settings.removeWatchedSince();
+    if (!from || t.status !== 'ready' || t.book || t.auto || t.kept || t.mediaFileId === playing) return false;
+    const watched = this.sync.progressFor(t).watchedSince;
+    // A film downloaded to watch again is not "watched" until it is finished anew.
+    return !!watched && watched >= Math.max(from, Date.parse(t.createdAt) || t.id);
   }
 
   private removeWithUndo(task: DownloadTask): void {
     const timer = setTimeout(() => {
-      // Started again during the undo window: it goes once left.
-      void this.onceLeft(task.mediaFileId, () => {
-        this.removing.delete(task.id);
-        return this.downloads.deleteDownload(task);
-      });
+      // Judged again: it may have been started over during the undo window.
+      const now = this.cache.load().find((t) => t.id === task.id);
+      if (now && this.finishedWith(now, this.session.playingHereFileId())) void this.downloads.deleteDownload(now);
+      else this.removing.delete(task.id);
     }, UNDO_MS);
     const title = [task.media?.title, task.episodeLabel].filter(Boolean).join(' · ');
     this.toast.info(this.translate.instant('downloads.removing_watched', { title }), UNDO_MS, {

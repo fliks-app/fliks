@@ -2452,7 +2452,8 @@
     "secret_will_reset": "The default key will be used after saving.",
     "secret_default": "Fliks default key.",
     "secret_required": "Key required.",
-    "back": "Back"
+    "back": "Back",
+    "undo": "Undo"
   },
   "connectivity": {
     "leave_offline_mode": "Turn off offline mode",

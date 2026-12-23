@@ -42,7 +42,7 @@ describe('PluginMetricsPanelComponent', () => {
     expect(text).toContain('128 ms');
     expect(text).toContain('2');
     expect(text).toContain('5');
-    expect(text).toContain('85.8 MB');
+    expect(text).toContain('85.8\u00a0MB');
     expect((fixture.nativeElement as HTMLElement).querySelector('dl')).not.toBeNull();
   });
 
