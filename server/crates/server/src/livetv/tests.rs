@@ -1542,6 +1542,12 @@ mod sessions {
                "container": "fmp4", "viewersOnUpstream": 1, "restarts": 0})
     }
 
+    /// The engine's session behind `snapshot`, reading `connection`.
+    fn pipe(channel: i32, token: &str, url: &str, connection: &str, viewers: u32) -> Value {
+        json!({"channelId": channel.to_string(), "capacityToken": token, "connection": connection, "mode": "remux",
+               "upstream": 0, "upstreamUrl": url, "upstreamPriority": 0, "viewers": viewers})
+    }
+
     struct World {
         c: Ctx,
         who: Who,
@@ -2187,6 +2193,74 @@ mod sessions {
         );
     }
 
+    /// The `atCapacity` an open of B gets; its own hold is given back.
+    async fn b_is_vetoed(w: &World) -> bool {
+        w.c.fake
+            .script("POST", "/v1/live", vec![coded(409, "live_at_capacity")]);
+        let _ = open(w, w.b, "B").await;
+        w.c.fake.seen("POST", "/v1/live").last().unwrap().body["upstreams"][0]["atCapacity"]
+            == json!(true)
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn sessions_on_one_connection_take_one_place_and_free_it_once(pool: PgPool) {
+        let w = world(pool).await;
+        let c = &w.c;
+        sqlx::query(r#"UPDATE livetv_sources SET "maxStreams" = 2 WHERE id = $1"#)
+            .bind(w.src1)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO app_settings (key, value) VALUES ('livetv_slot_release_seconds', '60')",
+        )
+        .execute(&c.pool)
+        .await
+        .unwrap();
+        let (_, t1) = opened(&w).await;
+        let answer = open_answer("sid-2", SELF, "transcode");
+        c.fake.script("POST", "/v1/live", vec![ok(answer)]);
+        open(&w, w.a, "A").await.map_err(err_body).unwrap();
+        let t2 = token_of(&w, 1);
+        assert!(b_is_vetoed(&w).await, "two connections until named");
+        for t in [&t1, &t2] {
+            let mut ev = serde_json::to_value(attempt(t, "http://h/a.ts", None)).unwrap();
+            ev["connection"] = json!("c1");
+            session::events::on_event(&c.st, &serde_json::from_value(ev).unwrap()).await;
+        }
+        assert!(!b_is_vetoed(&w).await, "one connection, one place left");
+        let released = |t: &str| EngineEvent::LiveReleased {
+            capacity_token: t.into(),
+            reason: "idle".into(),
+        };
+        session::events::on_event(&c.st, &released(&t1)).await;
+        assert!(!b_is_vetoed(&w).await, "the other session still reads it");
+        session::events::on_event(&c.st, &released(&t2)).await;
+        assert!(!b_is_vetoed(&w).await, "one grace, not two");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_idle_session_keeps_its_hold_through_a_resync(pool: PgPool) {
+        let w = world(pool).await;
+        let c = &w.c;
+        let (_, token) = opened(&w).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        c.fake.script("GET", "/v1/live", vec![ok(json!([]))]);
+        let pipes = json!([
+            pipe(w.a, &token, "http://h/a.ts", "c1", 0),
+            pipe(w.b, "tb", "http://h/b.ts", "c2", 0)
+        ]);
+        c.fake.script("GET", "/v1/live/pipes", vec![ok(pipes)]);
+        session::resync(&c.st).await.unwrap();
+        let (viewers, holds) = session::peek(&c.st);
+        assert!(viewers.is_empty());
+        let mut kept: Vec<_> = holds.iter().map(|h| h.0.as_str()).collect();
+        kept.sort_unstable();
+        let mut want = [token.as_str(), "tb"];
+        want.sort_unstable();
+        assert_eq!(kept, want);
+    }
+
     #[sqlx::test(migrations = false)]
     async fn a_session_that_ends_drops_its_viewer_and_the_activity_row(pool: PgPool) {
         let w = world(pool).await;
@@ -2265,6 +2339,8 @@ mod sessions {
                 "remux"
             )]))],
         );
+        let pipes = json!([pipe(w.b, "tr", "http://h/b.ts", "c1", 1)]);
+        c.fake.script("GET", "/v1/live/pipes", vec![ok(pipes)]);
         tokio::time::sleep(Duration::from_millis(5)).await;
         session::resync(&c.st).await.unwrap();
         let (viewers, holds) = session::peek(&c.st);
@@ -2302,6 +2378,7 @@ mod sessions {
             "/v1/live",
             vec![crate::engine::testkit::slow(300, ok(json!([])))],
         );
+        c.fake.script("GET", "/v1/live/pipes", vec![ok(json!([]))]);
         let opening = open(&w, w.a, "A");
         let racing = async {
             held.reached().await;
@@ -2322,6 +2399,7 @@ mod sessions {
         );
         session::stamp_holds(&c.st, 0.0);
         c.fake.script("GET", "/v1/live", vec![ok(json!([]))]);
+        c.fake.script("GET", "/v1/live/pipes", vec![ok(json!([]))]);
         session::resync(&c.st).await.unwrap();
         assert!(
             session::peek(&c.st).1.is_empty(),
@@ -2390,6 +2468,8 @@ mod sessions {
                         "remux"
                     )]))],
                 );
+                let pipes = json!([pipe(1, "tr", "http://h/b.ts", "c1", 1)]);
+                f.script("GET", "/v1/live/pipes", vec![ok(pipes)]);
                 f.script("GET", "/v1/sessions", vec![ok(json!([]))]);
                 f.connections(vec![crate::engine::testkit::Conn::Hold(vec![])]);
             },
