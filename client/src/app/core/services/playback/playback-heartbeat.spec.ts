@@ -292,13 +292,13 @@ describe('PlaybackHeartbeat payload and handling', () => {
   });
 });
 
-describe('PlaybackHeartbeat, an item left as watched', () => {
+describe('PlaybackHeartbeat, an item held as watched', () => {
   it('reports the end for its remaining beats, then the next item as it reads', async () => {
     const { hb, streamingApi } = setup();
     let fileId = 10;
     const out = { position: () => 850, duration: () => 1000 };
     hb.register(source(1, { out, item: () => ({ mediaId: 1, fileId, episodeId: undefined }) }), 'page');
-    hb.leaveWatched(10, undefined, 1000);
+    hb.holdWatched(10, undefined, 1000);
     await hb.bank();
     expect(streamingApi.updatePlaybackState).toHaveBeenLastCalledWith(1, expect.objectContaining({ positionSeconds: 1000 }));
     fileId = 20;

@@ -37,7 +37,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
       stub(DeviceService),
       stub(MediaService),
       { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn() } },
-      { provide: PlaybackHeartbeat, useValue: { leaveWatched: vi.fn() } },
+      { provide: PlaybackHeartbeat, useValue: { holdWatched: vi.fn(), releaseWatched: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
       stub(LikesApiService),
@@ -219,6 +219,23 @@ describe('QueueController marking the item watched', () => {
       positionSeconds: 1000,
       durationSeconds: 1000,
     });
-    expect(TestBed.inject(PlaybackHeartbeat).leaveWatched).toHaveBeenCalledExactlyOnceWith(11, 1, 1000);
+    expect(TestBed.inject(PlaybackHeartbeat).holdWatched).toHaveBeenCalledExactlyOnceWith(11, 1, 1000);
+    expect(TestBed.inject(PlaybackHeartbeat).releaseWatched).not.toHaveBeenCalled();
+  });
+
+  it('lets the position through again when Next opens nothing', async () => {
+    const { ctl, queue } = setup(true, playing(false));
+    queue.start(
+      [
+        { mediaId: 1, episodeId: 1, mediaFileId: 11, title: 'a' },
+        { mediaId: 2, title: 'gone' },
+      ],
+      0,
+      { source: 'playlist', sourceId: 1, autoplay: false },
+    );
+    TestBed.inject(MediaService).getOne = vi.fn(async () => Promise.reject(new Error('gone')));
+    TestBed.inject(ToastService).error = vi.fn();
+    await ctl.advance();
+    expect(TestBed.inject(PlaybackHeartbeat).releaseWatched).toHaveBeenCalledTimes(1);
   });
 });

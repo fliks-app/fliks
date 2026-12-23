@@ -2107,6 +2107,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Seek with the lock and the desktop far-seek reload; not a user seek for the intro auto-skip. */
   private seekInternal(t: number) {
     if (this.engine) {
+      this.heartbeat.releaseWatched();
       // Lock before seeking so `timeUpdate` events still reporting the OLD position can't bounce the bar back;
       // `state.currentTime.set(t)` pins it at the target until `awaitSeekUnlock` releases.
       this.state.seekLocked.set(true);
@@ -2306,6 +2307,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.cues.skipIntro();
   });
 
+  /** Playback going on in an item marked watched gives it its real position back. */
+  private readonly releaseWatchedEffect = effect(() => {
+    if (!this.state.paused()) untracked(() => this.heartbeat.releaseWatched());
+  });
   private readonly notificationLikeEffect = effect(() => this.queueCtl.trackNotificationLike());
   private readonly notificationNavEffect = effect(() => this.queueCtl.syncNotificationNav());
   private readonly autoAdvanceEffect = effect(() => this.queueCtl.autoAdvance());

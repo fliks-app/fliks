@@ -75,7 +75,7 @@ describe('OfflinePlaybackSyncService', () => {
 
   it('stops the pass at the first failure instead of walking the queue into it', async () => {
     const { svc, online, updatePlaybackState, reconcile } = setup();
-    updatePlaybackState.mockRejectedValue(new Error('offline'));
+    updatePlaybackState.mockRejectedValue({ status: 0 });
     svc.queue(update(10));
     svc.queue({ ...update(20), mediaId: 8 });
     online.set(true);
@@ -188,5 +188,18 @@ describe('OfflinePlaybackSyncService, an unsent "watched"', () => {
     svc.queue(update(1000));
     await settle();
     expect(updatePlaybackState).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({ playedAt: undefined }));
+  });
+});
+
+describe('OfflinePlaybackSyncService, an entry the server answers with an error', () => {
+  it('stays queued and lets the ones behind it through', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    updatePlaybackState.mockRejectedValueOnce({ status: 403 });
+    svc.queue({ ...update(10), mediaId: 1 });
+    svc.queue(update(1000));
+    online.set(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(false);
+    expect(svc.pending().map((p) => p.mediaId)).toEqual([1]);
   });
 });

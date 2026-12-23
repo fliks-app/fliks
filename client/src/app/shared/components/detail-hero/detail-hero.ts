@@ -35,7 +35,9 @@ import {
   formatAudioLabel,
   formatAudioParts,
   remainingLabel,
-  resolutionFromQualityName, resumeAt } from '../../../core/utils/player.utils';
+  resolutionFromQualityName,
+  resumeAt,
+} from '../../../core/utils/player.utils';
 import { hasProviderId } from '../../../core/utils/media-identity';
 import { loadPlayer } from '../../../features/player/load-player';
 import { MEDIA_DETAIL_HOST } from '../../../features/media-detail/media-detail-host';

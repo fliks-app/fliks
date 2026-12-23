@@ -670,6 +670,20 @@ describe('PlayerComponent startup pause', () => {
     expect(seek).not.toHaveBeenCalled();
   });
 
+  it('keeps an item the EDL ended watched until the viewer seeks back', async () => {
+    const h = await createHarness();
+    h.engine.duration = 1000;
+    h.engine.currentTime = 800;
+    h.component.edl.host.end();
+    const reported = () => (h.streamingApi.updatePlaybackState.mock.calls.at(-1) as any[])[1].positionSeconds;
+    await h.heartbeat.bank();
+    expect(reported()).toBe(1000);
+    h.component.seekInternal(100);
+    h.engine.currentTime = 100;
+    await h.heartbeat.bank();
+    expect(reported()).toBe(100);
+  });
+
   it('a remote pause during launch shows play', async () => {
     const h = await createHarness();
     h.state.reset();

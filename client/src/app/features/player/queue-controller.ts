@@ -155,8 +155,8 @@ export class QueueController {
     this.queue.syncTo(mediaId, episodeId);
   }
 
-  /** Marks the playing item watched, so advancing past it counts; returns its end. */
-  markCurrentComplete(): number | undefined {
+  /** Marks the playing item watched and holds it so: the beats that follow must not report it unfinished. */
+  markCurrentComplete(): void {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
     const dur = this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
     if (dur <= 0) return;
@@ -167,7 +167,7 @@ export class QueueController {
       positionSeconds: dur,
       durationSeconds: dur,
     });
-    return dur;
+    this.heartbeat.holdWatched(this.host.mediaFileId(), this.host.episodeId(), dur);
   }
 
   /** Plays {@link upNext} in place, skipping playlist items whose file is unavailable.
@@ -184,9 +184,9 @@ export class QueueController {
       return;
     }
     this.advancing = true;
+    let left = false;
     try {
-      const end = this.markCurrentComplete();
-      if (end) this.heartbeat.leaveWatched(this.host.mediaFileId(), this.host.episodeId(), end);
+      this.markCurrentComplete();
 
       // Pick the next playable item. For a queue, walk the cursor forward over
       // any unavailable items; series-next always resolves to a stored file.
@@ -214,8 +214,10 @@ export class QueueController {
         return;
       }
 
-      await this.loadItem(item, mediaFileId);
+      left = await this.loadItem(item, mediaFileId);
     } finally {
+      // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
+      if (!left && !auto) this.heartbeat.releaseWatched();
       this.advancing = false;
     }
   }

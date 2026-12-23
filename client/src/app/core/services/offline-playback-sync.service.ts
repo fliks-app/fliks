@@ -4,7 +4,9 @@ import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import { invalidateResource } from '../interceptors/cache.interceptor';
+import { isUnreachable } from '../interceptors/error.interceptor';
 import { videoFinished } from '../utils/player.utils';
 
 export interface PendingUpdate {
@@ -232,8 +234,8 @@ export class OfflinePlaybackSyncService {
           sent.push(update);
           continue;
         }
-        // Still unreachable: keep the rest for the next pass.
-        break;
+        // No answer: the rest would fail too. Any other failure keeps this entry and lets the others through.
+        if (isUnreachable(e as HttpErrorResponse)) break;
       }
     }
     if (!sent.length) return;

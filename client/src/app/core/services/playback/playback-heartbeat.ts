@@ -95,9 +95,13 @@ export class PlaybackHeartbeat {
 
   private watched: { fileId: number; episodeId: number | undefined; end: number } | undefined;
 
-  /** The item being left counts as watched: its remaining beats report the end, not where the picture was. */
-  leaveWatched(fileId: number, episodeId: number | undefined, end: number): void {
+  /** An item marked watched: its beats report the end, not where the picture was, until playback goes on. */
+  holdWatched(fileId: number, episodeId: number | undefined, end: number): void {
     this.watched = { fileId, episodeId, end };
+  }
+
+  releaseWatched(): void {
+    this.watched = undefined;
   }
 
   /** The disposer clears only this registration. */
