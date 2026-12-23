@@ -121,7 +121,7 @@ import { NO_NOW_PLAYING, NowPlayingMetadataService, describeNowPlaying, mediaSes
 import { CopyFallbackController } from './copy-fallback-controller';
 import { RecoveryController } from './recovery-controller';
 import type { LocalCopy } from '../../core/services/download-transport/download-transport';
-import { localSource, type LocalSource, type PlaybackSource, copyCovers, COPY_END_MARGIN_S } from './playback-source';
+import { localSource, type LocalSource, type PlaybackSource, copyCovers, copyReach, COPY_END_MARGIN_S } from './playback-source';
 import { PlaybackHeartbeat, type HeartbeatSource } from '../../core/services/playback/playback-heartbeat';
 import { WebVideoCropController } from './web-video-crop-controller';
 import { EdlController } from './edl-controller';
@@ -544,8 +544,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     playhead: () => this.engine,
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
-    isOnline: () => this.network.isOnline(),
-    isNetworkAway: () => this.network.away(),
+    isOnline: () => this.network.isOnline() || this.copyHasMore(),
+    // Offline mode leaves a copy nothing to fail to: it waits there too.
+    isNetworkAway: () => (this.source.served ? this.network.away() : !this.network.isOnline()),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
@@ -2079,8 +2080,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     let t = this.edl.resolveSeek(snapToKeyframe(requested, this.currentTime(), this.keyframeGrid.keyframes()));
     if (t === null) return;
     // Offline, seeking stops at the downloaded part.
-    const end = this.source.playableUntilS;
-    if (end !== undefined && this.network.away()) t = Math.max(0, Math.min(t, end - 2 * COPY_END_MARGIN_S));
+    const end = this.reach();
+    if (end && !this.network.isOnline()) t = Math.max(0, Math.min(t, end - 2 * COPY_END_MARGIN_S));
     this.seekInternal(t);
     // Suppress auto-skip for 2s after a manual seek so the user can step back
     // into the intro on purpose without being kicked forward again.
@@ -2090,12 +2091,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   private readonly injector = inject(Injector);
 
-  /** How far the unfinished download of this file reaches, 0 without one. */
-  private readonly downloadedEnd = computed(() => {
-    const fileId = this.current().fileId;
-    const task = this.downloadManager.tasks().find((t) => t.mediaFileId === fileId && t.status !== 'failed');
-    return task && task.status !== 'ready' ? (task.playableUntilS ?? 0) : 0;
-  });
+  /** See {@link copyReach}: the one reading of the download behind this file. */
+  private readonly reach = computed(() =>
+    copyReach(downloadFor(this.downloadManager.tasks(), this.current().fileId, false)),
+  );
 
   /** An unfinished copy running out reads as a stall there: the recovery picks what plays next. */
   private readonly copyEndEffect = effect(() => {
@@ -2107,7 +2106,19 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private atCopyEnd(): boolean {
-    return !copyCovers(this.source, this.engine?.currentTime || this.state.currentTime());
+    return !copyCovers(this.source, this.enginePosition());
+  }
+
+  private enginePosition(): number {
+    return this.engine?.currentTime || this.state.currentTime();
+  }
+
+  /** The copy playing has since grown past where it stopped: loading it again needs no network. */
+  private copyHasMore(): boolean {
+    if (this.source.served) return false;
+    const now = this.reach();
+    const loaded = (this.source as LocalSource).loadedUntilS ?? Infinity;
+    return now !== undefined && now > loaded && copyCovers({ playableUntilS: now }, this.enginePosition());
   }
 
   /** The reaction row alone, open, on the emoji last focused there (else the first): the controls stay down. */
@@ -2292,7 +2303,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         return this.cues.inIntroRange() ? { labelKey: 'player.skip_intro' } : null;
       }),
       timeline: computed(() => ({
-        downloadedEnd: this.downloadedEnd(),
+        downloadedEnd: Number.isFinite(this.reach()) ? this.reach() : 0,
         intro: this.introMarker(),
         outro: this.outroMarker(),
         chapters: this.chapters(),
@@ -2337,9 +2348,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly notificationNavEffect = effect(() => this.queueCtl.syncNotificationNav());
   private readonly autoAdvanceEffect = effect(() => this.queueCtl.autoAdvance());
 
-  /** The header from the download, so it shows offline; online, the media fetch fills in what the download lacks. */
   private deviceSource(copy: LocalCopy, task: DownloadTask | undefined): LocalSource {
-    return localSource(copy, task, () => this.offlineSubtitleOptions(task), (key) => this.downloadManager.pageFileUrl(key));
+    return localSource(
+      copy,
+      task,
+      () => this.offlineSubtitleOptions(task),
+      (key) => this.downloadManager.pageFileUrl(key),
+      () => this.reach(),
+    );
   }
 
   /** What a copy on the device stands in for: playback-info's markers, chapters and EDL, on a direct play. */
@@ -2350,15 +2366,18 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.chapters.set(info?.chapters ?? []);
     this.edl.load(this.mediaFileId, this.authService.user()?.edlEnabled === false ? undefined : info?.edl);
     this.state.playbackMode.set('direct');
+    this.state.setMinDuration(local.durationS ?? 0);
     this.qualityManager.availableQualities.set([]);
     this.lastStreamUrl = local.url;
+    void this.loadSpriteMetadata();
   }
 
   /** Whether a seek to `t` leaves what plays: past an unfinished copy, or from the stream back into one. */
   private sourceChangesAt(t: number): boolean {
     if (!this.source.served) return !copyCovers(this.source, t);
-    const end = this.downloadedEnd();
-    return end > 0 && this.session.isLocal() && copyCovers({ playableUntilS: end }, t);
+    // A download that finished while its title streams is left alone.
+    const end = this.reach();
+    return Number.isFinite(end) && this.session.isLocal() && copyCovers({ playableUntilS: end }, t);
   }
 
   /** The copy on the device if it takes over at `at`: an unfinished one from the stream, or one that reaches further
@@ -2367,9 +2386,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.session.isLocal()) return null;
     const task = downloadFor(this.dlCache.load(), this.mediaFileId, false);
     const copy = task && (await this.downloadManager.localSource(task));
-    if (!copy || !copyCovers(copy, at)) return null;
-    const takes = this.source.served ? copy.playableUntilS !== undefined : !copyCovers(this.source, at);
-    return takes ? this.deviceSource(copy, task) : null;
+    if (!copy) return null;
+    const next = this.deviceSource(copy, task);
+    if (!copyCovers(next, at)) return null;
+    // From the stream only an unfinished copy; from a copy only one that has grown since it was taken.
+    const takes = this.source.served
+      ? next.loadedUntilS !== undefined
+      : (next.loadedUntilS ?? Infinity) > ((this.source as LocalSource).loadedUntilS ?? Infinity);
+    return takes ? next : null;
   }
 
   /** The copy on the device where it takes over, else the stream. False as {@link refreshSidAndReload}. */
@@ -2411,7 +2435,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** Offline, a copy stopped at a hole or at the end of its part: there is nothing to retry there. */
   protected copyStopped(): boolean {
-    return this.waitingForNetwork() && !this.source.served;
+    return this.state.recovering() && !this.source.served && !this.network.isOnline();
   }
 
   protected backToDownloaded(): void {
@@ -2420,12 +2444,16 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** The engine stopped on the copy: a seek loads it again there, and the wait ends. */
   private async replayCopy(at: number): Promise<void> {
-    const local = this.source as LocalSource;
+    const stopped = this.source as LocalSource;
     this.recovery.clearEpisode();
-    await this.loader.run('resume', (op) => this.loadLocalCopy(op, local, at, { preservePause: false }));
+    await this.loader.run('resume', async (op) => {
+      const local = (await op.wait(this.copyTakingOver(at))) ?? stopped;
+      await this.loadLocalCopy(op, local, at, { preservePause: false });
+    });
     this.state.seekLocked.set(false);
   }
 
+  /** The header from the download, so it shows offline; online, the media fetch fills in what the download lacks. */
   private applyOfflineHeader(task: DownloadTask | undefined): void {
     if (!task) return;
     this.showNowPlaying(this.nowPlayingMeta.describeDownload(task));
@@ -3107,7 +3135,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Apply a freshly negotiated `pi`: playback mode, hw-accel, quality
    *  ladder/pin, crop, and markers/chapters. Shared so every reload path stays in sync. */
   private adoptPlaybackInfo(pi: PlaybackInfoResponse): void {
+    const leftCopy = !this.source.served;
     this.source = this.stream;
+    this.state.setMinDuration(0);
+    if (leftCopy) void this.loadSpriteMetadata();
     this.state.playbackMode.set(playbackModeOf(pi));
     this.state.hwAccel.set(pi.hwAccel);
     this.qualityManager.buildQualityOptions(pi);
@@ -3233,7 +3264,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     await this.autoSelectSubtitle();
 
     // Refresh the seek-preview sprites for the new file.
-    this.spriteAbort?.abort();
     void this.loadSpriteMetadata();
 
     // Reveal the controls across the switch so the new title/episode shows;
@@ -4204,11 +4234,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private async loadSpriteMetadata(): Promise<void> {
-    this.spriteAbort = new AbortController();
+    this.spriteAbort?.abort();
+    const { signal } = (this.spriteAbort = new AbortController());
     try {
-      const files = await this.source.previews();
-      if (!files) return;
-      const res = await fetch(files.metadata, { signal: this.spriteAbort.signal });
+      // A copy saved without previews borrows the server's.
+      const files =
+        (await this.source.previews()) ?? (this.network.isOnline() ? await this.stream.previews() : null);
+      if (!files || signal.aborted) return;
+      const res = await fetch(files.metadata, { signal });
       if (!res.ok) return;
       const meta: SpriteMetadata = await res.json();
       this.spriteMetadata.set(meta);

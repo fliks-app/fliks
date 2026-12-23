@@ -43,6 +43,7 @@ export class PlayerStateService {
   );
   readonly currentTime = signal(0);
   readonly duration = signal(0);
+  private minDuration = 0;
   /** Raw output level (0..1), independent of {@link muted} so unmuting recovers it; restored from localStorage. */
   readonly volume = signal(this.loadVolume());
   /** Mute flag, mirrored from the engine. Intentionally NOT persisted — a new
@@ -106,6 +107,11 @@ export class PlayerStateService {
       }
     } catch { /* ignore */ }
     return 1;
+  }
+
+  /** The media's length where the engine may only see part of it; 0 to trust the engine. */
+  setMinDuration(seconds: number): void {
+    this.minDuration = seconds;
   }
 
   setRecovering(value: boolean): void {
@@ -205,7 +211,7 @@ export class PlayerStateService {
 
     engine.on('timeUpdate', (e) => {
       if (!this.seekLocked()) this.currentTime.set(e.position);
-      if (e.duration > 0) this.duration.set(e.duration);
+      if (e.duration > 0) this.duration.set(Math.max(e.duration, this.minDuration));
       this.bufferedEnd.set(e.buffered);
       // Some engines (iOS AVPlayer after a re-buffer) never emit 'playing', so a moving playhead is what clears the spinner.
       if (
@@ -293,6 +299,7 @@ export class PlayerStateService {
     this.startingPlayback.set(true);
     this.currentTime.set(0);
     this.duration.set(0);
+    this.minDuration = 0;
     this.buffering.set(false);
     this.bufferedEnd.set(0);
     this.ended.set(false);

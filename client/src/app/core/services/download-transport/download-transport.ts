@@ -28,6 +28,8 @@ export interface LocalCopy {
   url: string;
   /** Set on an unfinished copy: it plays up to here. */
   playableUntilS?: number;
+  /** The player reads what lands after the load; without it, only a reload does. */
+  grows?: boolean;
 }
 
 /** Moves the bytes of a download on one platform; the manager keeps the policy. */

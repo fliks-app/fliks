@@ -82,6 +82,18 @@ describe('PlayerStateService at the end of an unfinished copy', () => {
   });
 });
 
+describe('PlayerStateService with a known media length', () => {
+  it('never reports the part an engine sees as the whole', () => {
+    const { service, fire } = setup();
+    service.setMinDuration(600);
+    fire('timeUpdate', { position: 1, duration: 90, buffered: 2 });
+    expect(service.duration()).toBe(600);
+    service.setMinDuration(0);
+    fire('timeUpdate', { position: 1, duration: 90, buffered: 2 });
+    expect(service.duration()).toBe(90);
+  });
+});
+
 describe('PlayerStateService engine errors', () => {
   it('reads an engine error as buffering and leaves the card to the recovery', () => {
     const { service, state, fire } = setup();

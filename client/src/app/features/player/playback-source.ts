@@ -19,7 +19,7 @@ export interface PlaybackSource {
   readonly served: boolean;
   /** Known without a media record, for the back target. */
   readonly mediaType?: MediaType;
-  /** Set on an unfinished copy: it plays up to here. */
+  /** Set on an unfinished copy: what plays without loading it again. */
   readonly playableUntilS?: number;
   info(): SourceInfo | null;
   audioStreams(): AudioStreamChoice[];
@@ -36,9 +36,21 @@ export const COPY_END_MARGIN_S = 3;
 export const copyCovers = (copy: { playableUntilS?: number }, at: number): boolean =>
   copy.playableUntilS === undefined || at < copy.playableUntilS - COPY_END_MARGIN_S;
 
+/** Where a copy stops: undefined once that is the end of the media. */
+const copyEnd = (end: number | undefined, durationS: number | undefined): number | undefined =>
+  end === undefined || (durationS && end >= durationS - COPY_END_MARGIN_S) ? undefined : end;
+
+/** How far the copy of `task` reaches now: Infinity for the whole media, undefined without a copy. */
+export const copyReach = (task: DownloadTask | undefined): number | undefined =>
+  task && (task.status === 'ready' ? Infinity : (copyEnd(task.playableUntilS ?? 0, task.durationS) ?? Infinity));
+
 export interface LocalSource extends PlaybackSource {
   readonly url: string;
   readonly task: DownloadTask | undefined;
+  /** Where the copy stopped when it was taken; undefined for a whole one. */
+  readonly loadedUntilS?: number;
+  /** The media's length, whatever the part on the device. */
+  readonly durationS?: number;
 }
 
 export function localSource(
@@ -46,7 +58,9 @@ export function localSource(
   task: DownloadTask | undefined,
   subtitles: () => Promise<SubtitleOption[]>,
   fileUrl: (key: string) => Promise<string | null> = async () => null,
+  reach: () => number | undefined = () => undefined,
 ): LocalSource {
+  const loadedUntilS = copyEnd(copy.playableUntilS, task?.durationS);
   const crop = task?.offlineCrop;
   const info: SourceInfo = {
     videoCopyStream: true,
@@ -59,7 +73,12 @@ export function localSource(
   return {
     served: false,
     url: copy.url,
-    playableUntilS: copy.playableUntilS,
+    loadedUntilS,
+    get playableUntilS() {
+      const now = copy.grows && loadedUntilS !== undefined ? reach() : undefined;
+      return now === undefined ? loadedUntilS : now === Infinity ? undefined : now;
+    },
+    durationS: task?.durationS,
     task,
     mediaType: isMediaKind(type) ? type : undefined,
     info: () => info,

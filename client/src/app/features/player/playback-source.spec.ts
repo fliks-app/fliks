@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyCovers, localSource } from './playback-source';
+import { copyCovers, copyReach, localSource } from './playback-source';
 
 describe('localSource', () => {
   it('gives the downloaded crop, markers and tracks in playback-info shape', async () => {
@@ -35,5 +35,27 @@ describe('localSource', () => {
     expect(source.info()?.chapters).toEqual(chapters);
     expect(await source.previews()).toEqual({ sheet: 'page://sheet', metadata: 'page://sheet-meta' });
     expect([copyCovers(source, 86), copyCovers(source, 87), copyCovers({}, 1e6)]).toEqual([true, false, true]);
+  });
+
+  it('reads how far a download reaches from its task', () => {
+    const task = (status: string, playableUntilS?: number) => ({ status, playableUntilS, durationS: 600 }) as never;
+    expect([
+      copyReach(undefined),
+      copyReach(task('ready')),
+      copyReach(task('downloading')),
+      copyReach(task('downloading', 90)),
+      copyReach(task('downloading', 598)),
+    ]).toEqual([undefined, Infinity, 0, 90, Infinity]);
+  });
+
+  it('follows the download where the player reads what lands after the load', () => {
+    let live = 90;
+    const source = (grows?: boolean) =>
+      localSource({ url: 'file', playableUntilS: 90, grows }, undefined, async () => [], undefined, () => live);
+    const [growing, frozen] = [source(true), source()];
+    live = 300;
+    expect([growing.playableUntilS, frozen.playableUntilS, growing.loadedUntilS]).toEqual([300, 90, 90]);
+    live = Infinity;
+    expect(growing.playableUntilS).toBeUndefined();
   });
 });
