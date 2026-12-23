@@ -1,18 +1,17 @@
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AutoDownloadService } from './auto-download.service';
+import { signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { FinishedDownloadsService } from './finished-downloads.service';
+import { PlaybackSession } from './playback/playback-session';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
+import { ToastService } from './toast.service';
 import { AudioPlayerService } from './audio-player/audio-player.service';
-import { AuthService } from './auth.service';
-import { TvService } from './tv.service';
-import { AppResumeService } from './app-resume.service';
 import { DownloadManagerService } from './download-manager.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadSettingsService } from './download-settings.service';
-import { StorageScopeService } from './storage-scope.service';
-import { MediaService } from './api/media.service';
 import { StreamingApiService } from './api/streaming-api.service';
-import { PlaylistsApiService } from './api/playlists-api.service';
 
 const task = (id: number, itemId: number, createdAt: string): DownloadTask => ({
   id, mediaId: 3, mediaFileId: 1, quality: 'file', status: 'ready', progress: 100, createdAt,
@@ -24,26 +23,23 @@ function setup(tasks: DownloadTask[], state: unknown, open: { playing?: number; 
   const getPlaybackState = vi.fn(async (..._a: unknown[]) => state);
   TestBed.configureTestingModule({
     providers: [
-      AutoDownloadService,
-      { provide: TvService, useValue: { isTv: () => false } },
-      { provide: AuthService, useValue: {} },
-      { provide: AppResumeService, useValue: {} },
-      { provide: DownloadManagerService, useValue: { deleteDownload } },
+      { provide: DownloadManagerService, useValue: { deleteDownload, tasks: signal([]) } },
       { provide: DownloadCacheService, useValue: { load: () => tasks } },
       { provide: StreamingApiService, useValue: { getPlaybackState } },
-      { provide: DownloadSettingsService, useValue: { autoDeleteBooks: () => true } },
-      { provide: PlaylistsApiService, useValue: {} },
-      { provide: StorageScopeService, useValue: {} },
-      { provide: MediaService, useValue: {} },
+      { provide: DownloadSettingsService, useValue: { autoDeleteBooks: () => true, removeWatchedSince: () => 0 } },
+      { provide: PlaybackSession, useValue: {} },
+      { provide: OfflinePlaybackSyncService, useValue: {} },
+      { provide: ToastService, useValue: {} },
+      { provide: TranslateService, useValue: {} },
       { provide: AudioPlayerService, useValue: { track: () => (open.playing == null ? null : { itemId: open.playing }) } },
       { provide: Router, useValue: { url: open.url ?? '/' } },
     ],
   });
-  const run = () => (TestBed.inject(AutoDownloadService) as unknown as { deleteFinishedBooks(): Promise<void> }).deleteFinishedBooks();
+  const run = () => TestBed.inject(FinishedDownloadsService).removeFinishedBooks();
   return { run, deleteDownload, getPlaybackState };
 }
 
-describe('AutoDownloadService, delete finished books', () => {
+describe('FinishedDownloadsService, finished books', () => {
   afterEach(() => TestBed.resetTestingModule());
   const done = { completed: true, lastPlayedAt: '2026-02-01T00:00:00Z' };
 

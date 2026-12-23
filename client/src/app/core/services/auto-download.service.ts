@@ -1,7 +1,5 @@
-import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Router } from '@angular/router';
-import { AudioPlayerService } from './audio-player/audio-player.service';
 import { AuthService } from './auth.service';
 import { TvService } from './tv.service';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
@@ -9,7 +7,7 @@ import { AppResumeService } from './app-resume.service';
 import { DownloadManagerService, episodeLabel } from './download-manager.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadSettingsService } from './download-settings.service';
-import { PlaybackSession } from './playback/playback-session';
+import { FinishedDownloadsService } from './finished-downloads.service';
 import { autoCapReached } from './auto-download-cap';
 import { StorageScopeService } from './storage-scope.service';
 import { MediaService } from './api/media.service';
@@ -53,9 +51,7 @@ export class AutoDownloadService {
   private readonly playlistsApi = inject(PlaylistsApiService);
   private readonly scope = inject(StorageScopeService);
   private readonly mediaService = inject(MediaService);
-  private readonly audio = inject(AudioPlayerService);
-  private readonly router = inject(Router);
-  private readonly injector = inject(Injector);
+  private readonly finished = inject(FinishedDownloadsService);
 
   private running = false;
 
@@ -136,37 +132,9 @@ export class AutoDownloadService {
     if (keep) void this.reconcile('series-rule');
   }
 
-  /** Delete the matching auto-managed download as soon as an item is reported
-   *  completed (player heartbeat), ahead of the next reconcile. */
+  /** Player heartbeat: an item was completed. */
   async onItemCompleted(mediaFileId: number): Promise<void> {
-    if (!this.enabled || !mediaFileId) return;
-    const task = this.cache
-      .load()
-      .find((t) => t.auto && t.mediaFileId === mediaFileId);
-    if (task) {
-      this.log(`item completed → deleting auto download for file ${mediaFileId}`);
-      await this.deleteUnlessPlaying(task);
-    }
-  }
-
-  private readonly awaitingLeave = new Set<number>();
-
-  /** The player reads these files: a watched item goes once playback has left it. */
-  private async deleteUnlessPlaying(task: DownloadTask): Promise<void> {
-    const fileId = task.mediaFileId;
-    const session = this.injector.get(PlaybackSession);
-    if (session.playingHereFileId() !== fileId) return this.downloads.deleteDownload(task);
-    if (this.awaitingLeave.has(fileId)) return;
-    this.awaitingLeave.add(fileId);
-    const watch = effect(
-      () => {
-        if (session.playingHereFileId() === fileId) return;
-        watch.destroy();
-        this.awaitingLeave.delete(fileId);
-        untracked(() => void this.onItemCompleted(fileId));
-      },
-      { injector: this.injector },
-    );
+    if (this.enabled && mediaFileId) await this.finished.onItemCompleted(mediaFileId);
   }
 
   /** Enumerate autoDownload playlists, download what's missing, delete what's watched. */
@@ -213,8 +181,8 @@ export class AutoDownloadService {
       this.log(`${targets.size} distinct target(s)`);
 
       await this.nextVolumes();
-      await this.deleteFinishedBooks();
-      await this.deleteWatched();
+      await this.finished.removeFinishedBooks();
+      await this.finished.removeWatchedAuto();
       await this.downloadMissing([...targets.values()]);
       this.log(`reconcile done (${trigger})`);
     } catch (err) {
@@ -283,72 +251,6 @@ export class AutoDownloadService {
         this.log(`next volume ${next.id} of ${t.mediaId} queued`);
       } catch (err) {
         this.log(`next volume of ${t.mediaId} failed: ${(err as Error).message}`);
-      }
-    }
-  }
-
-  /** Opt-in: removes the offline copy of each book item the user finished after saving it, never one that is open. */
-  private async deleteFinishedBooks(): Promise<void> {
-    if (!this.settings.autoDeleteBooks()) return;
-    for (const t of this.cache.load().filter((x) => x.book && x.status === 'ready')) {
-      try {
-        const state = await this.streamingApi.getPlaybackState(t.mediaId, undefined, t.book!.itemId);
-        const finishedSince = state?.completed && Date.parse(state.lastPlayedAt) >= Date.parse(t.createdAt);
-        if (finishedSince && !this.openItemIds().has(t.book!.itemId)) await this.downloads.deleteDownload(t);
-      } catch {
-        /* offline / transient: retry next reconcile */
-      }
-    }
-  }
-
-  /** Items being listened to or read, whose files must stay under the player. */
-  private openItemIds(): Set<number> {
-    const ids = new Set<number>();
-    const playing = this.audio.track()?.itemId;
-    if (playing != null) ids.add(playing);
-    const reading = /^\/read\/\d+\/(\d+)/.exec(this.router.url);
-    if (reading) ids.add(Number(reading[1]));
-    return ids;
-  }
-
-  /** Remove auto-managed downloads the user has finished watching. */
-  private async deleteWatched(): Promise<void> {
-    const auto = this.cache.load().filter((t) => t.auto && !t.book);
-    if (!auto.length) return;
-
-    const movies = auto.filter((t) => t.episodeId == null);
-    const episodes = auto.filter((t) => t.episodeId != null);
-
-    if (movies.length) {
-      try {
-        const watched = new Set(await this.streamingApi.getWatchedMediaIds());
-        for (const t of movies) {
-          if (watched.has(t.mediaId)) await this.deleteUnlessPlaying(t);
-        }
-      } catch {
-        /* offline / transient — retry next reconcile */
-      }
-    }
-
-    // Episodes: one watched-ids lookup per distinct series.
-    const bySeries = new Map<number, DownloadTask[]>();
-    for (const t of episodes) {
-      const list = bySeries.get(t.mediaId) ?? [];
-      list.push(t);
-      bySeries.set(t.mediaId, list);
-    }
-    for (const [seriesId, tasks] of bySeries) {
-      try {
-        const watched = new Set(
-          await this.streamingApi.getWatchedEpisodeIds(seriesId),
-        );
-        for (const t of tasks) {
-          if (t.episodeId != null && watched.has(t.episodeId)) {
-            await this.deleteUnlessPlaying(t);
-          }
-        }
-      } catch {
-        /* offline / transient — retry next reconcile */
       }
     }
   }

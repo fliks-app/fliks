@@ -18,6 +18,7 @@ import { desktopDownloaderOrNull } from '../../../core/plugins/desktop-downloade
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { DownloadSettingsService } from '../../../core/services/download-settings.service';
+import { DownloadNotificationService } from '../../../core/services/download-notification.service';
 import { pickRung } from '../../../core/services/download-manager.service';
 import { formatBytes } from '../../utils/download-format';
 import { ModalComponent } from '../modal';
@@ -34,6 +35,7 @@ export class DownloadQualityModalComponent {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly auth = inject(AuthService);
   private readonly settings = inject(DownloadSettingsService);
+  private readonly device = inject(DownloadNotificationService);
 
   protected readonly formatBytes = formatBytes;
   protected readonly network = inject(NetworkService);
@@ -48,6 +50,15 @@ export class DownloadQualityModalComponent {
   @ViewChild('dialog', { read: ElementRef }) dialogRef!: ElementRef<HTMLDialogElement>;
 
   readonly qualities = signal<DownloadQuality[]>([]);
+  private readonly freeBytes = signal<number | null>(null);
+  /** Each rung with what it needs and what the device has left after it; null where either is unknown. */
+  protected readonly rows = computed(() =>
+    this.qualities().map((q) => {
+      const bytes = q.estimatedSize ? q.estimatedSize * this.batchCount() : null;
+      const free = this.freeBytes();
+      return { ...q, bytes, left: bytes !== null && free !== null ? free - bytes : null };
+    }),
+  );
   /** Offered rung closest to the user's default; highlighted, not started. */
   readonly preselected = computed(() => {
     const key = this.settings.defaultQuality();
@@ -90,6 +101,7 @@ export class DownloadQualityModalComponent {
   private async show(mediaFileId: number) {
     this.mediaFileId = mediaFileId;
     this.qualities.set([]);
+    void this.device.getFreeSpace().then((s) => this.freeBytes.set(s?.freeBytes ?? null));
     this.downloading.set(false);
     this.downloadProgress.set(0);
     this.dialogRef.nativeElement.showModal();
