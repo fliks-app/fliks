@@ -8,6 +8,7 @@ import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
 import { DownloadCacheService, type DownloadTask } from '../../core/services/download-cache.service';
+import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { PartyService } from '../../core/services/party/party.service';
@@ -42,6 +43,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
       stub(ToastService),
       stub(LikesApiService),
       { provide: DownloadCacheService, useValue: { load: () => downloads } },
+      { provide: DownloadManagerService, useValue: {} },
     ],
   });
   const ctl = TestBed.inject(QueueController);

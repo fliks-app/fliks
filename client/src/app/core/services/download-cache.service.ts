@@ -4,7 +4,7 @@ import { ServerConfigService } from './server-config.service';
 import { StorageScopeService } from './storage-scope.service';
 import type { OfflineCrop } from '../utils/player.utils';
 import type { EdlRange } from '../utils/edl-policy';
-import { normalizeStatus, type DownloadStatus } from './download-status';
+import { normalizeStatus, type DownloadFailure, type DownloadStatus } from './download-status';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import type { PlaybackInfoResponse } from './api/streaming-api.service';
 
@@ -51,7 +51,15 @@ export interface DownloadTask {
   /** Absent on tasks saved before they were kept; the grouping parses `episodeLabel` then. */
   seasonNumber?: number;
   episodeNumber?: number;
-  error?: string;
+  failure?: DownloadFailure;
+  bytesDone?: number;
+  bytesTotal?: number;
+  durationS?: number;
+  /** Seconds playable from the start of an unfinished copy; absent when the platform cannot tell. */
+  playableUntilS?: number;
+  chapters?: PlaybackInfoResponse['chapters'];
+  /** Sidecar key of the seek previews: the sheet at this key, its metadata at `<key>-meta`. */
+  spriteKey?: string;
   /** Created by the auto-download reconciler from an autoDownload playlist.
    *  Only these are removed once watched — manual downloads are never touched. */
   auto?: boolean;

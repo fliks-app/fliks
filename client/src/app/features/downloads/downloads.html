@@ -81,10 +81,10 @@
     @if (task.status === 'queued') {
       <progress class="progress progress-info w-full h-1.5 mt-2"></progress>
       <p class="text-sm text-base-content/60 mt-1">{{ 'downloads.queued' | translate }}</p>
-    } @else if (task.status === 'paused' || task.status === 'waiting_wifi') {
+    } @else if (task.status === 'paused' || task.status === 'waiting_wifi' || task.status === 'waiting_network') {
       <progress class="progress w-full h-1.5 mt-2" [value]="task.progress" max="100"></progress>
       <p class="flex justify-between gap-2 text-sm text-base-content/60 mt-1">
-        <span class="truncate">{{ (task.status === 'paused' ? 'downloads.paused' : 'downloads.waiting_wifi') | translate }}</span><span class="tabular-nums">{{ task.progress }}%</span>
+        <span class="truncate">{{ 'downloads.' + task.status | translate }}</span><span class="tabular-nums">{{ task.progress }}%</span>
       </p>
     } @else if (isTransferring(task)) {
       <progress class="progress progress-info w-full h-1.5 mt-2" [value]="task.progress" max="100"></progress>

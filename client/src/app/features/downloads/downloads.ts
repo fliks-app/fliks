@@ -21,7 +21,9 @@ import { CachedSrcDirective } from '../../shared/directives/cached-src.directive
 import { SeasonLabelPipe } from '../../core/pipes/season-label.pipe';
 import { AutoDownloadService } from '../../core/services/auto-download.service';
 import { AutoDownloadRuleComponent } from '../../shared/components/auto-download-rule/auto-download-rule';
-import { entryKey, groupDownloads } from './downloads-grouping';
+import { entryKey } from '../../core/services/downloads-grouping';
+import { DeviceLibraryService } from '../../core/services/device-library.service';
+import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { isMediaKind, mediaDetailLink } from '../../core/media-kinds';
 
 const openGroupKeys = signal<ReadonlySet<string>>(new Set());
@@ -47,6 +49,7 @@ export class DownloadsComponent {
   protected readonly icons = icons;
 
   private readonly dlManager = inject(DownloadManagerService);
+  private readonly library = inject(DeviceLibraryService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
@@ -78,10 +81,10 @@ export class DownloadsComponent {
   protected readonly entryKey = entryKey;
 
   readonly items = this.dlManager.tasks;
-  private readonly artworkRefresh = void this.dlManager.refreshAllArtwork();
+  private readonly artworkRefresh = void inject(DownloadAssetsService).refreshAllArtwork();
 
   protected readonly auto = inject(AutoDownloadService);
-  readonly entries = computed(() => groupDownloads(this.items()));
+  readonly entries = this.library.entries;
   readonly pausable = computed(() => this.items().filter((t) => !t.book && isPausable(t.status)));
   readonly paused = computed(() => this.items().filter((t) => t.status === 'paused'));
 

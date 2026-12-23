@@ -2646,6 +2646,7 @@
     "total_used": "{{size}} usados",
     "total_free": "{{size}} livres",
     "waiting_wifi": "Aguardando Wi-Fi",
+    "waiting_network": "Aguardando a rede",
     "delete_all": "Excluir tudo",
     "other_episodes": "Outros episódios",
     "confirm_delete_many": "Excluir {{count}} downloads? Os arquivos serão removidos deste dispositivo.",

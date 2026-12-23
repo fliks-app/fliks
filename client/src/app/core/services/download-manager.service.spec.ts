@@ -1,169 +1,135 @@
+import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManagerService, pickRung } from './download-manager.service';
-import { PushService } from './push.service';
 import { StreamingApiService } from './api/streaming-api.service';
-import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
-import { OfflineStorageService } from './offline-storage.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
-import { DownloadNotificationService } from './download-notification.service';
 import { AuthService } from './auth.service';
-import { BrowserDeviceProfileService } from './browser-device-profile.service';
-import type { EngineTraits } from './engine-traits';
-import { AppSettingsService } from './app-settings.service';
 import { DownloadSettingsService } from './download-settings.service';
+import { DownloadAssetsService } from './download-assets.service';
 import { ImageCacheService } from './image-cache.service';
-import { ServerConfigService } from './server-config.service';
 import { NetworkService } from './network.service';
+import { ToastService } from './toast.service';
+import type { TransportEvent } from './download-transport/download-transport';
+import { VIDEO_TRANSPORT } from './download-transport/video-transport';
+import { FilesDownloadTransport } from './download-transport/files-download-transport';
 
-const source = { width: 1920, height: 1080, crop: { x: 0, y: 140, width: 1920, height: 800 } };
-
-async function download(pi: object): Promise<DownloadTask> {
-  let saved: DownloadTask[] = [];
-  TestBed.configureTestingModule({
-    providers: [
-      DownloadManagerService,
-      {
-        provide: StreamingApiService,
-        useValue: { getPlaybackInfo: () => Promise.resolve(pi), resolveDownloadUrl: () => 'https://x/master.m3u8' },
-      },
-      { provide: SubtitlesApiService, useValue: {} },
-      { provide: MediaService, useValue: {} },
-      { provide: OfflineStorageService, useValue: {} },
-      { provide: DownloadCacheService, useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t) } },
-      { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject(), startDownload: vi.fn() } },
-      { provide: AuthService, useValue: { ensureStreamToken: () => Promise.resolve(), playbackTokenFor: () => 't' } },
-      { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}) } },
-      { provide: TranslateService, useValue: { instant: (k: string) => k } },
-      { provide: AppSettingsService, useValue: {} },
-      { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
-      { provide: DownloadSettingsService, useValue: {} },
-      { provide: ServerConfigService, useValue: { isNative: false } },
-      { provide: NetworkService, useValue: { isOnline: () => false } },
-      { provide: PushService, useValue: { askInContext: vi.fn() } },
-    ],
-  });
-  const service = TestBed.inject(DownloadManagerService);
-  vi.spyOn(service as any, 'enqueueWeb').mockImplementation(() => {});
-  await service.createDownload(1, '1080p', 'Title');
-  return saved[0];
-}
-
-describe('DownloadManagerService, offline crop metadata', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('persists the rectangle and source size for a copy stream', async () => {
-    const task = await download({ videoCopyStream: true, source });
-    expect(task.offlineCrop).toEqual({
-      x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080,
-    });
-  });
-
-  it('persists nothing for a re-encode, the server already cropped it', async () => {
-    const task = await download({ videoCopyStream: false, source });
-    expect(task.offlineCrop).toBeUndefined();
-  });
+/** A platform that does nothing; tests drive it through `events`. */
+const fakeTransport = () => ({
+  events: new Subject<TransportEvent>(),
+  restartable: true,
+  prepare: async (t: DownloadTask) => ({ hlsUrl: 'u' }),
+  start: vi.fn(async (_: DownloadTask) => {}),
+  pause: vi.fn(async (_: DownloadTask) => {}),
+  resume: vi.fn(async (_: DownloadTask) => ({})),
+  remove: vi.fn(async (_: DownloadTask) => {}),
+  reconcile: async () => async (t: DownloadTask) => ({ kind: 'running' as const, status: t.status, progress: t.progress }),
+  localSource: async () => null,
+  size: async () => null,
 });
 
-describe('DownloadManagerService, offline subtitle identity', () => {
-  afterEach(() => TestBed.resetTestingModule());
+const task = (id: number, status: DownloadTask['status'], progress = 0): DownloadTask => ({
+  id, mediaId: 0, mediaFileId: id * 10, quality: '1080p', status, progress, createdAt: '',
+});
 
-  /** Runs the subtitle pre-download of task 5 over `rows`; returns the stored entries and the URLs fetched. */
-  async function preDownload(rows: object[], traits: EngineTraits = { supportsAbr: true }, onStore = () => {}) {
-    let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
-    const fetched: string[] = [];
-    const deleted: string[] = [];
+describe('DownloadManagerService states', () => {
+  const settle = async () => {
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  async function setup(tasks: DownloadTask[]) {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const video = fakeTransport();
+    const toast = { error: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
-        DownloadManagerService,
-        {
-          provide: StreamingApiService,
-          useValue: {
-            getEmbeddedSubtitleUrl: (_: number, i: number) => `emb-${i}.vtt`,
-            getEmbeddedSubtitleDownloadUrl: (_: number, i: number) => `emb-${i}/download`,
-            getSubtitleUrl: (_: number, id: number) => `ext-${id}.vtt`,
-            getSubtitleDownloadUrl: (_: number, id: number) => `ext-${id}/download`,
-          },
-        },
-        { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
-        { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [] }) } },
-        {
-          provide: OfflineStorageService,
-          useValue: {
-            downloadSmallFile: (url: string) => (fetched.push(url), onStore(), Promise.resolve(true)),
-            deleteSmallFile: (key: string) => (deleted.push(key), Promise.resolve()),
-          },
-        },
-        {
-          provide: DownloadCacheService,
-          useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t), drop: () => (saved = []) },
-        },
-        { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject() } },
-        { provide: AuthService, useValue: {} },
-        { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => traits } },
-        { provide: TranslateService, useValue: { instant: (k: string) => k, currentLang: () => 'en', fallbackLang: () => 'en' } },
-        { provide: AppSettingsService, useValue: { showSubtitleFormat: () => false } },
-        { provide: ImageCacheService, useValue: { prefetch: () => Promise.resolve(), pin: vi.fn(), unpin: vi.fn() } },
+        { provide: VIDEO_TRANSPORT, useValue: video },
+        { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
+        { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), remove: async () => {} } },
+        { provide: StreamingApiService, useValue: { stopSession: async () => {} } },
+        { provide: MediaService, useValue: {} },
+        { provide: ToastService, useValue: toast },
+        { provide: TranslateService, useValue: { instant: (k: string) => k } },
+        { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
-        { provide: ServerConfigService, useValue: { isNative: false } },
-        { provide: NetworkService, useValue: { isOnline: () => false } },
-        { provide: PushService, useValue: { askInContext: vi.fn() } },
+        { provide: AuthService, useValue: { user: signal({ id: 1 }), sessionEpoch: () => 0, isAuthenticated: () => true } },
       ],
     });
-    await (TestBed.inject(DownloadManagerService) as any).preDownloadSubtitles(5);
-    return { stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted };
+    TestBed.inject(DownloadCacheService).save(tasks);
+    const service = TestBed.inject(DownloadManagerService);
+    await settle();
+    const states = () => service.tasks().map((t) => t.status);
+    return { service, video, toast, states, network: TestBed.inject(NetworkService) };
   }
 
-  const bitmaps = [
-    { id: 50, mediaFileId: 9, language: 'fr', relativePath: null, streamIndex: 4, codec: 'hdmv_pgs_subtitle' },
-    { id: 51, mediaFileId: 9, language: 'fr', relativePath: 'a.sup', streamIndex: null, codec: 'hdmv_pgs_subtitle' },
-    { id: 52, mediaFileId: 9, language: 'fr', relativePath: 'a.idx', streamIndex: null, codec: 'dvd_subtitle' },
-  ];
-
-  it('records each subtitle\'s online id and descriptors, so offline playback ranks and labels it like online', async () => {
-    const { stored } = await preDownload([
-      { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' },
-      { id: 41, mediaFileId: 9, language: 'en', relativePath: null, streamIndex: 3, codec: 'subrip', forced: true },
-    ]);
-
-    expect(stored.map((s) => s.trackKey)).toEqual(['ext-40', 'emb-3']);
-    expect(stored[1]).toMatchObject({ forced: true, hearingImpaired: false, codec: 'subrip' });
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
   });
 
-  it('fetches text tracks before bitmap ones', async () => {
-    const text = { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' };
-    const { fetched } = await preDownload([bitmaps[0], text], { supportsAbr: false, sideloadsImageSubtitles: true });
-
-    expect(fetched).toEqual(['ext-40.vtt', 'emb-4/download']);
+  it('holds running transfers in offline mode and resumes them after, the paused one aside', async () => {
+    const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
+    network.setOfflineMode(true);
+    await settle();
+    expect(states()).toEqual(['waiting_network', 'paused']);
+    expect(video.pause.mock.calls.map((c) => c[0].id)).toEqual([1]);
+    video.events.next({ id: 1, type: 'progress', progress: 40, state: 'paused' });
+    expect(states()[0]).toBe('waiting_network');
+    network.setOfflineMode(false);
+    await settle();
+    expect(states()).toEqual(['downloading', 'paused']);
+    expect(video.resume.mock.calls.map((c) => c[0].id)).toEqual([1]);
   });
 
-  it('stops and drops the file it just stored when the download is deleted meanwhile', async () => {
-    let cache!: DownloadCacheService;
-    const { fetched, deleted } = await preDownload(
-      bitmaps,
-      { supportsAbr: false, sideloadsImageSubtitles: true },
-      () => (cache ??= TestBed.inject(DownloadCacheService), (cache as any).drop()),
-    );
-
-    expect(fetched).toEqual(['emb-4/download']);
-    expect(deleted).toEqual(['sub-9-50']);
+  it('waits for the network on a cut and tries again, never a failure', async () => {
+    const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
+    video.events.next({ id: 1, type: 'failed', failure: 'network' });
+    video.events.next({ id: 2, type: 'failed', failure: 'network' });
+    expect(states()).toEqual(['waiting_network', 'paused']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(states()).toEqual(['downloading', 'paused']);
+    video.events.next({ id: 1, type: 'failed', failure: 'network' });
+    network.linkChanges.update((n) => n + 1);
+    await settle();
+    expect(states()).toEqual(['downloading', 'paused']);
   });
 
-  it('keeps bitmap tracks as files of their own where the engine loads one, VobSub pairs aside', async () => {
-    const { stored, fetched } = await preDownload(bitmaps, { supportsAbr: false, sideloadsImageSubtitles: true });
-
-    expect(fetched).toEqual(['emb-4/download', 'ext-51/download']);
-    expect(stored.map((s) => s.trackKey)).toEqual(['emb-4', 'ext-51']);
+  it('keeps waiting when the resume itself fails, and tries again', async () => {
+    const { video, states, network } = await setup([task(1, 'downloading', 40)]);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    video.events.next({ id: 1, type: 'failed', failure: 'network' });
+    video.resume.mockRejectedValueOnce(new Error('no answer'));
+    network.linkChanges.update((n) => n + 1);
+    await settle();
+    expect(states()).toEqual(['waiting_network']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(states()).toEqual(['downloading']);
   });
 
-  it('skips bitmap tracks where the engine only draws them from the container', async () => {
-    const { stored, fetched } = await preDownload(bitmaps, { supportsAbr: true, supportsImageSubtitles: true });
+  it('keeps the reason of a failure that needs the user', async () => {
+    const { video, toast, service } = await setup([task(1, 'downloading', 40)]);
+    video.events.next({ id: 1, type: 'failed', failure: 'quota' });
+    expect(service.tasks()[0]).toMatchObject({ status: 'failed', failure: 'quota' });
+    expect(toast.error).toHaveBeenCalledWith('errors.downloads_at_capacity');
+  });
 
-    expect(fetched).toEqual([]);
-    expect(stored).toEqual([]);
+  it('gives the speed and time left of a running transfer', async () => {
+    const { video, service } = await setup([task(1, 'downloading')]);
+    const tick = (bytesDone: number) => video.events.next({ id: 1, type: 'progress', progress: 0, state: 'downloading', bytesDone, bytesTotal: 1000 });
+    tick(0);
+    expect(service.rate(1)).toBeNull();
+    vi.advanceTimersByTime(1000);
+    tick(100);
+    expect(service.rate(1)).toEqual({ bytesPerSecond: 100, secondsLeft: 9 });
+    expect(service.totals()).toEqual({ bytesPerSecond: 100, secondsLeft: 9 });
+    video.events.next({ id: 1, type: 'done' });
+    expect(service.rate(1)).toBeNull();
+    expect(service.totals()).toBeNull();
   });
 });
 
@@ -181,20 +147,14 @@ describe('DownloadManagerService.createMany', () => {
               Promise.resolve(offered[id].map((key) => ({ key, label: key, estimatedSize: 1 }))),
           },
         },
-        { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
-        { provide: OfflineStorageService, useValue: {} },
         { provide: DownloadCacheService, useValue: { load: () => onDevice } },
-        { provide: DownloadNotificationService, useValue: { nativeEvents: new Subject() } },
         { provide: AuthService, useValue: {} },
-        { provide: BrowserDeviceProfileService, useValue: {} },
         { provide: TranslateService, useValue: {} },
-        { provide: AppSettingsService, useValue: {} },
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
-        { provide: ServerConfigService, useValue: { isNative: false } },
-        { provide: NetworkService, useValue: { isOnline: () => false } },
-        { provide: PushService, useValue: { askInContext: vi.fn() } },
+        { provide: VIDEO_TRANSPORT, useValue: fakeTransport() },
+        { provide: FilesDownloadTransport, useValue: fakeTransport() },
       ],
     });
     const service = TestBed.inject(DownloadManagerService);

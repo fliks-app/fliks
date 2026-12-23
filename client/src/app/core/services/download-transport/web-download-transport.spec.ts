@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OfflineStorageService } from './offline-storage.service';
-import { AuthService } from './auth.service';
-import { DownloadCacheService } from './download-cache.service';
-import { DownloadNotificationService } from './download-notification.service';
-import { scopeHash } from '../utils/scope-hash';
+import { WebDownloadTransport } from './web-download-transport';
+import { StreamingApiService } from '../api/streaming-api.service';
+import { AuthService } from '../auth.service';
+import { BrowserDeviceProfileService } from '../browser-device-profile.service';
+import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
+import { DownloadSettingsService } from '../download-settings.service';
+import { scopeHash } from '../../utils/scope-hash';
 
 const shakaMock = vi.hoisted(() => ({ listener: null as null | ((e: unknown) => void), store: vi.fn() }));
 vi.mock('shaka-player', () => ({
@@ -42,21 +44,18 @@ function service(scope: string) {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { accessToken: 't' } },
-      { provide: DownloadNotificationService, useValue: {} },
-      { provide: DownloadCacheService, useValue: { scopeSuffix: () => scope, load: () => [] } },
+      { provide: StreamingApiService, useValue: {} },
+      { provide: BrowserDeviceProfileService, useValue: {} },
+      { provide: DownloadSettingsService, useValue: {} },
+      { provide: DownloadCacheService, useValue: { scopeSuffix: () => scope } },
     ],
   });
-  return TestBed.inject(OfflineStorageService);
+  return TestBed.inject(WebDownloadTransport);
 }
 
-describe('scopeHash', () => {
-  it('is stable and differs per scope', () => {
-    expect(scopeHash('a::1')).toBe(scopeHash('a::1'));
-    expect(scopeHash('a::1')).not.toBe(scopeHash('b::1'));
-  });
-});
+const task = { id: 1, mediaFileId: 1, hlsUrl: 'http://x/m.m3u8', media: { title: 't' } } as DownloadTask;
 
-describe('OfflineStorageService sidecar scoping', () => {
+describe('WebDownloadTransport sidecar scoping', () => {
   beforeEach(() => {
     store.clear();
     vi.stubGlobal('caches', fakeCaches);
@@ -65,26 +64,26 @@ describe('OfflineStorageService sidecar scoping', () => {
   });
 
   it('writes under a scope-prefixed key so two servers do not collide', async () => {
-    await service('a::1').downloadSmallFile('http://x/s.vtt?token=t', 'sub-1-2');
-    await service('b::1').downloadSmallFile('http://x/s.vtt?token=t', 'sub-1-2');
+    await service('a::1').sidecars.save('http://x/s.vtt?token=t', 'sub-1-2');
+    await service('b::1').sidecars.save('http://x/s.vtt?token=t', 'sub-1-2');
     expect([...store.keys()]).toEqual([`${scopeHash('a::1')}-sub-1-2`, `${scopeHash('b::1')}-sub-1-2`]);
   });
 
   it('deleting on one server leaves the other copy', async () => {
-    await service('a::1').downloadSmallFile('http://x/s.vtt?token=t', 'sub-1-2');
-    await service('b::1').downloadSmallFile('http://x/s.vtt?token=t', 'sub-1-2');
-    await service('a::1').deleteSmallFile('sub-1-2');
+    await service('a::1').sidecars.save('http://x/s.vtt?token=t', 'sub-1-2');
+    await service('b::1').sidecars.save('http://x/s.vtt?token=t', 'sub-1-2');
+    await service('a::1').sidecars.remove('sub-1-2');
     expect([...store.keys()]).toEqual([`${scopeHash('b::1')}-sub-1-2`]);
   });
 
   it('still reads a file saved before names carried the scope', async () => {
     store.set('sub-1-2', 'WEBVTT');
-    expect(await service('a::1').getSmallFileUrl('sub-1-2')).toBe('blob:x');
-    expect(await service('a::1').getSmallFileUrl('sub-9-9')).toBeNull();
+    expect(await service('a::1').sidecars.playerUrl('sub-1-2')).toBe('blob:x');
+    expect(await service('a::1').sidecars.playerUrl('sub-9-9')).toBeNull();
   });
 });
 
-describe('OfflineStorageService.shakaStore relocation', () => {
+describe('WebDownloadTransport.shakaStore relocation', () => {
   const restartEvent = (body: string | Uint8Array = '{"code":"download_restart"}') => ({
     preventDefault: vi.fn(),
     error: { data: ['u', 409, body, {}] },
@@ -100,7 +99,7 @@ describe('OfflineStorageService.shakaStore relocation', () => {
     shakaMock.store
       .mockImplementationOnce(() => ({ promise: (shakaMock.listener!(ev), Promise.reject(new Error('409'))) }))
       .mockImplementationOnce(() => ({ promise: Promise.resolve({ offlineUri: 'offline:1' }) }));
-    const uri = await service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined);
+    const uri = await service('a::1').shakaStore(task, () => undefined);
     expect(uri).toBe('offline:1');
     expect(ev.preventDefault).toHaveBeenCalled();
     expect(shakaMock.store.mock.calls.map((c) => c[0])).toEqual(['http://x/m.m3u8', 'http://x/m.m3u8']);
@@ -111,13 +110,13 @@ describe('OfflineStorageService.shakaStore relocation', () => {
     shakaMock.store
       .mockImplementationOnce(() => ({ promise: (shakaMock.listener!(ev), Promise.reject(new Error('409'))) }))
       .mockImplementationOnce(() => ({ promise: Promise.resolve({ offlineUri: 'offline:1' }) }));
-    await service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined);
+    await service('a::1').shakaStore(task, () => undefined);
     expect(ev.preventDefault).toHaveBeenCalled();
   });
 
   it('does not restart on another failure', async () => {
     shakaMock.store.mockImplementation(() => ({ promise: Promise.reject(new Error('boom')) }));
-    await expect(service('a::1').shakaStore('http://x/m.m3u8', 1, { title: 't' }, () => undefined)).rejects.toThrow('boom');
+    await expect(service('a::1').shakaStore(task, () => undefined)).rejects.toThrow('boom');
     expect(shakaMock.store).toHaveBeenCalledTimes(1);
   });
 });

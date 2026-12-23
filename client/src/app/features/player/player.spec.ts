@@ -26,7 +26,7 @@ import { RemotePlaybackTarget } from '../../core/services/remote-playback-target
 import { CastSettingsService } from '../../core/services/cast-settings.service';
 import { NativeEngine } from '../../core/services/playback-engine/native-engine';
 import { TizenEngine } from '../../core/services/playback-engine/tizen-engine';
-import { OfflineStorageService } from '../../core/services/offline-storage.service';
+import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { AutoDownloadService } from '../../core/services/auto-download.service';
 import { NetworkService } from '../../core/services/network.service';
@@ -389,7 +389,7 @@ async function createHarness(opts: {
           isDesktopNative: () => false,
         },
       },
-      { provide: OfflineStorageService, useValue: { getLocalUrl: vi.fn(), getSmallFileNativeUri: vi.fn() } },
+      { provide: DownloadManagerService, useValue: { tasks: () => [], localSource: vi.fn(async () => null), playerFileUrl: vi.fn(async () => null) } },
       {
         provide: OfflinePlaybackSyncService,
         useValue: { queue: vi.fn(), record: vi.fn(), owesWatched: () => false, resumePositionFor: vi.fn(() => null) },
@@ -3718,7 +3718,7 @@ describe('PlayerComponent offline subtitle order', () => {
     (TestBed.inject(DownloadCacheService) as any).load = () => [
       { mediaFileId: MAIN_FILE_ID, status: 'ready', offlineSubtitles: subtitles },
     ];
-    (TestBed.inject(OfflineStorageService) as any).getSmallFileNativeUri = async (key: string) => `file://${key}`;
+    (TestBed.inject(DownloadManagerService) as any).playerFileUrl = async (key: string) => `file://${key}`;
     return h;
   }
 
@@ -4537,7 +4537,8 @@ describe('PlayerComponent launching a download', () => {
         reject = ko;
       }) as never,
     );
-    vi.mocked(TestBed.inject(OfflineStorageService).getLocalUrl).mockResolvedValue('offline:1');
+    (TestBed.inject(DownloadCacheService) as any).load = () => [{ mediaFileId: MAIN_FILE_ID, status: 'ready' }];
+    vi.mocked(TestBed.inject(DownloadManagerService).localSource).mockResolvedValue({ url: 'offline:1' });
     vi.mocked(TestBed.inject(OfflinePlaybackSyncService).resumePositionFor).mockReturnValue({
       mediaId: MEDIA_ID, mediaFileId: MAIN_FILE_ID, positionSeconds: localAt, durationSeconds: 1000, updatedAt: 1_000_000,
     });

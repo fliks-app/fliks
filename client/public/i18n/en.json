@@ -2646,6 +2646,7 @@
     "total_used": "{{size}} used",
     "total_free": "{{size}} free",
     "waiting_wifi": "Waiting for Wi-Fi",
+    "waiting_network": "Waiting for the network",
     "delete_all": "Delete all",
     "other_episodes": "Other episodes",
     "confirm_delete_many": "Delete {{count}} downloads? The files will be removed from this device.",

@@ -1,4 +1,4 @@
-import { downloadEpisode, type DownloadTask } from '../../core/services/download-cache.service';
+import { downloadEpisode, type DownloadTask } from './download-cache.service';
 
 export interface SeasonGroup<T extends DownloadTask = DownloadTask> {
   /** Null for episodes whose season could not be determined. */

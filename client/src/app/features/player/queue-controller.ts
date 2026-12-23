@@ -5,7 +5,7 @@ import type { Media } from '../../core/services/api/media.service';
 import { MediaService } from '../../core/services/api/media.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { DeviceService } from '../../core/services/device.service';
-import { DownloadCacheService } from '../../core/services/download-cache.service';
+import { DeviceLibraryService } from '../../core/services/device-library.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { NotificationLike } from '../../core/services/notification-like';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
@@ -17,7 +17,7 @@ import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
-import { buildDownloadedSeriesQueueItems, buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
+import { buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
 
 export interface QueueHost {
   media(): Media | null;
@@ -54,7 +54,7 @@ export class QueueController {
   private readonly toast = inject(ToastService);
   private readonly party = inject(PartyService);
   private readonly translate = inject(TranslateService);
-  private readonly downloads = inject(DownloadCacheService);
+  private readonly library = inject(DeviceLibraryService);
   private host!: QueueHost;
 
   readonly notificationLike = new NotificationLike(inject(LikesApiService));
@@ -147,7 +147,7 @@ export class QueueController {
   private seriesItems(): QueueItem[] {
     const m = this.host.media();
     if (m) return buildSeriesQueueItems(m);
-    return this.host.served() ? [] : buildDownloadedSeriesQueueItems(this.downloads.load(), this.host.mediaId());
+    return this.host.served() ? [] : this.library.episodeQueue(this.host.mediaId());
   }
 
   /** Moves the cursor to the item an output switched to on its own. */
