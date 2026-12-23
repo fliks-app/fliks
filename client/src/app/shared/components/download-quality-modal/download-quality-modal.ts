@@ -61,7 +61,8 @@ export class DownloadQualityModalComponent {
   /** Offered rung closest to the user's default; highlighted, not started. */
   readonly preselected = computed(() => {
     const key = this.settings.defaultQuality();
-    if (!key || key === 'original') return key || null;
+    if (!key) return null;
+    if (key === 'original' && this.keepsOriginal) return key;
     return pickRung(this.qualities(), key)?.key ?? null;
   });
   readonly loading = signal(false);

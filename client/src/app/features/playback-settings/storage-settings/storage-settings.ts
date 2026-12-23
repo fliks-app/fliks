@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -8,9 +8,11 @@ import { DownloadCacheService } from '../../../core/services/download-cache.serv
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ServerCacheService } from '../../../core/services/server-cache.service';
 import {
+  DEFAULT_QUALITY_CHOICES,
   DownloadSettingsService,
   MAX_CONCURRENT_CHOICES,
 } from '../../../core/services/download-settings.service';
+import { VIDEO_TRANSPORT } from '../../../core/services/download-transport/video-transport';
 import { Capacitor } from '@capacitor/core';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
 import { DownloadRulesComponent } from '../../../shared/components/download-rules/download-rules';
@@ -37,8 +39,13 @@ export class StorageSettingsPageComponent {
   readonly showConcurrency = !this.device.isDesktopNative();
   readonly concurrencyChoices = MAX_CONCURRENT_CHOICES;
   readonly maxConcurrent = this.downloadSettings.maxConcurrent;
-  readonly qualityChoices = this.downloadSettings.qualityChoices();
-  readonly defaultQuality = this.downloadSettings.defaultQuality;
+  private readonly keepsOriginal = inject(VIDEO_TRANSPORT).keepsOriginal;
+  /** Where the file is not kept, "original" means the same as best: not offered, shown as best. */
+  readonly qualityChoices = DEFAULT_QUALITY_CHOICES.filter((c) => c !== 'original' || this.keepsOriginal);
+  readonly defaultQuality = computed(() => {
+    const quality = this.downloadSettings.defaultQuality();
+    return quality === 'original' && !this.keepsOriginal ? '' : quality;
+  });
   readonly wifiOnly = this.downloadSettings.wifiOnly;
   readonly autoNextVolume = this.downloadSettings.autoNextVolume;
   readonly autoDeleteBooks = this.downloadSettings.autoDeleteBooks;
