@@ -126,8 +126,6 @@
       <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
     </button>
   </div>
-  <app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
-  <app-prepare-trip-modal #prepareTrip />
 
   @if (items().length === 0) {
     <div class="text-center py-12 text-base-content/60">
@@ -161,17 +159,6 @@
               <p class="text-sm text-base-content/60 tabular-nums">{{ speed() }}</p>
             }
           </div>
-          @if (pausable().length > 0) {
-            <button type="button" class="btn btn-sm" (click)="pauseAll()">
-              <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
-              {{ 'downloads.pause_all' | translate }}
-            </button>
-          } @else if (paused().length > 0) {
-            <button type="button" class="btn btn-sm" (click)="resumeAll()">
-              <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
-              {{ 'downloads.resume_all' | translate }}
-            </button>
-          }
         </div>
         @for (task of shownTransfers(); track task.id) {
           <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task, poster: !task.episodeLabel }" />
@@ -312,3 +299,7 @@
     }
   }
 </div>
+
+<!-- Outside the column: an empty host there still takes a gap. -->
+<app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
+<app-prepare-trip-modal #prepareTrip />

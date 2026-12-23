@@ -30,6 +30,8 @@ const task = (id: number, status: DownloadTask['status'], progress = 0): Downloa
 });
 
 const play = vi.fn();
+const pauseAll = vi.fn();
+const resumeAll = vi.fn();
 
 function setup(initial: DownloadTask[], isTv = false) {
   const tasks = signal(initial);
@@ -38,7 +40,19 @@ function setup(initial: DownloadTask[], isTv = false) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, percent: () => null, pausable: () => [], paused: () => [], rate: () => null, totals: () => null } },
+      {
+        provide: DownloadManagerService,
+        useValue: {
+          tasks,
+          percent: () => null,
+          pausable: () => tasks().filter((t) => t.status === 'downloading'),
+          paused: () => tasks().filter((t) => t.status === 'paused'),
+          pauseAll,
+          resumeAll,
+          rate: () => null,
+          totals: () => null,
+        },
+      },
       { provide: DownloadAssetsService, useValue: { refreshAllArtwork: vi.fn() } },
       { provide: OfflinePlaybackSyncService, useValue: { progressFor: () => ({ positionS: 60, percent: 40, watched: false }) } },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
@@ -85,14 +99,33 @@ describe('DownloadsComponent', () => {
     expect(offered(tv.fixture.nativeElement)).toBe(false);
   });
 
+  const openMenu = (el: HTMLElement) => {
+    el.querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
+    return TestBed.inject(CardActionsService).actions()!;
+  };
+  const always = ['downloads.select', 'app_settings.nav.storage'];
+
   it.each([
-    [false, ['downloads.trip.title', 'downloads.select', 'app_settings.nav.storage']],
-    [true, ['downloads.select', 'app_settings.nav.storage']],
-  ])('holds its actions in the ⋮ menu (TV: %s)', async (isTv, labels) => {
-    const { fixture } = setup([task(1, 'ready', 100)], isTv);
+    ['running', false, ['downloading', 'paused'], ['downloads.pause_all', 'downloads.trip.title', ...always]],
+    ['all paused', false, ['paused'], ['downloads.resume_all', 'downloads.trip.title', ...always]],
+    ['neither', false, ['ready'], ['downloads.trip.title', ...always]],
+    ['TV', true, ['downloading'], ['downloads.pause_all', ...always]],
+  ] as const)('holds its actions in the ⋮ menu (%s)', async (_, isTv, statuses, labels) => {
+    const { fixture } = setup(statuses.map((status, i) => task(i + 1, status)), isTv);
     await fixture.whenStable();
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
-    expect(TestBed.inject(CardActionsService).actions()!.map((x) => x.labelKey)).toEqual(labels);
+    expect(openMenu(fixture.nativeElement).map((x) => x.labelKey)).toEqual(labels);
+  });
+
+  it('pauses and resumes all from the menu, not while selecting', async () => {
+    const { tasks, fixture, component } = setup([task(1, 'downloading', 5)]);
+    await fixture.whenStable();
+    openMenu(fixture.nativeElement)[0].run();
+    expect(pauseAll).toHaveBeenCalled();
+    tasks.set([task(1, 'paused', 5)]);
+    openMenu(fixture.nativeElement)[0].run();
+    expect(resumeAll).toHaveBeenCalled();
+    component.toggleSelectMode();
+    expect(openMenu(fixture.nativeElement).map((x) => x.labelKey)).not.toContain('downloads.resume_all');
   });
 
   it('keeps the way out of a selection on the page', async () => {
