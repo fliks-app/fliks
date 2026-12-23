@@ -87,6 +87,25 @@ export function bufferAheadOf(video: Pick<HTMLVideoElement, 'buffered' | 'curren
   return null;
 }
 
+/** Moves a `<video>`: resolves on `seeked`, or on `emptied` when a load drops the seek. */
+export function seekVideo(video: HTMLVideoElement, position: number): Promise<void> {
+  return new Promise((resolve) => {
+    // Without metadata the assignment only sets the start position: no `seeked` follows.
+    const hasMedia = video.readyState !== 0;
+    const done = () => {
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('emptied', done);
+      resolve();
+    };
+    if (hasMedia) {
+      video.addEventListener('seeked', done);
+      video.addEventListener('emptied', done);
+    }
+    video.currentTime = position;
+    if (!hasMedia) resolve();
+  });
+}
+
 /** False when the engine measured nothing yet: such a sample is not worth a `qoe` block. */
 export function hasQoeData(s: EngineQoeSample): boolean {
   return [
@@ -299,6 +318,7 @@ export interface PlaybackEngine {
   /** Release / reacquire the decoder while the app is hidden (Home, input switch, standby). */
   suspend?(): void;
   restore?(): void;
+  /** Resolves once the seek has landed, or never will: a new load, an error. */
   seek(position: number): Promise<void>;
 
   // ── State (sync getters) ──

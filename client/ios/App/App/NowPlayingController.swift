@@ -13,6 +13,11 @@ final class NowPlayingController {
     var intercept: ((_ command: String, _ value: Double) -> Bool)?
     /// Seconds cut off the end of the current item (a crossfade hands over there); 0 shows the full duration.
     var fadeOut: () -> Double = { 0 }
+    /// Moves the player for a lock-screen seek; an owner that tracks its seeks sets its own.
+    var seekPlayer: (AVPlayer, Double, @escaping () -> Void) -> Void = { player, seconds, done in
+        let cmTime = CMTime(seconds: seconds, preferredTimescale: 1000)
+        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero) { _ in DispatchQueue.main.async(execute: done) }
+    }
 
     private weak var player: AVPlayer?
     private var durationObserver: NSKeyValueObservation?
@@ -30,7 +35,7 @@ final class NowPlayingController {
     private var interrupted = false
     private var wasPlaying = false
 
-    init(emitEvent: @escaping (String) -> Void, didSeek: @escaping () -> Void, mediaType: MPNowPlayingInfoMediaType = .video) {
+    init(emitEvent: @escaping (String) -> Void, didSeek: @escaping () -> Void = {}, mediaType: MPNowPlayingInfoMediaType = .video) {
         self.emitEvent = emitEvent
         self.didSeek = didSeek
         self.mediaType = mediaType
@@ -260,15 +265,9 @@ final class NowPlayingController {
         var target = max(seconds, 0)
         let duration = player.currentItem?.duration.seconds ?? 0
         if duration.isFinite, duration > 0 { target = min(target, duration) }
-        player.seek(
-            to: CMTime(seconds: target, preferredTimescale: 1000),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        ) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.publish()
-                self?.didSeek()
-            }
+        seekPlayer(player, target) { [weak self] in
+            self?.publish()
+            self?.didSeek()
         }
         publish()
     }

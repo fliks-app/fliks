@@ -11,6 +11,7 @@ import {
   SeekRange,
   TextTrackHandle,
   VariantTrack,
+  seekVideo,
 } from './playback-engine';
 import { normalizeLangCode } from '../../utils/language.utils';
 import type { TimeRange } from '../../utils/edl-policy';
@@ -238,9 +239,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
 
   async seek(position: number): Promise<void> {
-    if (this.video) {
-      this.video.currentTime = position;
-    }
+    if (this.video) await seekVideo(this.video, position);
   }
 
   // ─── State (sync getters / setters) ────────────────────────────────

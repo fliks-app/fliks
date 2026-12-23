@@ -248,8 +248,10 @@ describe('TizenEngine start position', () => {
     const av = avplay(0);
     const engine = new TizenEngine();
     const loading = engine.load('http://x/file.mkv');
-    await engine.seek(50);
+    let landed = false;
+    void engine.seek(50).then(() => (landed = true));
     expect(av.seekTo).not.toHaveBeenCalled();
+    expect(landed).toBe(false);
     av.prepare();
     await loading;
     await Promise.resolve();

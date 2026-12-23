@@ -11,7 +11,7 @@ import type {
 } from '../../shared/contract';
 import { mpvStreamOptions } from './stream-options';
 import { muteFilterCommands } from './edl-filter';
-import { FirstFrameGate } from './first-frame-gate';
+import { FirstFrameGate, SEEK_TIMEOUT_MS } from './first-frame-gate';
 import { mpvLoadRequest, type MpvLoadRequest } from './load-options';
 import { assOverride, mpvSubtitleProps } from './subtitle-style';
 import { mapTrackList, parseTracks, type MpvTrack } from './tracks';
@@ -58,6 +58,7 @@ type AddonEvent = {
 export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> implements PlayerBackend {
   private readonly qoe = new QoeReader();
   private readonly firstFrameGate = new FirstFrameGate();
+  private readonly seekGate = new FirstFrameGate();
   private readonly errorLog = new MpvErrorLog();
   private sawFirstFrame = false;
   private muteRanges: DesktopMuteRange[] = [];
@@ -106,6 +107,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
       case 'firstFrame':
         // Every seek restarts playback: only the first one of a load is the frame.
         this.firstFrameGate.release();
+        this.seekGate.release();
         this.errorLog.reset();
         if (!this.sawFirstFrame) {
           this.sawFirstFrame = true;
@@ -118,6 +120,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
         break;
       case 'error':
         this.firstFrameGate.release();
+        this.seekGate.release();
         this.emit('error', this.errorLog.payload(raw.message ?? 'error'));
         break;
       default:
@@ -130,6 +133,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     this.sawFirstFrame = false;
     this.errorLog.reset();
     this.last = { position: 0, duration: 0, buffered: 0 };
+    this.seekGate.release();
     // Global property: always written, or the previous file's rectangle would crop the next one.
     this.addon.setProperty('video-crop', opts.videoCrop ?? '');
     this.addon.setProperty('speed', '1');
@@ -148,11 +152,14 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
 
   async seek(position: number): Promise<void> {
     // In place; a far seek in a multi-audio transcode reloads one level up.
+    const landed = this.seekGate.wait(SEEK_TIMEOUT_MS);
     this.addon.command(['seek', String(position), 'absolute']);
+    await landed;
   }
 
   async stop(): Promise<void> {
     this.firstFrameGate.release();
+    this.seekGate.release();
     this.sawFirstFrame = false;
     this.last = { position: 0, duration: 0, buffered: 0 };
     const { commands } = muteFilterCommands([], this.muteFilterCount);
@@ -226,6 +233,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
   async destroy(): Promise<void> {
     this.muteRanges = [];
     this.firstFrameGate.release();
+    this.seekGate.release();
     this.platform.destroy();
   }
 }

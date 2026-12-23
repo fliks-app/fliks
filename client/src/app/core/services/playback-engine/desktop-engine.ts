@@ -138,6 +138,8 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
   private async open(opts: DesktopLoadOptions): Promise<void> {
     this.currentLoad = opts;
     await this.bridge.load(opts);
+    // The position may not have been pushed yet: a loaded engine reports where it starts.
+    this._currentTime ||= opts.startTime ?? 0;
     if (this._subtitleStyle) {
       await this.bridge.setSubtitleStyle(this._subtitleStyle);
     }
@@ -170,7 +172,7 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
   async seek(position: number): Promise<void> {
     if (this.dead) return;
     await this.bridge.seek(position);
-    // No optimistic _currentTime: pollSeekConverge would drop seekLocked before the seek lands; the real position arrives via timeUpdate.
+    // No optimistic _currentTime: the landed position arrives via timeUpdate.
   }
 
   // ── State ──

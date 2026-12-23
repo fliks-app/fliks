@@ -177,3 +177,28 @@ describe('WebOsEngine audio tracks', () => {
     expect(new Set(ids).size).toBe(3);
   });
 });
+
+describe('WebOsEngine reload-seek', () => {
+  it('lands once the reload has, not when it is asked for', async () => {
+    vi.useFakeTimers();
+    try {
+      const engine = new WebOsEngine();
+      let loaded!: () => void;
+      const reload = vi.fn(() => new Promise<void>((r) => (loaded = r)));
+      Object.assign(engine as object, {
+        video: { currentTime: 100, buffered: { length: 0 } },
+        loadedUrl: '/api/stream/1/master.m3u8',
+        loadInternal: reload,
+      });
+      let landed = false;
+      void engine.seek(10).then(() => (landed = true));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect([reload.mock.calls.length, landed]).toEqual([1, false]);
+      loaded();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(landed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
