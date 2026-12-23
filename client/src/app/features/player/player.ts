@@ -2111,7 +2111,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private atCopyEnd(): boolean {
-    return !copyCovers(this.source, this.enginePosition());
+    const at = this.enginePosition();
+    // The media's own end is not the copy's, whatever part it was loaded with.
+    const { durationS } = this.source as Partial<LocalSource>;
+    return !copyCovers(this.source, at) && !(durationS && at >= durationS - COPY_END_MARGIN_S);
   }
 
   private enginePosition(): number {
