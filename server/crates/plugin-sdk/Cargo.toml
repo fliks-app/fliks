@@ -20,7 +20,6 @@ serde_json = "1"
 fliks-plugin-route = { path = "../plugin-route" }
 # Pinned: wasip2's WASI minor must stay the world's (0.2.12), or the component imports drift.
 wasip2 = "=1.0.4"
-wstd = { version = "=0.6.8", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 
 [features]
@@ -37,6 +36,10 @@ harness = [
   "dep:tower",
   "dep:sqlx",
 ]
+
+# Only builds for WASI: `rt` has native stand-ins.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wstd = { version = "=0.7.0", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fliks-plugin-manifest = { path = "../plugin-manifest", optional = true }

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 pub use futures_util::future::join_all;
 pub use futures_util::stream::{FuturesUnordered, StreamExt};
-pub use wstd::runtime::{Task, block_on};
+pub use sys::{Task, block_on};
 
 /// Runs `fut` on the current [`block_on`] (panics outside one), which waits for a detached task
 /// before it returns; dropping the [`Task`] cancels it.
@@ -15,17 +15,80 @@ where
     F: Future + 'static,
     F::Output: 'static,
 {
-    wstd::runtime::spawn(fut)
+    sys::spawn(fut)
 }
 
 pub async fn sleep(d: Duration) {
-    wstd::task::sleep(d.into()).await;
+    sys::sleep(d).await;
 }
 
 /// `None` once `d` elapsed first; `fut` is then dropped, which abandons its requests.
 pub async fn timeout<F: Future>(d: Duration, fut: F) -> Option<F::Output> {
+    sys::timeout(d, fut).await
+}
+
+#[cfg(target_arch = "wasm32")]
+mod sys {
+    use std::future::Future;
+    use std::time::Duration;
     use wstd::future::FutureExt;
-    fut.timeout(wstd::time::Duration::from(d)).await.ok()
+    pub use wstd::runtime::{Task, block_on, spawn};
+
+    pub async fn sleep(d: Duration) {
+        wstd::task::sleep(d.into()).await;
+    }
+
+    pub async fn timeout<F: Future>(d: Duration, fut: F) -> Option<F::Output> {
+        fut.timeout(wstd::time::Duration::from(d)).await.ok()
+    }
+}
+
+/// Lets plugins type-check and unit-test natively; anything that waits on the host panics.
+#[cfg(not(target_arch = "wasm32"))]
+mod sys {
+    use std::future::Future;
+    use std::pin::{Pin, pin};
+    use std::task::{Context, Poll, Waker};
+    use std::time::Duration;
+
+    const NO_HOST: &str = "needs the plugin host (wasm32-wasip2)";
+
+    #[derive(Debug)]
+    pub struct Task<T>(std::marker::PhantomData<T>);
+
+    impl<T> Task<T> {
+        pub fn detach(self) {}
+        pub async fn cancel(self) -> Option<T> {
+            None
+        }
+    }
+
+    impl<T> Future for Task<T> {
+        type Output = T;
+        fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<T> {
+            unreachable!("{NO_HOST}")
+        }
+    }
+
+    /// Nothing can wake a future here, so one poll decides.
+    pub fn block_on<F: Future>(fut: F) -> F::Output {
+        match pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(v) => v,
+            Poll::Pending => unreachable!("{NO_HOST}"),
+        }
+    }
+
+    pub fn spawn<F: Future>(_: F) -> Task<F::Output> {
+        unreachable!("{NO_HOST}")
+    }
+
+    pub async fn sleep(_: Duration) {
+        unreachable!("{NO_HOST}")
+    }
+
+    pub async fn timeout<F: Future>(_: Duration, _: F) -> Option<F::Output> {
+        unreachable!("{NO_HOST}")
+    }
 }
 
 /// Guest budgets per export, a margin under the host deadlines of `plugins.md` rule 43.

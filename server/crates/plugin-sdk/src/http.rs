@@ -1,11 +1,16 @@
 //! HTTP client over `wasi:http/outgoing-handler`, async or blocking; the host vets every address.
 
-use crate::bindings::wasi::http::outgoing_handler;
-use crate::bindings::wasi::http::types::{
-    ErrorCode, Fields, IncomingBody, Method, OutgoingBody, OutgoingRequest, RequestOptions, Scheme,
+use crate::bindings::wasi::http::types::Method;
+#[cfg(target_arch = "wasm32")]
+use crate::bindings::wasi::http::{
+    outgoing_handler,
+    types::{
+        ErrorCode, Fields, IncomingBody, OutgoingBody, OutgoingRequest, RequestOptions, Scheme,
+    },
 };
 use std::time::Duration;
-use wstd::io::{AsyncInputStream, AsyncOutputStream, AsyncPollable};
+#[cfg(target_arch = "wasm32")]
+use wstd::io::{AsyncInputStream, AsyncOutputStream, AsyncPollable, AsyncRead, AsyncWrite};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -131,6 +136,12 @@ impl Request {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn exchange(self) -> Result<Response, Error> {
+        unreachable!("needs the plugin host (wasm32-wasip2)")
+    }
+
+    #[cfg(target_arch = "wasm32")]
     async fn exchange(self) -> Result<Response, Error> {
         let (scheme, rest) = self.url.split_once("://").ok_or(Error::InvalidUrl)?;
         let scheme = match scheme.to_ascii_lowercase().as_str() {
@@ -197,11 +208,12 @@ impl Request {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
 async fn write_body(out: &OutgoingBody, body: &[u8]) -> Result<(), Error> {
     if body.is_empty() {
         return Ok(());
     }
-    let stream = AsyncOutputStream::new(
+    let mut stream = AsyncOutputStream::new(
         out.write()
             .map_err(|_| Error::Other("body stream".into()))?,
     );
@@ -210,8 +222,9 @@ async fn write_body(out: &OutgoingBody, body: &[u8]) -> Result<(), Error> {
     stream.flush().await.map_err(write)
 }
 
+#[cfg(target_arch = "wasm32")]
 async fn read_body(incoming: &IncomingBody, cap: usize) -> Result<Vec<u8>, Error> {
-    let stream = AsyncInputStream::new(
+    let mut stream = AsyncInputStream::new(
         incoming
             .stream()
             .map_err(|_| Error::Other("body stream".into()))?,
@@ -230,6 +243,7 @@ async fn read_body(incoming: &IncomingBody, cap: usize) -> Result<Vec<u8>, Error
     Ok(body)
 }
 
+#[cfg(target_arch = "wasm32")]
 fn map_code(code: ErrorCode) -> Error {
     match code {
         ErrorCode::HttpRequestDenied | ErrorCode::DestinationIpProhibited => Error::Denied,
