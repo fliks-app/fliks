@@ -124,6 +124,15 @@ describe('PushService', () => {
     });
   });
 
+  it('opens a TV home-screen card on a native TV, which only toasts notifications', async () => {
+    tv = true;
+    platform.native = true;
+    plugin.addListener.mockResolvedValue({ remove: async () => undefined });
+    create();
+    await vi.waitFor(() => expect(plugin.addListener).toHaveBeenCalledWith('pushOpened', expect.any(Function)));
+    platform.native = false;
+  });
+
   describe('pending tap at launch', () => {
     const stash = (userId: number, exp = Date.now() + 60_000) => localStorage.setItem(PENDING, JSON.stringify({ url: '/p', userId, exp }));
 

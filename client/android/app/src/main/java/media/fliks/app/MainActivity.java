@@ -34,6 +34,7 @@ public class MainActivity extends BridgeActivity {
     private boolean lightStatusBar = false;
     private android.app.PictureInPictureParams pipParams = null;
     private BroadcastReceiver pipActionReceiver;
+    private boolean restored;
     private boolean imeVisible = false;
     private boolean keyboardOverlay = false;
     private int softInputMode;
@@ -42,6 +43,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // A home-screen card is opened by the launch it came with, not again when the activity is restored.
+        if (!relaunchedFromRecents(intent) && (intent != getIntent() || !restored)) TvHome.handleIntent(intent);
         // BridgeActivity.load() passes the launch intent here again on every creation of the activity.
         if (intent == getIntent() && (relaunchedFromRecents(intent) || !firstLaunch(intent))) return;
         handleDownloadsIntent(intent);
@@ -76,6 +79,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        restored = savedInstanceState != null;
         registerPlugin(ImmersivePlugin.class);
         registerPlugin(OrientationPlugin.class);
         registerPlugin(PipPlugin.class);
@@ -109,7 +113,7 @@ public class MainActivity extends BridgeActivity {
         // Tag the WebView UA when running on Android TV so the frontend can adapt its
         // layout (focus rings, larger fonts, no touch gestures, …). The frontend reads
         // this via the TvService and toggles a `tv` body class.
-        if (isTvDevice() && getBridge() != null && getBridge().getWebView() != null) {
+        if (isTv(this) && getBridge() != null && getBridge().getWebView() != null) {
             android.webkit.WebSettings settings = getBridge().getWebView().getSettings();
             String ua = settings.getUserAgentString();
             if (ua != null && !ua.contains("AndroidTV")) {
@@ -181,6 +185,7 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         super.onStop();
         PushNotifier.foreground = false;
+        TvHome.schedule(this);
     }
 
     @Override
@@ -353,8 +358,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     /** True when the device is in television (leanback) UI mode. */
-    private boolean isTvDevice() {
-        UiModeManager m = (UiModeManager) getSystemService(Context.UI_MODE_SERVICE);
+    static boolean isTv(Context context) {
+        UiModeManager m = (UiModeManager) context.getSystemService(Context.UI_MODE_SERVICE);
         return m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
