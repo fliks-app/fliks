@@ -757,15 +757,15 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
     if (!engine) return;
     const behind = Math.min(this.rewindable(), this.behindEdge() + REWIND_STEP_SECONDS);
     this.liveQoe.onSeek();
-    await engine.seek(this.liveEdge() - behind);
     this.liveEdgeReached.set(false);
+    await engine.seek(this.liveEdge() - behind);
   }
 
   async backToLive(): Promise<void> {
     if (!this.engine) return;
     this.liveQoe.onSeek();
-    await this.engine.seek(this.liveEdge());
     this.liveEdgeReached.set(true);
+    await this.engine.seek(this.liveEdge());
   }
 
   channelUp(): void {

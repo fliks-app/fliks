@@ -367,3 +367,14 @@ describe('LivePlayerComponent engine', () => {
     expect(calls).toEqual(['configure', 'load']);
   });
 });
+
+describe('LivePlayerComponent live edge badge', () => {
+  it('follows the press, not the landing', () => {
+    const { component } = createComponent();
+    component.engine = { seek: () => new Promise<void>(() => {}) };
+    void component.rewind();
+    expect(component.liveEdgeReached()).toBe(false);
+    void component.backToLive();
+    expect(component.liveEdgeReached()).toBe(true);
+  });
+});
