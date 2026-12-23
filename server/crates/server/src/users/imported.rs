@@ -72,14 +72,13 @@ pub async fn imported_user(
 }
 
 /// The account an import of a release before `user_external_ids` created under this name: no
-/// password, the importer's own `mediaServerType` and no mapping yet. Only a type nothing else
-/// writes qualifies: a `local` account cannot be told from one an admin made.
+/// password, `mediaServerType` `emby` and no mapping yet. Only Emby imports existed then.
 async fn earlier_import(
     tx: &mut sqlx::PgConnection,
     username: &str,
     media_server_type: &str,
 ) -> Result<Option<i32>, sqlx::Error> {
-    if media_server_type == "local" {
+    if media_server_type != "emby" {
         return Ok(None);
     }
     sqlx::query_scalar(

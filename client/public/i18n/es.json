@@ -3247,6 +3247,7 @@
       "field_type": "Tipo de servidor",
       "field_url": "URL del servidor",
       "field_api_key": "Clave API",
+      "field_plex_token": "Token de Plex (propietario)",
       "field_api_key_unchanged": "Dejar vacío para conservar la clave actual.",
       "field_events": "Eventos disparadores",
       "field_enabled": "Servidor activo",
@@ -3265,14 +3266,14 @@
       "views_imported_other": "{{count}} visionados importados",
       "requests_imported_one": "{{count}} solicitud importada",
       "requests_imported_other": "{{count}} solicitudes importadas",
-      "emby": {
-        "section": "Emby - Historial de visionado",
-        "description": "Para cada servidor Emby configurado, importar el historial de reproducción (películas vistas, episodios en curso, elementos ocultos) en Fliks.",
-        "empty": "No hay ningún servidor Emby configurado. Añade uno en Servidores de medios.",
+      "watch_history": {
+        "section": "Historial de visionado",
+        "description": "Importar películas y episodios vistos desde sus servidores multimedia.",
+        "empty": "Aún no hay servidor multimedia.",
         "import_btn": "Importar el historial",
         "import_started": "Importación iniciada para «{{name}}»",
         "import_completed": "{{users}}, {{imported}}, ignorados: {{skipped}}",
-        "import_failed": "Error de la importación de Emby: {{error}}"
+        "import_failed": "Error de importación: {{error}}"
       },
       "seerr": {
         "section": "Seerr (Jellyseerr / Overseerr)",
@@ -3295,6 +3296,8 @@
         "description": "Estos usuarios comparten nombre con una cuenta existente. Elige la cuenta de cada uno o crea una nueva.",
         "provider_seerr": "Seerr",
         "provider_emby": "Emby",
+        "provider_jellyfin": "Jellyfin",
+        "provider_plex": "Plex",
         "account_label": "Cuenta de Fliks",
         "pick": "Elegir una cuenta",
         "create": "Crear una cuenta nueva",

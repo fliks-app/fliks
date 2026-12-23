@@ -1,0 +1,21 @@
+{
+  "sections": [
+    {"key": "1", "type": "movie", "title": "Movies"},
+    {"key": "2", "type": "show", "title": "Shows"},
+    {"key": "3", "type": "artist", "title": "Music"}
+  ],
+  "movies": [
+    {"ratingKey": "101", "type": "movie", "guid": "plex://movie/a", "Guid": [{"id": "imdb://tt9999999"}, {"id": "tmdb://1001"}], "duration": 3600000, "viewOffset": 600000, "viewCount": 1, "lastViewedAt": 1769940000},
+    {"ratingKey": "102", "type": "movie", "guid": "com.plexapp.agents.themoviedb://1002?lang=en", "duration": 1800000, "viewCount": 2, "lastViewedAt": 1768000000},
+    {"ratingKey": "103", "type": "movie", "guid": "com.plexapp.agents.imdb://tt0000003?lang=en", "viewCount": 1, "addedAt": 1709510400},
+    {"ratingKey": "104", "type": "movie", "guid": "plex://movie/unmatched", "viewCount": 1, "lastViewedAt": 1768000000},
+    {"ratingKey": "105", "type": "movie", "Guid": [{"id": "tmdb://1005"}]}
+  ],
+  "shows": [
+    {"ratingKey": "200", "type": "show", "guid": "com.plexapp.agents.thetvdb://121361?lang=en"}
+  ],
+  "episodes": [
+    {"ratingKey": "201", "type": "episode", "guid": "com.plexapp.agents.thetvdb://121361/1/1?lang=en", "grandparentRatingKey": "200", "parentIndex": 1, "index": 1, "duration": 1500000, "viewCount": 1, "lastViewedAt": 1768100000},
+    {"ratingKey": "202", "type": "episode", "guid": "plex://episode/b", "grandparentRatingKey": "200", "parentIndex": 1, "index": 2, "duration": 1500000}
+  ]
+}

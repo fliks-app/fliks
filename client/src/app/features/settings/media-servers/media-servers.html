@@ -114,12 +114,12 @@
         class="input input-bordered input-sm w-full"
         [ngModel]="formUrl()"
         (ngModelChange)="formUrl.set($event)"
-        placeholder="http://emby:8096"
+        [placeholder]="formType() === 'plex' ? 'http://plex:32400' : 'http://' + formType() + ':8096'"
       />
     </label>
 
     <label class="form-control w-full">
-      <span class="label-text">{{ 'settings.media_servers.field_api_key' | translate }}</span>
+      <span class="label-text">{{ 'settings.media_servers.' + (formType() === 'plex' ? 'field_plex_token' : 'field_api_key') | translate }}</span>
       <input
         type="password"
         class="input input-bordered input-sm w-full"

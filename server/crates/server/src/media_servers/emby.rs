@@ -1,20 +1,9 @@
-//! Emby provider (`docs/spec/media-servers.md` rules 8, 9, 11, 14): token header, timeouts, outbound guard via `outbound`.
+//! Emby and Jellyfin provider (`docs/spec/media-servers.md` rules 8, 11, 14): same API family, token header and item routes differ.
 use crate::outbound::{ITEM_TIMEOUT, LIST_TIMEOUT, TEST_TIMEOUT, base_url, client, error_text};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use std::time::Duration;
 
-pub const TYPE: &str = "emby";
-pub const LABEL: &str = "Emby";
-pub const EVENTS: [&str; 7] = [
-    "download.complete",
-    "subtitle.downloaded",
-    "subtitle.upgraded",
-    "subtitle.synced",
-    "file.deleted",
-    "media.deleted",
-    "library.rescan",
-];
 pub const PAGE: usize = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,6 +16,7 @@ pub enum Mode {
 pub struct Conn {
     base: String,
     token: Option<String>,
+    jellyfin: bool,
 }
 
 pub struct User {
@@ -88,17 +78,23 @@ fn seg(s: &str) -> String {
 }
 
 impl Conn {
-    pub fn new(url: &str, api_key: Option<&str>) -> Self {
+    pub fn new(kind: &str, url: &str, api_key: Option<&str>) -> Self {
         Self {
             base: base_url(url, false),
             token: api_key.map(Into::into),
+            jellyfin: kind == super::JELLYFIN,
         }
     }
 
     async fn send(&self, rb: reqwest::RequestBuilder, timeout: Duration) -> Result<Value, String> {
         let mut rb = rb.timeout(timeout);
         if let Some(t) = &self.token {
-            rb = rb.header("X-Emby-Token", t);
+            // Jellyfin 12 rejects the Emby token headers by default.
+            rb = if self.jellyfin {
+                rb.header("Authorization", format!("MediaBrowser Token=\"{t}\""))
+            } else {
+                rb.header("X-Emby-Token", t)
+            };
         }
         let res = rb.send().await.map_err(error_text)?;
         if !res.status().is_success() {
@@ -120,7 +116,14 @@ impl Conn {
         match self.send(rb, TEST_TIMEOUT).await {
             Ok(v) => (
                 true,
-                format!("Connected to {}", v["ServerName"].as_str().unwrap_or(LABEL)),
+                format!(
+                    "Connected to {}",
+                    v["ServerName"].as_str().unwrap_or(if self.jellyfin {
+                        "Jellyfin"
+                    } else {
+                        "Emby"
+                    })
+                ),
             ),
             Err(e) => (false, e),
         }
@@ -144,14 +147,24 @@ impl Conn {
             .collect())
     }
 
-    /// One page of `/Items` or `/Items/Resume` and the server's `TotalRecordCount`.
+    /// `GET` of a user's item route; Jellyfin takes the user as `userId` instead of a path segment.
+    fn user_get(&self, user: &str, jellyfin: &str, emby: &str) -> reqwest::RequestBuilder {
+        if self.jellyfin {
+            client()
+                .get(format!("{}{jellyfin}", self.base))
+                .query(&[("userId", user)])
+        } else {
+            client().get(format!("{}/Users/{}{emby}", self.base, seg(user)))
+        }
+    }
+
+    /// One page of the items or resume list and the server's `TotalRecordCount`.
     pub async fn page(
         &self,
         user: &str,
         mode: Mode,
         offset: usize,
     ) -> Result<(Vec<Item>, usize), String> {
-        let tail = if mode == Mode::Resume { "/Resume" } else { "" };
         let mut q = vec![
             ("IncludeItemTypes", "Movie,Episode".to_owned()),
             (
@@ -166,12 +179,16 @@ impl Conn {
         ];
         match mode {
             Mode::Played => q.push(("IsPlayed", "true".into())),
+            Mode::Resumable if self.jellyfin => q.push(("Filters", "IsResumable".into())),
             Mode::Resumable => q.push(("IsResumable", "true".into())),
             Mode::Resume => {}
         }
-        let rb = client()
-            .get(format!("{}/Users/{}/Items{tail}", self.base, seg(user)))
-            .query(&q);
+        let rb = if mode == Mode::Resume {
+            self.user_get(user, "/UserItems/Resume", "/Items/Resume")
+        } else {
+            self.user_get(user, "/Items", "/Items")
+        }
+        .query(&q);
         let v = self.send(rb, LIST_TIMEOUT).await?;
         let items = v["Items"].as_array().into_iter().flatten();
         let total = v["TotalRecordCount"].as_f64().unwrap_or(0.0).max(0.0) as usize;
@@ -180,12 +197,8 @@ impl Conn {
 
     /// A single item; any failure is `None`.
     pub async fn item(&self, user: &str, id: &str) -> Option<Item> {
-        let rb = client().get(format!(
-            "{}/Users/{}/Items/{}",
-            self.base,
-            seg(user),
-            seg(id)
-        ));
+        let id = seg(id);
+        let rb = self.user_get(user, &format!("/Items/{id}"), &format!("/Items/{id}"));
         let v = self.send(rb, ITEM_TIMEOUT).await.ok()?;
         v.is_object().then(|| Item::from_json(&v))
     }

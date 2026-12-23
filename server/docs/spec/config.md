@@ -20,6 +20,7 @@ Environment variables read by `fliks-server`, with defaults and parsing rules.
 | `JWT_SECRET` | none (else file `<conf>/.jwt-secret` or generated) | empty = unset (truthiness); file content trimmed; generated 32-byte hex written mode 0600; in-memory fallback if the write fails |
 | `FLIKS_CONF_DIR` | none (`override \|\| '/app/conf'`, then temp; rules in `auth.md` rule 2) | `.trim`, empty = unset |
 | `FLIKS_PUSH_RELAY_URL` | the official relay | `.trim`, empty = unset; the push relay of development builds and forks (`push.md`), never an admin setting |
+| `FLIKS_PLEX_TV_URL` | `https://plex.tv` | `.trim`, empty = unset; where the Plex watch-history import reads users' tokens (`media-servers.md` rule 31), for tests |
 | `JWT_EXPIRATION` | **`'1h'`** | the env string is parsed by `ms`; a unitless string is milliseconds (`3600` = 3.6 s token). The access cookie `Max-Age` equals the token lifetime; an unparsable value or one under 1 s falls back to the default with a warning |
 | `STREAM_TOKEN_TTL` | `'6h'` | same as `JWT_EXPIRATION` (unitless = ms); `expiresAt` follows the same `ms` parser; an unparsable value or one under 1 s falls back to 6h with a warning |
 | `REFRESH_TOKEN_TTL_DAYS` | `'60'` | `parseInt(raw, 10)`, must be finite and `> 0` else 60 |

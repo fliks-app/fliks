@@ -17,7 +17,7 @@
           <div class="flex items-baseline justify-between gap-2">
             <span class="truncate font-medium">{{ u.username }}</span>
             <span class="shrink-0 text-sm text-base-content/60">
-              {{ (u.provider === 'seerr' ? 'settings.data_imports.user_mapping.provider_seerr' : 'settings.data_imports.user_mapping.provider_emby') | translate }}
+              {{ 'settings.data_imports.user_mapping.provider_' + u.provider.split(':')[0] | translate }}
             </span>
           </div>
           <select

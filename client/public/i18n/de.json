@@ -3247,6 +3247,7 @@
       "field_type": "Servertyp",
       "field_url": "Server-URL",
       "field_api_key": "API-Schlüssel",
+      "field_plex_token": "Plex-Token (Eigentümer)",
       "field_api_key_unchanged": "Leer lassen, um den aktuellen Schlüssel zu behalten.",
       "field_events": "Auslösende Ereignisse",
       "field_enabled": "Server aktiv",
@@ -3265,14 +3266,14 @@
       "views_imported_other": "{{count}} Wiedergaben importiert",
       "requests_imported_one": "{{count}} Anfrage importiert",
       "requests_imported_other": "{{count}} Anfragen importiert",
-      "emby": {
-        "section": "Emby - Wiedergabeverlauf",
-        "description": "Für jeden konfigurierten Emby-Server den Wiedergabeverlauf (angesehene Filme, laufende Folgen, ausgeblendete Items) in Fliks importieren.",
-        "empty": "Kein Emby-Server konfiguriert. Füge einen unter Medienserver hinzu.",
+      "watch_history": {
+        "section": "Wiedergabeverlauf",
+        "description": "Gesehene Filme und Episoden von Ihren Medienservern importieren.",
+        "empty": "Noch kein Medienserver.",
         "import_btn": "Verlauf importieren",
         "import_started": "Import für „{{name}}“ gestartet",
         "import_completed": "{{users}}, {{imported}}, übersprungen: {{skipped}}",
-        "import_failed": "Emby-Import fehlgeschlagen: {{error}}"
+        "import_failed": "Import fehlgeschlagen: {{error}}"
       },
       "seerr": {
         "section": "Seerr (Jellyseerr / Overseerr)",
@@ -3295,6 +3296,8 @@
         "description": "Diese Benutzer haben denselben Namen wie ein bestehendes Konto. Wähle das passende Konto aus oder lege ein neues an.",
         "provider_seerr": "Seerr",
         "provider_emby": "Emby",
+        "provider_jellyfin": "Jellyfin",
+        "provider_plex": "Plex",
         "account_label": "Fliks-Konto",
         "pick": "Konto auswählen",
         "create": "Neues Konto anlegen",

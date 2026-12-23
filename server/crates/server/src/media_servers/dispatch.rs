@@ -1,9 +1,20 @@
 //! Library refresh dispatch (`docs/spec/media-servers.md` rules 10-12); callers spawn it and ignore the result.
-use super::{db, emby};
+use super::{PLEX, db, db::Server, emby, has_provider, plex};
 use crate::state::AppState;
 use futures_util::future::join_all;
 
-/// Refreshes every enabled Emby server subscribed to `event`; failures are logged, never raised.
+async fn refresh(s: &Server) -> Result<(), String> {
+    let key = s.api_key.as_deref();
+    if s.r#type == PLEX {
+        plex::Conn::new(&s.url, key).refresh_library().await
+    } else {
+        emby::Conn::new(&s.r#type, &s.url, key)
+            .refresh_library()
+            .await
+    }
+}
+
+/// Refreshes every enabled server subscribed to `event`; failures are logged, never raised.
 pub async fn dispatch(st: &AppState, event: &str) {
     let servers = match db::enabled(&st.db).await {
         Ok(s) => s,
@@ -11,11 +22,10 @@ pub async fn dispatch(st: &AppState, event: &str) {
     };
     let targets = servers
         .iter()
-        .filter(|s| s.r#type == emby::TYPE && s.events.iter().any(|e| e == event));
+        .filter(|s| has_provider(&s.r#type) && s.events.iter().any(|e| e == event));
     join_all(targets.map(|s| async move {
-        let conn = emby::Conn::new(&s.url, s.api_key.as_deref());
-        match conn.refresh_library().await {
-            Ok(()) => tracing::info!("Emby library refresh triggered on {}", s.name),
+        match refresh(s).await {
+            Ok(()) => tracing::info!("Library refresh triggered on {}", s.name),
             Err(e) => tracing::warn!("Failed to dispatch {event} to {}: {e}", s.name),
         }
     }))

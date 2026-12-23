@@ -1,0 +1,17 @@
+{
+  "accounts": [
+    {"id": 0, "name": ""},
+    {"id": 1, "name": "owner"},
+    {"id": 42, "name": "friend"},
+    {"id": 43, "name": "kid"}
+  ],
+  "friend": [
+    {"ratingKey": "102", "type": "movie", "guid": "com.plexapp.agents.themoviedb://1002?lang=en", "duration": 1800000, "viewOffset": 90000, "lastViewedAt": 1768000000}
+  ],
+  "history": [
+    {"ratingKey": "201", "type": "episode", "viewedAt": 1768200000, "accountID": 43},
+    {"ratingKey": "101", "type": "movie", "viewedAt": 1768100000, "accountID": 43},
+    {"ratingKey": "101", "type": "movie", "viewedAt": 1760000000, "accountID": 43},
+    {"ratingKey": "999", "type": "movie", "viewedAt": 1760000000, "accountID": 43}
+  ]
+}
