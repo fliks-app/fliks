@@ -14,7 +14,7 @@ import {
   DownloadQuality,
 } from '../../../core/services/api/streaming-api.service';
 import { AuthService } from '../../../core/services/auth.service';
-import { desktopDownloaderOrNull } from '../../../core/plugins/desktop-downloader.bridge';
+import { VIDEO_TRANSPORT } from '../../../core/services/download-transport/video-transport';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { DownloadSettingsService } from '../../../core/services/download-settings.service';
@@ -43,9 +43,8 @@ export class DownloadQualityModalComponent {
   /** Original-file download is a browser save-to-disk — hidden on native,
    *  which uses the ExoPlayer/AVAsset offline pipeline instead. */
   readonly isNative = Capacitor.isNativePlatform();
-  /** Desktop (Electron) offers the same quality rungs; the original-file option
-   *  routes through the shell's download-to-disk path rather than a browser save. */
-  readonly isDesktop = !!desktopDownloaderOrNull();
+  /** The original file is then a download like a rung, not a browser save. */
+  readonly keepsOriginal = inject(VIDEO_TRANSPORT).keepsOriginal;
 
   @ViewChild('dialog', { read: ElementRef }) dialogRef!: ElementRef<HTMLDialogElement>;
 
@@ -62,7 +61,9 @@ export class DownloadQualityModalComponent {
   /** Offered rung closest to the user's default; highlighted, not started. */
   readonly preselected = computed(() => {
     const key = this.settings.defaultQuality();
-    return key ? (pickRung(this.qualities(), key)?.key ?? null) : null;
+    if (!key) return null;
+    if (key === 'original' && this.keepsOriginal) return key;
+    return pickRung(this.qualities(), key)?.key ?? null;
   });
   readonly loading = signal(false);
   readonly downloading = signal(false);
@@ -129,9 +130,7 @@ export class DownloadQualityModalComponent {
 
   /** Stream the untouched source file to the downloads; mint a long-lived stream token since a 1h access token would expire on a resumed range request. */
   async downloadOriginal() {
-    // Desktop: route the original through the Electron download-to-disk path
-    // (the browser <a> save doesn't reliably attach in the Electron shell).
-    if (this.isDesktop) {
+    if (this.keepsOriginal) {
       this.selectQuality('original');
       return;
     }
