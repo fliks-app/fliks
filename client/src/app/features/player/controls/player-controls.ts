@@ -331,6 +331,7 @@ export class PlayerControlsComponent {
   protected readonly currentChapter = computed(() => currentChapterRow(this.chapterRows(), this.playhead()()));
 
   readonly edlRanges = input<readonly EdlRange[]>([]);
+  readonly downloaded = input(0);
   readonly keyframes = input<readonly number[]>([]);
   readonly fillScreen = input(false);
   readonly statsVisible = input(false);

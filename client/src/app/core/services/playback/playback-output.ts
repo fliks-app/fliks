@@ -38,6 +38,8 @@ export interface PlaybackTimeline {
   outro: TimeMarker | null;
   chapters: { startSeconds: number; endSeconds: number; title?: string }[];
   edl: readonly EdlRange[];
+  /** How far an unfinished download reaches. */
+  downloadedEnd?: number;
 }
 
 export const NO_TIMELINE: PlaybackTimeline = { intro: null, outro: null, chapters: [], edl: [] };

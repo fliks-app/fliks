@@ -188,6 +188,10 @@ export class DownloadManagerService {
     return this.video.sidecars.playerUrl(key);
   }
 
+  pageFileUrl(key: string): Promise<string | null> {
+    return this.video.sidecars.pageUrl(key);
+  }
+
   meterRaw(fileId: number): Promise<void> {
     return this.files.meterRaw(fileId);
   }

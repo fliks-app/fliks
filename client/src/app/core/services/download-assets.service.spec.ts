@@ -56,7 +56,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
         },
       },
       { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
-      { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [] }) } },
+      { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [{ id: 9, streamInfo: { durationSeconds: 600 } }] }) } },
       {
         provide: DownloadCacheService,
         useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t), drop: () => (saved = []) },
@@ -88,6 +88,10 @@ describe('DownloadAssetsService', () => {
     expect(fetched).toEqual(['ext-2.vtt']);
     expect(current().offlineSubtitles?.map((s) => s.key)).toEqual(['sub-9-1', 'sub-9-2']);
     expect(current().subtitlesComplete).toBe(true);
+  });
+
+  it('records the length of a file whose download opened no session', async () => {
+    expect((await fetchAssets([])).task.durationS).toBe(600);
   });
 
   it('fills the timeline once and asks a file without previews once per launch', async () => {

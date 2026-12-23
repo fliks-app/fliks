@@ -104,6 +104,8 @@
     "import_failed": "Falha na importação"
   },
   "player": {
+    "not_downloaded": "Esta parte não foi transferida",
+    "go_back_30": "Voltar 30 s",
     "capacity_title_stream": "Já existem {{limit}} reproduções em curso",
     "capacity_title_transcode": "Limite de conversões atingido",
     "capacity_since": "Desde as {{time}}",
