@@ -4445,7 +4445,7 @@
         "only_if_transcoding_here": "Seulement si la vidéo a dû être convertie pendant une lecture",
         "only_if_transcoding_here_hint": "Sur un de vos appareils, ces 30 derniers jours.",
         "skip_hdr10plus_dv": "Ne pas toucher aux vidéos HDR10+ et Dolby Vision",
-        "skip_hdr10plus_dv_hint": "Le réencodage perdrait ces informations.",
+        "skip_hdr10plus_dv_hint": "Désactivé : elles sont réencodées en HEVC et gardent ces informations.",
         "format": "Format de sortie",
         "quality": "Qualité du nouveau fichier",
         "min_savings_pct": "Ne réencoder que si la vidéo rétrécit d'au moins (%)",

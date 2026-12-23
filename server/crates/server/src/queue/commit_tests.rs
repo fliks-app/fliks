@@ -706,6 +706,64 @@ async fn the_preview_of_one_file_explains_an_old_probe(pool: PgPool) {
     ));
 }
 
+/// Dynamic HDR goes to HEVC under an AV1 profile: that encode settles the file all the same.
+#[sqlx::test(migrations = false)]
+async fn a_dynamic_hdr_file_kept_in_hevc_is_settled_under_an_av1_profile(pool: PgPool) {
+    use crate::optimize::codec::{Capabilities, Target};
+    use crate::optimize::{diff, profile::CodecChoice, profile::Preset, select};
+    let w = world(pool, json!([])).await;
+    let mut probe = info("hevc", 100.0);
+    probe["video"][0]["dvProfile"] = json!(8);
+    sqlx::query(
+        r#"UPDATE media_files SET "streamInfo" = $1, "probeVersion" = $2,
+             "createdAt" = now() - interval '90 days'"#,
+    )
+    .bind(&probe)
+    .bind(diff::PROBE_VERSION)
+    .execute(&w.st.db)
+    .await
+    .unwrap();
+    let mut profile = Preset::Balanced.document();
+    profile.video.codec = CodecChoice::Av1;
+    profile.video.when.codec = vec![];
+    profile.video.when.skip_hdr10plus_dv = false;
+    let caps = Capabilities {
+        encodable: vec![Target::Hevc, Target::Av1],
+        main_decodes_av1_hw: false,
+    };
+    let ctx = select::Context::load(&w.st.db, profile.clone(), false, &caps)
+        .await
+        .unwrap();
+    let lib: i32 = sqlx::query_scalar("SELECT id FROM libraries LIMIT 1")
+        .fetch_one(&w.st.db)
+        .await
+        .unwrap();
+    let reencoded = async || {
+        let mut seen = vec![];
+        select::analyze(&w.st.db, lib, Some(&[w.file]), &ctx, |c| {
+            seen.push(c.outcome)
+        })
+        .await
+        .unwrap();
+        assert_eq!(seen.len(), 1);
+        matches!(&seen[0], diff::Outcome::Diff(d)
+            if d.changes.iter().any(|c| matches!(c, diff::Change::Reencode { .. })))
+    };
+    assert!(reencoded().await);
+    let plan = json!({"plan": {"codec": "hevc", "quality": profile.video.quality,
+        "minSavingsPct": f64::from(diff::RECOMPRESS_MIN_SAVINGS_PCT.max(profile.guards.min_savings_pct))}});
+    sqlx::query(
+        r#"INSERT INTO optimize_encodes ("jobId", kind, outcome, "mediaFileId", payload, "profileHash", "outSize")
+           SELECT 9001, 'optimize', 'done', id, $1, '', size FROM media_files WHERE id = $2"#,
+    )
+    .bind(plan)
+    .bind(w.file)
+    .execute(&w.st.db)
+    .await
+    .unwrap();
+    assert!(!reencoded().await);
+}
+
 #[test]
 fn a_text_track_follows_its_language_like_an_image_track() {
     let sub = |i: u32, codec: &str, lang: &str, image: bool| {

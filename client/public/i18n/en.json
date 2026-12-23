@@ -4445,7 +4445,7 @@
         "only_if_transcoding_here": "Only if the video had to be converted during a playback",
         "only_if_transcoding_here_hint": "On one of your devices, in the last 30 days.",
         "skip_hdr10plus_dv": "Do not touch HDR10+ and Dolby Vision videos",
-        "skip_hdr10plus_dv_hint": "Re-encoding would lose that information.",
+        "skip_hdr10plus_dv_hint": "Off: they are re-encoded to HEVC and keep that information.",
         "format": "Output format",
         "quality": "Quality of the new file",
         "min_savings_pct": "Only re-encode if the video shrinks by at least (%)",
