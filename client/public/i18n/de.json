@@ -2677,7 +2677,18 @@
     "group_done": "{{done}} von {{total}} Folgen",
     "use_mobile_data": "Mobile Daten nutzen",
     "confirm_cancel_many": "{{count}} Downloads abbrechen? Bereits Geladenes wird entfernt.",
-    "quality_offline": "Zur Qualitätswahl mit dem Server verbinden"
+    "quality_offline": "Zur Qualitätswahl mit dem Server verbinden",
+    "trip": {
+      "title": "Reisefertig",
+      "away": "Wie lange sind Sie weg?",
+      "hours": "{{count}} Std.",
+      "started": "Downloads gestartet",
+      "needs_server": "Server erforderlich",
+      "failed": "Laden fehlgeschlagen",
+      "on_device": "{{time}} schon auf dem Gerät",
+      "nothing": "Nichts hinzuzufügen",
+      "full": "Kein Platz für mehr"
+    }
   },
   "setup_checklist": {
     "title": "Fliks einrichten",

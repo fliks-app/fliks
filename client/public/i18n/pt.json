@@ -2677,7 +2677,18 @@
     "group_done": "{{done}} de {{total}} episódios",
     "use_mobile_data": "Usar dados móveis",
     "confirm_cancel_many": "Parar {{count}} transferências? O que já foi transferido será removido.",
-    "quality_offline": "Ligue-se ao servidor para escolher a qualidade"
+    "quality_offline": "Ligue-se ao servidor para escolher a qualidade",
+    "trip": {
+      "title": "Pronto para sair",
+      "away": "Quanto tempo você vai ficar fora?",
+      "hours": "{{count}} h",
+      "started": "Downloads iniciados",
+      "needs_server": "Requer o servidor",
+      "failed": "Falha ao carregar",
+      "on_device": "{{time}} já no dispositivo",
+      "nothing": "Nada a adicionar",
+      "full": "Sem espaço para mais"
+    }
   },
   "setup_checklist": {
     "title": "Configurar o Fliks",

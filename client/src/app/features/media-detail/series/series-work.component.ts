@@ -7,7 +7,7 @@ import type { Episode, Media, Season } from '../../../core/services/api/media.se
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { OptimizeModalService } from '../../../core/services/optimize-modal.service';
 import { RecommendService } from '../../../core/services/recommend.service';
-import { episodeLabel, type DownloadTarget } from '../../../core/services/download-manager.service';
+import { episodeTarget, type DownloadTarget } from '../../../core/services/download-manager.service';
 import type { MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
 import { SeasonLabelPipe } from '../../../core/pipes/season-label.pipe';
 import { serverMessage } from '../../../core/utils/server-message';
@@ -460,20 +460,9 @@ export class SeriesWorkComponent extends VideoWorkBase {
     const targets: (DownloadTarget & { watched: boolean })[] = [];
     for (const s of seasons) {
       for (const ep of s.episodes) {
-        const file = m.files?.find((f) => f.episodeId === ep.id);
-        if (!file || targets.some((t) => t.mediaFileId === file.id)) continue;
-        targets.push({
-          mediaId: m.id,
-          episodeId: ep.id,
-          mediaFileId: file.id,
-          title: m.title,
-          episodeLabel: episodeLabel(s.seasonNumber, ep.episodeNumber, ep.title),
-          seasonNumber: s.seasonNumber,
-          episodeNumber: ep.episodeNumber,
-          posterUrl: m.posterUrl,
-          type: m.type,
-          watched: watched.has(ep.id),
-        });
+        const target = episodeTarget(m, s.seasonNumber, ep);
+        if (!target || targets.some((t) => t.mediaFileId === target.mediaFileId)) continue;
+        targets.push({ ...target, watched: watched.has(ep.id) });
       }
     }
     return targets;
