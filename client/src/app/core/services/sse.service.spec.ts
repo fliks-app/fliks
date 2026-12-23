@@ -263,6 +263,26 @@ describe('SseService: dial credential', () => {
     expect(network.isOnline()).toBe(reach === 'online');
   });
 
+  it.each([
+    ['a silent server on screen', 'visible', 0, 12, 16],
+    ['a silent server behind a hidden page', 'hidden', 0, 2, 3],
+    ['a server that answers without a stream', 'visible', 429, 2, 3],
+  ] as const)('keeps dialling %s at its own pace', async (_, visibility, status, atLeast, atMost) => {
+    vi.useFakeTimers();
+    await dial(new HttpErrorResponse({ status }), '', true, true);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+    const sse = TestBed.inject(SseService);
+    const auth = TestBed.inject(AuthService);
+    const mint = vi.spyOn(auth, 'mintEventTicket');
+    await sse.connect();
+    await vi.advanceTimersByTimeAsync(100_000);
+    mint.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mint.mock.calls.length).toBeGreaterThanOrEqual(atLeast);
+    expect(mint.mock.calls.length).toBeLessThanOrEqual(atMost);
+    sse.close();
+  });
+
   it('opens no stream and keeps the access token out of a URL when the ticket call fails', async () => {
     await dial(new Error('503'));
     expect(urls).toEqual([]);
