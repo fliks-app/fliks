@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { localSource } from './playback-source';
+
+describe('localSource', () => {
+  it('gives the downloaded crop, markers and tracks in playback-info shape', async () => {
+    const crop = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
+    const markers = { intro: { startSeconds: 1, endSeconds: 2 } };
+    const source = localSource(
+      'file',
+      { offlineCrop: crop, offlineMarkers: markers, audioStreams: [{ language: 'fr' }], media: { type: 'series' } } as never,
+      async () => [{ url: 'a.vtt', language: 'fr', label: 'FR' } as never],
+    );
+    expect(source.served).toBe(false);
+    expect(source.mediaType).toBe('series');
+    expect(source.info()).toMatchObject({ videoCopyStream: true, markers, source: { width: 1920, height: 1080, crop } });
+    expect(source.audioStreams()).toEqual([{ language: 'fr' }]);
+    expect(await source.sidecars()).toEqual([{ url: 'a.vtt', language: 'fr', label: 'FR', forced: false }]);
+  });
+
+  it('knows nothing of a copy that has no task', () => {
+    const source = localSource('file', undefined, async () => []);
+    expect(source.info()?.source).toBeUndefined();
+    expect(source.audioStreams()).toEqual([]);
+  });
+});

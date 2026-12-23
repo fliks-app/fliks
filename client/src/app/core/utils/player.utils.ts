@@ -416,7 +416,6 @@ export interface BuildPlayerStatsParams {
   pi: PlaybackInfoResponse | null;
   engineStats: EngineStats | undefined;
   hwAccel: string;
-  isOfflinePlayback: boolean;
   lastStreamUrl: string;
   /** `originalVideoId` of the engine's active variant (Shaka) — the profile
    *  folder name and the `sid` `deliveredKindFromVariant` reads back. */
@@ -449,11 +448,11 @@ export function buildPlayerStats(p: BuildPlayerStatsParams): PlayerStats {
 
   // What the engine is ACTUALLY playing, never the server's playMethod
   // decision alone, which a desynced stream URL can disagree with.
-  const deliveredKind = p.isOfflinePlayback || !p.lastStreamUrl
+  const deliveredKind = !p.lastStreamUrl
     ? null
     : deliveredKindFromVariant(p.lastStreamUrl, p.activeVariantOriginalVideoId ?? null);
   const effectiveVideoCopy = deliveredKind !== 'transcode';
-  // Without a negotiation (offline) nothing says what was copied: show no mode.
+  // Without a negotiation (a local copy) nothing says what was copied: show no mode.
   const deliveryKnown = !!pi && deliveredKind != null;
   // Audio is decided independently: a lower video rung still copies a
   // supported audio track (e.g. AC3 5.1) verbatim, so reflect audioCopyStream.
