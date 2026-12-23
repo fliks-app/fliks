@@ -140,6 +140,16 @@ describe('DownloadManagerService states', () => {
     expect(service.tasks().map((t) => [t.id, t.status])).toEqual([[2, 'preparing']]);
   });
 
+  it.each([true, false])('starts again what a restartable platform no longer runs (auto: %s)', async (auto) => {
+    const { video, service, states } = await setup([]);
+    TestBed.inject(DownloadCacheService).save([{ ...task(1, 'downloading', 40), auto }, task(2, 'paused', 10)]);
+    video.reconcile = async () => async () => ({ kind: 'lost' }) as never;
+    await (service as unknown as { recover(s: boolean): Promise<void> }).recover(true);
+    expect(video.remove).not.toHaveBeenCalled();
+    expect(video.resume.mock.calls.map(([t]) => t.id)).toEqual([1]);
+    expect(states()).toEqual(['downloading', 'paused']);
+  });
+
   it('gives the speed and time left of a running transfer', async () => {
     const { video, service } = await setup([task(1, 'downloading')]);
     const tick = (bytesDone: number) => video.events.next({ id: 1, type: 'progress', progress: 0, state: 'downloading', bytesDone, bytesTotal: 1000 });
