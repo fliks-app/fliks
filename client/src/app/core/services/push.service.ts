@@ -250,10 +250,11 @@ export class PushService {
         const user = typeof e.data.user === 'number' ? e.data.user : undefined;
         void this.opened({ url: String(e.data.url ?? '/'), session: user === undefined ? undefined : this.sessionRef(user) });
       });
-    } else if (this.mode === 'native') {
-      void this.listenNative();
     } else if (this.mode === 'desktop') {
       this.listenDesktop();
+    } else if (Capacitor.isNativePlatform()) {
+      // An Android TV is in `toast` mode, but its home-screen cards open through the same event.
+      void this.listenNative();
     }
   }
 
