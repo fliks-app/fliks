@@ -693,6 +693,8 @@
     "rail_label": "Main navigation",
     "edit_library_order": "Arrange libraries",
     "logout": "Log out",
+    "logout_downloads_title": "Log out?",
+    "logout_downloads_message": "Downloads to delete: {{count}} ({{size}})",
     "switch_user": "Switch user",
     "administration": "Administration",
     "account_settings": "Account settings",

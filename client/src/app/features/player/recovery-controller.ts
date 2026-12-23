@@ -31,6 +31,8 @@ export interface RecoveryHost {
   /** Playhead to resume from: the engine's, else the last mirrored one. */
   resumePosition(): number;
   setRecovering(recovering: boolean): void;
+  /** The current load is on screen and its playhead moves. */
+  isAdvancing?(): boolean;
   /** The error card is up: playback ended and nothing retries any more. */
   hasError(): boolean;
   /** Puts up the error card for `failure`. */
@@ -90,6 +92,8 @@ export class RecoveryController {
   /** A recovery reload just resolved; counters clear after the playhead advances for the confirm window. */
   private confirmPending = false;
   private confirmAt = 0;
+  /** A reload failed, which may have stopped the old session: only another one restores it. */
+  private sessionStopped = false;
   /** One in-place retry per outage: if it fails too, the next recovery mints a new session. */
   private retriedInPlace = false;
   /** When the recovery in progress gives up, whatever it is waiting on; 0 when none runs. */
@@ -139,6 +143,15 @@ export class RecoveryController {
     this.confirmPending = false;
     this.retriedInPlace = false;
     this.lastFailure = null;
+    this.sessionStopped = false;
+  }
+
+  /** A stall the stream healed by itself while the recovery waited needs no new session. */
+  private healed(reason: QoeRecoveryReason): boolean {
+    if ((reason !== 'stall' && reason !== 'other') || this.sessionStopped) return false;
+    if (!this.host.isOnline() || !this.host.isAdvancing?.()) return false;
+    this.clearEpisode();
+    return true;
   }
 
   dispose(): void {
@@ -172,7 +185,7 @@ export class RecoveryController {
     } else if (this.whenOnline && this.host.isOnline()) {
       const { reason, frozenSince } = this.whenOnline;
       this.whenOnline = null;
-      void this.recoverFromLostSession(reason, frozenSince, true);
+      if (!this.healed(reason)) void this.recoverFromLostSession(reason, frozenSince, true);
     } else if (this.resumeDue && this.host.isOnline() && now - this.lastResumeAt >= RESUME_RETRY_MS) {
       void this.resumeAfterGap();
     }
@@ -201,7 +214,7 @@ export class RecoveryController {
    *  lost-session recovery (re-mint sid + reload at position). */
   checkStall(): void {
     if (this.host.isDestroyed() || this.host.hasError()) return;
-    if (this.deadlineAt && Date.now() >= this.deadlineAt) {
+    if (this.deadlineAt && Date.now() >= this.deadlineAt && !this.host.isAdvancing?.()) {
       this.fail();
       return;
     }
@@ -366,6 +379,7 @@ export class RecoveryController {
     } catch (e) {
       if (gen !== this.gen) return;
       this.lastFailure = { thrown: e };
+      this.sessionStopped = true;
       if (!this.host.isOnline()) {
         this.attempts = Math.max(0, this.attempts - 1);
         this.whenOnline ??= { reason };
@@ -388,7 +402,7 @@ export class RecoveryController {
   private retryAfterBackoff(reason: QoeRecoveryReason, frozenSince?: number): void {
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      void this.recoverFromLostSession(reason, frozenSince);
+      if (!this.healed(reason)) void this.recoverFromLostSession(reason, frozenSince);
     }, 2_000 * 2 ** (this.attempts - 1));
   }
 
@@ -396,6 +410,7 @@ export class RecoveryController {
    *  re-fail keeps counting. */
   private awaitConfirm(): void {
     this.deadlineAt = 0;
+    this.sessionStopped = false;
     this.resetStallWatchdog();
     this.host.setRecovering(false);
     this.confirmPending = true;

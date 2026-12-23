@@ -693,6 +693,8 @@
     "rail_label": "Hauptnavigation",
     "edit_library_order": "Bibliotheken anordnen",
     "logout": "Abmelden",
+    "logout_downloads_title": "Abmelden?",
+    "logout_downloads_message": "Downloads werden gelöscht: {{count}} ({{size}})",
     "switch_user": "Benutzer wechseln",
     "administration": "Administration",
     "account_settings": "Kontoeinstellungen",

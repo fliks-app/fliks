@@ -1,12 +1,15 @@
 import { Component, computed, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
+import { ConfirmationService } from '../../core/services/confirmation.service';
+import { DownloadCacheService } from '../../core/services/download-cache.service';
+import { formatBytes } from '../../core/utils/format-bytes';
 import { PopoverMenuComponent } from './popover-menu';
 import { UserAvatarComponent } from './user-avatar/user-avatar';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -31,6 +34,9 @@ export class UserMenuComponent {
   readonly tv = inject(TvService);
   protected readonly network = inject(NetworkService);
   private readonly counts = inject(CountsApiService);
+  private readonly downloads = inject(DownloadCacheService);
+  private readonly confirmation = inject(ConfirmationService);
+  private readonly translate = inject(TranslateService);
   protected readonly systemAttention = this.counts.systemAttention;
   protected readonly openProblems = this.counts.openProblems;
   protected readonly showProblems = computed(
@@ -60,7 +66,18 @@ export class UserMenuComponent {
     if ((event.target as HTMLElement | null)?.closest('a, button')) this.open.set(false);
   }
 
-  protected logout() {
-    void this.auth.logout();
+  protected async logout() {
+    const downloads = this.downloads.tasks();
+    if (downloads.length) {
+      const size = formatBytes(downloads.reduce((n, t) => n + (t.sizeBytes ?? 0), 0));
+      const ok = await this.confirmation.confirm({
+        title: this.translate.instant('nav.logout_downloads_title'),
+        message: this.translate.instant('nav.logout_downloads_message', { count: downloads.length, size }),
+        confirmLabel: this.translate.instant('nav.logout'),
+        variant: 'danger',
+      });
+      if (!ok) return;
+    }
+    await this.auth.logout();
   }
 }
