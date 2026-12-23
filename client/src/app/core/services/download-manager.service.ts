@@ -588,6 +588,7 @@ export class DownloadManagerService {
   }
 
   private async followReach(): Promise<void> {
+    this.video.serverDown?.(this.network.reach() === 'server_down');
     // Nothing moves before the session's list is reconciled; recovery calls back here.
     if (this.recoveredEpoch < 0) return;
     const reach = this.network.reach();

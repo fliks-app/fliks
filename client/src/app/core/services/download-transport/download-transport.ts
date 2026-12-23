@@ -73,6 +73,8 @@ export interface VideoTransport extends DownloadTransport {
   /** Where the bytes come from and what the player needs, before the task is saved. */
   prepare(task: DownloadTask): Promise<Partial<DownloadTask>>;
   allowMobileData?(task: DownloadTask): Promise<void>;
+  /** The server stopped answering with the link up, or answers again. */
+  serverDown?(down: boolean): void;
   /** Called with the in-flight tasks whenever that set changes. */
   sync?(active: readonly DownloadTask[]): void;
 }
