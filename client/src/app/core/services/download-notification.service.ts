@@ -74,6 +74,7 @@ interface DownloadNotificationPlugin {
   isDownloaded(opts: { id: string }): Promise<{ downloaded: boolean }>;
   /** iOS: local `file://` URL of the downloaded .movpkg, or null. Unused on Android. */
   getOfflineUrl(opts: { id: string }): Promise<{ url: string | null }>;
+  getPartialCopy(opts: { id: string }): Promise<{ url?: string; playableUntilS?: number }>;
   pauseDownload(opts: { id: string }): Promise<void>;
   resumeDownload(opts: { id: string }): Promise<void>;
   setActivityCopy(opts: DownloadActivityCopy): Promise<void>;
@@ -132,6 +133,16 @@ export class DownloadNotificationService {
     try {
       const result = await DownloadNotification.getOfflineUrl({ id });
       return result.url ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** iOS: the copy of a stopped transfer, or null when it must stream. */
+  async getPartialCopy(id: string): Promise<{ url: string; playableUntilS: number } | null> {
+    try {
+      const { url, playableUntilS } = await DownloadNotification!.getPartialCopy({ id });
+      return url && playableUntilS ? { url, playableUntilS } : null;
     } catch {
       return null;
     }

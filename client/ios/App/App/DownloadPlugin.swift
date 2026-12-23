@@ -57,6 +57,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         CAPPluginMethod(name: "getDownloads", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isDownloaded", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getOfflineUrl", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPartialCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pauseDownload", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resumeDownload", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setActivityCopy", returnType: CAPPluginReturnPromise),
@@ -121,6 +122,13 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private var starting: Set<String> = []
     /// Nothing starts until the sessions have said which transfers they still hold.
     private var restoring = true
+    /// The download whose bundle the native player holds: not transferred nor deleted meanwhile.
+    private var playedId: String?
+    /// Last read length of an unfinished bundle, and the reads under way.
+    private var partialEndById: [String: Double] = [:]
+    private var reads: [String: Task<Double?, Never>] = [:]
+    /// A bundle removed while played, deleted when the player lets go, or at the next launch.
+    private static let discardKey = "fliks_offline_discard"
 
     /// The queue's Live Activity — one for the whole batch, not one per item.
     private var activity: Activity<DownloadActivityAttributes>?
@@ -205,6 +213,18 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             }
         }
 
+        if let id = UserDefaults.standard.string(forKey: Self.discardKey) {
+            UserDefaults.standard.removeObject(forKey: Self.discardKey)
+            discardBundle(id: id)
+        }
+        // A read is only made with the app in front.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            for entry in self.queue where self.partialEndById[entry.id] == nil && Self.isStopped(self.state(entry.id)) {
+                _ = self.readEnd(entry.id)
+            }
+        }
+
         pathMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async { self?.networkChanged(path) }
         }
@@ -221,6 +241,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 guard let aggTask = task as? AVAggregateAssetDownloadTask,
                       let id = aggTask.taskDescription, self.isHeld(aggTask, id) else { continue }
                 self.activeTasks[id] = aggTask
+                // Suspended for a player that died with the app.
+                if aggTask.state == .suspended, self.entry(id)?.paused != true { aggTask.resume() }
             }
             NSLog("[Download] restored: tasks \(self.activeTasks.keys.sorted()) queue \(self.queue.map(\.id))")
             self.batchTotal = max(self.batchTotal, self.activeTasks.count, self.queue.count)
@@ -307,7 +329,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     // MARK: - Queue
 
     private var inFlightCount: Int {
-        activeTasks.keys.filter { !isPaused($0) && waitingFor(entry($0)) == nil }.count + starting.count
+        activeTasks.keys.filter { $0 != playedId && !isPaused($0) && waitingFor(entry($0)) == nil }.count + starting.count
     }
 
     private func entry(_ id: String) -> QueuedDownload? { queue.first { $0.id == id } }
@@ -329,6 +351,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if held?.paused == true { return "paused" }
         if let waiting = waitingFor(held) { return waiting }
         if held?.unreachable == true { return "waiting_network" }
+        if id == playedId, held != nil { return "queued" }
         return activeTasks[id] != nil || starting.contains(id) ? "downloading" : "queued"
     }
 
@@ -345,6 +368,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if let bytes = bytesById[id] { data["bytesDone"] = bytes }
         if let total = totalById[id] { data["bytesTotal"] = total }
         if entry(id)?.sessionLost == true { data["failure"] = "session_lost" }
+        // Zero takes back a length no longer readable.
+        data["playableUntilS"] = Self.isStopped(state) ? partialEndById[id] ?? 0 : 0
         return data
     }
 
@@ -373,7 +398,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func pumpQueue() {
         while !restoring, inFlightCount < maxConcurrentDownloads,
               let next = queue.first(where: {
-                  activeTasks[$0.id] == nil && !starting.contains($0.id) && !$0.paused && $0.notBefore <= Date()
+                  activeTasks[$0.id] == nil && !starting.contains($0.id) && !$0.paused && $0.id != playedId && $0.notBefore <= Date()
                       && $0.sessionLost != true && waitingFor($0) == nil
               }) {
             beginDownload(next)
@@ -437,7 +462,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             // the user cancelled while the asset was loading.
             guard self.starting.remove(id) != nil else { return }
             // Paused while loading: the entry waits in the queue.
-            if self.isPaused(id) { return self.pumpQueue() }
+            if self.isPaused(id) || id == self.playedId { return self.pumpQueue() }
             guard let task = (self.usesCellular(self.entry(id) ?? request) ? self.cellularSession : self.wifiSession).aggregateAssetDownloadTask(
                 with: asset,
                 mediaSelections: selections,
@@ -657,7 +682,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             guard let self else { return }
             self.setPaused(id, false)
             if let task = self.activeTasks[id] {
-                task.resume()
+                if id != self.playedId { task.resume() }
                 self.notifyState(id, self.state(id))
             } else if let index = self.queue.firstIndex(where: { $0.id == id }) {
                 // Asked for now: a retry delay no longer holds it.
@@ -676,6 +701,108 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func notifyState(_ id: String, _ state: String) {
         notifyListeners("downloadProgress", data: describe(id, state))
+        if Self.isStopped(state) { _ = readEnd(id) }
+    }
+
+    // MARK: - Partial copy
+
+    /// Only a stopped transfer's bundle is read from disk: a running one streams from the server.
+    private static func isStopped(_ state: String) -> Bool {
+        state == "paused" || state == "waiting_network" || state == "waiting_wifi"
+    }
+
+    /// Reads the bundle's length and reports it, unless the player holds it: a second item on a played track streams.
+    private func readEnd(_ id: String) -> Task<Double?, Never> {
+        if let running = reads[id] { return running }
+        let read = Task { @MainActor [weak self] () -> Double? in
+            guard let self else { return nil }
+            defer { self.reads[id] = nil }
+            guard id != self.playedId, UIApplication.shared.applicationState != .background,
+                  let url = self.resolvedAssetURL(id: id) else { return self.partialEndById[id] }
+            let end = await Self.diskEnd(of: url)
+            // Opened, running again or removed while being read.
+            guard id != self.playedId, self.entry(id) != nil, Self.isStopped(self.state(id)) else { return self.partialEndById[id] }
+            self.partialEndById[id] = end
+            self.notifyListeners("downloadProgress", data: self.describe(id, self.state(id)), retainUntilConsumed: true)
+            return end
+        }
+        reads[id] = read
+        return read
+    }
+
+    /// Where the shortest audio track stops, as one muted item per track reads it; nil when nothing plays.
+    private static func diskEnd(of url: URL) async -> Double? {
+        let count = (try? await AVURLAsset(url: url).loadMediaSelectionGroup(for: .audible))?.options.count ?? 0
+        var shortest: Double?
+        for index in 0..<max(count, 1) {
+            let asset = AVURLAsset(url: url)
+            let item = AVPlayerItem(asset: asset)
+            if count > 0, let group = try? await asset.loadMediaSelectionGroup(for: .audible) {
+                item.select(group.options[index], in: group)
+            }
+            let player = AVPlayer(playerItem: item)
+            player.isMuted = true
+            defer { player.replaceCurrentItem(with: nil) }
+            var end = 0.0, stable = 0
+            for _ in 0..<50 where stable < 3 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard item.status == .readyToPlay else { continue }
+                let now = item.loadedTimeRanges.map(\.timeRangeValue).filter { $0.start.seconds < 1 }.map(\.end.seconds).max() ?? 0
+                stable = now > 0 && now == end ? stable + 1 : 0
+                end = now
+            }
+            // Within 2 s of the disk's end the player asks the server for the next segment.
+            guard stable >= 3, end > 2 else { return nil }
+            shortest = min(shortest ?? end - 2, end - 2)
+        }
+        return shortest
+    }
+
+    /// The copy of a stopped transfer: its file and how far it plays; nothing when it must stream.
+    @objc func getPartialCopy(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else { return call.resolve() }
+        Task { @MainActor [weak self] in
+            guard let self, self.entry(id) != nil, Self.isStopped(self.state(id)) else { return call.resolve() }
+            let end: Double?
+            if let known = self.partialEndById[id] { end = known } else { end = await self.readEnd(id).value }
+            guard let end, let url = self.resolvedAssetURL(id: id) else { return call.resolve() }
+            call.resolve(["url": url.absoluteString, "playableUntilS": end])
+        }
+    }
+
+    /// The native player loads `url`, or nothing: a bundle it holds keeps its transfer suspended.
+    /// Returns where the item must end, for an unfinished copy.
+    @discardableResult
+    static func playing(_ url: URL?) -> Double? { current?.play(url) }
+
+    private func play(_ url: URL?) -> Double? {
+        let id = url.flatMap { url in
+            url.isFileURL ? relativePathById.keys.first { resolvedAssetURL(id: $0)?.standardizedFileURL == url.standardizedFileURL } : nil
+        }
+        if id != playedId {
+            releasePlayed()
+            playedId = id
+            if let id, entry(id) != nil {
+                activeTasks[id]?.suspend()
+                notifyState(id, state(id))
+                pumpQueue()
+            }
+        }
+        guard let id, !completedIds.contains(id) else { return nil }
+        return partialEndById[id]
+    }
+
+    private func releasePlayed() {
+        guard let id = playedId else { return }
+        playedId = nil
+        if UserDefaults.standard.string(forKey: Self.discardKey) == id {
+            UserDefaults.standard.removeObject(forKey: Self.discardKey)
+            discardBundle(id: id)
+        } else if !isPaused(id) {
+            activeTasks[id]?.resume()
+        }
+        if entry(id) != nil { notifyState(id, state(id)) }
+        pumpQueue()
     }
 
     /// Lets one download use mobile data despite Wi-Fi only.
@@ -938,6 +1065,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func forgetMeasures(_ id: String) {
         progressById.removeValue(forKey: id)
+        partialEndById.removeValue(forKey: id)
         bytesById.removeValue(forKey: id)
         totalById.removeValue(forKey: id)
         measuredAt.removeValue(forKey: id)
@@ -945,6 +1073,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func discardBundle(id: String) {
         guard relativePathById[id] != nil else { return }
+        if id == playedId { return UserDefaults.standard.set(id, forKey: Self.discardKey) }
         forgetMeasures(id)
         if let bundle = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: bundle) }
         relativePathById.removeValue(forKey: id)
