@@ -136,7 +136,7 @@ export class DownloadAssetsService {
     if (task.subtitlesComplete) return;
     const allSubs = await this.subtitlesApi.getForMedia(task.mediaId);
     const subs = allSubs.filter((s) => s.mediaFileId === task.mediaFileId);
-    const media = await this.mediaService.getOne(task.mediaId).catch(() => null);
+    const media = await this.mediaService.getOne(task.mediaId, { silent: true }).catch(() => null);
     const si = (media?.files?.find((f: any) => f.id === task.mediaFileId) as any)?.streamInfo;
     const logoUrl = media?.logoUrl ?? null;
     this.pinArtwork(task.id, task.media?.posterUrl, media?.fanartUrl ?? null, logoUrl);
@@ -210,7 +210,7 @@ export class DownloadAssetsService {
   async refreshAllArtwork(): Promise<void> {
     const ids = new Set(this.cache.load().filter((t) => t.status === 'ready' && !t.book && t.mediaId).map((t) => t.mediaId));
     for (const id of ids) {
-      const media = await this.mediaService.getOne(id).catch(() => null);
+      const media = await this.mediaService.getOne(id, { silent: true }).catch(() => null);
       if (media) await this.refreshArtwork(media);
     }
   }

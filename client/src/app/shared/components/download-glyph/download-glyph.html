@@ -1,0 +1,14 @@
+@let l = look();
+
+<span
+  class="flex size-5 items-center justify-center rounded-full bg-black/60 text-white"
+  role="img"
+  [attr.aria-label]="l.labelKey | translate"
+  [attr.title]="l.labelKey | translate"
+>
+  @if (ring()) {
+    <span class="radial-progress text-info" [style.--value]="l.percent" style="--size: 0.9rem; --thickness: 2px"></span>
+  } @else {
+    <svg [lucideIcon]="icons[l.icon]" class="size-3" [class]="toneText()" [strokeWidth]="2.5"></svg>
+  }
+</span>

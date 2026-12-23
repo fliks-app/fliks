@@ -162,11 +162,11 @@ describe('DownloadManagerService queued without the server', () => {
     await vi.advanceTimersByTimeAsync(0);
   };
 
-  async function setup(tasks: DownloadTask[] = [], opts: { onePerFile?: boolean } = {}) {
+  async function setup(tasks: DownloadTask[] = []) {
     vi.useFakeTimers();
     localStorage.clear();
     const prepare = vi.fn(async (_: DownloadTask): Promise<Partial<DownloadTask>> => opened);
-    const video = { ...fakeTransport(), ...opts, prepare };
+    const video = { ...fakeTransport(), prepare };
     const stopSession = vi.fn(async () => {});
     TestBed.configureTestingModule({
       providers: [
@@ -284,7 +284,7 @@ describe('DownloadManagerService queued without the server', () => {
   });
 
   it('keeps the earlier copy of a file until the new one has its session', async () => {
-    const { prepare, service, create } = await setup([task(1, 'ready', 100)], { onePerFile: true });
+    const { prepare, service, create } = await setup([task(1, 'ready', 100)]);
     prepare.mockRejectedValueOnce(noAnswer);
     await create();
     expect(service.tasks().map((t) => t.status)).toEqual(['ready', 'waiting_network']);

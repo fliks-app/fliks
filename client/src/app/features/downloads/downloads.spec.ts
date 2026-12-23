@@ -34,9 +34,9 @@ function setup(initial: DownloadTask[]) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn() } },
+      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), rate: () => null } },
       { provide: DownloadAssetsService, useValue: { refreshAllArtwork: vi.fn() } },
-      { provide: OfflinePlaybackSyncService, useValue: {} },
+      { provide: OfflinePlaybackSyncService, useValue: { progressFor: () => ({ positionS: 60, percent: 40, watched: false }) } },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
       { provide: ConfirmationService, useValue: {} },
       { provide: ToastService, useValue: {} },
@@ -108,18 +108,31 @@ describe('DownloadsComponent', () => {
     expect(component.pausable()).toEqual([]);
   });
 
-  it('opens a downloaded book in its reader or its player, and offers no pause on it', () => {
-    const book = (family: 'text' | 'audio'): DownloadTask => ({
-      ...task(5, 'downloading', 10),
+  it('opens a downloaded book in its reader or its player, and offers no pause on it', async () => {
+    const book = (id: number, family: 'text' | 'audio', status: DownloadTask['status']): DownloadTask => ({
+      ...task(id, status, 10),
       mediaId: 3,
       book: { itemId: 30, family, format: null, files: [], artist: 'A' },
     });
-    const { component } = setup([]);
+    const { tasks, fixture } = setup([book(5, 'text', 'ready')]);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    component.playOffline(book('text'));
+    const press = async (label: string) => {
+      await fixture.whenStable();
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+    };
+    await press('player.play');
     expect(navigate).toHaveBeenCalledWith(['/read', 3, 30]);
-    component.playOffline(book('audio'));
+    tasks.set([book(6, 'audio', 'ready')]);
+    await press('player.play');
     expect(play).toHaveBeenCalledWith(expect.objectContaining({ mediaId: 3, itemId: 30, artist: 'A' }));
-    expect((component as unknown as { isPausable(t: DownloadTask): boolean }).isPausable(book('audio'))).toBe(false);
+    tasks.set([book(7, 'audio', 'downloading')]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[aria-label="downloads.pause"]')).toBeNull();
+  });
+
+  it('draws the resume mark of the cards on a row', async () => {
+    const { fixture } = setup([task(1, 'ready', 100)]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-media-card [style*="width: 40%"]')).not.toBeNull();
   });
 });

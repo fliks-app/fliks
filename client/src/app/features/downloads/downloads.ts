@@ -1,18 +1,19 @@
-import { ErrorBadgeComponent } from '../../shared/components/error-badge';
 import { Component, signal, computed, inject, effect } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
-import { isPausable, isTransferring } from '../../core/services/download-status';
+import { isPausable } from '../../core/services/download-status';
+import { DownloadActionsService } from '../../core/services/download-actions.service';
+import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
+import { DownloadStatusComponent } from '../../shared/components/download-status/download-status';
+import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { DownloadNotificationService } from '../../core/services/download-notification.service';
-import { ConfirmationService } from '../../core/services/confirmation.service';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { RouterLink } from '@angular/router';
 import { CollapseComponent } from '../../shared/components/collapse/collapse';
-import { ToastService } from '../../core/services/toast.service';
 import { formatBytes } from '../../shared/utils/download-format';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
@@ -22,7 +23,6 @@ import { AutoDownloadRuleComponent } from '../../shared/components/auto-download
 import { entryKey } from '../../core/services/downloads-grouping';
 import { DeviceLibraryService } from '../../core/services/device-library.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
-import { MediaStartService } from '../../core/services/media-start.service';
 import { isMediaKind, mediaDetailLink } from '../../core/media-kinds';
 
 const openGroupKeys = signal<ReadonlySet<string>>(new Set());
@@ -31,7 +31,6 @@ const openGroupKeys = signal<ReadonlySet<string>>(new Set());
 @Component({
   selector: 'app-downloads',
   imports: [
-    ErrorBadgeComponent,
     NgTemplateOutlet,
     RouterLink,
     CachedSrcDirective,
@@ -41,6 +40,7 @@ const openGroupKeys = signal<ReadonlySet<string>>(new Set());
     ResolveUrlPipe,
     SeasonLabelPipe,
     CollapseComponent, LucideDynamicIcon,
+    DownloadStatusComponent, MediaCardComponent,
   ],
   templateUrl: './downloads.html',
 })
@@ -49,15 +49,10 @@ export class DownloadsComponent {
 
   private readonly dlManager = inject(DownloadManagerService);
   private readonly library = inject(DeviceLibraryService);
-  private readonly mediaStart = inject(MediaStartService);
-  private readonly confirmation = inject(ConfirmationService);
+  private readonly actions = inject(DownloadActionsService);
+  private readonly sync = inject(OfflinePlaybackSyncService);
   private readonly translate = inject(TranslateService);
-  private readonly toast = inject(ToastService);
   private readonly notif = inject(DownloadNotificationService);
-
-  /** Ids being re-queued, so the button can't be double-tapped into two
-   *  downloads of the same file. */
-  readonly retrying = signal<ReadonlySet<number>>(new Set());
 
   protected readonly emptySelection: ReadonlySet<number> = new Set();
   readonly selectMode = signal(false);
@@ -93,23 +88,14 @@ export class DownloadsComponent {
     void this.notif.getFreeSpace().then((s) => this.freeBytes.set(s?.freeBytes ?? null));
   });
 
-  protected readonly isPausable = (task: DownloadTask) => !task.book && isPausable(task.status);
-  protected readonly isTransferring = (task: DownloadTask) => isTransferring(task.status);
-
-  pauseItem(task: DownloadTask) {
-    void this.dlManager.pauseDownload(task);
-  }
-
-  resumeItem(task: DownloadTask) {
-    void this.dlManager.resumeDownload(task);
-  }
+  protected readonly progressFor = (task: DownloadTask) => this.sync.progressFor(task);
 
   pauseAll() {
-    for (const t of this.pausable()) this.pauseItem(t);
+    for (const t of this.pausable()) void this.dlManager.pauseDownload(t);
   }
 
   resumeAll() {
-    for (const t of this.paused()) this.resumeItem(t);
+    for (const t of this.paused()) void this.dlManager.resumeDownload(t);
   }
 
   /** Detail page of the episode (or the movie) a download belongs to. */
@@ -122,35 +108,10 @@ export class DownloadsComponent {
   }
   readonly totalBytes = computed(() => this.items().reduce((n, t) => n + (t.sizeBytes ?? 0), 0));
 
-  deleteItem(task: DownloadTask) {
-    return this.deleteMany([task], this.translate.instant('downloads.confirm_delete'));
-  }
-
-  /** One confirmation, then each task in turn; failures are counted so one bad delete doesn't stop the rest. */
-  async deleteMany(tasks: DownloadTask[], message: string) {
-    const confirmed = await this.confirmation.confirm({
-      title: this.translate.instant('common.confirm'),
-      message,
-      confirmLabel: this.translate.instant('common.delete'),
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    let failed = 0;
-    for (const task of tasks) {
-      try {
-        await this.dlManager.deleteDownload(task);
-        this.selectedIds.update((s) => {
-          const next = new Set(s);
-          next.delete(task.id);
-          return next;
-        });
-      } catch {
-        failed++;
-      }
-    }
-    if (failed) {
-      this.toast.warning(this.translate.instant('bulk.partial', { done: tasks.length - failed, failed }));
-    }
+  async deleteMany(tasks: DownloadTask[], message?: string) {
+    await this.actions.remove(tasks, message);
+    const left = new Set(this.items().map((t) => t.id));
+    this.selectedIds.update((s) => new Set([...s].filter((id) => left.has(id))));
   }
 
   deleteGroup(tasks: DownloadTask[], name: string) {
@@ -184,35 +145,11 @@ export class DownloadsComponent {
   }
 
   deleteSelected() {
-    const tasks = this.selectedTasks();
-    return this.deleteMany(
-      tasks,
-      this.translate.instant('downloads.confirm_delete_many', { count: tasks.length }),
-    );
+    return this.deleteMany(this.selectedTasks());
   }
 
   async retrySelected() {
-    for (const task of this.selectedFailed()) await this.retryItem(task);
+    await this.actions.run('retry', this.selectedFailed());
     this.selectedIds.set(new Set());
-  }
-
-  async retryItem(task: DownloadTask) {
-    if (this.retrying().has(task.id)) return;
-    this.retrying.update((s) => new Set(s).add(task.id));
-    try {
-      await this.dlManager.retryDownload(task);
-    } catch {
-      this.toast.error(this.translate.instant('downloads.failed'));
-    } finally {
-      this.retrying.update((s) => {
-        const next = new Set(s);
-        next.delete(task.id);
-        return next;
-      });
-    }
-  }
-
-  playOffline(task: DownloadTask) {
-    this.mediaStart.startDownload(task);
   }
 }

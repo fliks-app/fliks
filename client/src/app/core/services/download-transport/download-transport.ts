@@ -67,8 +67,6 @@ export interface SidecarStore {
 }
 
 export interface VideoTransport extends DownloadTransport {
-  /** One copy per file: a new download replaces the earlier one. */
-  readonly onePerFile?: boolean;
   readonly sidecars: SidecarStore;
   /** Where the bytes come from and what the player needs, before the task is saved. */
   prepare(task: DownloadTask): Promise<Partial<DownloadTask>>;

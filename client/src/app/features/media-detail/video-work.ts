@@ -8,12 +8,12 @@ import { MetadataEditorService } from '../../core/services/metadata-editor.servi
 import { SpoilerService } from '../../core/services/spoiler.service';
 import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
-import { ConfirmationService } from '../../core/services/confirmation.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { DownloadManagerService, episodeLabel, type DownloadTarget } from '../../core/services/download-manager.service';
 import { videoProfiled, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
-import { isActive, nothingStartedKey } from '../../core/services/download-status';
+import { nothingStartedKey } from '../../core/services/download-status';
+import { DownloadActionsService } from '../../core/services/download-actions.service';
 import type { MediaActionHandlers } from '../../core/plugin-ui/media-action-registry';
 import { hasProviderId } from '../../core/utils/media-identity';
 import { KIND_REGISTRY, kindOf } from '../../core/media-kinds';
@@ -33,6 +33,7 @@ import { libraryCast } from './components/media-cast/media-cast.component';
 import { WatchedController } from './watched-controller';
 import { MEDIA_DETAIL_HOST } from './media-detail-host';
 import { pendingRequest } from '../../core/services/api/requests.service';
+import { splitDownloads } from '../../core/utils/player.utils';
 
 type PendingDownload = DownloadTarget & { watched: boolean };
 
@@ -60,9 +61,9 @@ export abstract class VideoWorkBase {
   protected readonly streamingApi = inject(StreamingApiService);
   protected readonly tv = inject(TvService);
   protected readonly toast = inject(ToastService);
-  protected readonly confirmation = inject(ConfirmationService);
   protected readonly downloadManager = inject(DownloadManagerService);
   private readonly downloadAssets = inject(DownloadAssetsService);
+  private readonly downloadActions = inject(DownloadActionsService);
   private readonly trackingModals = inject(TrackingModalService);
 
   protected readonly kinds = KIND_REGISTRY;
@@ -414,16 +415,9 @@ export abstract class VideoWorkBase {
     return null;
   }
 
-  /** Download of the file on screen; a failed one reads as none. */
-  protected readonly fileDownload = computed(() => {
+  protected readonly fileDownloads = computed(() => {
     const id = this.downloadFileId();
-    const task = id ? this.downloadManager.tasks().find((t) => t.mediaFileId === id && t.status !== 'failed') : undefined;
-    return task ?? null;
-  });
-
-  protected readonly activeDownloadProgress = computed(() => {
-    const t = this.fileDownload();
-    return t && isActive(t.status) ? t.progress : null;
+    return splitDownloads(this.downloadManager.tasks().filter((t) => t.mediaFileId === id));
   });
 
   /** Targets chosen from a season, the series or an episode row; consumed by the next quality pick. */
@@ -439,21 +433,13 @@ export abstract class VideoWorkBase {
   protected openDownloadModal(): void {
     this.pendingDownloads = null;
     const fileId = this.downloadFileId();
-    const task = this.fileDownload();
-    if (fileId) this.downloadOpener.open((m) => void m.open(fileId, task?.quality ?? null));
+    const have = this.fileDownloads().copy?.quality ?? null;
+    if (fileId) this.downloadOpener.open((m) => void m.open(fileId, have));
   }
 
-  protected async onRemoveDownload(): Promise<void> {
-    const task = this.fileDownload();
-    if (!task) return;
-    const active = isActive(task.status);
-    const confirmed = await this.confirmation.confirm({
-      title: this.translate.instant('common.confirm'),
-      message: this.translate.instant(active ? 'downloads.confirm_cancel' : 'downloads.confirm_delete'),
-      confirmLabel: this.translate.instant(active ? 'downloads.cancel_download' : 'common.delete'),
-      variant: 'danger',
-    });
-    if (confirmed) await this.downloadManager.deleteDownload(task);
+  protected onRemoveDownload(): void {
+    const { copy, pending } = this.fileDownloads();
+    void this.downloadActions.remove([copy, pending].filter((t) => t !== null));
   }
 
   protected async onDownload(ev: { mediaFileId: number; quality: string; unwatchedOnly: boolean }): Promise<void> {
@@ -477,8 +463,6 @@ export abstract class VideoWorkBase {
       const m = this.media();
       const focus = this.downloadFocus();
       const episode = focus ? episodeLabel(focus.season.seasonNumber, focus.episode.episodeNumber, focus.episode.title) : undefined;
-      const prev = this.downloadManager.tasks().find((t) => t.mediaFileId === ev.mediaFileId && t.status !== 'failed');
-      if (prev) await this.downloadManager.deleteDownload(prev);
       await this.downloadManager.createDownload(ev.mediaFileId, ev.quality, m.title, episode, {
         mediaId: m.id,
         posterUrl: m.posterUrl,
