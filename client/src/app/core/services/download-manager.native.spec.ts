@@ -95,6 +95,16 @@ describe('DownloadManagerService native events', () => {
     expect(service.tasks()[0].status).toBe('waiting_wifi');
   });
 
+  it('takes the bytes and playable end of a tick, and waits on a cut network', () => {
+    cache.save([task(1, 'downloading', 10)]);
+    events.next({ type: 'progress', id: '1', progress: 20, state: 'waiting_network', bytesDone: 5, bytesTotal: 25, playableUntilS: 90 });
+    expect(service.tasks()[0]).toMatchObject({ status: 'waiting_network', bytesDone: 5, bytesTotal: 25, playableUntilS: 90 });
+    events.next({ type: 'failed', id: '1', progress: 20, failure: 'network' });
+    expect(service.tasks()[0].status).toBe('waiting_network');
+    events.next({ type: 'failed', id: '1', progress: 20, failure: 'no_space' });
+    expect(service.tasks()[0]).toMatchObject({ status: 'failed', failure: 'no_space' });
+  });
+
   it('ignores a late progress tick once the task is ready', () => {
     cache.save([task(1, 'ready', 100)]);
     events.next({ type: 'progress', id: '1', progress: 95, state: 'downloading' });
@@ -282,6 +292,15 @@ describe('DownloadManagerService native recovery', () => {
     cache.save([task(2, 'ready', 100)]);
     await recover();
     expect(removeDownload.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['1', '9']);
+  });
+
+  it('keeps a download the network cut while the app was closed', async () => {
+    cache.save([task(1, 'downloading', 30), task(2, 'paused', 30)]);
+    const cut = (id: string) => ({ id, progress: 30, state: 'failed', failure: 'network' as const });
+    TestBed.inject(DownloadNotificationService).getDownloads = async () => [cut('1'), cut('2')];
+    await recover();
+    expect(removeDownload).not.toHaveBeenCalled();
+    expect(service.tasks().map((t) => t.status)).toEqual(['waiting_network', 'paused']);
   });
 
   it('keeps a transfer started while the native list was read', async () => {

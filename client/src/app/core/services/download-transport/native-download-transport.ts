@@ -46,10 +46,12 @@ export class NativeDownloadTransport implements VideoTransport {
 
   private toEvent(e: NativeDownloadEvent): TransportEvent {
     const id = Number(e.id) || 0;
-    if (e.type === 'progress') return { id, type: 'progress', progress: e.progress, state: heldStatus(e.state) ?? 'downloading' };
+    if (e.type === 'progress') {
+      const { progress, bytesDone, bytesTotal, playableUntilS } = e;
+      return { id, type: 'progress', progress, state: heldStatus(e.state) ?? 'downloading', bytesDone, bytesTotal, playableUntilS };
+    }
     if (e.type === 'complete') return { id, type: 'done' };
-    // The reason the plugins give is free text: nothing to sort on yet.
-    if (e.type === 'failed') return { id, type: 'failed', failure: 'unknown' };
+    if (e.type === 'failed') return { id, type: 'failed', failure: e.failure ?? 'unknown' };
     return { id, type: 'removed' };
   }
 
@@ -94,6 +96,10 @@ export class NativeDownloadTransport implements VideoTransport {
     return { ...fresh, progress: 0 };
   }
 
+  async allowMobileData(task: DownloadTask): Promise<void> {
+    await this.notif.allowMobileData(String(task.id));
+  }
+
   async remove(task: DownloadTask): Promise<void> {
     await this.notif.removeDownload(String(task.id));
   }
@@ -110,6 +116,10 @@ export class NativeDownloadTransport implements VideoTransport {
       // A finished task is trusted: the platform's index lags behind.
       if (task.status === 'ready') return { kind: 'done' };
       const d = native.get(String(task.id));
+      // A cut met with the app closed: held, and started again by the resume.
+      if (d?.state === 'failed' && d.failure === 'network') {
+        return { kind: 'running', status: task.status === 'paused' ? 'paused' : 'waiting_network', progress: d.progress };
+      }
       if (d && d.state !== 'failed' && d.state !== 'removing') {
         if (d.state === 'completed') return { kind: 'done' };
         // Held but not transferring reads as queued (ExoPlayer also parks `stopped` / `restarting`).
@@ -170,6 +180,7 @@ export class NativeDownloadTransport implements VideoTransport {
       resume: t('notif_resume'),
       cancel: t('notif_cancel'),
       waitingWifi: t('notif_waiting_wifi'),
+      waitingNetwork: t('waiting_network'),
     });
   }
 

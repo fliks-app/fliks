@@ -2,6 +2,8 @@ package media.fliks.app;
 
 import android.content.Context;
 import android.net.Uri;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import android.util.Log;
 
 import androidx.annotation.OptIn;
@@ -66,7 +68,6 @@ public class FlixDownloadUtil {
     /** Delayed relocation requeues by id, main thread only. */
     private static final java.util.Map<String, Runnable> pendingRequeues = new java.util.HashMap<>();
     private static final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private static boolean wifiOnly = false;
 
     private static SimpleCache cache;
     private static DatabaseProvider databaseProvider;
@@ -82,17 +83,10 @@ public class FlixDownloadUtil {
         }
     }
 
-    /** Wi-Fi only: hold transfers until an unmetered network is up. Remembered for a manager built later. */
-    public static synchronized void setWifiOnly(boolean value) {
-        wifiOnly = value;
-        if (downloadManager != null) {
-            downloadManager.setRequirements(networkRequirements());
-        }
-    }
-
-    /** True when Wi-Fi only is on and the unmetered-network requirement is what holds transfers back. */
-    static synchronized boolean isWaitingWifi(int notMetRequirements) {
-        return wifiOnly && (notMetRequirements & Requirements.NETWORK_UNMETERED) != 0;
+    /** What the platform holds a queued download for, or null. */
+    static String waitingFor(int notMetRequirements) {
+        if ((notMetRequirements & Requirements.NETWORK) != 0) return "waiting_network";
+        return (notMetRequirements & Requirements.NETWORK_UNMETERED) != 0 ? "waiting_wifi" : null;
     }
 
     static String stateName(Download download, int notMetRequirements) {
@@ -100,15 +94,54 @@ public class FlixDownloadUtil {
             case Download.STATE_COMPLETED: return "completed";
             case Download.STATE_FAILED: return "failed";
             case Download.STATE_DOWNLOADING: return "downloading";
-            case Download.STATE_STOPPED: return "paused";
+            case Download.STATE_STOPPED:
+                return download.stopReason == FlixDownloadNetwork.HELD_FOR_WIFI ? "waiting_wifi" : "paused";
             case Download.STATE_REMOVING: return "removing";
-            case Download.STATE_QUEUED: return isWaitingWifi(notMetRequirements) ? "waiting_wifi" : "queued";
+            case Download.STATE_QUEUED:
+                String waiting = waitingFor(notMetRequirements);
+                return waiting != null ? waiting : "queued";
             default: return "queued";
         }
     }
 
-    private static Requirements networkRequirements() {
-        return new Requirements(wifiOnly ? Requirements.NETWORK_UNMETERED : Requirements.NETWORK);
+    /** One download as the WebView reads it, in events and in the list alike. */
+    static JSObject describe(Context ctx, Download download, int notMetRequirements) {
+        JSObject data = new JSObject();
+        data.put("id", download.request.id);
+        float percent = download.getPercentDownloaded();
+        data.put("progress", Math.round(Math.max(0, percent)));
+        data.put("state", stateName(download, notMetRequirements));
+        long done = download.getBytesDownloaded();
+        data.put("bytesDone", done);
+        // HLS gives no length up front: the total is what the share done so far implies.
+        if (percent >= 1) data.put("bytesTotal", Math.round(done * 100d / percent));
+        if (download.state != Download.STATE_COMPLETED) {
+            Double playable = FlixPlayableLength.seconds(ctx, download);
+            if (playable != null) data.put("playableUntilS", (double) playable);
+        }
+        if (download.state == Download.STATE_FAILED) {
+            data.put("failure", retryPrefs(ctx).getString("failure." + download.request.id, "unknown"));
+        }
+        return data;
+    }
+
+    /** The client's failure codes; `network` is a wait, not a failure. */
+    private static String failureOf(Exception error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
+                HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) cause;
+                if (http.responseCode == 401 || http.responseCode == 403) return "refused";
+                if (http.responseCode == 404 || http.responseCode == 410) return "file_gone";
+                if (http.responseCode == 429) return "network";
+                return http.responseCode == 409 && bodyContains(http, "download_quota_reached") ? "quota" : "unknown";
+            }
+            if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return "no_space";
+        }
+        return error instanceof HttpDataSource.HttpDataSourceException ? "network" : "unknown";
+    }
+
+    private static android.content.SharedPreferences retryPrefs(Context ctx) {
+        return ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE);
     }
 
     /** One SQLite helper for the whole app. The cache, the manager and the
@@ -172,7 +205,8 @@ public class FlixDownloadUtil {
                 buildDownloadExecutor()
             );
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
-            downloadManager.setRequirements(networkRequirements());
+            downloadManager.setRequirements(FlixDownloadNetwork.requirements(ctx));
+            FlixDownloadNetwork.watch(ctx.getApplicationContext());
             downloadManager.setMinRetryCount(CAPACITY_RETRIES);
             // Emit progress/completion events to WebView — registered once on
             // the singleton so events flow regardless of service lifecycle.
@@ -184,19 +218,21 @@ public class FlixDownloadUtil {
                     if (download.state != Download.STATE_REMOVING && download.state != Download.STATE_RESTARTING) {
                         restarting.remove(download.request.id);
                     }
-                    JSObject data = new JSObject();
-                    data.put("id", download.request.id);
-                    data.put("progress", Math.round(download.getPercentDownloaded()));
-                    String state = stateName(download, manager.getNotMetRequirements());
-                    data.put("state", state);
+                    // Kept: a failure met with the app closed is read back from the list.
+                    if (download.state == Download.STATE_FAILED) {
+                        retryPrefs(appContext).edit().putString("failure." + download.request.id, failureOf(finalException)).apply();
+                    }
+                    JSObject data = describe(appContext, download, manager.getNotMetRequirements());
                     if (download.state == Download.STATE_COMPLETED) {
                         clearRetries(appContext, download.request.id);
+                        FlixDownloadNetwork.forget(appContext, download.request.id);
                         DownloadNotificationPlugin.emitEvent("downloadComplete", data);
                     } else if (download.state == Download.STATE_FAILED) {
                         DownloadNotificationPlugin.emitEvent("downloadFailed", data);
                     } else {
                         DownloadNotificationPlugin.emitEvent("downloadProgress", data);
                     }
+                    FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.onChanged(appContext, manager, download);
                 }
 
@@ -204,24 +240,23 @@ public class FlixDownloadUtil {
                 public void onRequirementsStateChanged(DownloadManager manager, Requirements requirements, int notMetRequirements) {
                     for (Download download : manager.getCurrentDownloads()) {
                         if (download.state != Download.STATE_QUEUED) continue;
-                        JSObject data = new JSObject();
-                        data.put("id", download.request.id);
-                        data.put("progress", Math.round(download.getPercentDownloaded()));
-                        data.put("state", stateName(download, notMetRequirements));
-                        DownloadNotificationPlugin.emitEvent("downloadProgress", data);
+                        DownloadNotificationPlugin.emitEvent("downloadProgress", describe(appContext, download, notMetRequirements));
                     }
                     FlixDownloadNotifications.refreshPaused(appContext, manager);
                 }
 
                 @Override
                 public void onInitialized(DownloadManager manager) {
+                    FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.refreshPaused(appContext, manager);
                 }
 
                 @Override
                 public void onDownloadRemoved(DownloadManager manager, Download download) {
+                    FlixPlayableLength.forget(download.request.id);
                     if (restarting.contains(download.request.id)) return;
                     clearRetries(appContext, download.request.id);
+                    FlixDownloadNetwork.forget(appContext, download.request.id);
                     JSObject data = new JSObject();
                     data.put("id", download.request.id);
                     data.put("state", "removed");
@@ -234,19 +269,18 @@ public class FlixDownloadUtil {
         return downloadManager;
     }
 
-    private static boolean isDownloadRestart(HttpDataSource.InvalidResponseCodeException http) {
-        return http.responseCode == 409
-            && new String(http.responseBody, java.nio.charset.StandardCharsets.UTF_8).contains("download_restart");
+    private static boolean bodyContains(HttpDataSource.InvalidResponseCodeException http, String code) {
+        return new String(http.responseBody, java.nio.charset.StandardCharsets.UTF_8).contains(code);
     }
 
     /** A 409 download_restart (the init changed, the copy mixes two encoders) or a 503 the manager gave up on: queue the request again. */
     private static boolean requeueAfterRelocation(Context ctx, Download download, Exception e) {
         if (download.state != Download.STATE_FAILED || !(e instanceof HttpDataSource.InvalidResponseCodeException)) return false;
         HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) e;
-        boolean restart = isDownloadRestart(http);
+        boolean restart = http.responseCode == 409 && bodyContains(http, "download_restart");
         if (!restart && http.responseCode != 503) return false;
         DownloadRequest request = download.request;
-        android.content.SharedPreferences prefs = ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences prefs = retryPrefs(ctx);
         String key = (restart ? "restart." : "requeue.") + request.id;
         // Progress since the last failure makes this a separate relocation: the budget starts over.
         long bytes = download.getBytesDownloaded();
@@ -269,6 +303,8 @@ public class FlixDownloadUtil {
             DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
             DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
         } else {
+            // A relocation is a wait: said so if the app restarts before the requeue runs.
+            retryPrefs(ctx).edit().putString("failure." + request.id, "network").apply();
             long waitMs = retryAfterMs(http.headerFields);
             Runnable requeue = () -> {
                 pendingRequeues.remove(request.id);
@@ -288,8 +324,8 @@ public class FlixDownloadUtil {
     }
 
     private static void clearRetries(Context ctx, String id) {
-        ctx.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit()
-            .remove("restart." + id).remove("requeue." + id).remove("requeue.bytes." + id).apply();
+        retryPrefs(ctx).edit()
+            .remove("restart." + id).remove("requeue." + id).remove("requeue.bytes." + id).remove("failure." + id).apply();
     }
 
     /** The `Retry-After` seconds of a response, 10 s when absent or not a number. */
@@ -353,7 +389,7 @@ public class FlixDownloadUtil {
             .setData(title.getBytes(java.nio.charset.StandardCharsets.UTF_8))
             .build();
         DownloadService.sendAddDownload(
-            ctx, FlixDownloadService.class, request, /* foreground= */ true
+            ctx, FlixDownloadService.class, request, FlixDownloadNetwork.stopReason(ctx, id), /* foreground= */ true
         );
         Log.d(TAG, "Download started: id=" + id + " url=" + Uri.parse(hlsUrl).buildUpon().clearQuery().build());
     }
@@ -374,7 +410,17 @@ public class FlixDownloadUtil {
     }
 
     public static void resumeDownload(Context ctx, String id) {
-        DownloadService.sendSetStopReason(ctx, FlixDownloadService.class, id, Download.STOP_REASON_NONE, /* foreground= */ false);
+        int reason = FlixDownloadNetwork.stopReason(ctx, id);
+        try {
+            // A failed download only runs again when added again; what it fetched stays.
+            Download download = getDownloadIndex(ctx).getDownload(id);
+            if (download != null && download.state == Download.STATE_FAILED) {
+                DownloadService.sendAddDownload(ctx, FlixDownloadService.class, download.request, reason, /* foreground= */ false);
+                return;
+            }
+        } catch (IOException ignored) {
+        }
+        DownloadService.sendSetStopReason(ctx, FlixDownloadService.class, id, reason, /* foreground= */ false);
     }
 
     /** Free and total bytes of the volume holding the offline cache. */

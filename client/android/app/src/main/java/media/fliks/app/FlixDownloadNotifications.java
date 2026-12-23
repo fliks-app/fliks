@@ -32,7 +32,7 @@ final class FlixDownloadNotifications {
     private static final String PREFS = "fliks_download_copy";
     private static final String[] COPY_KEYS = {
         "channelName", "channelDescription", "progress", "paused", "complete", "failed",
-        "activeCount", "timeLeft", "pause", "resume", "cancel", "waitingWifi",
+        "activeCount", "timeLeft", "pause", "resume", "cancel", "waitingWifi", "waitingNetwork",
     };
     private static final int PAUSE_STOP_REASON = 1;
     private static final long WINDOW_MS = 30_000;
@@ -92,9 +92,10 @@ final class FlixDownloadNotifications {
         }
         int percent = n == 0 ? 0 : Math.round(sum / n);
 
-        boolean waiting = !paused && FlixDownloadUtil.isWaitingWifi(notMetRequirements);
-        String text = str(ctx, paused ? "paused" : waiting ? "waitingWifi" : "progress", "");
-        if (!paused && !waiting) {
+        String held = paused ? null : FlixDownloadUtil.waitingFor(notMetRequirements);
+        String text = str(ctx, paused ? "paused" : held == null ? "progress"
+            : "waiting_wifi".equals(held) ? "waitingWifi" : "waitingNetwork", "");
+        if (!paused && held == null) {
             long ms = remainingMs(key, activeSum, activeCount);
             if (ms > 0) {
                 text += " · " + str(ctx, "timeLeft", "%s").replace("%s", DateUtils.formatElapsedTime(ms / 1000));
@@ -199,7 +200,7 @@ final class FlixDownloadNotifications {
     }
 
     private static boolean isPaused(Download d) {
-        return d.state == Download.STATE_STOPPED && d.stopReason != Download.STOP_REASON_NONE;
+        return d.state == Download.STATE_STOPPED && d.stopReason == PAUSE_STOP_REASON;
     }
 
     private static int itemId(String id) {
