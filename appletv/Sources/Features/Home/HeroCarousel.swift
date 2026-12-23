@@ -191,10 +191,7 @@ struct HeroCarousel: View {
     /// Movies need their file id, series their next episode: both come with the full title.
     private func resolveTarget() async {
         guard let m = current, targets[m.id] == nil else { return }
-        guard let media: Media = try? await APIClient.shared.get("/api/media/\(m.id)") else { return }
-        let resume: MediaResumeInfo?? = try? await APIClient.shared.get("/api/playback/media/\(m.id)")
-        if m.type.hasChildren { await watched.loadSeries(m.id) }
-        let target = PlayTarget.of(media, resume: resume ?? nil, watchedEpisodes: watched.watchedEpisodes[m.id] ?? [])
+        let target = await PlayTarget.resolve(mediaId: m.id)
         targets[m.id] = .some(target)
     }
 }

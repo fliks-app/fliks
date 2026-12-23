@@ -64,6 +64,7 @@ import os
         guard let session = sessions.active, session.serverUrl == ServerStore.shared.url else {
             sessions.clearActive()
             state = .signedOut
+            TopShelfPublisher.clear()
             return
         }
         adopt(session)
@@ -415,6 +416,7 @@ import os
         tokens.clear()
         WatchedStore.shared.clear()
         LibraryStore.shared.clear()
+        TopShelfPublisher.clear()
         rescopeStores()
         resetStreamToken()
         state = .signedOut

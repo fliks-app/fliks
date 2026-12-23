@@ -9,6 +9,12 @@ login, Quick Connect, user switch), home, library, media and episode pages,
 search, playlists, settings, and the player. Signed builds go to App Store
 Connect from `tvos-publish.yml` on release tags.
 
+## Top Shelf
+
+The app writes Continue watching and Recently added into the `group.media.fliks.app` App Group;
+the extension (`TopShelf/`) only reads it. A signed build needs that group on both App IDs,
+`media.fliks.app` and `media.fliks.app.topshelf`.
+
 ## Development model
 
 The tvOS toolchain (Xcode, `xcodebuild`, signing, Simulator, device deploy)

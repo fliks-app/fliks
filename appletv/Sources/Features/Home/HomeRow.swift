@@ -221,7 +221,7 @@ private struct ContinueWatchingRow: View {
             state = next
             backdrop.seed(next.items.first?.fanartUrl)
         }) {
-            try await APIClient.shared.list("/api/playback/continue-watching")
+            try await HomeFeed.continueWatching()
         }
     }
 }
@@ -315,15 +315,12 @@ private struct RecentlyAddedRow: View {
     }
 
     private func load() async {
-        let mode = homeSettings.settings.recentlyAddedMode.rawValue
-        var query = ["mode": mode, "limit": "20", "excludeWatched": "true"]
-        if let libraryId { query["libraryId"] = String(libraryId) }
-        await revalidateZone("recently-added:\(libraryId ?? 0):\(mode)", apply: { next in
+        let mode = homeSettings.settings.recentlyAddedMode
+        await revalidateZone("recently-added:\(libraryId ?? 0):\(mode.rawValue)", apply: { next in
             state = next
             backdrop.seed(next.items.first?.fanartUrl)
         }) {
-            let items: [Media] = try await APIClient.shared.list("/api/media/recently-added", query: query)
-            return items.filter(\.type.isPlayable)
+            try await HomeFeed.recentlyAdded(libraryId: libraryId, mode: mode)
         }
     }
 }

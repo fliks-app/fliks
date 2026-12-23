@@ -41,6 +41,15 @@ struct PlayTarget: Hashable {
         return nil
     }
 
+    /// `of` for a title known by its id only, fetching what it needs.
+    @MainActor
+    static func resolve(mediaId: Int) async -> PlayTarget? {
+        guard let media: Media = try? await APIClient.shared.get("/api/media/\(mediaId)") else { return nil }
+        let resume: MediaResumeInfo?? = try? await APIClient.shared.get("/api/playback/media/\(mediaId)")
+        if media.type.hasChildren { await WatchedStore.shared.loadSeries(mediaId) }
+        return of(media, resume: resume ?? nil, watchedEpisodes: WatchedStore.shared.watchedEpisodes[mediaId] ?? [])
+    }
+
     private static func code(_ s: Season, _ ep: Episode) -> String {
         String(format: "S%02dE%02d", s.seasonNumber, ep.episodeNumber)
     }
