@@ -7,7 +7,7 @@
       appImgFadeIn
       [instant]="!!outgoing()"
       [style.view-transition-name]="viewTransitionName()"
-      [src]="url | resolveUrl: (blur() ? 'thumb' : 'medium')"
+      [cachedSrc]="url | resolveUrl: (blur() ? 'thumb' : 'medium')"
       [style.filter]="blur() ? 'blur(24px)' : null"
       [style.transform]="blur() ? 'scale(1.2)' : null"
       [alt]="imageAlt()"
@@ -25,7 +25,7 @@
   <!-- Outgoing picture held OVER the incoming one and faded once that loads: a fade on the incoming image is skipped for cached pictures. -->
   @if (outgoing(); as prev) {
     <img
-      [src]="prev | resolveUrl: 'medium'"
+      [cachedSrc]="prev | resolveUrl: 'medium'"
       alt=""
       aria-hidden="true"
       [class.hero-swap-out]="fadingOut()"

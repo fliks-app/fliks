@@ -37,6 +37,8 @@ import { SeasonalOverlayComponent } from '../seasonal/seasonal-overlay';
 import { SeasonBadgeComponent } from '../seasonal/season-badge';
 import { SeasonalService } from '../seasonal/seasonal.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
+import { isActive } from '../../core/services/download-status';
+import { OfflineViewService } from '../../core/services/offline-view.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { NetworkService } from '../../core/services/network.service';
 import { ConnectionChipComponent } from '../connection-signal/connection-chip';
@@ -165,6 +167,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   });
   private readonly pageScroller = inject(PageScrollerService);
   private readonly network = inject(NetworkService);
+  protected readonly offline = inject(OfflineViewService);
   readonly remote = inject(RemoteService);
   readonly navbar = inject(NavbarService);
   readonly background = inject(BackgroundService);
@@ -336,8 +339,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
   );
   /** Media count per library ID. */
   readonly libraryCounts = signal<Record<number, number>>({});
-  /** Badge counts by contribution `badgeKey`: the API's `badgeCounts` map plus `pendingRequests`. */
-  readonly badgeCounts = signal<Record<string, number>>({});
+  private readonly serverBadgeCounts = signal<Record<string, number>>({});
+  /** Badge counts by contribution `badgeKey`: the API's, plus the downloads this device is running. */
+  readonly badgeCounts = computed<Record<string, number>>(() => ({
+    ...this.serverBadgeCounts(),
+    activeDownloads: this.downloadManager.tasks().filter((t) => isActive(t.status) && t.status !== 'paused').length,
+  }));
 
   private readonly navContrib = inject(NavContributionsService);
   /** `nav.main` items before/after the library block, and `nav.acquisition` —
@@ -356,12 +363,19 @@ export class LayoutComponent implements OnInit, OnDestroy {
   protected readonly seasonal = inject(SeasonalService);
   /** The dock's Library cell opens the library itself when there is only one, else a sheet. */
   readonly soleLibrary = computed(() => (this.displayLibraries().length === 1 ? this.displayLibraries()[0] : null));
-  readonly dockRequests = computed(() => this.acquisitionItems().find((i) => i.id === 'core.requests'));
+  /** The dock's fourth cell: requests, or without the server the downloads. */
+  readonly dockExtra = computed(
+    () =>
+      this.acquisitionItems().find((i) => i.id === 'core.requests') ??
+      (this.offline.active() ? this.mainItemsAfterLibraries().find((i) => i.id === 'core.downloads') : undefined),
+  );
+  /** Search has its own button over the dock. */
+  readonly dockSearch = computed(() => this.mainItemsBeforeLibraries().some((i) => i.id === 'core.search'));
   /** Everything not pinned to the dock's primary row — the more-sheet's content,
    *  so a plugin item always reaches at least one native-phone surface. */
   readonly sheetMainItems = computed(() =>
     [...this.mainItemsBeforeLibraries(), ...this.mainItemsAfterLibraries()].filter(
-      (i) => !DOCK_PINNED_IDS.includes(i.id) && !MOBILE_HIDDEN_IDS.includes(i.id),
+      (i) => !DOCK_PINNED_IDS.includes(i.id) && !MOBILE_HIDDEN_IDS.includes(i.id) && i.id !== this.dockExtra()?.id,
     ),
   );
   readonly sheetAcquisitionItems = computed(() =>
@@ -523,7 +537,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   private applyCounts(counts: SidebarCounts) {
     this.libraryCounts.set(counts.mediaByLibrary);
-    this.badgeCounts.set({ ...counts.badgeCounts, pendingRequests: counts.pendingRequests });
+    this.serverBadgeCounts.set({ ...counts.badgeCounts, pendingRequests: counts.pendingRequests });
     if (counts.attention !== undefined) this.push.setBadge(counts.attention);
   }
 

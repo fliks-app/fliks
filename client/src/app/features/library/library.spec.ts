@@ -120,15 +120,15 @@ function createHarness(remembered?: number) {
           snapshot: { queryParamMap: { get: () => null } },
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn() } },
+      { provide: Router, useValue: { navigate: vi.fn(), events: EMPTY, url: '/libraries/lib' } },
       { provide: MediaService, useValue: { getAll: vi.fn(async () => ({ data: [], total: 0 })) } },
       { provide: StreamingApiService, useValue: { getFeatured: vi.fn(async () => []), toggleWatched: vi.fn(async () => {}), toggleSeriesWatched: vi.fn(async () => {}) } },
       { provide: OfflinePlaybackSyncService, useValue: {} },
       { provide: PlayableMediaService, useValue: {} },
       { provide: SocialApiService, useValue: {} },
-      { provide: LikesApiService, useValue: {} },
+      { provide: LikesApiService, useValue: { mine: vi.fn(async () => []) } },
       { provide: ProfilesService, useValue: {} },
-      { provide: LibrariesApiService, useValue: {} },
+      { provide: LibrariesApiService, useValue: { listMine: vi.fn(async () => []) } },
       {
         provide: BooksApiService,
         useValue: {
@@ -658,5 +658,23 @@ describe('LibraryComponent: featured carousel', () => {
     } finally {
       serverHasFeatured.set(true);
     }
+  });
+});
+
+describe('LibraryComponent, first opened without the server', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('resolves the library once the server is back', async () => {
+    const h = createHarness();
+    const listMine = vi.mocked(TestBed.inject(LibrariesApiService).listMine);
+    h.component.libraryName.set('lib');
+    listMine.mockRejectedValue({ status: 0 });
+    h.attached$.next(OWN_KEY);
+    await vi.waitFor(() => expect(listMine).toHaveBeenCalledTimes(2));
+    expect(h.component.library()).toBeNull();
+
+    listMine.mockResolvedValue([library(['movie'])]);
+    h.attached$.next(OWN_KEY);
+    await vi.waitFor(() => expect(h.component.library()?.id).toBe(1));
   });
 });

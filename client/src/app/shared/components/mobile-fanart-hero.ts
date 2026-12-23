@@ -6,11 +6,12 @@ import {
   viewTransitionDone,
   viewTransitionRunning,
 } from '../utils/view-transition';
+import { CachedSrcDirective } from '../directives/cached-src.directive';
 
 /** Mobile-only hero extending under the transparent navbar via `.hero-fanart-bleed` on `body.hero-page`; the parent wraps it in `lg:hidden` when desktop differs. */
 @Component({
   selector: 'app-mobile-fanart-hero',
-  imports: [ResolveUrlPipe, ImgFadeInDirective],
+  imports: [CachedSrcDirective, ResolveUrlPipe, ImgFadeInDirective],
   templateUrl: './mobile-fanart-hero.html',
 })
 export class MobileFanartHeroComponent {

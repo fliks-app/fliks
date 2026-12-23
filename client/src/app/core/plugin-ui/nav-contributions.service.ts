@@ -8,6 +8,7 @@ import { PluginUiRegistryService } from './plugin-ui-registry.service';
 import { evaluateWhen, type WhenContext } from './when-evaluator';
 import type { SlotId, UiContribution } from '@fliks/plugin-ui';
 import { ServerVersionService } from '../services/server-version.service';
+import { OfflineViewService } from '../services/offline-view.service';
 
 /** A `nav.main` / `nav.acquisition` contribution resolved to something a
  *  template can render directly, with visibility and action already decided. */
@@ -29,6 +30,8 @@ export interface ResolvedNavItem {
 export const DOCK_PINNED_IDS: readonly string[] = ['core.home', 'core.requests'];
 /** Never shown on the native-phone dock or its sheet: Search is its own FAB. */
 export const MOBILE_HIDDEN_IDS: readonly string[] = ['core.search'];
+/** The entries that work without the server. */
+const OFFLINE_IDS: readonly string[] = ['core.home', 'core.downloads'];
 
 function sortByWeightThenId(list: readonly UiContribution[]): UiContribution[] {
   return [...list].sort((a, b) => a.weight - b.weight || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -43,6 +46,7 @@ export class NavContributionsService {
   private readonly device = inject(DeviceService);
   private readonly liveTv = inject(LiveTvAvailabilityService);
   private readonly serverVersion = inject(ServerVersionService);
+  private readonly offline = inject(OfflineViewService);
 
   readonly mainItems = computed(() => this.resolve('nav.main'));
   readonly acquisitionItems = computed(() => this.resolve('nav.acquisition'));
@@ -69,6 +73,7 @@ export class NavContributionsService {
     };
     const items: ResolvedNavItem[] = [];
     for (const c of merged) {
+      if (this.offline.active() && !OFFLINE_IDS.includes(c.id)) continue;
       if (!evaluateWhen(c.when, ctx)) continue;
       const route = this.resolveRoute(c);
       if (route === null) continue;

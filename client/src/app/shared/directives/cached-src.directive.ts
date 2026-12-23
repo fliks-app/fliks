@@ -40,7 +40,8 @@ export class CachedSrcDirective {
           this.onLoad = () => this.cache.store(url);
           this.el.addEventListener('load', this.onLoad, { once: true });
         }
-        this.el.setAttribute('src', resolved);
+        if (resolved) this.el.setAttribute('src', resolved);
+        else this.el.removeAttribute('src');
       });
     });
   }
