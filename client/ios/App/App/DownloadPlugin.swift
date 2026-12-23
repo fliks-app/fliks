@@ -65,6 +65,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         CAPPluginMethod(name: "setWifiOnly", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "allowMobileData", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismissActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setServerDown", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getDownloadSize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getFreeSpace", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "consumeOpenDownloads", returnType: CAPPluginReturnPromise),
@@ -124,6 +125,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private var restoring = true
     /// The download whose bundle the native player holds: not transferred nor deleted meanwhile.
     private var playedId: String?
+    /// Nil while the server answers; else the transfers that got bytes since it stopped.
+    private var fedWhileDown: Set<String>?
     /// Last read length of an unfinished bundle, and the reads under way.
     private var partialEndById: [String: Double] = [:]
     private var reads: [String: Task<Double?, Never>] = [:]
@@ -351,8 +354,20 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if held?.paused == true { return "paused" }
         if let waiting = waitingFor(held) { return waiting }
         if held?.unreachable == true { return "waiting_network" }
+        if let fed = fedWhileDown, !fed.contains(id), activeTasks[id] != nil { return "waiting_network" }
         if id == playedId, held != nil { return "queued" }
         return activeTasks[id] != nil || starting.contains(id) ? "downloading" : "queued"
+    }
+
+    /// iOS retries a transfer silently when the server stops, so only the app can say it waits.
+    @objc func setServerDown(_ call: CAPPluginCall) {
+        let down = call.getBool("down") ?? false
+        DispatchQueue.main.async { [weak self] in
+            defer { call.resolve() }
+            guard let self, down != (self.fedWhileDown != nil) else { return }
+            self.fedWhileDown = down ? [] : nil
+            for id in self.activeTasks.keys { self.notifyState(id, self.state(id)) }
+        }
     }
 
     private func networkChanged(_ path: NWPath) {
@@ -926,6 +941,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         }
         let expected = CMTimeGetSeconds(timeRangeExpectedToLoad.duration)
         let progress = expected > 0 ? Float(loadedDuration / expected) * 100 : 0
+        // New bytes: this one's server answers, whatever the app last said.
+        if progress > progressById[id] ?? 0 { fedWhileDown?.insert(id) }
         // A carried-on transfer counts its ranges again from zero; what is on disk stays.
         progressById[id] = max(progress, progressById[id] ?? 0)
         measure(id)

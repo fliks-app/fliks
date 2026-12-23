@@ -83,6 +83,7 @@ interface DownloadNotificationPlugin {
   setWifiOnly(opts: { enabled: boolean }): Promise<void>;
   allowMobileData(opts: { id: string }): Promise<void>;
   dismissActivity(): Promise<void>;
+  setServerDown(opts: { down: boolean }): Promise<void>;
   getDownloadSize(opts: { id: string }): Promise<{ bytes: number }>;
   getFreeSpace(): Promise<{ freeBytes: number; totalBytes: number }>;
   consumeOpenDownloads(): Promise<{ pending: boolean }>;
@@ -165,6 +166,12 @@ export class DownloadNotificationService {
   dismissActivity(): void {
     if (!DownloadNotification || Capacitor.getPlatform() !== 'ios') return;
     DownloadNotification.dismissActivity().catch(() => {});
+  }
+
+  /** iOS only: its running transfers do not notice a stopped server on their own. */
+  setServerDown(down: boolean): void {
+    if (!DownloadNotification || Capacitor.getPlatform() !== 'ios') return;
+    DownloadNotification.setServerDown({ down }).catch(() => {});
   }
 
   /** Cap how many transfers the native daemon runs at once. */

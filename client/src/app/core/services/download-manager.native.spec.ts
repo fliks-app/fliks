@@ -18,7 +18,7 @@ import { AppSettingsService } from './app-settings.service';
 import { DownloadSettingsService } from './download-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { ServerConfigService } from './server-config.service';
-import { NetworkService } from './network.service';
+import { NetworkService, Reach } from './network.service';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 
 vi.mock('@capacitor/keyboard', () => ({ Keyboard: { addListener: vi.fn() } }));
@@ -61,6 +61,7 @@ describe('DownloadManagerService native events', () => {
             setNotificationCopy: vi.fn(),
             setActivityCopy: vi.fn(),
             dismissActivity: vi.fn(),
+            setServerDown: vi.fn(),
             getDownloads: () => Promise.resolve([]),
           },
         },
@@ -170,6 +171,7 @@ describe('DownloadManagerService native start', () => {
           provide: DownloadNotificationService,
           useValue: {
             nativeEvents: events,
+            setServerDown: vi.fn(),
             startDownload,
             removeDownload,
             resumeDownload,
@@ -318,10 +320,12 @@ describe('DownloadManagerService native recovery', () => {
   const removeDownload = vi.fn(() => Promise.resolve());
   let cache: DownloadCacheService;
   let service: DownloadManagerService;
+  const reach = signal<Reach>('online');
 
   beforeEach(() => {
     localStorage.clear();
     removeDownload.mockClear();
+    reach.set('online');
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
     TestBed.configureTestingModule({
       providers: [
@@ -338,6 +342,7 @@ describe('DownloadManagerService native recovery', () => {
             setNotificationCopy: vi.fn(),
             setActivityCopy: vi.fn(),
             dismissActivity: vi.fn(),
+            setServerDown: vi.fn(),
             getDownloads: () =>
               Promise.resolve([
                 { id: '1', progress: 0, state: 'failed' },
@@ -353,7 +358,7 @@ describe('DownloadManagerService native recovery', () => {
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
         { provide: ServerConfigService, useValue: { serverUrl: signal('s') } },
-        { provide: NetworkService, useValue: { isOnline: () => false, reach: () => 'online', linkChanges: () => 0 } },
+        { provide: NetworkService, useValue: { isOnline: () => false, reach, linkChanges: () => 0 } },
         { provide: PushService, useValue: { askInContext: vi.fn() } },
       ],
     });
@@ -427,6 +432,15 @@ describe('DownloadManagerService native recovery', () => {
     expect(service.tasks()[0].playableUntilS).toBe(90);
     events.next({ type: 'progress', id: '1', progress: 30, state: 'downloading', playableUntilS: 0 });
     expect(service.tasks()[0].playableUntilS).toBe(0);
+  });
+
+  it('tells the transport when the server stops answering, before any recovery', () => {
+    const told = TestBed.inject(DownloadNotificationService).setServerDown;
+    reach.set('server_down');
+    TestBed.tick();
+    reach.set('no_network');
+    TestBed.tick();
+    expect(vi.mocked(told).mock.calls.slice(-2)).toEqual([[true], [false]]);
   });
 
   it('keeps a transfer started while the native list was read', async () => {
