@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NativeDownloadTransport } from './download-transport/native-download-transport';
 import { DownloadManagerService } from './download-manager.service';
 import { PushService } from './push.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
@@ -313,6 +314,7 @@ describe('DownloadManagerService native start', () => {
 });
 
 describe('DownloadManagerService native recovery', () => {
+  const events = new Subject<NativeDownloadEvent>();
   const removeDownload = vi.fn(() => Promise.resolve());
   let cache: DownloadCacheService;
   let service: DownloadManagerService;
@@ -330,7 +332,7 @@ describe('DownloadManagerService native recovery', () => {
         {
           provide: DownloadNotificationService,
           useValue: {
-            nativeEvents: new Subject(),
+            nativeEvents: events,
             removeDownload,
             getDownloadSize: () => Promise.resolve(1),
             setNotificationCopy: vi.fn(),
@@ -404,6 +406,22 @@ describe('DownloadManagerService native recovery', () => {
     expect(await service.localSource(running)).toEqual({ url: 'https://s/master.m3u8', playableUntilS: 90, grows: true });
     notif.getDownloads = async () => [{ id: '1', progress: 0, state: 'queued' }];
     expect(await service.localSource(running)).toBeNull();
+  });
+
+  it('on iOS plays what the plugin offers of a stopped transfer, and streams otherwise', async () => {
+    Object.assign(TestBed.inject(NativeDownloadTransport), { ios: true });
+    const notif = TestBed.inject(DownloadNotificationService);
+    cache.save([{ ...task(1, 'downloading', 30), hlsUrl: 'https://s/master.m3u8', durationS: 600 }]);
+    const copy = { url: 'file:///a.movpkg', playableUntilS: 90 };
+    notif.getPartialCopy = async () => copy;
+    expect(await service.localSource(service.tasks()[0])).toEqual(copy);
+    notif.getPartialCopy = async () => null;
+    expect(await service.localSource(service.tasks()[0])).toBeNull();
+
+    events.next({ type: 'progress', id: '1', progress: 30, state: 'paused', playableUntilS: 90 });
+    expect(service.tasks()[0].playableUntilS).toBe(90);
+    events.next({ type: 'progress', id: '1', progress: 30, state: 'downloading', playableUntilS: 0 });
+    expect(service.tasks()[0].playableUntilS).toBe(0);
   });
 
   it('keeps a transfer started while the native list was read', async () => {
