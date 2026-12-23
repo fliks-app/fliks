@@ -391,7 +391,23 @@
     "expired": "Le code a expiré. Recommencez.",
     "denied": "La connexion a été refusée.",
     "disconnect_title": "Déconnecter ce compte ?",
-    "disconnect_message": "{{name}} ne synchronisera plus ce que vous avez vu. Votre historique est conservé des deux côtés."
+    "disconnect_message": "{{name}} ne synchronisera plus ce que vous avez vu. Votre historique est conservé des deux côtés.",
+    "letterboxd": {
+      "hint": "Exportez vos données depuis les réglages de Letterboxd, puis choisissez le fichier ZIP ici.",
+      "request": "Demander les films manquants de la watchlist",
+      "request_hint": "10 nouvelles demandes au plus par import.",
+      "choose": "Importer un fichier",
+      "plays_one": "{{count}} visionnage ajouté",
+      "plays_other": "{{count}} visionnages ajoutés",
+      "ratings_one": "{{count}} note ajoutée",
+      "ratings_other": "{{count}} notes ajoutées",
+      "watchlist_one": "{{count}} film dans votre playlist watchlist",
+      "watchlist_other": "{{count}} films dans votre playlist watchlist",
+      "requested_one": "{{count}} film demandé",
+      "requested_other": "{{count}} films demandés",
+      "missing": "Absents de votre bibliothèque ({{count}})",
+      "ambiguous": "Plusieurs films correspondent ({{count}})"
+    }
   },
   "device_tokens": {
     "title": "Appareils",
@@ -4909,6 +4925,7 @@
     "admin": "Administrateur"
   },
   "errors": {
+    "letterboxd_invalid": "Ce fichier n'est pas un export Letterboxd.",
     "subtitle_translation_gone": "Le sous-titre a été supprimé avant la fin de la traduction.",
     "stream_user_at_capacity": "Votre compte permet {{limit}} lectures en même temps. Arrêtez-en une pour lancer celle-ci.",
     "transcode_user_at_capacity": "Ce fichier doit être converti et votre compte en convertit déjà {{limit}}.",

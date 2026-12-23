@@ -8,6 +8,7 @@ pub mod edl;
 pub mod external_id;
 pub mod js;
 pub mod language;
+pub mod letterboxd;
 pub mod livetv;
 pub mod lyrics;
 pub mod media;

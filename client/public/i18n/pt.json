@@ -391,7 +391,23 @@
     "expired": "O código expirou. Recomece.",
     "denied": "A ligação foi recusada.",
     "disconnect_title": "Desligar esta conta?",
-    "disconnect_message": "{{name}} deixará de sincronizar o que viu. O seu histórico é mantido nos dois lados."
+    "disconnect_message": "{{name}} deixará de sincronizar o que viu. O seu histórico é mantido nos dois lados.",
+    "letterboxd": {
+      "hint": "Exporte os seus dados nas definições do Letterboxd e escolha aqui o ficheiro ZIP.",
+      "request": "Pedir os filmes em falta da watchlist",
+      "request_hint": "No máximo 10 novos pedidos por importação.",
+      "choose": "Importar um ficheiro",
+      "plays_one": "{{count}} visualização adicionada",
+      "plays_other": "{{count}} visualizações adicionadas",
+      "ratings_one": "{{count}} classificação adicionada",
+      "ratings_other": "{{count}} classificações adicionadas",
+      "watchlist_one": "{{count}} filme na sua playlist watchlist",
+      "watchlist_other": "{{count}} filmes na sua playlist watchlist",
+      "requested_one": "{{count}} filme pedido",
+      "requested_other": "{{count}} filmes pedidos",
+      "missing": "Não estão na sua biblioteca ({{count}})",
+      "ambiguous": "Vários filmes correspondem ({{count}})"
+    }
   },
   "device_tokens": {
     "title": "Dispositivos",
@@ -4909,6 +4925,7 @@
     "admin": "Administrador"
   },
   "errors": {
+    "letterboxd_invalid": "Este ficheiro não é uma exportação do Letterboxd.",
     "subtitle_translation_gone": "A legenda foi removida antes de a tradução terminar.",
     "stream_user_at_capacity": "A sua conta permite {{limit}} reproduções em simultâneo. Pare uma para iniciar esta.",
     "transcode_user_at_capacity": "Este ficheiro tem de ser convertido e a sua conta já converte {{limit}}.",

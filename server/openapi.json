@@ -1204,6 +1204,15 @@
         }
       }
     },
+    "/api/imports/letterboxd": {
+      "post": {
+        "tags": [],
+        "operationId": "letterboxd_import",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
     "/api/imports/library/orphans/relink": {
       "post": {
         "tags": [

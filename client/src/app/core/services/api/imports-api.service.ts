@@ -1,8 +1,24 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, computed, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
+import { DeviceService } from '../device.service';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { ProviderOrder } from './libraries-api.service';
+
+export interface LetterboxdFilm {
+  title: string;
+  year: number | null;
+}
+
+export interface LetterboxdReport {
+  plays: number;
+  ratings: number;
+  watchlist: number;
+  requested: number;
+  missing: LetterboxdFilm[];
+  ambiguous: LetterboxdFilm[];
+}
 
 export interface OrphanFileEntry {
   filePath: string;
@@ -106,6 +122,17 @@ export interface RelinkResult {
 @Injectable({ providedIn: 'root' })
 export class ImportsApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
+  private readonly device = inject(DeviceService);
+  /** A TV has no file to pick. */
+  readonly letterboxdSupported = computed(
+    () => !this.device.isTv() && this.serverVersion.supports(SERVER_SINCE.letterboxdImport),
+  );
+
+  /** The ZIP of the user's own Letterboxd export. */
+  importLetterboxd(file: File, requestMissing: boolean) {
+    return firstValueFrom(this.http.post<LetterboxdReport>('/api/imports/letterboxd', file, { params: { requestMissing } }));
+  }
 
   scanOrphans(libraryId: number) {
     return firstValueFrom(

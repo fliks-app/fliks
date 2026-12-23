@@ -391,7 +391,23 @@
     "expired": "Il codice è scaduto. Ricomincia.",
     "denied": "Il collegamento è stato rifiutato.",
     "disconnect_title": "Scollegare questo account?",
-    "disconnect_message": "{{name}} non sincronizzerà più ciò che hai visto. La tua cronologia resta su entrambi i lati."
+    "disconnect_message": "{{name}} non sincronizzerà più ciò che hai visto. La tua cronologia resta su entrambi i lati.",
+    "letterboxd": {
+      "hint": "Esporta i tuoi dati dalle impostazioni di Letterboxd, poi scegli qui il file ZIP.",
+      "request": "Richiedi i film mancanti della watchlist",
+      "request_hint": "Al massimo 10 nuove richieste per importazione.",
+      "choose": "Importa un file",
+      "plays_one": "{{count}} visione aggiunta",
+      "plays_other": "{{count}} visioni aggiunte",
+      "ratings_one": "{{count}} voto aggiunto",
+      "ratings_other": "{{count}} voti aggiunti",
+      "watchlist_one": "{{count}} film nella tua playlist watchlist",
+      "watchlist_other": "{{count}} film nella tua playlist watchlist",
+      "requested_one": "{{count}} film richiesto",
+      "requested_other": "{{count}} film richiesti",
+      "missing": "Non presenti nella tua libreria ({{count}})",
+      "ambiguous": "Più film corrispondono ({{count}})"
+    }
   },
   "device_tokens": {
     "title": "Dispositivi",
@@ -4909,6 +4925,7 @@
     "admin": "Amministratore"
   },
   "errors": {
+    "letterboxd_invalid": "Questo file non è un'esportazione di Letterboxd.",
     "subtitle_translation_gone": "Il sottotitolo è stato rimosso prima della fine della traduzione.",
     "stream_user_at_capacity": "Il tuo account consente {{limit}} riproduzioni contemporanee. Interrompine una per avviare questa.",
     "transcode_user_at_capacity": "Questo file deve essere convertito e il tuo account ne sta già convertendo {{limit}}.",
