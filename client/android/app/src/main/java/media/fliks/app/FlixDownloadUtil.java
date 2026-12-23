@@ -404,6 +404,8 @@ public class FlixDownloadUtil {
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .setData(title.getBytes(java.nio.charset.StandardCharsets.UTF_8))
             .build();
+        // A removal overtaken by this add reports nothing.
+        asked.remove(id);
         DownloadService.sendAddDownload(
             ctx, FlixDownloadService.class, request, FlixDownloadNetwork.stopReason(ctx, id), /* foreground= */ true
         );

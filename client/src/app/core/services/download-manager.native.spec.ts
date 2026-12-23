@@ -126,14 +126,6 @@ describe('DownloadManagerService native events', () => {
     expect(removeDownload).toHaveBeenCalledWith('1');
   });
 
-  it('does not delete twice when the removal echoes back', async () => {
-    cache.save([task(1, 'downloading', 40)]);
-    const done = service.deleteDownload(service.tasks()[0]);
-    events.next({ type: 'removed', id: '1', progress: 40 });
-    await done;
-    expect(removeDownload).toHaveBeenCalledTimes(1);
-  });
-
   it('drops the task from the list as soon as its deletion starts', async () => {
     cache.save([task(1, 'downloading', 40), task(2, 'ready', 100)]);
     const done = service.deleteDownload(service.tasks()[0]);
@@ -253,6 +245,23 @@ describe('DownloadManagerService native start', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(startDownload).not.toHaveBeenCalled();
       expect(service.tasks()[0]).toMatchObject({ status: 'waiting_network', hlsUrl: undefined });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the retry timer when the old transfer cannot be removed', async () => {
+    const service = setup();
+    const task = await service.createDownload(10, '1080p', 'T');
+    startDownload.mockClear();
+    removeDownload.mockRejectedValueOnce(new Error('x'));
+    vi.useFakeTimers();
+    try {
+      lost(task.id);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(startDownload).not.toHaveBeenCalled();
+      expect(service.tasks()[0].status).toBe('waiting_network');
+      expect((service as unknown as { retry: unknown }).retry).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

@@ -448,7 +448,7 @@ export class DownloadManagerService {
       return;
     }
     if (event.type === 'removed') {
-      if (!this.deleting().has(task.id)) void this.deleteDownload(task);
+      void this.deleteDownload(task);
     } else if (event.type === 'done') {
       this.complete(task);
     } else if (event.failure === 'network') {
@@ -475,7 +475,13 @@ export class DownloadManagerService {
       bytesTotal: undefined,
       playableUntilS: undefined,
     });
-    await this.transportOf(task).remove(task, this.cache.load().filter((t) => t.id !== task.id));
+    try {
+      await this.transportOf(task).remove(task, this.cache.load().filter((t) => t.id !== task.id));
+    } catch (e) {
+      console.warn('[DL] lost session not cleared:', e);
+      this.retryLater();
+      return;
+    }
     const next = this.find(task.id);
     if (next?.status !== 'waiting_network') return;
     // Lost again before any byte: the retry timer, not a loop.
