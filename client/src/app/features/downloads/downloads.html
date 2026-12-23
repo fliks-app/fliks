@@ -55,9 +55,9 @@
                         [progressPercent]="at.watched ? 0 : at.percent" [posterMorph]="false" [showRating]="false" [hideCaption]="true"
                         (clicked)="play(task)" />
       }
-      <button type="button" class="flex-1 min-w-0 text-left cursor-pointer" (click)="play(task)">
-        <span class="block truncate font-medium text-base">{{ title }}</span>
-        <span class="block truncate text-sm text-base-content/60">{{ subtitle }}</span>
+      <button type="button" class="flex-1 min-w-0 rounded-lg px-1 py-1 text-left cursor-pointer" (click)="play(task)">
+        <span class="block break-words font-medium text-base">{{ title }}</span>
+        <span class="block break-words text-sm text-base-content/60">{{ subtitle }}</span>
       </button>
       @if (!selectMode()) {
         @if (detailRoute(task); as route) {
@@ -87,7 +87,7 @@
     }
   </div>
 
-  <button type="button" class="block w-full text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
+  <button type="button" class="block -mx-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
     <app-storage-bar [used]="totalBytes()" [space]="space()" />
   </button>
   <app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
