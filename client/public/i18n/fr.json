@@ -2439,6 +2439,7 @@
     "back": "Retour"
   },
   "connectivity": {
+    "leave_offline_mode": "Quitter le mode hors ligne",
     "offline": "Hors ligne",
     "no_network": "Pas de connexion",
     "offline_mode": "Mode hors ligne",
