@@ -95,6 +95,9 @@ export async function openDownloadSession(api: StreamingApiService, profile: Dev
 /** Sidecar names carry the (server, user) scope, so two servers' file ids never meet. */
 export const scopedKey = (scope: string, key: string): string => `${scopeHash(scope)}-${key}`;
 
+/** A video task has its source once its server session was opened; a queued one has none yet. */
+export const isPrepared = (task: DownloadTask): boolean => !!task.book || !!task.hlsUrl;
+
 /** Whether another live task keeps the same media file. */
 export const sharesFile = (task: DownloadTask, others: readonly DownloadTask[]): boolean =>
-  others.some((t) => t.mediaFileId === task.mediaFileId && t.status !== 'failed');
+  others.some((t) => t.mediaFileId === task.mediaFileId && t.status !== 'failed' && isPrepared(t));
