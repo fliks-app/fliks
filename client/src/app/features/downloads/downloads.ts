@@ -4,7 +4,6 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
-import { isPausable, isTransferring } from '../../core/services/download-status';
 import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { StorageBarComponent } from './storage-bar/storage-bar';
@@ -108,10 +107,7 @@ export class DownloadsComponent {
   protected readonly shownTransfers = computed(() =>
     this.allTransfers() || this.selectMode() ? this.transfers() : this.transfers().slice(0, TRANSFERS_SHOWN),
   );
-  protected readonly ring = computed(() => {
-    const running = this.transfers().filter((t) => isTransferring(t.status));
-    return running.length ? Math.round(running.reduce((n, t) => n + t.progress, 0) / running.length) : null;
-  });
+  protected readonly ring = this.dlManager.percent;
   /** Total speed and time left, where the platform counts bytes. */
   protected readonly speed = computed(() => {
     const total = this.dlManager.totals();
@@ -137,8 +133,8 @@ export class DownloadsComponent {
       : [task.book?.artist, task.durationS && hoursMinutes(task.durationS), task.sizeBytes && formatBytes(task.sizeBytes)];
     return parts.filter(Boolean).join(' · ');
   }
-  readonly pausable = computed(() => this.items().filter((t) => !t.book && isPausable(t.status)));
-  readonly paused = computed(() => this.items().filter((t) => t.status === 'paused'));
+  readonly pausable = this.dlManager.pausable;
+  readonly paused = this.dlManager.paused;
 
   protected readonly space = signal<{ freeBytes: number; totalBytes: number } | null>(null);
   private readonly settled = computed(() => `${this.items().filter((t) => t.status === 'ready').length}:${this.items().length}`);
@@ -150,11 +146,11 @@ export class DownloadsComponent {
   protected readonly progressFor = (task: DownloadTask) => this.sync.progressFor(task);
 
   pauseAll() {
-    for (const t of this.pausable()) void this.dlManager.pauseDownload(t);
+    this.dlManager.pauseAll();
   }
 
   resumeAll() {
-    for (const t of this.paused()) void this.dlManager.resumeDownload(t);
+    this.dlManager.resumeAll();
   }
 
   /** Detail page of the episode (or the movie) a download belongs to. */

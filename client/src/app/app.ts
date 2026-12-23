@@ -13,6 +13,7 @@ import { PlaybackSurface } from './core/services/playback/playback-surface';
 import { PluginUiRegistryService } from './core/plugin-ui/plugin-ui-registry.service';
 import { RemoteNotificationService } from './core/services/remote-notification.service';
 import { DownloadManagerService } from './core/services/download-manager.service';
+import { DesktopDownloadsService } from './core/services/desktop-downloads.service';
 import { AutoDownloadService } from './core/services/auto-download.service';
 import { BrowserDeviceProfileService } from './core/services/browser-device-profile.service';
 import { SearchShortcutService } from './core/services/search-shortcut.service';
@@ -62,6 +63,7 @@ export class App implements OnInit, OnDestroy {
   private readonly remoteNotification = inject(RemoteNotificationService);
   /** Injected to ensure DownloadManagerService singleton is created (authEffect, nativeEffect). */
   private readonly dlManager = inject(DownloadManagerService);
+  private readonly desktopDownloads = inject(DesktopDownloadsService);
   /** Injected so the auto-download reconciler runs on auth-ready (native, non-TV). */
   private readonly autoDownload = inject(AutoDownloadService);
   private readonly deviceProfile = inject(BrowserDeviceProfileService);
