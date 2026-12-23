@@ -76,11 +76,50 @@
   </div>
 </ng-template>
 
+<!-- The header of a series or an album: on a phone the title takes the width, the buttons go beside the count. -->
+<ng-template #groupHeader let-key="key" let-open="open" let-title="title" let-posterUrl="posterUrl" let-posterClass="posterClass"
+             let-tasks="tasks" let-sizeBytes="sizeBytes" let-countKey="countKey" let-autoKeep="autoKeep">
+  <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
+       role="button" tabindex="0" [attr.aria-expanded]="open"
+       (click)="toggleOpen(key)" (keydown.enter)="toggleOpen(key)">
+    <div class="shrink-0 rounded overflow-hidden bg-base-300" [class]="posterClass">
+      @if (posterUrl) {
+        <img [cachedSrc]="posterUrl | resolveUrl:'thumb'" [alt]="title" class="w-full h-full object-cover" />
+      }
+    </div>
+    <div class="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto]">
+      <h3 class="basis-full font-medium text-base line-clamp-2 sm:line-clamp-1">{{ title }}</h3>
+      <div class="min-w-0">
+        <p class="text-sm text-base-content/60 mt-0.5 truncate">
+          {{ countKey | translatePlural: tasks.length }}@if (sizeBytes) { · {{ formatBytes(sizeBytes) }} }
+        </p>
+        @if (autoKeep) {
+          <p class="text-sm text-primary mt-0.5">{{ 'downloads.auto_next' | translate:{ count: autoKeep } }}</p>
+        }
+      </div>
+      <div class="ms-auto flex items-center gap-3 sm:col-start-2 sm:row-start-1 sm:row-span-2">
+        @if (!selectMode()) {
+          <button
+            class="btn btn-ghost btn-sm btn-square text-error"
+            [attr.aria-label]="'downloads.delete_all' | translate"
+            [title]="'downloads.delete_all' | translate"
+            (click)="$event.stopPropagation(); deleteGroup(tasks, title)"
+          >
+            <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+          </button>
+        }
+        <svg [lucideIcon]="icons.ChevronRight" [class]="open ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"></svg>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
 <div class="flex flex-col gap-4">
   <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
 
   <div class="flex items-center gap-2">
-    <button type="button" class="block flex-1 min-w-0 -ms-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
+    <!-- Ring rather than the filled focus, which washes the bar out. -->
+    <button type="button" data-tv-focusable class="block flex-1 min-w-0 -ms-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
       <app-storage-bar [used]="totalBytes()" [space]="space()" />
     </button>
     <button #more type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.more' | translate" [title]="'common.more' | translate" (click)="openMenu(more, prepareTrip)">
@@ -160,35 +199,10 @@
           @let showOpen = selectMode() || openKeys().has(showKey);
           <!-- Header and card split the bottom padding, so opening adds height without moving anything above it. -->
           <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
-            <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
-                 role="button" tabindex="0" [attr.aria-expanded]="showOpen"
-                 (click)="toggleOpen(showKey)" (keydown.enter)="toggleOpen(showKey)">
-              <div class="w-16 h-24 shrink-0 rounded overflow-hidden bg-base-300">
-                @if (show.posterUrl) {
-                  <img [cachedSrc]="show.posterUrl | resolveUrl:'thumb'" [alt]="show.title" class="w-full h-full object-cover" />
-                }
-              </div>
-              <div class="flex-1 min-w-0">
-                <h3 class="font-medium text-base line-clamp-1">{{ show.title }}</h3>
-                <p class="text-sm text-base-content/60 mt-0.5 truncate">
-                  {{ (show.tasks.length === 1 ? 'media_detail.episode_count_one' : 'media_detail.episode_count_other') | translate:{ count: show.tasks.length } }}@if (show.sizeBytes) { · {{ formatBytes(show.sizeBytes) }} }
-                </p>
-                @if (auto.enabled && auto.seriesKeep(show.mediaId); as keep) {
-                  <p class="text-sm text-primary mt-0.5">{{ 'downloads.auto_next' | translate:{ count: keep } }}</p>
-                }
-              </div>
-              @if (!selectMode()) {
-                <button
-                  class="btn btn-ghost btn-sm btn-square text-error"
-                  [attr.aria-label]="'downloads.delete_all' | translate"
-                  [title]="'downloads.delete_all' | translate"
-                  (click)="$event.stopPropagation(); deleteGroup(show.tasks, show.title)"
-                >
-                  <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-                </button>
-              }
-              <svg [lucideIcon]="icons.ChevronRight" [class]="showOpen ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"></svg>
-            </div>
+            <ng-container *ngTemplateOutlet="groupHeader; context: {
+              key: showKey, open: showOpen, title: show.title, posterUrl: show.posterUrl, posterClass: 'w-16 h-24', tasks: show.tasks, sizeBytes: show.sizeBytes,
+              countKey: 'media_detail.episode_count', autoKeep: auto.enabled ? auto.seriesKeep(show.mediaId) : null
+            }" />
             <app-collapse [open]="showOpen">
             <div class="flex flex-col gap-2 px-3 pb-1.5">
               <app-auto-download-rule [seriesId]="show.mediaId" />
@@ -252,32 +266,10 @@
           @let albumKey = 'album:' + album.mediaId;
           @let albumOpen = selectMode() || openKeys().has(albumKey);
           <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
-            <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
-                 role="button" tabindex="0" [attr.aria-expanded]="albumOpen"
-                 (click)="toggleOpen(albumKey)" (keydown.enter)="toggleOpen(albumKey)">
-              <div class="size-16 shrink-0 rounded overflow-hidden bg-base-300">
-                @if (album.posterUrl) {
-                  <img [cachedSrc]="album.posterUrl | resolveUrl:'thumb'" [alt]="album.title" class="w-full h-full object-cover" />
-                }
-              </div>
-              <div class="flex-1 min-w-0">
-                <h3 class="font-medium text-base line-clamp-1">{{ album.title }}</h3>
-                <p class="text-sm text-base-content/60 mt-0.5 truncate">
-                  {{ 'music.track_count' | translatePlural: album.tasks.length }}@if (album.sizeBytes) { · {{ formatBytes(album.sizeBytes) }} }
-                </p>
-              </div>
-              @if (!selectMode()) {
-                <button
-                  class="btn btn-ghost btn-sm btn-square text-error"
-                  [attr.aria-label]="'downloads.delete_all' | translate"
-                  [title]="'downloads.delete_all' | translate"
-                  (click)="$event.stopPropagation(); deleteGroup(album.tasks, album.title)"
-                >
-                  <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-                </button>
-              }
-              <svg [lucideIcon]="icons.ChevronRight" [class]="albumOpen ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"></svg>
-            </div>
+            <ng-container *ngTemplateOutlet="groupHeader; context: {
+              key: albumKey, open: albumOpen, title: album.title, posterUrl: album.posterUrl, posterClass: 'size-16', tasks: album.tasks, sizeBytes: album.sizeBytes,
+              countKey: 'music.track_count'
+            }" />
             <app-collapse [open]="albumOpen">
               <div class="flex flex-col gap-2 px-3 pb-1.5">
                 @for (task of album.tasks; track task.id) {
