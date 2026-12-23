@@ -2,13 +2,13 @@ import { Injectable, signal, untracked, inject, effect } from '@angular/core';
 import { AuthService } from './auth.service';
 import { ServerConfigService } from './server-config.service';
 import { StorageScopeService } from './storage-scope.service';
+import { durableKeys, readDurable, writeDurable } from '../utils/preference-storage';
 import type { OfflineCrop } from '../utils/player.utils';
 import type { EdlRange } from '../utils/edl-policy';
 import { normalizeStatus, type DownloadFailure, type DownloadStatus } from './download-status';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import type { PlaybackInfoResponse } from './api/streaming-api.service';
 
-/** Client-side download task tracked in localStorage. */
 export interface OfflineSubtitle {
   key: string;
   language: string;
@@ -113,10 +113,10 @@ export function downloadEpisode(t: Pick<DownloadTask, 'seasonNumber' | 'episodeN
 }
 
 const STORAGE_KEY = 'fliks.downloads.cache';
-/** Progress ticks reach the signal at once; the localStorage write trails by this much. */
-const PERSIST_DELAY_MS = 1000;
+/** Progress ticks reach the signal at once; the write, which crosses the native bridge, trails by this much. */
+const PERSIST_DELAY_MS = 5000;
 
-/** The device's download list: one `tasks` signal, persisted (localStorage) and isolated per (server, user)
+/** The device's download list: one `tasks` signal, persisted and isolated per (server, user)
  *  so shared devices and colliding mediaFileIds never cross-surface. */
 @Injectable({ providedIn: 'root' })
 export class DownloadCacheService {
@@ -146,7 +146,7 @@ export class DownloadCacheService {
     });
   }
 
-  /** localStorage-key suffix isolating downloads to the current (server, user). */
+  /** Storage-key suffix isolating downloads to the current (server, user). */
   scopeSuffix(): string {
     return this.scope.suffix();
   }
@@ -157,7 +157,7 @@ export class DownloadCacheService {
 
   private read(): DownloadTask[] {
     try {
-      const raw = localStorage.getItem(this.storageKey());
+      const raw = readDurable(this.storageKey());
       const list: DownloadTask[] = raw ? JSON.parse(raw) : [];
       return list.map((t) => ({ ...t, status: normalizeStatus(t.status) }));
     } catch {
@@ -171,14 +171,10 @@ export class DownloadCacheService {
     const p = this.pending;
     this.pending = null;
     if (!p || !this.scope.canPersist()) return;
-    try {
-      localStorage.setItem(p.key, JSON.stringify(p.tasks));
-    } catch {
-      // quota exceeded
-    }
+    writeDurable(p.key, JSON.stringify(p.tasks));
   }
 
-  /** Replaces the list. `lazy` (progress ticks) trails the localStorage write; the signal is never delayed. */
+  /** Replaces the list. `lazy` (progress ticks) trails the write; the signal is never delayed. */
   save(tasks: DownloadTask[], lazy = false) {
     this._tasks.set(tasks);
     this.pending = { key: this.storageKey(), tasks };
@@ -191,17 +187,18 @@ export class DownloadCacheService {
     return untracked(this._tasks);
   }
 
-  /** Ids of the tasks of every (server, user) scope, not only the active one. */
-  allIds(): Set<number> {
+  /** Ids of the tasks of every (server, user) scope; `null` when no list was really read, so that
+   *  nothing is deleted for being absent from one. */
+  allIds(): Set<number> | null {
+    const keys = durableKeys(`${STORAGE_KEY}.`);
+    if (!keys?.length) return null;
     const ids = new Set(this.load().map((t) => t.id));
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key?.startsWith(`${STORAGE_KEY}.`)) continue;
-        for (const t of JSON.parse(localStorage.getItem(key) ?? '[]') as DownloadTask[]) ids.add(t.id);
+      for (const key of keys) {
+        for (const t of JSON.parse(readDurable(key)!) as DownloadTask[]) ids.add(t.id);
       }
     } catch {
-      // unreadable storage: the active scope only
+      return null;
     }
     return ids;
   }

@@ -380,6 +380,11 @@ describe('DownloadManagerService native recovery', () => {
     expect(removeDownload.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['1', '9']);
   });
 
+  it('removes nothing from the device when no list was ever stored', async () => {
+    await recover();
+    expect(removeDownload).not.toHaveBeenCalled();
+  });
+
   it('keeps a download the network cut while the app was closed', async () => {
     const held = { hlsUrl: 'https://s/master.m3u8' };
     cache.save([{ ...task(1, 'downloading', 30), ...held }, { ...task(2, 'paused', 30), ...held }]);

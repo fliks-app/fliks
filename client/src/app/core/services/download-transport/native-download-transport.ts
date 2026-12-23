@@ -115,7 +115,7 @@ export class NativeDownloadTransport implements VideoTransport {
     const known = this.cache.allIds();
     // Entries no task of any account references: a row lost to a cleared cache, a crash between the two writes.
     for (const id of native.keys()) {
-      if (!known.has(Number(id))) await this.notif.removeDownload(id);
+      if (known && !known.has(Number(id))) await this.notif.removeDownload(id);
     }
     return async (task) => {
       // A finished task is trusted: the platform's index lags behind.
