@@ -554,11 +554,23 @@ async fn markers_edl_and_a_failing_markers_query(pool: PgPool) {
     .unwrap();
     sqlx::query(r#"INSERT INTO item_markers ("kind", "startSeconds", "endSeconds", "itemId") VALUES ('intro', 1, 8, $1)"#)
         .bind(ep).execute(&c.pool).await.unwrap();
+    let mut blob = stream_info();
+    blob["chapters"] = json!([{"startSeconds": 0.0, "endSeconds": 5.0}]);
+    sqlx::query(r#"UPDATE media_files SET "streamInfo" = $1 WHERE id = $2"#)
+        .bind(blob)
+        .bind(c.file)
+        .execute(&c.pool)
+        .await
+        .unwrap();
     let (s, b) = info(&c, "").await;
     assert_eq!(s, 201);
     assert_eq!(
         b["markers"],
-        json!({"intro": {"startSeconds": 1.0, "endSeconds": 8.0}})
+        json!({"intro": {"startSeconds": 3.0, "endSeconds": 10.0}})
+    );
+    assert_eq!(
+        b["chapters"],
+        json!([{"startSeconds": 2.0, "endSeconds": 7.0}])
     );
     assert_eq!(
         b["edl"],
@@ -582,7 +594,10 @@ async fn markers_edl_and_a_failing_markers_query(pool: PgPool) {
         call(&c, "GET", &timeline, &c.token, None).await,
         (
             200,
-            json!({"markers": {"intro": {"startSeconds": 1.0, "endSeconds": 8.0}}, "chapters": []})
+            json!({
+                "markers": {"intro": {"startSeconds": 1.0, "endSeconds": 8.0}},
+                "chapters": [{"startSeconds": 0.0, "endSeconds": 5.0}],
+            })
         )
     );
     sqlx::query("DROP TABLE item_markers")
