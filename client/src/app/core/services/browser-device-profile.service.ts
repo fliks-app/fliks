@@ -471,7 +471,7 @@ export class BrowserDeviceProfileService {
       this.nativeAudio?.channelsByCodec ??
       (tvPlatform === 'tizen' || tvPlatform === 'webos'
         ? { opus: 2, flac: 2 }
-        : tvPlatform ? undefined : { aac: 8, opus: 8, flac: 8 });
+        : tvPlatform === 'androidtv' ? undefined : { aac: 8, opus: 8, flac: 8 });
     if (sink?.codecs.length) {
       audioChannelsByCodec = { ...audioChannelsByCodec };
       for (const c of sink.codecs) {

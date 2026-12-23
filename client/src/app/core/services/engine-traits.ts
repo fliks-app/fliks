@@ -49,7 +49,7 @@ export interface EngineTraits {
 }
 
 /** Single source of truth for engine traits, one row per `EngineKind`. TV rows are only reached with `isNative === true`:
- *  the UA markers that set `tvPlatform` also match the `isNative` regex. */
+ *  the UA markers that set their `tvPlatform` also match the `isNative` regex. Vega loads the server's client and plays as WEB. */
 export const ENGINE_TRAITS: Record<EngineKind, EngineTraits> = {
   [EngineKind.WEB]: {
     useTsOnSingleAudio: false,

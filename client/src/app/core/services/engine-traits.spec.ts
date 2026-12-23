@@ -161,7 +161,7 @@ describe('ENGINE_TRAITS', () => {
  *
  * Reachable set (see device.service.ts + server-config.service.ts): a non-null
  * tvPlatform is only ever set by UA markers that also match the `isNative`
- * regex, so the three TV platforms are always isNative=true. A null tvPlatform
+ * regex, except Vega, whose shell loads the server's client. A null tvPlatform
  * splits both ways (web vs Capacitor mobile).
  */
 describe('ENGINE_TRAITS reproduces the original ternaries', () => {
@@ -171,6 +171,7 @@ describe('ENGINE_TRAITS reproduces the original ternaries', () => {
     { tvPlatform: 'androidtv', isNative: true },
     { tvPlatform: 'tizen', isNative: true },
     { tvPlatform: 'webos', isNative: true },
+    { tvPlatform: 'vega', isNative: false },
   ];
 
   for (const { tvPlatform, isNative } of reachable) {

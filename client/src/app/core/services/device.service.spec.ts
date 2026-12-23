@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DeviceService } from './device.service';
+import { DeviceService, detectDevice } from './device.service';
 import { SoftKeyboardService } from './soft-keyboard.service';
 
 describe('DeviceService.reducedEffects', () => {
@@ -62,5 +62,32 @@ describe('DeviceService form factor on resize', () => {
     keyboard.open.set(false);
     window.dispatchEvent(new Event('resize'));
     expect(device.formFactor()).toBe('phone');
+  });
+});
+
+describe('detectDevice', () => {
+  const withUa = (ua: string) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+    return detectDevice();
+  };
+  const tail = 'AppleWebKit/537.36 (KHTML, like Gecko)';
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads a Vega Fire TV as a TV served by its server', () => {
+    const d = withUa(`Mozilla/5.0 (Linux; Kepler 2.0; AFTCR001 user/90; wv) ${tail} Mobile Chrome/144.0.7559.246 Safari/537.36`);
+    expect(d).toMatchObject({ input: 'dpad', formFactor: 'tv', tvPlatform: 'vega', standalone: false });
+  });
+
+  it('keeps the browser of an Android TV out of the installed app', () => {
+    for (const model of ['AFTMM', 'BRAVIA 4K VH2', 'SHIELD Android TV']) {
+      expect(withUa(`Mozilla/5.0 (Linux; Android 9; ${model}) ${tail} Chrome/120.0.0.0 Safari/537.36`).standalone).toBe(false);
+    }
+  });
+
+  it('keeps the installed TV apps standalone', () => {
+    expect(withUa(`Mozilla/5.0 (Linux; Android 9; AFTMM; wv) ${tail} Chrome/120.0.0.0 AndroidTV/1`)).toMatchObject({ tvPlatform: 'androidtv', standalone: true });
+    expect(withUa(`Mozilla/5.0 (Web0S; Linux/SmartTV) ${tail} Chrome/94.0.0.0`)).toMatchObject({ tvPlatform: 'webos', standalone: true });
+    expect(withUa(`Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) ${tail} Chrome/85.0.0.0`)).toMatchObject({ tvPlatform: 'tizen', standalone: true });
   });
 });
