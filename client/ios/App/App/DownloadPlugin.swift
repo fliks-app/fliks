@@ -685,10 +685,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             let onWifiSession = !self.usesCellular(self.queue[index])
             self.queue[index].allowsCellular = true
             // A task on the Wi-Fi session is handed to a new one.
-            if onWifiSession, let task = self.activeTasks[id] {
-                self.requeue(id: id)
-                task.cancel()
-            }
+            if onWifiSession { self.activeTasks[id]?.cancel() }
             self.pumpQueue()
         }
     }
@@ -714,10 +711,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             // The WebView repeats the setting at every launch.
             guard let self, enabled != self.wifiOnly else { return }
             UserDefaults.standard.set(enabled, forKey: Self.wifiOnlyDefaultsKey)
-            for (id, task) in self.activeTasks where self.entry(id) != nil {
-                self.requeue(id: id)
-                task.cancel()
-            }
+            for (id, task) in self.activeTasks where self.entry(id) != nil { task.cancel() }
             self.pumpQueue()
         }
     }
@@ -766,7 +760,9 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         willDownloadTo location: URL
     ) {
         guard let id = aggregateAssetDownloadTask.taskDescription else { return }
-        relativePathById[id] = location.relativePath
+        // A carried-on bundle comes back as an absolute URL, a new one relative to home.
+        let home = (NSHomeDirectory() as NSString).standardizingPath + "/"
+        relativePathById[id] = (location.path as NSString).standardizingPath.replacingOccurrences(of: home, with: "")
         persistAssetState()
     }
 
@@ -799,8 +795,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = task.taskDescription else { return }
         let failure = error as NSError?
         if failure?.code == NSURLErrorCancelled {
-            // `remove` and `setWifiOnly` let go of a task before cancelling it: one still
-            // held here was cancelled by the system, so it starts over.
+            // `remove` lets go of a task before cancelling it: one still held here moves to a new
+            // task, only now that this one has let go of the bundle.
             if activeTasks[id] === task { requeue(id: id) }
             return
         }
