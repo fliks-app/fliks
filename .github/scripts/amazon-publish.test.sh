@@ -41,7 +41,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.command in ("PUT", "POST") and current[1] != "IN_PROGRESS":
             return self.reply(400, {"errors": [{"errorCode": "error_apk_cannot_be_modified"}]})
         if rest == "/apks":
-            return self.reply(200, [{"id": "a1"}])
+            return self.reply(200, [{"id": "STAGING_1", "name": "VPKG1"}, {"id": "a1", "name": "APK1"}])
         if rest == "/listings/fr-FR":
             return self.reply(404)
         if rest == "/commit":
@@ -96,6 +96,7 @@ for t in small-icons large-icons screenshots firetv-icons firetv-backgrounds; do
   case_ ok "images: replaces the $t of a locale with a listing" false "" "^DELETE /edits/new/listings/en-US/$t\$" '^$'
   case_ ok "images: uploads the $t" false "" "^POST /edits/new/listings/en-US/$t/upload\$" '^$'
 done
+case_ ok "vega package listed first: replaces the APK" false "" '^PUT /edits/new/apks/a1/replace$' 'STAGING_1'
 case_ ok "edit left in progress: reuses it" false "e1 IN_PROGRESS" '^POST /edits/e1/commit$' '^POST /edits$'
 case_ ok "tag during review: skipped" false "e1 SUBMITTED" '^GET /edits$' '^(PUT|POST) /edits'
 case_ bad "dispatch during review: fails" true "e1 SUBMITTED" '^GET /edits$' '^(PUT|POST) /edits' '::error::v9.9.9 not sent'

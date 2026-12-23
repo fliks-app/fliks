@@ -80,6 +80,9 @@ owns count (an iOS locale is judged on `iphone` and `ipad` only).
 Apple only takes screenshot changes while the version is editable, so they are synced just before the
 submission. Samsung and LG have no API: those are uploaded by hand.
 
+Amazon's API takes no Vega OS package: after a release, upload its `Fliks-<version>-vega-armv7.vpkg` in the
+Developer Console, on the Vega OS track of the same listing. Texts and images are shared with the APK.
+
 ---
 
 ## samsung/ — Samsung Apps TV Seller Office

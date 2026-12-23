@@ -1,0 +1,89 @@
+# Builds the Fire TV app for Vega OS (`.vpkg`) on every release tag and attaches it to the GitHub
+# release. Amazon's API takes no `.vpkg`: that file is uploaded by hand, see `store/README.md`.
+name: Publish Vega OS package
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - client/vega/**
+      - .github/workflows/vega-publish.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vega-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Amazon's installer has no versioned URL to pin, so it runs without write access.
+  build:
+    # The Vega SDK supports Ubuntu up to 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Install the Vega SDK
+        env:
+          NONINTERACTIVE: 'true'
+          VEGA_SDK_VERSION: 2.0.15159
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/get_vvm.sh" \
+            https://sdk-installer.vega.labcollab.net/get_vvm.sh
+          bash "$RUNNER_TEMP/get_vvm.sh"
+
+      - name: Build
+        run: |
+          source "$HOME/vega/env"
+          npm run vega:build
+
+      - name: Check
+        run: |
+          source "$HOME/vega/env"
+          npm --prefix vega run typecheck
+          npm --prefix vega test
+          vega exec vpt validate dist/Fliks-*-vega-armv7.vpkg
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vega-vpkg
+          retention-days: 7
+          if-no-files-found: error
+          # The sticks are armv7; the other two only run on the virtual device.
+          path: client/dist/Fliks-*-vega-armv7.vpkg
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: vega-vpkg
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: Fliks-*.vpkg
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" Fliks-*.vpkg --clobber -R "$GITHUB_REPOSITORY"
