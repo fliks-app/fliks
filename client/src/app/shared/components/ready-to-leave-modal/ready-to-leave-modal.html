@@ -1,85 +1,84 @@
-<dialog #dialog appModal boxClass="max-w-md" [attr.aria-label]="'downloads.trip.title' | translate">
-  <div class="flex items-center justify-between mb-4">
-    <h3 class="text-lg font-bold">{{ 'downloads.trip.title' | translate }}</h3>
-    <button type="button" class="btn btn-ghost btn-sm btn-circle" [attr.aria-label]="'common.close' | translate" (click)="close()">
-      <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
-    </button>
-  </div>
-
-  @if (state() === 'offline' || state() === 'error') {
-    <p class="text-sm text-base-content/60 py-4">{{ (state() === 'offline' ? 'downloads.trip.needs_server' : 'downloads.trip.failed') | translate }}</p>
-  } @else {
-    <p id="trip-away" class="text-sm text-base-content/60 mb-2">{{ 'downloads.trip.away' | translate }}</p>
-    <div class="grid grid-cols-4 gap-2 mb-3" role="group" aria-labelledby="trip-away">
-      @for (h of HOURS; track h) {
-        <button
-          type="button"
-          class="btn btn-sm"
-          [class.btn-primary]="h === hours()"
-          [class.btn-outline]="h !== hours()"
-          [attr.aria-pressed]="h === hours()"
-          (click)="pickHours(h)"
-        >
-          {{ 'downloads.trip.hours' | translate: { count: h } }}
-        </button>
-      }
-    </div>
-
-    @if (state() === 'loading') {
-      <div class="flex justify-center py-6">
-        <span class="loading loading-spinner loading-md"></span>
+<dialog #dialog appModal fill boxClass="max-w-md">
+  <app-modal-header flush [title]="'downloads.trip.title' | translate" />
+  <div class="min-h-0 overflow-y-auto scroll-py-2 px-5 sm:px-6 py-4">
+    @if (state() === 'offline' || state() === 'error') {
+      <p class="text-sm text-base-content/60 py-4">{{ (state() === 'offline' ? 'downloads.trip.needs_server' : 'downloads.trip.failed') | translate }}</p>
+    } @else {
+      <p id="trip-away" class="text-sm text-base-content/60 mb-2">{{ 'downloads.trip.away' | translate }}</p>
+      <div class="grid grid-cols-4 gap-2 mb-3" role="group" aria-labelledby="trip-away">
+        @for (h of HOURS; track h) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class.btn-primary]="h === hours()"
+            [class.btn-outline]="h !== hours()"
+            [attr.aria-pressed]="h === hours()"
+            (click)="pickHours(h)"
+          >
+            {{ 'downloads.trip.hours' | translate: { count: h } }}
+          </button>
+        }
       </div>
-    } @else if (plan(); as p) {
-      @if (p.picks.length) {
-        <!-- A focused checkbox row fills 0.5rem past itself. -->
-        <ul class="max-h-[45dvh] overflow-y-auto p-2 -mx-2 -mt-2 scroll-py-2 flex flex-col gap-1">
-          @for (pick of p.picks; track pick.mediaFileId) {
-            <li>
-              <label class="flex items-center gap-3 py-1 cursor-pointer">
-                <input type="checkbox" class="checkbox checkbox-sm" [checked]="isTicked(pick)" (change)="toggle(pick)" />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate">{{ pick.title }}</span>
-                  @if (pick.episodeLabel) {
-                    <span class="block truncate text-sm text-base-content/60">{{ pick.episodeLabel }}</span>
-                  }
-                </span>
-                <span class="text-sm text-base-content/60 text-end whitespace-nowrap">
-                  <span class="block">{{ hoursMinutes(pick.secondsLeft) }}</span>
-                  @if (pick.bytes !== null) {
-                    <span class="block">~{{ formatBytes(pick.bytes) }}</span>
-                  }
-                </span>
-              </label>
-            </li>
-          }
-        </ul>
-      } @else if (!p.full && !p.onDeviceSeconds) {
-        <p class="text-sm text-base-content/60 py-4">{{ 'downloads.trip.nothing' | translate }}</p>
-      }
 
-      @if (p.onDeviceSeconds) {
-        <p class="text-sm text-base-content/60 mt-3">{{ 'downloads.trip.on_device' | translate: { time: hoursMinutes(p.onDeviceSeconds) } }}</p>
-      }
+      @if (state() === 'loading') {
+        <div class="flex justify-center py-6">
+          <span class="loading loading-spinner loading-md"></span>
+        </div>
+      } @else if (plan(); as p) {
+        @if (p.picks.length) {
+          <!-- A focused checkbox row fills 0.5rem past itself. -->
+          <ul class="p-2 -mx-2 -mt-2 flex flex-col gap-1">
+            @for (pick of p.picks; track pick.mediaFileId) {
+              <li>
+                <label class="flex items-center gap-3 py-1 cursor-pointer">
+                  <input type="checkbox" class="checkbox checkbox-sm" [checked]="isTicked(pick)" (change)="toggle(pick)" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{{ pick.title }}</span>
+                    @if (pick.episodeLabel) {
+                      <span class="block truncate text-sm text-base-content/60">{{ pick.episodeLabel }}</span>
+                    }
+                  </span>
+                  <span class="text-sm text-base-content/60 text-end whitespace-nowrap">
+                    <span class="block">{{ hoursMinutes(pick.secondsLeft) }}</span>
+                    @if (pick.bytes !== null) {
+                      <span class="block">~{{ formatBytes(pick.bytes) }}</span>
+                    }
+                  </span>
+                </label>
+              </li>
+            }
+          </ul>
+        } @else if (!p.full && !p.onDeviceSeconds) {
+          <p class="text-sm text-base-content/60 py-4">{{ 'downloads.trip.nothing' | translate }}</p>
+        }
 
-      @if (p.full) {
-        <p class="text-sm text-warning mt-2">{{ 'downloads.trip.full' | translate }}</p>
-      }
+        @if (p.onDeviceSeconds) {
+          <p class="text-sm text-base-content/60 mt-3">{{ 'downloads.trip.on_device' | translate: { time: hoursMinutes(p.onDeviceSeconds) } }}</p>
+        }
 
-      @if (p.picks.length) {
-        <p class="text-sm mt-3" aria-live="polite">
-          {{ hoursMinutes(coveredSeconds()) }}
-          @if (totalBytes()) {
-            · ~{{ formatBytes(totalBytes()) }}
-          }
-          @if (freeBytes() !== null) {
-            <span class="text-base-content/60">· {{ 'downloads.total_free' | translate: { size: formatBytes(freeBytes()!) } }}</span>
-          }
-        </p>
-        <button type="button" class="btn btn-primary w-full mt-3" [disabled]="!chosen().length" (click)="start()">
-          <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
-          {{ 'downloads.download' | translate }}
-        </button>
+        @if (p.full) {
+          <p class="text-sm text-warning mt-2">{{ 'downloads.trip.full' | translate }}</p>
+        }
+
       }
     }
+  </div>
+
+  @if (state() === 'ready' && plan()?.picks?.length) {
+    <app-modal-footer flush class="flex-col items-stretch">
+      <p class="text-sm" aria-live="polite">
+        {{ hoursMinutes(coveredSeconds()) }}
+        @if (totalBytes()) {
+          · ~{{ formatBytes(totalBytes()) }}
+        }
+        @if (freeBytes() !== null) {
+          <span class="text-base-content/60">· {{ 'downloads.total_free' | translate: { size: formatBytes(freeBytes()!) } }}</span>
+        }
+      </p>
+      <button type="button" class="btn btn-primary w-full" [disabled]="!chosen().length" (click)="start()">
+        <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
+        {{ 'downloads.download' | translate }}
+      </button>
+    </app-modal-footer>
   }
 </dialog>
