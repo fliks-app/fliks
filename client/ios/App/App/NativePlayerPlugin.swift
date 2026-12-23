@@ -391,6 +391,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         // Pull cues off the legible track ourselves (player rendering
         // suppressed) so the custom overlay can draw them box-free.
         attachLegibleOutput(to: item)
+        if let end = DownloadPlugin.playing((item.asset as? AVURLAsset)?.url) {
+            item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600)
+        }
         if let existing = player {
             existing.replaceCurrentItem(with: item)
             existing.automaticallyWaitsToMinimizeStalling = true
@@ -482,6 +485,7 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async { [weak self] in
             self?.player?.pause()
             self?.player?.replaceCurrentItem(with: nil)
+            DownloadPlugin.playing(nil)
             self?.subtitleOverlay?.render([])
             self?.videoCrop = nil
             self?.layoutVideoLayer()
