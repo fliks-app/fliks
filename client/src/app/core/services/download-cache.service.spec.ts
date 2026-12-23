@@ -36,7 +36,7 @@ describe('DownloadCacheService', () => {
     cache.save([task(1, 'downloading')], true);
     expect(cache.tasks()[0].status).toBe('downloading');
     expect(localStorage.getItem(KEY)).toBeNull();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(5000);
     expect(JSON.parse(localStorage.getItem(KEY)!)[0].status).toBe('downloading');
   });
 
@@ -46,7 +46,15 @@ describe('DownloadCacheService', () => {
     cache.save([task(1, 'ready')]);
     expect(JSON.parse(localStorage.getItem(KEY)!)[0].status).toBe('ready');
     localStorage.removeItem(KEY);
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(5000);
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('knows no task ids unless a stored list was really read', () => {
+    expect(setup().allIds()).toBeNull();
+    localStorage.setItem('fliks.downloads.cache.s::2', JSON.stringify([task(7, 'ready')]));
+    expect([...TestBed.inject(DownloadCacheService).allIds()!]).toEqual([7]);
+    localStorage.setItem(KEY, '[{');
+    expect(TestBed.inject(DownloadCacheService).allIds()).toBeNull();
   });
 });

@@ -105,3 +105,77 @@ export async function removePreference(key: string): Promise<void> {
     /* ignore */
   }
 }
+
+/** The download list, offline positions and automatic-download rules: a full disk can wipe the WebView's
+ *  localStorage, so native apps keep them in `Preferences`, loaded once and then read from memory. */
+const DURABLE_PREFIXES = ['fliks.downloads.cache.', 'fliks.offline.', 'fliks.series.autoDownload.', 'fliks.playlists.autoDownload'];
+const durable = new Map<string, string>();
+/** 'local' until a native app has loaded `Preferences`; 'unreadable' writes nothing. */
+let store: 'local' | 'native' | 'unreadable' = 'local';
+
+const isDurable = (key: string) => DURABLE_PREFIXES.some((p) => key.startsWith(p));
+
+function localKeys(): string[] {
+  return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(isDurable);
+}
+
+/** Runs before the app boots. A localStorage copy is dropped only on a later start that finds the value
+ *  stored natively: a write reports success before it reaches the disk. */
+export async function loadDurable(): Promise<void> {
+  durable.clear();
+  store = 'local';
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    for (const key of (await Preferences.keys()).keys.filter(isDurable)) {
+      const { value } = await Preferences.get({ key });
+      if (value !== null) durable.set(key, value);
+    }
+    for (const key of localKeys()) {
+      if (durable.has(key)) {
+        localStorage.removeItem(key);
+      } else {
+        const value = localStorage.getItem(key)!;
+        durable.set(key, value);
+        void Preferences.set({ key, value }).catch(() => {});
+      }
+    }
+    store = 'native';
+  } catch (e) {
+    console.warn('[storage] unreadable', e);
+    store = 'unreadable';
+  }
+}
+
+export function readDurable(key: string): string | null {
+  try {
+    return store === 'native' ? (durable.get(key) ?? null) : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** A failed write (full disk) leaves the stored value; the next change writes again. */
+export function writeDurable(key: string, value: string): void {
+  if (store === 'unreadable') return;
+  try {
+    if (store === 'native') {
+      durable.set(key, value);
+      void Preferences.set({ key, value }).catch(() => {});
+      // A copy not yet dropped stays current, in case the native write never reached the disk.
+      if (localStorage.getItem(key) === null) return;
+    }
+    localStorage.setItem(key, value);
+  } catch {
+    /* full or unavailable */
+  }
+}
+
+/** Every stored key under `prefix`; `null` when the store could not be read. */
+export function durableKeys(prefix: string): string[] | null {
+  if (store === 'unreadable') return null;
+  try {
+    return (store === 'native' ? [...durable.keys()] : localKeys()).filter((k) => k.startsWith(prefix));
+  } catch {
+    return null;
+  }
+}
