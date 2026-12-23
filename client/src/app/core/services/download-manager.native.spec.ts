@@ -325,7 +325,7 @@ describe('DownloadManagerService native recovery', () => {
     const running = { ...task(1, 'downloading', 30), hlsUrl: 'https://s/master.m3u8' };
     const notif = TestBed.inject(DownloadNotificationService);
     notif.getDownloads = async () => [{ id: '1', progress: 30, state: 'downloading', playableUntilS: 90 }];
-    expect(await service.localSource(running)).toEqual({ url: 'https://s/master.m3u8', playableUntilS: 90 });
+    expect(await service.localSource(running)).toEqual({ url: 'https://s/master.m3u8', playableUntilS: 90, grows: true });
     notif.getDownloads = async () => [{ id: '1', progress: 0, state: 'queued' }];
     expect(await service.localSource(running)).toBeNull();
   });
