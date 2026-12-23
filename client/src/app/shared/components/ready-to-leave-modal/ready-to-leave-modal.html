@@ -1,6 +1,6 @@
 <dialog #dialog appModal fill boxClass="max-w-md">
   <app-modal-header flush [title]="'downloads.trip.title' | translate" />
-  <div class="min-h-0 overflow-y-auto scroll-py-2 px-5 sm:px-6 py-4">
+  <div class="min-h-0 overflow-y-auto scroll-py-2 px-5 sm:px-6 py-3">
     @if (state() === 'offline' || state() === 'error') {
       <p class="text-sm text-base-content/60 py-4">{{ (state() === 'offline' ? 'downloads.trip.needs_server' : 'downloads.trip.failed') | translate }}</p>
     } @else {
@@ -65,8 +65,8 @@
   </div>
 
   @if (state() === 'ready' && plan()?.picks?.length) {
-    <app-modal-footer flush class="flex-col items-stretch">
-      <p class="text-sm" aria-live="polite">
+    <app-modal-footer flush class="flex-wrap items-center">
+      <p class="me-auto text-sm" aria-live="polite">
         {{ hoursMinutes(coveredSeconds()) }}
         @if (totalBytes()) {
           · ~{{ formatBytes(totalBytes()) }}
@@ -75,7 +75,7 @@
           <span class="text-base-content/60">· {{ 'downloads.total_free' | translate: { size: formatBytes(freeBytes()!) } }}</span>
         }
       </p>
-      <button type="button" class="btn btn-primary w-full" [disabled]="!chosen().length" (click)="start()">
+      <button type="button" class="btn btn-primary grow" [disabled]="!chosen().length" (click)="start()">
         <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
         {{ 'downloads.download' | translate }}
       </button>
