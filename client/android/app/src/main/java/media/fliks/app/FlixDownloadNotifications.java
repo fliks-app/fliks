@@ -34,7 +34,6 @@ final class FlixDownloadNotifications {
         "channelName", "channelDescription", "progress", "paused", "complete", "failed",
         "activeCount", "timeLeft", "pause", "resume", "cancel", "waitingWifi", "waitingNetwork",
     };
-    private static final int PAUSE_STOP_REASON = 1;
     private static final long WINDOW_MS = 30_000;
     private static final long MIN_SPAN_MS = 5_000;
     private static final int MAX_LINES = 5;
@@ -69,10 +68,12 @@ final class FlixDownloadNotifications {
     }
 
     /** Summary of the queue: the ongoing notification, or the paused one when nothing is moving. */
-    static Notification build(Context ctx, List<Download> downloads, int notMetRequirements) {
+    static Notification build(Context ctx, List<Download> downloads) {
         // Paused downloads are listed after the active ones, so a mixed queue shows every item.
         List<Download> items = new ArrayList<>();
         for (Download d : downloads) if (isActive(d)) items.add(d);
+        boolean running = !items.isEmpty();
+        for (Download d : downloads) if (isHeld(d)) items.add(d);
         int activeCount = items.size();
         boolean paused = activeCount == 0;
         for (Download d : downloads) if (isPaused(d)) items.add(d);
@@ -92,7 +93,7 @@ final class FlixDownloadNotifications {
         }
         int percent = n == 0 ? 0 : Math.round(sum / n);
 
-        String held = paused ? null : FlixDownloadUtil.waitingFor(notMetRequirements);
+        String held = paused || running ? null : FlixDownloadNetwork.waitingFor(items.get(0).stopReason);
         String text = str(ctx, paused ? "paused" : held == null ? "progress"
             : "waiting_wifi".equals(held) ? "waitingWifi" : "waitingNetwork", "");
         if (!paused && held == null) {
@@ -165,13 +166,13 @@ final class FlixDownloadNotifications {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         List<Download> downloads = manager.getCurrentDownloads();
-        boolean anyPaused = false;
+        boolean waiting = false;
         for (Download d : downloads) {
             if (isActive(d)) return;
-            anyPaused |= isPaused(d);
+            waiting |= isPaused(d) || isHeld(d);
         }
         int id = FlixDownloadUtil.FOREGROUND_NOTIFICATION_ID;
-        if (anyPaused) nm.notify(id, build(ctx, downloads, manager.getNotMetRequirements()));
+        if (waiting) nm.notify(id, build(ctx, downloads));
         else nm.cancel(id);
     }
 
@@ -187,7 +188,8 @@ final class FlixDownloadNotifications {
     private static PendingIntent stopReasonIntent(Context ctx, String id, boolean resume) {
         Intent intent = DownloadService.buildSetStopReasonIntent(
             ctx, FlixDownloadService.class, id,
-            resume ? Download.STOP_REASON_NONE : PAUSE_STOP_REASON, /* foreground= */ false);
+            // Resumed as held: the network rule lets it go, so the button starts nothing where it may not.
+            resume ? FlixDownloadNetwork.HELD_FOR_NETWORK : FlixDownloadNetwork.PAUSED, /* foreground= */ false);
         return PendingIntent.getService(ctx, itemId(id), intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
@@ -202,7 +204,11 @@ final class FlixDownloadNotifications {
     }
 
     private static boolean isPaused(Download d) {
-        return d.state == Download.STATE_STOPPED && d.stopReason == PAUSE_STOP_REASON;
+        return d.state == Download.STATE_STOPPED && d.stopReason == FlixDownloadNetwork.PAUSED;
+    }
+
+    private static boolean isHeld(Download d) {
+        return d.state == Download.STATE_STOPPED && FlixDownloadNetwork.waitingFor(d.stopReason) != null;
     }
 
     private static int itemId(String id) {

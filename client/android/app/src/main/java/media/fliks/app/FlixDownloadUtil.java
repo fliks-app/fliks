@@ -88,23 +88,15 @@ public class FlixDownloadUtil {
         }
     }
 
-    /** What the platform holds a queued download for, or null. */
-    static String waitingFor(int notMetRequirements) {
-        if ((notMetRequirements & Requirements.NETWORK) != 0) return "waiting_network";
-        return (notMetRequirements & Requirements.NETWORK_UNMETERED) != 0 ? "waiting_wifi" : null;
-    }
-
-    static String stateName(Download download, int notMetRequirements) {
+    static String stateName(Download download) {
         switch (download.state) {
             case Download.STATE_COMPLETED: return "completed";
             case Download.STATE_FAILED: return "failed";
             case Download.STATE_DOWNLOADING: return "downloading";
             case Download.STATE_STOPPED:
-                return download.stopReason == FlixDownloadNetwork.HELD_FOR_WIFI ? "waiting_wifi" : "paused";
+                String waiting = FlixDownloadNetwork.waitingFor(download.stopReason);
+                return waiting != null ? waiting : "paused";
             case Download.STATE_REMOVING: return "removing";
-            case Download.STATE_QUEUED:
-                String waiting = waitingFor(notMetRequirements);
-                return waiting != null ? waiting : "queued";
             default: return "queued";
         }
     }
@@ -112,18 +104,18 @@ public class FlixDownloadUtil {
     /** Describing a partial copy reads its playlists from disk: off the main thread, one at a time. */
     private static final Executor events = Executors.newSingleThreadExecutor();
 
-    static void emit(Context ctx, String event, Download download, int notMetRequirements) {
+    static void emit(Context ctx, String event, Download download) {
         Context app = ctx.getApplicationContext();
-        events.execute(() -> DownloadNotificationPlugin.emitEvent(event, describe(app, download, notMetRequirements)));
+        events.execute(() -> DownloadNotificationPlugin.emitEvent(event, describe(app, download)));
     }
 
     /** One download as the WebView reads it, in events and in the list alike. */
-    static JSObject describe(Context ctx, Download download, int notMetRequirements) {
+    static JSObject describe(Context ctx, Download download) {
         JSObject data = new JSObject();
         data.put("id", download.request.id);
         float percent = download.getPercentDownloaded();
         data.put("progress", Math.round(Math.max(0, percent)));
-        data.put("state", stateName(download, notMetRequirements));
+        data.put("state", stateName(download));
         long done = download.getBytesDownloaded();
         data.put("bytesDone", done);
         // HLS gives no length up front: the total is what the share done so far implies.
@@ -220,8 +212,8 @@ public class FlixDownloadUtil {
             FlixDownloadNotifications.ensureChannel(ctx);
             downloadManager = new DownloadManager(ctx, getDownloadIndex(ctx), downloaderFactory(ctx.getApplicationContext()));
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
-            downloadManager.setRequirements(FlixDownloadNetwork.requirements(ctx));
-            FlixDownloadNetwork.watch(ctx.getApplicationContext());
+            downloadManager.setRequirements(new Requirements(0));
+            FlixDownloadNetwork.watch(ctx.getApplicationContext(), downloadManager, getDownloadIndex(ctx));
             downloadManager.setMinRetryCount(CAPACITY_RETRIES);
             // Emit progress/completion events to WebView — registered once on
             // the singleton so events flow regardless of service lifecycle.
@@ -247,18 +239,9 @@ public class FlixDownloadUtil {
                         event = "downloadFailed";
                     }
                     // A removing download would read as transferring; `removed` closes it.
-                    if (download.state != Download.STATE_REMOVING) emit(appContext, event, download, manager.getNotMetRequirements());
+                    if (download.state != Download.STATE_REMOVING) emit(appContext, event, download);
                     FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.onChanged(appContext, manager, download);
-                }
-
-                @Override
-                public void onRequirementsStateChanged(DownloadManager manager, Requirements requirements, int notMetRequirements) {
-                    for (Download download : manager.getCurrentDownloads()) {
-                        if (download.state != Download.STATE_QUEUED) continue;
-                        emit(appContext, "downloadProgress", download, notMetRequirements);
-                    }
-                    FlixDownloadNotifications.refreshPaused(appContext, manager);
                 }
 
                 @Override
@@ -337,11 +320,13 @@ public class FlixDownloadUtil {
             long waitMs = retryAfterMs(http.headerFields);
             Runnable requeue = () -> {
                 pendingRequeues.remove(request.id);
-                // Re-add under the stored stop reason so a download paused during the wait stays paused.
+                // A download paused during the wait stays paused; any other is held as the network now asks.
                 try {
                     Download current = getDownloadIndex(ctx).getDownload(request.id);
                     if (current == null || current.state != Download.STATE_FAILED) return;
-                    DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, current.stopReason, /* foreground= */ false);
+                    int reason = current.stopReason == FlixDownloadNetwork.PAUSED
+                        ? current.stopReason : FlixDownloadNetwork.stopReason(ctx, request.id);
+                    DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, reason, /* foreground= */ false);
                 } catch (IOException ignored) {
                 }
             };
@@ -438,7 +423,7 @@ public class FlixDownloadUtil {
 
     /** Hold one download; a non-zero stop reason parks it in STATE_STOPPED until cleared. */
     public static void pauseDownload(Context ctx, String id) {
-        DownloadService.sendSetStopReason(ctx, FlixDownloadService.class, id, 1, /* foreground= */ false);
+        DownloadService.sendSetStopReason(ctx, FlixDownloadService.class, id, FlixDownloadNetwork.PAUSED, /* foreground= */ false);
     }
 
     public static void resumeDownload(Context ctx, String id) {
