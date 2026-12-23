@@ -5,7 +5,8 @@ import { artistLine, toTrackRequest } from '../../features/music/music-utils';
 import { asAlbumMedia } from '../../features/media-detail/album/album-media';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import { MediaService } from './api/media.service';
-import { BookDownloadRefused, DownloadManagerService } from './download-manager.service';
+import { DownloadManagerService } from './download-manager.service';
+import { BookDownloadRefused } from './download-transport/files-download-transport';
 import { ToastService } from './toast.service';
 import { TvService } from './tv.service';
 

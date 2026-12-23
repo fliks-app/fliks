@@ -1,7 +1,7 @@
 import type { Media } from './media.service';
 import type { BookDetail, BookEdition } from './books.models';
 import { safeFileName } from '../../plugins/save-file.plugin';
-import type { BookDownloadTarget } from '../download-manager.service';
+import type { BookDownloadTarget } from '../download-transport/files-download-transport';
 
 /** The MD of a book: `book` is absent on other kinds, and a card handoff carries the list shape without editions. */
 export type BookMedia = Media & { book: BookDetail };

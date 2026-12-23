@@ -67,9 +67,11 @@ test('failures carry their reason', async (t) => {
     [403, '', 'refused'],
     [404, '', 'file_gone'],
     [409, '{"code":"download_quota_reached"}', 'quota'],
+    [429, '', 'network'],
     [500, '', 'unknown'],
   ] as const) {
-    const url = await serve(t, (_req, res) => void res.writeHead(status).end(body));
+    // A short `Retry-After`, so the capacity retries do not wait.
+    const url = await serve(t, (_req, res) => void res.writeHead(status, { 'retry-after': '0.001' }).end(body));
     await assert.rejects(job(url).run(), (e) => failureOf(e) === failure, `${status}`);
   }
   assert.equal(failureOf(Object.assign(new Error('write'), { code: 'ENOSPC' })), 'no_space');

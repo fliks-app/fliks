@@ -5,6 +5,8 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DownloadsComponent } from './downloads';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
+import { DownloadAssetsService } from '../../core/services/download-assets.service';
+import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadNotificationService } from '../../core/services/download-notification.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
@@ -32,7 +34,9 @@ function setup(initial: DownloadTask[]) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), refreshAllArtwork: vi.fn() } },
+      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn() } },
+      { provide: DownloadAssetsService, useValue: { refreshAllArtwork: vi.fn() } },
+      { provide: OfflinePlaybackSyncService, useValue: {} },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
       { provide: ConfirmationService, useValue: {} },
       { provide: ToastService, useValue: {} },
