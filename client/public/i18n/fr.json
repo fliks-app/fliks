@@ -2446,7 +2446,8 @@
       "server_down": "Le serveur est peut-être éteint ou en redémarrage.",
       "offline_mode": "Seul le contenu de cet appareil est utilisé."
     },
-    "server_unreachable": "Serveur injoignable"
+    "server_unreachable": "Serveur injoignable",
+    "waiting": "En attente de connexion"
   },
   "not_found": {
     "title": "Page introuvable",

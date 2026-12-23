@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecoveryController } from './recovery-controller';
 
@@ -10,12 +11,14 @@ function setup(overrides: Record<string, unknown> = {}) {
     retry: undefined as undefined | (() => Promise<boolean>),
   };
   let online = true;
+  let away = false;
   let carded = false;
   const host: any = {
     playhead: () => engine,
     isDestroyed: () => false,
     isCasting: () => false,
     isOnline: () => online,
+    isNetworkAway: () => away,
     hasMedia: () => true,
     isPaused: () => false,
     isHidden: () => false,
@@ -39,7 +42,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
   const ctl = new RecoveryController(host);
-  return { ctl, host, engine, setOnline: (v: boolean) => (online = v) };
+  return { ctl, host, engine, setOnline: (v: boolean) => (online = v), setAway: (v: boolean) => (away = v) };
 }
 
 async function flush(times = 20) {
@@ -447,5 +450,37 @@ describe('RecoveryController with a picture that moves', () => {
     advancing = false;
     ctl.checkStall();
     expect(host.showFailure).toHaveBeenCalled();
+  });
+
+  it('waits without a deadline while the network is away, and resumes on its return', async () => {
+    const { ctl, host, setOnline, setAway } = setup();
+    setOnline(false);
+    setAway(true);
+    ctl.armClock();
+    await ctl.recoverFromLostSession('other');
+    for (let s = 0; s < 120; s++) {
+      vi.advanceTimersByTime(1000);
+      ctl.tickClockWatch();
+      ctl.checkStall();
+    }
+    expect(host.showFailure).not.toHaveBeenCalled();
+    setOnline(true);
+    setAway(false);
+    ctl.tickClockWatch();
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+    expect(host.showFailure).not.toHaveBeenCalled();
+  });
+
+  it('a request with no answer spends no attempt, and the deadline still ends it', async () => {
+    const reloadSession = vi.fn(async () => Promise.reject(new HttpErrorResponse({ status: 0 })));
+    const { ctl, host } = setup({ reloadSession });
+    await ctl.recoverFromLostSession('other');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reloadSession.mock.calls.length).toBeGreaterThan(3);
+    expect(host.showFailure).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    ctl.checkStall();
+    expect(host.showFailure).toHaveBeenCalledTimes(1);
   });
 });

@@ -2446,7 +2446,8 @@
       "server_down": "Il server potrebbe essere spento o in riavvio.",
       "offline_mode": "Si usa solo ciò che è su questo dispositivo."
     },
-    "server_unreachable": "Server non raggiungibile"
+    "server_unreachable": "Server non raggiungibile",
+    "waiting": "In attesa di connessione"
   },
   "not_found": {
     "title": "Pagina non trovata",

@@ -1,3 +1,5 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { isUnreachable } from '../../core/interceptors/error.interceptor';
 import type { EngineEventMap, PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { QoeRecoveryReason } from '../../core/services/api/qoe-api.service';
 import { isUndecodableError, limitRefusalOf, type PlaybackError } from '../../core/services/playback-engine/playback-error';
@@ -23,6 +25,8 @@ export interface RecoveryHost {
   playhead(): RecoveryPlayhead | null;
   isDestroyed(): boolean;
   isOnline(): boolean;
+  /** The network or the server is gone: the recovery waits, however long. */
+  isNetworkAway(): boolean;
   hasMedia(): boolean;
   isPaused(): boolean;
   isLoading(): boolean;
@@ -71,7 +75,7 @@ const SEEK_STALL_GRACE_MS = 32_000;
 const MAX_RECOVER_ATTEMPTS = 3;
 const RECOVER_CONFIRM_MS = 5_000;
 const RESUME_RETRY_MS = 5_000;
-/** A recovery that has played no frame this long after its first trigger ends on the error card. */
+/** A recovery that has played no frame this long after its first trigger, or the network's return, ends on the error card. */
 const RECOVERY_DEADLINE_MS = 45_000;
 
 /** The one owner of playback failures: stall watchdog, engine errors, lost-session recovery with backoff,
@@ -214,6 +218,7 @@ export class RecoveryController {
    *  lost-session recovery (re-mint sid + reload at position). */
   checkStall(): void {
     if (this.host.isDestroyed() || this.host.hasError()) return;
+    if (this.deadlineAt && this.host.isNetworkAway()) this.deadlineAt = Date.now() + RECOVERY_DEADLINE_MS;
     if (this.deadlineAt && Date.now() >= this.deadlineAt && !this.host.isAdvancing()) {
       this.fail();
       return;
@@ -380,8 +385,10 @@ export class RecoveryController {
       if (gen !== this.gen) return;
       this.lastFailure = { thrown: e };
       this.sessionStopped = true;
-      if (!this.host.isOnline()) {
-        this.attempts = Math.max(0, this.attempts - 1);
+      // A request with no answer spends no attempt: `reach` may not have caught up yet.
+      const offline = !this.host.isOnline();
+      if (offline || (e instanceof HttpErrorResponse && isUnreachable(e))) this.attempts = Math.max(0, this.attempts - 1);
+      if (offline) {
         this.whenOnline ??= { reason };
       } else if (this.attempts >= MAX_RECOVER_ATTEMPTS) {
         this.fail();
