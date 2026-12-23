@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
-import type { DownloadFailure, NativeDownloadState } from './download-status';
+import type { NativeDownloadState, TransferFailure } from './download-status';
 
 /** One download as the native side describes it, in events and in the list. */
 export interface NativeDownload {
@@ -13,7 +13,7 @@ export interface NativeDownload {
   bytesDone?: number;
   bytesTotal?: number;
   playableUntilS?: number;
-  failure?: DownloadFailure | 'network';
+  failure?: TransferFailure;
 }
 
 /** `removed` also means cancelled from the notification. */

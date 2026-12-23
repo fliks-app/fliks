@@ -120,10 +120,12 @@ export class NativeDownloadTransport implements VideoTransport {
       // A finished task is trusted: the platform's index lags behind.
       if (task.status === 'ready') return { kind: 'done' };
       const d = native.get(String(task.id));
+      const failure = d?.state === 'failed' ? heldFailure(task.hlsUrl, d.failure ?? 'unknown') : null;
       // A cut met with the app closed: held, and started again by the resume.
-      if (d?.state === 'failed' && heldFailure(task.hlsUrl, d.failure ?? 'unknown') === 'network') {
+      if (d && failure === 'network') {
         return { kind: 'running', status: task.status === 'paused' ? 'paused' : 'waiting_network', progress: d.progress };
       }
+      if (d && failure === 'session_lost') return { kind: 'session_lost', progress: d.progress };
       if (d && d.state !== 'failed' && d.state !== 'removing') {
         if (d.state === 'completed') return { kind: 'done' };
         // Held but not transferring reads as queued (ExoPlayer also parks `stopped` / `restarting`).

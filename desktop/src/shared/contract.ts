@@ -337,7 +337,7 @@ export interface DesktopDownloadItem {
 }
 
 /** Why a transfer failed, for the user. */
-export type DesktopDownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'network' | 'unknown';
+export type DesktopDownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'network' | 'session_lost' | 'unknown';
 
 /** An unfinished copy that plays up to `playableUntilS` seconds from its start. */
 export interface DesktopPartialCopy {

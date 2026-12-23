@@ -66,6 +66,8 @@ test('failures carry their reason', async (t) => {
   for (const [status, body, failure] of [
     [403, '', 'refused'],
     [404, '', 'file_gone'],
+    [410, '', 'file_gone'],
+    [410, '{"code":"session_expired"}', 'session_lost'],
     [409, '{"code":"download_quota_reached"}', 'quota'],
     [429, '', 'network'],
     [500, '', 'unknown'],

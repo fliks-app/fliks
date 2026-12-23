@@ -150,6 +150,8 @@ describe('DownloadManagerService native start', () => {
   const resumeDownload = vi.fn(async () => undefined);
   const resolveDownloadUrl = vi.fn((..._a: unknown[]) => 'https://s.test/hls');
   const mintDownloadToken = vi.fn(async (_id: number) => ({ token: 'dl', expiresAt: Date.now() + 7 * 86_400_000 }));
+  const events = new Subject<NativeDownloadEvent>();
+  const getDownloads = vi.fn(async (): Promise<unknown[]> => []);
 
   function setup(): DownloadManagerService {
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
@@ -165,12 +167,13 @@ describe('DownloadManagerService native start', () => {
         {
           provide: DownloadNotificationService,
           useValue: {
-            nativeEvents: new Subject(),
+            nativeEvents: events,
             startDownload,
             removeDownload,
             resumeDownload,
+            pauseDownload: async () => undefined,
             setNotificationCopy: vi.fn(),
-            getDownloads: () => Promise.resolve([]),
+            getDownloads,
           },
         },
         {
@@ -225,6 +228,56 @@ describe('DownloadManagerService native start', () => {
     await service.resumeDownload({ ...task, downloadToken: { token: 'dl', expiresAt: Date.now() + 3_600_000 } });
     expect(removeDownload).toHaveBeenCalledWith(String(task.id));
     expect(startDownload).toHaveBeenCalledWith(String(task.id), 'https://s.test/hls', 'dl2', expect.anything());
+  });
+
+  const lost = (id: number) => events.next({ type: 'failed', id: String(id), progress: 0, failure: 'session_lost' });
+
+  it('starts over on a new session when the server drops the one it had', async () => {
+    const service = setup();
+    const task = await service.createDownload(10, '1080p', 'T');
+    events.next({ type: 'progress', id: String(task.id), progress: 40, state: 'downloading' });
+    startDownload.mockClear();
+    lost(task.id);
+    await vi.waitFor(() => expect(startDownload).toHaveBeenCalledTimes(1));
+    expect(removeDownload).toHaveBeenCalledWith(String(task.id));
+    expect(service.tasks()[0]).toMatchObject({ status: 'preparing', progress: 0, hlsUrl: 'https://s.test/hls' });
+  });
+
+  it('waits for the retry timer when a session is lost before any progress', async () => {
+    const service = setup();
+    const task = await service.createDownload(10, '1080p', 'T');
+    startDownload.mockClear();
+    vi.useFakeTimers();
+    try {
+      lost(task.id);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(startDownload).not.toHaveBeenCalled();
+      expect(service.tasks()[0]).toMatchObject({ status: 'waiting_network', hlsUrl: undefined });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a paused task paused, and opens a session when it is resumed', async () => {
+    const service = setup();
+    const task = await service.createDownload(10, '1080p', 'T');
+    await service.pauseDownload(service.tasks()[0]);
+    startDownload.mockClear();
+    lost(task.id);
+    expect(service.tasks()[0]).toMatchObject({ status: 'paused', hlsUrl: undefined });
+    expect(startDownload).not.toHaveBeenCalled();
+    await service.resumeDownload(service.tasks()[0]);
+    expect(startDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts over a session lost while the app was closed', async () => {
+    const service = setup();
+    const task = await service.createDownload(10, '1080p', 'T');
+    startDownload.mockClear();
+    getDownloads.mockResolvedValueOnce([{ id: String(task.id), progress: 30, state: 'failed', failure: 'session_lost' }]);
+    await (service as unknown as { recover(): Promise<void> }).recover();
+    expect(removeDownload).toHaveBeenCalledWith(String(task.id));
+    expect(startDownload).toHaveBeenCalledTimes(1);
   });
 
   it('offers notifications when the user starts a download, not for an automatic one', async () => {
