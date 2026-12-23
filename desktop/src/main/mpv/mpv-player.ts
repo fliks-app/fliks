@@ -18,16 +18,16 @@ import type {
   DesktopSubtitleStyle,
   DesktopSubtitleTrack,
 } from '../../shared/contract';
-import { mpvStreamOptions } from './stream-options';
-import { muteFilterCommands } from './edl-filter';
-import { FirstFrameGate } from './first-frame-gate';
-import { mpvLoadFileOptions } from './load-options';
-import { assOverride, mpvSubtitleProps } from './subtitle-style';
-import { mapTrackList, type MpvTrack } from './tracks';
-import { QoeReader } from './qoe';
-import { MpvErrorLog } from './error-log';
-import { isPrematureEof } from './eof-guard';
-import { TypedEmitter } from './typed-emitter';
+import { mpvStreamOptions } from './stream-options.ts';
+import { muteFilterCommands } from './edl-filter.ts';
+import { FirstFrameGate } from './first-frame-gate.ts';
+import { mpvLoadFileOptions } from './load-options.ts';
+import { assOverride, mpvSubtitleProps } from './subtitle-style.ts';
+import { mapTrackList, type MpvTrack } from './tracks.ts';
+import { QoeReader } from './qoe.ts';
+import { MpvErrorLog } from './error-log.ts';
+import { isPrematureEof } from './eof-guard.ts';
+import { TypedEmitter } from './typed-emitter.ts';
 import type { PlayerBackend, PlayerBackendEvents } from './player-backend';
 
 const CONNECT_RETRY_MS = 30;
@@ -99,6 +99,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
   /** mpv's own `pause` property, so leaving a cache stall can restore the state
    *  the user actually left playback in rather than assuming `playing`. */
   private paused = false;
+  private pauseChanges = 0;
   private duration = 0;
   private cacheEnd = 0;
   /** Last `time-pos` seen; compared against `duration` when `eof-reached` fires
@@ -339,7 +340,9 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
         break;
       case 'pause':
         this.paused = data === true;
-        this.emit('stateChanged', { state: this.paused ? 'paused' : 'playing' });
+        this.pauseChanges++;
+        if (this.paused) void this.reportPause();
+        else this.emit('stateChanged', { state: 'playing' });
         break;
       case 'paused-for-cache':
         // Both edges. Emitting only the rising one left the UI reporting
@@ -347,9 +350,9 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
         // the cache refills and never re-sends `pause`, so nothing followed to
         // clear it. The falling edge restores the state the user left playback
         // in, not an assumed `playing`.
-        this.emit('stateChanged', {
-          state: data ? 'buffering' : this.paused ? 'paused' : 'playing',
-        });
+        if (data) this.emit('stateChanged', { state: 'buffering' });
+        else if (this.paused) void this.reportPause();
+        else this.emit('stateChanged', { state: 'playing' });
         break;
       case 'track-list':
         this.emit('tracksChanged', mapTrackList((data as MpvTrack[]) ?? []));
@@ -357,6 +360,13 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
       default:
         break;
     }
+  }
+
+  /** keep-open pauses at the end of the file: `ended` says that, not a pause of the viewer's. */
+  private async reportPause(): Promise<void> {
+    const change = this.pauseChanges;
+    const atEnd = await this.get<boolean>('eof-reached').catch(() => false);
+    if (atEnd !== true && change === this.pauseChanges) this.emit('stateChanged', { state: 'paused' });
   }
 
   /** Emits `firstFrame` once for the current load, once mpv has both resumed

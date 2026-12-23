@@ -121,7 +121,7 @@ import { NO_NOW_PLAYING, NowPlayingMetadataService, describeNowPlaying, mediaSes
 import { CopyFallbackController } from './copy-fallback-controller';
 import { RecoveryController } from './recovery-controller';
 import type { LocalCopy } from '../../core/services/download-transport/download-transport';
-import { localSource, type LocalSource, type PlaybackSource, copyCovers, copyReach, COPY_END_MARGIN_S } from './playback-source';
+import { localSource, type LocalSource, type PlaybackSource, copyCovers, copyRanOut, copyReach, COPY_END_MARGIN_S } from './playback-source';
 import { PlaybackHeartbeat, type HeartbeatSource } from '../../core/services/playback/playback-heartbeat';
 import { WebVideoCropController } from './web-video-crop-controller';
 import { EdlController } from './edl-controller';
@@ -2111,7 +2111,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private atCopyEnd(): boolean {
-    return !copyCovers(this.source, this.enginePosition());
+    return copyRanOut(this.source, this.enginePosition());
   }
 
   private enginePosition(): number {

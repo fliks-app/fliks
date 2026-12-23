@@ -80,6 +80,13 @@ describe('PlayerStateService at the end of an unfinished copy', () => {
     fire('ended', undefined);
     expect([service.ended(), service.paused(), service.buffering()]).toEqual([false, false, true]);
   });
+
+  it('shows a real end as paused: an engine may report `ended` alone', () => {
+    const { service, state } = setup();
+    state('playing');
+    state('ended');
+    expect(service.paused()).toBe(true);
+  });
 });
 
 describe('PlayerStateService with a known media length', () => {

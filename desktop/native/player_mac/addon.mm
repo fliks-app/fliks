@@ -756,6 +756,11 @@ void VerifyColorEnums() {
 // Clears to "playing" the instant frames flow again (real resume).
 void EmitPlaybackState(State* s) {
   if (s->idleActive.load()) return;
+  // keep-open pauses at the end of the file: `ended` says that, not a pause of the viewer's.
+  char* eof = M::get_property_string(s->mpv, "eof-reached");
+  const bool atEnd = eof && std::strcmp(eof, "yes") == 0;
+  if (eof) M::mpv_free(eof);
+  if (atEnd) return;
   if (s->paused.load())
     Emit("{\"type\":\"stateChanged\",\"state\":\"paused\"}");
   else if (s->coreIdle.load())
