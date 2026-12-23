@@ -38,7 +38,9 @@ case $status in
 esac
 [ -n "$edit" ] || edit=$(api -X POST "$APP/edits" | jq -r .id)
 
-apk=$(api "$APP/edits/$edit/apks" | jq -r '.[0].id')
+# The Vega OS package of the same listing is listed here too, as VPKG<n>; this API can't replace it.
+apk=$(api "$APP/edits/$edit/apks" | jq -er 'map(select(.name // "" | startswith("VPKG") | not))[0].id') \
+  || { echo "::error::Amazon edit $edit has no APK to replace"; exit 1; }
 api -X PUT -H "If-Match: $(etag "$APP/edits/$edit/apks/$apk")" \
   -H 'Content-Type: application/octet-stream' -H 'fileName: fliks.apk' \
   --data-binary @"$apk_file" "$APP/edits/$edit/apks/$apk/replace" > /dev/null
