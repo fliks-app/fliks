@@ -9,6 +9,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { invalidateResource } from '../interceptors/cache.interceptor';
 import { isUnreachable } from '../interceptors/error.interceptor';
 import { videoFinished } from '../utils/player.utils';
+import { readDurable, writeDurable } from '../utils/preference-storage';
 import type { DownloadTask } from './download-cache.service';
 
 export interface PendingUpdate {
@@ -307,9 +308,7 @@ export class OfflinePlaybackSyncService {
 
   private read(key: string): PendingUpdate[] {
     try {
-      const raw: PendingUpdate[] = JSON.parse(
-        localStorage.getItem(`${key}.${this.scope.suffix()}`) ?? '[]',
-      );
+      const raw: PendingUpdate[] = JSON.parse(readDurable(`${key}.${this.scope.suffix()}`) ?? '[]');
       return raw.map((p) => ({ ...p, updatedAt: p.updatedAt ?? 0 }));
     } catch {
       return [];
@@ -317,12 +316,7 @@ export class OfflinePlaybackSyncService {
   }
 
   private write(key: string, entries: PendingUpdate[]) {
-    if (!this.scope.canPersist()) return;
-    try {
-      localStorage.setItem(`${key}.${this.scope.suffix()}`, JSON.stringify(entries));
-    } catch {
-      /* quota exceeded */
-    }
+    if (this.scope.canPersist()) writeDurable(`${key}.${this.scope.suffix()}`, JSON.stringify(entries));
   }
 
   private loadPending(): PendingUpdate[] {
