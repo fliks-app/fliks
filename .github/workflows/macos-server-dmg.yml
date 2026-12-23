@@ -67,6 +67,8 @@ jobs:
       # Dependencies only: the workspace crates rebuild every run, which keeps the cache small.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          # Its bin cleanup deletes what ~/.cargo/bin held at start: rustup itself on the self-hosted mac.
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: server
 
