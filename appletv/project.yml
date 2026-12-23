@@ -74,6 +74,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         FliksAppGroup: group.$(FLIKS_BUNDLE_ID)
+        # App Store validation asks it of a 64-bit extension.
+        UIRequiredDeviceCapabilities: [arm64]
         # Artwork comes from the same self-hosted servers as in the app.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
