@@ -20,12 +20,13 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { clearHeroTitle, clearPosterStamps, stampHeroTitle, stampPoster } from '../../utils/view-transition';
+import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 /** A few featured titles, one at a time: backdrop through the global background, text swapped with the keyframes in the stylesheet.
  *  Before its items arrive it draws an empty frame of its final size, so the page under it never moves. */
 @Component({
   selector: 'app-hero-carousel',
-  imports: [RouterLink, TranslatePipe, ResolveUrlPipe, TvRowDirective, TvSectionDirective, HeroMetaRowComponent, LucideDynamicIcon, MobileFanartHeroComponent],
+  imports: [CachedSrcDirective, RouterLink, TranslatePipe, ResolveUrlPipe, TvRowDirective, TvSectionDirective, HeroMetaRowComponent, LucideDynamicIcon, MobileFanartHeroComponent],
   templateUrl: './hero-carousel.html',
   styleUrl: './hero-carousel.css',
   host: {

@@ -14,6 +14,7 @@ import type { ContinueWatchingItem } from './api/streaming-api.service';
 import type { QueueItem } from './playback-queue.service';
 import { PlayableMediaService } from './playable-media.service';
 import { PlaybackQueueService } from './playback-queue.service';
+import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 
 export const readRoute = (mediaId: number, itemId: number) => ['/read', mediaId, itemId];
 
@@ -55,6 +56,7 @@ export class MediaStartService {
   private readonly audio = inject(AudioPlayerService);
   private readonly queue = inject(PlaybackQueueService);
   private readonly musicTracks = inject(MusicDownloadsService);
+  private readonly downloads = inject(DownloadCacheService);
 
   private starting = false;
 
@@ -147,6 +149,37 @@ export class MediaStartService {
       title: media.title,
       artist: book.authors.map((a) => a.name).join(', '),
       coverUrl: edition.coverUrl ?? media.posterUrl,
+    });
+  }
+
+  /** Plays a download from its copy on this device, without asking the server. */
+  startDownload(task: DownloadTask): void {
+    const { book, media } = task;
+    if (book?.family === 'text') {
+      void this.router.navigate(readRoute(task.mediaId, book.itemId));
+      return;
+    }
+    if (book?.track) {
+      const album = this.downloads.load().filter((t) => t.book?.track && t.mediaId === task.mediaId && t.status === 'ready');
+      void this.audio.playTracks(album.map((t) => t.book!.track!), Math.max(0, album.findIndex((t) => t.id === task.id)));
+      return;
+    }
+    if (book) {
+      void this.audio.play({
+        mediaId: task.mediaId,
+        itemId: book.itemId,
+        title: media?.title ?? '',
+        artist: book.artist,
+        coverUrl: book.coverUrl ?? media?.posterUrl,
+      });
+      return;
+    }
+    void this.router.navigate(['/watch', task.mediaFileId], {
+      queryParams: {
+        mediaId: task.mediaId,
+        ...(task.episodeId ? { episodeId: task.episodeId } : {}),
+        offline: '1',
+      },
     });
   }
 

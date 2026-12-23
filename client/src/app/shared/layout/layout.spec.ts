@@ -86,6 +86,7 @@ interface Fixture {
   /** Overrides `CountsApiService.get` — a spy, so tests can assert call counts. */
   /** Overrides the SSE `connectionId` signal, to drive connects and reconnects. */
   connectionId?: ReturnType<typeof signal<string | null>>;
+  downloads?: { status: string }[];
   countsGet?: () => Promise<{ mediaByLibrary: Record<number, number>; badgeCounts: Record<string, number>; pendingRequests: number }>;
   /** Defaults to granting only `livetv.read`, so a fixture that denies it still
    *  exercises the real gate instead of a mock that grants everything. */
@@ -161,7 +162,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
           connected: () => true,
         },
       },
-      { provide: DownloadManagerService, useValue: {} },
+      { provide: DownloadManagerService, useValue: { tasks: () => f.downloads ?? [] } },
       { provide: NavigationHistoryService, useValue: { resetNavHistory: () => {} } },
       { provide: AddToPlaylistService, useValue: { request: () => null, clear: () => {} } },
       { provide: RecommendService, useValue: { request: () => null, clear: () => {} } },
@@ -418,6 +419,16 @@ describe('LayoutComponent nav — characterisation (data, not pixels)', () => {
     });
   });
 
+  it('native phone without the server: the fourth cell is Downloads, and neither search nor more is left', async () => {
+    const fixture = await createFixture({ ...NATIVE_PHONE, reach: 'server_down' });
+    expect(dockItems(fixture.nativeElement).map((i) => [i.label, i.href])).toEqual([
+      ['nav.home', '/'],
+      ['nav.section_library', null],
+      ['downloads.title', '/downloads'],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-chrome-fab]')).toBeNull();
+  });
+
   it('native phone: the more-sheet holds everything not pinned to the dock', async () => {
     const fixture = await createFixture(NATIVE_PHONE);
     fixture.componentInstance.bottomMenuOpen.set(true);
@@ -525,6 +536,14 @@ describe('LayoutComponent dock, libraries sheet', () => {
 
     layout.onSearchNavClick();
     expect(focus).toHaveBeenCalledOnce();
+  });
+});
+
+describe('LayoutComponent running downloads badge', () => {
+  it('counts the downloads in flight, not the paused, finished or failed ones', async () => {
+    const downloads = ['downloading', 'queued', 'waiting_network', 'paused', 'ready', 'failed'].map((status) => ({ status }));
+    const fixture = await createFixture({ ...NON_ADMIN_NO_LIBRARIES, downloads });
+    expect(fixture.componentInstance.badgeCounts()['activeDownloads']).toBe(3);
   });
 });
 

@@ -7,6 +7,7 @@ import { keepRouteFresh } from './keep-route-fresh';
 import { AppResumeService } from './app-resume.service';
 import { CachingReuseStrategy } from './route-reuse.strategy';
 import { NavbarService } from './navbar.service';
+import { NetworkService, type Reach } from './network.service';
 import { ScrollMemoryService } from './scroll-memory.service';
 
 const OWN_KEY = 'route-7::id=1';
@@ -18,6 +19,7 @@ describe('keepRouteFresh', () => {
   let calls: string[];
   let scrollMemory: { activate: ReturnType<typeof vi.fn>; restoreSticky: ReturnType<typeof vi.fn>; deactivateIf: ReturnType<typeof vi.fn> };
   let navigatedBack: WritableSignal<boolean>;
+  let reach: WritableSignal<Reach>;
 
   beforeEach(() => {
     attached$ = new Subject<string>();
@@ -25,6 +27,7 @@ describe('keepRouteFresh', () => {
     resume$ = new Subject<void>();
     calls = [];
     navigatedBack = signal(true);
+    reach = signal<Reach>('online');
     scrollMemory = {
       activate: vi.fn((k: string) => calls.push(`activate:${k}`)),
       restoreSticky: vi.fn((k: string) => calls.push(`restore:${k}`)),
@@ -38,6 +41,7 @@ describe('keepRouteFresh', () => {
         { provide: AppResumeService, useValue: { resume$ } },
         { provide: ActivatedRoute, useValue: { snapshot: {} } },
         { provide: NavbarService, useValue: { navigatedBack } },
+        { provide: NetworkService, useValue: { reach } },
       ],
     });
   });
@@ -120,6 +124,25 @@ describe('keepRouteFresh', () => {
 
     attached$.next(OWN_KEY);
     expect(calls).toEqual(['forced', 'refresh']);
+  });
+
+  it('refreshes in place once the server is back, only while on screen', () => {
+    bind({ refresh: () => calls.push('refresh') });
+    const go = (r: Reach) => {
+      reach.set(r);
+      TestBed.tick();
+    };
+
+    go('online');
+    go('server_down');
+    expect(calls).toEqual([]);
+    go('online');
+    expect(calls).toEqual(['refresh']);
+
+    detached$.next(OWN_KEY);
+    go('offline_mode');
+    go('online');
+    expect(calls).toEqual(['refresh']);
   });
 
   it('does not restore the offset when the page is entered forward', () => {

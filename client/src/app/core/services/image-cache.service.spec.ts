@@ -45,11 +45,11 @@ describe('cacheKey', () => {
 
 describe('ImageCacheService on native', () => {
   const INDEX_KEY = 'fliks.imageCache.index';
-  const setup = (isTv: boolean) => {
+  const setup = (isTv: boolean, offlineMode = false) => {
     TestBed.configureTestingModule({
       providers: [
         { provide: DeviceService, useValue: { isTv: () => isTv } },
-        { provide: NetworkService, useValue: { isOnline: () => true } },
+        { provide: NetworkService, useValue: { isOnline: () => true, offlineMode: () => offlineMode } },
       ],
     });
     return TestBed.inject(ImageCacheService);
@@ -83,6 +83,13 @@ describe('ImageCacheService on native', () => {
     expect(await cache.prefetch('https://media.example.com/api/images/1')).toBe(true);
     expect(fs.deleteFile).toHaveBeenCalledTimes(101);
     expect(Object.keys(JSON.parse(localStorage.getItem(INDEX_KEY)!))).toHaveLength(700);
+  });
+
+  it('hands out no server URL for artwork it lacks while offline mode is on', async () => {
+    const url = `${base}/api/images/media/1/poster`;
+    expect(await setup(false, true).resolve(url)).toBeNull();
+    TestBed.resetTestingModule();
+    expect(await setup(false).resolve(url)).toBe(url);
   });
 
   it('never caches provider art, keyed or not', () => {

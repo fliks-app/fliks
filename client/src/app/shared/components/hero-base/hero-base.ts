@@ -12,6 +12,7 @@ import { HeroMetaRowComponent, type HeroChip } from './hero-meta-row';
 import { HeroPosterComponent } from '../hero-poster/hero-poster';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { SynopsisComponent } from '../synopsis/synopsis';
+import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 export type { HeroChip };
 
@@ -26,7 +27,7 @@ export function heroDesktopLayout() {
  *  Slots: `heroMeta` (before the meta row), `heroTags` (after it), `heroActions` (the button row), `heroStatus` (under it), and the default one. */
 @Component({
   selector: 'app-hero-base',
-  imports: [HeroMetaRowComponent, RouterLink, ResolveUrlPipe, TranslatePipe, SpoilerDirective, TvRowDirective, HeroPosterComponent, MobileFanartHeroComponent, SynopsisComponent],
+  imports: [CachedSrcDirective, HeroMetaRowComponent, RouterLink, ResolveUrlPipe, TranslatePipe, SpoilerDirective, TvRowDirective, HeroPosterComponent, MobileFanartHeroComponent, SynopsisComponent],
   templateUrl: './hero-base.html',
   host: { class: 'block' },
 })
