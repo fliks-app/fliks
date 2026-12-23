@@ -335,6 +335,12 @@ describe('DownloadManagerService.createMany', () => {
     expect(res).toEqual({ started: 3, failed: 0, skipped: 1 });
   });
 
+  it('never takes a second version of a title already on device', async () => {
+    const { service, create } = setup([{ mediaId: 1, mediaFileId: 9, status: 'ready' } as DownloadTask], {});
+    expect(await service.createMany([target(1)], '720p')).toEqual({ started: 0, failed: 0, skipped: 1 });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('counts a failing target and keeps going', async () => {
     const { service, create } = setup([], { 1: ['720p'], 2: ['720p'] });
     create.mockRejectedValueOnce(new Error('x'));

@@ -231,18 +231,7 @@ export class AutoDownloadService {
         this.mediaService.getOne(seriesId, { force: true }),
         this.streamingApi.getWatchedEpisodeIds(seriesId),
       ]);
-      return pickNextEpisodes(media, new Set(watched), keep).map(({ season, episode, mediaFileId }) => ({
-        mediaId: seriesId,
-        episodeId: episode.id,
-        mediaFileId,
-        title: media.title,
-        episodeLabel: episodeLabel(season, episode.episodeNumber, episode.title),
-        seasonNumber: season,
-        episodeNumber: episode.episodeNumber,
-        posterUrl: media.posterUrl,
-        type: media.type,
-        watched: false,
-      }));
+      return pickNextEpisodes(media, new Set(watched), keep).map((t) => ({ ...t, watched: false }));
     } catch (err) {
       this.log(`series ${seriesId} failed: ${(err as Error).message}`);
       return [];

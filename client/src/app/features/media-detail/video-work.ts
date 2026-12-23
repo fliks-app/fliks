@@ -448,7 +448,7 @@ export abstract class VideoWorkBase {
     if (pending) {
       const targets = ev.unwatchedOnly ? pending.filter((t) => !t.watched) : pending;
       // Announced up front: the batch creates its downloads one by one, which takes a while.
-      const count = targets.filter((t) => !t.mediaFileId || !this.downloadManager.isOnDevice(t.mediaFileId)).length;
+      const count = targets.filter((t) => !t.mediaFileId || !this.downloadManager.isOnDevice(t)).length;
       if (count) {
         this.toast.success(
           this.translate.instant(count === 1 ? 'downloads.episodes_queued_one' : 'downloads.episodes_queued_other', { count }),

@@ -3,6 +3,7 @@ import { DownloadCacheService, downloadEpisode } from './download-cache.service'
 import { DownloadManagerService } from './download-manager.service';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { groupDownloads, type ShowGroup } from './downloads-grouping';
+import { afterLastWatched } from '../utils/after-last-watched';
 import { toSeriesQueue } from '../../shared/utils/media-play.util';
 import type { QueueItem } from './playback-queue.service';
 
@@ -25,7 +26,6 @@ export class DeviceLibraryService {
   /** The finished episode to watch next: the first unwatched one after the last watched. */
   nextUp(show: ShowGroup) {
     const ready = show.tasks.filter((t) => t.status === 'ready');
-    const last = ready.reduce((i, t, index) => (this.sync.progressFor(t).watched ? index : i), -1);
-    return ready[last + 1] ?? null;
+    return afterLastWatched(ready, (t) => this.sync.progressFor(t).watched)[0] ?? null;
   }
 }
