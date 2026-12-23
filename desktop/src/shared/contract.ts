@@ -336,11 +336,20 @@ export interface DesktopDownloadItem {
   complete: boolean;
 }
 
+/** Why a transfer failed, for the user. */
+export type DesktopDownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'network' | 'unknown';
+
+/** An unfinished copy that plays up to `playableUntilS` seconds from its start. */
+export interface DesktopPartialCopy {
+  url: string;
+  playableUntilS: number;
+}
+
 export type DesktopDownloadStatus =
-  | { id: string; state: 'progress'; received: number; total: number }
+  | { id: string; state: 'progress'; received: number; total: number; playableUntilS?: number }
   | { id: string; state: 'paused' }
   | { id: string; state: 'done'; item: DesktopDownloadItem }
-  | { id: string; state: 'error'; message: string };
+  | { id: string; state: 'error'; message: string; failure?: DesktopDownloadFailure };
 
 export const DOWNLOAD_IPC = {
   start: 'download:start',
@@ -349,6 +358,7 @@ export const DOWNLOAD_IPC = {
   remove: 'download:remove',
   list: 'download:list',
   getLocalUrl: 'download:getLocalUrl',
+  getPartialCopy: 'download:getPartialCopy',
   saveFile: 'download:saveFile',
   fileUrl: 'download:fileUrl',
   filePlayerUrl: 'download:filePlayerUrl',
@@ -368,6 +378,8 @@ export interface FliksDownloaderApi {
   list(): Promise<DesktopDownloadItem[]>;
   /** file:// URL of a completed download, or null. */
   getLocalUrl(id: string): Promise<string | null>;
+  /** The playable part of an unfinished copy, or null. A finished one answers `getLocalUrl`. */
+  getPartialCopy(id: string): Promise<DesktopPartialCopy | null>;
   /** Fetch a small sidecar file (e.g. a subtitle) to disk under `key`. */
   saveFile(key: string, url: string): Promise<boolean>;
   /** The URL the page loads a saved sidecar file from, or null. */
