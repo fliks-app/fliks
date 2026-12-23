@@ -7,29 +7,32 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.offline.Download;
+import androidx.media3.exoplayer.offline.DownloadCursor;
+import androidx.media3.exoplayer.offline.DownloadIndex;
 import androidx.media3.exoplayer.offline.DownloadManager;
 import androidx.media3.exoplayer.offline.DownloadService;
-import androidx.media3.exoplayer.scheduler.Requirements;
 
+import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
-/** Wi-Fi only, and the downloads the user lets through it. Media3 has one requirement for the whole
- *  queue, so letting one use mobile data holds the others by their stop reason. */
+/** What the queue waits for: a network, and Wi-Fi when asked, held by stop reason. Not Media3's requirement,
+ *  which wants a network Android validated against the internet: a server at home needs none. */
 @OptIn(markerClass = UnstableApi.class)
 final class FlixDownloadNetwork {
-    /** Stop reason of a download held while another one uses mobile data; 1 is the user's pause. */
+    /** Stop reasons; 1 is the user's pause. */
+    static final int PAUSED = 1;
     static final int HELD_FOR_WIFI = 2;
+    static final int HELD_FOR_NETWORK = 3;
     private static final String PREFS = "fliks_download_network";
     private static final String WIFI_ONLY = "wifiOnly";
     private static final String ALLOWED = "mobileData";
-    private static final Handler main = new Handler(Looper.getMainLooper());
-    /** Whether the queue's requirement is open for an allowed download right now. */
-    private static volatile boolean open;
 
     static void setWifiOnly(Context ctx, boolean value) {
         prefs(ctx).edit().putBoolean(WIFI_ONLY, value).apply();
@@ -50,16 +53,39 @@ final class FlixDownloadNetwork {
         applyLater(ctx);
     }
 
-    static Requirements requirements(Context ctx) {
-        return new Requirements(wifiOnly(ctx) ? Requirements.NETWORK_UNMETERED : Requirements.NETWORK);
-    }
-
     /** The stop reason a download the user did not pause runs under. */
     static int stopReason(Context ctx, String id) {
-        return open && !allowed(ctx).contains(id) ? HELD_FOR_WIFI : Download.STOP_REASON_NONE;
+        ConnectivityManager connectivity = ctx.getSystemService(ConnectivityManager.class);
+        if (connectivity == null) return Download.STOP_REASON_NONE;
+        NetworkCapabilities network = connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
+        // A sign-in page answers for the server: nothing is fetched until it is passed.
+        boolean usable = network != null && !network.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        return holdReason(usable, connectivity.isActiveNetworkMetered(), wifiOnly(ctx) && !allowed(ctx).contains(id));
     }
 
-    static void watch(Context ctx) {
+    static int holdReason(boolean usable, boolean metered, boolean needsWifi) {
+        if (!usable) return HELD_FOR_NETWORK;
+        return needsWifi && metered ? HELD_FOR_WIFI : Download.STOP_REASON_NONE;
+    }
+
+    /** What a stop reason says the download waits for, or null. */
+    static String waitingFor(int stopReason) {
+        if (stopReason == HELD_FOR_NETWORK) return "waiting_network";
+        return stopReason == HELD_FOR_WIFI ? "waiting_wifi" : null;
+    }
+
+    /** Called before anything resumes the manager, so nothing left from the last run starts where it may not. */
+    static void watch(Context ctx, DownloadManager manager, DownloadIndex index) {
+        try (DownloadCursor cursor = index.getDownloads(
+            Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING, Download.STATE_STOPPED
+        )) {
+            while (cursor.moveToNext()) {
+                hold(ctx, manager, cursor.getDownload(), false);
+                hold(ctx, manager, cursor.getDownload(), true);
+            }
+        } catch (IOException e) {
+            Log.w("FlixDownloadNetwork", "download list unreadable: " + e.getMessage());
+        }
         ConnectivityManager connectivity = ctx.getSystemService(ConnectivityManager.class);
         if (connectivity == null) return;
         connectivity.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
@@ -77,31 +103,17 @@ final class FlixDownloadNetwork {
 
     static void applyLater(Context ctx) {
         Context app = ctx.getApplicationContext();
-        main.post(() -> apply(app));
+        new Handler(Looper.getMainLooper()).post(() -> apply(app));
     }
 
     /** Main thread only, as the manager is. */
     private static void apply(Context ctx) {
         DownloadManager manager = FlixDownloadUtil.getDownloadManager(ctx);
-        Set<String> ids = allowed(ctx);
-        open = shouldOpen(ctx, manager, ids);
-        if (open) {
-            // Held before the requirement opens: nothing else may touch mobile data.
-            for (Download download : manager.getCurrentDownloads()) {
-                if (download.stopReason == Download.STOP_REASON_NONE && !ids.contains(download.request.id)) {
-                    manager.setStopReason(download.request.id, HELD_FOR_WIFI);
-                }
-            }
-            manager.setRequirements(new Requirements(Requirements.NETWORK));
-            return;
-        }
-        manager.setRequirements(requirements(ctx));
+        List<Download> downloads = manager.getCurrentDownloads();
+        // Holds go last to first: a transfer that stops frees its slot for any queued one still free to run.
+        for (int i = downloads.size() - 1; i >= 0; i--) hold(ctx, manager, downloads.get(i), false);
         boolean released = false;
-        for (Download download : manager.getCurrentDownloads()) {
-            if (download.stopReason != HELD_FOR_WIFI) continue;
-            manager.setStopReason(download.request.id, Download.STOP_REASON_NONE);
-            released = true;
-        }
+        for (Download download : downloads) released |= hold(ctx, manager, download, true);
         if (!released) return;
         try {
             DownloadService.start(ctx, FlixDownloadService.class);
@@ -110,14 +122,13 @@ final class FlixDownloadNetwork {
         }
     }
 
-    private static boolean shouldOpen(Context ctx, DownloadManager manager, Set<String> ids) {
-        if (!wifiOnly(ctx) || ids.isEmpty() || !manager.isInitialized()) return false;
-        ConnectivityManager connectivity = ctx.getSystemService(ConnectivityManager.class);
-        if (connectivity == null || !connectivity.isActiveNetworkMetered()) return false;
-        for (Download download : manager.getCurrentDownloads()) {
-            if (download.stopReason == Download.STOP_REASON_NONE && ids.contains(download.request.id)) return true;
-        }
-        return false;
+    /** Sets the stop reason the network asks for, when it is a release or a hold as `releases` says. */
+    private static boolean hold(Context ctx, DownloadManager manager, Download download, boolean releases) {
+        if (download.stopReason == PAUSED) return false;
+        int reason = stopReason(ctx, download.request.id);
+        if (reason == download.stopReason || releases != (reason == Download.STOP_REASON_NONE)) return false;
+        manager.setStopReason(download.request.id, reason);
+        return true;
     }
 
     private static boolean wifiOnly(Context ctx) {
