@@ -833,6 +833,8 @@ void EventThreadMain(State* s) {
           } else if (std::strcmp(p->name, "pause") == 0 && p->format == MPV_FORMAT_FLAG) {
             s->paused.store(*static_cast<int*>(p->data) != 0);
             EmitPlaybackState(s);
+          } else if (std::strcmp(p->name, "eof-reached") == 0 && p->format == MPV_FORMAT_FLAG) {
+            if (*static_cast<int*>(p->data)) Emit("{\"type\":\"stateChanged\",\"state\":\"ended\"}");
           } else if (std::strcmp(p->name, "core-idle") == 0 && p->format == MPV_FORMAT_FLAG) {
             s->coreIdle.store(*static_cast<int*>(p->data) != 0);
             EmitPlaybackState(s);
@@ -864,9 +866,7 @@ void EventThreadMain(State* s) {
           // and the next core-idle→playing emits "paused", flipping the button. The
           // heartbeat halts on its own via the core-idle gate (idle at EOF/stop).
           auto* e = static_cast<mpv_event_end_file*>(ev->data);
-          if (e && e->reason == MPV_END_FILE_REASON_EOF)
-            Emit("{\"type\":\"stateChanged\",\"state\":\"ended\"}");
-          else if (e && e->reason == MPV_END_FILE_REASON_ERROR)
+          if (e && e->reason == MPV_END_FILE_REASON_ERROR)
             Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + "}");
           break;
         }
@@ -921,6 +921,8 @@ Napi::Value Start(const Napi::CallbackInfo& info) {
       getenv("FLIKS_HWDEC") ? getenv("FLIKS_HWDEC") : "videotoolbox");
   M::set_option_string(g_state.mpv, "terminal", "no");
   M::set_option_string(g_state.mpv, "load-unsafe-playlists", "yes");
+  // The last frame stays up at the end, as on Windows: the end is then `eof-reached`, not END_FILE.
+  M::set_option_string(g_state.mpv, "keep-open", "yes");
   // The app drives subtitle selection; don't let mpv auto-pick a track.
   M::set_option_string(g_state.mpv, "sid", "no");
   // Color management is content-adaptive: target-prim/-trc/-peak are set per
@@ -938,6 +940,7 @@ Napi::Value Start(const Napi::CallbackInfo& info) {
   // wake the loop on every frame for no gain.
   M::observe_property(g_state.mpv, 2, "duration", MPV_FORMAT_DOUBLE);
   M::observe_property(g_state.mpv, 3, "pause", MPV_FORMAT_FLAG);
+  M::observe_property(g_state.mpv, 8, "eof-reached", MPV_FORMAT_FLAG);
   M::observe_property(g_state.mpv, 4, "track-list", MPV_FORMAT_NONE);
   M::observe_property(g_state.mpv, 5, "core-idle", MPV_FORMAT_FLAG);
   M::observe_property(g_state.mpv, 6, "idle-active", MPV_FORMAT_FLAG);

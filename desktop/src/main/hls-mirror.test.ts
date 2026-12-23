@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest, createServer } from 'node:http';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { localPath, mirrorHls } from './hls-mirror.ts';
+import { localPath, mirrorCopy } from './hls-mirror.ts';
+
+const mirror = (masterUrl: string, destDir: string) =>
+  mirrorCopy(destDir, { masterUrl, quality: undefined, request: (u) => httpRequest(u) });
+const never = new AbortController().signal;
 
 test('mirrorHls resumes without refetching completed segments', async () => {
   const hits = new Map<string, number>();
@@ -21,32 +25,16 @@ test('mirrorHls resumes without refetching completed segments', async () => {
   const port = (server.address() as { port: number }).port;
   const masterUrl = `http://127.0.0.1:${port}/master.m3u8`;
   const destDir = mkdtempSync(path.join(tmpdir(), 'hls-'));
-  const request = (u: string) => httpRequest(u);
-
-  let seen = 0;
+  const stop = new AbortController();
   const calls: [number, number][] = [];
   await assert.rejects(
-    mirrorHls({
-      masterUrl,
-      quality: undefined,
-      destDir,
-      request,
-      cancelled: () => seen >= 2,
-      onProgress: (r, t) => {
-        seen = r;
-        calls.push([r, t]);
-      },
+    mirror(masterUrl, destDir).run(stop.signal, (r, t) => {
+      calls.push([r, t]);
+      if (r >= 2) stop.abort();
     }),
-    /cancelled/,
+    /abort/i,
   );
-  await mirrorHls({
-    masterUrl,
-    quality: undefined,
-    destDir,
-    request,
-    cancelled: () => false,
-    onProgress: (r, t) => calls.push([r, t]),
-  });
+  await mirror(masterUrl, destDir).run(never, (r, t) => calls.push([r, t]));
   server.close();
 
   for (const f of ['init.mp4', 's0.m4s', 's1.m4s', 's2.m4s']) assert.equal(hits.get(`/v/${f}`), 1, f);
@@ -68,14 +56,7 @@ test('a server-chosen name never decides where a segment lands', async () => {
   await new Promise<void>((r) => server.listen(0, r));
   const port = (server.address() as { port: number }).port;
   const destDir = mkdtempSync(path.join(tmpdir(), 'hls-'));
-  await mirrorHls({
-    masterUrl: `http://127.0.0.1:${port}/master.m3u8`,
-    quality: undefined,
-    destDir,
-    request: (u: string) => httpRequest(u),
-    cancelled: () => false,
-    onProgress: () => {},
-  });
+  await mirror(`http://127.0.0.1:${port}/master.m3u8`, destDir).run(never, () => {});
   server.close();
   assert.deepEqual(readdirSync(path.join(destDir, 'video')).sort(), ['index.m3u8', 'seg-00001', 'seg-00002']);
 });
@@ -109,16 +90,38 @@ test('mirrorHls waits out a 503 and starts over after download_restart', async (
   await new Promise<void>((r) => server.listen(0, r));
   const port = (server.address() as { port: number }).port;
   const destDir = mkdtempSync(path.join(tmpdir(), 'hls-'));
-  await mirrorHls({
-    masterUrl: `http://127.0.0.1:${port}/master.m3u8`,
-    quality: undefined,
-    destDir,
-    request: (u) => httpRequest(u),
-    cancelled: () => false,
-    onProgress: () => {},
-  });
+  await mirror(`http://127.0.0.1:${port}/master.m3u8`, destDir).run(never, () => {});
   server.close();
   assert.equal(hits.get('/master.m3u8'), 3);
   assert.equal(hits.get('/v/s0.m4s'), 2);
   assert.deepEqual(readdirSync(path.join(destDir, 'video')).sort(), ['index.m3u8', 'seg-00001.m4s', 'seg-00002.m4s']);
+});
+
+test('playlists come first, then video and audio in playback order, and the start plays early', async () => {
+  const order: string[] = [];
+  const server = createServer((req, res) => {
+    const url = req.url ?? '';
+    order.push(url);
+    if (url === '/master.m3u8') {
+      res.end(
+        '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="/a/index.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",URI="/s/index.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1\n/v/index.m3u8\n',
+      );
+    } else if (url === '/v/index.m3u8') res.end('#EXTM3U\n#EXTINF:4,\nv0.m4s\n#EXTINF:4,\nv1.m4s\n');
+    else if (url === '/a/index.m3u8') res.end('#EXTM3U\n#EXTINF:3,\na0.m4s\n#EXTINF:3,\na1.m4s\n#EXTINF:2,\na2.m4s\n');
+    else if (url === '/s/index.m3u8') res.end('#EXTM3U\n#EXTINF:8,\ns0.vtt\n');
+    else res.end('data');
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as { port: number }).port;
+  const destDir = mkdtempSync(path.join(tmpdir(), 'hls-'));
+  const copy = mirror(`http://127.0.0.1:${port}/master.m3u8`, destDir);
+  assert.equal(await copy.partial(), null);
+
+  const stop = new AbortController();
+  await assert.rejects(copy.run(stop.signal, (received) => received === 3 && stop.abort()), /abort/i);
+  server.close();
+
+  assert.deepEqual(order.slice(4), ['/s/s0.vtt', '/v/v0.m4s', '/a/a0.m4s']);
+  assert.deepEqual(await copy.partial(), { path: path.join(destDir, 'master.m3u8'), playableUntilS: 3 });
+  assert.match(readFileSync(path.join(destDir, 'video', 'index.m3u8'), 'utf8'), /seg-00002\.m4s/);
 });

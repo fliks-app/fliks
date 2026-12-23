@@ -64,8 +64,6 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
   private muteFilterCount = 0;
   /** Last position pushed by the addon's event thread, so reads never block the main thread on mpv's core lock. */
   private last: DesktopPositionInfo = { position: 0, duration: 0, buffered: 0 };
-  /** The last position seen with a known duration: mpv drops both properties by the time EOF is reported. */
-  private lastAt = { position: 0, duration: 0 };
 
   constructor(
     private readonly addon: LibmpvAddon,
@@ -91,12 +89,11 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     switch (raw.type) {
       case 'timeUpdate':
         this.last = { position: raw.position ?? 0, duration: raw.duration ?? 0, buffered: raw.buffered ?? 0 };
-        if (this.last.duration > 0) this.lastAt = { position: this.last.position, duration: this.last.duration };
         this.emit('timeUpdate', this.last);
         break;
       case 'stateChanged':
         if (!raw.state) break;
-        if (raw.state === 'ended' && isPrematureEof(this.lastAt.duration, this.lastAt.position)) {
+        if (raw.state === 'ended' && isPrematureEof(this.last.duration, this.last.position)) {
           this.emit('error', this.errorLog.payload('playback stopped before end of stream'));
           break;
         }
@@ -133,7 +130,6 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     this.sawFirstFrame = false;
     this.errorLog.reset();
     this.last = { position: 0, duration: 0, buffered: 0 };
-    this.lastAt = { position: 0, duration: 0 };
     // Global property: always written, or the previous file's rectangle would crop the next one.
     this.addon.setProperty('video-crop', opts.videoCrop ?? '');
     this.addon.setProperty('speed', '1');
@@ -159,7 +155,6 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     this.firstFrameGate.release();
     this.sawFirstFrame = false;
     this.last = { position: 0, duration: 0, buffered: 0 };
-    this.lastAt = { position: 0, duration: 0 };
     const { commands } = muteFilterCommands([], this.muteFilterCount);
     this.muteFilterCount = 0;
     for (const cmd of commands) this.addon.command(cmd);
