@@ -3,7 +3,6 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import type { Media } from '../../core/services/api/media.service';
 import { MediaService } from '../../core/services/api/media.service';
-import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { DeviceService } from '../../core/services/device.service';
 import { DownloadCacheService } from '../../core/services/download-cache.service';
@@ -16,6 +15,7 @@ import { PlaybackQueueService, type QueueItem } from '../../core/services/playba
 import { ToastService } from '../../core/services/toast.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
+import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
 import { buildDownloadedSeriesQueueItems, buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
 
@@ -47,8 +47,8 @@ export class QueueController {
   private readonly playerSettings = inject(PlayerSettingsService);
   private readonly device = inject(DeviceService);
   private readonly mediaService = inject(MediaService);
-  private readonly streamingApi = inject(StreamingApiService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
+  private readonly heartbeat = inject(PlaybackHeartbeat);
   private readonly navbar = inject(NavbarService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -155,26 +155,19 @@ export class QueueController {
     this.queue.syncTo(mediaId, episodeId);
   }
 
-  /** Marks the playing item completed server-side, so advancing past it counts as watched. */
-  async markCurrentComplete(): Promise<void> {
+  /** Marks the playing item watched and holds it so: the beats that follow must not report it unfinished. */
+  markCurrentComplete(): void {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
     const dur = this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
     if (dur <= 0) return;
-    const update = {
+    this.offlineSync.queue({
+      mediaId: this.host.mediaId(),
       mediaFileId: this.host.mediaFileId(),
       episodeId: this.host.episodeId(),
       positionSeconds: dur,
       durationSeconds: dur,
-    };
-    const queued = { mediaId: this.host.mediaId(), ...update };
-    // A download never waits on the server to move on.
-    if (this.host.isOfflinePlayback()) return this.offlineSync.queue(queued);
-    try {
-      await this.streamingApi.updatePlaybackState(queued.mediaId, update);
-      this.offlineSync.record(queued);
-    } catch {
-      this.offlineSync.queue(queued);
-    }
+    });
+    this.heartbeat.holdWatched(this.host.mediaFileId(), this.host.episodeId(), dur);
   }
 
   /** Plays {@link upNext} in place, skipping playlist items whose file is unavailable.
@@ -191,8 +184,9 @@ export class QueueController {
       return;
     }
     this.advancing = true;
+    let left = false;
     try {
-      await this.markCurrentComplete();
+      this.markCurrentComplete();
 
       // Pick the next playable item. For a queue, walk the cursor forward over
       // any unavailable items; series-next always resolves to a stored file.
@@ -220,8 +214,10 @@ export class QueueController {
         return;
       }
 
-      await this.loadItem(item, mediaFileId);
+      left = await this.loadItem(item, mediaFileId);
     } finally {
+      // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
+      if (!left && !auto) this.heartbeat.releaseWatched();
       this.advancing = false;
     }
   }
@@ -240,7 +236,7 @@ export class QueueController {
       this.toast.error(this.translate.instant('player.next_unavailable'));
       return false;
     }
-    if (this.state.ended()) await this.markCurrentComplete();
+    if (this.state.ended()) this.markCurrentComplete();
     return this.loadItem(queueItem, mediaFileId);
   }
 

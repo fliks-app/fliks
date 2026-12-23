@@ -1,7 +1,6 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, Injector, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, take } from 'rxjs';
+import { Router } from '@angular/router';
 import { AudioPlayerService } from './audio-player/audio-player.service';
 import { AuthService } from './auth.service';
 import { TvService } from './tv.service';
@@ -10,6 +9,7 @@ import { AppResumeService } from './app-resume.service';
 import { DownloadManagerService, episodeLabel } from './download-manager.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadSettingsService } from './download-settings.service';
+import { PlaybackSession } from './playback/playback-session';
 import { autoCapReached } from './auto-download-cap';
 import { StorageScopeService } from './storage-scope.service';
 import { MediaService } from './api/media.service';
@@ -55,6 +55,7 @@ export class AutoDownloadService {
   private readonly mediaService = inject(MediaService);
   private readonly audio = inject(AudioPlayerService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
   private running = false;
 
@@ -150,22 +151,22 @@ export class AutoDownloadService {
 
   private readonly awaitingLeave = new Set<number>();
 
-  private playingFileId(): number {
-    return Number(/^\/watch\/(\d+)/.exec(this.router.url)?.[1]);
-  }
-
   /** The player reads these files: a watched item goes once playback has left it. */
   private async deleteUnlessPlaying(task: DownloadTask): Promise<void> {
     const fileId = task.mediaFileId;
-    if (this.playingFileId() !== fileId) return this.downloads.deleteDownload(task);
+    const session = this.injector.get(PlaybackSession);
+    if (session.playingHereFileId() !== fileId) return this.downloads.deleteDownload(task);
     if (this.awaitingLeave.has(fileId)) return;
     this.awaitingLeave.add(fileId);
-    this.router.events
-      .pipe(filter((e) => e instanceof NavigationEnd && this.playingFileId() !== fileId), take(1))
-      .subscribe(() => {
+    const watch = effect(
+      () => {
+        if (session.playingHereFileId() === fileId) return;
+        watch.destroy();
         this.awaitingLeave.delete(fileId);
-        void this.onItemCompleted(fileId);
-      });
+        untracked(() => void this.onItemCompleted(fileId));
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Enumerate autoDownload playlists, download what's missing, delete what's watched. */

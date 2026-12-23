@@ -19,6 +19,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     hasMedia: () => true,
     isPaused: () => false,
     isHidden: () => false,
+    isAdvancing: () => false,
     isLoading: () => false,
     reloadInFlight: () => false,
     lastSeekOrReloadAt: () => 0,

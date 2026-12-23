@@ -36,6 +36,7 @@ import {
   formatAudioParts,
   remainingLabel,
   resolutionFromQualityName,
+  resumeAt,
 } from '../../../core/utils/player.utils';
 import { hasProviderId } from '../../../core/utils/media-identity';
 import { loadPlayer } from '../../../features/player/load-player';
@@ -397,9 +398,9 @@ export class DetailHeroComponent {
     queued: { positionSeconds: number; durationSeconds: number } | null,
     ps: PlaybackState | null,
   ) {
-    const pos = queued?.positionSeconds ?? (ps && !ps.completed ? ps.positionSeconds : 0);
     const dur = queued?.durationSeconds || ps?.durationSeconds || 0;
-    if (!pos || pos <= 10) {
+    const pos = queued ? resumeAt(queued.positionSeconds, dur) : ps ? resumeAt(ps.positionSeconds, dur, ps.completed) : 0;
+    if (!pos) {
       this.resumePositionSeconds.set(null);
       this.durationSeconds.set(null);
       return;
@@ -599,7 +600,7 @@ export class DetailHeroComponent {
 
   readonly resumeLabel = computed(() => {
     const pos = this.resumePositionSeconds();
-    if (!pos || pos <= 10) return null;
+    if (!pos) return null;
     const s = Math.floor(pos);
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);

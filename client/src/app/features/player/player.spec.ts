@@ -391,7 +391,7 @@ async function createHarness(opts: {
       { provide: OfflineStorageService, useValue: { getLocalUrl: vi.fn(), getSmallFileNativeUri: vi.fn() } },
       {
         provide: OfflinePlaybackSyncService,
-        useValue: { queue: vi.fn(), record: vi.fn(), resumePositionFor: vi.fn(() => null) },
+        useValue: { queue: vi.fn(), record: vi.fn(), owesWatched: () => false, resumePositionFor: vi.fn(() => null) },
       },
       { provide: AutoDownloadService, useValue: { onItemCompleted: vi.fn(async () => {}) } },
       { provide: NetworkService, useValue: { isOnline: () => true } },
@@ -668,6 +668,20 @@ describe('PlayerComponent startup pause', () => {
     const seek = vi.spyOn(h.component, 'seekInternal');
     h.component.onTogglePlay();
     expect(seek).not.toHaveBeenCalled();
+  });
+
+  it('keeps an item the EDL ended watched until the viewer seeks back', async () => {
+    const h = await createHarness();
+    h.engine.duration = 1000;
+    h.engine.currentTime = 800;
+    h.component.edl.host.end();
+    const reported = () => (h.streamingApi.updatePlaybackState.mock.calls.at(-1) as any[])[1].positionSeconds;
+    await h.heartbeat.bank();
+    expect(reported()).toBe(1000);
+    h.component.seekInternal(100);
+    h.engine.currentTime = 100;
+    await h.heartbeat.bank();
+    expect(reported()).toBe(100);
   });
 
   it('a remote pause during launch shows play', async () => {
@@ -4488,7 +4502,13 @@ describe('PlayerComponent launching a download', () => {
   async function launchDownload(localAt: number) {
     const h = await createHarness();
     let answer!: (state: unknown) => void;
-    h.streamingApi.getPlaybackState.mockReturnValue(new Promise((r) => (answer = r)) as never);
+    let reject!: (e: unknown) => void;
+    h.streamingApi.getPlaybackState.mockReturnValue(
+      new Promise((ok, ko) => {
+        answer = ok;
+        reject = ko;
+      }) as never,
+    );
     vi.mocked(TestBed.inject(OfflineStorageService).getLocalUrl).mockResolvedValue('offline:1');
     vi.mocked(TestBed.inject(OfflinePlaybackSyncService).resumePositionFor).mockReturnValue({
       mediaId: MEDIA_ID, mediaFileId: MAIN_FILE_ID, positionSeconds: localAt, durationSeconds: 1000, updatedAt: 1_000_000,
@@ -4499,7 +4519,8 @@ describe('PlayerComponent launching a download', () => {
     };
     const serverAt = (positionSeconds: number, completed = false) =>
       answer({ positionSeconds, durationSeconds: 1000, completed, lastPlayedAt: new Date(2_000_000).toISOString() });
-    return { h, serverAt, launched: h.component.ngAfterViewInit() as Promise<void> };
+    const launched = h.component.ngAfterViewInit() as Promise<void>;
+    return { h, serverAt, refuse: (status: number) => reject(new HttpErrorResponse({ status })), launched };
   }
 
   it('starts from the position of this device while the server has not answered', async () => {
@@ -4523,6 +4544,15 @@ describe('PlayerComponent launching a download', () => {
     serverAt(500);
     await flush();
     expect(h.engine.seek).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])('keeps the file playing when the server answers %i', async (status) => {
+    const { h, refuse, launched } = await launchDownload(120);
+    await launched;
+    refuse(status);
+    await flush();
+    expect(h.state.error()).toBeNull();
+    expect(h.engine.loadCalls[0]?.startTime).toBe(120);
   });
 
   it('restarts a finished title from the beginning', async () => {
