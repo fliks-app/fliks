@@ -147,7 +147,7 @@ export class DownloadNotificationService {
     DownloadNotification.setMaxConcurrentDownloads({ max }).catch(() => {});
   }
 
-  /** Android applies it at once; iOS reads it when the background session is next built (app launch). */
+  /** Both daemons apply it at once; iOS restarts the running transfers. */
   setWifiOnly(enabled: boolean): void {
     if (!this.isNative || !DownloadNotification) return;
     DownloadNotification.setWifiOnly({ enabled }).catch(() => {});

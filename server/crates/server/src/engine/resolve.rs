@@ -142,7 +142,7 @@ pub async fn resolve(
     if download_only
         && !matches!(
             request.purpose,
-            ResolvePurpose::Stream | ResolvePurpose::Download
+            ResolvePurpose::Stream | ResolvePurpose::Download | ResolvePurpose::Subtitle
         )
     {
         return Ok(Json(deny()));
@@ -165,7 +165,7 @@ pub async fn resolve(
     if file.is_some_and(|mf| request.media_id != ResolveMediaId::File(mf)) {
         return Ok(Json(deny()));
     }
-    match locate(&st, &user, &perms, &raw, &policy, &request).await {
+    match locate(&st, &user, &perms, &raw, &policy, file, &request).await {
         Ok(found) => Ok(Json(ResolveResponse {
             allow: true,
             owner_id: Some(user.id.to_string()),
@@ -301,7 +301,7 @@ struct Caller {
     live: Option<String>,
     file: Option<u32>,
     device: Option<device_tokens::Kind>,
-    /// A download token: its file's stream and download purposes only.
+    /// A download token: its file's stream, download and subtitle purposes only.
     download_only: bool,
     policy: Policy,
 }
@@ -451,6 +451,7 @@ async fn locate(
     perms: &Permissions,
     raw_perms: &[String],
     policy: &Policy,
+    bound_file: Option<u32>,
     req: &ResolveRequest,
 ) -> Result<ResolveResponse, Fail> {
     let found = |path: Option<String>, format: Option<&str>| ResolveResponse {
@@ -474,7 +475,7 @@ async fn locate(
     if req.purpose == ResolvePurpose::Subtitle
         && let Some(subtitle_id) = req.subtitle_id
     {
-        let file = subtitle_on_disk(st, user, perms, subtitle_id).await?;
+        let file = subtitle_on_disk(st, user, perms, subtitle_id, bound_file).await?;
         let format = file
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
@@ -659,11 +660,13 @@ async fn check_file_edition(st: &AppState, vis: &Visibility, file: i32) -> Resul
 }
 
 /// An external subtitle's file: under the media directory by realpath, a regular file, never a link.
+/// A file-bound token reads the subtitles of its file, or of its media for one that names no file.
 async fn subtitle_on_disk(
     st: &AppState,
     user: &UserRow,
     perms: &Permissions,
     id: u32,
+    bound_file: Option<u32>,
 ) -> Result<PathBuf, Fail> {
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = sqlx::query_as!(
@@ -684,11 +687,19 @@ async fn subtitle_on_disk(
         .filter(|s| !s.trim().is_empty())
         .ok_or(Fail::Denied)?;
     // The real parent stays under the media directory and the file is a regular one.
-    let (media_id, file_id): (i32, Option<i32>) =
-        sqlx::query_as(r#"SELECT "mediaId", "mediaFileId" FROM subtitle_files WHERE id = $1"#)
-            .bind(id)
-            .fetch_one(&st.db)
-            .await?;
+    let (media_id, file_id, of_bound): (i32, Option<i32>, bool) = sqlx::query_as(
+        r#"SELECT s."mediaId", s."mediaFileId",
+             COALESCE(s."mediaFileId" = $2,
+               EXISTS (SELECT 1 FROM media_files f WHERE f.id = $2 AND f."mediaId" = s."mediaId"))
+           FROM subtitle_files s WHERE s.id = $1"#,
+    )
+    .bind(id)
+    .bind(bound_file.map(|f| f as i32))
+    .fetch_one(&st.db)
+    .await?;
+    if bound_file.is_some() && !of_bound {
+        return Err(Fail::Denied);
+    }
     if let Some(f) = file_id {
         check_file_edition(st, &vis, f).await?;
     }
