@@ -545,8 +545,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
     isOnline: () => this.network.isOnline(),
-    // A finished local copy that fails has nothing to wait for: the stream takes over, or the card goes up.
-    isNetworkAway: () => (this.source.served || this.source.playableUntilS !== undefined) && this.network.away(),
+    isNetworkAway: () => this.network.away(),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
@@ -2140,7 +2139,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       } else {
         // A seek to 0 is the user's, not an unsettled load.
         this.pendingStartTime = 0;
-        if (this.sourceChangesAt(t) || this.desktopFarSeekNeedsReload(t)) void this.seekByReload(t);
+        if (this.copyStopped()) void this.replayCopy(t);
+        else if (this.sourceChangesAt(t) || this.desktopFarSeekNeedsReload(t)) void this.seekByReload(t);
         else void this.awaitSeekUnlock(t);
       }
     }
@@ -2381,6 +2381,16 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.engine) return true;
     const local = await op.wait(this.copyTakingOver(at));
     if (!local) return this.refreshSidAndReload(op, at, opts);
+    await this.loadLocalCopy(op, local, at, opts);
+    return true;
+  }
+
+  private async loadLocalCopy(
+    op: LoadOp,
+    local: LocalSource,
+    at: number,
+    opts: { preservePause: boolean },
+  ): Promise<void> {
     const paused = opts.preservePause && this.pauseIntent();
     const endReload = this.state.beginReload();
     try {
@@ -2394,10 +2404,26 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       await op.load(this.engine!, local.url, op.start(at), mime);
       this.restorePlayState(paused);
       op.after(() => this.subs.restoreSubtitle(at));
-      return true;
     } finally {
       endReload();
     }
+  }
+
+  /** Offline, a copy stopped at a hole or at the end of its part: there is nothing to retry there. */
+  protected copyStopped(): boolean {
+    return this.waitingForNetwork() && !this.source.served;
+  }
+
+  protected backToDownloaded(): void {
+    this.onSeek(this.currentTime() - 30);
+  }
+
+  /** The engine stopped on the copy: a seek loads it again there, and the wait ends. */
+  private async replayCopy(at: number): Promise<void> {
+    const local = this.source as LocalSource;
+    this.recovery.clearEpisode();
+    await this.loader.run('resume', (op) => this.loadLocalCopy(op, local, at, { preservePause: false }));
+    this.state.seekLocked.set(false);
   }
 
   private applyOfflineHeader(task: DownloadTask | undefined): void {

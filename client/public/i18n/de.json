@@ -104,6 +104,8 @@
     "import_failed": "Import fehlgeschlagen"
   },
   "player": {
+    "not_downloaded": "Dieser Teil ist nicht heruntergeladen",
+    "go_back_30": "30 s zurück",
     "capacity_title_stream": "Bereits {{limit}} Wiedergaben aktiv",
     "capacity_title_transcode": "Umwandlungslimit erreicht",
     "capacity_since": "Seit {{time}}",

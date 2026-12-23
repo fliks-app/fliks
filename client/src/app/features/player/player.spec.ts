@@ -2175,15 +2175,6 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
     expect(engine.setOffline.mock.calls).toEqual([[true], [false]]);
   });
 
-  it('a failing local copy does not wait for the network', async () => {
-    const h = await createHarness();
-    h.component.network = { away: () => true };
-    const away = () => h.component.recovery.host.isNetworkAway();
-    expect(away()).toBe(true);
-    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
-    expect(away()).toBe(false);
-  });
-
   it('keeps the local copy when the negotiation fails', async () => {
     expect((await reloadLocalCopy(true)).served).toBe(false);
   });
@@ -4679,13 +4670,29 @@ describe('PlayerComponent: watching while it downloads', () => {
     expect(await c.copyTakingOver(50)).toBeNull();
   });
 
-  it('waits for the network at the end of the part, not on a finished copy', async () => {
-    const { c, playLocal } = await partial();
+  it('waits for the network where a copy stops, and says the part is missing', async () => {
+    const { h, c, playLocal } = await partial();
+    c.network = { away: () => true };
+    h.state.setRecovering(true);
+    for (const end of [PART, undefined]) {
+      playLocal(end);
+      expect([c.recovery.host.isNetworkAway(), c.copyStopped()]).toEqual([true, true]);
+    }
+    h.component.source = h.component.stream;
+    expect(c.copyStopped()).toBe(false);
+  });
+
+  it('loads the copy again for a seek made while it is stopped', async () => {
+    const { h, c, playLocal } = await partial();
     c.network = { away: () => true };
     playLocal(PART);
-    expect(c.recovery.host.isNetworkAway()).toBe(true);
-    playLocal(undefined);
-    expect(c.recovery.host.isNetworkAway()).toBe(false);
+    h.state.setRecovering(true);
+    h.state.duration.set(600);
+    h.state.currentTime.set(PART - 1);
+    c.backToDownloaded();
+    await flush();
+    expect(h.engine.loadCalls.at(-1)).toMatchObject({ url: 'file://part', startTime: PART - 31 });
+    expect(h.state.recovering()).toBe(false);
   });
 
   it('hands a stall at the end of the part to the recovery', async () => {
