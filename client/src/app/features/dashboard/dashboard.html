@@ -471,7 +471,7 @@
       <div class="flex items-center gap-3">
         <h2 id="srv-title" class="text-base font-semibold">{{ 'dashboard.server_title' | translate }}</h2>
         @if (h.restartSupervisor) {
-          <button type="button" class="btn btn-outline btn-warning btn-sm ml-auto" (click)="restart()" [disabled]="serverBoot.down() !== null">
+          <button type="button" class="btn btn-outline btn-warning btn-sm ml-auto" (click)="restart()" [disabled]="network.reach() !== 'online'">
             {{ 'system.restart_server' | translate }}
           </button>
         }

@@ -157,7 +157,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
           pairingEvents: f.pairingEvents ?? new Subject<SseEvent>(),
           connectionId: f.connectionId ?? (() => null),
           connect: () => {},
-          serverUnreachable: () => false, connected: () => true,
+          connected: () => true,
         },
       },
       { provide: DownloadManagerService, useValue: {} },
@@ -168,7 +168,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
       { provide: TrackingModalService, useValue: { request: () => null } },
       { provide: IdentifyModalService, useValue: { request: () => null } },
       { provide: OptimizeModalService, useValue: { request: () => null } },
-      { provide: NetworkService, useValue: { isOnline: () => true } },
+      { provide: NetworkService, useValue: { reach: () => 'online', stream: () => 'idle', offlineMode: () => false } },
       {
         provide: CastService,
         useValue: { isAvailable: () => false, connecting: () => false, isConnected: () => false, disconnect: () => {}, requestSession: () => {} },

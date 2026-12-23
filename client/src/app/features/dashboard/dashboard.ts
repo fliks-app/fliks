@@ -28,6 +28,7 @@ import { SseService } from '../../core/services/sse.service';
 import { NeedsAttentionComponent } from '../../shared/components/needs-attention/needs-attention';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ServerBootService } from '../../core/services/server-boot.service';
+import { NetworkService } from '../../core/services/network.service';
 import { icons } from '../../shared/icons';
 import { QOE_VERDICT_BAR_CLASS } from '../system/qoe-health';
 import { daysToFull, egressBars, mbps, pointSeconds, reasonKey, usedPercent } from './dashboard-math';
@@ -73,7 +74,8 @@ export class DashboardComponent implements OnInit {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly sse = inject(SseService);
   private readonly confirmation = inject(ConfirmationService);
-  protected readonly serverBoot = inject(ServerBootService);
+  private readonly serverBoot = inject(ServerBootService);
+  protected readonly network = inject(NetworkService);
 
   private readonly attention = viewChild(NeedsAttentionComponent);
 

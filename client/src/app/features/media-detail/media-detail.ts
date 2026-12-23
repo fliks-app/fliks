@@ -266,12 +266,13 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   /** False while only a list handover is shown: it carries no `fanartUrl`, so its cover must not stand in for fanart yet. */
   readonly fullLoaded = signal(false);
   readonly notFound = signal(false);
-  readonly unreachable = signal(false);
   protected readonly icons = icons;
 
+  /** Nothing to show, though the title may exist: the load never got an answer. */
+  readonly unanswered = computed(() => !this.loading() && !this.notFound() && !this.media());
   /** Tracks only the stream: a reconnect means the server answers again. */
   private readonly reloadWhenBack = effect(() => {
-    if (this.sse.connected() && untracked(this.unreachable) && this.loadedId !== null) {
+    if (this.sse.connected() && untracked(this.unanswered) && this.loadedId !== null) {
       untracked(() => void this.loadMedia(this.loadedId!));
     }
   });
@@ -387,7 +388,6 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
 
     // Nothing here survives a switch to another title.
     this.notFound.set(false);
-    this.unreachable.set(false);
     this.fullLoaded.set(false);
     this.navTitle.set(null);
 
@@ -436,7 +436,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       this.requestFlow.load(m);
     } catch (err) {
       if (this.loadedId !== id) return;
-      if (err instanceof HttpErrorResponse && isUnreachable(err)) this.unreachable.set(true);
+      if (err instanceof HttpErrorResponse && isUnreachable(err)) this.media.set(null);
       else this.notFound.set(true);
     } finally {
       if (this.loadedId === id) this.loading.set(false);

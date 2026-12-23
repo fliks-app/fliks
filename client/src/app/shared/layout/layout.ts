@@ -39,6 +39,8 @@ import { SeasonalService } from '../seasonal/seasonal.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { NetworkService } from '../../core/services/network.service';
+import { ConnectionChipComponent } from '../connection-signal/connection-chip';
+import { ConnectionSignalComponent } from '../connection-signal/connection-signal';
 import { PageScrollerService } from '../../core/services/page-scroller.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { CardActionsPanelComponent } from '../components/card-actions-panel/card-actions-panel';
@@ -115,6 +117,7 @@ const PAIRING_TTL_MS = 600_000;
     BottomSheetComponent,
     TvRowDirective,
     ResolveUrlPipe, LucideDynamicIcon,
+    ConnectionChipComponent, ConnectionSignalComponent,
   ],
   templateUrl: './layout.html',
 })
@@ -160,7 +163,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
   });
   private readonly pageScroller = inject(PageScrollerService);
-  readonly networkService = inject(NetworkService);
+  private readonly network = inject(NetworkService);
   readonly remote = inject(RemoteService);
   readonly navbar = inject(NavbarService);
   readonly background = inject(BackgroundService);
@@ -215,8 +218,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
   onHeroLogoError(): void {
     this.failedHeroLogoUrl.set(this.navbar.heroLogoUrl());
   }
-  readonly isDownloadsRoute = signal(this.router.url.split('?')[0] === '/downloads');
-
   /** Fixed navbar's own clearance: height plus safe area; 0 where the mobile navbar is hidden.
    *  Hero-blind on purpose: `body.hero-page` (styles.css) applies synchronously, a later value lets iOS 18.7 never re-lay out a cached page. */
   private readonly navbarSpacerHeight = computed(() => {
@@ -238,8 +239,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     const bars = this.navbar.railDocked() ? 0 : (this.surface.outputBar() ? 1 : 0) + (this.surface.bar() || this.surface.aboveAudio() ? 1 : 0);
     return bars ? `calc(${this.chromeBottom()} + ${bars * 4.25}rem)` : this.chromeBottom();
   });
-  /** The downloads page is where an unreachable server sends you, so it doesn't repeat the warning. */
-  readonly offlineBar = computed(() => this.sse.serverUnreachable() && !this.isDownloadsRoute());
+  /** TV keeps a plain bar; elsewhere the connection strip and chip say it. */
+  readonly offlineBar = computed(() => this.device.isTv() && this.network.reach() !== 'online');
   /** What content, sticky bars and toasts clear: the mini-bars, then the offline bar and its gap. */
   readonly chromeBottomTotal = computed(() => (this.offlineBar() ? `calc(${this.barsBottom()} + 3.25rem)` : this.barsBottom()));
 
@@ -418,25 +419,19 @@ export class LayoutComponent implements OnInit, OnDestroy {
   // The shell is instantiated once, so ngOnInit's boot fetch never repeats: a
   // reconnect after backgrounding is the only later signal that counts may be stale.
   private firstConnectionSeen = false;
+  private countsFailed = false;
   private readonly reconnectCountsEffect = effect(() => {
     if (!this.sse.connectionId()) return;
-    // The first connection follows the boot fetch.
+    // The first connection follows the boot fetch, unless that one got no answer.
     if (!this.firstConnectionSeen) {
       this.firstConnectionSeen = true;
-      return;
+      if (!this.countsFailed) return;
     }
     untracked(() => void this.refreshCounts());
   });
 
   ngOnInit() {
-    if (navigator.onLine) {
-      this.refreshCounts();
-    } else {
-      this.myLibraries.loaded.set(true);
-      window.addEventListener('online', () => {
-        this.refreshCounts();
-      }, { once: true });
-    }
+    void this.refreshCounts();
     // DownloadManagerService is activated by injection (effect in constructor)
     this.pageScroller.changes().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(this.onScroll);
     this.sse.pairingEvents.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => this.onPairingEvent(e));
@@ -457,7 +452,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.isLibraryRoute.set(e.urlAfterRedirects.startsWith('/libraries/'));
           this.isHomeRoute.set(e.urlAfterRedirects.split('?')[0] === '/');
           this.librarySheetOpen.set(false);
-          this.isDownloadsRoute.set(e.urlAfterRedirects.split('?')[0] === '/downloads');
           this.syncNavbarTitleFromRoute();
         }
       });
@@ -534,8 +528,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
     const libs = this.myLibraries.refresh();
     try {
       this.applyCounts(await this.countsApi.get());
+      this.countsFailed = false;
     } catch {
-      // silently ignore — counts are non-critical
+      this.countsFailed = true;
     }
     await libs;
   }
@@ -589,19 +584,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   goBack() {
     this.navbar.goBack();
-  }
-
-  /** Set by Retry, cleared by the next connection outcome or the dial timeout. */
-  readonly retrying = signal(false);
-
-  private readonly reconnectedEffect = effect(() => {
-    if (this.sse.connected()) untracked(() => this.retrying.set(false));
-  });
-
-  retryConnection() {
-    this.retrying.set(true);
-    this.sse.reconnect();
-    setTimeout(() => this.retrying.set(false), 10_000);
   }
 
   /** The chip of a cast or an already selected remote target opens the player on it, not the device picker. */

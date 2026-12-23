@@ -6,7 +6,6 @@ import { vi } from 'vitest';
 import samples from '../../../../../server/fixtures/sse-events.json';
 import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
-import { NetworkService } from './network.service';
 import { ServerConfigService } from './server-config.service';
 import { ServerVersionService } from './server-version.service';
 import { SSE_STREAM_TYPES, SseService, type SseEvent } from './sse.service';
@@ -26,7 +25,6 @@ function setup() {
       { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
       { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false, sessionEpoch: () => 0 } },
-      { provide: NetworkService, useValue: { isOnline: () => true, connectivityDoubt: () => 0 } },
     ],
   });
   return TestBed.inject(SseService);

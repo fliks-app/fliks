@@ -12,7 +12,6 @@ import { DeviceService } from '../../core/services/device.service';
 import { LiveTvAvailabilityService } from '../../core/services/live-tv-availability.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { BackgroundService } from '../../core/services/background.service';
-import { NetworkService } from '../../core/services/network.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
@@ -57,7 +56,6 @@ async function setup(o: Setup = {}): Promise<{ fixture: ComponentFixture<NavRail
       { provide: LiveTvAvailabilityService, useValue: { available: () => true } },
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
       { provide: BackgroundService, useValue: { url: () => o.backdrop ?? null } },
-      { provide: NetworkService, useValue: { isOnline: () => true } },
       { provide: PluginUiRegistryService, useValue: { contributionsFor: (slot: SlotId) => o.registry?.[slot] ?? [] } },
       {
         provide: NavbarService,

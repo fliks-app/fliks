@@ -26,7 +26,6 @@ import type {
 
 
 /** A brief Wi-Fi handoff or the resume-reconnect race shouldn't flash a banner. */
-const UNREACHABLE_DEBOUNCE_MS = 5000;
 
 export interface SseEvent {
   type: string;
@@ -198,6 +197,7 @@ const TAB_NONCE_KEY = 'fliks.remote.tabNonce';
 const LIVENESS_TIMEOUT_MS = 80_000;
 const LIVENESS_CHECK_MS = 5_000;
 const DIAL_TIMEOUT_MS = 10_000;
+const FIRST_RETRY_MS = 1000;
 
 /** Title plus episode identity as separate fields so a season import can lay them out; `seasonNumber` alone means a whole-season task. */
 export interface MediaProgressSubject {
@@ -255,9 +255,6 @@ export class SseService implements OnDestroy {
   readonly connectionId = signal<string | null>(null);
   /** A confirmed, live SSE stream. */
   readonly connected = computed(() => this.connectionId() !== null);
-  /** `connected` (folded with the device's own network state) debounced by
-   *  {@link UNREACHABLE_DEBOUNCE_MS}. Read by the layout shell to show its banner. */
-  readonly serverUnreachable = signal(false);
   /** `deviceId#tabNonce`: stable across this tab's SSE reconnects (unlike `connectionId`) and unique per screen (unlike the device id). */
   readonly targetId = signal<string | null>(null);
   /** Commands are transient intent: a last-value signal would let a state
@@ -301,7 +298,7 @@ export class SseService implements OnDestroy {
   /** Bumped by `close()`. `connect()` awaits the device id, so a logout during
    *  that await would otherwise open a stream for the previous session. */
   private generation = 0;
-  private retryDelay = 5000;
+  private retryDelay = FIRST_RETRY_MS;
   /** A stream already opened for this session: its next `sse.connected` is a re-dial. */
   private dialled = false;
   /** Cleared by a re-dial of a healthy stream (resume, language): nothing was missed, so its `sse.connected` refreshes nothing. */
@@ -309,8 +306,6 @@ export class SseService implements OnDestroy {
   private retryHandle: ReturnType<typeof setTimeout> | null = null;
   private lastMessageAt = 0;
   private livenessHandle: ReturnType<typeof setInterval> | null = null;
-  private readonly onOnline = () => void this.connect();
-  private unreachableTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     // Re-dial on a session change; re-opened here since the app's auth effect may run first and this close would abort its dial.
@@ -337,12 +332,28 @@ export class SseService implements OnDestroy {
       });
     });
 
-    // Debounced so a Wi-Fi wake-up or the resume-reconnect race doesn't flash the banner.
     effect(() => {
-      this.network.isOnline();
-      this.connected();
-      this.auth.isAuthenticated();
-      untracked(() => this.syncUnreachable());
+      const stream = this.connected() ? 'live' : this.auth.isAuthenticated() ? 'down' : 'idle';
+      this.network.stream.set(stream);
+    });
+
+    // A link change is the moment to dial again, without waiting out the backoff.
+    let link: string | null = null;
+    effect(() => {
+      const next = `${this.network.linkUp()}:${this.network.connectionType()}`;
+      const changed = link !== null && next !== link;
+      link = next;
+      untracked(() => {
+        if (changed && this.auth.isAuthenticated()) this.reconnect();
+      });
+    });
+
+    effect(() => {
+      const offline = this.network.offlineMode();
+      untracked(() => {
+        if (offline) this.close();
+        else if (this.auth.isAuthenticated()) void this.connect();
+      });
     });
   }
 
@@ -351,36 +362,14 @@ export class SseService implements OnDestroy {
     return this.events.pipe(filter((e) => (types as string[]).includes(e.type)));
   }
 
-  /** Logged-out is never "unreachable": nothing is trying to connect. */
-  private syncUnreachable() {
-    const reachable = this.network.isOnline() && this.connected();
-    if (reachable || !this.auth.isAuthenticated()) {
-      this.clearUnreachable();
-      return;
-    }
-    this.unreachableTimer ??= setTimeout(
-      () => this.serverUnreachable.set(true),
-      UNREACHABLE_DEBOUNCE_MS,
-    );
-  }
-
-  private clearUnreachable() {
-    if (this.unreachableTimer) {
-      clearTimeout(this.unreachableTimer);
-      this.unreachableTimer = null;
-    }
-    this.serverUnreachable.set(false);
-  }
-
   /** Back from background: the stream died while the app was away, which says
    *  nothing about the server, so the fresh dial gets the full grace period. */
   resume() {
-    this.clearUnreachable();
+    this.network.restartGrace();
     // Only a stream that was open and heard from lately missed nothing; a dead one refreshes on its re-dial.
     const healthy = this.eventSource?.readyState === EventSource.OPEN && Date.now() - this.lastMessageAt < LIVENESS_TIMEOUT_MS;
     this.refreshOnConnect = !healthy;
     this.reconnect();
-    this.syncUnreachable();
   }
 
   /** A stalled stream sends no error: re-dial so a dead link surfaces in seconds. */
@@ -397,14 +386,12 @@ export class SseService implements OnDestroy {
     void this.connect();
   }
 
-  /** Detach: the source, its pending retry and the offline one-shot would all
-   *  otherwise re-open the stream against the previous session. */
+  /** Detach: the source and its pending retry would otherwise re-open the stream against the previous session. */
   close() {
     if (this.retryHandle) {
       clearTimeout(this.retryHandle);
       this.retryHandle = null;
     }
-    window.removeEventListener('online', this.onOnline);
     if (this.livenessHandle) {
       clearInterval(this.livenessHandle);
       this.livenessHandle = null;
@@ -413,11 +400,11 @@ export class SseService implements OnDestroy {
     this.eventSource?.close();
     this.eventSource = null;
     this.connectionId.set(null);
-    this.retryDelay = 5000;
+    this.retryDelay = FIRST_RETRY_MS;
   }
 
   async connect() {
-    if (this.eventSource) return;
+    if (this.eventSource || this.network.offlineMode()) return;
 
     const generation = this.generation;
     const targetId = await this.resolveTargetId();
@@ -486,23 +473,19 @@ export class SseService implements OnDestroy {
       this.lastMessageAt = Date.now();
       this.ingest(event.data);
     };
-    this.retryDelay = 5000; // Reset on successful connection
-    this.eventSource.onopen = () => { this.retryDelay = 5000; };
+    this.eventSource.onopen = () => { this.retryDelay = FIRST_RETRY_MS; };
     this.eventSource.onerror = () => {
       this.eventSource?.close();
       this.eventSource = null;
       this.connectionId.set(null);
-      if (!navigator.onLine) {
-        // Offline — wait for online event instead of polling
-        window.addEventListener('online', this.onOnline, { once: true });
-        return;
-      }
       this.retryLater();
     };
   }
 
-  /** Exponential backoff: 5s → 10s → 20s → 30s max. */
+  /** Backoff 1s to 30s: the quick first dial tells a dropped stream from a dead server within the grace. */
   private retryLater() {
+    // Whatever was missed until it answers is reread on connect, first dial included.
+    this.dialled = true;
     this.retryHandle = setTimeout(() => void this.connect(), this.retryDelay);
     this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
   }
@@ -797,7 +780,6 @@ export class SseService implements OnDestroy {
 
   ngOnDestroy() {
     this.close();
-    if (this.unreachableTimer) clearTimeout(this.unreachableTimer);
   }
 }
 

@@ -4,6 +4,8 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { ServerConfigService } from './server-config.service';
+import { NetworkService } from './network.service';
+import { parseStored, writeStored } from '../utils/local-flag';
 
 export interface Branding {
   name: string | null;
@@ -11,6 +13,8 @@ export interface Branding {
   accent: string | null;
   /** Enabled seasonal theme ids. */
   seasonal: string[];
+  /** The logo as a data URL, kept on this device so it shows without the server. */
+  logoData?: string;
 }
 
 /** The server's accent presets; `content` is the text colour that keeps the contrast on `color`. */
@@ -25,6 +29,7 @@ export const ACCENT_PRESETS = [
   { id: 'pink', color: '#ec4899', content: '#1a1a1a' },
 ] as const;
 
+const STORAGE_PREFIX = 'fliks.branding::';
 const EMPTY: Branding = { name: null, logoUrl: null, accent: null, seasonal: [] };
 
 /** The connected server's name, logo and accent, applied to the primary colour. */
@@ -33,14 +38,15 @@ export class BrandingService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(ServerConfigService);
   private readonly doc = inject(DOCUMENT);
+  private readonly network = inject(NetworkService);
 
   private readonly state = signal<Branding>(EMPTY);
   readonly name = computed(() => this.state().name);
   readonly accent = computed(() => this.state().accent);
   readonly seasonal = computed(() => this.state().seasonal ?? []);
   readonly logoSrc = computed(() => {
-    const url = this.state().logoUrl;
-    return url ? this.config.resolveUrl(url) : null;
+    const { logoUrl, logoData } = this.state();
+    return logoData ?? (logoUrl ? this.config.resolveUrl(logoUrl) : null);
   });
   /** A custom name or logo is set: the screens then credit Fliks. */
   readonly customized = computed(() => !!this.state().name || !!this.state().logoUrl);
@@ -52,13 +58,42 @@ export class BrandingService {
     });
   }
 
+  /** The copy stored for this server applies at once; only a server never seen waits on the network. */
   async load(): Promise<void> {
     if (this.config.isNative && !this.config.isConfigured()) return this.set(EMPTY);
+    const key = STORAGE_PREFIX + this.config.serverUrl();
+    const stored = parseStored(key) as Branding | null;
+    if (!stored) return this.fetch(key, EMPTY);
+    this.set(stored);
+    // Checked here: at boot this runs before the session the offline interceptor looks for.
+    if (!this.network.offlineMode()) void this.fetch(key, stored);
+  }
+
+  private async fetch(key: string, fallback: Branding): Promise<void> {
+    const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
+    let branding: Branding;
     try {
-      const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
-      this.set(await firstValueFrom(this.http.get<Branding>('/api/auth/branding', { context })));
+      branding = await firstValueFrom(this.http.get<Branding>('/api/auth/branding', { context }));
     } catch {
-      this.set(EMPTY);
+      return this.set(fallback);
+    }
+    const logoData = branding.logoUrl ? await this.readLogo(branding.logoUrl, context) : undefined;
+    const known = { ...branding, ...(logoData ? { logoData } : {}) };
+    writeStored(key, JSON.stringify(known));
+    this.set(known);
+  }
+
+  private async readLogo(url: string, context: HttpContext): Promise<string | undefined> {
+    try {
+      const blob = await firstValueFrom(this.http.get(url, { context, responseType: 'blob' }));
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve(undefined);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return undefined;
     }
   }
 

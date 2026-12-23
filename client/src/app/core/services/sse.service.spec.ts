@@ -81,7 +81,7 @@ describe('SseService — download.progress', () => {
   });
 });
 
-function setupUnreachable(authenticated: boolean): SseService {
+function setupStream(authenticated: boolean): SseService {
   // No EventSource here: the dial itself is not what these tests are about.
   vi.spyOn(SseService.prototype, 'connect').mockResolvedValue();
   TestBed.resetTestingModule();
@@ -96,44 +96,24 @@ function setupUnreachable(authenticated: boolean): SseService {
       { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
       { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => authenticated, sessionEpoch: () => 0 } },
-      { provide: NetworkService, useValue: { isOnline: () => true, connectivityDoubt: () => 0 } },
     ],
   });
   return TestBed.inject(SseService);
 }
 
-describe('SseService: serverUnreachable', () => {
-  it('flips true only after the debounce, and clears as soon as connectionId returns', () => {
-    vi.useFakeTimers();
-    try {
-      const sse = setupUnreachable(true);
-      TestBed.tick();
-      expect(sse.serverUnreachable()).toBe(false);
+describe('SseService: feeds the reach state', () => {
+  it('reports the stream as live, down, or not expected', () => {
+    const sse = setupStream(true);
+    const network = TestBed.inject(NetworkService);
+    TestBed.tick();
+    expect(network.stream()).toBe('down');
+    sse.connectionId.set('conn-1');
+    TestBed.tick();
+    expect(network.stream()).toBe('live');
 
-      vi.advanceTimersByTime(4999);
-      expect(sse.serverUnreachable()).toBe(false);
-
-      vi.advanceTimersByTime(1);
-      expect(sse.serverUnreachable()).toBe(true);
-
-      sse.connectionId.set('conn-1');
-      TestBed.tick();
-      expect(sse.serverUnreachable()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('never flags unreachable while logged out: nothing is trying to connect', () => {
-    vi.useFakeTimers();
-    try {
-      const sse = setupUnreachable(false);
-      TestBed.tick();
-      vi.advanceTimersByTime(10_000);
-      expect(sse.serverUnreachable()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    setupStream(false);
+    TestBed.tick();
+    expect(TestBed.inject(NetworkService).stream()).toBe('idle');
   });
 });
 
@@ -153,7 +133,6 @@ describe('SseService: session change', () => {
         { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
         { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => true, sessionEpoch: epoch } },
-        { provide: NetworkService, useValue: { isOnline: () => true, connectivityDoubt: () => 0 } },
       ],
     });
     TestBed.inject(SseService);
@@ -214,7 +193,6 @@ describe('SseService: dial credential', () => {
             },
           },
         },
-        { provide: NetworkService, useValue: { isOnline: () => true, connectivityDoubt: () => 0 } },
         { provide: DeviceService, useValue: { formFactor: () => 'phone', tvPlatform: () => null } },
         { provide: SystemInfoService, useValue: { ready: async () => {}, deviceName: () => deviceName, systemName: () => 'Linux' } },
       ],
@@ -336,7 +314,6 @@ describe('SseService: resume refresh', () => {
         { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
         { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false, sessionEpoch: () => 0 } },
-        { provide: NetworkService, useValue: { isOnline: () => true, connectivityDoubt: () => 0 } },
         { provide: AppResumeService, useValue: { refresh } },
       ],
     });

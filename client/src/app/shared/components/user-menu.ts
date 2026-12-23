@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { NetworkService } from '../../core/services/network.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
@@ -28,6 +29,7 @@ export class UserMenuComponent {
   readonly open = model(false);
   readonly auth = inject(AuthService);
   readonly tv = inject(TvService);
+  protected readonly network = inject(NetworkService);
   private readonly counts = inject(CountsApiService);
   protected readonly systemAttention = this.counts.systemAttention;
   protected readonly openProblems = this.counts.openProblems;
