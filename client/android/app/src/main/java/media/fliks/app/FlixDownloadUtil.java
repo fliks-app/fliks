@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.offline.DownloadService;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -104,6 +105,14 @@ public class FlixDownloadUtil {
         }
     }
 
+    /** Describing a partial copy reads its playlists from disk: off the main thread, one at a time. */
+    private static final Executor events = Executors.newSingleThreadExecutor();
+
+    static void emit(Context ctx, String event, Download download, int notMetRequirements) {
+        Context app = ctx.getApplicationContext();
+        events.execute(() -> DownloadNotificationPlugin.emitEvent(event, describe(app, download, notMetRequirements)));
+    }
+
     /** One download as the WebView reads it, in events and in the list alike. */
     static JSObject describe(Context ctx, Download download, int notMetRequirements) {
         JSObject data = new JSObject();
@@ -115,7 +124,9 @@ public class FlixDownloadUtil {
         data.put("bytesDone", done);
         // HLS gives no length up front: the total is what the share done so far implies.
         if (percent >= 1) data.put("bytesTotal", Math.round(done * 100d / percent));
-        if (download.state != Download.STATE_COMPLETED) {
+        if (download.state == Download.STATE_COMPLETED) {
+            FlixPlayableLength.forget(download.request.id);
+        } else {
             Double playable = FlixPlayableLength.seconds(ctx, download);
             if (playable != null) data.put("playableUntilS", (double) playable);
         }
@@ -229,17 +240,15 @@ public class FlixDownloadUtil {
                     if (download.state == Download.STATE_FAILED) {
                         retryPrefs(appContext).edit().putString("failure." + download.request.id, failureOf(finalException)).apply();
                     }
-                    JSObject data = describe(appContext, download, manager.getNotMetRequirements());
+                    String event = "downloadProgress";
                     if (download.state == Download.STATE_COMPLETED) {
                         clearRetries(appContext, download.request.id);
                         FlixDownloadNetwork.forget(appContext, download.request.id);
-                        FlixPlayableLength.forget(download.request.id);
-                        DownloadNotificationPlugin.emitEvent("downloadComplete", data);
+                        event = "downloadComplete";
                     } else if (download.state == Download.STATE_FAILED) {
-                        DownloadNotificationPlugin.emitEvent("downloadFailed", data);
-                    } else {
-                        DownloadNotificationPlugin.emitEvent("downloadProgress", data);
+                        event = "downloadFailed";
                     }
+                    emit(appContext, event, download, manager.getNotMetRequirements());
                     FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.onChanged(appContext, manager, download);
                 }
@@ -248,7 +257,7 @@ public class FlixDownloadUtil {
                 public void onRequirementsStateChanged(DownloadManager manager, Requirements requirements, int notMetRequirements) {
                     for (Download download : manager.getCurrentDownloads()) {
                         if (download.state != Download.STATE_QUEUED) continue;
-                        DownloadNotificationPlugin.emitEvent("downloadProgress", describe(appContext, download, notMetRequirements));
+                        emit(appContext, "downloadProgress", download, notMetRequirements);
                     }
                     FlixDownloadNotifications.refreshPaused(appContext, manager);
                 }
@@ -261,7 +270,8 @@ public class FlixDownloadUtil {
 
                 @Override
                 public void onDownloadRemoved(DownloadManager manager, Download download) {
-                    FlixPlayableLength.forget(download.request.id);
+                    // Behind the reads in flight, which hold the lock.
+                    events.execute(() -> FlixPlayableLength.forget(download.request.id));
                     if (restarting.contains(download.request.id)) return;
                     clearRetries(appContext, download.request.id);
                     FlixDownloadNetwork.forget(appContext, download.request.id);
@@ -269,7 +279,7 @@ public class FlixDownloadUtil {
                     data.put("id", download.request.id);
                     data.put("state", "removed");
                     data.put("progress", 0);
-                    DownloadNotificationPlugin.emitEvent("downloadRemoved", data);
+                    events.execute(() -> DownloadNotificationPlugin.emitEvent("downloadRemoved", data));
                     FlixDownloadNotifications.onRemoved(appContext, manager, download);
                 }
             });

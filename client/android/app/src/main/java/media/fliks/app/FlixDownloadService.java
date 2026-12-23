@@ -56,7 +56,7 @@ public class FlixDownloadService extends DownloadService {
         // transitions, not progress updates.
         for (Download dl : downloads) {
             if (dl.state == Download.STATE_DOWNLOADING) {
-                DownloadNotificationPlugin.emitEvent("downloadProgress", FlixDownloadUtil.describe(this, dl, notMetRequirements));
+                FlixDownloadUtil.emit(this, "downloadProgress", dl, notMetRequirements);
             }
         }
 
