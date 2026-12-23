@@ -1280,7 +1280,8 @@ async fn a_plex_import_survives_without_plex_tv(pool: PgPool) {
     };
     assert_eq!(*users, 3);
     assert!(
-        errors[0].starts_with("plex.tv users") && !errors[0].contains("127.0.0.1"),
+        errors[0].starts_with("Other users' resume points skipped")
+            && !errors[0].contains("127.0.0.1"),
         "{errors:?}"
     );
 }

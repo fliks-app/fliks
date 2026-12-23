@@ -356,7 +356,7 @@ pub async fn import_server(
             tracing::warn!("watch-history import: plex.tv users: {e}");
             stats
                 .errors
-                .push(format!("plex.tv users, resume points skipped: {e}"));
+                .push(format!("Other users' resume points skipped, plex.tv: {e}"));
             vec![]
         });
     for (id, name, _) in &tokens {
