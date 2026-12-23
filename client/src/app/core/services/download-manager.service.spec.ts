@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
@@ -32,7 +33,7 @@ const fakeTransport = () => ({
 });
 
 const task = (id: number, status: DownloadTask['status'], progress = 0): DownloadTask => ({
-  id, mediaId: 0, mediaFileId: id * 10, quality: '1080p', status, progress, createdAt: '',
+  id, mediaId: 0, mediaFileId: id * 10, quality: '1080p', status, progress, createdAt: '', hlsUrl: 'u',
 });
 
 describe('DownloadManagerService states', () => {
@@ -149,6 +150,147 @@ describe('DownloadManagerService states', () => {
     video.events.next({ id: 1, type: 'done' });
     expect(service.rate(1)).toBeNull();
     expect(service.totals()).toBeNull();
+  });
+});
+
+describe('DownloadManagerService queued without the server', () => {
+  const noAnswer = new HttpErrorResponse({ status: 0 });
+  const refusal = new HttpErrorResponse({ status: 409, error: { message: 'download_quota_reached' } });
+  const opened = { hlsUrl: 'u', sessionId: 'sid' };
+  const settle = async () => {
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  async function setup(tasks: DownloadTask[] = [], opts: { onePerFile?: boolean } = {}) {
+    vi.useFakeTimers();
+    localStorage.clear();
+    const prepare = vi.fn(async (_: DownloadTask): Promise<Partial<DownloadTask>> => opened);
+    const video = { ...fakeTransport(), ...opts, prepare };
+    const stopSession = vi.fn(async () => {});
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: VIDEO_TRANSPORT, useValue: video },
+        { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
+        { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
+        { provide: StreamingApiService, useValue: { stopSession } },
+        { provide: MediaService, useValue: {} },
+        { provide: ToastService, useValue: { error: vi.fn() } },
+        { provide: TranslateService, useValue: { instant: (k: string) => k } },
+        { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
+        { provide: DownloadSettingsService, useValue: {} },
+        { provide: AuthService, useValue: { user: signal({ id: 1 }), sessionEpoch: () => 0, isAuthenticated: () => true } },
+      ],
+    });
+    TestBed.inject(DownloadCacheService).save(tasks);
+    const service = TestBed.inject(DownloadManagerService);
+    await settle();
+    const network = TestBed.inject(NetworkService);
+    const states = () => service.tasks().map((t) => t.status);
+    const create = () => service.createDownload(10, '1080p', 'T');
+    /** A `prepare` left unanswered until the returned function is called. */
+    const hold = () => {
+      let answer!: () => void;
+      prepare.mockImplementationOnce(() => new Promise((r) => (answer = () => r(opened))));
+      return async () => {
+        answer();
+        await settle();
+      };
+    };
+    return { service, video, prepare, stopSession, network, states, create, hold };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('keeps a download the server did not answer and starts it by itself', async () => {
+    const { video, prepare, states, create } = await setup();
+    prepare.mockRejectedValueOnce(noAnswer);
+    await create();
+    expect(states()).toEqual(['waiting_network']);
+    expect(video.start).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(video.start).toHaveBeenCalledOnce();
+    expect(video.resume).not.toHaveBeenCalled();
+  });
+
+  it('takes a restarting server for no answer', async () => {
+    const { prepare, states, create } = await setup();
+    prepare.mockRejectedValueOnce(new HttpErrorResponse({ status: 502 }));
+    await create();
+    expect(states()).toEqual(['waiting_network']);
+  });
+
+  it('drops a refused download and tells the caller', async () => {
+    const { prepare, states, create } = await setup();
+    prepare.mockRejectedValueOnce(refusal);
+    await expect(create()).rejects.toBe(refusal);
+    expect(states()).toEqual([]);
+  });
+
+  it('marks a queued download refused on return as failed, with the reason', async () => {
+    const { prepare, service, create } = await setup();
+    prepare.mockRejectedValueOnce(noAnswer);
+    await create();
+    prepare.mockRejectedValueOnce(refusal);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.tasks()[0]).toMatchObject({ status: 'failed', failure: 'quota' });
+  });
+
+  it.each([
+    ['deleted', []],
+    ['paused', ['paused']],
+    ['put in offline mode', ['waiting_network']],
+  ])('does not start a download %s while it prepares', async (how, expected) => {
+    const { service, video, stopSession, network, states, create, hold } = await setup();
+    const answer = hold();
+    const created = create();
+    await settle();
+    const [task] = service.tasks();
+    if (how === 'deleted') await service.deleteDownload(task);
+    else if (how === 'paused') await service.pauseDownload(task);
+    else network.setOfflineMode(true);
+    await settle();
+    await answer();
+    await created;
+    expect(states()).toEqual(expected);
+    expect(video.start).not.toHaveBeenCalled();
+    expect(video.pause).not.toHaveBeenCalled();
+    expect(stopSession).toHaveBeenCalledWith('sid');
+  });
+
+  it('opens one session for a download paused and resumed while it prepares', async () => {
+    const { service, video, prepare, create, hold } = await setup();
+    const answer = hold();
+    const created = create();
+    await settle();
+    await service.pauseDownload(service.tasks()[0]);
+    await service.resumeDownload(service.tasks()[0]);
+    await answer();
+    await created;
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(video.start).toHaveBeenCalledOnce();
+  });
+
+  it('begins again a download the app died preparing, without judging it lost', async () => {
+    const unprepared = { ...task(1, 'preparing'), hlsUrl: undefined };
+    const queued = { ...task(2, 'waiting_network'), hlsUrl: undefined };
+    const { video, prepare, states } = await setup([unprepared, queued]);
+    expect(prepare.mock.calls.map((c) => c[0].id).sort()).toEqual([1, 2]);
+    expect(video.start).toHaveBeenCalledTimes(2);
+    expect(states()).not.toContain('failed');
+  });
+
+  it('keeps the earlier copy of a file until the new one has its session', async () => {
+    const { prepare, service, create } = await setup([task(1, 'ready', 100)], { onePerFile: true });
+    prepare.mockRejectedValueOnce(noAnswer);
+    await create();
+    expect(service.tasks().map((t) => t.status)).toEqual(['ready', 'waiting_network']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.tasks()).toHaveLength(1);
+    expect(service.tasks()[0].id).not.toBe(1);
   });
 });
 
