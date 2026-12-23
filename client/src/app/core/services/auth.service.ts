@@ -23,6 +23,7 @@ import { ServerVersionService } from './server-version.service';
 import { grantSatisfies, parsePluginGrant } from '../utils/plugin-grant';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { TvService } from './tv.service';
+import { jwtTimes } from '../utils/jwt';
 import {
   NO_OIDC,
   OidcError,
@@ -239,14 +240,8 @@ export class AuthService {
   /** Within a minute of its `exp`, to absorb clock skew. False when there is
    *  no readable JWT: the server then decides. */
   accessTokenExpired(): boolean {
-    const payload = this._accessToken?.split('.')[1];
-    if (!payload) return false;
-    try {
-      const { exp } = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-      return typeof exp === 'number' && exp * 1000 < Date.now() + 60_000;
-    } catch {
-      return false;
-    }
+    const exp = jwtTimes(this._accessToken)?.expiresAt;
+    return exp !== undefined && exp < Date.now() + 60_000;
   }
 
   get refreshToken(): string | null {

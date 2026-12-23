@@ -284,6 +284,18 @@ describe('DownloadManagerService native recovery', () => {
     expect(removeDownload.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['1', '9']);
   });
 
+  it('keeps a transfer started while the native list was read', async () => {
+    cache.save([]);
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.getDownloads = async () => {
+      cache.save([task(9, 'downloading', 1)]);
+      return [{ id: '9', progress: 1, state: 'downloading' }] as never;
+    };
+    await recover();
+    expect(removeDownload).not.toHaveBeenCalled();
+    expect(service.tasks().map((t) => t.status)).toEqual(['downloading']);
+  });
+
   it('deleteAll frees every task of the account: native entry and row', async () => {
     cache.save([task(1, 'failed'), task(2, 'ready', 100)]);
     await service.deleteAll();

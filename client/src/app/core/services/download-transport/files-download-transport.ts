@@ -67,7 +67,7 @@ export class FilesDownloadTransport implements DownloadTransport {
   readonly events = new Subject<TransportEvent>();
 
   /** Runs of this page, so a recovery pass does not mistake them for ones a restart killed. */
-  private readonly runs = new Map<number, AbortController>();
+  private readonly runs = new Map<number, { abort: AbortController; done: Promise<void> }>();
   private readonly urls = new Map<number, FileUrls>();
   private readonly bytes = new Map<number, number>();
 
@@ -89,18 +89,33 @@ export class FilesDownloadTransport implements DownloadTransport {
 
   async start(task: DownloadTask): Promise<void> {
     const abort = new AbortController();
-    this.runs.set(task.id, abort);
-    this.queue.add(() => this.run(task, abort.signal));
+    // One run per task: an aborted one may still be writing the same keys.
+    const previous = this.runs.get(task.id)?.done;
+    const done = new Promise<void>((resolve) =>
+      this.queue.add(async () => {
+        await previous;
+        await this.run(task, abort.signal).finally(resolve);
+      }),
+    );
+    const run = { abort, done };
+    this.runs.set(task.id, run);
+    void done.then(() => {
+      if (this.runs.get(task.id) === run) this.runs.delete(task.id);
+    });
   }
 
   async pause(task: DownloadTask): Promise<void> {
-    this.runs.get(task.id)?.abort();
-    this.runs.delete(task.id);
+    this.runs.get(task.id)?.abort.abort();
+  }
+
+  private isRunning(id: number): boolean {
+    const run = this.runs.get(id);
+    return !!run && !run.abort.signal.aborted;
   }
 
   /** A held book starts over: its files are fetched whole. */
   async resume(task: DownloadTask): Promise<Partial<DownloadTask>> {
-    if (!this.runs.has(task.id)) await this.start(task);
+    if (!this.isRunning(task.id)) await this.start(task);
     return {};
   }
 
@@ -113,7 +128,7 @@ export class FilesDownloadTransport implements DownloadTransport {
   async reconcile(): Promise<(task: DownloadTask) => Promise<Held>> {
     return async (task) => {
       if (task.status === 'ready') return (await this.store.has(task.book!)) ? { kind: 'done' } : { kind: 'lost' };
-      return this.runs.has(task.id) ? { kind: 'running', status: task.status, progress: task.progress } : { kind: 'lost' };
+      return this.isRunning(task.id) ? { kind: 'running', status: task.status, progress: task.progress } : { kind: 'lost' };
     };
   }
 
@@ -137,7 +152,9 @@ export class FilesDownloadTransport implements DownloadTransport {
     if (signal.aborted) return;
     const { id } = task;
     const book = task.book!;
-    const progress = (fraction: number) => this.events.next({ id, type: 'progress', state: 'downloading', progress: Math.round(fraction * 100) });
+    const progress = (fraction: number) => {
+      if (!signal.aborted) this.events.next({ id, type: 'progress', state: 'downloading', progress: Math.round(fraction * 100) });
+    };
     progress(0);
     try {
       let bytes = 0;
@@ -159,8 +176,6 @@ export class FilesDownloadTransport implements DownloadTransport {
       if (signal.aborted) return;
       console.error('[DL] book download failed:', err);
       this.events.next({ id, type: 'failed', failure: failureOfError(err) });
-    } finally {
-      if (this.runs.get(id)?.signal === signal) this.runs.delete(id);
     }
   }
 

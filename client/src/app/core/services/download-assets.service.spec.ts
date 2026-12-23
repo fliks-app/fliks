@@ -12,9 +12,11 @@ import { AppSettingsService } from './app-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { ImageUrls } from '../pipes/resolve-url.pipe';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
+import { AuthService } from './auth.service';
+import { NetworkService } from './network.service';
 
 /** Runs the fetch of task 5 over `rows`; returns the task, the subtitle URLs fetched and the keys dropped. */
-async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean } = {}) {
+async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string> } = {}) {
   let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
   const fetched: string[] = [];
   const deleted: string[] = [];
@@ -23,13 +25,15 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
       if (key.startsWith('sprite')) return !!opts.previews;
       fetched.push(url);
       opts.onStore?.();
-      return true;
+      return !opts.fails?.has(url);
     },
     remove: async (key: string) => void deleted.push(key),
   };
   TestBed.configureTestingModule({
     providers: [
       { provide: VIDEO_TRANSPORT, useValue: { sidecars } },
+      { provide: AuthService, useValue: { ensureStreamToken: async () => 't' } },
+      { provide: NetworkService, useValue: { reach: () => 'online' } },
       {
         provide: StreamingApiService,
         useValue: {
@@ -54,12 +58,27 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
       { provide: ImageUrls, useValue: { resolve: (u: string) => u } },
     ],
   });
-  await TestBed.inject(DownloadAssetsService).fetch(5);
-  return { task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted };
+  const service = TestBed.inject(DownloadAssetsService);
+  await service.fetch(5);
+  return { service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0] };
 }
 
 describe('DownloadAssetsService', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it('fetches again only what an earlier pass missed', async () => {
+    const rows = [1, 2].map((id) => ({ id, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' }));
+    const fails = new Set(['ext-2.vtt']);
+    const { service, fetched, current } = await fetchAssets(rows, { fails });
+    expect(current().subtitlesComplete).toBeUndefined();
+
+    fails.clear();
+    fetched.length = 0;
+    await service.fetch(5);
+    expect(fetched).toEqual(['ext-2.vtt']);
+    expect(current().offlineSubtitles?.map((s) => s.key)).toEqual(['sub-9-1', 'sub-9-2']);
+    expect(current().subtitlesComplete).toBe(true);
+  });
 
   it('records the seek previews of a file that has them', async () => {
     expect((await fetchAssets([], { previews: true })).task.spriteKey).toBe('sprite-9');

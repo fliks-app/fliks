@@ -41,8 +41,8 @@ export interface DownloadTransport {
   resume(task: DownloadTask): Promise<Partial<DownloadTask> | null>;
   /** `others` are the remaining tasks: one of them may share the files. */
   remove(task: DownloadTask, others: readonly DownloadTask[]): Promise<void>;
-  /** Snapshots the platform, then answers per task. `known` holds the ids of every account's tasks. */
-  reconcile(known: ReadonlySet<number>): Promise<(task: DownloadTask) => Promise<Held>>;
+  /** Snapshots the platform, then answers per task. */
+  reconcile(): Promise<(task: DownloadTask) => Promise<Held>>;
   localSource(task: DownloadTask): Promise<LocalCopy | null>;
   /** Bytes a finished download occupies, or null. */
   size(task: DownloadTask): Promise<number | null>;

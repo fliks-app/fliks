@@ -50,7 +50,7 @@ describe('DownloadManagerService states', () => {
       providers: [
         { provide: VIDEO_TRANSPORT, useValue: video },
         { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
-        { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), remove: async () => {} } },
+        { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
         { provide: StreamingApiService, useValue: { stopSession: async () => {} } },
         { provide: MediaService, useValue: {} },
         { provide: ToastService, useValue: toast },
@@ -115,7 +115,26 @@ describe('DownloadManagerService states', () => {
     const { video, toast, service } = await setup([task(1, 'downloading', 40)]);
     video.events.next({ id: 1, type: 'failed', failure: 'quota' });
     expect(service.tasks()[0]).toMatchObject({ status: 'failed', failure: 'quota' });
-    expect(toast.error).toHaveBeenCalledWith('errors.downloads_at_capacity');
+    expect(toast.error).toHaveBeenCalledWith('downloads.quota_reached');
+  });
+
+  it('asks for the missing files at the end of a download and at start-up', async () => {
+    const { video } = await setup([{ ...task(1, 'downloading', 40), offlineSubtitles: [] }, task(2, 'ready', 100)]);
+    const assets = TestBed.inject(DownloadAssetsService);
+    expect(vi.mocked(assets.fetchAll).mock.calls[0][0].map((t) => t.id)).toEqual([1, 2]);
+    video.events.next({ id: 1, type: 'done' });
+    expect(assets.fetch).toHaveBeenCalledWith(1);
+  });
+
+  it('does not judge a task added while the platform was being read', async () => {
+    const { video, service } = await setup([task(1, 'ready', 100)]);
+    const cache = TestBed.inject(DownloadCacheService);
+    video.reconcile = async () => {
+      cache.save([...cache.load(), task(2, 'preparing')]);
+      return async () => ({ kind: 'lost' }) as never;
+    };
+    await (service as unknown as { recover(s: boolean): Promise<void> }).recover(true);
+    expect(service.tasks().map((t) => [t.id, t.status])).toEqual([[2, 'preparing']]);
   });
 
   it('gives the speed and time left of a running transfer', async () => {

@@ -6,7 +6,8 @@ import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
 import { DOWNLOAD_CAPACITY_TRIES, DOWNLOAD_CAPACITY_WAIT_MS, DOWNLOAD_RESTART_TRIES, retryAfterMs } from '../../utils/retry-after';
 import { openDownloadSession, scopedKey, sharesFile, type Held, type LocalCopy, type SidecarStore, type TransportEvent, type VideoTransport } from './download-transport';
-import { failureOfError, failureOfStatus } from './failure';
+import { failureOfError, failureOfStatus, heldFailure } from './failure';
+import { URL_RENEW_MS, renewUrl } from './held-url';
 import { PageQueue } from './page-queue';
 
 const CACHE_NAME = 'offline-media';
@@ -21,6 +22,9 @@ async function getShaka() {
   if (!_shaka) _shaka = (await import('shaka-player')).default;
   return _shaka;
 }
+
+const bodyText = (body: unknown): string =>
+  typeof body === 'string' ? body : body ? new TextDecoder().decode(body as BufferSource) : '';
 
 interface Gate {
   promise: Promise<void>;
@@ -71,8 +75,11 @@ export class WebDownloadTransport implements VideoTransport {
 
   async resume(task: DownloadTask): Promise<Partial<DownloadTask>> {
     this.openGate(task.id);
-    if (!this.running.has(task.id)) await this.start(task);
-    return {};
+    // A store still in this page keeps its URL; an expired one fails as such and comes back here.
+    if (this.running.has(task.id)) return {};
+    const fresh = await renewUrl(task, URL_RENEW_MS, this.api, () => this.prepare(task), () => this.auth.ensureStreamToken(task.mediaFileId));
+    await this.start({ ...task, ...fresh });
+    return fresh ?? {};
   }
 
   async remove(task: DownloadTask, others: readonly DownloadTask[]): Promise<void> {
@@ -127,8 +134,11 @@ export class WebDownloadTransport implements VideoTransport {
       console.error('[DL] Shaka offline store failed:', err);
       const { code, data } = err as { code?: number; data?: unknown[] };
       const status = typeof data?.[1] === 'number' ? data[1] : null;
-      const failure = status ? failureOfStatus(status) : SHAKA_UNANSWERED.includes(code ?? 0) ? 'network' : failureOfError(err);
-      this.events.next({ id, type: 'failed', failure });
+      // Shaka hands the body as a string (bytes on some plugins).
+      const failure = status
+        ? failureOfStatus(status, bodyText(data?.[2]))
+        : SHAKA_UNANSWERED.includes(code ?? 0) ? 'network' : failureOfError(err);
+      this.events.next({ id, type: 'failed', failure: heldFailure(task.hlsUrl, failure) });
     } finally {
       this.running.delete(id);
     }
@@ -145,7 +155,6 @@ export class WebDownloadTransport implements VideoTransport {
     await player.attach(video);
 
     // A promise-returning filter delays the request: pausing holds the next segment instead of aborting the store.
-    const token = this.auth.accessToken;
     // A 429 (server at download capacity) is a retryable failure for Shaka: the default timeout stays, the delay is a flat wait.
     const retryParameters = { maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: DOWNLOAD_CAPACITY_WAIT_MS, backoffFactor: 1, fuzzFactor: 0 };
     player.configure({ manifest: { retryParameters }, streaming: { retryParameters } });
@@ -155,9 +164,7 @@ export class WebDownloadTransport implements VideoTransport {
     const net = player.getNetworkingEngine();
     net?.addEventListener('retry', (e: any) => {
       const [uri, status, body, headers] = e.error?.data ?? [];
-      // Shaka hands the body as a string (bytes on some plugins).
-      const text = typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : '';
-      if (status === 409 && text.includes('download_restart')) {
+      if (status === 409 && bodyText(body).includes('download_restart')) {
         restart = true;
         e.preventDefault();
       } else if (status === 429 || status === 503) {
@@ -171,6 +178,8 @@ export class WebDownloadTransport implements VideoTransport {
         extraWaitMs.delete(request.uris[0]);
         await new Promise((r) => setTimeout(r, wait));
       }
+      // Read now: a transfer held for hours outlives the token it started with.
+      const token = this.auth.accessToken;
       if (token && request.uris?.[0]?.includes('/api/')) {
         request.headers['Authorization'] = `Bearer ${token}`;
       }

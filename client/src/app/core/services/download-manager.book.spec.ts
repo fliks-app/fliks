@@ -223,6 +223,29 @@ describe('DownloadManagerService, book downloads', () => {
     expect(saved().find((t) => t.id === second.id)?.book?.files[0].key).toBe(`${second.id}-40-0.mp3`);
   });
 
+  it('starts a resumed run once the aborted one let go, and keeps its files', async () => {
+    const { service, books, saved, settled } = setup();
+    let finish!: () => void;
+    // The native and desktop writes take no abort: the first run goes on after the pause.
+    books.storeFile.mockImplementationOnce((...a: unknown[]) => new Promise<number>((ok) => (finish = () => ((a[3] as (p: number) => void)(1), ok(50)))));
+    const task = await service.createBookDownload({ ...text, itemId: 40, family: 'audio', format: 'm4b', fileIds: [400] });
+    await settled();
+    await service.pauseDownload(task);
+    await service.resumeDownload(saved()[0]);
+    await service.pauseDownload(saved()[0]);
+    expect(books.storeFile).toHaveBeenCalledTimes(1);
+    await service.resumeDownload(saved()[0]);
+    books.remove.mockClear();
+    finish();
+    await settled();
+    await settled();
+    // Two parts for the run that goes on, after the single one the aborted run had started.
+    expect(books.storeFile).toHaveBeenCalledTimes(3);
+    expect(books.remove).toHaveBeenCalledTimes(1);
+    expect(books.remove.mock.invocationCallOrder[0]).toBeLessThan(books.storeFile.mock.invocationCallOrder[1]);
+    expect(saved()[0].status).toBe('ready');
+  });
+
   it('deleting a failed task keeps the EPUB a ready task of the same item still uses', async () => {
     const { service, books, settled } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

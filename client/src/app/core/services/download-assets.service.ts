@@ -10,11 +10,13 @@ import { DownloadCacheService, type DownloadTask, type OfflineSubtitle } from '.
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { ImageCacheService } from './image-cache.service';
+import { AuthService } from './auth.service';
+import { NetworkService } from './network.service';
 import { type ImageSize, ImageUrls } from '../pipes/resolve-url.pipe';
 import { sharesFile } from './download-transport/download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 
-/** What the player and the pages need beside the media itself: subtitles, seek previews, artwork. Fetched when a download starts. */
+/** What the player needs beside the media: subtitles, seek previews, artwork. A call fetches what is still missing. */
 @Injectable({ providedIn: 'root' })
 export class DownloadAssetsService {
   private readonly video = inject(VIDEO_TRANSPORT);
@@ -27,28 +29,43 @@ export class DownloadAssetsService {
   private readonly appSettings = inject(AppSettingsService);
   private readonly imageCache = inject(ImageCacheService);
   private readonly images = inject(ImageUrls);
+  private readonly auth = inject(AuthService);
+  private readonly network = inject(NetworkService);
 
-  private readonly fetching = new Set<number>();
+  /** The last fetch of each task: a call made while one runs looks again after it. */
+  private readonly runs = new Map<number, Promise<void>>();
 
-  /** Best effort: a file that fails is left out, the download does not. */
-  async fetch(taskId: number): Promise<void> {
+  /** Best effort: a file that fails is left out until the next call, the download goes on. */
+  fetch(taskId: number): Promise<void> {
+    const run = (this.runs.get(taskId) ?? Promise.resolve()).then(() => this.fetchMissing(taskId));
+    this.runs.set(taskId, run);
+    return run;
+  }
+
+  /** One task after the other: a start-up may find many of them incomplete. */
+  async fetchAll(tasks: readonly DownloadTask[]): Promise<void> {
+    for (const task of tasks) await this.fetch(task.id);
+  }
+
+  private async fetchMissing(taskId: number): Promise<void> {
     const task = this.find(taskId);
-    if (!task?.mediaId || !task.mediaFileId || this.fetching.has(taskId)) return;
-    this.fetching.add(taskId);
+    if (!task?.mediaId || !task.mediaFileId || task.book || (task.subtitlesComplete && task.spriteKey)) return;
+    // The native file download is not held back by the offline interceptor.
+    if (this.network.reach() === 'offline_mode') return;
     try {
+      // The sidecar URLs carry this token, which a restart of the app forgets.
+      await this.auth.ensureStreamToken(task.mediaFileId);
       await Promise.all([this.subtitles(task), this.previews(task)]);
     } catch (e) {
       console.warn('[DL] Failed to fetch offline files:', e);
-    } finally {
-      this.fetching.delete(taskId);
     }
   }
 
   /** Removes the sidecars of a task, unless another one keeps the same file. */
   async remove(task: DownloadTask, others: readonly DownloadTask[]): Promise<void> {
-    if (sharesFile(task, others)) return;
-    const keys = (task.offlineSubtitles ?? []).map((s) => s.key);
-    if (task.spriteKey) keys.push(task.spriteKey, `${task.spriteKey}-meta`);
+    if (task.book || sharesFile(task, others)) return;
+    const sprite = this.spriteKeyOf(task);
+    const keys = [...(task.offlineSubtitles ?? []).map((s) => s.key), sprite, `${sprite}-meta`];
     for (const key of keys) await this.video.sidecars.remove(key);
   }
 
@@ -69,8 +86,13 @@ export class DownloadAssetsService {
     return 'gone';
   }
 
+  private spriteKeyOf(task: DownloadTask): string {
+    return `sprite-${task.mediaFileId}`;
+  }
+
   private async previews(task: DownloadTask): Promise<void> {
-    const key = `sprite-${task.mediaFileId}`;
+    if (task.spriteKey) return;
+    const key = this.spriteKeyOf(task);
     // The metadata first: a file without previews answers 404 there.
     if ((await this.save(task, this.api.getThumbnailMetadataUrl(task.mediaFileId), `${key}-meta`)) !== true) return;
     if ((await this.save(task, this.api.getThumbnailSpriteUrl(task.mediaFileId), key)) !== true) return;
@@ -93,6 +115,7 @@ export class DownloadAssetsService {
   }
 
   private async subtitles(task: DownloadTask): Promise<void> {
+    if (task.subtitlesComplete) return;
     const allSubs = await this.subtitlesApi.getForMedia(task.mediaId);
     const subs = allSubs.filter((s) => s.mediaFileId === task.mediaFileId);
     const media = await this.mediaService.getOne(task.mediaId).catch(() => null);
@@ -101,11 +124,13 @@ export class DownloadAssetsService {
     this.pinArtwork(task.id, task.media?.posterUrl, media?.fanartUrl ?? null, logoUrl);
     // Audio stream info feeds the offline audio track picker.
     this.patch(task.id, (t) => ({
-      offlineSubtitles: [],
+      offlineSubtitles: t.offlineSubtitles ?? [],
       ...(si?.audio?.length > 1 ? { audioStreams: si.audio } : {}),
       ...(t.media ? { media: { ...t.media, logoUrl } } : {}),
     }));
-    const stored: OfflineSubtitle[] = [];
+    const stored: OfflineSubtitle[] = [...(this.find(task.id)?.offlineSubtitles ?? [])];
+    // Without the media the titles and audio tracks are unknown: looked at again later.
+    let missing = !media;
     // Text first, each saved as it lands: the server reads the whole video for every bitmap track.
     const ordered = [...subs].sort((a, b) => Number(isImageBasedSubtitleCodec(a.codec)) - Number(isImageBasedSubtitleCodec(b.codec)));
     for (const row of ordered) {
@@ -117,10 +142,14 @@ export class DownloadAssetsService {
       const url = this.subtitleUrl(task.mediaFileId, sub);
       if (!url) continue;
       const key = `sub-${task.mediaFileId}-${sub.id}`;
+      if (stored.some((s) => s.key === key)) continue;
       // Only a written file is recorded: a dangling entry gives offline playback a track that renders nothing.
       const saved = await this.save(task, url, key);
       if (saved === 'gone') return;
-      if (!saved) continue;
+      if (!saved) {
+        missing = true;
+        continue;
+      }
       stored.push({
         key,
         language: sub.language,
@@ -137,6 +166,7 @@ export class DownloadAssetsService {
       });
       this.patch(task.id, () => ({ offlineSubtitles: [...stored] }));
     }
+    if (!missing) this.patch(task.id, () => ({ subtitlesComplete: true }));
   }
 
   private artworkUrls(posterUrl?: string | null, fanartUrl?: string | null, logoUrl?: string | null): string[] {

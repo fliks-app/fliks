@@ -6,6 +6,8 @@ import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
 import { desktopDownloaderOrNull, type DesktopDownloadStatus } from '../../plugins/desktop-downloader.bridge';
 import { openDownloadSession, scopedKey, sharesFile, type Held, type LocalCopy, type SidecarStore, type TransportEvent, type VideoTransport } from './download-transport';
+import { heldFailure } from './failure';
+import { URL_RENEW_MS, renewUrl } from './held-url';
 
 /** Electron: files on disk, played back through mpv. The original is fetched as is, a rung mirrors its HLS bundle. */
 @Injectable({ providedIn: 'root' })
@@ -25,8 +27,8 @@ export class DesktopDownloadTransport implements VideoTransport {
     remove: (key) => this.shell.deleteFile(this.scoped(key)),
   };
 
-  /** Ids the shell is transferring for this page. */
-  private readonly running = new Set<number>();
+  /** The URL of each transfer the shell runs for this page. */
+  private readonly running = new Map<number, string>();
 
   constructor() {
     this.shell.onStatus((s) => this.onStatus(s));
@@ -48,8 +50,9 @@ export class DesktopDownloadTransport implements VideoTransport {
       });
       return;
     }
+    const url = this.running.get(id);
     this.running.delete(id);
-    this.events.next(s.state === 'done' ? { id, type: 'done' } : { id, type: 'failed', failure: s.failure ?? 'unknown' });
+    this.events.next(s.state === 'done' ? { id, type: 'done' } : { id, type: 'failed', failure: heldFailure(url, s.failure ?? 'unknown') });
   }
 
   async prepare(task: DownloadTask): Promise<Partial<DownloadTask>> {
@@ -68,7 +71,7 @@ export class DesktopDownloadTransport implements VideoTransport {
 
   /** The shell keeps no paused state: a fresh start skips what is already on disk. */
   async start(task: DownloadTask): Promise<void> {
-    this.running.add(task.id);
+    this.running.set(task.id, task.hlsUrl!);
     const title = task.media?.title ?? '';
     void this.shell.start({
       id: String(task.id),
@@ -86,8 +89,9 @@ export class DesktopDownloadTransport implements VideoTransport {
 
   async resume(task: DownloadTask): Promise<Partial<DownloadTask> | null> {
     if (!task.hlsUrl) return null;
-    await this.start(task);
-    return {};
+    const fresh = await renewUrl(task, URL_RENEW_MS, this.api, () => this.prepare(task), () => this.auth.ensureStreamToken(task.mediaFileId));
+    await this.start({ ...task, ...fresh });
+    return fresh ?? {};
   }
 
   async remove(task: DownloadTask, others: readonly DownloadTask[]): Promise<void> {

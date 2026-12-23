@@ -409,7 +409,7 @@ export class DownloadManagerService {
       this.update(task.id, 'waiting_network', task.progress);
       this.retryLater();
     } else {
-      if (event.failure === 'quota') this.toast.error(this.translate.instant('errors.downloads_at_capacity'));
+      if (event.failure === 'quota') this.toast.error(this.translate.instant('downloads.quota_reached'));
       this.update(task.id, 'failed', 0, { failure: event.failure });
     }
     this.sync();
@@ -438,8 +438,7 @@ export class DownloadManagerService {
   private complete(task: DownloadTask): void {
     if (task.status === 'ready') return;
     this.update(task.id, 'ready', 100);
-    // Fetched at the start; this covers a start whose fetch never ran.
-    if (!task.book && !task.offlineSubtitles) void this.assets.fetch(task.id);
+    if (!task.book) void this.assets.fetch(task.id);
     void this.persistSize(task.id);
   }
 
@@ -524,12 +523,14 @@ export class DownloadManagerService {
 
   /** Aligns the list with what the platform holds. `onStartup` drops the dead automatic downloads, which are fetched again. */
   private async recover(onStartup = false) {
-    const known = this.cache.allIds();
-    const video = await this.video.reconcile(known);
+    // Only what was listed before the snapshot is judged: a newer task is not in it.
+    const listed = this.cache.load();
+    const video = await this.video.reconcile();
     const files = await this.files.reconcile();
 
-    for (const task of this.cache.load()) {
-      if (task.status === 'failed') continue;
+    for (const { id } of listed) {
+      const task = this.find(id);
+      if (!task || task.status === 'failed') continue;
       const held = await (task.book ? files : video)(task);
       if (held.kind === 'done') this.complete(task);
       else if (held.kind === 'running') this.applyProgress(task, { id: task.id, type: 'progress', state: held.status, progress: held.progress });
@@ -543,6 +544,7 @@ export class DownloadManagerService {
 
     this.sync();
     this.recoveredAt.update((n) => n + 1);
+    void this.assets.fetchAll(this.cache.load().filter((t) => !t.book && t.status !== 'failed'));
     await this.followReach();
   }
 

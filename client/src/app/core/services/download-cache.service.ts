@@ -75,6 +75,8 @@ export interface DownloadTask {
   /** Pre-downloaded subtitle metadata for offline playback. `trackKey` is the online id (`emb-<streamIndex>` / `ext-<id>`);
    *  older tasks lack it, and before the descriptors only `label` describes the track. */
   offlineSubtitles?: OfflineSubtitle[];
+  /** Every subtitle the file had is stored. */
+  subtitlesComplete?: boolean;
   /** Letterbox rectangle the player removes at playback; absent when the copy was cropped server-side. */
   offlineCrop?: OfflineCrop;
   /** `.edl` ranges captured at download time, on the playback clock of the stored copy. */

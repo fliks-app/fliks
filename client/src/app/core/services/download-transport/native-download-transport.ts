@@ -11,6 +11,7 @@ import { heldStatus } from '../download-status';
 import { PushService } from '../push.service';
 import { downloadToFile } from '../../utils/native-download';
 import { openDownloadSession, scopedKey, type Held, type LocalCopy, type SidecarStore, type TransportEvent, type VideoTransport } from './download-transport';
+import { URL_RENEW_MS, renewUrl } from './held-url';
 
 const DOWNLOAD_TOKEN_RENEW_MS = 24 * 3600 * 1000;
 const SIDECAR_DIR = 'fliks-downloads';
@@ -76,15 +77,15 @@ export class NativeDownloadTransport implements VideoTransport {
     await this.notif.pauseDownload(String(task.id));
   }
 
-  /** A held transfer keeps the URL and token it started with: near the token's end it restarts on a fresh session. */
+  /** The OS keeps the URL and header a transfer started with: renewing them restarts it. */
   async resume(task: DownloadTask): Promise<Partial<DownloadTask>> {
-    if (!task.downloadToken || task.downloadToken.expiresAt - Date.now() >= DOWNLOAD_TOKEN_RENEW_MS) {
+    const margin = task.downloadToken ? DOWNLOAD_TOKEN_RENEW_MS : URL_RENEW_MS;
+    const fresh = await renewUrl(task, margin, this.api, () => this.prepare(task));
+    if (!fresh) {
       await this.notif.resumeDownload(String(task.id));
       return {};
     }
-    const fresh = await this.prepare(task);
     await this.notif.removeDownload(String(task.id));
-    if (task.sessionId) this.api.stopSession(task.sessionId).catch(() => {});
     await this.start({ ...task, ...fresh });
     return { ...fresh, progress: 0 };
   }
@@ -93,8 +94,10 @@ export class NativeDownloadTransport implements VideoTransport {
     await this.notif.removeDownload(String(task.id));
   }
 
-  async reconcile(known: ReadonlySet<number>): Promise<(task: DownloadTask) => Promise<Held>> {
+  async reconcile(): Promise<(task: DownloadTask) => Promise<Held>> {
     const native = new Map((await this.notif.getDownloads().catch(() => [])).map((d) => [String(d.id), d]));
+    // Read after the snapshot, so a transfer started meanwhile is not taken for an orphan.
+    const known = this.cache.allIds();
     // Entries no task of any account references: a row lost to a cleared cache, a crash between the two writes.
     for (const id of native.keys()) {
       if (!known.has(Number(id))) await this.notif.removeDownload(id);
