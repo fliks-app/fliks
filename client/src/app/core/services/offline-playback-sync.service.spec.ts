@@ -162,3 +162,31 @@ describe('OfflinePlaybackSyncService watched items', () => {
     expect(svc.pending()).toEqual([]);
   });
 });
+
+describe('OfflinePlaybackSyncService, an unsent "watched"', () => {
+  it('survives a later position the server accepted', () => {
+    const { svc } = setup();
+    svc.queue(update(1000));
+    svc.queue(update(20));
+    svc.record(update(30));
+    expect(svc.queuedPositionFor(7)?.watchedAt).toBeDefined();
+  });
+
+  it('is owed until the queue has drained', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    svc.queue(update(1000));
+    updatePlaybackState.mockRejectedValueOnce({ status: 500 });
+    online.set(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(false);
+  });
+
+  it('is dated by the server when sent as it is made', async () => {
+    const { svc, updatePlaybackState } = setup({ online: true });
+    svc.queue(update(1000));
+    await settle();
+    expect(updatePlaybackState).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({ playedAt: undefined }));
+  });
+});

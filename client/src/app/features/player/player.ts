@@ -14,7 +14,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BrandingService } from '../../core/services/branding.service';
@@ -48,6 +47,7 @@ import { NavigationHistoryService } from '../../core/services/navigation-history
 import { NavbarService } from '../../core/services/navbar.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
+import { downloadResume } from './download-resume';
 import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type OfflineCrop, type PlaybackMode } from '../../core/utils/player.utils';
 import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
@@ -615,7 +615,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.edlEnded = true;
       void this.pausePlayback();
       this.state.ended.set(true);
-      if (!this.queueCtl.autoplayEnabled() || !this.queueCtl.upNext()) void this.queueCtl.markCurrentComplete();
+      if (!this.queueCtl.autoplayEnabled() || !this.queueCtl.upNext()) this.queueCtl.markCurrentComplete();
     },
   });
   private edlEnded = false;
@@ -1410,27 +1410,18 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      // A download starts from this device's point; the server's, if newer, moves it only while no picture is up.
-      let serverStart: number | undefined;
-      let serverAnswer: Promise<void> | undefined;
-      if (startTime == null && this.isOfflinePlayback && this.mediaId) {
-        const local = this.offlineSync.resumePositionFor(this.mediaId, this.episodeId);
-        if (local) startTime = resumeAt(local.positionSeconds, local.durationSeconds) || undefined;
-        if (this.network.isOnline()) {
-          serverAnswer = this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true }).then(
-            (st) => {
-              if (st && Date.parse(st.lastPlayedAt) > (local?.updatedAt ?? 0)) {
-                serverStart = resumeAt(st.positionSeconds, st.durationSeconds, st.completed);
-              }
-            },
-            (e) => {
-              // A refusal (4xx) still ends on the error card, as long as nothing shows yet.
-              const refusal = e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500;
-              if (refusal && !op.stale() && !this.state.videoStarted()) this.recovery.fail({ thrown: e });
-            },
-          );
-        }
-      }
+      const resume =
+        startTime == null && this.isOfflinePlayback && this.mediaId
+          ? downloadResume(
+              this.offlineSync.resumePositionFor(this.mediaId, this.episodeId),
+              this.network.isOnline()
+                ? this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true })
+                : undefined,
+            )
+          : undefined;
+      const requested = startTime;
+      const point = () => (resume ? resume.at() : requested);
+      startTime = point();
       this.pendingStartTime = startTime ?? 0;
 
       if (this.isOfflinePlayback) {
@@ -1443,26 +1434,23 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.loadMediaAside();
         const offlineEdl = this.authService.user()?.edlEnabled === false ? undefined : offlineTask?.offlineEdl;
         this.edl.load(this.mediaFileId, offlineEdl);
-        startTime = this.edlStartTime(startTime);
         this.state.playbackMode.set('direct');
         this.qualityManager.availableQualities.set([]);
         this.lastStreamUrl = offlineCheck ?? '';
         this.resolveAudioTarget();
 
-        let loadedAt: number | undefined;
         const from = () => {
-          loadedAt = serverStart === undefined ? startTime : this.edlStartTime(serverStart);
-          this.pendingStartTime = loadedAt ?? 0;
-          return loadedAt;
+          startTime = this.edlStartTime(point());
+          this.pendingStartTime = startTime ?? 0;
+          return startTime;
         };
         await this.launchOffline(op, offlineCheck!, from);
-        if (serverAnswer) {
-          const answer = serverAnswer;
+        if (resume) {
           op.after(async () => {
-            await answer;
-            if (op.stale() || serverStart === undefined || this.state.videoStarted()) return;
-            const at = this.edlStartTime(serverStart) ?? 0;
-            if (Math.abs(at - (loadedAt ?? 0)) > 2) await this.engine?.seek(at);
+            const newer = await resume.late();
+            if (newer === undefined || op.stale() || this.state.videoStarted()) return;
+            const at = this.edlStartTime(newer) ?? 0;
+            if (Math.abs(at - (startTime ?? 0)) > 2) await this.engine?.seek(at);
           });
         }
       } else {

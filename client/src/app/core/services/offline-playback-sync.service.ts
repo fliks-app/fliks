@@ -34,8 +34,15 @@ function entryKey(mediaId: number, episodeId?: number, itemId?: number): string 
   return `${mediaId}:${episodeId ?? ''}${itemId != null ? `:${itemId}` : ''}`;
 }
 
-/** A 4xx other than auth, timeout and rate limit: retrying cannot succeed. */
-/** The server answered and will keep refusing: replaying the write can only fail again. */
+/** A write younger than this is sent as it is made: the server stamps it, whatever this device's clock says. */
+const LIVE_WRITE_MS = 5_000;
+
+/** The entry carries a "watched" the server has not had. */
+function owesWatched(p: PendingUpdate): boolean {
+  return p.itemId == null && (p.watchedAt != null || videoFinished(p.positionSeconds, p.durationSeconds));
+}
+
+/** A 4xx other than auth, timeout and rate limit: replaying the write can only fail again. */
 export function refused(e: unknown): boolean {
   const status = (e as { status?: number } | null)?.status ?? 0;
   return status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
@@ -117,7 +124,9 @@ export class OfflinePlaybackSyncService {
     this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX));
     // The server has this position: an older queued one would overwrite it on reopen.
     const pending = this._pending();
-    const rest = pending.filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || p.updatedAt > entry.updatedAt);
+    const rest = pending.filter(
+      (p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || p.updatedAt > entry.updatedAt || owesWatched(p),
+    );
     if (rest.length !== pending.length) this.setPending(rest);
     return entry;
   }
@@ -164,6 +173,12 @@ export class OfflinePlaybackSyncService {
     return queued && (!known || queued.updatedAt >= known.updatedAt) ? queued : known;
   }
 
+  /** A "watched" the server has not had for this item: a newer position sent first would get it dropped. */
+  owesWatched(mediaId: number, episodeId?: number): boolean {
+    const p = this.queuedPositionFor(mediaId, episodeId);
+    return !!p && owesWatched(p);
+  }
+
   /** Push the queue; a call during a pass joins it and schedules one more, so mid-flush entries are neither stranded nor sent twice. */
   flush(): Promise<void> {
     if (this.flushing) {
@@ -206,7 +221,7 @@ export class OfflinePlaybackSyncService {
           durationSeconds: update.durationSeconds,
           mediaFileId: update.mediaFileId,
           episodeId: update.episodeId,
-          playedAt: update.updatedAt || undefined,
+          playedAt: this.stampFor(update),
         });
         sent.push(update);
         this._sentCount.update((n) => n + 1);
@@ -237,6 +252,12 @@ export class OfflinePlaybackSyncService {
     await invalidateResource('/api/playback');
     // Lazy so the sync service does not instantiate auto-download at startup.
     void this.injector.get(AutoDownloadService).reconcile('offline-sync');
+  }
+
+  /** When the server should date a queued write; unset for one it can date itself. */
+  private stampFor(update: PendingUpdate): number | undefined {
+    const live = owesWatched(update) && !update.watchedAt && Date.now() - update.updatedAt < LIVE_WRITE_MS;
+    return live ? undefined : update.updatedAt || undefined;
   }
 
   private read(key: string): PendingUpdate[] {

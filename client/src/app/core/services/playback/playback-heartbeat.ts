@@ -93,9 +93,17 @@ export class PlaybackHeartbeat {
    *  backend's live session needs to stay warm. */
   lastSaveAt = 0;
 
+  private watched: { fileId: number; episodeId: number | undefined; end: number } | undefined;
+
+  /** The item being left counts as watched: its remaining beats report the end, not where the picture was. */
+  leaveWatched(fileId: number, episodeId: number | undefined, end: number): void {
+    this.watched = { fileId, episodeId, end };
+  }
+
   /** The disposer clears only this registration. */
   register(source: HeartbeatSource, rank: HeartbeatRank): () => void {
     const entry = { source, rank };
+    this.watched = undefined;
     this.sources.push(entry);
     this.interval ??= setInterval(() => void this.beat(), HEARTBEAT_MS);
     return () => {
@@ -164,7 +172,9 @@ export class PlaybackHeartbeat {
 
     const { mediaId, fileId, episodeId } = source.item();
     const read = { position: out.position(), duration: out.duration() };
-    const { position, duration } = source.reading?.(read) ?? read;
+    if (this.watched && (this.watched.fileId !== fileId || this.watched.episodeId !== episodeId)) this.watched = undefined;
+    const end = this.watched?.end;
+    const { position, duration } = end ? { position: end, duration: end } : (source.reading?.(read) ?? read);
     // Beat even at position 0 (the backend refreshes the live session off this PUT); bail only on a non-finite reading.
     if (!Number.isFinite(position)) return;
 
@@ -212,7 +222,8 @@ export class PlaybackHeartbeat {
 
     // The offline queue persists position only; heartbeat fields are pointless once the backend session expired.
     const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0 };
-    if (!this.network.isOnline()) {
+    if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
+    if (!this.network.isOnline() || this.offlineSync.owesWatched(mediaId, episodeId)) {
       this.offlineSync.queue(offlinePayload);
       source.onBeatFailed?.();
       return;

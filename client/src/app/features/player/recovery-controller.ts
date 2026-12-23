@@ -32,7 +32,7 @@ export interface RecoveryHost {
   resumePosition(): number;
   setRecovering(recovering: boolean): void;
   /** The current load is on screen and its playhead moves. */
-  isAdvancing?(): boolean;
+  isAdvancing(): boolean;
   /** The error card is up: playback ended and nothing retries any more. */
   hasError(): boolean;
   /** Puts up the error card for `failure`. */
@@ -149,7 +149,7 @@ export class RecoveryController {
   /** A stall the stream healed by itself while the recovery waited needs no new session. */
   private healed(reason: QoeRecoveryReason): boolean {
     if ((reason !== 'stall' && reason !== 'other') || this.sessionStopped) return false;
-    if (!this.host.isOnline() || !this.host.isAdvancing?.()) return false;
+    if (!this.host.isOnline() || !this.host.isAdvancing()) return false;
     this.clearEpisode();
     return true;
   }
@@ -214,7 +214,7 @@ export class RecoveryController {
    *  lost-session recovery (re-mint sid + reload at position). */
   checkStall(): void {
     if (this.host.isDestroyed() || this.host.hasError()) return;
-    if (this.deadlineAt && Date.now() >= this.deadlineAt && !this.host.isAdvancing?.()) {
+    if (this.deadlineAt && Date.now() >= this.deadlineAt && !this.host.isAdvancing()) {
       this.fail();
       return;
     }

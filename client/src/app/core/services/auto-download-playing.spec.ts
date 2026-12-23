@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { NavigationEnd, Router } from '@angular/router';
+import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutoDownloadService } from './auto-download.service';
@@ -14,6 +15,7 @@ import { StorageScopeService } from './storage-scope.service';
 import { MediaService } from './api/media.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { PlaylistsApiService } from './api/playlists-api.service';
+import { PlaybackSession } from './playback/playback-session';
 
 describe('AutoDownloadService, the item that is playing', () => {
   afterEach(() => {
@@ -24,8 +26,7 @@ describe('AutoDownloadService, the item that is playing', () => {
   it('is deleted once playback has left it', async () => {
     (window as any).fliksDownloader = {};
     const deleteDownload = vi.fn(async () => undefined);
-    const events = new Subject<unknown>();
-    const router = { url: '/watch/70?mediaId=7', events };
+    const playing = signal<number | undefined>(70);
     TestBed.configureTestingModule({
       providers: [
         AutoDownloadService,
@@ -40,7 +41,8 @@ describe('AutoDownloadService, the item that is playing', () => {
         { provide: PlaylistsApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         { provide: AudioPlayerService, useValue: { track: () => null } },
-        { provide: Router, useValue: router },
+        { provide: Router, useValue: { url: '/' } },
+        { provide: PlaybackSession, useValue: { playingHereFileId: () => playing() } },
       ],
     });
     const svc = TestBed.inject(AutoDownloadService);
@@ -49,8 +51,8 @@ describe('AutoDownloadService, the item that is playing', () => {
     await svc.onItemCompleted(70);
     expect(deleteDownload).not.toHaveBeenCalled();
 
-    router.url = '/media/7';
-    events.next(new NavigationEnd(1, router.url, router.url));
+    playing.set(undefined);
+    TestBed.tick();
     await new Promise((r) => setTimeout(r, 0));
     expect(deleteDownload).toHaveBeenCalledTimes(1);
   });
