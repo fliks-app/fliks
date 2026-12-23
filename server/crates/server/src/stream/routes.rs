@@ -1,8 +1,5 @@
 //! `info/*`, `:id/edl` and the session stop (spec rules 25-30).
-use super::{
-    db, edl, engine_err,
-    file::{ResolvedFile, resolve_file},
-};
+use super::{db, edl, engine_err, file::resolve_file};
 use crate::{
     http::{
         AppError,
