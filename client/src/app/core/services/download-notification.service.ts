@@ -3,12 +3,23 @@ import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
-import type { NativeDownloadState } from './download-status';
+import type { DownloadFailure, NativeDownloadState } from './download-status';
+
+/** One download as the native side describes it, in events and in the list. */
+export interface NativeDownload {
+  id: string;
+  progress: number;
+  state: string;
+  bytesDone?: number;
+  bytesTotal?: number;
+  playableUntilS?: number;
+  failure?: DownloadFailure | 'network';
+}
 
 /** `removed` also means cancelled from the notification. */
 export type NativeDownloadEvent =
-  | { type: 'progress'; id: string; progress: number; state: NativeDownloadState }
-  | { type: 'complete' | 'failed' | 'removed'; id: string; progress: number; state?: string };
+  | (NativeDownload & { type: 'progress'; state: NativeDownloadState })
+  | (Omit<NativeDownload, 'state'> & { type: 'complete' | 'failed' | 'removed'; state?: string });
 
 /** Pre-translated notification copy shown by the native download daemon (iOS),
  *  on the completion banner and on the download's Live Activity. */
@@ -49,6 +60,8 @@ export interface DownloadNotificationCopy {
   cancel?: string;
   /** Ongoing notification text while Wi-Fi only holds the queue. */
   waitingWifi?: string;
+  /** The same, while there is no network. */
+  waitingNetwork?: string;
 }
 
 interface DownloadNotificationPlugin {
@@ -67,6 +80,7 @@ interface DownloadNotificationPlugin {
   setNotificationCopy(opts: DownloadNotificationCopy): Promise<void>;
   setMaxConcurrentDownloads(opts: { max: number }): Promise<void>;
   setWifiOnly(opts: { enabled: boolean }): Promise<void>;
+  allowMobileData(opts: { id: string }): Promise<void>;
   dismissActivity(): Promise<void>;
   getDownloadSize(opts: { id: string }): Promise<{ bytes: number }>;
   getFreeSpace(): Promise<{ freeBytes: number; totalBytes: number }>;
@@ -90,8 +104,8 @@ export class DownloadNotificationService {
   constructor() {
     if (DownloadNotification) {
       const emit = (type: NativeDownloadEvent['type']) =>
-        (data: { id: string; progress: number; state: string }) => {
-          this.nativeEvents.next({ type, id: data.id, progress: data.progress, state: data.state } as NativeDownloadEvent);
+        (data: NativeDownload) => {
+          this.nativeEvents.next({ ...data, type } as NativeDownloadEvent);
         };
       DownloadNotification.addListener('downloadProgress', emit('progress'));
       DownloadNotification.addListener('downloadComplete', emit('complete'));
@@ -153,6 +167,12 @@ export class DownloadNotificationService {
     DownloadNotification.setWifiOnly({ enabled }).catch(() => {});
   }
 
+  /** Lets one transfer use mobile data despite Wi-Fi only. */
+  async allowMobileData(id: string): Promise<void> {
+    if (!this.isNative || !DownloadNotification) return;
+    await DownloadNotification.allowMobileData({ id }).catch(() => {});
+  }
+
   /** Hold one transfer; the daemon keeps what it has and reports it `paused`. */
   async pauseDownload(id: string): Promise<void> {
     if (!this.isNative || !DownloadNotification) return;
@@ -171,7 +191,7 @@ export class DownloadNotificationService {
   }
 
   /** Get all downloads with their current state + progress. */
-  async getDownloads(): Promise<{ id: string; progress: number; state: string }[]> {
+  async getDownloads(): Promise<NativeDownload[]> {
     if (!DownloadNotification) return [];
     try {
       const result = await DownloadNotification.getDownloads();

@@ -157,7 +157,14 @@ public class DownloadNotificationPlugin extends Plugin {
 
     @PluginMethod()
     public void setWifiOnly(PluginCall call) {
-        FlixDownloadUtil.setWifiOnly(Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        FlixDownloadNetwork.setWifiOnly(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        call.resolve();
+    }
+
+    /** Lets this download use mobile data despite Wi-Fi only. */
+    @PluginMethod()
+    public void allowMobileData(PluginCall call) {
+        FlixDownloadNetwork.allowMobileData(getContext(), call.getString("id"));
         call.resolve();
     }
 
@@ -203,12 +210,7 @@ public class DownloadNotificationPlugin extends Plugin {
 
             JSArray arr = new JSArray();
             for (Download dl : byId.values()) {
-                JSObject obj = new JSObject();
-                obj.put("id", dl.request.id);
-                obj.put("progress", Math.round(dl.getPercentDownloaded()));
-                obj.put("state", FlixDownloadUtil.stateName(dl, notMet));
-                obj.put("bytesDownloaded", dl.getBytesDownloaded());
-                arr.put(obj);
+                arr.put(FlixDownloadUtil.describe(getContext(), dl, notMet));
             }
             JSObject result = new JSObject();
             result.put("downloads", arr.toString());
