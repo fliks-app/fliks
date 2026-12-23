@@ -8,6 +8,7 @@ import { MediaStartService } from '../../../core/services/media-start.service';
 import { OfflinePlaybackSyncService } from '../../../core/services/offline-playback-sync.service';
 import { OfflineViewService } from '../../../core/services/offline-view.service';
 import { entryKey, type DownloadEntry } from '../../../core/services/downloads-grouping';
+import { videoKindOf } from '../../../core/media-kinds';
 import { EmptyStateComponent } from '../empty-state/empty-state';
 import { HorizontalScrollerComponent } from '../horizontal-scroller';
 import { MediaCardComponent } from '../media-card/media-card';
@@ -25,7 +26,7 @@ export interface DeviceTile {
   watched: boolean;
 }
 
-const kindOfTask = (t: DownloadTask) => t.media?.type || (t.book ? 'book' : t.episodeLabel ? 'series' : 'movie');
+const kindOfTask = (t: DownloadTask) => t.media?.type || (t.book ? 'book' : videoKindOf(!!t.episodeLabel));
 
 /** What plays on this device, as Home rails or as one searchable grid. */
 @Component({
