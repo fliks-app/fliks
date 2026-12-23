@@ -18,6 +18,7 @@ import {
   PlaylistsApiService,
   PlaylistItem,
 } from './api/playlists-api.service';
+import { readDurable, writeDurable } from '../utils/preference-storage';
 
 /** One thing an autoDownload playlist wants on-device. */
 interface AutoTarget {
@@ -71,12 +72,12 @@ export class AutoDownloadService {
   }
 
   // Auto-download is a per-device choice, so the flag lives in the app
-  // (localStorage), keyed by playlist id — never on the server.
+  // (device storage), keyed by playlist id, never on the server.
   private static readonly PREF_KEY = 'fliks.playlists.autoDownload';
 
   private prefs(): Record<string, boolean> {
     try {
-      return JSON.parse(localStorage.getItem(AutoDownloadService.PREF_KEY) ?? '{}');
+      return JSON.parse(readDurable(AutoDownloadService.PREF_KEY) ?? '{}');
     } catch {
       return {};
     }
@@ -90,11 +91,7 @@ export class AutoDownloadService {
     const prefs = this.prefs();
     if (enabled) prefs[playlistId] = true;
     else delete prefs[playlistId];
-    try {
-      localStorage.setItem(AutoDownloadService.PREF_KEY, JSON.stringify(prefs));
-    } catch {
-      /* localStorage may be unavailable */
-    }
+    writeDurable(AutoDownloadService.PREF_KEY, JSON.stringify(prefs));
   }
 
   /** Per-device "keep the next N episodes" rules, scoped to the server and user. */
@@ -107,7 +104,7 @@ export class AutoDownloadService {
 
   private loadRules(scope: string): Record<number, number> {
     try {
-      return JSON.parse(localStorage.getItem(`fliks.series.autoDownload.${scope}`) ?? '{}');
+      return JSON.parse(readDurable(`fliks.series.autoDownload.${scope}`) ?? '{}');
     } catch {
       return {};
     }
@@ -122,13 +119,7 @@ export class AutoDownloadService {
     if (keep) rules[seriesId] = keep;
     else delete rules[seriesId];
     this.rules.set(rules);
-    if (this.scope.canPersist()) {
-      try {
-        localStorage.setItem(this.rulesKey(), JSON.stringify(rules));
-      } catch {
-        /* localStorage may be unavailable */
-      }
-    }
+    if (this.scope.canPersist()) writeDurable(this.rulesKey(), JSON.stringify(rules));
     if (keep) void this.reconcile('series-rule');
   }
 
