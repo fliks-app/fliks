@@ -3284,11 +3284,11 @@
       "requests_imported_other": "{{count}} richieste importate",
       "watch_history": {
         "section": "Cronologia di visione",
-        "description": "Importa film ed episodi visti dai tuoi server multimediali.",
+        "description": "Importa film ed episodi visti dai tuoi server multimediali, e i preferiti di Emby e Jellyfin.",
         "empty": "Nessun server multimediale.",
         "import_btn": "Importa la cronologia",
         "import_started": "Import avviato per « {{name}} »",
-        "import_completed": "{{users}}, {{imported}}, ignorate: {{skipped}}",
+        "import_completed": "{{users}}, {{imported}}, preferiti: {{favorites}}, ignorate: {{skipped}}",
         "import_failed": "Importazione non riuscita: {{error}}"
       },
       "seerr": {

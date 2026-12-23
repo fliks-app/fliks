@@ -17,6 +17,14 @@
     "resumable": [
       {"Id":"m4","Type":"Movie","Name":"Parity Movie 04","ProviderIds":{"Tmdb":"1004"},"RunTimeTicks":36000000000,"UserData":{"Played":false,"PlaybackPositionTicks":3000000000,"LastPlayedDate":"2026-02-02T00:00:00.0000000Z"}},
       {"Id":"m5","Type":"Movie","Name":"Parity Movie 05","ProviderIds":{"Tmdb":"1005"},"UserData":{"Played":false,"PlaybackPositionTicks":0}}
+    ],
+    "favorites": [
+      {"Id":"m1","Type":"Movie","ProviderIds":{"Tmdb":"1001"}},
+      {"Id":"s1","Type":"Series","ProviderIds":{"Tmdb":"2000"}},
+      {"Id":"s1-1","Type":"Season","SeriesId":"s1","IndexNumber":1},
+      {"Id":"e1","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2},
+      {"Id":"s1-9","Type":"Season","SeriesId":"s1","IndexNumber":9},
+      {"Id":"x1","Type":"Movie","ProviderIds":{"Tmdb":"9999"}}
     ]
   },
   "u2": {

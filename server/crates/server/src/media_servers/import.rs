@@ -1,4 +1,4 @@
-//! Watch-history import (`docs/spec/media-servers.md` rules 13-21); the user, matching and write rules Plex shares.
+//! Watch-history and favorites import (`docs/spec/media-servers.md` rules 13-21); the user, matching and write rules Plex shares.
 use super::{
     db::Server,
     emby::{Conn, Item, Mode},
@@ -19,6 +19,7 @@ pub struct Stats {
     pub users: i64,
     pub users_created: i64,
     pub imported: i64,
+    pub favorites: i64,
     pub skipped: i64,
     pub errors: ImportErrors,
     pub unmapped: ImportUnmapped,
@@ -123,11 +124,8 @@ pub async fn import_server(db: &PgPool, server: &Server) -> Result<Stats, String
         let Some(user_id) = user_for(db, server, &user.id, name, &mut stats).await else {
             continue;
         };
-        match import_user(db, &conn, &user.id, user_id, &mut caches, &mut stats.errors).await {
-            Ok((imported, skipped)) => {
-                stats.imported += imported;
-                stats.skipped += skipped;
-            }
+        match import_user(db, &conn, &user.id, user_id, &mut caches, &mut stats).await {
+            Ok(()) => {}
             Err(e) => {
                 tracing::warn!(error = %e, "watch-history import: user \"{name}\"");
                 stats.errors.push(format!("user \"{name}\": {e}"));
@@ -160,32 +158,42 @@ async fn import_user(
     emby_id: &str,
     user_id: i32,
     caches: &mut Caches,
-    errors: &mut ImportErrors,
-) -> Result<(i64, i64), String> {
+    stats: &mut Stats,
+) -> Result<(), String> {
     let resume = fetch_all(conn, emby_id, Mode::Resume).await?;
     let resume_ids: HashSet<String> = resume.iter().map(|i| i.id.clone()).collect();
     let played = fetch_all(conn, emby_id, Mode::Played).await?;
     let resumable = fetch_all(conn, emby_id, Mode::Resumable).await?;
-    let (mut seen, mut imported, mut skipped) = (HashSet::new(), 0, 0);
+    let favorites = fetch_all(conn, emby_id, Mode::Favorite).await?;
+    let mut seen = HashSet::new();
     for item in resume.iter().chain(&played).chain(&resumable) {
         if !seen.insert(item.id.clone()) {
             continue;
         }
         let in_resume = resume_ids.contains(&item.id);
         if !item.played && item.position_ticks == 0.0 && !in_resume {
-            skipped += 1;
+            stats.skipped += 1;
             continue;
         }
         match apply(db, conn, emby_id, user_id, item, in_resume, caches).await {
-            Ok(true) => imported += 1,
-            Ok(false) => skipped += 1,
-            Err(e) => {
-                tracing::warn!(error = %e, "watch-history import: item \"{}\"", item.id);
-                errors.push(format!("item {}: {e}", item.id));
-            }
+            Ok(true) => stats.imported += 1,
+            Ok(false) => stats.skipped += 1,
+            Err(e) => item_error(stats, item, e),
         }
     }
-    Ok((imported, skipped))
+    for item in &favorites {
+        match like(db, conn, emby_id, user_id, item, caches).await {
+            Ok(true) => stats.favorites += 1,
+            Ok(false) => stats.skipped += 1,
+            Err(e) => item_error(stats, item, e),
+        }
+    }
+    Ok(())
+}
+
+fn item_error(stats: &mut Stats, item: &Item, e: String) {
+    tracing::warn!(error = %e, "watch-history import: item \"{}\"", item.id);
+    stats.errors.push(format!("item {}: {e}", item.id));
 }
 
 fn tmdb_of(raw: Option<&str>) -> Option<i32> {
@@ -258,6 +266,91 @@ pub async fn episode_item(
     .await
 }
 
+/// The TMDB id of the series an episode or season belongs to, misses cached.
+async fn series_tmdb(conn: &Conn, user: &str, series: &str, c: &mut Caches) -> Option<i32> {
+    if let Some(t) = c.series_tmdb.get(series) {
+        return *t;
+    }
+    let raw = conn.item(user, series).await.and_then(|i| i.tmdb);
+    let t = raw
+        .filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|r| r.parse::<i32>().ok())
+        .filter(|t| *t != 0);
+    c.series_tmdb.insert(series.to_owned(), t);
+    t
+}
+
+/// `true` when a like was added, `false` for an unmatched item or one already liked.
+async fn like(
+    db: &PgPool,
+    conn: &Conn,
+    emby_user: &str,
+    user_id: i32,
+    item: &Item,
+    c: &mut Caches,
+) -> Result<bool, String> {
+    let sql = |e: sqlx::Error| e.to_string();
+    let (kind, tmdb) = match (item.kind.as_str(), &item.series_id) {
+        ("Movie", _) => (MediaKind::Movie, tmdb_of(item.tmdb.as_deref())),
+        ("Series", _) => (MediaKind::Series, tmdb_of(item.tmdb.as_deref())),
+        ("Season" | "Episode", Some(series)) => (
+            MediaKind::Series,
+            series_tmdb(conn, emby_user, series, c).await,
+        ),
+        _ => return Ok(false),
+    };
+    let Some(tmdb) = tmdb else {
+        return Ok(false);
+    };
+    let ids = [(Namespace::TMDB, tmdb.to_string())];
+    let Some(media) = find_media(db, c, kind, &ids).await.map_err(sql)? else {
+        return Ok(false);
+    };
+    let (mut group, mut episode) = (None, None);
+    match item.kind.as_str() {
+        "Season" => {
+            let Some(number) = item.episode.and_then(|n| i32::try_from(n).ok()) else {
+                return Ok(false);
+            };
+            group = sqlx::query_scalar!(
+                r#"SELECT id FROM item_groups WHERE "mediaId" = $1 AND "number" = $2"#,
+                media,
+                number
+            )
+            .fetch_optional(db)
+            .await
+            .map_err(sql)?;
+            if group.is_none() {
+                return Ok(false);
+            }
+        }
+        "Episode" => {
+            let (Some(season), Some(number)) = (item.season, item.episode) else {
+                return Ok(false);
+            };
+            episode = episode_item(db, c, &ids, season, number)
+                .await
+                .map_err(sql)?;
+            if episode.is_none() {
+                return Ok(false);
+            }
+        }
+        _ => {}
+    }
+    let done = sqlx::query!(
+        r#"INSERT INTO likes ("userId", "mediaId", "groupId", "itemId")
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING"#,
+        user_id,
+        media,
+        group,
+        episode
+    )
+    .execute(db)
+    .await
+    .map_err(sql)?;
+    Ok(done.rows_affected() > 0)
+}
+
 /// `true` when a row was written, `false` for an unmatched item or one Fliks played more recently.
 async fn apply(
     db: &PgPool,
@@ -281,20 +374,8 @@ async fn apply(
         let Some(series_emby) = &item.series_id else {
             return Ok(false);
         };
-        let tmdb = match c.series_tmdb.get(series_emby) {
-            Some(t) => *t,
-            None => {
-                let raw = conn.item(emby_user, series_emby).await.and_then(|i| i.tmdb);
-                let t = raw
-                    .filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
-                    .and_then(|r| r.parse::<i32>().ok());
-                c.series_tmdb.insert(series_emby.clone(), t);
-                t
-            }
-        };
-        let (Some(tmdb), Some(season), Some(number)) =
-            (tmdb.filter(|t| *t != 0), item.season, item.episode)
-        else {
+        let tmdb = series_tmdb(conn, emby_user, series_emby, c).await;
+        let (Some(tmdb), Some(season), Some(number)) = (tmdb, item.season, item.episode) else {
             return Ok(false);
         };
         episode_item(
