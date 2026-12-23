@@ -74,6 +74,16 @@
       <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
       <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>
     </a>
+    @if (!tv.isTv()) {
+      <button type="button" role="menuitemcheckbox" [attr.aria-checked]="network.offlineMode()"
+              (click)="network.setOfflineMode(!network.offlineMode())" class="dropdown-item text-white">
+        <svg [lucideIcon]="icons.CloudOff" class="h-5 w-5 shrink-0 opacity-80"></svg>
+        <span class="flex-1">{{ 'connectivity.offline_mode' | translate }}</span>
+        @if (network.offlineMode()) {
+          <svg [lucideIcon]="icons.Check" class="h-5 w-5 shrink-0"></svg>
+        }
+      </button>
+    }
     <button type="button" (click)="switchUser()" class="dropdown-item text-white">
       <svg [lucideIcon]="icons.Repeat" class="h-5 w-5 shrink-0 opacity-80"></svg>
       <span class="flex-1">{{ 'nav.switch_user' | translate }}</span>

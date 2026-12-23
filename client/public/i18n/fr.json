@@ -2451,6 +2451,17 @@
     "back": "Retour"
   },
   "connectivity": {
+    "offline": "Hors ligne",
+    "no_network": "Pas de connexion",
+    "offline_mode": "Mode hors ligne",
+    "back_online": "De nouveau en ligne",
+    "back_online_synced": "De nouveau en ligne · progression synchronisée",
+    "offline_mode_hint": "Utiliser seulement le contenu de cet appareil",
+    "hint": {
+      "no_network": "Vérifiez le Wi-Fi ou les données mobiles.",
+      "server_down": "Le serveur est peut-être éteint ou en redémarrage.",
+      "offline_mode": "Seul le contenu de cet appareil est utilisé."
+    },
     "server_unreachable": "Serveur injoignable"
   },
   "not_found": {
@@ -2628,7 +2639,6 @@
     "downloading": "Téléchargement en cours…",
     "ready": "Prêt",
     "failed": "Échec",
-    "offline": "Hors ligne",
     "confirm_delete": "Supprimer ce téléchargement ? Le fichier sera supprimé de cet appareil.",
     "confirm_cancel": "Arrêter ce téléchargement ? La partie déjà téléchargée sera supprimée.",
     "cancel_download": "Arrêter",
