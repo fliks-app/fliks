@@ -2436,7 +2436,8 @@
     "secret_required": "Schlüssel erforderlich.",
     "secret_will_clear": "Der gespeicherte Wert wird beim Speichern entfernt.",
     "label_colon": "{{label}}:",
-    "back": "Zurück"
+    "back": "Zurück",
+    "undo": "Rückgängig"
   },
   "connectivity": {
     "leave_offline_mode": "Offline-Modus beenden",

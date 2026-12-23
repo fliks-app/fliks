@@ -2436,7 +2436,8 @@
     "secret_required": "Clé requise.",
     "secret_will_clear": "La valeur enregistrée sera supprimée à l'enregistrement.",
     "label_colon": "{{label}} :",
-    "back": "Retour"
+    "back": "Retour",
+    "undo": "Annuler"
   },
   "connectivity": {
     "leave_offline_mode": "Quitter le mode hors ligne",

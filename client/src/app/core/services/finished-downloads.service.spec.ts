@@ -63,14 +63,24 @@ describe('FinishedDownloadsService', () => {
     expect(tasks()[0].kept).toBe(true);
   });
 
-  it('waits for playback to leave a title started again during the undo window', () => {
-    const { deleteDownload, playing } = setup({ watchedSince: later });
+  it('offers the undo again once a title started during the window, and still finished, is left', () => {
+    const { deleteDownload, playing, actions } = setup({ watchedSince: later });
     playing.set(70);
     vi.advanceTimersByTime(8000);
     expect(deleteDownload).not.toHaveBeenCalled();
     playing.set(undefined);
     TestBed.tick();
+    expect(actions).toHaveLength(2);
+    vi.advanceTimersByTime(8000);
     expect(deleteDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a title started over and left before the window ends', () => {
+    const progress = { watchedSince: later as number | undefined };
+    const { deleteDownload } = setup(progress);
+    progress.watchedSince = undefined;
+    vi.advanceTimersByTime(8000);
+    expect(deleteDownload).not.toHaveBeenCalled();
   });
 
   it('leaves a film saved to watch again', () => {

@@ -14,9 +14,11 @@ import { ImageUrls } from '../pipes/resolve-url.pipe';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { AuthService } from './auth.service';
 import { NetworkService } from './network.service';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 
 /** Runs the fetch of task 5 over `rows`; returns the task, the subtitle URLs fetched and the keys dropped. */
-async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string>; oldServer?: boolean; timelineFails?: boolean; store?: Promise<void> } = {}) {
+async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string>; oldServer?: boolean; timelineFails?: boolean; store?: Promise<void>; state?: object; played?: boolean } = {}) {
+  const record = vi.fn();
   const hasThumbnails = vi.fn(async () => !!opts.previews);
   const getTimeline = vi.fn(async () => {
     if (opts.timelineFails) throw new Error('500');
@@ -40,6 +42,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
     providers: [
       { provide: VIDEO_TRANSPORT, useValue: { sidecars } },
       { provide: AuthService, useValue: { ensureStreamToken } },
+      { provide: OfflinePlaybackSyncService, useValue: { record, resumePositionFor: () => (opts.played ? {} : null) } },
       { provide: NetworkService, useValue: { reach: () => 'online' } },
       {
         provide: StreamingApiService,
@@ -51,6 +54,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
           getThumbnailMetadataUrl: (id: number) => `thumbs-${id}.json`,
           getThumbnailSpriteUrl: (id: number) => `thumbs-${id}.jpg`,
           hasThumbnails,
+          getPlaybackState: async () => opts.state ?? null,
           hasTimeline: async () => !opts.oldServer,
           getTimeline,
         },
@@ -71,7 +75,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
   const service = TestBed.inject(DownloadAssetsService);
   const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne');
   await service.fetch(5);
-  return { getOne, service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0], hasThumbnails, getTimeline, ensureStreamToken };
+  return { record, getOne, service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0], hasThumbnails, getTimeline, ensureStreamToken };
 }
 
 describe('DownloadAssetsService', () => {
@@ -184,5 +188,15 @@ describe('DownloadAssetsService', () => {
 
     expect(fetched).toEqual([]);
     expect(stored).toEqual([]);
+  });
+
+  it("takes the server's position for a title never played here, and leaves the others", async () => {
+    const state = { positionSeconds: 600, durationSeconds: 2700, completed: false, lastPlayedAt: '2026-01-02T00:00:00Z' };
+    const expected = { mediaId: 1, mediaFileId: 9, positionSeconds: 600, durationSeconds: 2700, updatedAt: Date.parse('2026-01-02') };
+    expect((await fetchAssets([], { state })).record).toHaveBeenCalledWith(expect.objectContaining(expected));
+    for (const opts of [{ state, played: true }, { state: { ...state, completed: true } }]) {
+      TestBed.resetTestingModule();
+      expect((await fetchAssets([], opts)).record).not.toHaveBeenCalled();
+    }
   });
 });

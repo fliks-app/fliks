@@ -116,11 +116,11 @@ export class OfflinePlaybackSyncService {
   }
 
   /** Note a position the server already accepted: not a sync candidate, only keeps resume points usable offline. */
-  record(update: Omit<PendingUpdate, 'updatedAt'>): PendingUpdate {
+  record(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }): PendingUpdate {
     const entry: PendingUpdate = {
       ...update,
       episodeId: update.episodeId ?? undefined,
-      updatedAt: Date.now(),
+      updatedAt: update.updatedAt ?? Date.now(),
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
     const kept = this.loadLastKnown().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
