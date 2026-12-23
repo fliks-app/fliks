@@ -13,6 +13,7 @@ const WIFI_ONLY_KEY = 'downloads.wifiOnly';
 const AUTO_CAP_KEY = 'downloads.autoCapGb';
 const AUTO_NEXT_VOLUME_KEY = 'downloads.autoNextVolume';
 const AUTO_DELETE_BOOKS_KEY = 'downloads.autoDeleteBooks';
+const REMOVE_WATCHED_KEY = 'downloads.removeWatched';
 
 /** Empty means each file's best rung; the others are the engine's ladder keys, and a file without one falls to the nearest lower rung. */
 export const DEFAULT_QUALITY_CHOICES = ['', 'original', '2160p', '1080p', '720p', '480p', '360p'] as const;
@@ -36,6 +37,9 @@ export class DownloadSettingsService {
   readonly autoNextVolume = signal(read(AUTO_NEXT_VOLUME_KEY, (r) => r === 'true', false));
   /** Opt-in: remove the offline copy of a book once it is finished. */
   readonly autoDeleteBooks = signal(read(AUTO_DELETE_BOOKS_KEY, (r) => r === 'true', false));
+
+  /** Opt-in: remove a downloaded video once it is watched on this device. */
+  readonly removeWatched = signal(read(REMOVE_WATCHED_KEY, (r) => r === 'true', false));
 
   constructor() {
     // Fires on construction too, so the native queue is capped before the first
@@ -62,6 +66,11 @@ export class DownloadSettingsService {
   setAutoDeleteBooks(value: boolean): void {
     this.autoDeleteBooks.set(value);
     write(AUTO_DELETE_BOOKS_KEY, String(value));
+  }
+
+  setRemoveWatched(value: boolean): void {
+    this.removeWatched.set(value);
+    write(REMOVE_WATCHED_KEY, String(value));
   }
 
   setAutoCapGb(value: number | string): void {

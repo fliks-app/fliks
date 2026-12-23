@@ -1,0 +1,12 @@
+@if (shares(); as s) {
+  <span class="flex h-2 gap-0.5 overflow-hidden rounded-full bg-base-content/10">
+    <span class="bg-primary" [style.width.%]="s.used"></span>
+    <span class="bg-base-content/30" [style.width.%]="s.other"></span>
+  </span>
+}
+<span class="mt-1 flex flex-wrap gap-x-4 text-sm text-base-content/60">
+  <span>{{ 'downloads.total_used' | translate: { size: formatBytes(used()) } }}</span>
+  @if (space(); as sp) {
+    <span>{{ 'downloads.total_free' | translate: { size: formatBytes(sp.freeBytes) } }}</span>
+  }
+</span>

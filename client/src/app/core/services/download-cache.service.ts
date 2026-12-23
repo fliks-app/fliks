@@ -63,6 +63,8 @@ export interface DownloadTask {
   /** Created by the auto-download reconciler from an autoDownload playlist.
    *  Only these are removed once watched — manual downloads are never touched. */
   auto?: boolean;
+  /** The user undid its removal once watched: left alone from then on. */
+  kept?: boolean;
   createdAt: string;
   /** HLS URL used for the download — needed for native offline playback via CacheDataSource. */
   hlsUrl?: string;

@@ -1,0 +1,28 @@
+<dialog #dialog appModal boxClass="max-w-sm" [attr.aria-label]="'downloads.free_up' | translate">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="text-lg font-bold">{{ 'downloads.free_up' | translate }}</h3>
+    <button type="button" class="btn btn-ghost btn-sm btn-circle" [attr.aria-label]="'common.close' | translate" (click)="close()">
+      <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
+    </button>
+  </div>
+
+  <app-storage-bar class="mb-4" [used]="used()" [space]="space()" />
+
+  <div class="flex flex-col gap-2">
+    @for (s of suggestions(); track s.labelKey) {
+      <div class="flex items-center gap-3 rounded-lg border border-panel-edge bg-panel p-3">
+        <svg [lucideIcon]="icons[s.icon]" class="h-4 w-4 shrink-0"></svg>
+        <span class="flex-1 min-w-0 font-medium">{{ s.labelKey | translate: { count: s.tasks.length, days } }}</span>
+        <button type="button" class="btn btn-sm" (click)="remove(s.tasks)">
+          <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+          {{ formatBytes(s.bytes) }}
+        </button>
+      </div>
+    } @empty {
+      <p class="text-sm text-base-content/60">{{ 'downloads.nothing_to_free' | translate }}</p>
+    }
+  </div>
+
+  <div class="divider"></div>
+  <app-download-rules />
+</dialog>

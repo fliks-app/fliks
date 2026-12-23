@@ -4,9 +4,13 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
-import { isPausable } from '../../core/services/download-status';
+import { isPausable, isTransferring } from '../../core/services/download-status';
 import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
+import { StorageBarComponent } from './storage-bar/storage-bar';
+import { FreeUpSpaceComponent } from './free-up-space/free-up-space';
+import { MediaStartService } from '../../core/services/media-start.service';
+import { hoursMinutes, remainingLabel } from '../../core/utils/player.utils';
 import { DownloadStatusComponent } from '../../shared/components/download-status/download-status';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { DownloadNotificationService } from '../../core/services/download-notification.service';
@@ -27,7 +31,10 @@ import { isMediaKind, mediaDetailLink } from '../../core/media-kinds';
 
 const openGroupKeys = signal<ReadonlySet<string>>(new Set());
 
-/** Downloads page: renders the manager's `tasks` signal. */
+/** Rows of transfers shown before "Show all". */
+const TRANSFERS_SHOWN = 3;
+
+/** Downloads page: transfers on top, then what is on the device to watch. */
 @Component({
   selector: 'app-downloads',
   imports: [
@@ -40,7 +47,7 @@ const openGroupKeys = signal<ReadonlySet<string>>(new Set());
     ResolveUrlPipe,
     SeasonLabelPipe,
     CollapseComponent, LucideDynamicIcon,
-    DownloadStatusComponent, MediaCardComponent,
+    DownloadStatusComponent, MediaCardComponent, StorageBarComponent, FreeUpSpaceComponent,
   ],
   templateUrl: './downloads.html',
 })
@@ -53,6 +60,7 @@ export class DownloadsComponent {
   private readonly sync = inject(OfflinePlaybackSyncService);
   private readonly translate = inject(TranslateService);
   private readonly notif = inject(DownloadNotificationService);
+  private readonly mediaStart = inject(MediaStartService);
 
   protected readonly emptySelection: ReadonlySet<number> = new Set();
   readonly selectMode = signal(false);
@@ -77,15 +85,63 @@ export class DownloadsComponent {
   private readonly artworkRefresh = void inject(DownloadAssetsService).refreshAllArtwork();
 
   protected readonly auto = inject(AutoDownloadService);
-  readonly entries = this.library.entries;
+  protected readonly continueWatching = this.library.continueWatching;
+  /** The device's ready downloads by section, oldest first inside each. */
+  protected readonly sections = computed(() => {
+    const entries = this.library.readyEntries();
+    const singles = entries.filter((e) => e.kind === 'movie').map((e) => e.task);
+    const started = new Set(this.continueWatching().map((v) => v.task.id));
+    return {
+      shows: entries.filter((e) => e.kind === 'show').map((e) => e.show),
+      movies: singles.filter((t) => !t.book && (this.selectMode() || !started.has(t.id))),
+      albums: entries.filter((e) => e.kind === 'album').map((e) => e.album),
+      books: singles.filter((t) => t.book),
+    };
+  });
+
+  /** Everything not on the device yet, failures included. */
+  readonly transfers = computed(() => this.items().filter((t) => t.status !== 'ready'));
+  readonly allTransfers = signal(false);
+  protected readonly shownTransfers = computed(() =>
+    this.allTransfers() || this.selectMode() ? this.transfers() : this.transfers().slice(0, TRANSFERS_SHOWN),
+  );
+  protected readonly ring = computed(() => {
+    const running = this.transfers().filter((t) => isTransferring(t.status));
+    return running.length ? Math.round(running.reduce((n, t) => n + t.progress, 0) / running.length) : null;
+  });
+  /** Total speed and time left, where the platform counts bytes. */
+  protected readonly speed = computed(() => {
+    const total = this.dlManager.totals();
+    if (!total) return '';
+    const left = remainingLabel(Math.max(60, total.secondsLeft), this.translate);
+    return [`${formatBytes(total.bytesPerSecond)}/s`, left].filter(Boolean).join(' · ');
+  });
+
+  protected play(task: DownloadTask): void {
+    if (this.selectMode()) this.toggleSelected(task.id);
+    else this.mediaStart.startDownload(task);
+  }
+
+  protected remove(tasks: DownloadTask[]): void {
+    void this.actions.remove(tasks);
+  }
+
+  /** "1h52 · 3.4 GB", or what is left of a started one. */
+  protected subtitle(task: DownloadTask, positionS = 0): string {
+    const left = positionS && task.durationS ? remainingLabel(task.durationS - positionS, this.translate) : null;
+    const parts = left
+      ? [task.episodeLabel, left]
+      : [task.book?.artist, task.durationS && hoursMinutes(task.durationS), task.sizeBytes && formatBytes(task.sizeBytes)];
+    return parts.filter(Boolean).join(' · ');
+  }
   readonly pausable = computed(() => this.items().filter((t) => !t.book && isPausable(t.status)));
   readonly paused = computed(() => this.items().filter((t) => t.status === 'paused'));
 
-  protected readonly freeBytes = signal<number | null>(null);
+  protected readonly space = signal<{ freeBytes: number; totalBytes: number } | null>(null);
   private readonly settled = computed(() => `${this.items().filter((t) => t.status === 'ready').length}:${this.items().length}`);
   private readonly freeSpaceEffect = effect(() => {
     this.settled();
-    void this.notif.getFreeSpace().then((s) => this.freeBytes.set(s?.freeBytes ?? null));
+    void this.notif.getFreeSpace().then((s) => this.space.set(s));
   });
 
   protected readonly progressFor = (task: DownloadTask) => this.sync.progressFor(task);

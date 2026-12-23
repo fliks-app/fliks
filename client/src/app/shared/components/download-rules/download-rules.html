@@ -1,0 +1,13 @@
+<label class="flex items-center justify-between gap-4 cursor-pointer">
+  <span class="font-medium">{{ 'downloads.remove_watched' | translate }}</span>
+  <input type="checkbox" class="toggle toggle-primary" [ngModel]="settings.removeWatched()" (ngModelChange)="settings.setRemoveWatched($event)" />
+</label>
+@if (auto.enabled) {
+  <label class="flex items-center justify-between gap-4">
+    <span>
+      <span class="block font-medium">{{ 'storage_settings.auto_cap' | translate }}</span>
+      <span class="block text-sm text-base-content/60">{{ 'storage_settings.auto_cap_hint' | translate }}</span>
+    </span>
+    <input type="number" min="0" step="1" class="input input-sm input-bordered w-20" [ngModel]="settings.autoCapGb()" (ngModelChange)="setAutoCap($event)" />
+  </label>
+}

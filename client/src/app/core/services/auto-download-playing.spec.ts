@@ -35,7 +35,7 @@ describe('AutoDownloadService, the item that is playing', () => {
         { provide: AppResumeService, useValue: { resume$: new Subject() } },
         { provide: DownloadManagerService, useValue: { deleteDownload, recoveredAt: () => 0 } },
         { provide: DownloadCacheService, useValue: { load: () => [{ id: 1, mediaId: 7, mediaFileId: 70, auto: true }] } },
-        { provide: DownloadSettingsService, useValue: {} },
+        { provide: DownloadSettingsService, useValue: { removeWatched: () => false } },
         { provide: StorageScopeService, useValue: { scope: () => 's', suffix: () => 's' } },
         { provide: StreamingApiService, useValue: {} },
         { provide: PlaylistsApiService, useValue: {} },

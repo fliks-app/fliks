@@ -3,6 +3,9 @@ import { Capacitor } from '@capacitor/core';
 import { Router } from '@angular/router';
 import { AudioPlayerService } from './audio-player/audio-player.service';
 import { AuthService } from './auth.service';
+import { TranslateService } from '@ngx-translate/core';
+import { ToastService } from './toast.service';
+import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { TvService } from './tv.service';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
 import { AppResumeService } from './app-resume.service';
@@ -20,6 +23,8 @@ import {
   PlaylistsApiService,
   PlaylistItem,
 } from './api/playlists-api.service';
+
+const UNDO_MS = 8000;
 
 /** One thing an autoDownload playlist wants on-device. */
 interface AutoTarget {
@@ -60,6 +65,8 @@ export class AutoDownloadService {
   private running = false;
 
   constructor() {
+    // Manual downloads exist on the web too, so this runs before the gate.
+    effect(() => this.removeFinished());
     if (!this.enabled) return;
     // Runs after the download manager recovers (auth-ready + reconnect); resume
     // and explicit changes (settings save / add) call reconcile() directly.
@@ -152,10 +159,13 @@ export class AutoDownloadService {
   private readonly awaitingLeave = new Set<number>();
 
   /** The player reads these files: a watched item goes once playback has left it. */
-  private async deleteUnlessPlaying(task: DownloadTask): Promise<void> {
-    const fileId = task.mediaFileId;
+  private deleteUnlessPlaying(task: DownloadTask): Promise<void> {
+    return this.onceLeft(task.mediaFileId, () => this.downloads.deleteDownload(task));
+  }
+
+  private async onceLeft(fileId: number, run: () => unknown): Promise<void> {
     const session = this.injector.get(PlaybackSession);
-    if (session.playingHereFileId() !== fileId) return this.downloads.deleteDownload(task);
+    if (session.playingHereFileId() !== fileId) return void (await run());
     if (this.awaitingLeave.has(fileId)) return;
     this.awaitingLeave.add(fileId);
     const watch = effect(
@@ -163,10 +173,43 @@ export class AutoDownloadService {
         if (session.playingHereFileId() === fileId) return;
         watch.destroy();
         this.awaitingLeave.delete(fileId);
-        untracked(() => void this.onItemCompleted(fileId));
+        untracked(() => void run());
       },
       { injector: this.injector },
     );
+  }
+
+  private readonly removing = new Set<number>();
+
+  /** "Remove once watched" for the downloads the user asked for; the automatic ones go through {@link deleteWatched}. */
+  private removeFinished(): void {
+    if (!this.settings.removeWatched()) return;
+    const sync = this.injector.get(OfflinePlaybackSyncService);
+    for (const t of this.downloads.tasks()) {
+      if (t.status !== 'ready' || t.book || t.auto || t.kept || this.removing.has(t.id)) continue;
+      const since = sync.progressFor(t).watchedSince;
+      // A film downloaded to watch again is not "watched" until it is finished anew.
+      if (!since || since < (Date.parse(t.createdAt) || t.id)) continue;
+      this.removing.add(t.id);
+      untracked(() => void this.onceLeft(t.mediaFileId, () => this.removeWithUndo(t)));
+    }
+  }
+
+  private removeWithUndo(task: DownloadTask): void {
+    const translate = this.injector.get(TranslateService);
+    const timer = setTimeout(() => {
+      this.removing.delete(task.id);
+      void this.downloads.deleteDownload(task);
+    }, UNDO_MS);
+    const title = [task.media?.title, task.episodeLabel].filter(Boolean).join(' · ');
+    this.injector.get(ToastService).info(translate.instant('downloads.removing_watched', { title }), UNDO_MS, {
+      label: translate.instant('common.undo'),
+      run: () => {
+        clearTimeout(timer);
+        this.cache.save(this.cache.load().map((t) => (t.id === task.id ? { ...t, kept: true } : t)));
+        this.removing.delete(task.id);
+      },
+    });
   }
 
   /** Enumerate autoDownload playlists, download what's missing, delete what's watched. */
