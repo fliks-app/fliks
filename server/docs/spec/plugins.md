@@ -168,14 +168,19 @@ The contract is `provider-plugins.md`; these rules are the part the plugin pipel
 79. Core searches in progress: `DownloadState` (rule 33, `download.progress`, `GET /api/acquisition/progress`) gains `searching`, and every entry gains `size` (bytes, null while unknown: a transfer carries its queue row's size, placeholders and searches null). A core search of a target (in `Sweeps::acquire`, the sweep and grab-best) is listed from once the in-flight check passed and providers with routes exist, until `acquire` returns (success, skip, error or panic), with ref `search:<groupId>:<itemId>` (empty strings for none) and, for a series, the `seasonNumber` and `episodeNumber` of its unit. The searches are an in-memory set apart from the `pending:` placeholders and do NOT count as in flight (rule 67 and `acquisition.inFlight` ignore them). One snapshot (queue open rows + placeholders + searches) feeds both the SSE push and the seed route.
 80. Import diagnosis and manual import (rule 74 keys `importReport`, `manualImport`, each a declared POST route). `POST /api/acquisition/queue/:id/import-report` (`queue.manage`, library gate) takes an open `import_failed` row or a closed `failed` row (not deleted) of a still-installed plugin that declares `importReport`: 404 unknown or other library, 409 otherwise (state not allowed, or no such action). It calls the provider route with `{ref}` and answers its JSON reduced to `{files: [{path, size, verdict: imported|refused|skipped, reason, code}], log: [string]}` (`code` the provider's reason code, one of `sample`, `archive_not_extracted`, `not_downloaded`, `not_media`, `not_wished`, `host_refused`, `imported`, `host_placed_nothing`, passed through, null when absent; at most 1000 files and 500 log lines; any other verdict reads as `skipped`). `POST /api/acquisition/queue/:id/manual-import` (`queue.manage`) with body `{files: [path]}` (1-1000 paths, else 400) takes only an open `import_failed` row (409 for any other state, closed rows included; 404 unknown), calls the provider's `manualImport` route with `{ref, files}`, answers 204 and journals `manual_import` (rule 77); the row changes through the provider's next `queue.set`.
 81. Watched sync (`Since fliks 7.4.0.`; WIT interface `watched`, scopes `watched:read` and `watched:write`). The core keeps `plugin_user_links("pluginId", "userId", "linkedAt")`, primary key `("pluginId", "userId")`, written only by `POST` and `DELETE /api/me/plugin-links/:pluginId` (rule 82) and by uninstalling the plugin (rule 20); the user's deletion cascades. Every `watched` call is bound to the calling plugin (rule 30), checks its scope first, and `watched-list` and `watched-set` then answer `ERR_DENIED` (`user <id> has not linked this plugin`) for a user without a row: the consent is checked on every call. No domain event carries watched data (rules 46, 52).
-    - `linked-users` answers the ids of the plugin's rows whose user is enabled, by id; it needs `watched:read` or `watched:write`.
+    - `linked-users` answers the ids of the plugin's rows whose user is enabled, by id; it needs one of `watched:read`, `watched:write`, `ratings:read` and `ratings:write`.
     - `watched-list(user-id, after-id, limit)` pages `playback_history` by its `id` (`limit` clamped to 1..500; ties at one instant cannot skip or loop): the rows with `id > after-id`, `source IS NULL` (what the user played here, never what a plugin wrote, so a play pulled from one service never reaches another), whose media is a `movie` or a `series` episode (a grouped item with a number) holding at least one external id, and that are not part of the unsettled tail (the page stops before the first core row of the user inserted in the last 5 seconds (`playback_history."createdAt"`, the insertion time, not the client-reported `playedAt`), so a lower id committing late is never skipped), oldest `id` first. Each is `watch-play {ids, episode-ids, season, episode, played-at-ms}` with every external id of the media (`media_external_ids`, `provider` as namespace), `episode-ids` the ids of the episode itself (`item_external_ids`, empty for a movie or an episode without any), the season and episode numbers for an episode and none for a movie, `played-at-ms` the row's `playedAt`. `next-after-id` is the last returned `id`, `after-id` for an empty page. Only completions sync (they are what `playback_history` logs, `playback-state.md` rule 18a): un-watching and positions do not.
     - `watched-set(user-id, play)` resolves the title as the Emby import does (`media-servers.md`), an episode first by its own ids: the first of `play.episode-ids` among `tmdb`, `tvdb` and `imdb` that names an item (`item_external_ids`) of a media the user can open, whatever `ids`, `season` and `episode` say, those numbers being optional then (services number episodes differently, TMDB against TVDB or XEM). Failing that, the first of `play.ids` among `tmdb`, `tvdb` and `imdb` that names a `movie` (no `season` and no `episode`) or a `series` (both set, the episode being the item numbered `episode` of the group numbered `season`); one of the two numbers alone is `ERR_VALIDATION`. It acts on every media holding that id in a library the user can open (`libraries.md` rules 30-34), never on a copy the user cannot access; a title no such library holds answers `false`. Per resolved item (serialised per `(user, item)`): it is a no-op when a `playback_history` row of `(user, item)` has `playedAt >= played-at-ms` (an equal instant is already synced). Otherwise, when the state's `lastPlayedAt` is before the play, it upserts the state as completed through the heartbeat writer (`positionSeconds` 0, `lastPlayedAt` and `playedAt` the play's instant, the file kept) and removes the item from the user's auto playlists; when the state's `lastPlayedAt` is at or after the play, state and resume point stay untouched. Either way it appends a `playback_history` row with `"playedAt"` the play's instant and `source = 'plugin:<pluginId>'` (`playback-state.md` rule 18b). It answers `true` when any item changed.
     - `playback_history."source"` is `text`, NULL for every core write, `plugin:<id>` otherwise.
     - Compatibility as rule 76: the interface is a new import of the package `fliks:plugin@3.0.0`, a plugin that calls it needs a `fliks` range from the release in its `Since` lines (checked by `xtask verify`), no `pluginApi` bump.
-82. Connected accounts. `GET /api/me/plugin-links` answers the viewer's `[{pluginId, linkedAt}]`. `POST /api/me/plugin-links/:pluginId` (consent; idempotent) answers `200 {pluginId, linkedAt}` and needs a registered plugin that declares a contribution in the slot `account.connections` whose action routes to one of its `account-link` pages (rule 83) and holds `watched:read` or `watched:write` (404 `PLUGIN_NOT_FOUND` for an unknown plugin, 400 `PLUGIN_NOT_LINKABLE` otherwise). `DELETE /api/me/plugin-links/:pluginId` answers 204, whether or not a row existed. All three are `SessionAuthed` and act on the viewer only. The client page calls the plugin's routes (below), then records or drops the consent: it records it when `start` (`apiKey`) or `poll` (`device`) reports the account linked, and drops it before calling `disconnect`.
+82. Connected accounts. `GET /api/me/plugin-links` answers the viewer's `[{pluginId, linkedAt}]`. `POST /api/me/plugin-links/:pluginId` (consent; idempotent) answers `200 {pluginId, linkedAt}` and needs a registered plugin that declares a contribution in the slot `account.connections` whose action routes to one of its `account-link` pages (rule 83) and holds a `watched` or `ratings` scope (404 `PLUGIN_NOT_FOUND` for an unknown plugin, 400 `PLUGIN_NOT_LINKABLE` otherwise). `DELETE /api/me/plugin-links/:pluginId` answers 204, whether or not a row existed. All three are `SessionAuthed` and act on the viewer only. The client page calls the plugin's routes (below), then records or drops the consent: it records it when `start` (`apiKey`) or `poll` (`device`) reports the account linked, and drops it before calling `disconnect`.
 83. `account-link` pages. The slot `account.connections` renders one card per contribution whose action routes to an `account-link` page (rule 10); the card's name is the contribution's `labelKey` and its texts come from the plugin's `i18n` (the contribution `labelKey`, the page's optional `descriptionKey`), the core knows no service name. The routes are plugin routes (rule 36, principal `delegated(<user>)`): `status` GET answers `{linked: bool, syncedAt?: ISO string, count?: number}`; `start` POST in mode `device` answers `{userCode, verificationUrl, interval, expiresIn}` (seconds) and in mode `apiKey` takes `{apiKey}` and answers `{linked: true}` or fails with a 4xx; `poll` POST (`device`) answers `{status: 'pending'|'linked'|'expired'|'denied', interval?}` and the client polls every `interval` seconds until it is not `pending`; `disconnect` POST answers `{}`. The page works on every client, TV included.
 84. Podcasts (`podcasts.md`). A provider declaring the `podcast` kind serves the show and its episodes; an acquisition provider whose source `kinds` hold `podcast` fulfils the wants of episodes through the sweep of rule 66: the target is one episode (`kind` `podcast`, family `audio`, the show's external ids, `scope` one unit with `item-id`, `title`, `air-date`, `number` and `duration-ms`), so the provider's `item` route is called with the item id. The provider finds the episode in its feed from the show's ids and the unit, answers its enclosure as the release (`downloadUrl` the enclosure URL), and its `grab` downloads it and calls `library.ingestEpisode` (scope `ingest:write`) with the file and the episode in `item-id`; the core pairs the file to it, else by the enclosure file name and the title (`podcasts.md` rule 7). `ui.releasePicker` names the kind `podcast` with the levels `work` and `item`; the sweep calls `item` for an episode. `acquisition.candidates` also lists one want-less target (no `want`, empty `scope`) per followed show, which the sweep never searches, so a provider can list what is followed. `releases.score` of a podcast answers every release allowed in the order given; `releases.match` serves no podcast; `media.resolveOrCreate` serves `podcast` (rule 62). A show's `artwork` is stored through the guarded image fetch (https, any host) as its poster.
+85. Ratings sync (`Since fliks 7.8.0.`; WIT interface `ratings`, scopes `ratings:read` and `ratings:write`): the users' own ratings (`ratings.md`), under the consent of rule 81 (`ERR_DENIED` for a user who has not linked the plugin or is disabled; `watched.linked-users` lists them).
+    - `ratings-list(user-id, after, limit)` pages `user_ratings` by `rev`, the change cursor (`limit` clamped to 1..500): the rows with `source IS NULL`, so what the user rated or cleared here and never what a sync wrote. `value` none is a cleared rating. Rows from the first one changed less than 5 s ago on wait for the next call, since a lower `rev` may still commit. A row the wire cannot name is left out: a media with no external id, or an item with neither a number nor ids of its own.
+    - A rating names its work by `kind` and `ids`, a piece of it by `unit` (`group` the season or the disc, `number` the episode, track or issue, `label` the issue as in an acquisition unit) and the item by `item-ids` (`item_external_ids`; for a track its recording as `musicbrainz` and its `isrc`).
+    - `rating-set(user-id, rating)` rates every copy the user can open: for a `series` or an `album` the items of the first of `item-ids` that names any, else `unit` in every media holding the first of `ids` that one does. `item-ids` that match nothing, with no `unit`, rate nothing. `value` is 1 to 10, none clears; a video unit follows rule 31; anything else is `ERR_VALIDATION`. The row's `source` is `plugin:<id>` and `ratings.md` rule 5 decides whether it applies.
+    - Compatibility as rule 76.
 
 ## SQL
 
@@ -631,7 +636,7 @@ interface watched {
   /// `next-after-id` is the cursor of the next call; fewer plays than `limit` is the end.
   record watch-page { plays: list<watch-play>, next-after-id: u64 }
 
-  /// The users who linked this plugin; needs `watched:read` or `watched:write`.
+  /// The users who linked this plugin; needs one of the `watched` or `ratings` scopes.
   /// Since fliks 7.4.0.
   linked-users: func() -> result<list<u32>, host-error>;
   /// The completions the core logged for `user-id` with a history id above `after-id`, oldest first, at most `limit`
@@ -642,6 +647,36 @@ interface watched {
   /// changed (no title matches, or each has a play at that instant or later); needs `watched:write`.
   /// Since fliks 7.4.0.
   watched-set: func(user-id: u32, play: watch-play) -> result<bool, host-error>;
+}
+
+/// Optional import (the manifest `fliks` names the release): the ratings of the users who linked this plugin
+/// (`watched.linked-users`); both calls answer `ERR_DENIED` for a user who has not.
+interface ratings {
+  use types.{host-error, external-id, kind, unit-ref};
+
+  /// One rating: `ids` name the work of `kind`, `unit` a piece of it (`group` alone a season; `group` and `number` an
+  /// episode, or a disc and its track; `number` and `label` a comic issue), none the whole work. `item-ids` are the ids of
+  /// the item itself: `tmdb`, `tvdb` and `imdb` for an episode, `musicbrainz` (the recording) and `isrc` for a track.
+  /// `value` is 1 to 10, none a cleared rating.
+  record rating {
+    kind: kind,
+    ids: list<external-id>,
+    unit: option<unit-ref>,
+    item-ids: list<external-id>,
+    value: option<u32>,
+    rated-at-ms: s64,
+  }
+  /// `next-after` is the cursor of the next call; fewer ratings than `limit` is the end.
+  record rating-page { ratings: list<rating>, next-after: u64 }
+
+  /// What `user-id` rated or cleared on this server since the cursor `after`, oldest change first, at most `limit`
+  /// (1 to 500); never a rating a plugin wrote; needs `ratings:read`.
+  /// Since fliks 7.8.0.
+  ratings-list: func(user-id: u32, after: u64, limit: u32) -> result<rating-page, host-error>;
+  /// Writes `rating` on what it names in the libraries `user-id` can open; false when nothing changed (no match, or
+  /// each has a rating as recent); needs `ratings:write`.
+  /// Since fliks 7.8.0.
+  rating-set: func(user-id: u32, rating: rating) -> result<bool, host-error>;
 }
 
 interface guest {
@@ -817,6 +852,7 @@ world plugin {
   import log;
   import notify;
   import watched;
+  import ratings;
   export guest;
 }
 

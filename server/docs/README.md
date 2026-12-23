@@ -20,6 +20,8 @@ Books: [`spec/books.md`](spec/books.md) (the `book` kind, editions and their fac
 
 Reader annotations: [`spec/annotations.md`](spec/annotations.md) (bookmarks and highlights of a text item, routes, limits).
 
+Own ratings: [`spec/ratings.md`](spec/ratings.md) (a user's ratings of any media, group or item, routes, which write wins).
+
 Item delivery: [`spec/item-delivery.md`](spec/item-delivery.md) (audio and text items: item resolve and playback-info, resolver parts, `itemId` on playback routes, progression, finished rules).
 
 Music: [`spec/music.md`](spec/music.md) (the `album` kind, release groups, releases and tracks, credits, works, ratings, the music id namespaces, the records a music provider answers and the resolution of an artist).

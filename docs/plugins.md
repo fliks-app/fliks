@@ -246,6 +246,10 @@ policy `read:Media` so every user may call them. The core records the user's con
 pulled from one service is never pushed to another. The calls are new in a release: a plugin that uses
 them states that release as the lower bound of its `fliks` range.
 
+The scopes `ratings:read` and `ratings:write` (`fliks_plugin_sdk::ratings`) do the same for the users' own
+ratings, 1 to 10, of every kind: a work, a season, an episode, a track or an issue. The same card and
+consent apply, a rating written by a plugin is never listed back, and the newest rating wins.
+
 ### Ingest and scoring shapes
 
 `library.ingest` and `releases.score` changed shape in the same release: `transfer` has a third

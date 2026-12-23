@@ -150,6 +150,22 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
     )
     .execute(&mut *c)
     .await?;
+    // Of two ratings of the whole work by one user, the newest stays.
+    sqlx::query(
+        r#"DELETE FROM user_ratings r USING user_ratings o
+           WHERE r."mediaId" IN ($1, $2) AND o."mediaId" IN ($1, $2) AND r."mediaId" <> o."mediaId"
+             AND r."userId" = o."userId" AND num_nonnulls(r."groupId", r."itemId", o."groupId", o."itemId") = 0
+             AND (r."ratedAt", r.rev) < (o."ratedAt", o.rev)"#,
+    )
+    .bind(from)
+    .bind(into)
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(r#"UPDATE user_ratings SET "mediaId" = $2 WHERE "mediaId" = $1"#)
+        .bind(from)
+        .bind(into)
+        .execute(&mut *c)
+        .await?;
     sqlx::query!(
         r#"UPDATE wants SET "mediaId" = $2 WHERE "mediaId" = $1
              AND NOT EXISTS (SELECT 1 FROM wants y WHERE y."mediaId" = $2 AND y.family = wants.family
@@ -252,6 +268,7 @@ mod tests {
         "requests",
         "subtitle_blacklist",
         "subtitle_files",
+        "user_ratings",
         "wants",
     ];
     /// Left to cascade: the attach on the holder and the cleanup job derive them again, a book
@@ -377,6 +394,9 @@ mod tests {
                  VALUES (1, 1, 60, false);
                INSERT INTO likes ("userId", "mediaId") VALUES (1, 1), (1, 2), (2, 1);
                INSERT INTO likes ("userId", "mediaId", "itemId") VALUES (1, 1, 1);
+               INSERT INTO user_ratings ("userId", "mediaId", "itemId", rating, "ratedAt") VALUES
+                 (1, 1, NULL, 9, '2026-01-02'), (1, 2, NULL, 4, '2026-01-01'), (1, 1, 1, 7, '2026-01-01'),
+                 (2, 1, NULL, 3, '2026-01-01'), (2, 2, NULL, 5, '2026-01-02');
                INSERT INTO content_recommendations ("senderId", "recipientId", "mediaId")
                  VALUES (1, 2, 1);
                INSERT INTO cleanup_exclusions ("mediaId") VALUES (1), (2);
@@ -403,6 +423,13 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(counts, (1, 3, 1, 2, 2, 0));
+        let ratings: Vec<(i32, Option<i32>, i16)> = sqlx::query_as(
+            r#"SELECT "userId", "itemId", rating FROM user_ratings WHERE "mediaId" = 2 ORDER BY 1, 2"#,
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(ratings, [(1, Some(1), 7), (1, None, 9), (2, None, 5)]);
     }
 
     #[sqlx::test(migrations = false)]

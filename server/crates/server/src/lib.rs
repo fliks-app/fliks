@@ -56,6 +56,7 @@ pub mod profiles;
 pub mod push;
 pub mod qoe;
 pub mod queue;
+pub mod ratings;
 pub mod remote;
 pub mod requests;
 pub mod roles;

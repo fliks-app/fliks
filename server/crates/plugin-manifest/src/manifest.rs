@@ -80,7 +80,7 @@ const PROCESS_KEYS: [&str; 13] = [
     "checklist",
     "network",
 ];
-pub const SCOPES: [&str; 12] = [
+pub const SCOPES: [&str; 14] = [
     "media:read",
     "media:create",
     "acquisition:candidates",
@@ -93,6 +93,8 @@ pub const SCOPES: [&str; 12] = [
     "notify:users",
     "watched:read",
     "watched:write",
+    "ratings:read",
+    "ratings:write",
 ];
 
 fn s(v: &Value) -> Option<&str> {

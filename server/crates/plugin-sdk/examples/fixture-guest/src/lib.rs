@@ -615,6 +615,66 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 &play,
             ))
         }
+        "ratings/list" => {
+            let n = |k: &str| {
+                req.query(k)
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(0)
+            };
+            let page =
+                fliks_plugin_sdk::ratings::list(n("user") as u32, n("after"), n("limit") as u32);
+            host_result(page.map(|p| {
+                let ids = |l: &[t::ExternalId]| -> Vec<Json> {
+                    l.iter().map(|i| json!([i.provider, i.value])).collect()
+                };
+                let ratings: Vec<Json> = p
+                    .ratings
+                    .iter()
+                    .map(|r| {
+                        let unit = r.unit.as_ref();
+                        json!({ "kind": r.kind, "ids": ids(&r.ids), "itemIds": ids(&r.item_ids),
+                                "group": unit.and_then(|u| u.group), "number": unit.and_then(|u| u.number),
+                                "label": unit.and_then(|u| u.label.clone()), "value": r.value,
+                                "ratedAtMs": r.rated_at_ms })
+                    })
+                    .collect();
+                json!({ "ratings": ratings, "next": p.next_after })
+            }))
+        }
+        "ratings/set" => {
+            // `id` and `itemId` are `provider:value`.
+            let ids = |k: &str| -> Vec<t::ExternalId> {
+                req.query(k)
+                    .and_then(|v| v.split_once(':'))
+                    .map(|(p, v)| t::ExternalId {
+                        provider: p.into(),
+                        value: v.into(),
+                    })
+                    .into_iter()
+                    .collect()
+            };
+            let num = |k: &str| req.query(k).and_then(|v| v.parse::<u32>().ok());
+            let (group, number) = (num("group"), num("number").map(f64::from));
+            let label = req.query("label").map(str::to_owned);
+            let rating = fliks_plugin_sdk::ratings::Rating {
+                kind: req.query("kind").unwrap_or("movie").into(),
+                ids: ids("id"),
+                unit: (group.is_some() || number.is_some()).then_some(t::UnitRef {
+                    group,
+                    number,
+                    end_number: None,
+                    label,
+                    absolute: None,
+                }),
+                item_ids: ids("itemId"),
+                value: num("value"),
+                rated_at_ms: req.query("at").and_then(|v| v.parse().ok()).unwrap_or(0),
+            };
+            host_result(fliks_plugin_sdk::ratings::set(
+                num("user").unwrap_or(0),
+                &rating,
+            ))
+        }
         "emit" => host_result(host::events_emit_own(
             "ping",
             r#"{"n":1}"#,

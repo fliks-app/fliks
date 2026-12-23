@@ -6021,6 +6021,28 @@
         }
       }
     },
+    "/api/ratings": {
+      "put": {
+        "tags": [
+          "crate::ratings"
+        ],
+        "operationId": "rating_set",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/ratings/{mediaId}": {
+      "get": {
+        "tags": [
+          "crate::ratings"
+        ],
+        "operationId": "ratings_of",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/remote/ack": {
       "post": {
         "tags": [

@@ -493,6 +493,7 @@ mod tests {
         };
         assert_eq!(at("notify", "notify-users"), Some((7, 1, 0)));
         assert_eq!(at("watched", "watched-set"), Some((7, 4, 0)));
+        assert_eq!(at("ratings", "rating-set"), Some((7, 8, 0)));
         assert_eq!(at("host", "library-ingest"), Some((7, 2, 0)));
         assert_eq!(at("host", "releases-score"), Some((7, 2, 0)));
         assert_eq!(at("host", "library-ingest-from"), Some((7, 5, 0)));

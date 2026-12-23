@@ -1,4 +1,4 @@
-//! `/api/me/plugin-links` (`plugins.md` rule 82): the viewer's consent to a plugin's `watched` calls.
+//! `/api/me/plugin-links` (`plugins.md` rule 82): the viewer's consent to a plugin's `watched` and `ratings` calls.
 use super::install::ie;
 use super::routes::Bail;
 use crate::http::{auth::SessionAuthed, validate::PathParams};
@@ -68,7 +68,15 @@ fn routes_to_account_link(manifest: &Value, id: &str, c: &Value) -> bool {
         })
 }
 
-/// A registered plugin with a card in Connected accounts and a `watched` scope.
+/// The scopes whose calls read or write a linked user's data.
+pub(super) const SCOPES: &[&str] = &[
+    "watched:read",
+    "watched:write",
+    "ratings:read",
+    "ratings:write",
+];
+
+/// A registered plugin with a card in Connected accounts and one of `SCOPES`.
 async fn linkable(st: &AppState, id: &str) -> Res<()> {
     let registered = st.plugins.registry.get(id).ok_or_else(|| {
         ie(
@@ -85,10 +93,7 @@ async fn linkable(st: &AppState, id: &str) -> Res<()> {
     let scoped = super::packages::granted_scopes(&st.db, id)
         .await
         .map_err(fail)?
-        .is_some_and(|s| {
-            s.iter()
-                .any(|s| s == "watched:read" || s == "watched:write")
-        });
+        .is_some_and(|s| s.iter().any(|s| SCOPES.contains(&s.as_str())));
     if carded && scoped {
         return Ok(());
     }

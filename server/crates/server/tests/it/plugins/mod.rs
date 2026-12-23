@@ -13,6 +13,7 @@ mod pickers;
 mod provider;
 mod provider_host;
 mod queue;
+mod ratings;
 mod restore;
 mod roles;
 mod runtime;

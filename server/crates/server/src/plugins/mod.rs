@@ -21,6 +21,7 @@ pub mod notify;
 pub mod outbound;
 pub mod packages;
 pub mod provider;
+pub mod ratings;
 mod register;
 pub mod registry;
 pub mod routes;
