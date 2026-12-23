@@ -14,11 +14,12 @@ import {
 } from '../../../core/services/download-settings.service';
 import { Capacitor } from '@capacitor/core';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
+import { DownloadRulesComponent } from '../../../shared/components/download-rules/download-rules';
 import { DeviceService } from '../../../core/services/device.service';
 
 @Component({
   selector: 'app-storage-settings',
-  imports: [TvSelectDirective, FormsModule, TranslatePipe],
+  imports: [TvSelectDirective, FormsModule, TranslatePipe, DownloadRulesComponent],
   templateUrl: './storage-settings.html',
 })
 export class StorageSettingsPageComponent {
@@ -40,7 +41,6 @@ export class StorageSettingsPageComponent {
   readonly qualityChoices = DEFAULT_QUALITY_CHOICES;
   readonly defaultQuality = this.downloadSettings.defaultQuality;
   readonly wifiOnly = this.downloadSettings.wifiOnly;
-  readonly autoCapGb = this.downloadSettings.autoCapGb;
   readonly autoNextVolume = this.downloadSettings.autoNextVolume;
   readonly autoDeleteBooks = this.downloadSettings.autoDeleteBooks;
   readonly showWifiOnly = Capacitor.isNativePlatform();
@@ -51,11 +51,6 @@ export class StorageSettingsPageComponent {
 
   onWifiOnlyChange(value: boolean) {
     this.downloadSettings.setWifiOnly(value);
-  }
-
-  onAutoCapChange(value: number | string) {
-    this.downloadSettings.setAutoCapGb(value);
-    void this.autoDownload.reconcile('settings');
   }
 
   onAutoNextVolumeChange(value: boolean) {

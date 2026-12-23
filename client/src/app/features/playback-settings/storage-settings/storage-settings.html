@@ -77,25 +77,10 @@
       </div>
     }
 
+    <div class="divider my-0"></div>
+    <app-download-rules />
+
     @if (autoDownload.enabled) {
-      <div class="divider my-0"></div>
-
-      <!-- Auto-download storage cap -->
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="font-medium">{{ 'storage_settings.auto_cap' | translate }}</p>
-          <p class="text-sm text-base-content/60">{{ 'storage_settings.auto_cap_hint' | translate }}</p>
-        </div>
-        <input
-          type="number"
-          min="0"
-          step="1"
-          class="input input-sm input-bordered w-20"
-          [ngModel]="autoCapGb()"
-          (ngModelChange)="onAutoCapChange($event)"
-        />
-      </div>
-
       <div class="flex items-center justify-between gap-4">
         <div>
           <p class="font-medium">{{ 'storage_settings.auto_next_volume' | translate }}</p>

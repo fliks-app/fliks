@@ -180,16 +180,19 @@ export class OfflinePlaybackSyncService {
   }
 
   /** Where this device left a download, for the list and its cards; reads signals. */
-  progressFor(task: DownloadTask): { positionS: number; percent: number; watched: boolean } {
+  progressFor(task: DownloadTask): { positionS: number; percent: number; watched: boolean; openedAt?: number; watchedSince?: number } {
     this.lastKnownWrites();
     const known = this.resumePositionFor(task.mediaId, task.episodeId, task.book?.itemId);
     if (!known) return { positionS: 0, percent: 0, watched: false };
-    const { positionSeconds: positionS, watchedAt } = known;
+    const { positionSeconds: positionS, watchedAt, updatedAt } = known;
     const duration = known.durationSeconds || task.durationS || 0;
+    const finished = videoFinished(positionS, duration);
     return {
       positionS,
       percent: duration ? Math.min(100, (positionS / duration) * 100) : 0,
-      watched: !!watchedAt || videoFinished(positionS, duration),
+      watched: !!watchedAt || finished,
+      openedAt: updatedAt,
+      watchedSince: watchedAt ?? (finished ? updatedAt : undefined),
     };
   }
 

@@ -7,6 +7,8 @@ import { afterLastWatched } from '../utils/after-last-watched';
 import { toSeriesQueue } from '../../shared/utils/media-play.util';
 import type { QueueItem } from './playback-queue.service';
 
+export const STALE_DAYS = 60;
+
 /** What is on the device: the downloads by show and season, with where each was left. */
 @Injectable({ providedIn: 'root' })
 export class DeviceLibraryService {
@@ -15,6 +17,20 @@ export class DeviceLibraryService {
   private readonly sync = inject(OfflinePlaybackSyncService);
 
   readonly entries = computed(() => groupDownloads(this.manager.tasks()));
+
+  private readonly ready = computed(() => this.manager.tasks().filter((t) => t.status === 'ready'));
+  private readonly videos = computed(() => this.ready().filter((t) => !t.book).map((task) => ({ task, ...this.sync.progressFor(task) })));
+  /** `entries` without what is still on its way. */
+  readonly readyEntries = computed(() => groupDownloads(this.ready()));
+  readonly continueWatching = computed(() => this.videos().filter((v) => v.positionS > 0 && !v.watched));
+  readonly watched = computed(() => this.videos().filter((v) => v.watched).map((v) => v.task));
+  /** Unwatched, and neither downloaded nor played for {@link STALE_DAYS}. */
+  readonly stale = computed(() => {
+    const since = Date.now() - STALE_DAYS * 86_400_000;
+    return this.videos()
+      .filter((v) => !v.watched && Math.max(v.openedAt ?? 0, Date.parse(v.task.createdAt) || v.task.id) < since)
+      .map((v) => v.task);
+  });
 
   /** A series' finished downloads as queue items: the series as the device knows it without the server. */
   episodeQueue(mediaId: number): QueueItem[] {
