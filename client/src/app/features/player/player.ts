@@ -3015,7 +3015,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private async refreshSidAndReload(
     op: LoadOp,
     pos: number,
-    opts: { preservePause: boolean; unmute: boolean; paused?: boolean; restart?: boolean },
+    opts: { preservePause: boolean; unmute: boolean; paused?: boolean; restart?: boolean; follow?: boolean },
   ): Promise<boolean> {
     if (!this.engine || !this.mediaFileId) return true;
     try {
@@ -3946,7 +3946,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private async recoverStream(pos: number): Promise<'done' | 'superseded'> {
     if (!this.engine || !this.mediaFileId) return 'done';
     const out = await this.loader.recover((op) =>
-      this.refreshSidAndReload(op, pos, { preservePause: true, unmute: false }),
+      this.refreshSidAndReload(op, pos, { preservePause: true, unmute: false, follow: true }),
     );
     return out === undefined ? 'superseded' : 'done';
   }
@@ -3986,7 +3986,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private async reloadAt(
     op: LoadOp,
     pos: number,
-    opts: { preservePause: boolean; unmute: boolean; restart: boolean; paused?: boolean },
+    opts: { preservePause: boolean; unmute: boolean; restart: boolean; paused?: boolean; follow?: boolean },
   ): Promise<void> {
     const engine = this.engine!;
     const at = this.reloadStartAt(pos) ?? 0;
@@ -4004,7 +4004,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         timeoutMs: RELOAD_NEGOTIATE_TIMEOUT_MS,
         start: () => {
           engine.keepFrame = opts.restart;
-          const from = op.start(at) ?? 0;
+          // A stream that played on through the negotiation resumes where it got to, not where it was asked.
+          const reached = opts.follow && this.state.advancing() ? this.reloadStartAt(engine.currentTime) : undefined;
+          const from = op.start(reached ?? at) ?? 0;
           return { url: from, load: opts.restart || from > 0 ? from : undefined };
         },
       });

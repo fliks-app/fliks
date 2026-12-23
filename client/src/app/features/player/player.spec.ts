@@ -4462,6 +4462,22 @@ describe('PlayerComponent: every load goes through the loader', () => {
   });
 });
 
+describe('PlayerComponent recovery reload', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('resumes where the old stream played on to', async () => {
+    const h = await createHarness();
+    h.state.bindEngine(h.engine as never);
+    h.engine.emit('firstFrame', undefined);
+    h.engine.emit('stateChanged', { state: 'playing' });
+    h.engine.currentTime = 110;
+
+    await h.component.recoverStream(100);
+
+    expect(h.engine.loadCalls.at(-1)?.startTime).toBe(110);
+  });
+});
+
 describe('PlayerComponent launching a download', () => {
   afterEach(() => {
     localStorage.clear();
