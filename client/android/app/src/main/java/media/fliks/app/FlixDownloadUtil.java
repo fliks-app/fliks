@@ -338,11 +338,11 @@ public class FlixDownloadUtil {
         return spec.withUri(rebuilt.build());
     }
 
-    /** DataSource.Factory for offline playback — reads from cache, falls back to HTTP. */
+    /** Offline playback reads the cache alone: a missing segment fails, and the player moves to the stream. */
     public static CacheDataSource.Factory getCacheDataSourceFactory(Context ctx) {
         return new CacheDataSource.Factory()
             .setCache(getCache(ctx))
-            .setUpstreamDataSourceFactory(buildHttpDataSourceFactory(ctx))
+            .setUpstreamDataSourceFactory(null)
             .setCacheWriteDataSinkFactory(null);  // read-only from cache
     }
 
