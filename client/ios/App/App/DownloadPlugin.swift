@@ -92,9 +92,9 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// counts are unreliable for aggregate tasks, so progress is derived from
     /// loaded time-ranges and cached here for `getDownloads`.
     private var progressById: [String: Float] = [:]
-    /// Seconds from the start the unfinished bundle holds, and its size, last measured.
-    private var playableById: [String: Double] = [:]
+    /// Size of the unfinished bundle when last measured, and the whole size it implied.
     private var bytesById: [String: Int] = [:]
+    private var totalById: [String: Int] = [:]
     private var measuredAt: [String: Date] = [:]
     /// What the device is connected to; nil until the monitor says.
     private var path: NWPath?
@@ -339,12 +339,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func describe(_ id: String, _ state: String) -> [String: Any] {
         let progress = progressById[id] ?? 0
         var data: [String: Any] = ["id": id, "progress": Int(progress), "state": state]
-        if let playable = playableById[id] { data["playableUntilS"] = playable }
-        if let bytes = bytesById[id] {
-            data["bytesDone"] = bytes
-            // HLS gives no length up front: the total is what the share done so far implies.
-            if progress >= 1 { data["bytesTotal"] = Int(Double(bytes) * 100 / Double(progress)) }
-        }
+        if let bytes = bytesById[id] { data["bytesDone"] = bytes }
+        if let total = totalById[id] { data["bytesTotal"] = total }
         return data
     }
 
@@ -352,10 +348,14 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func measure(_ id: String) {
         guard Date().timeIntervalSince(measuredAt[id] ?? .distantPast) >= 5, let url = resolvedAssetURL(id: id) else { return }
         measuredAt[id] = Date()
+        // HLS gives no length up front: the total is what the share done at this moment implies.
+        let progress = Double(progressById[id] ?? 0)
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let bytes = Self.bundleSize(at: url)
             DispatchQueue.main.async {
-                if self?.entry(id) != nil { self?.bytesById[id] = bytes }
+                guard let self, self.entry(id) != nil else { return }
+                self.bytesById[id] = bytes
+                if progress >= 1 { self.totalById[id] = Int(Double(bytes) * 100 / progress) }
             }
         }
     }
@@ -682,9 +682,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         DispatchQueue.main.async { [weak self] in
             defer { call.resolve() }
             guard let self, let index = self.queue.firstIndex(where: { $0.id == id }) else { return }
+            let onWifiSession = !self.usesCellular(self.queue[index])
             self.queue[index].allowsCellular = true
-            // Its task sits on the Wi-Fi session: a new one takes it over.
-            if let task = self.activeTasks[id] {
+            // A task on the Wi-Fi session is handed to a new one.
+            if onWifiSession, let task = self.activeTasks[id] {
                 self.requeue(id: id)
                 task.cancel()
             }
@@ -781,19 +782,12 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     ) {
         guard let id = aggregateAssetDownloadTask.taskDescription else { return }
         var loadedDuration: Double = 0
-        var playable: Double = 0
-        for range in totalTimeRangesLoaded.map(\.timeRangeValue).sorted(by: { $0.start < $1.start }) {
-            let start = CMTimeGetSeconds(range.start)
-            let duration = CMTimeGetSeconds(range.duration)
-            loadedDuration += duration
-            // Contiguous from the start only; half a second covers rounding between ranges.
-            if start <= playable + 0.5 { playable = max(playable, start + duration) }
+        for val in totalTimeRangesLoaded {
+            loadedDuration += CMTimeGetSeconds(val.timeRangeValue.duration)
         }
         let expected = CMTimeGetSeconds(timeRangeExpectedToLoad.duration)
         let progress = expected > 0 ? Float(loadedDuration / expected) * 100 : 0
         progressById[id] = progress
-        // Each rendition reports its own ranges; the first one carries the video.
-        playableById[id] = max(playableById[id] ?? 0, playable)
         measure(id)
 
         pushActivityState()
@@ -935,15 +929,15 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func forgetMeasures(_ id: String) {
         progressById.removeValue(forKey: id)
-        playableById.removeValue(forKey: id)
         bytesById.removeValue(forKey: id)
+        totalById.removeValue(forKey: id)
         measuredAt.removeValue(forKey: id)
     }
 
     private func discardBundle(id: String) {
         guard relativePathById[id] != nil else { return }
-        playableById.removeValue(forKey: id)
         bytesById.removeValue(forKey: id)
+        totalById.removeValue(forKey: id)
         if let bundle = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: bundle) }
         relativePathById.removeValue(forKey: id)
         persistAssetState()
