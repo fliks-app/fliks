@@ -46,7 +46,13 @@ describe('durable storage on a native app', () => {
     expect(readDurable(KEY)).toBe('[1]');
     localStorage.setItem(KEY, '[1');
     await loadDurable();
-    expect([readDurable(KEY), native.get(KEY)]).toEqual(['[1]', '[1]']);
+    expect([readDurable(KEY), native.get(KEY), localStorage.getItem(KEY)]).toEqual(['[1]', '[1]', null]);
+  });
+
+  it('keeps an unreadable copy that is the only one, so it still reads as unreadable', async () => {
+    localStorage.setItem(KEY, '[1');
+    await loadDurable();
+    expect([readDurable(KEY), native.has(KEY), localStorage.getItem(KEY)]).toEqual(['[1', false, '[1']);
   });
 
   it('does not bring back a list emptied while both copies exist', async () => {
