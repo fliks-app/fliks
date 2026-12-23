@@ -178,6 +178,10 @@ export class NativeDownloadTransport implements VideoTransport {
       stale: this.translate.instant('downloads.notif_stale'),
       complete: this.translate.instant('downloads.notif_complete'),
       failed: this.translate.instant('downloads.notif_failed'),
+      paused: this.translate.instant('downloads.notif_paused'),
+      timeLeft: this.translate.instant('downloads.notif_time_left', { time: '%s' }),
+      pauseAll: this.translate.instant('downloads.pause_all'),
+      resumeAll: this.translate.instant('downloads.resume_all'),
     });
   }
 
