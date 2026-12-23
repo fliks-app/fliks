@@ -19,6 +19,8 @@ struct RootView: View {
     @State private var remote = RemoteControlService.shared
     @State private var toasts = NotificationToastService.shared
     @State private var path: [Route] = []
+    /// A Top Shelf link waiting for the session to be restored.
+    @State private var deepLink: DeepLink?
     @FocusState private var railFocus: String?
     /// Off while focus is handed to the page: a focusable rail would win the focus engine's pick.
     @State private var railEnabled = false
@@ -36,6 +38,7 @@ struct RootView: View {
                 if auth.state == .signedIn { await watched.loadOverview() }
                 updateRemotePolling()
                 updateToastStream()
+                await TopShelfPublisher.refresh()
             }
             .task(id: homeRefresh.tick) {
                 if auth.state == .signedIn { await watched.loadOverview() }
@@ -43,7 +46,10 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, new in
                 updateRemotePolling()
                 updateToastStream()
-                if new == .background { wasBackgrounded = true }
+                if new == .background {
+                    wasBackgrounded = true
+                    publishTopShelf()
+                }
                 // A wake goes background, inactive, active: what moved meanwhile (the phone's progress, the server's version) shows now.
                 if new == .active, wasBackgrounded {
                     wasBackgrounded = false
@@ -52,6 +58,10 @@ struct RootView: View {
                         Task { await ServerVersion.shared.refresh() }
                     }
                 }
+            }
+            .onOpenURL { url in
+                deepLink = DeepLink(url)
+                openDeepLink()
             }
             .onChange(of: locale.lang) { _, _ in
                 toasts.stop()
@@ -105,6 +115,7 @@ struct RootView: View {
                 if newState == .signedOut || newState == .signedIn {
                     path = []
                 }
+                openDeepLink()
             }
             .onChange(of: path.count) { _, count in
                 // Back at the Home root — refetch dynamic zones so they reflect
@@ -124,6 +135,30 @@ struct RootView: View {
             .environment(playlistPicker)
             .environment(party)
             .id(locale.lang)
+    }
+
+    private func openDeepLink() {
+        guard auth.state == .signedIn, let link = deepLink else { return }
+        deepLink = nil
+        Task {
+            let route = await link.route()
+            path = [route]
+            // The page loads under a focusable rail, which would otherwise take focus and open.
+            if railShown { await handFocusToPage(after: .milliseconds(500)) }
+        }
+    }
+
+    /// Leaving the app is when the Top Shelf shows: it takes what was just played.
+    private func publishTopShelf() {
+        let app = UIApplication.shared
+        var background = UIBackgroundTaskIdentifier.invalid
+        background = app.beginBackgroundTask { app.endBackgroundTask(background) }
+        Task {
+            // The player's pause save goes out as the app leaves.
+            try? await Task.sleep(for: .seconds(1))
+            await TopShelfPublisher.refresh()
+            app.endBackgroundTask(background)
+        }
     }
 
     /// The player, the music screen and the search (whose system header lays out for the full screen) take the whole screen.

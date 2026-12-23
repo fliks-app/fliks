@@ -122,6 +122,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             clean archive
 
+      # An unsigned archive has no entitlements: the export would sign without the App Group. The extension goes first.
+      - name: Embed entitlements in the archive
+        run: |
+          app=build/FliksTV.xcarchive/Products/Applications/FliksTV.app
+          sed 's/$(FLIKS_BUNDLE_ID)/media.fliks.app/' FliksTV.entitlements > build/FliksTV.entitlements
+          codesign -f -s - --entitlements build/FliksTV.entitlements "$app/PlugIns/FliksTVTopShelf.appex"
+          codesign -f -s - --entitlements build/FliksTV.entitlements "$app"
+
       - name: Export signed IPA
         env:
           KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
@@ -136,6 +144,14 @@ jobs:
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID" \
             -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+
+      - name: Check IPA entitlements
+        run: |
+          unzip -q build/export/*.ipa -d build/ipa
+          app=$(echo build/ipa/Payload/*.app)
+          for bundle in "$app" "$app/PlugIns/FliksTVTopShelf.appex"; do
+            codesign -d --entitlements - "$bundle" 2>&1 | tee /dev/stderr | grep -q group.media.fliks.app
+          done
 
       # `altool --upload-app` is the only ASC upload path that takes an API key
       # on the command line; `notarytool` notarises, it doesn't publish. A dry

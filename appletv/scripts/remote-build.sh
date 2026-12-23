@@ -40,7 +40,7 @@ build_sim() {
   xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
     -destination "platform=tvOS Simulator,name=$SIM_NAME" \
     -derivedDataPath "$DERIVED" \
-    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" INFOPLIST_KEY_CFBundleDisplayName="$APP_NAME" \
+    FLIKS_BUNDLE_ID="$BUNDLE_ID" INFOPLIST_KEY_CFBundleDisplayName="$APP_NAME" \
     CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
     build
 }
@@ -83,7 +83,7 @@ build_device() {
     -derivedDataPath "$DERIVED" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
     DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic \
-    PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" INFOPLIST_KEY_CFBundleDisplayName="$APP_NAME" \
+    FLIKS_BUNDLE_ID="$BUNDLE_ID" INFOPLIST_KEY_CFBundleDisplayName="$APP_NAME" \
     build
 }
 
