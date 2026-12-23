@@ -301,6 +301,7 @@ impl Harness {
                 fetch,
                 keys: fliks_server::plugins::trust::official_keys(),
                 ready_wait: Duration::from_secs(15),
+                crons: false,
             },
         ));
         st.plugins.attach(&st);
@@ -419,6 +420,7 @@ impl Harness {
         self.rt().health().await
     }
 
+    /// The manifest's crons are off here: a job runs only when the test asks.
     pub async fn job(&self, name: &str, args: Option<&str>) -> Result<(), CallError> {
         self.rt().job(name, args.map(str::to_owned)).await
     }

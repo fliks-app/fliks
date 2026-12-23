@@ -101,6 +101,8 @@ pub struct Options {
     pub fetch: fetch::Fetcher,
     pub keys: trust::Keys,
     pub ready_wait: Duration,
+    /// Off in the SDK harness: a clock-driven run would make a test's own `job` call answer `Busy`.
+    pub crons: bool,
 }
 
 impl Options {
@@ -132,6 +134,7 @@ impl Options {
             fetch: fetch::Fetcher::default(),
             keys: trust::official_keys(),
             ready_wait: READY_WAIT,
+            crons: true,
         }
     }
 }
