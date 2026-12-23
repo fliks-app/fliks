@@ -58,10 +58,13 @@
       }
     </div>
 
-    @if (!isNative && !batch()) {
+    <!-- A browser save takes one file at a time. -->
+    @if (!isNative && (keepsOriginal || !batch())) {
       <div class="divider my-2"></div>
       <button
-        class="btn btn-outline justify-start gap-2 w-full"
+        class="btn justify-start gap-2 w-full"
+        [class.btn-outline]="(current() ?? preselected()) !== 'original'"
+        [class.btn-primary]="(current() ?? preselected()) === 'original'"
         [disabled]="downloading()"
         (click)="downloadOriginal()"
       >

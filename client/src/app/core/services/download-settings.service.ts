@@ -1,5 +1,6 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal } from '@angular/core';
 import { DownloadNotificationService } from './download-notification.service';
+import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 
 const STORAGE_KEY = 'downloads.maxConcurrent';
 
@@ -26,8 +27,14 @@ export class DownloadSettingsService {
   /** Transfers allowed to run at the same time. */
   readonly maxConcurrent = signal(loadMaxConcurrent());
 
+  // Looked up when read: the web transport injects this service, through its queue.
+  private readonly injector = inject(Injector);
+  private readonly storedQuality = signal(read(QUALITY_KEY, (r) => (DEFAULT_QUALITY_CHOICES as readonly string[]).includes(r) ? r : '', ''));
   /** Rung pre-selected in the quality picker and used by auto downloads; '' = best available. */
-  readonly defaultQuality = signal(read(QUALITY_KEY, (r) => (DEFAULT_QUALITY_CHOICES as readonly string[]).includes(r) ? r : '', ''));
+  readonly defaultQuality = computed(() => {
+    const quality = this.storedQuality();
+    return quality === 'original' && !this.keepsOriginal() ? '' : quality;
+  });
   /** Native only: queue downloads until an unmetered network is available. */
   readonly wifiOnly = signal(read(WIFI_ONLY_KEY, (r) => r === 'true', false));
   /** GB that auto downloads may occupy; 0 = no cap. */
@@ -48,8 +55,16 @@ export class DownloadSettingsService {
     effect(() => this.notif.setWifiOnly(this.wifiOnly()));
   }
 
+  qualityChoices(): string[] {
+    return DEFAULT_QUALITY_CHOICES.filter((c) => c !== 'original' || this.keepsOriginal());
+  }
+
+  private keepsOriginal(): boolean {
+    return this.injector.get(VIDEO_TRANSPORT).keepsOriginal;
+  }
+
   setDefaultQuality(value: string): void {
-    this.defaultQuality.set(value);
+    this.storedQuality.set(value);
     write(QUALITY_KEY, value);
   }
 

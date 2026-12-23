@@ -8,7 +8,6 @@ import { DownloadCacheService } from '../../../core/services/download-cache.serv
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ServerCacheService } from '../../../core/services/server-cache.service';
 import {
-  DEFAULT_QUALITY_CHOICES,
   DownloadSettingsService,
   MAX_CONCURRENT_CHOICES,
 } from '../../../core/services/download-settings.service';
@@ -38,7 +37,7 @@ export class StorageSettingsPageComponent {
   readonly showConcurrency = !this.device.isDesktopNative();
   readonly concurrencyChoices = MAX_CONCURRENT_CHOICES;
   readonly maxConcurrent = this.downloadSettings.maxConcurrent;
-  readonly qualityChoices = DEFAULT_QUALITY_CHOICES;
+  readonly qualityChoices = this.downloadSettings.qualityChoices();
   readonly defaultQuality = this.downloadSettings.defaultQuality;
   readonly wifiOnly = this.downloadSettings.wifiOnly;
   readonly autoNextVolume = this.downloadSettings.autoNextVolume;
