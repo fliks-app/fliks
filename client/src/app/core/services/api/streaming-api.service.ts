@@ -605,9 +605,13 @@ export class StreamingApiService {
     return res.keyframes ?? [];
   }
 
-  /** Markers and chapters of one file; null on a server without the route. */
-  async getTimeline(mediaFileId: number): Promise<Pick<PlaybackInfoResponse, 'markers' | 'chapters'> | null> {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.downloadTimeline))) return null;
+  /** False on a server older than the timeline route. */
+  hasTimeline(): Promise<boolean> {
+    return this.serverVersion.supportsWhenKnown(SERVER_SINCE.downloadTimeline);
+  }
+
+  /** Markers and chapters of one file; ask `hasTimeline` first. */
+  getTimeline(mediaFileId: number): Promise<Pick<PlaybackInfoResponse, 'markers' | 'chapters'>> {
     return firstValueFrom(
       this.http.get<Pick<PlaybackInfoResponse, 'markers' | 'chapters'>>(`/api/stream/${mediaFileId}/timeline`, {
         context: new HttpContext().set(SKIP_ERROR_TOAST, true),

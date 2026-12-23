@@ -52,14 +52,18 @@ export class DownloadAssetsService {
   private async fetchMissing(taskId: number): Promise<void> {
     const task = this.find(taskId);
     if (!task?.mediaId || !task.mediaFileId || task.book) return;
-    const previewsSettled = !!task.spriteKey || this.withoutPreviews.has(task.mediaFileId);
-    if (task.subtitlesComplete && task.chapters && previewsSettled) return;
     // The native file download is not held back by the offline interceptor.
     if (this.network.reach() === 'offline_mode') return;
     try {
+      // An older server has no timeline route: settled until it changes version.
+      const wantsTimeline = !task.chapters && (await this.api.hasTimeline());
+      const previewsSettled = !!task.spriteKey || this.withoutPreviews.has(task.mediaFileId);
+      if (task.subtitlesComplete && previewsSettled && !wantsTimeline) return;
       // The sidecar URLs carry this token, which a restart of the app forgets.
       await this.auth.ensureStreamToken(task.mediaFileId);
-      await Promise.all([this.subtitles(task), this.previews(task), this.timeline(task)]);
+      // All settled before the run ends, or the next one would overlap a fetch still going.
+      const done = await Promise.allSettled([this.subtitles(task), this.previews(task), wantsTimeline ? this.timeline(task) : null]);
+      for (const r of done) if (r.status === 'rejected') console.warn('[DL] Failed to fetch offline files:', r.reason);
     } catch (e) {
       console.warn('[DL] Failed to fetch offline files:', e);
     }
@@ -109,9 +113,7 @@ export class DownloadAssetsService {
 
   /** For a copy that did not store it at the start: an older download, a desktop original. */
   private async timeline(task: DownloadTask): Promise<void> {
-    if (task.chapters) return;
     const read = await this.api.getTimeline(task.mediaFileId);
-    if (!read) return;
     this.patch(task.id, () => ({ offlineMarkers: read.markers ?? undefined, chapters: read.chapters ?? [] }));
   }
 

@@ -6820,7 +6820,7 @@
         "tags": [
           "crate::stream"
         ],
-        "summary": "Markers, chapters and sidecar ranges of one file, for a stored copy that does not have them.",
+        "summary": "Markers and chapters of one file, for a stored copy that does not have them.",
         "operationId": "timeline",
         "responses": {
           "200": {}

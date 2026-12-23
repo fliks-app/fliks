@@ -6,7 +6,7 @@ use super::{
 use crate::{
     http::{
         AppError,
-        auth::{Authed, FileBoundAuthed, StreamAuthed},
+        auth::{FileBoundAuthed, StreamAuthed},
         validate::PathParams,
     },
     presence::parse_source_fps,
@@ -92,25 +92,23 @@ pub async fn edl(
 ) -> Result<Json<Value>, AppError> {
     a.covers(id)?;
     let file = resolve_file(&st, Some(&a.auth), id).await?;
-    Ok(Json(
-        json!({"ranges": edl_ranges(&st, &a.auth, &file).await}),
-    ))
+    let ranges: Vec<EdlRange> = if a.auth.user.edl_enabled {
+        let fps = file
+            .info
+            .as_ref()
+            .and_then(|i| i.video.first())
+            .and_then(|v| v.frame_rate.as_deref())
+            .and_then(parse_source_fps);
+        edl::read(&st, &file.absolute, fps)
+            .await
+            .unwrap_or_default()
+    } else {
+        vec![]
+    };
+    Ok(Json(json!({"ranges": ranges})))
 }
 
-async fn edl_ranges(st: &AppState, a: &Authed, file: &ResolvedFile) -> Vec<EdlRange> {
-    if !a.user.edl_enabled {
-        return vec![];
-    }
-    let fps = file
-        .info
-        .as_ref()
-        .and_then(|i| i.video.first())
-        .and_then(|v| v.frame_rate.as_deref())
-        .and_then(parse_source_fps);
-    edl::read(st, &file.absolute, fps).await.unwrap_or_default()
-}
-
-/// Markers, chapters and sidecar ranges of one file, for a stored copy that does not have them.
+/// Markers and chapters of one file, for a stored copy that does not have them.
 #[utoipa::path(get, path = "/api/stream/{mediaFileId}/timeline", responses((status = 200)))]
 pub async fn timeline(
     State(st): State<AppState>,
@@ -127,10 +125,7 @@ pub async fn timeline(
         ),
         None => (None, vec![]),
     };
-    let edl = edl_ranges(&st, &a.auth, &file).await;
-    Ok(Json(
-        json!({"markers": markers, "chapters": chapters, "edl": edl}),
-    ))
+    Ok(Json(json!({"markers": markers, "chapters": chapters})))
 }
 
 /// Keyframe times of the stored scan on the container timeline, for engines whose seeks land on one.

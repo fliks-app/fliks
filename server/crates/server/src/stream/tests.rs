@@ -582,11 +582,7 @@ async fn markers_edl_and_a_failing_markers_query(pool: PgPool) {
         call(&c, "GET", &timeline, &c.token, None).await,
         (
             200,
-            json!({
-                "markers": {"intro": {"startSeconds": 1.0, "endSeconds": 8.0}},
-                "chapters": [],
-                "edl": [{"start": 5.0, "end": 10.0, "action": "cut"}],
-            })
+            json!({"markers": {"intro": {"startSeconds": 1.0, "endSeconds": 8.0}}, "chapters": []})
         )
     );
     sqlx::query("DROP TABLE item_markers")
