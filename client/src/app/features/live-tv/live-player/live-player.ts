@@ -178,6 +178,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   readonly muted = signal(false);
   /** A retry is running (re-tune, backoff, waiting for the network): the spinner stays up. */
   readonly recovering = signal(false);
+  protected readonly waitingForNetwork = computed(() => this.recovering() && this.network.away());
   /** How far the playhead sits behind the live edge, in seconds. The one thing
    *  the engine can tell us that means anything on a stream with no duration. */
   private readonly behindLive = signal(0);
@@ -535,6 +536,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
       playhead: () => this.engine,
       isDestroyed: () => this.destroyed,
       isOnline: () => this.network.isOnline(),
+      isNetworkAway: () => this.network.away(),
       hasMedia: () => !!this.currentSessionId || !!this.session(),
       isPaused: () => this.paused(),
       isLoading: () => this.loading(),

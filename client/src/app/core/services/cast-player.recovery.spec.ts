@@ -47,7 +47,7 @@ async function setup() {
       provideZonelessChangeDetection(),
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       { provide: CastService, useValue: cast },
-      { provide: NetworkService, useValue: { isOnline: signal(true), connectivityDoubt: signal(0) } },
+      { provide: NetworkService, useValue: { isOnline: signal(true), away: signal(false), connectivityDoubt: signal(0) } },
       { provide: ToastService, useValue: toast },
       { provide: AuthService, useValue: { user: () => ({ id: 1 }) } },
       { provide: CastSettingsService, useValue: {} },

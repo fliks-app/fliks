@@ -31,6 +31,8 @@ export class NetworkService {
     if (this.server() === 'live' || !(this.lost() || this.restarting())) return 'online';
     return this.linkUp() ? 'server_down' : 'no_network';
   });
+  /** Something is cut; offline mode is the viewer's choice, not this. */
+  readonly away = computed(() => this.reach() === 'no_network' || this.reach() === 'server_down');
   /** Whether calling the server is worth it now: unlike `reach`, it drops with the link at once. */
   readonly isOnline = computed(
     () => this.reach() === 'online' && (this.linkUp() || this.server() === 'live' || this.server() === 'answered'),

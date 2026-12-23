@@ -2462,7 +2462,8 @@
       "server_down": "O servidor pode estar desligado ou a reiniciar.",
       "offline_mode": "Só é usado o que está neste dispositivo."
     },
-    "server_unreachable": "Servidor inacessível"
+    "server_unreachable": "Servidor inacessível",
+    "waiting": "A aguardar ligação"
   },
   "not_found": {
     "title": "Página não encontrada",
