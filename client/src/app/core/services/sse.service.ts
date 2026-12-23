@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, signal, computed, inject, effect, untracked, OnDestroy } from '@angular/core';
 import { Observable, Subject, filter, firstValueFrom, merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
@@ -7,6 +8,7 @@ import { ServerConfigService } from './server-config.service';
 import { AuthService } from './auth.service';
 import { DownloadProgressService } from './download-progress.service';
 import { NetworkService } from './network.service';
+import { isUnreachable } from '../interceptors/error.interceptor';
 import type { PushNotification } from './push.service';
 import type { StemMode } from './audio-player/stem-mix';
 import { MediaType } from '../enums/media-type.enum';
@@ -24,8 +26,6 @@ import type {
   PartyAnchor, PartyItem, PartyMember, PartyMessage, PartyPlayState, PartyProposal, PartySignalKind, PartySwitches, PartyUser,
 } from './api/party-api.service';
 
-
-/** A brief Wi-Fi handoff or the resume-reconnect race shouldn't flash a banner. */
 
 export interface SseEvent {
   type: string;
@@ -333,18 +333,22 @@ export class SseService implements OnDestroy {
     });
 
     effect(() => {
-      const stream = this.connected() ? 'live' : this.auth.isAuthenticated() ? 'down' : 'idle';
-      this.network.stream.set(stream);
+      const connected = this.connected();
+      const authenticated = this.auth.isAuthenticated();
+      untracked(() => {
+        const { server } = this.network;
+        if (!authenticated) server.set('idle');
+        else if (connected) server.set('live');
+        // `answered` outlives a re-dial: only a stream that was up, or a fresh session, is unanswered.
+        else if (server() === 'live' || server() === 'idle') server.set('silent');
+      });
     });
 
     // A link change is the moment to dial again, without waiting out the backoff.
-    let link: string | null = null;
     effect(() => {
-      const next = `${this.network.linkUp()}:${this.network.connectionType()}`;
-      const changed = link !== null && next !== link;
-      link = next;
+      if (this.network.linkChanges() === 0) return;
       untracked(() => {
-        if (changed && this.auth.isAuthenticated()) this.reconnect();
+        if (this.auth.isAuthenticated()) this.reconnect();
       });
     });
 
@@ -376,7 +380,7 @@ export class SseService implements OnDestroy {
   private readonly doubtEffect = effect(() => {
     if (this.network.connectivityDoubt() === 0) return;
     untracked(() => {
-      if (this.connected()) this.reconnect();
+      if (this.connected() || this.network.server() === 'answered') this.reconnect();
     });
   });
 
@@ -438,11 +442,15 @@ export class SseService implements OnDestroy {
     let ticket: string | null;
     try {
       ticket = await this.auth.mintEventTicket();
-    } catch {
-      if (generation === this.generation && !this.eventSource) this.retryLater();
+    } catch (err) {
+      if (generation !== this.generation || this.eventSource) return;
+      // Any status but a dead link's is the server answering: only the stream is missing.
+      this.network.server.set(err instanceof HttpErrorResponse && !isUnreachable(err) ? 'answered' : 'silent');
+      this.retryLater();
       return;
     }
     if (generation !== this.generation || this.eventSource) return;
+    this.network.server.set('answered');
     // Only a server without the ticket route (404) still takes `?token=`; web falls back to its cookie.
     const token = this.serverConfig.isNative ? this.auth.accessToken : null;
     if (ticket) params.set('ticket', ticket);

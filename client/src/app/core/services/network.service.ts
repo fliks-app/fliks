@@ -4,8 +4,8 @@ import type { ConnectionStatus } from '@capacitor/network';
 import { readFlag, writeFlag } from '../utils/local-flag';
 
 export type Reach = 'online' | 'no_network' | 'server_down' | 'offline_mode';
-/** `idle`: signed out, so no stream is expected. */
-export type ServerStream = 'idle' | 'live' | 'down';
+/** `idle`: signed out. `answered`: HTTP answers but no stream is open. `silent`: no answer yet. */
+export type ServerLink = 'idle' | 'live' | 'answered' | 'silent';
 export type ServerRestart = 'restarting' | 'upgrading';
 
 /** A Wi-Fi wake-up or a re-dial must not flash the offline signal. */
@@ -17,28 +17,31 @@ export class NetworkService {
   /** The OS link; wrong on a Wi-Fi without internet (Android), so a live stream outranks it. */
   readonly linkUp = signal(navigator.onLine);
   /** Fed by `SseService`. */
-  readonly stream = signal<ServerStream>('idle');
+  readonly server = signal<ServerLink>('idle');
   /** Fed by `ServerBootService`. */
   readonly restarting = signal<ServerRestart | null>(null);
   private readonly _offlineMode = signal(readFlag(OFFLINE_MODE_KEY, false));
   readonly offlineMode = this._offlineMode.asReadonly();
-  /** No stream and no reason to expect one, for longer than the grace. */
+  /** No answer and no reason to expect one, for longer than the grace. */
   private readonly lost = signal(false);
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly reach = computed<Reach>(() => {
     if (this.offlineMode()) return 'offline_mode';
-    if (this.stream() === 'live' || !(this.lost() || this.restarting())) return 'online';
+    if (this.server() === 'live' || !(this.lost() || this.restarting())) return 'online';
     return this.linkUp() ? 'server_down' : 'no_network';
   });
   /** Whether calling the server is worth it now: unlike `reach`, it drops with the link at once. */
-  readonly isOnline = computed(() => this.reach() === 'online' && (this.linkUp() || this.stream() === 'live'));
-  /** Bumped when an API call dies without an answer or the OS reports a
-   *  network change: a VPN with no underlying link keeps `isOnline` true. */
+  readonly isOnline = computed(
+    () => this.reach() === 'online' && (this.linkUp() || this.server() === 'live' || this.server() === 'answered'),
+  );
+  /** Bumped when an API call dies without an answer: a VPN with no underlying link keeps `isOnline` true. */
   readonly connectivityDoubt = signal(0);
 
   /** The OS connection type on native ('cellular', 'wifi', ...), 'unknown' elsewhere. */
   readonly connectionType = signal('unknown');
+  /** Bumped on each change of the OS link; the first native read is not one. */
+  readonly linkChanges = signal(0);
 
   private ready: Promise<unknown> = Promise.resolve();
 
@@ -51,7 +54,9 @@ export class NetworkService {
   setOfflineMode(on: boolean): void {
     writeFlag(OFFLINE_MODE_KEY, on);
     this._offlineMode.set(on);
-    if (!on) this.restartGrace();
+    if (on) return;
+    this.forgetAnswer();
+    this.restartGrace();
   }
 
   /** A fresh dial gets the full grace period: what died in the background says nothing about the server. */
@@ -60,9 +65,27 @@ export class NetworkService {
     this.syncGrace();
   }
 
+  /** An answer got before a link change or offline mode says nothing about now. */
+  private forgetAnswer(): void {
+    if (this.server() === 'answered') this.server.set('silent');
+  }
+
+  private setLink(up: boolean, type = this.connectionType()): void {
+    if (up === this.linkUp() && type === this.connectionType()) return;
+    this.linkUp.set(up);
+    this.connectionType.set(type);
+    this.forgetAnswer();
+    this.linkChanges.update((n) => n + 1);
+  }
+
+  private listenToDom(): void {
+    window.addEventListener('online', () => this.setLink(true));
+    window.addEventListener('offline', () => this.setLink(false));
+  }
+
   private syncGrace(): void {
-    const stream = this.stream();
-    if (stream === 'live' || (stream === 'idle' && this.linkUp())) {
+    const server = this.server();
+    if (server === 'live' || server === 'answered' || (server === 'idle' && this.linkUp())) {
       this.clearGrace();
       return;
     }
@@ -81,35 +104,25 @@ export class NetworkService {
 
   constructor() {
     effect(() => {
-      this.stream();
+      this.server();
       this.linkUp();
       untracked(() => this.syncGrace());
     });
-    window.addEventListener('online', () => this.linkUp.set(true));
-    window.addEventListener('offline', () => this.linkUp.set(false));
 
     // WKWebView keeps `navigator.onLine` true with no route and never fires the DOM events, so native uses the OS reachability API (lazy import keeps it out of the web bundle).
-    if (Capacitor.isNativePlatform()) {
-      this.ready = import('@capacitor/network')
-        .then(async ({ Network }) => {
-          let last = '';
-          const key = (s: ConnectionStatus) => `${s.connected}:${s.connectionType}`;
-          const s = await Network.getStatus();
-          last = key(s);
-          this.linkUp.set(s.connected);
-          this.connectionType.set(s.connectionType);
-          // Android repeats an unchanged status on every link-property update, every few seconds on some phones.
-          void Network.addListener('networkStatusChange', (s) => {
-            if (key(s) === last) return;
-            last = key(s);
-            this.linkUp.set(s.connected);
-            this.connectionType.set(s.connectionType);
-            this.reportDoubt();
-          });
-        })
-        .catch(() => {
-          /* plugin missing on this build — DOM events stay the only source */
-        });
+    if (!Capacitor.isNativePlatform()) {
+      this.listenToDom();
+      return;
     }
+    this.ready = import('@capacitor/network')
+      .then(async ({ Network }) => {
+        const first = await Network.getStatus();
+        this.linkUp.set(first.connected);
+        this.connectionType.set(first.connectionType);
+        // `setLink` drops the unchanged status Android repeats every few seconds on some phones.
+        void Network.addListener('networkStatusChange', (s: ConnectionStatus) => this.setLink(s.connected, s.connectionType));
+      })
+      // Plugin missing on this build: the DOM events are the only source.
+      .catch(() => this.listenToDom());
   }
 }

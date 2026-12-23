@@ -70,15 +70,20 @@ export class BrandingService {
   }
 
   private async fetch(key: string, fallback: Branding): Promise<void> {
+    // An answer for a server since left must not dress the current one.
+    const stale = () => key !== STORAGE_PREFIX + this.config.serverUrl();
     const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
     let branding: Branding;
     try {
       branding = await firstValueFrom(this.http.get<Branding>('/api/auth/branding', { context }));
     } catch {
-      return this.set(fallback);
+      if (!stale()) this.set(fallback);
+      return;
     }
+    if (stale()) return;
     const logoData = branding.logoUrl ? await this.readLogo(branding.logoUrl, context) : undefined;
     const known = { ...branding, ...(logoData ? { logoData } : {}) };
+    if (stale()) return;
     writeStored(key, JSON.stringify(known));
     this.set(known);
   }

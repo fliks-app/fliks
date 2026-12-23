@@ -35,7 +35,17 @@ describe('offlineInterceptor', () => {
     expect(status).toBe(0);
   });
 
+  it.each(['/api/auth/refresh', '/api/auth/download-token'])('holds back %s, which nobody asked for', (url) => {
+    const { client, http } = setup(true);
+    let status: number | undefined;
+    client.post(url, {}).subscribe({ error: (e) => (status = e.status) });
+    http.expectNone(url);
+    expect(status).toBe(0);
+  });
+
   it.each([
+    ['a sign-in', true, 'POST', '/api/auth/login'],
+    ['an OIDC exchange', true, 'POST', '/api/auth/oidc/exchange'],
     ['a sign-out the user asks for', true, 'POST', '/api/auth/logout'],
     ['anything while signed out', false, 'GET', '/api/auth/users-public'],
     ['bundled files', true, 'GET', 'i18n/en.json'],
