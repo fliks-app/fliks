@@ -46,7 +46,7 @@ jobs:
         run: |
           case "$(git log -1 --format=%s)" in 'chore(main): release '*) ;; *) exit 0 ;; esac
           .github/scripts/main-is-green.sh "$(git rev-parse HEAD^1)" "$(git rev-parse HEAD)"
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         with:
           # Personal access token instead of the default GITHUB_TOKEN
           # so the tag + release commit it creates can trigger
