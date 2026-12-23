@@ -4,7 +4,7 @@ import type { DesktopDownloads } from '@fliks/desktop-contract';
 import { desktopBridgeOrNull } from '../plugins/desktop-player.bridge';
 import { remainingLabel } from '../utils/player.utils';
 import { DownloadManagerService } from './download-manager.service';
-import { isActive } from './download-status';
+import { isActive, meanPercent } from './download-status';
 import { PushService } from './push.service';
 
 /** The desktop shell's view of the downloads: taskbar, tray, and one notification when the queue ends. */
@@ -22,7 +22,7 @@ export class DesktopDownloadsService {
     const left = this.manager.tasks().filter((t) => isActive(t.status));
     const paused = this.manager.paused();
     const idle = left.length > 0 && paused.length === left.length;
-    const percent = idle ? Math.round(paused.reduce((n, t) => n + t.progress, 0) / paused.length) : this.manager.percent();
+    const percent = idle ? meanPercent(paused) : this.manager.percent();
     const action = this.manager.pausable().length ? 'pause' : paused.length ? 'resume' : null;
     const total = this.manager.totals();
     const parts = left.length

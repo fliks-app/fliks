@@ -5,7 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService, type Episode, type Media } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
-import { isActive, type DownloadFailure, type DownloadStatus, isPausable, isTransferring } from './download-status';
+import { isActive, type DownloadFailure, type DownloadStatus, isPausable, isTransferring, meanPercent } from './download-status';
 import { AuthService } from './auth.service';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import { DownloadSettingsService } from './download-settings.service';
@@ -132,10 +132,7 @@ export class DownloadManagerService {
   readonly pausable = computed(() => this.tasks().filter((t) => !t.book && isPausable(t.status)));
   readonly paused = computed(() => this.tasks().filter((t) => t.status === 'paused'));
   /** Mean progress of the running transfers, in percent; null when none runs. */
-  readonly percent = computed(() => {
-    const running = this.tasks().filter((t) => isTransferring(t.status));
-    return running.length ? Math.round(running.reduce((n, t) => n + t.progress, 0) / running.length) : null;
-  });
+  readonly percent = computed(() => meanPercent(this.tasks().filter((t) => isTransferring(t.status))));
 
   private readonly eventsSub = merge(this.video.events, this.files.events).subscribe((e) => this.onEvent(e));
 
