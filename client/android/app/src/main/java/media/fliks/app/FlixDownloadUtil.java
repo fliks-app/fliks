@@ -124,9 +124,7 @@ public class FlixDownloadUtil {
         data.put("bytesDone", done);
         // HLS gives no length up front: the total is what the share done so far implies.
         if (percent >= 1) data.put("bytesTotal", Math.round(done * 100d / percent));
-        if (download.state == Download.STATE_COMPLETED) {
-            FlixPlayableLength.forget(download.request.id);
-        } else {
+        if (download.state != Download.STATE_COMPLETED) {
             Double playable = FlixPlayableLength.seconds(ctx, download);
             if (playable != null) data.put("playableUntilS", (double) playable);
         }
@@ -147,10 +145,7 @@ public class FlixDownloadUtil {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
                 HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) cause;
-                if (http.responseCode == 401 || http.responseCode == 403) return "refused";
-                if (http.responseCode == 404 || http.responseCode == 410) return "file_gone";
-                if (http.responseCode == 429) return "network";
-                return http.responseCode == 409 && bodyContains(http, "download_quota_reached") ? "quota" : "unknown";
+                return FlixDownloadFailure.ofStatus(http.responseCode, http.responseBody);
             }
             if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return "no_space";
             unanswered |= cause instanceof HttpDataSource.HttpDataSourceException;
@@ -244,6 +239,7 @@ public class FlixDownloadUtil {
                     if (download.state == Download.STATE_COMPLETED) {
                         clearRetries(appContext, download.request.id);
                         FlixDownloadNetwork.forget(appContext, download.request.id);
+                        events.execute(() -> FlixPlayableLength.forget(download.request.id));
                         event = "downloadComplete";
                     } else if (download.state == Download.STATE_FAILED) {
                         event = "downloadFailed";
@@ -287,15 +283,11 @@ public class FlixDownloadUtil {
         return downloadManager;
     }
 
-    private static boolean bodyContains(HttpDataSource.InvalidResponseCodeException http, String code) {
-        return new String(http.responseBody, java.nio.charset.StandardCharsets.UTF_8).contains(code);
-    }
-
     /** A 409 download_restart (the init changed, the copy mixes two encoders) or a 503 the manager gave up on: queue the request again. */
     private static boolean requeueAfterRelocation(Context ctx, Download download, Exception e) {
         if (download.state != Download.STATE_FAILED || !(e instanceof HttpDataSource.InvalidResponseCodeException)) return false;
         HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) e;
-        boolean restart = http.responseCode == 409 && bodyContains(http, "download_restart");
+        boolean restart = http.responseCode == 409 && FlixDownloadFailure.contains(http.responseBody, "download_restart");
         if (!restart && http.responseCode != 503) return false;
         DownloadRequest request = download.request;
         android.content.SharedPreferences prefs = retryPrefs(ctx);

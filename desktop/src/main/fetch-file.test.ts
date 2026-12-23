@@ -69,6 +69,9 @@ test('failures carry their reason', async (t) => {
     [409, '{"code":"download_quota_reached"}', 'quota'],
     [429, '', 'network'],
     [500, '', 'unknown'],
+    [502, '', 'network'],
+    [503, '', 'network'],
+    [504, '', 'network'],
   ] as const) {
     // A short `Retry-After`, so the capacity retries do not wait.
     const url = await serve(t, (_req, res) => void res.writeHead(status, { 'retry-after': '0.001' }).end(body));
