@@ -3268,11 +3268,11 @@
       "requests_imported_other": "{{count}} requests imported",
       "watch_history": {
         "section": "Watch history",
-        "description": "Import watched movies and episodes from your media servers.",
+        "description": "Import watched movies and episodes from your media servers, plus Emby and Jellyfin favorites.",
         "empty": "No media server yet.",
         "import_btn": "Import history",
         "import_started": "Import started for \"{{name}}\"",
-        "import_completed": "{{users}}, {{imported}}, skipped: {{skipped}}",
+        "import_completed": "{{users}}, {{imported}}, favorites: {{favorites}}, skipped: {{skipped}}",
         "import_failed": "Import failed: {{error}}"
       },
       "seerr": {

@@ -383,6 +383,7 @@ pub async fn run_watch_history(st: &AppState, payload: &Value) -> Result<Option<
                 users: s.users,
                 users_created: s.users_created,
                 imported: s.imported,
+                favorites: s.favorites,
                 skipped: s.skipped,
                 errors: s.errors.first,
                 error_count: s.errors.total,

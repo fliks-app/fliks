@@ -279,6 +279,7 @@ export class DataImportsSettingsComponent implements OnInit {
           this.translate.instant('settings.data_imports.watch_history.import_completed', {
             users: translatePlural(this.translate, 'settings.data_imports.users_created', users, { created }),
             imported: translatePlural(this.translate, 'settings.data_imports.views_imported', imported),
+            favorites: Number(event['favorites'] ?? 0),
             skipped: Number(event['skipped'] ?? 0),
           }),
         );

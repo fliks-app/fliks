@@ -141,7 +141,7 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
             let empty = vec![];
             if mode == "big" {
                 let resume = !kind.is_empty() || resumable(&q);
-                if resume || *uid != "u1" {
+                if resume || *uid != "u1" || favorite(&q) {
                     return json_res(200, page(&[], &q));
                 }
                 let all: Vec<Value> = (0..1100)
@@ -152,6 +152,8 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
             }
             let which = if !kind.is_empty() {
                 "resume"
+            } else if favorite(&q) {
+                "favorites"
             } else if q.contains_key("IsPlayed") {
                 "played"
             } else {
@@ -162,6 +164,10 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
         }
         _ => json_res(404, json!({})),
     }
+}
+
+fn favorite(q: &HashMap<String, String>) -> bool {
+    q.get("Filters").is_some_and(|f| f == "IsFavorite")
 }
 
 fn resumable(q: &HashMap<String, String>) -> bool {
@@ -933,7 +939,8 @@ async fn history_follows_the_resume_rules(pool: PgPool, kind: &str) {
             users: 2,
             users_created: 1,
             imported: 6,
-            skipped: 6,
+            favorites: 4,
+            skipped: 8,
             errors: vec![],
             error_count: 0,
             unmapped: vec![],
@@ -975,6 +982,27 @@ async fn history_follows_the_resume_rules(pool: PgPool, kind: &str) {
             .await
             .unwrap();
     assert_eq!(eps, 2);
+    let likes: Vec<(String, Option<i32>, Option<i32>)> = sqlx::query_as(
+        r#"SELECT m.title, g."number", i."number" FROM likes l JOIN media m ON m.id = l."mediaId"
+           LEFT JOIN items i ON i.id = l."itemId"
+           LEFT JOIN item_groups g ON g.id = COALESCE(l."groupId", i."groupId")
+           WHERE l."userId" = $1 ORDER BY l.id"#,
+    )
+    .bind(existing)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let series = likes[1].0.clone();
+    assert_eq!(
+        likes,
+        [
+            ("Movie 1".to_owned(), None, None),
+            (series.clone(), None, None),
+            (series.clone(), Some(1), None),
+            (series, Some(1), Some(2)),
+        ],
+        "movie, series, season, episode"
+    );
     let d: String = sqlx::query_scalar(r#"SELECT to_char("lastPlayedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM playback_states ps JOIN items i ON i.id = ps."itemId" JOIN media m ON m.id = i."mediaId" WHERE m.title = 'Movie 3'"#).fetch_one(&pool).await.unwrap();
     assert_eq!(d, "2024-03-04", "DateCreated fallback");
     // The created account sees the default role's libraries
@@ -999,6 +1027,7 @@ async fn history_follows_the_resume_rules(pool: PgPool, kind: &str) {
         &again[2],
         SseEvent::WatchHistoryImportCompleted {
             users_created: 0,
+            favorites: 0,
             ..
         }
     ));

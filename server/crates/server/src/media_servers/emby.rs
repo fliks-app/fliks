@@ -13,6 +13,7 @@ pub enum Mode {
     Played,
     Resumable,
     Resume,
+    Favorite,
 }
 
 pub struct Conn {
@@ -172,8 +173,12 @@ impl Conn {
         mode: Mode,
         offset: usize,
     ) -> Result<(Vec<Item>, usize), String> {
+        let types = match mode {
+            Mode::Favorite => "Movie,Series,Season,Episode",
+            _ => "Movie,Episode",
+        };
         let mut q = vec![
-            ("IncludeItemTypes", "Movie,Episode".to_owned()),
+            ("IncludeItemTypes", types.to_owned()),
             (
                 "Fields",
                 "ProviderIds,UserData,ParentIndexNumber,IndexNumber,SeriesName,SeriesId,\
@@ -188,6 +193,7 @@ impl Conn {
             Mode::Played => q.push(("IsPlayed", "true".into())),
             Mode::Resumable if self.jellyfin => q.push(("Filters", "IsResumable".into())),
             Mode::Resumable => q.push(("IsResumable", "true".into())),
+            Mode::Favorite => q.push(("Filters", "IsFavorite".into())),
             Mode::Resume => {}
         }
         let rb = if mode == Mode::Resume {
