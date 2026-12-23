@@ -1,13 +1,13 @@
-import type { DownloadFailure } from '../download-status';
+import type { TransferFailure as Failure } from '../download-status';
 import { urlExpired } from './held-url';
-
-type Failure = DownloadFailure | 'network';
 
 /** What an HTTP answer, or the lack of one (status 0), says about a transfer a page runs itself. */
 export function failureOfStatus(status: number, body = ''): Failure {
   // 429: the server is at its download capacity, a slot frees by itself. 502, 504, starting: it is restarting.
   if ([0, 429, 502, 504].includes(status) || (status === 503 && body.includes('errors.starting'))) return 'network';
   if (status === 401 || status === 403) return 'refused';
+  // A restarted server dropped the session the URL names.
+  if (status === 410 && body.includes('session_expired')) return 'session_lost';
   if (status === 404 || status === 410) return 'file_gone';
   return status === 409 && body.includes('download_quota_reached') ? 'quota' : 'unknown';
 }

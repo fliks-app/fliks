@@ -448,18 +448,45 @@ export class DownloadManagerService {
       return;
     }
     if (event.type === 'removed') {
-      if (!this.deleting().has(task.id)) void this.deleteDownload(task);
+      void this.deleteDownload(task);
     } else if (event.type === 'done') {
       this.complete(task);
     } else if (event.failure === 'network') {
       if (task.status === 'paused') return;
       this.update(task.id, 'waiting_network', task.progress);
       this.retryLater();
+    } else if (event.failure === 'session_lost') {
+      void this.restartSession(task);
     } else {
       if (event.failure === 'quota') this.toast.error(this.translate.instant('downloads.quota_reached'));
       this.update(task.id, 'failed', 0, { failure: event.failure });
     }
     this.sync();
+  }
+
+  /** The server dropped the session: once the platform let go of the transfer, it begins again from zero. */
+  private async restartSession(task: DownloadTask, progress = task.progress): Promise<void> {
+    if (!isPrepared(task)) return;
+    this.update(task.id, task.status === 'paused' ? 'paused' : 'waiting_network', 0, {
+      hlsUrl: undefined,
+      sessionId: undefined,
+      downloadToken: undefined,
+      bytesDone: undefined,
+      bytesTotal: undefined,
+      playableUntilS: undefined,
+    });
+    try {
+      await this.transportOf(task).remove(task, this.cache.load().filter((t) => t.id !== task.id));
+    } catch (e) {
+      console.warn('[DL] lost session not cleared:', e);
+      this.retryLater();
+      return;
+    }
+    const next = this.find(task.id);
+    if (next?.status !== 'waiting_network') return;
+    // Lost again before any byte: the retry timer, not a loop.
+    if (progress > 0) await this.resumeDownload(next);
+    else this.retryLater();
   }
 
   private retryLater(): void {
@@ -586,6 +613,7 @@ export class DownloadManagerService {
       const held = await (task.book ? files : video)(task);
       if (held.kind === 'done') this.complete(task);
       else if (held.kind === 'running') this.applyProgress(task, { id: task.id, type: 'progress', state: held.status, progress: held.progress });
+      else if (held.kind === 'session_lost') await this.restartSession(task, held.progress);
       else await this.lose(task, onStartup);
     }
 

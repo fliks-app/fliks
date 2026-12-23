@@ -44,7 +44,7 @@ enum BackgroundDownloadCompletion {
  *
  *   methods  startDownload / removeDownload / getDownloads / isDownloaded
  *            / getOfflineUrl / setActivityCopy / getFreeSpace / consumeOpenDownloads / allowMobileData
- *   events   downloadProgress | downloadComplete | downloadFailed | downloadRemoved
+ *   events   downloadProgress | downloadComplete | downloadFailed
  *            each carrying what `describe` gives
  */
 @objc(DownloadNotification)
@@ -175,6 +175,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         /// The server could not be reached: a wait, whatever the system says of the network.
         var unreachable: Bool?
         var startedOver: Bool?
+        /// The server dropped its session: listed as failed, across launches, until the WebView removes it.
+        var sessionLost: Bool?
     }
 
     private static let capacityTries = 12
@@ -323,6 +325,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func state(_ id: String) -> String {
         let held = entry(id)
+        if held?.sessionLost == true { return "failed" }
         if held?.paused == true { return "paused" }
         if let waiting = waitingFor(held) { return waiting }
         if held?.unreachable == true { return "waiting_network" }
@@ -331,7 +334,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func networkChanged(_ path: NWPath) {
         self.path = path
-        for entry in queue where !entry.paused { notifyState(entry.id, state(entry.id)) }
+        for entry in queue where !entry.paused && entry.sessionLost != true { notifyState(entry.id, state(entry.id)) }
         pumpQueue()
     }
 
@@ -341,6 +344,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         var data: [String: Any] = ["id": id, "progress": Int(progress), "state": state]
         if let bytes = bytesById[id] { data["bytesDone"] = bytes }
         if let total = totalById[id] { data["bytesTotal"] = total }
+        if entry(id)?.sessionLost == true { data["failure"] = "session_lost" }
         return data
     }
 
@@ -370,7 +374,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         while !restoring, inFlightCount < maxConcurrentDownloads,
               let next = queue.first(where: {
                   activeTasks[$0.id] == nil && !starting.contains($0.id) && !$0.paused && $0.notBefore <= Date()
-                      && waitingFor($0) == nil
+                      && $0.sessionLost != true && waitingFor($0) == nil
               }) {
             beginDownload(next)
         }
@@ -504,8 +508,6 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notifId])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notifId])
 
-        // Mirror Android's event so the WebView reconciles its list.
-        notifyListeners("downloadRemoved", data: ["id": id, "progress": 0, "state": "removed"])
         pumpQueue()
     }
 
@@ -841,6 +843,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 }
                 // Still full, relocating or restarting: a wait.
                 if [429, 502, 503, 504].contains(status) { return self.wait(id: id) }
+                if status == 410 && body == "session_expired" { return self.loseSession(id: id) }
                 // A bundle that cannot be carried on starts over, once.
                 if status < 400, again.startedOver != true, self.resolvedAssetURL(id: id) != nil,
                    let index = self.queue.firstIndex(where: { $0.id == id }) {
@@ -856,6 +859,14 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 self.finishTask(id: id, error: error, failure: failure)
             }
         }.resume()
+    }
+
+    private func loseSession(id: String) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        queue[index].sessionLost = true
+        queue[index].progress = progressById[id] ?? 0
+        notifyListeners("downloadFailed", data: describe(id, "failed"), retainUntilConsumed: true)
+        pumpQueue()
     }
 
     /// Held until the server answers again; what was fetched stays.

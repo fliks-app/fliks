@@ -42,6 +42,8 @@ describe('transfer failures', () => {
     expect(heldFailure(task(10 * HOUR).hlsUrl, 'refused')).toBe('network');
     expect(heldFailure(task(HOUR).hlsUrl, 'refused')).toBe('refused');
     expect(failureOfStatus(429)).toBe('network');
+    expect(failureOfStatus(410)).toBe('file_gone');
+    expect(failureOfStatus(410, '{"code":"session_expired"}')).toBe('session_lost');
     expect(failureOfStatus(409, '{"code":"download_quota_reached"}')).toBe('quota');
     expect(failureOfStatus(409, '{"code":"download_restart"}')).toBe('unknown');
     expect(failureOfError({ name: 'HttpErrorResponse', status: 0 })).toBe('network');
