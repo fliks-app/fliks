@@ -762,10 +762,32 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 NSLog("[Download] task \(id) probe \(failed.path) -> \(http?.statusCode ?? 0)")
                 let restart = http?.statusCode == 409 && Self.isDownloadRestart(data)
                 guard let http, http.statusCode == 429 || http.statusCode == 503 || restart else {
+                    Self.logRefusedRenditions(id: id, master: again.url, headers: again.headers)
                     return self.finishTask(id: id, error: error)
                 }
                 let named = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
                 self.requeue(id: id, after: restart ? 0.1 : (named > 0 ? named : 5), tries: 1)
+            }
+        }.resume()
+    }
+
+    /// The error of an aggregate task names no URL: log which playlist of the master is refused.
+    private static func logRefusedRenditions(id: String, master: URL, headers: [String: String]) {
+        var request = URLRequest(url: master)
+        request.allHTTPHeaderFields = headers
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let text = data.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
+            for line in text.split(separator: "\n") {
+                let uri = line.hasPrefix("#")
+                    ? line.components(separatedBy: "URI=\"").dropFirst().first?.components(separatedBy: "\"").first
+                    : String(line)
+                guard let uri, let url = URL(string: uri, relativeTo: master) else { continue }
+                var child = URLRequest(url: url)
+                child.allHTTPHeaderFields = headers
+                URLSession.shared.dataTask(with: child) { _, response, _ in
+                    guard let http = response as? HTTPURLResponse, http.statusCode >= 400 else { return }
+                    NSLog("[Download] task \(id) refused \(url.path) -> \(http.statusCode)")
+                }.resume()
             }
         }.resume()
     }
