@@ -159,15 +159,15 @@ describe('DownloadManagerService, book downloads', () => {
     expect(books.remove).toHaveBeenCalled();
   });
 
-  it('on start-up, flags an interrupted manual download and refetches an interrupted auto one', async () => {
+  it('on start-up, holds the interrupted downloads for a new run, automatic ones included', async () => {
     const task = (id: number, auto: boolean): DownloadTask => ({
       id, mediaId: 3, mediaFileId: 300, quality: 'epub', status: 'downloading', progress: 40, createdAt: '', auto,
       book: { itemId: 30 + id, family: 'text' as const, format: 'epub', files: [{ key: '300', offsetS: 0, durationS: 0 }] },
     });
     const { service, saved, books } = setup([task(1, false), task(2, true)]);
     await (service as unknown as { recover(s: boolean): Promise<void> }).recover(true);
-    expect(saved().map((t) => [t.id, t.status])).toEqual([[1, 'failed']]);
-    expect(books.remove).toHaveBeenCalledTimes(2);
+    expect(saved().map((t) => [t.id, t.status])).toEqual([[1, 'waiting_network'], [2, 'waiting_network']]);
+    expect(books.remove).not.toHaveBeenCalled();
   });
 
   it('drops a ready download whose files are gone', async () => {

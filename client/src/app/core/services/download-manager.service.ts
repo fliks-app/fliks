@@ -669,7 +669,11 @@ export class DownloadManagerService {
       return;
     }
     const transport = this.transportOf(task);
-    if (transport.restartable && (task.status === 'paused' || task.status === 'waiting_network')) return;
+    if (transport.restartable) {
+      // The bytes are kept: `followReach` starts it again on them.
+      if (task.status !== 'paused') this.update(task.id, 'waiting_network', task.progress);
+      return;
+    }
     if (onStartup && task.auto) {
       await this.deleteDownload(task);
       return;

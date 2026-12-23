@@ -40,7 +40,7 @@ export interface LocalCopy {
 /** Moves the bytes of a download on one platform; the manager keeps the policy. */
 export interface DownloadTransport {
   readonly events: Observable<TransportEvent>;
-  /** Whether a paused or waiting task the platform no longer runs can be started again. */
+  /** Whether an unfinished task the platform no longer runs can be started again. */
   readonly restartable: boolean;
   start(task: DownloadTask): Promise<void>;
   pause(task: DownloadTask): Promise<void>;
