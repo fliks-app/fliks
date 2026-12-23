@@ -125,6 +125,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private var restoring = true
     /// The download whose bundle the native player holds: not transferred nor deleted meanwhile.
     private var playedId: String?
+    private var inFront = true
     /// Nil while the server answers; else the transfers that got bytes since it stopped.
     private var fedWhileDown: Set<String>?
     /// Last read length of an unfinished bundle, and the reads under way.
@@ -220,9 +221,18 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             UserDefaults.standard.removeObject(forKey: Self.discardKey)
             discardBundle(id: id)
         }
+        inFront = UIApplication.shared.applicationState != .background
+        // Resumed while still in front: iOS schedules a transfer resumed in the background when it pleases.
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.inFront = false
+            self.activeTasks.keys.forEach(self.settle)
+        }
         // A read is only made with the app in front.
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            self.inFront = true
+            self.activeTasks.keys.forEach(self.settle)
             for entry in self.queue where self.partialEndById[entry.id] == nil && Self.isStopped(self.state(entry.id)) {
                 _ = self.readEnd(entry.id)
             }
@@ -709,9 +719,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     }
 
     /// Runs the task unless the user, the player or a read holds it. `suspend()` counts: only a change is sent.
+    /// The player holds while the bundle is open; a read only in front, where it can still let go.
     private func settle(_ id: String) {
         guard let task = activeTasks[id] else { return }
-        let held = isPaused(id) || id == playedId || reads[id] != nil
+        let held = isPaused(id) || id == playedId || (inFront && reads[id] != nil)
         if held, task.state == .running { task.suspend() }
         if !held, task.state == .suspended { task.resume() }
     }
