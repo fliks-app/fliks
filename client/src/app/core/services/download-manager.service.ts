@@ -479,8 +479,10 @@ export class DownloadManagerService {
     }
   }
 
+  /** Running transfers last: each one held frees a slot, which starts the next one still waiting. */
   pauseAll(): void {
-    for (const t of this.pausable()) void this.pauseDownload(t);
+    const running = (t: DownloadTask) => Number(t.status === 'downloading');
+    for (const t of [...this.pausable()].sort((a, b) => running(a) - running(b))) void this.pauseDownload(t);
   }
 
   resumeAll(): void {

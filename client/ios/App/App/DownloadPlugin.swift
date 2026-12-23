@@ -756,10 +756,17 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// Resuming starts again what the card paused, or everything when the pause came from the app.
     private func holdQueue(_ hold: Bool) {
         if hold {
-            for id in queue.filter({ !$0.paused && $0.sessionLost != true }).map(\.id) {
-                pause(id)
+            // All marked before any settles: pausing one by one would start the next one still waiting.
+            let ids = queue.filter { !$0.paused && $0.sessionLost != true }.map(\.id)
+            for id in ids {
+                setPaused(id, true)
                 if let index = queue.firstIndex(where: { $0.id == id }) { queue[index].pausedByCard = true }
             }
+            for id in ids {
+                settle(id)
+                notifyState(id, "paused")
+            }
+            pushActivityState(force: true)
         } else {
             let byCard = queue.filter { $0.pausedByCard == true }
             for id in (byCard.isEmpty ? queue.filter(\.paused) : byCard).map(\.id) { resume(id) }
