@@ -66,6 +66,8 @@ export class TripPlanService {
   }
 
   private size(mediaFileId: number, quality: string): Promise<TripSize> {
+    // The server estimates rungs only.
+    if (this.downloads.wantsFile(quality)) return Promise.resolve('unknown');
     return this.streaming
       .getDownloadQualities(mediaFileId)
       .then((qualities): TripSize => {

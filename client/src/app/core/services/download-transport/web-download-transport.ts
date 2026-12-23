@@ -41,6 +41,7 @@ export class WebDownloadTransport implements VideoTransport {
   private readonly queue = inject(PageQueue);
 
   readonly restartable = true;
+  readonly keepsOriginal = false;
   readonly events = new Subject<TransportEvent>();
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.saveFile(url, key),

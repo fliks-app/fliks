@@ -23,6 +23,7 @@ import { FilesDownloadTransport } from './download-transport/files-download-tran
 const fakeTransport = () => ({
   events: new Subject<TransportEvent>(),
   restartable: true,
+  keepsOriginal: false,
   prepare: async (t: DownloadTask) => ({ hlsUrl: 'u' }),
   start: vi.fn(async (_: DownloadTask) => {}),
   pause: vi.fn(async (_: DownloadTask) => {}),
@@ -249,14 +250,26 @@ describe('DownloadManagerService queued without the server', () => {
   });
 
   it.each([
-    ['one download', 'original'],
-    ['a batch', '1080p'],
-  ])('reads "original" as the file itself for %s', async (how, quality) => {
-    const { service, prepare } = await setup([]);
-    if (how === 'a batch') await service.createMany([{ mediaId: 1, mediaFileId: 20, title: 'T', type: 'movie', posterUrl: null }], 'original');
-    else await service.createDownload(10, 'original', 'T');
+    ['keeps the file', true, 'original'],
+    ['has rungs only', false, '1080p'],
+  ])('reads "original" on a transport that %s', async (_, keeps, quality) => {
+    const { service, video, prepare } = await setup([]);
+    video.keepsOriginal = keeps;
+    await service.createDownload(10, 'original', 'T');
     await vi.advanceTimersByTimeAsync(0);
     expect(prepare.mock.calls[0][0].quality).toBe(quality);
+  });
+
+  it('opens a download queued without the server at the original file it asked for', async () => {
+    const { service, video, prepare, getDownloadQualities, states } = await setup([]);
+    video.keepsOriginal = true;
+    prepare.mockRejectedValueOnce(noAnswer);
+    await service.createDownload(10, 'original', 'T');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states()).toEqual(['waiting_network']);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(prepare.mock.calls.map(([t]) => t.quality)).toEqual(['original', 'original']);
+    expect(getDownloadQualities).not.toHaveBeenCalled();
   });
 
   it('keeps a download the server did not answer and starts it by itself', async () => {
