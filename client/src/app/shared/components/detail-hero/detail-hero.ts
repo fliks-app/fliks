@@ -22,7 +22,7 @@ import {
 } from '../../../core/services/player-settings.service';
 import { TrackManagerService, matchRememberedSubtitle, type LaunchTracks } from '../../../core/services/track-manager.service';
 import { TvService } from '../../../core/services/tv.service';
-import type { DownloadTask } from '../../../core/services/download-cache.service';
+import { NO_DOWNLOADS, type TitleDownloads } from '../../../core/utils/player.utils';
 import { DownloadStatusComponent } from '../download-status/download-status';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -261,8 +261,8 @@ export class DetailHeroComponent {
   readonly scopedLeaving = input<string[]>([]);
   /** False when the title has no metadata-provider id; defaults to what `media` says. */
   readonly identified = input<boolean | null>(null);
-  /** Download of the file on screen, null when none. */
-  readonly download = input<DownloadTask | null>(null);
+  /** Downloads of the file on screen. */
+  readonly download = input<TitleDownloads>(NO_DOWNLOADS);
   /** True iff every downloaded episode of non-special seasons is watched; series have no PlaybackState row. */
   readonly seriesFullyWatched = input<boolean>(false);
   /** Whether the viewer likes the title, or the episode on screen. */
@@ -729,7 +729,7 @@ export class DetailHeroComponent {
   private readonly extraGuards: Record<string, () => boolean> = {
     'core.recommend': () => !this.auth.sharingDisabled(),
     'core.watch_together': () => this.partyApi.canCreate(),
-    'core.download': () => !this.download() || this.download()?.status === 'ready',
+    'core.download': () => !this.download().pending,
     'core.download_series': () => !this.episodeId() && this.files().length > 0,
     'core.toggle_monitored': () => this.mediaType() !== 'series' || !!this.episodeId(),
     'core.monitoring_group': () => !this.episodeId(),
@@ -823,7 +823,7 @@ export class DetailHeroComponent {
     if (item.actionId === 'media.toggle-watched') {
       return this.watched() ? 'media_card.mark_unwatched' : 'media_card.mark_watched';
     }
-    if (item.actionId === 'media.download' && this.download()) return 'downloads.change_quality';
+    if (item.actionId === 'media.download' && this.download().copy) return 'downloads.change_quality';
     if (item.actionId === 'media.toggle-like') {
       return this.liked() ? 'media_detail.unlike' : 'media_detail.like';
     }

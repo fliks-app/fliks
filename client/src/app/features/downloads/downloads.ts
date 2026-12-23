@@ -10,12 +10,10 @@ import { OfflinePlaybackSyncService } from '../../core/services/offline-playback
 import { DownloadStatusComponent } from '../../shared/components/download-status/download-status';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { DownloadNotificationService } from '../../core/services/download-notification.service';
-import { ConfirmationService } from '../../core/services/confirmation.service';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { RouterLink } from '@angular/router';
 import { CollapseComponent } from '../../shared/components/collapse/collapse';
-import { ToastService } from '../../core/services/toast.service';
 import { formatBytes } from '../../shared/utils/download-format';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
@@ -53,9 +51,7 @@ export class DownloadsComponent {
   private readonly library = inject(DeviceLibraryService);
   private readonly actions = inject(DownloadActionsService);
   private readonly sync = inject(OfflinePlaybackSyncService);
-  private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
-  private readonly toast = inject(ToastService);
   private readonly notif = inject(DownloadNotificationService);
 
   protected readonly emptySelection: ReadonlySet<number> = new Set();
@@ -112,31 +108,10 @@ export class DownloadsComponent {
   }
   readonly totalBytes = computed(() => this.items().reduce((n, t) => n + (t.sizeBytes ?? 0), 0));
 
-  /** One confirmation, then each task in turn; failures are counted so one bad delete doesn't stop the rest. */
-  async deleteMany(tasks: DownloadTask[], message: string) {
-    const confirmed = await this.confirmation.confirm({
-      title: this.translate.instant('common.confirm'),
-      message,
-      confirmLabel: this.translate.instant('common.delete'),
-      variant: 'danger',
-    });
-    if (!confirmed) return;
-    let failed = 0;
-    for (const task of tasks) {
-      try {
-        await this.dlManager.deleteDownload(task);
-        this.selectedIds.update((s) => {
-          const next = new Set(s);
-          next.delete(task.id);
-          return next;
-        });
-      } catch {
-        failed++;
-      }
-    }
-    if (failed) {
-      this.toast.warning(this.translate.instant('bulk.partial', { done: tasks.length - failed, failed }));
-    }
+  async deleteMany(tasks: DownloadTask[], message?: string) {
+    await this.actions.remove(tasks, message);
+    const left = new Set(this.items().map((t) => t.id));
+    this.selectedIds.update((s) => new Set([...s].filter((id) => left.has(id))));
   }
 
   deleteGroup(tasks: DownloadTask[], name: string) {
@@ -170,11 +145,7 @@ export class DownloadsComponent {
   }
 
   deleteSelected() {
-    const tasks = this.selectedTasks();
-    return this.deleteMany(
-      tasks,
-      this.translate.instant('downloads.confirm_delete_many', { count: tasks.length }),
-    );
+    return this.deleteMany(this.selectedTasks());
   }
 
   async retrySelected() {

@@ -36,13 +36,13 @@ export class DownloadActionsService {
   }
 
   /** One confirmation, then each task in turn. An unfinished one is stopped, a finished one deleted. */
-  async remove(tasks: readonly DownloadTask[]): Promise<void> {
+  async remove(tasks: readonly DownloadTask[], message?: string): Promise<void> {
     if (!tasks.length) return;
     const active = tasks.every((t) => isActive(t.status));
     const key = active ? 'downloads.confirm_cancel' : 'downloads.confirm_delete';
     const confirmed = await this.confirmation.confirm({
       title: this.translate.instant('common.confirm'),
-      message: this.translate.instant(tasks.length > 1 ? `${key}_many` : key, { count: tasks.length }),
+      message: message ?? this.translate.instant(tasks.length > 1 ? `${key}_many` : key, { count: tasks.length }),
       confirmLabel: this.translate.instant(active ? 'downloads.cancel_download' : 'common.delete'),
       variant: 'danger',
     });

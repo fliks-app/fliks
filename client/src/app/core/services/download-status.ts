@@ -1,8 +1,8 @@
-export const DOWNLOAD_STATUSES = ['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi', 'waiting_network', 'ready', 'failed'] as const;
-export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
-
 import type { icons } from '../../shared/icons';
 import type { DownloadTask } from './download-cache.service';
+
+export const DOWNLOAD_STATUSES = ['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi', 'waiting_network', 'ready', 'failed'] as const;
+export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
 
 /** Why a download failed, when it needs the user. */
 export type DownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'unknown';
@@ -60,7 +60,7 @@ const LOOK: Record<DownloadStatus, [keyof typeof icons, StatusDescription['tone'
   downloading: ['Download', 'info', 'downloads.downloading'],
   paused: ['Pause', 'muted', 'downloads.paused'],
   waiting_wifi: ['Wifi', 'warning', 'downloads.waiting_wifi'],
-  waiting_network: ['CloudOff', 'warning', 'downloads.waiting_network'],
+  waiting_network: ['CloudOff', 'warning', 'downloads.waiting_connection'],
   ready: ['Download', 'muted', 'downloads.on_device'],
   failed: ['AlertCircle', 'error', 'downloads.failed'],
 };
@@ -83,7 +83,8 @@ export function describeStatus(task: DownloadTask, online: boolean): StatusDescr
   return {
     icon,
     tone,
-    labelKey,
+    // With a server in reach, what it waits for is its turn there.
+    labelKey: status === 'waiting_network' && online ? 'downloads.waiting_server' : labelKey,
     reasonKey: failure && failure !== 'unknown' ? `downloads.failure_${failure}` : null,
     percent: isActive(status) ? task.progress : null,
     actions,

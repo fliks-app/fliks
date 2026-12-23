@@ -33,6 +33,7 @@ import { libraryCast } from './components/media-cast/media-cast.component';
 import { WatchedController } from './watched-controller';
 import { MEDIA_DETAIL_HOST } from './media-detail-host';
 import { pendingRequest } from '../../core/services/api/requests.service';
+import { splitDownloads } from '../../core/utils/player.utils';
 
 type PendingDownload = DownloadTarget & { watched: boolean };
 
@@ -414,10 +415,9 @@ export abstract class VideoWorkBase {
     return null;
   }
 
-  /** Latest download of the file on screen: the one under way while an older copy still plays. */
-  protected readonly fileDownload = computed(() => {
+  protected readonly fileDownloads = computed(() => {
     const id = this.downloadFileId();
-    return this.downloadManager.tasks().filter((t) => t.mediaFileId === id).at(-1) ?? null;
+    return splitDownloads(this.downloadManager.tasks().filter((t) => t.mediaFileId === id));
   });
 
   /** Targets chosen from a season, the series or an episode row; consumed by the next quality pick. */
@@ -433,14 +433,13 @@ export abstract class VideoWorkBase {
   protected openDownloadModal(): void {
     this.pendingDownloads = null;
     const fileId = this.downloadFileId();
-    const task = this.fileDownload();
-    const have = task?.status === 'ready' ? task.quality : null;
+    const have = this.fileDownloads().copy?.quality ?? null;
     if (fileId) this.downloadOpener.open((m) => void m.open(fileId, have));
   }
 
   protected onRemoveDownload(): void {
-    const task = this.fileDownload();
-    if (task) void this.downloadActions.remove([task]);
+    const { copy, pending } = this.fileDownloads();
+    void this.downloadActions.remove([copy, pending].filter((t) => t !== null));
   }
 
   protected async onDownload(ev: { mediaFileId: number; quality: string; unwatchedOnly: boolean }): Promise<void> {

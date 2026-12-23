@@ -1,54 +1,39 @@
 @let l = look();
 
-@if (variant() === 'glyph') {
-  <span
-    class="flex size-5 items-center justify-center rounded-full bg-black/60 text-white"
-    role="img"
-    [attr.aria-label]="l.labelKey | translate"
-    [attr.title]="l.labelKey | translate"
-  >
-    @if (ring()) {
-      <span class="radial-progress text-info" [style.--value]="l.percent" style="--size: 0.9rem; --thickness: 2px"></span>
-    } @else {
-      <svg [lucideIcon]="icons[l.icon]" class="size-3" [class]="toneText()" [strokeWidth]="2.5"></svg>
-    }
-  </span>
-} @else {
-  <div class="flex flex-wrap items-center gap-2">
-    <div class="min-w-44 flex-1 text-sm">
-      <p class="flex items-center gap-1.5 font-medium" [class]="toneText()">
-        <svg [lucideIcon]="icons[l.icon]" class="size-4 shrink-0"></svg>
-        <span class="truncate">{{ l.labelKey | translate }}</span>
-      </p>
-      @if (detail(); as d) {
-        <p class="text-base-content/60 tabular-nums break-words">{{ d }}</p>
-      }
-    </div>
-    @if (controls()) {
-      <div class="ms-auto flex shrink-0 items-center gap-1">
-        @for (b of buttons(); track b.action) {
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            [class.btn-square]="b.action !== 'mobile_data'"
-            [disabled]="b.action === 'retry' && busy()"
-            [attr.aria-label]="b.labelKey | translate"
-            [attr.title]="b.labelKey | translate"
-            (click)="run(b.action)"
-          >
-            @if (b.action === 'retry' && busy()) {
-              <span class="loading loading-spinner loading-xs"></span>
-            } @else if (b.action === 'mobile_data') {
-              <span>{{ b.labelKey | translate }}</span>
-            } @else {
-              <svg [lucideIcon]="icons[b.icon]" class="size-4"></svg>
-            }
-          </button>
-        }
-      </div>
+<div class="flex flex-wrap items-center gap-2">
+  <div class="min-w-0 flex-auto text-sm">
+    <p class="flex items-center gap-1.5 font-medium" [class]="toneText()">
+      <svg [lucideIcon]="icons[l.icon]" class="size-4 shrink-0"></svg>
+      <span>{{ l.labelKey | translate }}</span>
+    </p>
+    @if (detail(); as d) {
+      <p class="text-base-content/60 tabular-nums break-words">{{ d }}</p>
     }
   </div>
-  @if (l.percent !== null) {
-    <progress class="progress mt-2 h-1.5 w-full" [class]="toneBar()" [value]="l.percent" max="100" [attr.aria-label]="l.labelKey | translate"></progress>
+  @if (controls()) {
+    <div class="ms-auto flex shrink-0 items-center gap-1">
+      @for (b of buttons(); track b.action) {
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          [class.btn-square]="b.action !== 'mobile_data'"
+          [disabled]="b.action === 'retry' && busy()"
+          [attr.aria-label]="b.labelKey | translate"
+          [attr.title]="b.labelKey | translate"
+          (click)="run(b.action)"
+        >
+          @if (b.action === 'retry' && busy()) {
+            <span class="loading loading-spinner loading-xs"></span>
+          } @else if (b.action === 'mobile_data') {
+            <span>{{ b.labelKey | translate }}</span>
+          } @else {
+            <svg [lucideIcon]="icons[b.icon]" class="size-4"></svg>
+          }
+        </button>
+      }
+    </div>
   }
+</div>
+@if (l.percent !== null) {
+  <progress class="progress mt-2 h-1.5 w-full" [class]="toneBar()" [value]="l.percent" max="100" [attr.aria-label]="l.labelKey | translate"></progress>
 }

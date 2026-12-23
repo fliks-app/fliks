@@ -125,7 +125,7 @@ interface MediaFixture {
   /** Playback-state rows keyed by episodeId (0 = media-level), served to the
    *  header's `getPlaybackState` stub. Absent key → no row, like the API. */
   files?: { id: number; streamInfo?: unknown }[];
-  download?: { id?: number; status: 'ready' | 'downloading' | 'failed'; progress: number; failure?: 'no_space' } | null;
+  download?: { copy: object | null; pending: object | null };
   play?: (ctx: unknown, fromStart: boolean) => Promise<void>;
   remembered?: string;
   subtitles?: { id: string; label: string; language: string; languageTag?: string; isImage?: boolean }[];
@@ -1033,7 +1033,7 @@ describe('DetailHeroComponent - download states', () => {
   });
 
   it('trades the download button for a status card until the copy is complete, Play still offered', async () => {
-    const f = await createFixture(OWNER, { ...movie, download: { status: 'downloading', progress: 40 } });
+    const f = await createFixture(OWNER, { ...movie, download: { copy: null, pending: { status: 'downloading', progress: 40 } } });
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('app-download-status progress')?.getAttribute('value')).toBe('40');
     expect(has(f, 'downloads.pause')).toBe(true);
@@ -1044,13 +1044,21 @@ describe('DetailHeroComponent - download states', () => {
   });
 
   it('says on the card why a download failed', async () => {
-    const f = await createFixture(OWNER, { ...movie, download: { status: 'failed', progress: 0, failure: 'no_space' } });
+    const f = await createFixture(OWNER, { ...movie, download: { copy: null, pending: { status: 'failed', progress: 0, failure: 'no_space' } } });
     expect((f.nativeElement as HTMLElement).textContent).toContain('downloads.failure_no_space');
     expect(has(f, 'downloads.retry')).toBe(true);
   });
 
+  it.each(['waiting_network', 'failed'])('keeps the copy in sight beside its %s replacement', async (status) => {
+    const download = { copy: { status: 'ready', progress: 100 }, pending: { status, progress: 0 } };
+    const f = await createFixture(OWNER, { ...movie, download });
+    expect(has(f, 'downloads.downloaded')).toBe(true);
+    expect((f.nativeElement as HTMLElement).querySelector('app-download-status')).not.toBeNull();
+    expect(labels(f)).not.toContain('downloads.download');
+  });
+
   it('shows the downloaded state and turns the menu entry into change quality', async () => {
-    const f = await createFixture(OWNER, { ...movie, download: { status: 'ready', progress: 100 } });
+    const f = await createFixture(OWNER, { ...movie, download: { copy: { status: 'ready', progress: 100 }, pending: null } });
     expect(has(f, 'downloads.downloaded')).toBe(true);
     expect((f.nativeElement as HTMLElement).querySelector('app-download-status')).toBeNull();
     expect(labels(f)).toContain('downloads.change_quality');

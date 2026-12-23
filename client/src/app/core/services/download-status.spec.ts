@@ -54,6 +54,11 @@ describe('describeStatus', () => {
     expect(actions(task('waiting_network'), false)).toEqual(['pause', 'remove']);
   });
 
+  it('says what a waiting download waits for', () => {
+    expect(describeStatus(task('waiting_network'), false).labelKey).toBe('downloads.waiting_connection');
+    expect(describeStatus(task('waiting_network'), true).labelKey).toBe('downloads.waiting_server');
+  });
+
   it('gives the reason of a failure only when the platform said one', () => {
     expect(describeStatus(task('failed', { failure: 'refused' }), true).reasonKey).toBe('downloads.failure_refused');
     expect(describeStatus(task('failed', { failure: 'unknown' }), true).reasonKey).toBeNull();

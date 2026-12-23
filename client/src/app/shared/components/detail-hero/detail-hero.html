@@ -85,11 +85,11 @@
         }
         @if (selectedFileId() || resumeMediaFileId()) {
           @if ((!kinds[mediaType()].hasSeasons || episodeId()) && !tv.isTv()) {
-            @if (!download()) {
+            @if (!download().copy && !download().pending) {
               <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'downloads.download' | translate" (click)="openDownload.emit()">
                 <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
               </button>
-            } @else if (download()!.status === 'ready') {
+            } @else if (download().copy) {
               <button type="button" class="btn btn-ghost btn-circle text-success" [attr.aria-label]="'downloads.downloaded' | translate" [title]="'downloads.downloaded' | translate" (click)="openDownload.emit()">
                 <svg [lucideIcon]="icons.Download" class="h-5 w-5"></svg>
               </button>
@@ -164,12 +164,12 @@
           </button>
         }
         @if (selectedFileId() && (!kinds[mediaType()].hasSeasons || episodeId()) && !tv.isTv()) {
-          @if (!download()) {
+          @if (!download().copy && !download().pending) {
             <button class="flex flex-col items-center gap-1 text-sm" (click)="openDownload.emit()">
               <svg [lucideIcon]="icons.Download" class="h-5 w-5"></svg>
               {{ 'downloads.download' | translate }}
             </button>
-          } @else if (download()!.status === 'ready') {
+          } @else if (download().copy) {
             <button class="flex flex-col items-center gap-1 text-sm text-success" (click)="openDownload.emit()">
               <svg [lucideIcon]="icons.CircleCheck" class="h-5 w-5"></svg>
               {{ 'downloads.downloaded' | translate }}
@@ -188,9 +188,9 @@
       </div>
     }
 
-    <!-- Gone once the copy is complete; the download button takes over. -->
-    @if (download(); as d) {
-      @if (d.status !== 'ready' && selectedFileId() && (!kinds[mediaType()].hasSeasons || episodeId()) && !tv.isTv()) {
+    <!-- What is on its way; the finished copy is the download button above. -->
+    @if (download().pending; as d) {
+      @if (selectedFileId() && (!kinds[mediaType()].hasSeasons || episodeId()) && !tv.isTv()) {
         <div class="card mt-4 max-w-md border border-panel-edge bg-panel p-3">
           <app-download-status [tasks]="[d]" [offerPlay]="false" />
         </div>

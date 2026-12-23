@@ -63,6 +63,7 @@ import { AcquisitionLineComponent } from '../../../../shared/components/acquisit
 import { AcquisitionStatusComponent } from '../../../../shared/components/acquisition-status/acquisition-status';
 import { needsAttention, packActive, packWorth, type AcquisitionView } from '../../../../shared/utils/acquisition-status';
 import type { SeriesAcquisition } from '../../series-acquisition';
+import { NO_DOWNLOADS, splitDownloads, type TitleDownloads } from '../../../../core/utils/player.utils';
 
 const LS_EPISODE_VIEW = 'fliks.mediaDetail.episodeView';
 
@@ -327,25 +328,29 @@ export class MediaDetailSeasonsComponent {
     this.selectedEpisodeIds.set(new Set());
   }
 
-  /** Latest download of each episode of this series; empty on TV, which has no offline downloads. */
-  private readonly episodeTasks = computed(() => {
-    const map = new Map<number, DownloadTask>();
-    if (this.tv.isTv()) return map;
-    const mediaId = this.media().id;
-    for (const t of this.downloads.tasks()) {
-      if (t.mediaId === mediaId && t.episodeId != null) map.set(t.episodeId, t);
+  /** Downloads of each episode of this series; empty on TV, which has no offline downloads. */
+  private readonly episodeDownloads = computed(() => {
+    const mine = new Map<number, DownloadTask[]>();
+    if (!this.tv.isTv()) {
+      const mediaId = this.media().id;
+      for (const t of this.downloads.tasks()) {
+        if (t.mediaId === mediaId && t.episodeId != null) mine.set(t.episodeId, [...(mine.get(t.episodeId) ?? []), t]);
+      }
     }
-    return map;
+    return new Map([...mine].map(([id, tasks]) => [id, splitDownloads(tasks)]));
   });
 
   /** The selected season's downloads while one of them is unfinished. */
   readonly seasonDownloads = computed(() => {
-    const tasks = (this.selectedSeason()?.episodes ?? []).flatMap((e) => this.episodeTasks().get(e.id) ?? []);
+    const tasks = (this.selectedSeason()?.episodes ?? []).flatMap((e) => {
+      const { copy, pending } = this.downloadOf(e);
+      return pending ?? copy ?? [];
+    });
     return tasks.some((t) => t.status !== 'ready') ? tasks : [];
   });
 
-  downloadOf(ep: Episode): DownloadTask | null {
-    return this.episodeTasks().get(ep.id) ?? null;
+  downloadOf(ep: Episode): TitleDownloads {
+    return this.episodeDownloads().get(ep.id) ?? NO_DOWNLOADS;
   }
 
   episodeActions(season: Season, ep: Episode): CardAction[] {
@@ -353,12 +358,13 @@ export class MediaDetailSeasonsComponent {
       ? [{ labelKey: 'media_detail.edit_details', icon: 'pencil', run: () => this.editor.open({ kind: 'episode', media: this.media(), season, episode: ep }) }]
       : [];
     if (this.tv.isTv() || !ep.hasFile) return edit;
-    const task = this.episodeTasks().get(ep.id);
-    if (!task) return [...edit, { labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
-    if (isActive(task.status)) return edit;
-    const remove: CardAction = { labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.downloadActions.remove([task]) };
-    if (task.status !== 'failed') return [...edit, remove];
-    return [...edit, { labelKey: 'downloads.retry', icon: 'rotate-ccw', run: () => void this.downloadActions.run('retry', [task]) }, remove];
+    const { copy, pending } = this.downloadOf(ep);
+    const mine = [copy, pending].filter((t) => t !== null);
+    if (!mine.length) return [...edit, { labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
+    if (!copy && isActive(pending!.status)) return edit;
+    const remove: CardAction = { labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.downloadActions.remove(mine) };
+    if (pending?.status !== 'failed') return [...edit, remove];
+    return [...edit, { labelKey: 'downloads.retry', icon: 'rotate-ccw', run: () => void this.downloadActions.run('retry', [pending]) }, remove];
   }
 
   editSeason(season: Season): void {

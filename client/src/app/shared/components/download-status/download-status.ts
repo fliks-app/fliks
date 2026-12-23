@@ -1,4 +1,4 @@
-import { Component, Injector, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
@@ -6,11 +6,11 @@ import type { DownloadTask } from '../../../core/services/download-cache.service
 import { DownloadManagerService } from '../../../core/services/download-manager.service';
 import { DownloadActionsService } from '../../../core/services/download-actions.service';
 import { NetworkService } from '../../../core/services/network.service';
-import { describeGroup, describeStatus, isActive, isTransferring, type DownloadAction } from '../../../core/services/download-status';
+import { describeGroup, describeStatus, isActive, type DownloadAction } from '../../../core/services/download-status';
 import { formatBytes } from '../../utils/download-format';
 import { hoursMinutes, remainingLabel } from '../../../core/utils/player.utils';
+import { TONE_TEXT } from '../download-glyph/download-glyph';
 
-const TONE_TEXT = { info: 'text-info', warning: 'text-warning', error: 'text-error', muted: '' } as const;
 const TONE_BAR = { info: 'progress-info', warning: 'progress-warning', error: 'progress-error', muted: '' } as const;
 
 const BUTTONS: Record<Exclude<DownloadAction, 'remove' | 'mobile_data'>, [keyof typeof icons, string]> = {
@@ -21,42 +21,34 @@ const BUTTONS: Record<Exclude<DownloadAction, 'remove' | 'mobile_data'>, [keyof 
   retry: ['RotateCcw', 'downloads.retry'],
 };
 
-/** A download's state, one task or a season's: `panel` with its actions, `glyph` on a card. */
+/** A download's state and actions, for one task or a season's. */
 @Component({
   selector: 'app-download-status',
   imports: [TranslatePipe, LucideDynamicIcon],
   templateUrl: './download-status.html',
-  host: { '[class.block]': "variant() === 'panel'" },
+  host: { class: 'block' },
 })
 export class DownloadStatusComponent {
   protected readonly icons = icons;
-  /** Fetched on use: a card's glyph never builds the download services. */
-  private readonly injector = inject(Injector);
-  private get manager() {
-    return this.injector.get(DownloadManagerService);
-  }
-  private get actions() {
-    return this.injector.get(DownloadActionsService);
-  }
+  private readonly manager = inject(DownloadManagerService);
+  private readonly actions = inject(DownloadActionsService);
+  private readonly network = inject(NetworkService);
   private readonly translate = inject(TranslateService);
 
   readonly tasks = input.required<readonly DownloadTask[]>();
   /** A season's downloads rather than one title's: counted, and stopped without what is already there. */
   readonly group = input(false);
-  readonly variant = input<'panel' | 'glyph'>('panel');
   /** Off in a selection mode, where a tap picks the row. */
   readonly controls = input(true);
   /** Off where the host has its own play button. */
   readonly offerPlay = input(true);
 
   protected readonly look = computed(() => {
-    // A glyph draws no action, the one thing that depends on the server.
-    const online = this.variant() === 'panel' && this.injector.get(NetworkService).isOnline();
+    const online = this.network.isOnline();
     return this.group() ? describeGroup(this.tasks(), online) : describeStatus(this.tasks()[0], online);
   });
   protected readonly toneText = computed(() => TONE_TEXT[this.look().tone]);
   protected readonly toneBar = computed(() => TONE_BAR[this.look().tone]);
-  protected readonly ring = computed(() => this.tasks().some((t) => isTransferring(t.status)));
   protected readonly busy = computed(() => this.tasks().some((t) => this.actions.retrying().has(t.id)));
   private readonly stopping = computed(() => this.tasks().some((t) => isActive(t.status)));
 

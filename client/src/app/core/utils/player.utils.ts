@@ -763,12 +763,29 @@ export function buildPlayerStats(p: BuildPlayerStatsParams): PlayerStats {
   };
 }
 
+/** One title's downloads: the finished `copy`, and the `pending` one not there yet. */
+export interface TitleDownloads {
+  copy: DownloadTask | null;
+  pending: DownloadTask | null;
+}
+
+export const NO_DOWNLOADS: TitleDownloads = { copy: null, pending: null };
+
+/** An earlier copy stays until its replacement has a session, so a title can have both. */
+export function splitDownloads(mine: readonly DownloadTask[]): TitleDownloads {
+  const unfinished = mine.filter((t) => t.status !== 'ready');
+  return {
+    copy: mine.find((t) => t.status === 'ready') ?? null,
+    pending: unfinished.filter((t) => t.status !== 'failed').at(-1) ?? unfinished.at(-1) ?? null,
+  };
+}
+
 /** The download of this file the device may play: the finished one, else one still running. A Cast receiver
  *  can't read local files. */
 export function downloadFor(tasks: readonly DownloadTask[], mediaFileId: number, casting: boolean): DownloadTask | undefined {
   if (casting) return undefined;
-  const mine = tasks.filter((t) => t.mediaFileId === mediaFileId && t.status !== 'failed');
-  return mine.find((t) => t.status === 'ready') ?? mine[0];
+  const { copy, pending } = splitDownloads(tasks.filter((t) => t.mediaFileId === mediaFileId));
+  return copy ?? (pending?.status === 'failed' ? undefined : (pending ?? undefined));
 }
 
 /** "1h05 remaining" / "12min remaining" for the seconds left; null once nothing is left. */

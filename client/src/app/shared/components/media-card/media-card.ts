@@ -42,8 +42,8 @@ import { resolveMediaAction, type MediaActionHandlers } from '../../../core/plug
 import type { AlbumListInfo } from '../../../core/services/api/music.models';
 import { albumSubtitle } from '../../../features/music/music-utils';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
-import type { DownloadTask } from '../../../core/services/download-cache.service';
-import { DownloadStatusComponent } from '../download-status/download-status';
+import type { TitleDownloads } from '../../../core/utils/player.utils';
+import { DownloadGlyphComponent } from '../download-glyph/download-glyph';
 import { DisplaySettingsService } from '../../../core/services/display-settings.service';
 import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } from '../../../core/media-kinds';
 
@@ -63,7 +63,7 @@ export type CardStatus = 'watched' | null;
   selector: 'app-media-card',
   imports: [
     CachedSrcDirective, PosterMosaicComponent,RouterLink, NgClass, DecimalPipe, ResolveUrlPipe, TranslatePipe,
-    CardActionsDirective, SpoilerDirective, LucideDynamicIcon, AcquisitionLineComponent, DownloadStatusComponent],
+    CardActionsDirective, SpoilerDirective, LucideDynamicIcon, AcquisitionLineComponent, DownloadGlyphComponent],
   templateUrl: './media-card.html',
   // Stable card identity for focus memory (`focusIdAttr`); the focused figure wraps the link, so `href` can't serve.
   host: {
@@ -167,8 +167,8 @@ export class MediaCardComponent {
   readonly mediaTypeBadge = input<MediaType | string | null>(null);
   readonly badge = input<CardBadge>(null);
   readonly status = input<CardStatus>(null);
-  /** Bottom-left download glyph. */
-  readonly download = input<DownloadTask | null>(null);
+  /** Bottom-left download glyphs: the copy, and what is on its way. */
+  readonly download = input<TitleDownloads | null>(null);
 
   // Navigation (override media-derived link)
   readonly link = input<string[] | null>(null);

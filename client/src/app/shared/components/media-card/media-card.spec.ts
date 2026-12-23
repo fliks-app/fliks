@@ -826,11 +826,17 @@ describe('MediaCardComponent type badge scope', () => {
 
 describe('MediaCardComponent download indicator', () => {
   const host = (h: Harness) => h.fixture.nativeElement as HTMLElement;
-  const download = (status: string, progress: number) => ({ id: 1, status, progress });
+  const download = (status: string, progress: number) => ({ copy: null, pending: { id: 1, status, progress } });
 
   it('shows nothing without a download', async () => {
     const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', download: null });
-    expect(host(h).querySelector('app-download-status')).toBeNull();
+    expect(host(h).querySelector('app-download-glyph')).toBeNull();
+  });
+
+  it('draws the copy beside what is on its way', async () => {
+    const download = { copy: { id: 1, status: 'ready' }, pending: { id: 2, status: 'waiting_wifi' } };
+    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', download });
+    expect(host(h).querySelectorAll('app-download-glyph').length).toBe(2);
   });
 
   it('draws the state of the download, a failed or held one included', async () => {

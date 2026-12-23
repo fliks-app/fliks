@@ -104,7 +104,14 @@
 
     <!-- Bottom-left: the download (landscape; portrait keeps the rating there) -->
     @if (download(); as d) {
-      <app-download-status class="absolute bottom-2 left-2 z-10 flex" variant="glyph" [tasks]="[d]" />
+      <div class="absolute bottom-2 left-2 z-10 flex gap-1">
+        @if (d.copy) {
+          <app-download-glyph [task]="d.copy" />
+        }
+        @if (d.pending) {
+          <app-download-glyph [task]="d.pending" />
+        }
+      </div>
     }
 
     <!-- Top-left: acquisition state, media type, state chip, episode number -->
