@@ -144,7 +144,7 @@ export class NativeDownloadTransport implements VideoTransport {
 
   private async runningCopy(task: DownloadTask): Promise<LocalCopy | null> {
     const d = (await this.notif.getDownloads()).find((i) => String(i.id) === String(task.id));
-    return d?.playableUntilS && task.hlsUrl ? { url: task.hlsUrl, playableUntilS: d.playableUntilS } : null;
+    return d?.playableUntilS && task.hlsUrl ? { url: task.hlsUrl, playableUntilS: d.playableUntilS, grows: true } : null;
   }
 
   async size(task: DownloadTask): Promise<number | null> {
