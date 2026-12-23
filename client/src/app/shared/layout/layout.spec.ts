@@ -32,7 +32,7 @@ import { DeviceService } from '../../core/services/device.service';
 import { CastPlayerService } from '../../core/services/cast-player.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
-import { NetworkService } from '../../core/services/network.service';
+import { NetworkService, type Reach } from '../../core/services/network.service';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
 import { RecommendService } from '../../core/services/recommend.service';
 import { PartyService } from '../../core/services/party/party.service';
@@ -58,6 +58,7 @@ vi.mock('@capacitor/keyboard', () => ({
 }));
 
 interface Fixture {
+  reach?: Reach;
   userId: number;
   isAdmin: boolean;
   /** What `NavbarService.railMode` reports; defaults to the phone dock or the drawer. */
@@ -168,7 +169,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
       { provide: TrackingModalService, useValue: { request: () => null } },
       { provide: IdentifyModalService, useValue: { request: () => null } },
       { provide: OptimizeModalService, useValue: { request: () => null } },
-      { provide: NetworkService, useValue: { reach: () => 'online', stream: () => 'idle', offlineMode: () => false } },
+      { provide: NetworkService, useValue: { reach: () => f.reach ?? 'online', server: () => 'idle', offlineMode: () => false } },
       {
         provide: CastService,
         useValue: { isAvailable: () => false, connecting: () => false, isConnected: () => false, disconnect: () => {}, requestSession: () => {} },
@@ -695,3 +696,9 @@ describe('LayoutComponent — chrome clearance', () => {
   });
 });
 
+describe('LayoutComponent: TV offline bar', () => {
+  it('names the cause', async () => {
+    const fixture = await createFixture({ ...TV_FORM_FACTOR, reach: 'no_network' });
+    expect(fixture.nativeElement.querySelector('main [role=status]').textContent.trim()).toBe('connectivity.no_network');
+  });
+});

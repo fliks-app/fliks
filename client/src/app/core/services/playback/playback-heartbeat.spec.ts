@@ -6,7 +6,7 @@ import { heartbeatOutput } from '../../../testing/heartbeat-output.stub';
 import { StreamingApiService } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { AutoDownloadService } from '../auto-download.service';
-import { NetworkService } from '../network.service';
+import { NetworkService, REACH_GRACE_MS } from '../network.service';
 import { OfflinePlaybackSyncService } from '../offline-playback-sync.service';
 import { QoeReporter } from '../qoe-reporter.service';
 import { RemoteService } from '../remote.service';
@@ -15,7 +15,7 @@ import { SessionSyncService } from '../session-sync.service';
 import { HEARTBEAT_MS, PlaybackHeartbeat, type HeartbeatSource } from './playback-heartbeat';
 import { PlaybackSession } from './playback-session';
 
-function setup() {
+function setup(realNetwork = false) {
   const online = { value: true };
   const kind = { value: 'local' };
   const streamingApi = { updatePlaybackState: vi.fn(async (..._a: unknown[]): Promise<object | null> => ({})) };
@@ -28,7 +28,7 @@ function setup() {
       provideZonelessChangeDetection(),
       { provide: StreamingApiService, useValue: streamingApi },
       { provide: AuthService, useValue: { ensureStreamToken: vi.fn(async () => 'st'), accessToken: 'tok' } },
-      { provide: NetworkService, useValue: { isOnline: () => online.value } },
+      realNetwork ? [] : { provide: NetworkService, useValue: { isOnline: () => online.value } },
       { provide: OfflinePlaybackSyncService, useValue: offlineSync },
       { provide: AutoDownloadService, useValue: autoDownload },
       { provide: SessionSyncService, useValue: sessionSync },
@@ -57,6 +57,19 @@ function source(mediaId: number, over: Partial<HeartbeatSource> & { out?: Record
 afterEach(() => {
   vi.useRealTimers();
   TestBed.resetTestingModule();
+});
+
+describe('PlaybackHeartbeat, a server that answers without a stream', () => {
+  it('still beats once the grace is over, instead of queueing', async () => {
+    vi.useFakeTimers();
+    const { hb, streamingApi, offlineSync } = setup(true);
+    TestBed.inject(NetworkService).server.set('answered');
+    hb.register(source(1), 'page');
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(HEARTBEAT_MS).toBeGreaterThan(REACH_GRACE_MS);
+    expect(streamingApi.updatePlaybackState).toHaveBeenCalledTimes(1);
+    expect(offlineSync.queue).not.toHaveBeenCalled();
+  });
 });
 
 describe('PlaybackHeartbeat, one beater while casting', () => {

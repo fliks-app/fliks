@@ -159,7 +159,7 @@
       [class.overflow-x-clip]="!navbar.isHeroPage()"
     >
       <!-- TV only: no downloads, and the reconnect is automatic. -->
-      @if (offlineBar()) {
+      @if (offlineBar(); as cause) {
         <div role="status"
              animate.enter="bottom-bar-in"
              animate.leave="bottom-bar-out"
@@ -167,7 +167,7 @@
              [style.bottom]="barsBottom()">
           <div class="flex w-full max-w-md items-center gap-2 rounded-box border border-base-300 bg-base-200/95 text-base-content shadow-lg py-1 px-3.5">
             <svg [lucideIcon]="icons.CloudOff" class="h-4 w-4 shrink-0 text-warning"></svg>
-            <span class="flex-1 truncate text-sm font-medium py-1.5">{{ 'connectivity.server_unreachable' | translate }}</span>
+            <span class="flex-1 truncate text-sm font-medium py-1.5">{{ cause | translate }}</span>
           </div>
         </div>
       }

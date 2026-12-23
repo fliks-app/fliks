@@ -1,6 +1,6 @@
-@if (connection.chip()) {
+@if (connection.chip() && connection.copy(); as copy) {
   <button type="button" class="btn btn-sm rounded-full gap-1.5 border-0 bg-base-100/85 text-sm font-semibold text-warning"
-          [attr.aria-label]="label() | translate" aria-haspopup="dialog" (click)="connection.sheetOpen.set(true)">
+          [attr.aria-label]="copy.title | translate" aria-haspopup="dialog" (click)="connection.sheetOpen.set(true)">
     <svg [lucideIcon]="icons.CloudOff" class="h-4 w-4 shrink-0"></svg>
     {{ 'connectivity.offline' | translate }}
   </button>

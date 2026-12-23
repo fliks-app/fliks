@@ -7,14 +7,15 @@ import { ServerConfigService } from '../services/server-config.service';
 import { SessionStoreService } from '../services/session-store.service';
 import { targetsActiveServer } from './credentials.interceptor';
 
-/** Offline mode answers like a dead link, so the request cache serves what it has.
- *  Signing in stays possible: no session yet, and auth writes are the user's own action. */
+/** The auth writes the user makes by hand; the app's own refresh and tokens wait. */
+const BY_HAND = /\/api\/auth\/(login|logout|oidc\/(exchange|end-session|[^/]+\/start))$/;
+
+/** Offline mode answers like a dead link, so the request cache serves what it has. */
 export const offlineInterceptor: HttpInterceptorFn = (req, next) => {
   const network = inject(NetworkService);
   if (!network.offlineMode()) return next(req);
-  const signingIn = req.method !== 'GET' && req.url.includes('/api/auth/');
   if (
-    signingIn ||
+    (req.method === 'POST' && BY_HAND.test(req.url)) ||
     !(inject(SessionStoreService).active() || inject(AuthService).isAuthenticated()) ||
     !targetsActiveServer(req.url, inject(ServerConfigService).serverUrl())
   ) {

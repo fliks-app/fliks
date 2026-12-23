@@ -4,45 +4,52 @@ import { OfflinePlaybackSyncService } from '../../core/services/offline-playback
 
 export const STRIP_MS = 4000;
 
+type Cause = Exclude<Reach, 'online'>;
+
+/** What each cause says: strip, chip, sheet and the TV bar. */
+export const CAUSES: Record<Cause, { title: string; hint: string; retry: boolean }> = {
+  no_network: { title: 'connectivity.no_network', hint: 'connectivity.hint.no_network', retry: true },
+  server_down: { title: 'connectivity.server_unreachable', hint: 'connectivity.hint.server_down', retry: true },
+  offline_mode: { title: 'connectivity.offline_mode', hint: 'connectivity.hint.offline_mode', retry: false },
+};
+
 /** What the app says about `reach`: a strip on each change, a chip while not online. */
 @Injectable({ providedIn: 'root' })
 export class ConnectionSignalService {
   private readonly network = inject(NetworkService);
   private readonly sync = inject(OfflinePlaybackSyncService);
 
-  readonly strip = signal<'cause' | 'back' | null>(null);
+  /** The cause last announced; null once the server is confirmed back. */
+  private readonly cause = signal<Cause | null>(null);
+  readonly copy = computed(() => {
+    const cause = this.cause();
+    return cause && CAUSES[cause];
+  });
+  readonly strip = signal(false);
   readonly sheetOpen = signal(false);
-  readonly chip = computed(() => this.network.reach() !== 'online' && this.strip() !== 'cause');
+  readonly chip = computed(() => this.cause() !== null && !this.strip());
   private readonly sentBefore = signal(0);
   /** Something queued on the device reached the server since it went away. */
   readonly synced = computed(() => this.sync.sentCount() > this.sentBefore());
 
-  private announced: Reach = 'online';
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
       const reach = this.network.reach();
-      // A restarted grace reads online before the stream is back: not a return yet.
-      if (reach === 'online' && this.network.stream() === 'down') return;
-      untracked(() => this.announce(reach));
+      // A grace reads online before the server has answered: not a return yet.
+      if (reach === 'online' && this.network.server() === 'silent') return;
+      untracked(() => this.announce(reach === 'online' ? null : reach));
     });
   }
 
-  private announce(reach: Reach): void {
-    if (reach === this.announced) return;
-    if (this.announced === 'online') this.sentBefore.set(this.sync.sentCount());
-    this.announced = reach;
-    this.strip.set(reach === 'online' ? 'back' : 'cause');
-    if (reach === 'online') this.sheetOpen.set(false);
+  private announce(cause: Cause | null): void {
+    if (cause === this.cause()) return;
+    if (this.cause() === null) this.sentBefore.set(this.sync.sentCount());
+    this.cause.set(cause);
+    this.strip.set(true);
+    if (cause === null) this.sheetOpen.set(false);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.strip.set(null), STRIP_MS);
+    this.timer = setTimeout(() => this.strip.set(false), STRIP_MS);
   }
 }
-
-/** The cause in a few words, shared by the strip, the chip and the sheet. */
-export const REACH_LABELS: Record<Exclude<Reach, 'online'>, string> = {
-  no_network: 'connectivity.no_network',
-  server_down: 'connectivity.server_unreachable',
-  offline_mode: 'connectivity.offline_mode',
-};
