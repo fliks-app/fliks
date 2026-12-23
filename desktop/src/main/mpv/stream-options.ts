@@ -1,8 +1,8 @@
 import { app } from 'electron';
 import path from 'node:path';
 import tls from 'node:tls';
-import { MPV_STREAM_OPTIONS } from '../../shared/mpv-stream-options';
-import { writeFileAtomic } from '../atomic-file';
+import { MPV_STREAM_OPTIONS } from '../../shared/mpv-stream-options.ts';
+import { writeFileAtomic } from '../atomic-file.ts';
 
 let rootsFile: string | null | undefined;
 
