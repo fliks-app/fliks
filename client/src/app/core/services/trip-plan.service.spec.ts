@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TripPlanService, type TripPool } from './trip-plan.service';
 import { MediaService } from './api/media.service';
 import { StreamingApiService } from './api/streaming-api.service';
@@ -21,12 +21,30 @@ describe('TripPlanService.plan', () => {
         { provide: DownloadSettingsService, useValue: { defaultQuality: () => '' } },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: {} },
-        { provide: DownloadManagerService, useValue: {} },
+        { provide: DownloadManagerService, useValue: { wantsFile: () => false } },
         { provide: DownloadNotificationService, useValue: {} },
       ],
     });
     const pool: TripPool = { started: [film], series: [], freeBytes: null, budgetBytes: Infinity, sizes: new Map() };
     const plan = await TestBed.inject(TripPlanService).plan(pool, 3600);
     expect(plan.picks).toEqual([{ ...film, bytes: null }]);
+  });
+
+  it('gives no size to a title downloaded as its original file', async () => {
+    const getDownloadQualities = vi.fn(async () => [{ key: '1080p', estimatedSize: 9 }]);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: StreamingApiService, useValue: { getDownloadQualities } },
+        { provide: DownloadSettingsService, useValue: { defaultQuality: () => 'original' } },
+        { provide: MediaService, useValue: {} },
+        { provide: DownloadCacheService, useValue: {} },
+        { provide: DownloadManagerService, useValue: { wantsFile: () => true } },
+        { provide: DownloadNotificationService, useValue: {} },
+      ],
+    });
+    const pool: TripPool = { started: [film], series: [], freeBytes: null, budgetBytes: Infinity, sizes: new Map() };
+    const plan = await TestBed.inject(TripPlanService).plan(pool, 3600);
+    expect(plan.picks).toEqual([{ ...film, bytes: null }]);
+    expect(getDownloadQualities).not.toHaveBeenCalled();
   });
 });

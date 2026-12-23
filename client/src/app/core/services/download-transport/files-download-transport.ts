@@ -64,6 +64,7 @@ export class FilesDownloadTransport implements DownloadTransport {
   private readonly cache = inject(DownloadCacheService);
 
   readonly restartable = true;
+  readonly keepsOriginal = true;
   readonly events = new Subject<TransportEvent>();
 
   /** Runs of this page, so a recovery pass does not mistake them for ones a restart killed. */
