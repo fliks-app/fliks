@@ -53,53 +53,41 @@
                         [progressPercent]="at.watched ? 0 : at.percent" [posterMorph]="false" [showRating]="false" [hideCaption]="true"
                         (clicked)="play(task)" />
       }
-      <button type="button" class="flex-1 min-w-0 rounded-lg px-1 py-1 text-left cursor-pointer" (click)="play(task)">
-        <span class="block break-words font-medium text-base">{{ title }}</span>
-        <span class="block break-words text-sm text-base-content/60">{{ subtitle }}</span>
-      </button>
-      @if (!selectMode()) {
-        <div class="flex flex-col gap-2 sm:flex-row sm:gap-3">
-          @if (detailRoute(task); as route) {
-            <a class="btn btn-ghost btn-sm btn-square" [routerLink]="route" [attr.aria-label]="'downloads.details' | translate" [title]="'downloads.details' | translate">
-              <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
-            </a>
-          }
-          <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.delete' | translate" [title]="'common.delete' | translate" (click)="remove([task])">
-            <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-          </button>
-        </div>
-      }
+      <!-- The buttons go under the text on a phone, so they take none of its width. -->
+      <div class="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-3">
+        <button type="button" class="sm:flex-1 min-w-0 rounded-lg px-1 py-1 text-left cursor-pointer" (click)="play(task)">
+          <span class="block break-words font-medium text-base">{{ title }}</span>
+          <span class="block break-words text-sm text-base-content/60">{{ subtitle }}</span>
+        </button>
+        @if (!selectMode()) {
+          <div class="flex justify-end gap-1 sm:gap-3">
+            @if (detailRoute(task); as route) {
+              <a class="btn btn-ghost btn-sm btn-square" [routerLink]="route" [attr.aria-label]="'downloads.details' | translate" [title]="'downloads.details' | translate">
+                <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
+              </a>
+            }
+            <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.delete' | translate" [title]="'common.delete' | translate" (click)="remove([task])">
+              <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+            </button>
+          </div>
+        }
+      </div>
     </div>
   </div>
 </ng-template>
 
 <div class="flex flex-col gap-4">
-  <!-- Placed around the storage bar by screen size, so focus and reading order follow the eye. -->
-  <ng-template #header>
-    <div class="flex items-center gap-2">
-      <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
-      @if (!isTv && items().length > 0) {
-        <button type="button" class="btn btn-sm flex-1 lg:flex-none lg:ms-auto" (click)="prepareTrip.open()">
-          {{ 'downloads.trip.title' | translate }}
-        </button>
-      }
-      <button #more type="button" class="btn btn-ghost btn-sm btn-square ms-auto" [class.lg:ms-0]="!isTv && items().length > 0"
-              [attr.aria-label]="'common.more' | translate" [title]="'common.more' | translate" (click)="openMenu(more)">
-        <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
-      </button>
-    </div>
-  </ng-template>
-  @if (wide()) {
-    <ng-container *ngTemplateOutlet="header" />
-  }
+  <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
 
-  <button type="button" class="block -mx-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
-    <app-storage-bar [used]="totalBytes()" [space]="space()" />
-  </button>
+  <div class="flex items-center gap-2">
+    <button type="button" class="block flex-1 min-w-0 -ms-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
+      <app-storage-bar [used]="totalBytes()" [space]="space()" />
+    </button>
+    <button #more type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.more' | translate" [title]="'common.more' | translate" (click)="openMenu(more, prepareTrip)">
+      <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
+    </button>
+  </div>
   <app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
-  @if (!wide()) {
-    <ng-container *ngTemplateOutlet="header" />
-  }
   <app-prepare-trip-modal #prepareTrip />
 
   @if (items().length === 0) {

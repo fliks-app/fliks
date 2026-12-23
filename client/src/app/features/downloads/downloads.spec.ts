@@ -85,14 +85,23 @@ describe('DownloadsComponent', () => {
     expect(offered(tv.fixture.nativeElement)).toBe(false);
   });
 
-  it('holds select and storage in the ⋮ menu, with the way out of a selection on the page', async () => {
+  it.each([
+    [false, ['downloads.trip.title', 'downloads.select', 'app_settings.nav.storage']],
+    [true, ['downloads.select', 'app_settings.nav.storage']],
+  ])('holds its actions in the ⋮ menu (TV: %s)', async (isTv, labels) => {
+    const { fixture } = setup([task(1, 'ready', 100)], isTv);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
+    expect(TestBed.inject(CardActionsService).actions()!.map((x) => x.labelKey)).toEqual(labels);
+  });
+
+  it('keeps the way out of a selection on the page', async () => {
     const { fixture } = setup([task(1, 'ready', 100)]);
     await fixture.whenStable();
     const el: HTMLElement = fixture.nativeElement;
     const menu = TestBed.inject(CardActionsService);
     el.querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
-    expect(menu.actions()!.map((x) => x.labelKey)).toEqual(['downloads.select', 'app_settings.nav.storage']);
-    menu.actions()![0].run();
+    menu.actions()!.find((x) => x.labelKey === 'downloads.select')!.run();
     await fixture.whenStable();
     [...el.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'library.bulk_cancel')!.click();
     expect(fixture.componentInstance.selectMode()).toBe(false);

@@ -11,7 +11,6 @@ import { StorageBarComponent } from './storage-bar/storage-bar';
 import { FreeUpSpaceComponent } from './free-up-space/free-up-space';
 import { PrepareTripModalComponent } from '../../shared/components/prepare-trip-modal/prepare-trip-modal';
 import { CardActionsService, type CardAction } from '../../core/services/card-actions.service';
-import { mediaQuerySignal } from '../../core/utils/viewport';
 import { TvService } from '../../core/services/tv.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { hoursMinutes, remainingLabel } from '../../core/utils/player.utils';
@@ -58,8 +57,6 @@ const TRANSFERS_SHOWN = 3;
 export class DownloadsComponent {
   protected readonly icons = icons;
   protected readonly isTv = inject(TvService).isTv();
-  /** From where the page shows its own title, Tailwind's `lg`. */
-  protected readonly wide = mediaQuerySignal('(min-width: 1024px)');
   private readonly cardActions = inject(CardActionsService);
 
   private readonly dlManager = inject(DownloadManagerService);
@@ -188,10 +185,13 @@ export class DownloadsComponent {
     return `${show} · ${season}`;
   }
 
-  protected openMenu(anchor: HTMLElement): void {
+  protected openMenu(anchor: HTMLElement, trip: PrepareTripModalComponent): void {
     const actions: CardAction[] = [{ labelKey: 'app_settings.nav.storage', icon: 'settings', route: '/app-settings/storage', run: () => {} }];
     if (this.items().length && !this.selectMode()) {
       actions.unshift({ labelKey: 'downloads.select', icon: 'list-checks', run: () => this.toggleSelectMode() });
+    }
+    if (this.items().length && !this.isTv) {
+      actions.unshift({ labelKey: 'downloads.trip.title', icon: 'luggage', run: () => void trip.open() });
     }
     this.cardActions.register({ actions, anchor, placement: 'button', title: this.translate.instant('downloads.title') });
     this.cardActions.show();
