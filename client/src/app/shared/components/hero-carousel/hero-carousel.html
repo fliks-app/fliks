@@ -13,7 +13,7 @@
             <div class="hc-item" style="--i: 0">
               <!-- A phone's picture fills the slide: a logo's own colours vanish on it, the shadowed title never does. -->
               @if (s.logoUrl && desktop()) {
-                <img class="hc-logo" [src]="s.logoUrl | resolveUrl: 'medium'" [alt]="s.title" />
+                <img class="hc-logo" [cachedSrc]="s.logoUrl | resolveUrl: 'medium'" [alt]="s.title" />
               } @else {
                 <h2 class="hc-title">{{ s.title }}</h2>
               }

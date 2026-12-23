@@ -7,6 +7,7 @@ import { TvService } from '../services/tv.service';
 import { DeviceService } from '../services/device.service';
 import { LiveTvAvailabilityService } from '../services/live-tv-availability.service';
 import { ServerVersionService } from '../services/server-version.service';
+import { OfflineViewService } from '../services/offline-view.service';
 import type { SlotId, UiContribution } from '@fliks/plugin-ui';
 
 const contribution = (id: string, weight: number, overrides: Partial<UiContribution> = {}): UiContribution => ({
@@ -25,6 +26,7 @@ function createService(opts: {
   liveTv?: boolean;
   userId?: number | null;
   hasPermission?: boolean;
+  offline?: boolean;
 } = {}) {
   TestBed.configureTestingModule({
     providers: [
@@ -44,12 +46,19 @@ function createService(opts: {
       { provide: DeviceService, useValue: { isTouch: () => false } },
       { provide: LiveTvAvailabilityService, useValue: { available: () => opts.liveTv ?? true } },
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+      { provide: OfflineViewService, useValue: { active: () => !!opts.offline } },
     ],
   });
   return TestBed.inject(NavContributionsService);
 }
 
 describe('NavContributionsService', () => {
+  it('keeps only what works without the server while offline, plugin entries included', () => {
+    const svc = createService({ offline: true, registry: { 'nav.main': [contribution('a-plugin', 300)] } });
+    expect(svc.mainItems().map((i) => i.id)).toEqual(['core.home', 'core.downloads']);
+    expect(svc.acquisitionItems()).toEqual([]);
+  });
+
   it('hides Live TV everywhere while the user has no channel', () => {
     const svc = createService({ liveTv: false });
     expect(svc.mainItems().map((i) => i.id)).not.toContain('core.live_tv');

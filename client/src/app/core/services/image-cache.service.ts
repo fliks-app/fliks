@@ -88,9 +88,11 @@ export class ImageCacheService {
     return Capacitor.convertFileSrc(`${this.baseUriValue}/${entry[0]}`);
   }
 
-  /** URL to render: the on-disk copy if any, else the remote URL; the caller queues a copy once the image has loaded. */
-  async resolve(remoteUrl: string): Promise<string> {
+  /** URL to render: the on-disk copy, else the remote one (the caller copies it once loaded), else null in offline mode. */
+  async resolve(remoteUrl: string): Promise<string | null> {
     if (!this.cacheable(remoteUrl)) return remoteUrl;
+    // Read before any await, so a directive's effect reloads when the mode ends.
+    const fallback = this.network.offlineMode() ? null : remoteUrl;
     this.load();
     const key = cacheKey(remoteUrl);
     const entry = this.index.get(key);
@@ -101,7 +103,7 @@ export class ImageCacheService {
         return Capacitor.convertFileSrc(`${base}/${entry[0]}`);
       }
     }
-    return remoteUrl;
+    return fallback;
   }
 
   /** Queue a copy of a remote image for offline use. No-op when already

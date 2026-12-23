@@ -753,6 +753,8 @@
   "home": {
     "libraries": "Bibliothèques",
     "continue_watching": "Reprendre la lecture",
+    "next_episodes": "Prochains épisodes",
+    "show_everything": "Tout afficher",
     "coming_soon": "Bientôt disponible",
     "recent_media": "Récemment ajoutés",
     "recommendations": "Recommandations",

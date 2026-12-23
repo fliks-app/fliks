@@ -1,15 +1,16 @@
-import { DestroyRef, inject, Signal, signal } from '@angular/core';
+import { DestroyRef, effect, inject, Signal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AppResumeService } from './app-resume.service';
 import { CachingReuseStrategy } from './route-reuse.strategy';
 import { NavbarService } from './navbar.service';
+import { NetworkService } from './network.service';
 import { ScrollMemoryService } from './scroll-memory.service';
 
 export interface KeepRouteFreshOptions {
-  /** Bring the page up to date behind the cached DOM (no spinner or flash); also fires when the native app returns to the foreground. */
+  /** Bring the page up to date behind the cached DOM (no spinner or flash); also fires on return to the foreground or to the server. */
   refresh?: () => void;
-  /** Overrides {@link refresh} for the app-resume case, where the page is
+  /** Overrides {@link refresh} for the resume and reconnect cases, where the page is
    *  already on screen and a cache-first pass would repaint nothing. */
   refreshOnResume?: () => void;
   /** Scroll-memory key held while on screen; a function when it depends on late data, null skips scroll handling. */
@@ -28,6 +29,7 @@ export function keepRouteFresh(
   const scrollMemory = inject(ScrollMemoryService);
   const navbar = inject(NavbarService);
   const appResume = inject(AppResumeService);
+  const network = inject(NetworkService);
   const destroyRef = inject(DestroyRef);
 
   const detached = signal(false);
@@ -58,9 +60,17 @@ export function keepRouteFresh(
     opts.onDetach?.();
   });
 
-  appResume.resume$.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
-    if (detached()) return;
-    (opts.refreshOnResume ?? opts.refresh)?.();
+  // A parked page refreshes when it attaches.
+  const catchUp = () => {
+    if (!detached()) (opts.refreshOnResume ?? opts.refresh)?.();
+  };
+  appResume.resume$.pipe(takeUntilDestroyed(destroyRef)).subscribe(catchUp);
+
+  let away = false;
+  effect(() => {
+    const online = network.reach() === 'online';
+    if (online && away) untracked(catchUp);
+    away = !online;
   });
 
   return detached.asReadonly();
