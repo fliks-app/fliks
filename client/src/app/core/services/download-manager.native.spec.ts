@@ -303,7 +303,8 @@ describe('DownloadManagerService native recovery', () => {
   });
 
   it('keeps a download the network cut while the app was closed', async () => {
-    cache.save([task(1, 'downloading', 30), task(2, 'paused', 30)]);
+    const held = { hlsUrl: 'https://s/master.m3u8' };
+    cache.save([{ ...task(1, 'downloading', 30), ...held }, { ...task(2, 'paused', 30), ...held }]);
     const cut = (id: string) => ({ id, progress: 30, state: 'failed', failure: 'network' as const });
     TestBed.inject(DownloadNotificationService).getDownloads = async () => [cut('1'), cut('2')];
     await recover();
