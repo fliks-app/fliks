@@ -70,6 +70,8 @@ export const SERVER_SINCE = {
   // First release serving the episode a series plays: /api/playback/media/{id}/next-up and `nextUp` on the featured picks.
   nextUp: '7.7.0',
   embeddedToSrt: '7.7.2',
+  // First release serving /api/stream/{id}/timeline.
+  downloadTimeline: '7.8.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

@@ -86,7 +86,7 @@ export async function openDownloadSession(api: StreamingApiService, profile: Dev
       offlineCrop: offlineCropOf(info),
       offlineEdl: info.edl,
       offlineMarkers: info.markers,
-      chapters: info.chapters,
+      chapters: info.chapters ?? [],
       durationS: info.durationSeconds,
     } satisfies Partial<DownloadTask>,
   };

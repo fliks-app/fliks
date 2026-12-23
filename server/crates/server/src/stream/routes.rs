@@ -1,5 +1,8 @@
 //! `info/*`, `:id/edl` and the session stop (spec rules 25-30).
-use super::{edl, engine_err, file::resolve_file};
+use super::{
+    db, edl, engine_err,
+    file::{ResolvedFile, resolve_file},
+};
 use crate::{
     http::{
         AppError,
@@ -103,6 +106,26 @@ pub async fn edl(
         vec![]
     };
     Ok(Json(json!({"ranges": ranges})))
+}
+
+/// Markers and chapters of one file, for a stored copy that does not have them.
+#[utoipa::path(get, path = "/api/stream/{mediaFileId}/timeline", responses((status = 200)))]
+pub async fn timeline(
+    State(st): State<AppState>,
+    a: FileBoundAuthed,
+    PathParams(id): PathParams<i64>,
+) -> Result<Json<Value>, AppError> {
+    a.covers(id)?;
+    let file = resolve_file(&st, Some(&a.auth), id).await?;
+    // A failed read is an error here: the client keeps the answer for good.
+    let (markers, chapters) = match file.item_id {
+        Some(item) => (
+            db::markers(&st.db, item).await?,
+            db::chapters(&st.db, item, file.id).await?,
+        ),
+        None => (None, vec![]),
+    };
+    Ok(Json(json!({"markers": markers, "chapters": chapters})))
 }
 
 /// Keyframe times of the stored scan on the container timeline, for engines whose seeks land on one.

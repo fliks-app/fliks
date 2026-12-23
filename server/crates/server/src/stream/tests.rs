@@ -576,6 +576,15 @@ async fn markers_edl_and_a_failing_markers_query(pool: PgPool) {
         e,
         json!({"ranges": [{"start": 5.0, "end": 10.0, "action": "cut"}]})
     );
+    // Unshifted: the client has no session here.
+    let timeline = format!("/api/stream/{}/timeline", c.file);
+    assert_eq!(
+        call(&c, "GET", &timeline, &c.token, None).await,
+        (
+            200,
+            json!({"markers": {"intro": {"startSeconds": 1.0, "endSeconds": 8.0}}, "chapters": []})
+        )
+    );
     sqlx::query("DROP TABLE item_markers")
         .execute(&c.pool)
         .await
@@ -583,6 +592,7 @@ async fn markers_edl_and_a_failing_markers_query(pool: PgPool) {
     let (s, b) = info(&c, "").await;
     assert_eq!(s, 201);
     assert!(b.get("markers").is_none());
+    assert_eq!(call(&c, "GET", &timeline, &c.token, None).await.0, 500);
 }
 
 #[sqlx::test(migrations = false)]
@@ -672,6 +682,7 @@ async fn file_info_routes_read_a_stream_token_bound_to_that_file_only(pool: PgPo
     for (method, uri) in [
         ("GET", format!("/api/stream/{f}/keyframes")),
         ("GET", format!("/api/stream/{f}/edl")),
+        ("GET", format!("/api/stream/{f}/timeline")),
         ("GET", format!("/api/stream/info/qualities/{f}")),
         ("POST", format!("/api/stream/{f}/playback-info")),
     ] {
@@ -684,6 +695,7 @@ async fn file_info_routes_read_a_stream_token_bound_to_that_file_only(pool: PgPo
     for uri in [
         format!("/api/stream/{f}/keyframes"),
         format!("/api/stream/{f}/edl"),
+        format!("/api/stream/{f}/timeline"),
     ] {
         assert_eq!(call(&c, "GET", &uri, &own, None).await.0, 200, "{uri}");
     }
@@ -700,6 +712,7 @@ async fn a_download_token_is_refused_by_the_routes_the_host_serves(pool: PgPool)
             .token;
     for uri in [
         format!("/api/stream/{}/keyframes", c.file),
+        format!("/api/stream/{}/timeline", c.file),
         "/api/stream/info/hw-accel".to_owned(),
     ] {
         assert_eq!(call(&c, "GET", &uri, &token, None).await.0, 401, "{uri}");
