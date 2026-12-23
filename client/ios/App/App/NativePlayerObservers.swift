@@ -296,6 +296,8 @@ extension NativePlayerPlugin {
     }
 
     func emitTimeUpdate() {
+        // Neither the player nor the heartbeat may read the position a seek left from.
+        guard !seekLanding else { return }
         let pos = player?.currentTime().seconds ?? 0
         let dur = player?.currentItem?.duration.seconds ?? 0
         let buf = getBufferedPosition()

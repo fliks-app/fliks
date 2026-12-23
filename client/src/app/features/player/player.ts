@@ -98,6 +98,8 @@ interface AudioOption {
 const RELOAD_NEGOTIATE_TIMEOUT_MS = 15_000;
 /** A cold launch may wait on a transcode or a scan; a reload keeps the shorter bound. */
 const LAUNCH_NEGOTIATE_TIMEOUT_MS = 30_000;
+/** A seek the engine never reports landed frees the bar after this long. */
+const SEEK_LOCK_CAP_MS = 30_000;
 
 interface PipPlugin {
   isAvailable(): Promise<{ available: boolean }>;
@@ -2178,34 +2180,22 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  mid-flight (e.g. a held arrow key). */
   private seekGeneration = 0;
 
-  /** Await the engine's seek completion before lifting the state lock: its promise (a reject keeps the lock),
-   *  then poll `currentTime` to within 2s (Shaka resolves early); force-unlocks after 30 s (ffmpeg respawn). */
+  /** Hold the seekbar until the engine says the seek landed; the cap frees it from one that never says. */
   private async awaitSeekUnlock(target: number): Promise<void> {
     const gen = ++this.seekGeneration;
+    let cap: ReturnType<typeof setTimeout> | undefined;
     try {
-      await this.engine?.seek(target);
+      await Promise.race([this.engine?.seek(target), new Promise((r) => (cap = setTimeout(r, SEEK_LOCK_CAP_MS)))]);
     } catch {
       // The rejection (Tizen's 35 s timeout) emits no error, so lifting the lock here is what frees the bar.
       if (gen === this.seekGeneration) this.state.seekLocked.set(false);
       return;
+    } finally {
+      clearTimeout(cap);
     }
     // AVPlay has no getSpeed(), so a rate it drops on its own is invisible:
     // re-assert the user's pick after every seek rather than trust it held.
     this.restorePlaybackRate();
-    await this.pollSeekConverge(target, gen);
-  }
-
-  /** Poll the engine's reported position until it lands within 2s of the seek
-   *  target, then release the seekbar lock. Gen-guarded so a newer seek wins. */
-  private async pollSeekConverge(target: number, gen: number): Promise<void> {
-    if (gen !== this.seekGeneration) return;
-    const startedAt = Date.now();
-    while (Date.now() - startedAt < 30000) {
-      if (gen !== this.seekGeneration) return;
-      const cur = this.engine?.currentTime ?? 0;
-      if (Math.abs(cur - target) < 2) break;
-      await new Promise<void>((r) => setTimeout(r, 100));
-    }
     if (gen === this.seekGeneration) this.state.seekLocked.set(false);
   }
 
@@ -2229,7 +2219,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Far-seek path: reload the stream anchored at `target` instead of seeking in place, then release the
-   *  seekbar lock once the playhead converges. */
+   *  seekbar lock: a load that resolved has landed. */
   private async seekByReload(target: number): Promise<void> {
     const gen = ++this.seekGeneration;
     this.state.loading.set(true);
@@ -2251,7 +2241,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.recovery.resetStallWatchdog();
-    await this.pollSeekConverge(target, gen);
+    if (gen === this.seekGeneration) this.state.seekLocked.set(false);
   }
 
   /** The seek a viewer made while a load ran lands once it has: the engine seeks if the load started far from it. */
@@ -2259,7 +2249,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const target = op.aimed();
     if (target === undefined) return;
     if (Math.abs(target - startedAt) > 2) void this.awaitSeekUnlock(target);
-    else void this.pollSeekConverge(target, ++this.seekGeneration);
+    else {
+      this.seekGeneration++;
+      this.state.seekLocked.set(false);
+    }
   }
 
   /** A load that failed on its own: the recovery takes over once the op has ended and no longer counts as busy. */
@@ -3571,7 +3564,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** A reload resets the pipeline to the default rate: re-apply, then read back so an engine that refuses moves
    *  the control instead of the UI lying. */
   private restorePlaybackRate(): void {
-    if (!this.engine) return;
+    // 0 is Shaka holding the picture while it buffers, not a speed: it restores its own.
+    if (!this.engine || this.engine.playbackRate === 0) return;
     const wanted = this.playbackRate();
     if (wanted !== 1) this.engine.playbackRate = wanted;
     this.playbackRate.set(this.engine.playbackRate);

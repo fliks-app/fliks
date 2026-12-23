@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { AbstractPlaybackEngine } from './playback-engine';
+import { AbstractPlaybackEngine, seekVideo } from './playback-engine';
 
 /** Exposes the protected guard; the abstract base implements all it needs. */
 class TestEngine extends AbstractPlaybackEngine {
@@ -54,5 +54,28 @@ describe('AbstractPlaybackEngine.maybeEmitSessionExpired', () => {
     const engine = new TestEngine();
     engine.triggerFrame();
     expect(engine.callMaybeEmitSessionExpired({ source: 'native', code: 2004 })).toBe(true); // IO_BAD_HTTP_STATUS
+  });
+});
+
+describe('seekVideo', () => {
+  const video = (readyState: number) => Object.assign(new EventTarget(), { readyState, currentTime: 0 }) as unknown as HTMLVideoElement;
+
+  it('resolves once the element has landed, or a load has dropped the seek', async () => {
+    for (const event of ['seeked', 'emptied']) {
+      const v = video(4);
+      let done = false;
+      void seekVideo(v, 42).then(() => (done = true));
+      await Promise.resolve();
+      expect([v.currentTime, done]).toEqual([42, false]);
+      v.dispatchEvent(new Event(event));
+      await Promise.resolve();
+      expect(done).toBe(true);
+    }
+  });
+
+  it('does not wait on an element with no media', async () => {
+    const v = video(0);
+    await seekVideo(v, 7);
+    expect(v.currentTime).toBe(7);
   });
 });

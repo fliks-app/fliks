@@ -14,6 +14,8 @@ const quote = (v: string) => `%${Buffer.byteLength(v)}%${v}`;
 export function mpvLoadFileOptions(opts: DesktopLoadOptions): string[] {
   const fileOptions = ['sid=no'];
   if (opts.startTime && opts.startTime > 0) fileOptions.push(`start=+${opts.startTime.toFixed(3)}`);
+  // The server cuts HLS every 3 s and ffmpeg lands on the keyframe after a target: ask that much earlier.
+  if (/\.m3u8(\?|$)/.test(opts.url)) fileOptions.push('hr-seek-demuxer-offset=3');
   // Keeps the matching audio rendition across reconfigs instead of the manifest default. The value joins a
   // comma-separated option list, so only a language code goes through.
   const alang = opts.audioLanguage?.toLowerCase();
