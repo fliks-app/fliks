@@ -3,7 +3,7 @@
 # ============================================================
 
 # Engine image (ffmpeg, mkvmerge, fpcalc, OpenCL, the fliks-engine binary): bump with scripts/bump-engine.sh.
-ARG ENGINE_IMAGE=ghcr.io/fliks-app/engine:1.53.1@sha256:95e624d4e59b630a9857a077c00033297d77615b8f288b52c82ea15375ab5e62
+ARG ENGINE_IMAGE=ghcr.io/fliks-app/engine:1.54.0@sha256:828221844801188cbbb13aefe727861ffc308bd22627005ccaf12a21ce345e05
 
 # --- Stage 1: Build client ---
 FROM node:26.15.1-alpine AS client-build
