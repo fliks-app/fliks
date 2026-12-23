@@ -75,7 +75,7 @@ describe('OfflinePlaybackSyncService', () => {
 
   it('stops the pass at the first failure instead of walking the queue into it', async () => {
     const { svc, online, updatePlaybackState, reconcile } = setup();
-    updatePlaybackState.mockRejectedValue(new Error('offline'));
+    updatePlaybackState.mockRejectedValue({ status: 0 });
     svc.queue(update(10));
     svc.queue({ ...update(20), mediaId: 8 });
     online.set(true);
@@ -160,5 +160,46 @@ describe('OfflinePlaybackSyncService watched items', () => {
     await svc.flush();
     expect(updatePlaybackState.mock.calls.map((c: any[]) => c[1].positionSeconds)).toEqual([1000, 850]);
     expect(svc.pending()).toEqual([]);
+  });
+});
+
+describe('OfflinePlaybackSyncService, an unsent "watched"', () => {
+  it('survives a later position the server accepted', () => {
+    const { svc } = setup();
+    svc.queue(update(1000));
+    svc.queue(update(20));
+    svc.record(update(30));
+    expect(svc.queuedPositionFor(7)?.watchedAt).toBeDefined();
+  });
+
+  it('is owed until the queue has drained', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    svc.queue(update(1000));
+    updatePlaybackState.mockRejectedValueOnce({ status: 500 });
+    online.set(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(false);
+  });
+
+  it('is dated by the server when sent as it is made', async () => {
+    const { svc, updatePlaybackState } = setup({ online: true });
+    svc.queue(update(1000));
+    await settle();
+    expect(updatePlaybackState).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({ playedAt: undefined }));
+  });
+});
+
+describe('OfflinePlaybackSyncService, an entry the server answers with an error', () => {
+  it('stays queued and lets the ones behind it through', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    updatePlaybackState.mockRejectedValueOnce({ status: 403 });
+    svc.queue({ ...update(10), mediaId: 1 });
+    svc.queue(update(1000));
+    online.set(true);
+    await svc.flush();
+    expect(svc.owesWatched(7)).toBe(false);
+    expect(svc.pending().map((p) => p.mediaId)).toEqual([1]);
   });
 });

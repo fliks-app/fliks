@@ -40,6 +40,7 @@ import { LiveQoe } from './live-qoe';
 import { QoeReporter } from '../../../core/services/qoe-reporter.service';
 import { liveKeyAction } from './live-keymap';
 import { PlaybackEngine } from '../../../core/services/playback-engine/playback-engine';
+import { PictureState } from '../../../core/services/playback-engine/picture-state';
 import {
   createEngineSurface,
   engineSurfaceKind,
@@ -122,6 +123,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private readonly guideBtn = viewChild<ElementRef<HTMLButtonElement>>('guideBtn');
 
   private engine: PlaybackEngine | null = null;
+  private readonly picture = new PictureState();
   private readonly liveQoe = new LiveQoe(inject(QoeReporter), (id, qoe, state) => this.api.heartbeat(id, qoe, state));
   readonly isDesktopNative = this.device.desktopPlatform() === 'electron';
   private readonly isIosNative = Capacitor.getPlatform() === 'ios';
@@ -546,6 +548,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       reloadSession: () => this.retune(),
+      isAdvancing: () => this.picture.advancing() && !this.liveQoe.frozen,
       reportRecovery: () => {},
     });
   }
@@ -645,6 +648,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
       this.liveQoe.onState(state);
     });
     engine.on('firstFrame', () => this.liveQoe.onFirstFrame());
+    this.picture.bind(engine);
     engine.on('volumechange', ({ volume, muted }) => {
       this.level.set(volume);
       this.muted.set(muted);

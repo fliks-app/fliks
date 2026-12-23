@@ -4,6 +4,9 @@ import { RecoveryController } from './recovery-controller';
 
 /** Recovery of the Cast receiver's stream; lazy, so the controller stays out of the initial chunk. */
 export function castRecovery(s: CastPlayerService, injector: Injector): RecoveryController {
+  // The receiver only reports a position: it moves when a tick finds it a playback step further on.
+  let lastPosition = 0;
+  let moved = false;
   const recovery = new RecoveryController({
     // The receiver keeps its own picture: there is no local stream to reset or unload.
     playhead: () => ({
@@ -12,6 +15,7 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
       resetRecoveryGuard: () => {},
       unload: async () => {},
     }),
+    isAdvancing: () => moved && !s.cast.isPaused() && !s.cast.buffering(),
     isDestroyed: () => s.destroyed,
     isOnline: () => s.network.isOnline(),
     hasMedia: () => s.hasMedia(),
@@ -51,7 +55,14 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
       if (!s.hasMedia() || !s.cast.isConnected()) return;
       recovery.armClock();
       const id = setInterval(() => {
-        if (s.controlOnly() || !s.cast.receiverPlays(s.mediaFileId())) return;
+        const position = s.cast.currentTime();
+        const step = position - lastPosition;
+        lastPosition = position;
+        moved = step > 0 && step <= 3;
+        if (s.controlOnly() || !s.cast.receiverPlays(s.mediaFileId())) {
+          moved = false;
+          return;
+        }
         recovery.tickClockWatch();
         recovery.checkStall();
       }, 1000);

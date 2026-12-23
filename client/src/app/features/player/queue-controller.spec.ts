@@ -4,7 +4,6 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MediaService } from '../../core/services/api/media.service';
-import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
@@ -13,6 +12,7 @@ import { OfflinePlaybackSyncService } from '../../core/services/offline-playback
 import { NavbarService } from '../../core/services/navbar.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
+import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
 import { PlayerStateService } from '../../core/services/player-state.service';
@@ -30,14 +30,14 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
       PlayerStateService,
       { provide: PlaybackSession, useValue: session },
       { provide: PartyService, useValue: { party: () => null, drives: () => false } },
-      { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn() } },
+      { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn(async () => true) } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       stub(PlayerSettingsService),
       stub(CastService),
       stub(DeviceService),
       stub(MediaService),
-      stub(StreamingApiService),
-      { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn(), record: vi.fn() } },
+      { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn() } },
+      { provide: PlaybackHeartbeat, useValue: { holdWatched: vi.fn(), releaseWatched: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
       stub(LikesApiService),
@@ -194,22 +194,48 @@ describe('QueueController offline', () => {
 });
 
 describe('QueueController marking the item watched', () => {
-  it('queues it on the device when the item plays from a download', async () => {
-    const { ctl } = setup(true, {
-      isOfflinePlayback: () => true,
-      mediaId: () => 1,
-      mediaFileId: () => 11,
-      episodeId: () => 1,
-      engineDuration: () => 1000,
-      duration: () => 0,
-    });
-    await ctl.markCurrentComplete();
-    expect(TestBed.inject(OfflinePlaybackSyncService).queue).toHaveBeenCalledWith({
+  const playing = (offlinePlayback: boolean) => ({
+    isOfflinePlayback: () => offlinePlayback,
+    hasEngine: () => !offlinePlayback,
+    mediaId: () => 1,
+    mediaFileId: () => 11,
+    episodeId: () => 1,
+    engineDuration: () => 1000,
+    duration: () => 0,
+    setBackdropUrl: () => {},
+    reloadForEpisode: async () => true,
+  });
+
+  it.each([
+    ['a download', true],
+    ['a stream', false],
+  ])('queues the end and holds it for the beats left when Next leaves %s', async (_, offlinePlayback) => {
+    const { ctl } = setup(true, playing(offlinePlayback));
+    await ctl.advance();
+    expect(TestBed.inject(OfflinePlaybackSyncService).queue).toHaveBeenCalledExactlyOnceWith({
       mediaId: 1,
       mediaFileId: 11,
       episodeId: 1,
       positionSeconds: 1000,
       durationSeconds: 1000,
     });
+    expect(TestBed.inject(PlaybackHeartbeat).holdWatched).toHaveBeenCalledExactlyOnceWith(11, 1, 1000);
+    expect(TestBed.inject(PlaybackHeartbeat).releaseWatched).not.toHaveBeenCalled();
+  });
+
+  it('lets the position through again when Next opens nothing', async () => {
+    const { ctl, queue } = setup(true, playing(false));
+    queue.start(
+      [
+        { mediaId: 1, episodeId: 1, mediaFileId: 11, title: 'a' },
+        { mediaId: 2, title: 'gone' },
+      ],
+      0,
+      { source: 'playlist', sourceId: 1, autoplay: false },
+    );
+    TestBed.inject(MediaService).getOne = vi.fn(async () => Promise.reject(new Error('gone')));
+    TestBed.inject(ToastService).error = vi.fn();
+    await ctl.advance();
+    expect(TestBed.inject(PlaybackHeartbeat).releaseWatched).toHaveBeenCalledTimes(1);
   });
 });
