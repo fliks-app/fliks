@@ -1,12 +1,13 @@
 import SwiftUI
 
 /// Full page for one episode: still, S/E label, air date + runtime, synopsis,
-/// play/resume, and the rest of its season.
+/// play/resume, the rest of its season, then the series' other seasons, collection and cast.
 struct EpisodeDetailView: View {
     let mediaId: Int
     let episodeId: Int
     var onPlay: (_ mediaFileId: Int, _ episodeId: Int?, _ startAt: Double?) -> Void
     var onSelectEpisode: (_ episodeId: Int) -> Void
+    var onSelectMedia: (_ mediaId: Int) -> Void
 
     private enum LoadState {
         case loading
@@ -16,6 +17,8 @@ struct EpisodeDetailView: View {
 
     @State private var state: LoadState = .loading
     @State private var resumeInfo: MediaResumeInfo?
+    @State private var cast: [MediaCastEntry] = []
+    @State private var collection: MediaCollection?
     @FocusState private var playFocused: Bool
     @Environment(Backdrop.self) private var backdrop
     @Environment(WatchedStore.self) private var watched
@@ -69,11 +72,36 @@ struct EpisodeDetailView: View {
                         }
                     }
                 }
+
+                otherSeasonsRail(media: media, current: season)
+                if let collection {
+                    RelatedRail(title: trp("media_detail.part_of", ["name": collection.name]),
+                                items: collection.others(than: mediaId), onSelect: onSelectMedia)
+                }
+                CastRail(cast: cast)
             }
             .padding(.horizontal, 60)
             .padding(.vertical, 48)
         }
         .onAppear { backdrop.url = episode.stillUrl ?? media.fanartUrl ?? media.posterUrl }
+    }
+
+    /// A season opens on its first episode, as on the web.
+    @ViewBuilder
+    private func otherSeasonsRail(media: Media, current: Season) -> some View {
+        let seasons = (media.seasons ?? [])
+            .filter { $0.id != current.id && !$0.episodes.isEmpty }
+            .sorted { $0.seasonNumber < $1.seasonNumber }
+        if !seasons.isEmpty {
+            Rail(title: trp("media_detail.other_seasons_of", ["title": media.title]), items: seasons) { season in
+                MediaCard(imagePath: season.posterUrl ?? media.posterUrl, title: MediaDetailView.seasonLabel(season),
+                          subtitle: "\(season.episodes.count) \(tr("media_detail.episodes"))") {
+                    if let first = season.episodes.min(by: { $0.episodeNumber < $1.episodeNumber }) {
+                        onSelectEpisode(first.id)
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -183,6 +211,8 @@ struct EpisodeDetailView: View {
     private func load() async {
         state = .loading
         resumeInfo = nil
+        cast = []
+        collection = nil
         do {
             let media: Media = try await APIClient.shared.get("/api/media/\(mediaId)")
             state = .loaded(media)
@@ -191,6 +221,10 @@ struct EpisodeDetailView: View {
             return
         }
         await watched.loadSeries(mediaId)
+        async let castTask: [MediaCastEntry] = APIClient.shared.get("/api/media/\(mediaId)/cast")
+        async let collectionTask: MediaCollection = APIClient.shared.get("/api/media/\(mediaId)/collection")
         resumeInfo = try? await APIClient.shared.get("/api/playback/media/\(mediaId)")
+        cast = (try? await castTask) ?? []
+        collection = try? await collectionTask
     }
 }

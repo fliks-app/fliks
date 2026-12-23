@@ -204,6 +204,7 @@ struct RootView: View {
                                                               episodeId: episodeId, startAt: startAt))
                                 },
                                 onSelectEpisode: { path.append(Route.episodeDetail(mediaId: id, episodeId: $0)) },
+                                onSelectMedia: { path.append(Route.mediaDetail(id: $0)) },
                                 onAlbum: {
                                     if !path.isEmpty { path.removeLast() }
                                     path.append(Route.album(id: id))
@@ -217,7 +218,8 @@ struct RootView: View {
                                     path.append(Route.player(mediaFileId: mediaFileId, mediaId: mediaId,
                                                               episodeId: epId, startAt: startAt))
                                 },
-                                onSelectEpisode: { path.append(Route.episodeDetail(mediaId: mediaId, episodeId: $0)) }
+                                onSelectEpisode: { path.append(Route.episodeDetail(mediaId: mediaId, episodeId: $0)) },
+                                onSelectMedia: { path.append(Route.mediaDetail(id: $0)) }
                             )
                         case let .album(id):
                             AlbumView(mediaId: id, onSelectArtist: { path.append(Route.artist(id: $0)) })

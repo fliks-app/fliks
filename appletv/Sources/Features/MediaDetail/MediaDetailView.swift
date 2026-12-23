@@ -8,6 +8,7 @@ struct MediaDetailView: View {
     /// P5 owns actual playback — this only hands off the resolved target.
     var onPlay: (_ mediaFileId: Int, _ episodeId: Int?, _ startAt: Double?) -> Void
     var onSelectEpisode: (_ episodeId: Int) -> Void
+    var onSelectMedia: (_ mediaId: Int) -> Void
     /// The media is an album: its own page replaces this one.
     var onAlbum: (() -> Void)?
 
@@ -19,6 +20,8 @@ struct MediaDetailView: View {
 
     @State private var state: LoadState = .loading
     @State private var cast: [MediaCastEntry] = []
+    @State private var collection: MediaCollection?
+    @State private var similar: [RelatedMedia] = []
     @State private var resumeInfo: MediaResumeInfo?
     @State private var liked = false
     @State private var activeSeasonId: Int?
@@ -62,11 +65,12 @@ struct MediaDetailView: View {
                     }
                 }
 
-                if !cast.isEmpty {
-                    Rail(title: tr("media_detail.cast"), items: cast) { entry in
-                        CastCard(imagePath: entry.person.avatarUrl, name: entry.person.name, character: entry.character)
-                    }
+                if let collection {
+                    RelatedRail(title: trp("media_detail.part_of", ["name": collection.name]),
+                                items: collection.others(than: mediaId), onSelect: onSelectMedia)
                 }
+                RelatedRail(title: tr("media_detail.similar"), items: similar, onSelect: onSelectMedia)
+                CastRail(cast: cast)
             }
             .padding(.horizontal, 60)
             .padding(.vertical, 48)
@@ -197,10 +201,13 @@ struct MediaDetailView: View {
     private func load() async {
         state = .loading
         cast = []
+        collection = nil
+        similar = []
         resumeInfo = nil
         liked = false
+        let media: Media
         do {
-            let media: Media = try await APIClient.shared.get("/api/media/\(mediaId)")
+            media = try await APIClient.shared.get("/api/media/\(mediaId)")
             if media.type == .album, let onAlbum { return onAlbum() }
             state = .loaded(media)
         } catch {
@@ -211,9 +218,15 @@ struct MediaDetailView: View {
         async let castTask: [MediaCastEntry] = APIClient.shared.get("/api/media/\(mediaId)/cast")
         async let resumeTask: MediaResumeInfo? = APIClient.shared.get("/api/playback/media/\(mediaId)")
         async let likeTask: LikeState = APIClient.shared.get("/api/likes/state/\(mediaId)")
+        // Same rows as the web: a series page carries neither.
+        let isMovie = media.type == .movie
+        async let collectionTask: MediaCollection? = isMovie ? APIClient.shared.get("/api/media/\(mediaId)/collection") : nil
+        async let similarTask: [RelatedMedia] = isMovie ? APIClient.shared.list("/api/media/\(mediaId)/similar") : []
         if let c = try? await castTask { cast = c }
         if let r = try? await resumeTask { resumeInfo = r }
         if let l = try? await likeTask { liked = l.media }
+        collection = try? await collectionTask
+        similar = (try? await similarTask) ?? []
     }
 
     private func watchedLabel(_ media: Media) -> String {

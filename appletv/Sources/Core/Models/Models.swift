@@ -411,6 +411,26 @@ struct MediaCastEntry: Codable, Identifiable, Hashable {
     let person: MediaPerson
 }
 
+// MARK: - Related titles
+
+/// GET /media/:id/similar row, also a collection's item.
+struct RelatedMedia: Decodable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let year: Int?
+    let posterUrl: String?
+    let fanartUrl: String?
+    let hasFile: Bool
+}
+
+/// GET /media/:id/collection: every title of the collection, the requested one included; an empty body without one.
+struct MediaCollection: Decodable {
+    let name: String
+    let items: [RelatedMedia]
+
+    func others(than mediaId: Int) -> [RelatedMedia] { items.filter { $0.id != mediaId } }
+}
+
 // MARK: - Continue watching / recommendations
 
 struct ContinueWatchingItem: Codable, Identifiable {
