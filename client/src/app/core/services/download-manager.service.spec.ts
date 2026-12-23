@@ -260,6 +260,18 @@ describe('DownloadManagerService queued without the server', () => {
     expect(prepare.mock.calls[0][0].quality).toBe(quality);
   });
 
+  it.each([
+    ['keeps the file', true, 'original'],
+    ['has rungs only', false, '1080p'],
+  ])('downloads a season set to "original" on a transport that %s', async (_, keeps, quality) => {
+    const { service, video, prepare } = await setup([]);
+    video.keepsOriginal = keeps;
+    const episode = (id: number) => ({ mediaId: 1, mediaFileId: id, title: 'S', type: 'series', posterUrl: null, episodeId: id });
+    await service.createMany([episode(20), episode(21)], 'original');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare.mock.calls.map(([t]) => t.quality)).toEqual([quality, quality]);
+  });
+
   it('opens a download queued without the server at the original file it asked for', async () => {
     const { service, video, prepare, getDownloadQualities, states } = await setup([]);
     video.keepsOriginal = true;
