@@ -4,7 +4,6 @@ import { catchError, filter, retry, tap, throwError, timeout, timer, TimeoutErro
 import { TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../services/toast.service';
 import { NetworkService } from '../services/network.service';
-import { SseService } from '../services/sse.service';
 import { ServerBootService } from '../services/server-boot.service';
 import { ServerConfigService } from '../services/server-config.service';
 import { targetsActiveServer } from './credentials.interceptor';
@@ -25,7 +24,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const translate = inject(TranslateService);
   const network = inject(NetworkService);
   const serverConfig = inject(ServerConfigService);
-  // Resolved on error only: SseService reaches HttpClient through AuthService.
+  // Resolved on error only: ServerBootService reaches HttpClient itself.
   const injector = inject(Injector);
   const bounded =
     (req.method === 'GET' && req.responseType === 'json' && req.url.includes('/api/')) || req.context.has(API_TIMEOUT_MS);
@@ -60,7 +59,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // Toasts for 400-499 except 408, plus 500 and 503 (an unreachable plugin); 401 is skipped since the auth guard already redirects.
       // A mutation on an unreachable or restarting server (engine 502/504) answers the user unless the chip or the boot modal already does; GETs degrade in place.
       const unreachable =
-        req.method !== 'GET' && isUnreachable(err) && !isStarting(err) && !injector.get(SseService).serverUnreachable();
+        req.method !== 'GET' && isUnreachable(err) && !isStarting(err) && network.reach() === 'online';
       const showToast =
         unreachable ||
         (err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 401) ||

@@ -1,6 +1,6 @@
 import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   TranslateLoader,
@@ -11,7 +11,6 @@ import { of } from 'rxjs';
 import { API_TIMEOUT_MS, errorInterceptor, SKIP_ERROR_TOAST } from './error.interceptor';
 import { NetworkService } from '../services/network.service';
 import { ToastService } from '../services/toast.service';
-import { SseService } from '../services/sse.service';
 import { ServerBootService } from '../services/server-boot.service';
 import { ServerConfigService } from '../services/server-config.service';
 
@@ -35,7 +34,6 @@ describe('errorInterceptor', () => {
   let http: HttpTestingController;
   let client: HttpClient;
   let toast: ToastService;
-  const serverUnreachable = signal(false);
   const serverBoot = { waitAndReload: vi.fn() };
 
   beforeEach(() => {
@@ -44,7 +42,6 @@ describe('errorInterceptor', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
-        { provide: SseService, useValue: { serverUnreachable } },
         { provide: ServerBootService, useValue: serverBoot },
         { provide: ServerConfigService, useValue: { serverUrl: () => '', isNative: false, isConfigured: () => false } },
         provideTranslateService({
@@ -61,7 +58,6 @@ describe('errorInterceptor', () => {
 
   afterEach(() => {
     http.verify();
-    serverUnreachable.set(false);
     serverBoot.waitAndReload.mockClear();
   });
 
@@ -228,7 +224,7 @@ describe('errorInterceptor', () => {
   });
 
   it('leaves an unreachable mutation to the chip when it is on screen', () => {
-    serverUnreachable.set(true);
+    TestBed.inject(NetworkService).restarting.set('restarting');
     client.post('/api/a', {}).subscribe({ error: () => {} });
     http.expectOne('/api/a').flush(null, { status: 0, statusText: 'x' });
     expect(toast.toasts()).toEqual([]);

@@ -154,13 +154,13 @@ describe('MediaDetailComponent: SSE events', () => {
     mediaService.getOne.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
     internals.loadedId = MEDIA_ID;
     await internals.loadMedia(MEDIA_ID);
-    expect(c.unreachable()).toBe(true);
+    expect(c.unanswered()).toBe(true);
     expect(c.notFound()).toBe(false);
 
     sse().connected.set(true);
     TestBed.tick();
     await vi.waitFor(() => expect(c.media()?.id).toBe(MEDIA_ID));
-    expect(c.unreachable()).toBe(false);
+    expect(c.unanswered()).toBe(false);
   });
 });
 

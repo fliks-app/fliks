@@ -12,6 +12,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ClockService } from '../../core/services/party/clock.service';
 import { PartyService } from '../../core/services/party/party.service';
+import { NetworkService } from '../../core/services/network.service';
 import { SseService } from '../../core/services/sse.service';
 import { ToastService } from '../../core/services/toast.service';
 import { formatTime } from '../../core/utils/player.utils';
@@ -77,6 +78,7 @@ export class PartyPageComponent implements OnInit, OnDestroy, HeroPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly sse = inject(SseService);
+  protected readonly network = inject(NetworkService);
   private readonly clock = inject(ClockService);
   private readonly mediaService = inject(MediaService);
   protected readonly party = inject(PartyService);

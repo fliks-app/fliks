@@ -2451,6 +2451,17 @@
     "back": "Back"
   },
   "connectivity": {
+    "offline": "Offline",
+    "no_network": "No connection",
+    "offline_mode": "Offline mode",
+    "back_online": "Back online",
+    "back_online_synced": "Back online · progress synced",
+    "offline_mode_hint": "Use only what is on this device",
+    "hint": {
+      "no_network": "Check your Wi-Fi or mobile data.",
+      "server_down": "The server may be off or restarting.",
+      "offline_mode": "Only what is on this device is used."
+    },
     "server_unreachable": "Server unreachable"
   },
   "not_found": {
@@ -2628,7 +2639,6 @@
     "downloading": "Downloading…",
     "ready": "Ready",
     "failed": "Failed",
-    "offline": "Offline",
     "confirm_delete": "Delete this download? The file will be removed from this device.",
     "confirm_cancel": "Stop this download? The part already downloaded will be removed.",
     "cancel_download": "Stop",

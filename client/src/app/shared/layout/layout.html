@@ -67,12 +67,12 @@
           <!-- Hero page without a clearlogo or a title: render nothing, so it doesn't fall through to the brand link. -->
         } @else {
           <a class="btn btn-ghost text-xl" routerLink="/">{{ brand.name() ?? ('app.name' | translate) }}</a>
-          @if (!networkService.isOnline()) {
-            <span class="badge badge-sm badge-warning">{{ 'downloads.offline' | translate }}</span>
-          }
         }
       </div>
       <div class="flex-none flex items-center gap-1 md:gap-1.5">
+        @if (!device.isTv()) {
+          <app-connection-chip />
+        }
         @if (appUpdate.available()) {
           <button class="btn btn-ghost btn-circle" (click)="openUpdateModal()"
                   [attr.aria-label]="'update.title' | translate">
@@ -129,6 +129,9 @@
       </div>
       <!-- Cast + user (right) -->
       <div class="flex items-center gap-1.5 md:gap-4">
+        @if (!device.isTv()) {
+          <app-connection-chip />
+        }
         @if (appUpdate.available()) {
           <button class="btn btn-ghost btn-circle" (click)="openUpdateModal()"
                   [attr.aria-label]="'update.title' | translate">
@@ -155,28 +158,16 @@
       class="min-w-0 flex-1 px-[var(--page-p)]"
       [class.overflow-x-clip]="!navbar.isHeroPage()"
     >
+      <!-- TV only: no downloads, and the reconnect is automatic. -->
       @if (offlineBar()) {
         <div role="status"
              animate.enter="bottom-bar-in"
              animate.leave="bottom-bar-out"
              class="fixed inset-x-0 z-30 flex justify-center px-2 pointer-events-none"
              [style.bottom]="barsBottom()">
-          <div class="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-box border border-base-300 bg-base-200/95 backdrop-blur-sm text-base-content shadow-lg py-1 pl-3.5 pr-1">
+          <div class="flex w-full max-w-md items-center gap-2 rounded-box border border-base-300 bg-base-200/95 text-base-content shadow-lg py-1 px-3.5">
             <svg [lucideIcon]="icons.CloudOff" class="h-4 w-4 shrink-0 text-warning"></svg>
             <span class="flex-1 truncate text-sm font-medium py-1.5">{{ 'connectivity.server_unreachable' | translate }}</span>
-            <!-- TV: no downloads, and the reconnect is automatic. -->
-            @if (!device.isTv()) {
-              <a routerLink="/downloads" [state]="{ rootEntry: true }" class="btn btn-ghost btn-sm btn-circle"
-                 [attr.aria-label]="'downloads.title' | translate">
-                <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
-              </a>
-              <button class="btn btn-ghost btn-sm text-warning" [disabled]="retrying()" (click)="retryConnection()">
-                @if (retrying()) {
-                  <span class="loading loading-spinner loading-xs"></span>
-                }
-                {{ 'common.retry' | translate }}
-              </button>
-            }
           </div>
         </div>
       }
@@ -316,6 +307,10 @@
         }
     }
   </div>
+
+  @if (!device.isTv()) {
+    <app-connection-signal />
+  }
 
   <app-cast-overlay />
 

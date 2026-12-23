@@ -1,0 +1,50 @@
+<!-- Always in the tree: a live region announces only what changes inside it. -->
+<div role="status" class="pointer-events-none fixed inset-x-0 z-30" style="top: calc(env(safe-area-inset-top, 0px) + 4.25rem)">
+  @if (connection.strip(); as strip) {
+    <div animate.enter="bottom-bar-in" class="bg-base-100">
+      <div class="flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold"
+           [class]="strip === 'back' ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'">
+        <svg [lucideIcon]="strip === 'back' ? icons.Check : icons.CloudOff" class="h-4 w-4 shrink-0"></svg>
+        <span>
+          @if (strip === 'back') {
+            {{ (connection.synced() ? 'connectivity.back_online_synced' : 'connectivity.back_online') | translate }}
+          } @else {
+            {{ label() | translate }}
+          }
+        </span>
+      </div>
+    </div>
+  }
+</div>
+
+<app-bottom-sheet [open]="connection.sheetOpen()" [heading]="label() | translate" (closed)="connection.sheetOpen.set(false)">
+  <div class="flex flex-col gap-4 px-5 pb-5 pt-1">
+    @if (network.reach(); as reach) {
+      @if (reach !== 'online') {
+        <p class="text-sm text-base-content/70">{{ 'connectivity.hint.' + reach | translate }}</p>
+      }
+      @if (reach === 'no_network' || reach === 'server_down') {
+        <button type="button" class="btn btn-primary w-full" [disabled]="retrying()" (click)="retry()">
+          @if (retrying()) {
+            <span class="loading loading-spinner loading-sm"></span>
+          }
+          {{ 'common.retry' | translate }}
+        </button>
+      }
+    }
+    <label class="flex cursor-pointer items-center justify-between gap-3">
+      <span class="flex flex-col">
+        <span>{{ 'connectivity.offline_mode' | translate }}</span>
+        <span class="text-sm text-base-content/60">{{ 'connectivity.offline_mode_hint' | translate }}</span>
+      </span>
+      <input type="checkbox" class="toggle toggle-primary shrink-0" [checked]="network.offlineMode()"
+             (change)="network.setOfflineMode($any($event.target).checked)" />
+    </label>
+    @if (canChangeServer) {
+      <button type="button" class="btn btn-ghost w-full justify-start gap-3 px-0" (click)="changeServer()">
+        <svg [lucideIcon]="icons.Server" class="h-5 w-5"></svg>
+        {{ 'nav.change_server' | translate }}
+      </button>
+    }
+  </div>
+</app-bottom-sheet>

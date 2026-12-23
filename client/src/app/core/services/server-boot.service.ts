@@ -1,11 +1,10 @@
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 import { isUnreachable, SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { IS_STANDALONE_BUNDLE, restartApp } from '../utils/standalone-bundle';
-
-export type ServerDown = 'restarting' | 'upgrading';
+import { NetworkService, type ServerRestart } from './network.service';
 
 const POLL_MS = 2000;
 
@@ -14,12 +13,12 @@ const POLL_MS = 2000;
 export class ServerBootService {
   private readonly http = inject(HttpClient);
   private readonly swUpdate = inject(SwUpdate, { optional: true });
-  readonly down = signal<ServerDown | null>(null);
+  readonly down = inject(NetworkService).restarting;
   private polling = false;
   private dismissed = false;
 
   /** `upgrading` sticks: a restart that turns into a migration keeps saying so. */
-  waitAndReload(state: ServerDown): void {
+  waitAndReload(state: ServerRestart): void {
     if (this.dismissed) return;
     if (this.down() !== 'upgrading') this.down.set(state);
     if (this.polling) return;

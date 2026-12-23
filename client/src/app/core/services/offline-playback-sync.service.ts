@@ -61,6 +61,10 @@ export class OfflinePlaybackSyncService {
     return map;
   });
 
+  private readonly _sentCount = signal(0);
+  /** Positions the server has accepted from the queue since start. */
+  readonly sentCount = this._sentCount.asReadonly();
+
   private flushing: Promise<void> | null = null;
   private rerun = false;
 
@@ -205,6 +209,7 @@ export class OfflinePlaybackSyncService {
           playedAt: update.updatedAt || undefined,
         });
         sent.push(update);
+        this._sentCount.update((n) => n + 1);
       } catch (e) {
         // An entry the server always refuses would block the queue for good: drop it and go on.
         if (refused(e)) {

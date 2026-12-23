@@ -2451,6 +2451,17 @@
     "back": "Voltar"
   },
   "connectivity": {
+    "offline": "Sem ligação",
+    "no_network": "Sem ligação à rede",
+    "offline_mode": "Modo offline",
+    "back_online": "Novamente online",
+    "back_online_synced": "Novamente online · progresso sincronizado",
+    "offline_mode_hint": "Usar apenas o que está neste dispositivo",
+    "hint": {
+      "no_network": "Verifique o Wi-Fi ou os dados móveis.",
+      "server_down": "O servidor pode estar desligado ou a reiniciar.",
+      "offline_mode": "Só é usado o que está neste dispositivo."
+    },
     "server_unreachable": "Servidor inacessível"
   },
   "not_found": {
@@ -2628,7 +2639,6 @@
     "downloading": "Transferência em curso…",
     "ready": "Pronto",
     "failed": "Falha",
-    "offline": "Offline",
     "confirm_delete": "Eliminar esta transferência? O ficheiro será removido deste dispositivo.",
     "confirm_cancel": "Parar este download? A parte já transferida será removida.",
     "cancel_download": "Parar",

@@ -122,7 +122,8 @@ export class SetupComponent {
     this.switchingTo.set(server.url);
     const ok = await this.reachable(server.url).catch(() => false);
     this.switchingTo.set(null);
-    if (!ok) {
+    // With a stored session the app opens on what this device holds, server up or not.
+    if (!ok && !this.hasSession(server)) {
       this.toast.error(this.translate.instant('setup.test_error'));
       return;
     }
