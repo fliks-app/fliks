@@ -744,7 +744,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             player.isMuted = true
             defer { player.replaceCurrentItem(with: nil) }
             var end = 0.0, stable = 0
-            for _ in 0..<50 where stable < 3 {
+            for _ in 0..<150 where stable < 3 {
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 guard item.status == .readyToPlay else { continue }
                 let now = item.loadedTimeRanges.map(\.timeRangeValue).filter { $0.start.seconds < 1 }.map(\.end.seconds).max() ?? 0

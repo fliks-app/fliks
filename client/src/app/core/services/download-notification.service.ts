@@ -141,8 +141,9 @@ export class DownloadNotificationService {
   /** iOS: the copy of a stopped transfer, or null when it must stream. */
   async getPartialCopy(id: string): Promise<{ url: string; playableUntilS: number } | null> {
     try {
-      const { url, playableUntilS } = await DownloadNotification!.getPartialCopy({ id });
-      return url && playableUntilS ? { url, playableUntilS } : null;
+      // Resolves empty when the download must stream.
+      const copy = await DownloadNotification!.getPartialCopy({ id });
+      return copy?.url && copy.playableUntilS ? { url: copy.url, playableUntilS: copy.playableUntilS } : null;
     } catch {
       return null;
     }
