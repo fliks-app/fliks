@@ -8,6 +8,7 @@ use crate::{
     acquisition::picker,
     http::{AppError, auth::Authed, validate::ValidJson},
     jobs::{cron, names},
+    lyrics::providers,
     settings,
     state::AppState,
 };
@@ -97,6 +98,14 @@ async fn cadence(st: &AppState, name: &str, cron_expr: &str) -> Value {
     let minutes = match name {
         "SubtitleSearch" => settings::number(&st.db, "subtitle_search_interval", 360.0).await,
         "SubtitleUpgrade" => settings::number(&st.db, "subtitle_upgrade_interval", 720.0).await,
+        "LyricsSearch" => {
+            settings::number(
+                &st.db,
+                providers::INTERVAL_KEY,
+                providers::DEFAULT_INTERVAL_MINUTES,
+            )
+            .await
+        }
         "AcquisitionSweep" => {
             settings::number(
                 &st.db,
@@ -120,12 +129,12 @@ pub async fn list_schedules(
     let (last, active) = runs(&st, &wanted).await?;
     let (tz, now) = (cron::server_tz(), Utc::now());
     let mut out = vec![];
-    for (name, expr, label) in scheduled_names() {
+    for (name, expr, _) in scheduled_names() {
         let on = enabled(&st, name).await;
         let cadence = cadence(&st, name, expr).await;
         let mut entry = json!({
             "name": name,
-            "label": { "key": label },
+            "label": { "key": format!("tasks.kind.{name}") },
             "category": kinds::lookup(name).map_or("other", |k| k.category),
             "cadence": cadence,
             "enabled": on,

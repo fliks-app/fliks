@@ -247,7 +247,6 @@ async fn boot(
     if let Err(e) = plugins::namespaces::load(&state.db, &state.plugins.namespaces).await {
         tracing::warn!("provider namespaces not loaded: {e}");
     }
-    lyrics::queue::spawn_sweep(state.clone());
     presence::spawn(&state);
     livetv::spawn(&state);
     qoe::spawn(&state.qoe);
@@ -283,6 +282,7 @@ async fn boot(
     }
     queue::spawn(&state);
     subtitles::scheduler::spawn_tick(&state);
+    lyrics::providers::spawn_tick(&state);
     state.plugins.spawn(&state);
     karaoke::spawn(&state);
     if let Err(e) = state.metadata.load_orders(&state.namespaces()).await {

@@ -6047,7 +6047,7 @@ mod music_ingest {
     }
 
     #[sqlx::test(migrations = false)]
-    async fn the_sweep_retries_a_provider_error_and_leaves_a_cached_miss(pool: PgPool) {
+    async fn the_sweep_retries_errors_at_once_and_misses_with_a_growing_delay(pool: PgPool) {
         let fake = Arc::new(MusicFake::default());
         *fake.lyrics.lock_clean() = Some(None);
         fake.lyrics_down
@@ -6096,6 +6096,26 @@ mod music_ingest {
         );
         sweep().await;
         assert_eq!(asked(&fake), 2);
+
+        let sql = async |q: &'static str| {
+            sqlx::query(q).execute(&c.st.db).await.unwrap();
+        };
+        let delay = r#"SELECT round(extract(epoch FROM "retryAt" - "checkedAt") / 86400)::bigint FROM lyrics_lookups"#;
+        let due = r#"UPDATE lyrics_lookups SET "retryAt" = now()"#;
+        assert_eq!(count(&c, delay).await, 1);
+        for (days, calls) in [(7, 3), (30, 4), (30, 5)] {
+            sql(due).await;
+            sweep().await;
+            assert_eq!((asked(&fake), count(&c, delay).await), (calls, days));
+        }
+        // A miss of another plugin version is due at once, and its delays start over.
+        sql(r#"UPDATE lyrics_lookups SET "providerVersion" = '0.9.0'"#).await;
+        sweep().await;
+        assert_eq!((asked(&fake), count(&c, delay).await), (6, 1));
+        // An instrumental answer does not depend on the version.
+        sql(r#"UPDATE lyrics_lookups SET status = 'instrumental', "providerVersion" = '0.9.0', "retryAt" = now() + interval '1 day'"#).await;
+        sweep().await;
+        assert_eq!(asked(&fake), 6);
     }
 
     #[sqlx::test(migrations = false)]

@@ -1098,6 +1098,9 @@ impl MetadataProvider for PluginProvider {
         .boxed()
     }
 
+    fn version(&self) -> &str {
+        self.rt.manifest["version"].as_str().unwrap_or("")
+    }
     fn has_lyrics(&self) -> bool {
         self.declares(Some(MediaKind::Album), "lyrics")
     }

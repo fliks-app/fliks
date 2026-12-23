@@ -55,6 +55,10 @@ async fn run_unit(st: &AppState, name: &str) -> Outcome {
         super::names::RATINGS_BACKFILL => crate::metadata::ratings::backfill(st).await,
         "SubtitleSearch" => crate::subtitles::scheduler::search_missing(st).await,
         "SubtitleUpgrade" => crate::subtitles::scheduler::upgrade(st).await,
+        "LyricsSearch" => {
+            crate::lyrics::providers::enqueue_missing(st, None).await;
+            Ok(())
+        }
         "AcquisitionSweep" => {
             st.plugins.sweep(st, None).await;
             Ok(())
