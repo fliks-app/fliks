@@ -493,9 +493,22 @@ export class DownloadManagerService {
       void this.restartSession(task);
     } else {
       if (event.failure === 'quota') this.toast.error(this.translate.instant('downloads.quota_reached'));
-      this.update(task.id, 'failed', 0, { failure: event.failure });
+      // A transfer cannot tell: a failed run 404s, a removed file is refused. Only the server knows.
+      const doubtful = !task.book && (event.failure === 'file_gone' || event.failure === 'refused');
+      this.update(task.id, 'failed', 0, { failure: doubtful && event.failure === 'file_gone' ? 'unknown' : event.failure });
+      if (doubtful) void this.confirmFileGone(task);
     }
     this.sync();
+  }
+
+  private async confirmFileGone({ id, mediaFileId }: DownloadTask): Promise<void> {
+    try {
+      await this.streamingApi.getDownloadQualities(mediaFileId);
+    } catch (e) {
+      if (failureOfError(e) !== 'file_gone' || this.find(id)?.status !== 'failed') return;
+      this.update(id, 'failed', 0, { failure: 'file_gone' });
+      this.sync();
+    }
   }
 
   /** The server dropped the session: once the platform let go of the transfer, it begins again from zero. */
