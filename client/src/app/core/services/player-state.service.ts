@@ -10,6 +10,7 @@ import {
   userMessageKeyFor,
   type PlaybackError,
 } from './playback-engine/playback-error';
+import { PictureState } from './playback-engine/picture-state';
 import type { PlaybackMode } from '../utils/player.utils';
 import { translatedServerMessage } from '../utils/server-message';
 
@@ -25,10 +26,9 @@ export class PlayerStateService {
   readonly error = signal<PlaybackError | null>(null);
   /** A retry is running: reload, backoff, or waiting for the network. */
   readonly recovering = signal(false);
-  private readonly rendered = signal(false);
-  private readonly enginePlaying = signal(false);
+  private readonly picture = new PictureState();
   /** The current load has rendered and the engine last said `playing`, whatever reloads behind it. */
-  readonly advancing = computed(() => this.rendered() && this.enginePlaying());
+  readonly advancing = this.picture.advancing;
   /** A reload or a recovery spins only while it has taken the picture away. */
   readonly holding = computed(() => (this.reloading() || this.recovering()) && !this.advancing());
   readonly paused = signal(true);
@@ -168,12 +168,9 @@ export class PlayerStateService {
     engine.volume = this.volume();
     engine.muted = this.muted();
 
-    this.forgetPicture();
-    engine.on('loadStart', () => this.forgetPicture());
-    engine.on('firstFrame', () => this.rendered.set(true));
+    this.picture.bind(engine);
 
     engine.on('stateChanged', (e) => {
-      this.enginePlaying.set(e.state === 'playing');
       // A reload's teardown and the old stream's tail report these: none of them is the viewer's choice.
       const tail = this.reloads > 0 && (e.state === 'idle' || e.state === 'paused' || e.state === 'playing');
       if (!tail) {
@@ -212,13 +209,12 @@ export class PlayerStateService {
         e.position - this.lastBufferingPos <= PlayerStateService.MAX_PLAYBACK_STEP
       ) {
         this.buffering.set(false);
-        this.enginePlaying.set(true);
+        this.picture.playing.set(true);
       }
       this.lastBufferingPos = e.position;
     });
 
     engine.on('error', () => {
-      this.enginePlaying.set(false);
       this.startingPlayback.set(false);
       if (!this.paused()) this.buffering.set(true);
     });
@@ -259,11 +255,6 @@ export class PlayerStateService {
   /** An engine reload is in flight: the engine's state is the old stream's, not yet the one being loaded. */
   readonly reloading = signal(false);
 
-  private forgetPicture(): void {
-    this.rendered.set(false);
-    this.enginePlaying.set(false);
-  }
-
   /** Brackets an engine reload; returns the end callback. A load that ends before playback resumes keeps spinning. */
   beginReload(): () => void {
     const epoch = this.reloadEpoch;
@@ -286,7 +277,7 @@ export class PlayerStateService {
   /** Reset all signals for a new playback session. */
   reset(): void {
     this.abandonReloads();
-    this.forgetPicture();
+    this.picture.forget();
     this.loading.set(true);
     this.videoStarted.set(false);
     this.error.set(null);

@@ -62,6 +62,11 @@ export class LiveQoe {
     this.refresh();
   }
 
+  /** The playhead stands still while it should move. */
+  get frozen(): boolean {
+    return this.watch.frozenSince > 0;
+  }
+
   onSeek(): void {
     this.lastSeekAt = Date.now();
   }

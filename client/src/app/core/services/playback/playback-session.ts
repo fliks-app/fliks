@@ -205,6 +205,11 @@ export class PlaybackSession {
     return () => this.local.update((cur) => (cur === o ? null : cur));
   }
 
+  /** The file this device itself is playing: none while another device has the playback. */
+  playingHereFileId(): number | undefined {
+    return this.isLocal() ? this.local()?.snapshot()?.item.fileId : undefined;
+  }
+
   /** The party sync registers how it takes commands; the disposer only clears its own registration. */
   setPartyRouter(router: PartyRouter): () => void {
     this.partyRouter.set(router);
