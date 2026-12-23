@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService, type Media } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
-import { isActive, type DownloadStatus } from './download-status';
+import { isActive, type DownloadFailure, type DownloadStatus } from './download-status';
 import { AuthService } from './auth.service';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import { DownloadSettingsService } from './download-settings.service';
@@ -12,7 +12,8 @@ import { DownloadAssetsService } from './download-assets.service';
 import { ImageCacheService } from './image-cache.service';
 import { NetworkService } from './network.service';
 import { ToastService } from './toast.service';
-import type { DownloadTransport, LocalCopy, TransportEvent } from './download-transport/download-transport';
+import { isPrepared, type DownloadTransport, type LocalCopy, type TransportEvent } from './download-transport/download-transport';
+import { failureOfError } from './download-transport/failure';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { BookDownloadRefused, FilesDownloadTransport, bookTargetOf, type BookDownloadTarget } from './download-transport/files-download-transport';
 
@@ -89,6 +90,9 @@ export class DownloadManagerService {
   /** Ids mid-{@link deleteDownload}, so the native `removed` echo of our own removal isn't deleted twice. */
   private readonly deleting = signal<ReadonlySet<number>>(new Set());
 
+  /** Ids whose `prepare` is running: each opens one server session. */
+  private readonly beginning = new Set<number>();
+
   /** The last byte count of each running transfer, and the speed it gives. */
   private readonly samples = signal<ReadonlyMap<number, { at: number; bytes: number; rate: DownloadRate | null }>>(new Map());
 
@@ -140,12 +144,17 @@ export class DownloadManagerService {
   // State is set before the platform call, so an event raised during the call lands after it.
   async pauseDownload(task: DownloadTask): Promise<void> {
     this.update(task.id, 'paused', task.progress);
-    await this.transportOf(task).pause(task);
+    if (isPrepared(task)) await this.transportOf(task).pause(task);
   }
 
   async resumeDownload(task: DownloadTask): Promise<void> {
     if (this.network.reach() === 'offline_mode') {
       this.update(task.id, 'waiting_network', task.progress);
+      return;
+    }
+    if (!isPrepared(task)) {
+      this.update(task.id, 'preparing', 0);
+      await this.begin(task.id).catch((e) => this.update(task.id, 'failed', 0, { failure: failureOfError(e) as DownloadFailure }));
       return;
     }
     this.update(task.id, 'downloading', task.progress);
@@ -297,7 +306,7 @@ export class DownloadManagerService {
       auto?: boolean;
     },
   ): Promise<DownloadTask> {
-    let task: DownloadTask = {
+    const task: DownloadTask = {
       id: this.nextLocalId++,
       mediaId: meta?.mediaId ?? 0,
       episodeId: meta?.episodeId,
@@ -313,16 +322,50 @@ export class DownloadManagerService {
       media: { id: meta?.mediaId ?? 0, title, posterUrl: meta?.posterUrl ?? null, type: meta?.type ?? '' },
     };
 
-    if (this.video.onePerFile) {
-      for (const prev of this.cache.load().filter((t) => t.mediaFileId === mediaFileId)) await this.deleteDownload(prev);
-    }
-
-    task = { ...task, ...(await this.video.prepare(task)) };
     this.persistTask(task);
-    await this.video.start(task);
-    void this.assets.fetch(task.id);
-    this.sync();
-    return task;
+    await this.begin(task.id).catch(async (err) => {
+      await this.deleteDownload(task);
+      throw err;
+    });
+    return this.find(task.id) ?? task;
+  }
+
+  /** Opens the server session of a queued task and hands it to the platform. No answer leaves it waiting; a refusal throws. */
+  private async begin(id: number): Promise<void> {
+    const task = this.find(id);
+    if (!task || this.beginning.has(id)) return;
+    this.beginning.add(id);
+    try {
+      const fields = await this.video.prepare(task).catch((err: unknown) => {
+        if (failureOfError(err) !== 'network') throw err;
+        return null;
+      });
+      const wanted = () => this.tasks().find((t) => t.id === id && t.status === 'preparing');
+      if (!fields) {
+        if (wanted()) {
+          this.update(id, 'waiting_network', 0);
+          this.retryLater();
+        }
+        return;
+      }
+      // The copy this one replaces goes only now: a wait of hours must not lose it.
+      if (this.video.onePerFile && wanted()) {
+        for (const prev of this.cache.load().filter((t) => t.mediaFileId === task.mediaFileId && t.id < id)) await this.deleteDownload(prev);
+      }
+      const held = wanted();
+      // Deleted, paused or held meanwhile: the session goes, and a resume opens another.
+      if (!held || this.network.reach() === 'offline_mode') {
+        if (fields.sessionId) this.streamingApi.stopSession(fields.sessionId).catch(() => {});
+        if (held) this.update(id, 'waiting_network', 0);
+        return;
+      }
+      this.patch(id, fields);
+      await this.video.start({ ...held, ...fields });
+      void this.assets.fetch(id);
+      this.sync();
+    } finally {
+      this.beginning.delete(id);
+    }
   }
 
   /** Puts a book edition on the device, in the background: no HLS, the files are kept as they are on the server. */
@@ -453,7 +496,7 @@ export class DownloadManagerService {
       if (reach === 'offline_mode') {
         if (!isActive(task.status) || task.status === 'paused' || task.status === 'waiting_network') continue;
         this.update(task.id, 'waiting_network', task.progress);
-        await this.transportOf(task).pause(task);
+        if (isPrepared(task)) await this.transportOf(task).pause(task);
       } else if (reach === 'online' && task.status === 'waiting_network') {
         await this.resumeDownload(task);
       }
@@ -531,6 +574,11 @@ export class DownloadManagerService {
     for (const { id } of listed) {
       const task = this.find(id);
       if (!task || task.status === 'failed') continue;
+      // The platform never had it. One the app died preparing waits, and `followReach` begins it.
+      if (!isPrepared(task) && task.status !== 'ready') {
+        if (task.status === 'preparing' && !this.beginning.has(id)) this.update(id, 'waiting_network', 0);
+        continue;
+      }
       const held = await (task.book ? files : video)(task);
       if (held.kind === 'done') this.complete(task);
       else if (held.kind === 'running') this.applyProgress(task, { id: task.id, type: 'progress', state: held.status, progress: held.progress });
@@ -544,7 +592,7 @@ export class DownloadManagerService {
 
     this.sync();
     this.recoveredAt.update((n) => n + 1);
-    void this.assets.fetchAll(this.cache.load().filter((t) => !t.book && t.status !== 'failed'));
+    void this.assets.fetchAll(this.cache.load().filter((t) => !t.book && t.status !== 'failed' && isPrepared(t)));
     await this.followReach();
   }
 
