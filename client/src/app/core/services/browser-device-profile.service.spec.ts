@@ -562,7 +562,7 @@ describe('BrowserDeviceProfileService, extra sample entries', () => {
 });
 
 describe('BrowserDeviceProfileService: TV codec detection', () => {
-  const tv = (tvPlatform: 'tizen' | 'webos') =>
+  const tv = (tvPlatform: 'tizen' | 'webos' | 'vega') =>
     configure({ isTv: () => true, tvPlatform: () => tvPlatform, isDesktopNative: () => false } as DeviceService);
 
   afterEach(() => {
@@ -595,6 +595,10 @@ describe('BrowserDeviceProfileService: TV codec detection', () => {
   it('probes AV1 on webOS, whose MSE is the playback pipeline', () => {
     (globalThis as unknown as { MediaSource: unknown }).MediaSource = { isTypeSupported: () => true };
     expect(tv('webos').getProfile().directPlayProfiles[0].videoCodecs).toContain('av1');
+  });
+
+  it('keeps the browser channel caps on Vega, whose WebView downmixes itself', () => {
+    expect(tv('vega').getProfile().audioChannelsByCodec).toEqual({ aac: 8, opus: 8, flac: 8 });
   });
 
   it('caps Opus and FLAC at stereo on both TVs', () => {

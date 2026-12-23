@@ -4,8 +4,9 @@ import { SoftKeyboardService } from './soft-keyboard.service';
 
 export type InputMode = 'mouse' | 'touch' | 'dpad';
 export type FormFactor = 'desktop' | 'phone' | 'tablet' | 'tv';
+const TV_PLATFORMS = ['androidtv', 'tizen', 'webos', 'vega'] as const;
 /** OS under a `formFactor=tv`: drives platform glue (remote keys, exit, packaging); UI gates should read `formFactor` instead. */
-export type TvPlatform = 'androidtv' | 'tizen' | 'webos' | null;
+export type TvPlatform = (typeof TV_PLATFORMS)[number] | null;
 /** Desktop shell under a `formFactor=desktop`; drives native-player engine selection, the counterpart of TvPlatform. */
 export type DesktopPlatform = 'electron' | null;
 
@@ -21,9 +22,7 @@ function readOverride(): Pick<DetectResult, 'input' | 'formFactor' | 'tvPlatform
   try {
     value = window.localStorage.getItem(OVERRIDE_KEY);
     const tvp = window.localStorage.getItem(TV_PLATFORM_OVERRIDE_KEY);
-    if (tvp === 'androidtv' || tvp === 'tizen' || tvp === 'webos') {
-      tvPlatformOverride = tvp;
-    }
+    tvPlatformOverride = TV_PLATFORMS.find((p) => p === tvp) ?? null;
   } catch {
     return null;
   }
@@ -63,17 +62,13 @@ export function applyDeviceOverrideFromUrl(): void {
     }
   }
   const tvPlatformParam = params.get('tvplatform');
-  if (
-    tvPlatformParam === 'androidtv' ||
-    tvPlatformParam === 'tizen' ||
-    tvPlatformParam === 'webos' ||
-    tvPlatformParam === 'none'
-  ) {
+  const tvPlatform = TV_PLATFORMS.find((p) => p === tvPlatformParam);
+  if (tvPlatformParam === 'none' || tvPlatform) {
     try {
-      if (tvPlatformParam === 'none') {
-        window.localStorage.removeItem(TV_PLATFORM_OVERRIDE_KEY);
+      if (tvPlatform) {
+        window.localStorage.setItem(TV_PLATFORM_OVERRIDE_KEY, tvPlatform);
       } else {
-        window.localStorage.setItem(TV_PLATFORM_OVERRIDE_KEY, tvPlatformParam);
+        window.localStorage.removeItem(TV_PLATFORM_OVERRIDE_KEY);
       }
     } catch {
       /* ignore */
@@ -90,10 +85,11 @@ export function detectDevice(): DetectResult {
   // Raw platform facts, never the QA override: a forced TV look in a browser must keep the cookie session.
   // The preload bridge is authoritative for Electron; its UA tag covers the window before it attaches.
   const desktopPlatform: DesktopPlatform = window.fliksDesktop || /\bElectron\//.test(ua) ? 'electron' : null;
+  // A TV model name is no proof: the browser and the Vega shell on the same device load the server's own client.
   const standalone =
     Capacitor.isNativePlatform() ||
     desktopPlatform !== null ||
-    /AndroidTV\/\d|\bTizen\b|SMART-TV|Web0S|webOS|BRAVIA|SHIELD|AFT[A-Z0-9]+|GoogleTV/i.test(ua);
+    /AndroidTV\/\d|\bTizen\b|SMART-TV|Web0S|webOS/i.test(ua);
   const chromium = /Chrome\//.test(ua) && !/CriOS/.test(ua);
   const smartTv: DetectResult['smartTv'] = /\bTizen\b|SMART-TV/.test(ua) ? 'tizen' : /Web0S|webOS/.test(ua) ? 'webos' : null;
   const facts = { desktopPlatform, standalone, chromium, smartTv };
@@ -121,12 +117,17 @@ function detectFormFactor(ua: string): Pick<DetectResult, 'input' | 'formFactor'
     return { input: 'dpad', formFactor: 'tv', tvPlatform: 'webos' };
   }
 
-  // 4. No pointer at all → TV with no detectable OS
+  // 4. Amazon Vega OS (its WebView names the OS `Kepler`)
+  if (/\bKepler\b/.test(ua)) {
+    return { input: 'dpad', formFactor: 'tv', tvPlatform: 'vega' };
+  }
+
+  // 5. No pointer at all → TV with no detectable OS
   if (mm && mm('(pointer: none)').matches) {
     return { input: 'dpad', formFactor: 'tv', tvPlatform: null };
   }
 
-  // 5. TV-only UA sniff (best effort, only on native Android)
+  // 6. TV-only UA sniff (best effort, only on native Android)
   if (
     Capacitor.getPlatform() === 'android' &&
     /Android.*TV|BRAVIA|SHIELD|AFT[A-Z0-9]+|GoogleTV/i.test(ua)
@@ -269,8 +270,7 @@ export class DeviceService {
     body.classList.toggle('reduced-effects', this.reducedEffects());
 
     // Per-OS hook for CSS, mirrored on <html> because overlays are reparented out of <body>.
-    const platforms: TvPlatform[] = ['androidtv', 'tizen', 'webos'];
-    for (const p of platforms) {
+    for (const p of TV_PLATFORMS) {
       const on = this.tvPlatform() === p;
       body.classList.toggle(`tv-${p}`, on);
       html.classList.toggle(`tv-${p}`, on);

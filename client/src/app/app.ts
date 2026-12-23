@@ -203,9 +203,9 @@ export class App implements OnInit, OnDestroy {
     };
     window.addEventListener('keydown', this.escapeKeyListener, true);
 
-    // Smart TV "Return" key: Capacitor's `backButton` never fires on Tizen/webOS; keyCode 10009 on Tizen, 461 (`GoBack`) on webOS.
+    // Smart TV "Return" key: Capacitor's `backButton` never fires on Tizen, webOS or Vega; see `isBackKey`.
     const platform = this.tv.tvPlatform();
-    if (platform === 'tizen' || platform === 'webos') {
+    if (platform === 'tizen' || platform === 'webos' || platform === 'vega') {
       const handler = (e: KeyboardEvent) => {
         if (isBackKey(e)) {
           e.preventDefault();
@@ -293,7 +293,7 @@ export class App implements OnInit, OnDestroy {
       void this.router.navigateByUrl('/', { state: { rootEntry: true } });
       return;
     }
-    // Top level without in-app history: leave the app; Return was preventDefault'd, so fire Tizen's application.exit / webOS's platformBack.
+    // Top level without in-app history: leave the app; Return was preventDefault'd, so ask the platform to exit.
     const platform = this.tv.tvPlatform();
     if (platform === 'tizen') {
       // Samsung certification: Return on the top-level page must ask before
@@ -322,6 +322,10 @@ export class App implements OnInit, OnDestroy {
       } catch {
         /* platformBack unavailable on some firmware — ignore */
       }
+    } else if (platform === 'vega') {
+      // Only the native shell can close the app; it listens for this message.
+      const shell = (window as unknown as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
+      shell?.postMessage('exit');
     }
   }
 
