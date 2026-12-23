@@ -174,6 +174,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         var allowsCellular: Bool?
         /// The server could not be reached: a wait, whatever the system says of the network.
         var unreachable: Bool?
+        var startedOver: Bool?
     }
 
     private static let capacityTries = 12
@@ -433,7 +434,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             guard self.starting.remove(id) != nil else { return }
             // Paused while loading: the entry waits in the queue.
             if self.isPaused(id) { return self.pumpQueue() }
-            guard let task = (cellular ? self.cellularSession : self.wifiSession).aggregateAssetDownloadTask(
+            guard let task = (self.usesCellular(self.entry(id) ?? request) ? self.cellularSession : self.wifiSession).aggregateAssetDownloadTask(
                 with: asset,
                 mediaSelections: selections,
                 assetTitle: id,
@@ -655,7 +656,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             self.setPaused(id, false)
             if let task = self.activeTasks[id] {
                 task.resume()
-                self.notifyState(id, "downloading")
+                self.notifyState(id, self.state(id))
             } else if let index = self.queue.firstIndex(where: { $0.id == id }) {
                 // Asked for now: a retry delay no longer holds it.
                 self.queue[index].notBefore = .distantPast
@@ -848,10 +849,12 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 }
                 // Still at capacity: a slot frees by itself.
                 if status == 429 { return self.wait(id: id) }
-                // A bundle that cannot be carried on starts over once.
-                if status < 400, self.resolvedAssetURL(id: id) != nil {
+                // A bundle that cannot be carried on starts over, once.
+                if status < 400, again.startedOver != true, self.resolvedAssetURL(id: id) != nil,
+                   let index = self.queue.firstIndex(where: { $0.id == id }) {
+                    self.queue[index].startedOver = true
                     self.discardBundle(id: id)
-                    return self.requeue(id: id, tries: 1)
+                    return self.requeue(id: id)
                 }
                 Self.logRefusedRenditions(id: id, master: again.url, headers: again.headers)
                 let failure = status == 401 || status == 403 ? "refused"
@@ -958,7 +961,9 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             persistAssetState()
             let cause = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { " <- [\($0.domain) \($0.code)]" } ?? ""
             NSLog("[Download] task \(id) failed: [\(error.domain) \(error.code)] \(error.localizedDescription)\(cause)")
-            notifyListeners("downloadFailed", data: ["id": id, "progress": 0, "state": "failed", "failure": failure])
+            // Retained: a failure in the background reaches the WebView once it listens.
+            notifyListeners("downloadFailed", data: ["id": id, "progress": 0, "state": "failed", "failure": failure],
+                            retainUntilConsumed: true)
             postNotification(id: id, success: false)
             batchFailed += 1
         } else {
