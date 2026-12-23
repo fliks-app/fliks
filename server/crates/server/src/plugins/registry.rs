@@ -566,10 +566,13 @@ fn validate_account_links(m: &Value, routes: &[Value]) -> Result<(), Fail> {
             ("status", "GET"),
             ("start", "POST"),
             ("poll", "POST"),
+            ("options", "POST"),
             ("disconnect", "POST"),
         ] {
             let Some(path) = page["routes"][key].as_str() else {
-                if key == "poll" && page["mode"] != "device" {
+                if key == "poll" && page["mode"] != "device"
+                    || key == "options" && page["options"].is_null()
+                {
                     continue;
                 }
                 return Err(fail(
@@ -990,6 +993,7 @@ mod tests {
             json!({"status":"/s","start":"/x","poll":"/p","disconnect":"/p"}),
             json!({"status":"/s","start":"/p","poll":"/p"}),
             json!({"status":"/s","start":"/p","disconnect":"/p"}),
+            json!({"status":"/s","start":"/p","poll":"/p","options":"/s","disconnect":"/p"}),
         ] {
             let f = validate_account_links(&page(bad), routes).unwrap_err();
             assert_eq!(f.reason, "invalid-account-link");

@@ -1,9 +1,11 @@
 //! Presence (`docs/spec/presence.md`): the host's in-memory mirror of the engine's on-demand sessions.
 //! No TTL and no GC, the engine owns expiry; readers filter stale entries ([`ttl_ms`], [`streams`]).
 mod feed;
+mod plays;
 mod session;
 
 pub use feed::spawn;
+pub use plays::{Change, Play, PlayEvent};
 pub use session::{
     Beat, Facts, LiveSession, REMOTE_TAG, Tags, is_remote, kind_of, parse_source_fps, to_tags,
 };
@@ -20,6 +22,7 @@ use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
+use tokio::sync::broadcast;
 
 /// Epoch milliseconds, the unit of every presence clock.
 pub fn now_ms() -> f64 {
@@ -32,12 +35,37 @@ pub fn ttl_ms() -> f64 {
 }
 
 /// Keyed by the engine's sid; cheap to clone, every clone shares the map.
-#[derive(Clone, Default)]
-pub struct Presence(Arc<Mutex<HashMap<String, LiveSession>>>);
+#[derive(Clone)]
+pub struct Presence {
+    sessions: Arc<Mutex<HashMap<String, LiveSession>>>,
+    /// Sent under the `sessions` lock, so listeners hear the transitions in order.
+    plays: broadcast::Sender<PlayEvent>,
+}
+
+impl Default for Presence {
+    fn default() -> Self {
+        Self {
+            sessions: Arc::default(),
+            plays: broadcast::Sender::new(256),
+        }
+    }
+}
 
 impl Presence {
     fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, LiveSession>> {
-        self.0.lock_clean()
+        self.sessions.lock_clean()
+    }
+
+    /// The transitions of rule 29, from now on.
+    pub fn plays(&self) -> broadcast::Receiver<PlayEvent> {
+        self.plays.subscribe()
+    }
+
+    fn tell(&self, events: impl IntoIterator<Item = PlayEvent>) {
+        for e in events {
+            // An error only says that nobody listens.
+            let _ = self.plays.send(e);
+        }
     }
 
     /// playback-info: always overwrites the entry with the same sid.
@@ -70,12 +98,22 @@ impl Presence {
         let mut map = self.map();
         let s = map.get_mut(sid)?;
         s.apply(beat, now_ms());
+        self.tell(s.step());
         Some(s.clone())
+    }
+
+    /// The server logged a play of `item`, which `sid` plays (rule 29).
+    pub fn completed(&self, sid: &str, item: i32) {
+        let mut map = self.map();
+        self.tell(map.get_mut(sid).and_then(|s| s.finish(item)));
     }
 
     /// Drops the entry, returning it so the caller can tell QoE; engine calls stay with the caller.
     pub fn stop(&self, sid: &str) -> Option<LiveSession> {
-        self.map().remove(sid)
+        let mut map = self.map();
+        let mut s = map.remove(sid)?;
+        self.tell(s.leave());
+        Some(s)
     }
 
     pub fn peek(&self, sid: &str) -> Option<LiveSession> {
@@ -109,6 +147,7 @@ impl Presence {
         map.retain(|sid, s| {
             let keep = s.started_at >= listed_at || snaps.iter().any(|n| &n.session_id == sid);
             if !keep {
+                self.tell(s.leave());
                 dropped.push(sid.clone());
             }
             keep

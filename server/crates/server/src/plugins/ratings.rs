@@ -41,12 +41,23 @@ fn ids(provs: Vec<String>, vals: Vec<String>) -> Vec<ExternalId> {
 }
 
 /// The number, disc and label of an item whatever its kind; a comic issue has no group, as in an acquisition unit.
-const UNIT: &str = r#"CASE WHEN ci."itemId" IS NULL THEN COALESCE(g."number", td."discNumber") END AS "group",
+pub(super) const UNIT: &str = r#"CASE WHEN ci."itemId" IS NULL THEN COALESCE(g."number", td."discNumber") END AS "group",
   COALESCE(i."number", td."trackNumber", pe."number", ci."sortNumber")::float8 AS "number",
   CASE ci.kind WHEN 'issue' THEN ci.label ELSE ci.kind || ' ' || ci.label END AS label"#;
-const DETAILS: &str = r#"LEFT JOIN track_details td ON td."itemId" = i.id
+pub(super) const DETAILS: &str = r#"LEFT JOIN track_details td ON td."itemId" = i.id
   LEFT JOIN podcast_episodes pe ON pe."itemId" = i.id
   LEFT JOIN comic_issues ci ON ci."itemId" = i.id"#;
+/// `x`: the ids of the media `m`.
+pub(super) const WORK_IDS: &str = r#"CROSS JOIN LATERAL (
+    SELECT COALESCE(array_agg(e.provider ORDER BY e.provider), '{}') AS provs,
+           COALESCE(array_agg(e.value ORDER BY e.provider), '{}') AS vals
+    FROM media_external_ids e WHERE e."mediaId" = m.id) x"#;
+/// `y`: the ids of the item `i` itself; needs `DETAILS`.
+pub(super) const ITEM_IDS: &str = r#"CROSS JOIN LATERAL (
+    SELECT COALESCE(array_agg(e.p ORDER BY e.p), '{}') AS provs, COALESCE(array_agg(e.v ORDER BY e.p), '{}') AS vals
+    FROM (SELECT provider AS p, value AS v FROM item_external_ids WHERE "itemId" = i.id
+          UNION ALL SELECT 'musicbrainz', td."recordingMbid"::text WHERE td."recordingMbid" IS NOT NULL
+          UNION ALL SELECT 'isrc', td.isrc WHERE td.isrc IS NOT NULL) e) y"#;
 
 pub async fn list(
     st: &AppState,
@@ -65,15 +76,7 @@ pub async fn list(
              JOIN media m ON m.id = r."mediaId"
              LEFT JOIN items i ON i.id = r."itemId"
              LEFT JOIN item_groups g ON g.id = COALESCE(r."groupId", i."groupId")
-             {DETAILS}
-             CROSS JOIN LATERAL (SELECT COALESCE(array_agg(e.provider ORDER BY e.provider), '{{}}') AS provs,
-                                        COALESCE(array_agg(e.value ORDER BY e.provider), '{{}}') AS vals
-                                 FROM media_external_ids e WHERE e."mediaId" = m.id) x
-             CROSS JOIN LATERAL (SELECT COALESCE(array_agg(e.p ORDER BY e.p), '{{}}') AS provs,
-                                        COALESCE(array_agg(e.v ORDER BY e.p), '{{}}') AS vals
-                                 FROM (SELECT provider AS p, value AS v FROM item_external_ids WHERE "itemId" = i.id
-                                       UNION ALL SELECT 'musicbrainz', td."recordingMbid"::text WHERE td."recordingMbid" IS NOT NULL
-                                       UNION ALL SELECT 'isrc', td.isrc WHERE td.isrc IS NOT NULL) e) y
+             {DETAILS} {WORK_IDS} {ITEM_IDS}
              WHERE r."userId" = $1 AND r.source IS NULL AND r.rev > $2
                AND r.rev < COALESCE((SELECT min(n.rev) FROM user_ratings n
                                      WHERE n."userId" = $1 AND n.source IS NULL AND n.rev > $2

@@ -14,6 +14,7 @@ export interface LinkStatus {
   linked: boolean;
   syncedAt?: string;
   count?: number;
+  options?: Record<string, boolean>;
 }
 
 export interface DeviceStart {
@@ -60,6 +61,10 @@ export class PluginLinksApiService {
 
   poll(pluginId: string, page: AccountLinkConfigPage) {
     return firstValueFrom(this.http.post<LinkPoll>(this.url(pluginId, page.routes.poll ?? ''), {}));
+  }
+
+  setOption(pluginId: string, page: AccountLinkConfigPage, key: string, on: boolean) {
+    return firstValueFrom(this.http.post<unknown>(this.url(pluginId, page.routes.options ?? ''), { [key]: on }));
   }
 
   disconnect(pluginId: string, page: AccountLinkConfigPage) {

@@ -163,6 +163,7 @@ impl Ctx {
             media_id: None,
             episode_id: None,
             duration: None,
+            play: None,
             supports_volume: Some(true),
             subtitle_id: None,
             audio_track_index: None,

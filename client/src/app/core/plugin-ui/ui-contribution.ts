@@ -162,9 +162,11 @@ export type ProviderRowActionSlot = (typeof PROVIDER_ROW_ACTION_SLOTS)[number];
 export interface AccountLinkConfigPage extends ConfigPageBase {
   kind: 'account-link';
   mode: 'device' | 'apiKey';
-  routes: { status: string; start: string; poll?: string; disconnect: string };
+  routes: { status: string; start: string; poll?: string; disconnect: string; options?: string };
   /** One line under the card title; a key of the plugin's `i18n`. */
   descriptionKey?: string;
+  /** Switches of a connected account, off until `status` says otherwise; a change is sent to `routes.options`. */
+  options?: { key: string; labelKey: string; hintKey?: string }[];
 }
 
 /** A core-implemented button; a `data` plugin executes no code of its own, so this is the only way it can offer one. */

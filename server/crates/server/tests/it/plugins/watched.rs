@@ -368,15 +368,24 @@ async fn set_marks_every_visible_copy_once_and_never_a_hidden_one() {
             .unwrap();
     assert_eq!(left, 1, "a playlist without auto-remove keeps it");
 
-    // Strict no-op: the same instant, and an earlier one, with the history row present.
-    for earlier in [at.clone(), (want - 86_400_000).to_string()] {
+    // No-op: an earlier play, and any play within 12 hours of the one logged.
+    let half_day = 43_200_000;
+    for near in [
+        want,
+        want - 2 * half_day,
+        want - 1000,
+        want + 1000,
+        want + half_day - 1,
+    ]
+    .map(|t| t.to_string())
+    {
         let r = call(
             &h,
             "set",
-            &[("user", "101"), ("imdb", "tt0133093"), ("at", &earlier)],
+            &[("user", "101"), ("imdb", "tt0133093"), ("at", &near)],
         )
         .await;
-        assert_eq!(r["ok"], false, "{earlier}: {r}");
+        assert_eq!(r["ok"], false, "{near}: {r}");
     }
     assert_eq!(plugin_rows(&s.pool, 101, 1).await, 1, "no row for a no-op");
     let r = call(
@@ -385,14 +394,14 @@ async fn set_marks_every_visible_copy_once_and_never_a_hidden_one() {
         &[
             ("user", "101"),
             ("imdb", "tt0133093"),
-            ("at", &(want + 1000).to_string()),
+            ("at", &(want + half_day).to_string()),
         ],
     )
     .await;
     assert_eq!(r["ok"], true, "a later play is news: {r}");
     assert_eq!(
         completed(&s.pool, 101, 1).await,
-        Some((true, 0.0, want + 1000))
+        Some((true, 0.0, want + half_day))
     );
     assert_eq!(plugin_rows(&s.pool, 101, 1).await, 2);
     let r = call(&h, "set", &[("user", "101"), ("tmdb", "9999"), ("at", &at)]).await;

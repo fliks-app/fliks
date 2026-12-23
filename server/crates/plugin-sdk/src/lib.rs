@@ -52,12 +52,14 @@ pub mod harness;
 pub mod http;
 pub mod log;
 pub mod notify;
+pub mod playback;
 pub mod ratings;
 pub mod router;
 pub mod rt;
 pub mod scheduled;
 pub mod time;
 pub mod watched;
+pub mod watchlist;
 
 pub use bindings::fliks::plugin::host;
 pub use bindings::fliks::plugin::types::{

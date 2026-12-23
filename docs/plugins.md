@@ -250,6 +250,14 @@ The scopes `ratings:read` and `ratings:write` (`fliks_plugin_sdk::ratings`) do t
 ratings, 1 to 10, of every kind: a work, a season, an episode, a track or an issue. The same card and
 consent apply, a rating written by a plugin is never listed back, and the newest rating wins.
 
+The scope `playback:live` hands the plugin's `event` export what those users play as it happens
+(`playback.started`, `playback.paused`, `playback.completed`, `playback.stopped`, read with
+`fliks_plugin_sdk::playback::parse`). Delivery is at most once, so `watched::list` stays the record.
+
+The scope `watchlist:write` (`fliks_plugin_sdk::watchlist`) mirrors a list of titles into a private
+playlist and may ask for a title the library lacks, as the user and under their request rules. Offer
+that as an option of the card (`options` of the `account-link` page), off until the user turns it on.
+
 ### Ingest and scoring shapes
 
 `library.ingest` and `releases.score` changed shape in the same release: `transfer` has a third
