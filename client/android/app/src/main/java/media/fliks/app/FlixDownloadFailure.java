@@ -1,6 +1,10 @@
 package media.fliks.app;
 
+import androidx.media3.exoplayer.offline.Downloader;
+
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Predicate;
 
 /** What an HTTP answer says about a download, as the client's failure codes. */
 final class FlixDownloadFailure {
@@ -17,4 +21,30 @@ final class FlixDownloadFailure {
     static boolean contains(byte[] body, String code) {
         return new String(body, StandardCharsets.UTF_8).contains(code);
     }
+
+    /** A downloader whose `terminal` errors leave as a non-IOException, which the manager does not retry. */
+    static Downloader endingOn(Downloader downloader, Predicate<IOException> terminal) {
+        return new Downloader() {
+            @Override
+            public void download(ProgressListener progress) throws IOException, InterruptedException {
+                try {
+                    downloader.download(progress);
+                } catch (IOException e) {
+                    if (!terminal.test(e)) throw e;
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            public void cancel() {
+                downloader.cancel();
+            }
+
+            @Override
+            public void remove() {
+                downloader.remove();
+            }
+        };
+    }
 }
+
