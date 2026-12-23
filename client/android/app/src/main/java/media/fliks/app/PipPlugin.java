@@ -11,6 +11,8 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.util.Rational;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -31,11 +33,18 @@ public class PipPlugin extends Plugin {
     private boolean autoEnterEnabled = false;
     private boolean isPlaying = false;
 
+    /** Never on TV: Android TV forbids PiP for media playback, Fire OS can't show it outside the app. */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
+    static boolean isSupported(Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                && !MainActivity.isTv(context);
+    }
+
     @PluginMethod()
     public void isAvailable(PluginCall call) {
         JSObject result = new JSObject();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                || !getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+        if (!isSupported(getContext())) {
             result.put("available", false);
             call.resolve(result);
             return;
@@ -51,11 +60,7 @@ public class PipPlugin extends Plugin {
 
     @PluginMethod()
     public void enter(PluginCall call) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            call.reject("PiP requires Android 8.0+");
-            return;
-        }
-        if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+        if (!isSupported(getContext())) {
             call.reject("PiP not supported on this device");
             return;
         }
@@ -88,7 +93,7 @@ public class PipPlugin extends Plugin {
     }
 
     private void rebuildPipParams() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (!isSupported(getContext())) return;
 
         PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
                 .setAspectRatio(new Rational(16, 9))
