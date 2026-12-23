@@ -429,6 +429,11 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     func seekPlayer(_ player: AVPlayer, to seconds: Double, then done: @escaping () -> Void = {}) {
         seekSerial += 1
         let serial = seekSerial
+        // A failed item never calls the completion below.
+        if player.currentItem?.status == .failed {
+            seekLanding = false
+            return DispatchQueue.main.async(execute: done)
+        }
         seekLanding = true
         applyMuteGate(at: seconds)
         let cmTime = CMTime(seconds: seconds, preferredTimescale: 1000)
