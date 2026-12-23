@@ -2446,7 +2446,8 @@
       "server_down": "The server may be off or restarting.",
       "offline_mode": "Only what is on this device is used."
     },
-    "server_unreachable": "Server unreachable"
+    "server_unreachable": "Server unreachable",
+    "waiting": "Waiting for connection"
   },
   "not_found": {
     "title": "Page not found",

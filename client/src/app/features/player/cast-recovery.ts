@@ -18,6 +18,7 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
     isAdvancing: () => moved && !s.cast.isPaused() && !s.cast.buffering(),
     isDestroyed: () => s.destroyed,
     isOnline: () => s.network.isOnline(),
+    isNetworkAway: () => s.network.away(),
     hasMedia: () => s.hasMedia(),
     isPaused: () => s.cast.isPaused(),
     isLoading: () => s.cast.buffering(),
