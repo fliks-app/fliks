@@ -6,6 +6,7 @@ import {
   EngineStats,
   PlaybackEngine,
   SeekRange,
+  seekVideo,
 } from './playback-engine';
 import { SubtitleOverlay, type SubtitleHandle } from './subtitle-overlay.util';
 import { WEBOS_CUE_SIZE_BOOST } from '../../utils/subtitle-presets';
@@ -58,6 +59,8 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
   /** Single-flight guard: only one reload runs at a time (rapid reloads
    *  crash webOS), the latest pending target wins when it finishes. */
   private reloadInFlight = false;
+  /** Callers of a reload-seek, settled once no reload is left to run. */
+  private seekWaiters: (() => void)[] = [];
   private seekDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** The user's own mute; `video.muted` is this OR the EDL gate. */
@@ -94,6 +97,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.clearSeekDebounce();
     this.seekIntent = null;
     this.pendingReloadTarget = null;
+    this.settleSeeks();
     const v = this.video;
     if (v) {
       for (const [event, fn] of this.boundListeners) v.removeEventListener(event, fn);
@@ -224,6 +228,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.resetFirstFrame();
     this.clearSeekDebounce();
     this.pendingReloadTarget = null;
+    this.settleSeeks();
     const start = startTime && startTime > 0 ? startTime : 0;
     this.seekIntent = start > 0 ? start : null; // pin the bar at the resume point
     await this.loadInternal(url, start);
@@ -315,6 +320,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.clearSeekDebounce();
     this.seekIntent = null;
     this.pendingReloadTarget = null;
+    this.settleSeeks();
     const v = this.video;
     if (!v) return;
     try {
@@ -347,8 +353,9 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     if (!backward && this.isBuffered(target)) {
       this.pendingReloadTarget = null;
       this.clearSeekDebounce();
-      try { v.currentTime = target; } catch { /* out of range — ignore */ }
-      return;
+      this.settleSeeks();
+      // Out of range rejects, which frees the bar like a landing.
+      return seekVideo(v, target);
     }
 
     // Backward or out-of-buffer: reload at the target (the resume path), debounced + single-flight since rapid reloads crash the pipeline.
@@ -358,6 +365,11 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
       this.seekDebounceTimer = null;
       this.runReloadIfIdle();
     }, SEEK_DEBOUNCE_MS);
+    return new Promise<void>((resolve) => this.seekWaiters.push(resolve));
+  }
+
+  private settleSeeks(): void {
+    for (const settle of this.seekWaiters.splice(0)) settle();
   }
 
   private runReloadIfIdle(): void {
@@ -376,6 +388,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
         this.reloadInFlight = false;
         // A newer target arrived mid-reload — honour the latest, once.
         if (this.pendingReloadTarget != null) this.runReloadIfIdle();
+        else this.settleSeeks();
       });
   }
 
