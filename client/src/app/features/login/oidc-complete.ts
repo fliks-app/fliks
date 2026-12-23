@@ -29,16 +29,19 @@ export class OidcCompleteComponent implements OnInit {
         ? await this.auth.oidcReturned({ error: error ?? 'expired' }, state ?? undefined)
         : await this.auth.oidcReturned({ code, state });
 
+    // A passkey registration, like an SSO link, started from the account page.
+    const toAccount = (p: typeof res.pending) => !!p && (p.link || p.kind === 'passkey-register');
     if (res.ok) {
-      await this.router.navigate([res.pending.link ? '/account/password' : this.auth.takeSignInReturn()], { replaceUrl: true });
+      if (res.pending.kind === 'passkey-register') this.toast.success(this.translate.instant('passkey.added'));
+      await this.router.navigate([toAccount(res.pending) ? '/account/password' : this.auth.takeSignInReturn()], { replaceUrl: true });
       return;
     }
     // Back from the app to the provider's page and on to a spent state: the sign-in already worked.
-    if (res.kind === 'expired' && !res.pending?.link && this.auth.user()) {
+    if (res.kind === 'expired' && !toAccount(res.pending) && this.auth.user()) {
       await this.router.navigate(['/'], { replaceUrl: true });
       return;
     }
-    if (res.pending?.link) {
+    if (toAccount(res.pending)) {
       this.toast.error(oidcErrorText(this.translate, res.kind));
       await this.router.navigate(['/account/password'], { replaceUrl: true });
       return;

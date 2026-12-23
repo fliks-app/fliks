@@ -1,8 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AuthService } from './auth.service';
 import { DeviceService } from './device.service';
 import { SERVER_SINCE, ServerVersionService, serverSupports } from './server-version.service';
 
@@ -46,7 +45,6 @@ describe('ServerVersionService.supportsWhenKnown', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { user: signal(null) } },
         { provide: DeviceService, useValue: { isTv: () => true, isDesktopNative: () => false } },
       ],
     });

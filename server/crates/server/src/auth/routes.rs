@@ -40,6 +40,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/sessions/{id}", delete(revoke_session))
         .route("/api/auth/register", post(register))
         .merge(oidc::router())
+        .merge(super::passkeys::router())
         .route("/api/auth/branding", get(crate::settings::branding::public))
         .route("/api/auth/setup", get(setup_status).post(setup))
         .route("/api/auth/me", get(me))
@@ -246,6 +247,7 @@ pub(crate) async fn verify_password(
 /// How a session was opened.
 pub(crate) enum SessionKind {
     Password,
+    Passkey,
     Oidc(db::OidcSession),
 }
 
@@ -269,6 +271,7 @@ pub(crate) async fn sign_in(
         .ok_or_else(|| AppError::unauthorized("Account disabled"))?;
     let origin = match kind {
         SessionKind::Password => db::Origin::New("password"),
+        SessionKind::Passkey => db::Origin::New("passkey"),
         SessionKind::Oidc(o) => db::Origin::Oidc(o),
     };
     let mut tx = st.db.begin().await?;

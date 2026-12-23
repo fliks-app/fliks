@@ -40,7 +40,7 @@
                 type="text"
                 class="input input-bordered w-full"
                 formControlName="username"
-                autocomplete="username"
+                autocomplete="username webauthn"
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
@@ -73,6 +73,12 @@
           <div class="divider my-0 text-sm text-base-content/60">{{ 'login.or' | translate }}</div>
           <div class="flex flex-col gap-2">
             <app-sso-buttons />
+            @if (passkeyMode()) {
+              <button type="button" class="btn btn-outline w-full gap-2" data-testid="passkey-sign-in" (click)="passkeySignIn()">
+                <svg [lucideIcon]="icons.KeyRound" class="h-5 w-5"></svg>
+                {{ 'passkey.sign_in' | translate }}
+              </button>
+            }
             <button type="button" class="btn btn-outline w-full gap-2" (click)="goToQuickConnect()">
               <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5"></svg>
               {{ 'select_user.use_quick_connect' | translate }}

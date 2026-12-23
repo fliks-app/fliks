@@ -256,7 +256,7 @@ pub(crate) async fn check_current_password(
             Some(sid) => {
                 sqlx::query_scalar!(
                     r#"SELECT "createdAt" > now() - make_interval(mins => $2::int) AS "recent!"
-                       FROM sessions WHERE id = $1 AND method IN ('password', 'oidc')"#,
+                       FROM sessions WHERE id = $1 AND method IN ('password', 'oidc', 'passkey')"#,
                     sid,
                     RECENT_LOGIN_MINUTES as i32
                 )

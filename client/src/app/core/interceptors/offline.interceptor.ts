@@ -8,7 +8,7 @@ import { SessionStoreService } from '../services/session-store.service';
 import { targetsActiveServer } from './credentials.interceptor';
 
 /** The auth writes the user makes by hand; the app's own refresh and tokens wait. */
-const BY_HAND = /\/api\/auth\/(login|logout|oidc\/(exchange|end-session|[^/]+\/start))$/;
+const BY_HAND = /\/api\/auth\/(login|logout|oidc\/(exchange|end-session|[^/]+\/start)|passkeys\/(login\/(start|exchange)|ceremony(\/finish)?))$/;
 
 /** Offline mode answers like a dead link, so the request cache serves what it has. */
 export const offlineInterceptor: HttpInterceptorFn = (req, next) => {

@@ -65,6 +65,11 @@ export const routes: Routes = [
       import('./features/login/oidc-complete').then((m) => m.OidcCompleteComponent),
   },
   {
+    path: 'passkey',
+    data: { rootEntry: true },
+    loadComponent: () => import('./features/passkey/passkey').then((m) => m.PasskeyComponent),
+  },
+  {
     path: 'quick-connect/:userId',
     data: { rootEntry: true },
     canActivate: [serverConfigGuard],

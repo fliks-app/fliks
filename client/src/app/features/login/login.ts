@@ -11,10 +11,14 @@ import { extractMessage } from '../../core/interceptors/error.interceptor';
 import { AuthService } from '../../core/services/auth.service';
 import { KeyboardOverlayService } from '../../core/services/keyboard-overlay.service';
 import { oidcErrorText } from '../../core/services/oidc';
+import { ToastService } from '../../core/services/toast.service';
+import { isPasskeyCancel } from '../../core/utils/webauthn';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { SsoButtonsComponent } from '../../shared/components/sso-buttons';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
+
+const CONDITIONAL_RENEW_MS = 4 * 60_000;
 
 @Component({
   selector: 'app-login',
@@ -31,6 +35,10 @@ export class LoginComponent {
   private readonly translate = inject(TranslateService);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly route = inject(ActivatedRoute);
+  private readonly toast = inject(ToastService);
+  private conditional: AbortController | null = null;
+  private renewal: ReturnType<typeof setInterval> | undefined;
+  readonly passkeyMode = this.auth.passkeyMode;
   /** The keyboard slides over the page and the card follows it up, instead of the WebView resizing at once. */
   protected readonly keyboard = inject(KeyboardOverlayService);
 
@@ -75,7 +83,11 @@ export class LoginComponent {
 
   constructor() {
     this.keyboard.enter();
-    inject(DestroyRef).onDestroy(() => this.keyboard.leave());
+    inject(DestroyRef).onDestroy(() => {
+      this.keyboard.leave();
+      this.conditional?.abort();
+      clearInterval(this.renewal);
+    });
     // The route is reused when a failed sign-in lands here again, so the error is read from the stream.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
       if (!q.get('oidcError') && !q.get('state')) return;
@@ -99,6 +111,7 @@ export class LoginComponent {
     const query = this.route.snapshot.queryParamMap;
     const wanted = Number(query.get('sso'));
     await this.auth.oidcInfo();
+    void this.startConditional();
     if (wanted) {
       // Out of the history entry, so coming back from the provider page does not start it again.
       await this.router.navigate([], { queryParams: { sso: null }, queryParamsHandling: 'merge', replaceUrl: true });
@@ -106,6 +119,42 @@ export class LoginComponent {
       return;
     }
     this.auth.oidcAutoLaunch(query.get('autoLaunch') === '0' || !!query.get('oidcError'));
+  }
+
+  /** Browser autofill offers the passkeys next to the username field; its server ceremony lives 5 minutes, so it is renewed. */
+  private async startConditional(): Promise<void> {
+    if (this.passkeyMode() !== 'page' || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
+    this.restartConditional();
+    this.renewal = setInterval(() => this.restartConditional(), CONDITIONAL_RENEW_MS);
+  }
+
+  private restartConditional(): void {
+    this.conditional?.abort();
+    const ctl = (this.conditional = new AbortController());
+    this.auth
+      .passkeySignIn(ctl.signal)
+      .then((signedIn) => signedIn && this.router.navigateByUrl(this.auth.takeSignInReturn(), { replaceUrl: true }))
+      .catch((err) => {
+        if (ctl.signal.aborted) return;
+        if (err instanceof HttpErrorResponse && err.error?.key === 'passkey.expired') this.restartConditional();
+        else this.passkeyFailed(err);
+      });
+  }
+
+  async passkeySignIn(): Promise<void> {
+    this.conditional?.abort();
+    this.error.set('');
+    try {
+      if (await this.auth.passkeySignIn()) await this.router.navigateByUrl(this.auth.takeSignInReturn(), { replaceUrl: true });
+    } catch (err) {
+      this.passkeyFailed(err);
+    }
+  }
+
+  /** Server refusals are already toasted by the interceptor; a dismissed prompt is silent. */
+  private passkeyFailed(err: unknown): void {
+    if (err instanceof HttpErrorResponse || isPasskeyCancel(err)) return;
+    this.toast.error(this.translate.instant('passkey.failed'));
   }
 
   async onSubmit() {

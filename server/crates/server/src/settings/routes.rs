@@ -127,8 +127,9 @@ pub(crate) async fn notify(st: &AppState, keys: &[String], origin: Option<&str>)
 
 /// Keys only an admin may write (`settings.access` can be granted to a non-admin role): who can
 /// sign in, and what code the host may run.
-const ADMIN_ONLY: [&str; 4] = [
+const ADMIN_ONLY: [&str; 5] = [
     "password_login",
+    "passkey_login",
     "oidc_auto_launch",
     "plugins.allow_unsigned",
     "trusted_proxies",
@@ -148,6 +149,14 @@ async fn check_admin_key(
     authed.require(Action::Manage, Subject::All)?;
     if key == "plugins.allow_unsigned" || key == "trusted_proxies" {
         return Ok(());
+    }
+    if key == "passkey_login" {
+        return match value {
+            None | Some("true" | "false") => Ok(()),
+            _ => Err(AppError::bad_request(vec![
+                "passkey_login must be one of the following values: true, false",
+            ])),
+        };
     }
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(());

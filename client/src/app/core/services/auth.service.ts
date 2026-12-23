@@ -24,6 +24,8 @@ import { grantSatisfies, parsePluginGrant } from '../utils/plugin-grant';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { TvService } from './tv.service';
 import { jwtTimes } from '../utils/jwt';
+import { createPasskey, getPasskey, passkeyDeviceName, passkeysSupported } from '../utils/webauthn';
+import { Passkey, PasskeysApiService } from './api/passkeys-api.service';
 import {
   NO_OIDC,
   OidcError,
@@ -40,6 +42,7 @@ import {
   takePending,
   OIDC_TTL_MS,
   type OidcInfo,
+  type OidcPlatform,
   type OidcReturn,
   type PendingOidc,
 } from './oidc';
@@ -177,6 +180,8 @@ export class AuthService {
   private readonly serverCache = inject(ServerCacheService);
   private readonly sessions = inject(SessionStoreService);
   private readonly tv = inject(TvService);
+  private readonly passkeysApi = inject(PasskeysApiService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly nativeAudio = inject(NATIVE_AUDIO);
 
   /** Web authenticates with one origin-wide cookie, read by the backend BEFORE
@@ -211,6 +216,15 @@ export class AuthService {
     oidcPlatform() && !this.tv.isTv() ? this._oidc().providers : [],
   );
   readonly passwordLogin = computed(() => this._oidc().passwordLogin);
+  /** The server offers passkeys (the account page still lists existing ones when it does not). */
+  readonly passkeysEnabled = computed(() => !!this._oidc().passkeys);
+  /** Where a passkey ceremony can run: in the page (web at the public origin), through the auth sheet (shells), or nowhere. */
+  readonly passkeyMode = computed<'page' | 'handoff' | null>(() => {
+    const info = this._oidc();
+    if (!info.passkeys || this.tv.isTv()) return null;
+    if (this.cookieAuth) return passkeysSupported() && info.origin === location.origin ? 'page' : null;
+    return oidcPlatform() ? 'handoff' : null;
+  });
   readonly userPicker = computed(() => this._oidc().userPicker !== false);
   /** The page was reached through another host name than `public_url`: a link started here could not come back to it. */
   readonly ssoOtherOrigin = computed(() => {
@@ -297,7 +311,7 @@ export class AuthService {
     const held = u?.permissions ?? [];
     if (holdsPermission(held, perm, false)) return true;
     // Read lazily: the server-version service injects this one.
-    if (holdsPermission(held, perm) && this.injector.get(ServerVersionService).requestAdds()) return true;
+    if (holdsPermission(held, perm) && this.serverVersion.requestAdds()) return true;
     // A plugin permission can be granted whole or for one action, so the strings need not match.
     const wanted = parsePluginGrant(perm);
     return !!wanted && held.some((grant) => grantSatisfies(grant, wanted));
@@ -383,62 +397,122 @@ export class AuthService {
   }
 
   async oidcBegin(providerId: number, opts: { link?: boolean; currentPassword?: string; silent?: boolean; expectUserId?: number } = {}): Promise<void> {
+    await this.guarded((run) =>
+      this.handoff(
+        async (a) => {
+          const { authorizeUrl, state } = await firstValueFrom(
+            this.http.post<{ authorizeUrl: string; state: string }>(
+              `/api/auth/oidc/${providerId}/start`,
+              {
+                ...a,
+                ...(opts.link ? { link: true, currentPassword: opts.currentPassword || undefined } : {}),
+                ...(opts.silent ? { prompt: 'none' } : {}),
+                ...(opts.silent && opts.expectUserId !== undefined ? { expectUserId: opts.expectUserId } : {}),
+              },
+              { context: new HttpContext().set(SKIP_ERROR_TOAST, !!opts.silent || !!opts.link) },
+            ),
+          );
+          return { state, url: authorizeUrl };
+        },
+        { providerId, link: !!opts.link, silent: !!opts.silent },
+        run,
+      ),
+    );
+  }
+
+  /** Runs one sign-in at a time; a replaced attempt does not free the buttons of the newer one. */
+  private async guarded(fn: (run: number) => Promise<void>): Promise<void> {
     if (this._oidcBusy()) return;
     this._oidcBusy.set(true);
     const run = ++this.oidcRun;
     try {
-      await this.oidcStart(providerId, opts, run);
+      await fn(run);
     } finally {
       if (run === this.oidcRun) this._oidcBusy.set(false);
     }
   }
 
-  private async oidcStart(
-    providerId: number,
-    opts: { link?: boolean; currentPassword?: string; silent?: boolean; expectUserId?: number },
+  private async resolveReturnTo(platform: OidcPlatform): Promise<string> {
+    if (typeof platform.returnTo === 'string') return platform.returnTo;
+    return platform.returnTo(() => {
+      const t = this.injector.get(TranslateService);
+      const page = (prefix: string) => ({ title: t.instant(`oidc.loopback.${prefix}title`), message: t.instant(`oidc.loopback.${prefix}message`) });
+      return { done: page(''), failed: page('failed_') };
+    });
+  }
+
+  /** Signs in with a passkey: in the page (resolves true) or through the auth sheet (resolves false; `/oidc/complete`
+   *  finishes it). `conditional` runs the browser-autofill request, whose start is quiet. */
+  async passkeySignIn(conditional?: AbortSignal): Promise<boolean> {
+    if (this.passkeyMode() === 'handoff') {
+      await this.guarded((run) =>
+        this.handoff(
+          (a) => this.passkeysApi.loginStart(false, a).then((r) => ({ state: r.state, url: r.url! })),
+          { providerId: 0, link: false, silent: false, kind: 'passkey-login' },
+          run,
+        ),
+      );
+      return false;
+    }
+    let signedIn = false;
+    const page = async () => {
+      const { state, publicKey } = await this.passkeysApi.loginStart(!!conditional);
+      const credential = await getPasskey(publicKey, conditional ? { mediation: 'conditional', signal: conditional } : {});
+      await this.serverCache.clearAll();
+      const res = await this.passkeysApi.finish<LoginResponse>(state, credential);
+      await this.finishLogin(this.rememberPasskey(res));
+      signedIn = true;
+    };
+    if (conditional) await page();
+    else await this.guarded(page);
+    return signedIn;
+  }
+
+  private rememberPasskey(res: LoginResponse): LoginResponse {
+    rememberProvider(this.serverConfig.serverUrl(), res.user.id, null);
+    return res;
+  }
+
+  /** Adds a passkey: in the page (resolves with it) or through the auth sheet (resolves null; `/oidc/complete` reports it).
+   *  Every failure is thrown untoasted for the caller. */
+  async passkeyRegister(currentPassword?: string): Promise<Passkey | null> {
+    if (this.passkeyMode() === 'handoff') {
+      await this.guarded((run) =>
+        this.handoff(
+          (a) => this.passkeysApi.registerStart(currentPassword, a.returnTo).then((r) => ({ state: r.state, url: r.url! })),
+          { providerId: 0, link: false, silent: false, kind: 'passkey-register' },
+          run,
+        ),
+      );
+      return null;
+    }
+    const { state, publicKey } = await this.passkeysApi.registerStart(currentPassword);
+    return this.passkeysApi.finish<Passkey>(state, await createPasskey(publicKey), { name: passkeyDeviceName(), quiet: true });
+  }
+
+  /** The handoff every shell uses: the server returns a URL for the system sheet, the callback comes back to `/oidc/complete`. */
+  private async handoff(
+    start: (a: { returnTo: string; challenge: string }) => Promise<{ state: string; url: string }>,
+    pending: Pick<PendingOidc, 'providerId' | 'link' | 'silent' | 'kind'>,
     run: number,
   ): Promise<void> {
     const platform = oidcPlatform();
     if (!platform) throw new OidcError('unavailable');
     const { verifier, challenge } = await newPkce();
-    const returnTo =
-      typeof platform.returnTo === 'string'
-        ? platform.returnTo
-        : await platform.returnTo(() => {
-            const t = this.injector.get(TranslateService);
-            const page = (prefix: string) => ({ title: t.instant(`oidc.loopback.${prefix}title`), message: t.instant(`oidc.loopback.${prefix}message`) });
-            return { done: page(''), failed: page('failed_') };
-          });
-    const { authorizeUrl, state } = await firstValueFrom(
-      this.http.post<{ authorizeUrl: string; state: string }>(
-        `/api/auth/oidc/${providerId}/start`,
-        {
-          challenge,
-          returnTo,
-          ...(opts.link ? { link: true, currentPassword: opts.currentPassword || undefined } : {}),
-          ...(opts.silent ? { prompt: 'none' } : {}),
-          ...(opts.silent && opts.expectUserId !== undefined ? { expectUserId: opts.expectUserId } : {}),
-        },
-        { context: new HttpContext().set(SKIP_ERROR_TOAST, !!opts.silent || !!opts.link) },
-      ),
-    ).catch((err) => {
+    const returnTo = await this.resolveReturnTo(platform);
+    const { state, url } = await start({ returnTo, challenge }).catch((err) => {
       platform.abort?.();
       throw err;
     });
-    savePending({
-      serverUrl: this.serverConfig.serverUrl(),
-      providerId,
-      state,
-      verifier,
-      link: !!opts.link,
-      silent: !!opts.silent,
-      expiresAt: Date.now() + OIDC_TTL_MS,
-    });
+    savePending({ ...pending, serverUrl: this.serverConfig.serverUrl(), state, verifier, expiresAt: Date.now() + OIDC_TTL_MS });
     noteOidcLaunch();
-    const waiting = platform.open(authorizeUrl);
+    const waiting = platform.open(url, state);
     // The user may close the provider tab: free the buttons so a new click replaces this wait.
     this._oidcBusy.set(false);
-    const query = await waiting;
+    const query = await waiting.catch((err) => {
+      takePending(state);
+      throw err;
+    });
     if (query) {
       await this.router.navigateByUrl(`/oidc/complete?${query}`);
     } else if (run === this.oidcRun && hasPending(state)) {
@@ -469,8 +543,10 @@ export class AuthService {
       return { ok: true, pending };
     } catch (err) {
       noteOidcFailure();
-      const kind = (err as { error?: { error?: unknown } })?.error?.error;
-      return { ok: false, kind: typeof kind === 'string' ? kind : 'idp', pending };
+      const body = (err as { error?: { error?: unknown; key?: unknown } })?.error;
+      // A passkey refusal carries its translation key; an SSO one its error kind.
+      const kind = pending.kind ? body?.key : body?.error;
+      return { ok: false, kind: typeof kind === 'string' ? kind : pending.kind ? 'passkey.failed' : 'idp', pending };
     }
   }
 
@@ -480,6 +556,13 @@ export class AuthService {
     if (pending.link) {
       await firstValueFrom(this.http.post<void>('/api/auth/oidc/exchange', body, { context }));
       await this.refreshUser();
+      return;
+    }
+    if (pending.kind === 'passkey-register') return;
+    if (pending.kind === 'passkey-login') {
+      await this.serverCache.clearAll();
+      const res = await this.passkeysApi.exchange<LoginResponse>(body);
+      await this.finishLogin(this.rememberPasskey(res));
       return;
     }
     await this.serverCache.clearAll();

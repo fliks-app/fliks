@@ -91,6 +91,17 @@
           <span class="text-sm text-base-content/60">{{ 'settings.sso.password_login_hint' | translate }}</span>
         </label>
 
+        <label class="flex w-full max-w-md items-center justify-between gap-4">
+          <span class="label-text">{{ 'settings.sso.passkeys' | translate }}</span>
+          <input
+            type="checkbox"
+            class="toggle toggle-primary toggle-sm"
+            data-testid="sso-passkeys"
+            [ngModel]="passkeyLogin()"
+            (ngModelChange)="passkeyLogin.set($event)"
+          />
+        </label>
+
         <label class="form-control w-full max-w-md">
           <span class="label-text">{{ 'settings.sso.auto_launch' | translate }}</span>
           <select
