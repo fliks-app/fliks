@@ -132,12 +132,9 @@ function parses(value: string): boolean {
 }
 
 async function readNative(): Promise<[string, string][]> {
-  const found: [string, string][] = [];
-  for (const key of (await Preferences.keys()).keys.filter(isDurable)) {
-    const { value } = await Preferences.get({ key });
-    if (value !== null) found.push([key, value]);
-  }
-  return found;
+  const keys = (await Preferences.keys()).keys.filter(isDurable);
+  const values = await Promise.all(keys.map((key) => Preferences.get({ key })));
+  return keys.flatMap((key, i): [string, string][] => (values[i].value === null ? [] : [[key, values[i].value]]));
 }
 
 /** Runs before the app boots, and never holds or fails the start. */
@@ -156,11 +153,12 @@ export async function loadDurable(): Promise<void> {
     // A localStorage copy wins until a start finds both equal: a native write reports success before the disk has it.
     for (const key of localKeys()) {
       const old = localStorage.getItem(key)!;
-      if (old === durable.get(key)) localStorage.removeItem(key);
+      // An unreadable copy with no native value stays: a list that cannot be read removes nothing.
+      if (old === durable.get(key) || (!parses(old) && durable.has(key))) localStorage.removeItem(key);
       else if (parses(old)) {
         durable.set(key, old);
         void Preferences.set({ key, value: old }).catch(() => {});
-      }
+      } else durable.set(key, old);
     }
     store = 'native';
   } catch (e) {
