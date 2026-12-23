@@ -30,12 +30,12 @@
       </p>
     }
     <div class="flex flex-col gap-2">
-      @for (q of qualities(); track q.key) {
+      @for (q of rows(); track q.key) {
         <button
           class="btn justify-between gap-3"
           [class.btn-outline]="q.key !== (current() ?? preselected())"
           [class.btn-primary]="q.key === (current() ?? preselected())"
-          [disabled]="downloading()"
+          [disabled]="downloading() || (q.left !== null && q.left < 0)"
           (click)="selectQuality(q.key)"
         >
           <span class="flex items-center gap-2">
@@ -46,8 +46,13 @@
             }
             {{ q.key === 'original' ? ('downloads.original' | translate) : q.key }}
           </span>
-          @if (q.estimatedSize) {
-            <span class="text-sm opacity-60">~{{ formatBytes(q.estimatedSize * batchCount()) }}</span>
+          @if (q.bytes !== null) {
+            <span class="text-sm opacity-60">
+              ~{{ formatBytes(q.bytes) }}
+              @if (q.left !== null) {
+                · {{ q.left < 0 ? ('downloads.failure_no_space' | translate) : ('downloads.space_left' | translate: { size: formatBytes(q.left) }) }}
+              }
+            </span>
           }
         </button>
       }

@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
+import { TvService } from '../../core/services/tv.service';
+import { TripPlanService } from '../../core/services/trip-plan.service';
 import { DownloadsComponent } from './downloads';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
@@ -13,6 +15,7 @@ import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { AutoDownloadService } from '../../core/services/auto-download.service';
+import { DownloadSettingsService } from '../../core/services/download-settings.service';
 
 const task = (id: number, status: DownloadTask['status'], progress = 0): DownloadTask => ({
   id,
@@ -27,14 +30,14 @@ const task = (id: number, status: DownloadTask['status'], progress = 0): Downloa
 
 const play = vi.fn();
 
-function setup(initial: DownloadTask[]) {
+function setup(initial: DownloadTask[], isTv = false) {
   const tasks = signal(initial);
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), rate: () => null } },
+      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), rate: () => null, totals: () => null } },
       { provide: DownloadAssetsService, useValue: { refreshAllArtwork: vi.fn() } },
       { provide: OfflinePlaybackSyncService, useValue: { progressFor: () => ({ positionS: 60, percent: 40, watched: false }) } },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
@@ -42,6 +45,9 @@ function setup(initial: DownloadTask[]) {
       { provide: ToastService, useValue: {} },
       { provide: AudioPlayerService, useValue: { play } },
       { provide: AutoDownloadService, useValue: { KEEP_OPTIONS: [], enabled: false } },
+      { provide: DownloadSettingsService, useValue: { removeWatchedSince: () => 0 } },
+      { provide: TvService, useValue: { isTv: () => isTv } },
+      { provide: TripPlanService, useValue: {} },
     ],
   });
   const fixture = TestBed.createComponent(DownloadsComponent);
@@ -68,11 +74,29 @@ describe('DownloadsComponent', () => {
     expect(el.textContent).toContain('64%');
   });
 
-  it('lists an in-flight movie once, in the main list', async () => {
+  it('offers "ready to leave" on the empty page too, but not on TV', async () => {
+    const phone = setup([]);
+    await phone.fixture.whenStable();
+    // The modal carries the same title: only the buttons count.
+    const offered = (el: HTMLElement) => [...el.querySelectorAll('button')].some((x) => x.textContent?.trim() === 'downloads.trip.title');
+    expect(offered(phone.fixture.nativeElement)).toBe(true);
+    TestBed.resetTestingModule();
+    const tv = setup([], true);
+    await tv.fixture.whenStable();
+    expect(offered(tv.fixture.nativeElement)).toBe(false);
+  });
+
+  it('names the series of an episode on its way', async () => {
+    const episode = { ...task(1, 'downloading', 5), episodeId: 4, episodeLabel: 'S01E03 Low tide' };
+    const { fixture } = setup([episode]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toMatch(/Movie 1\s*S01E03 Low tide/);
+  });
+
+  it('lists an in-flight movie once', async () => {
     const { fixture } = setup([task(1, 'paused', 30), task(2, 'downloading', 5), task(3, 'ready', 100)]);
     await fixture.whenStable();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('section')).toBeNull();
     expect(el.textContent?.match(/Movie 2/g)).toHaveLength(1);
   });
 
@@ -108,7 +132,7 @@ describe('DownloadsComponent', () => {
     expect(component.pausable()).toEqual([]);
   });
 
-  it('opens a downloaded book in its reader or its player, and offers no pause on it', async () => {
+  it('plays a downloaded book from its row, in its reader or its player, and offers no pause on it', async () => {
     const book = (id: number, family: 'text' | 'audio', status: DownloadTask['status']): DownloadTask => ({
       ...task(id, status, 10),
       mediaId: 3,
@@ -116,14 +140,14 @@ describe('DownloadsComponent', () => {
     });
     const { tasks, fixture } = setup([book(5, 'text', 'ready')]);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const press = async (label: string) => {
+    const press = async () => {
       await fixture.whenStable();
-      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('section button.text-left')!.click();
     };
-    await press('player.play');
+    await press();
     expect(navigate).toHaveBeenCalledWith(['/read', 3, 30]);
     tasks.set([book(6, 'audio', 'ready')]);
-    await press('player.play');
+    await press();
     expect(play).toHaveBeenCalledWith(expect.objectContaining({ mediaId: 3, itemId: 30, artist: 'A' }));
     tasks.set([book(7, 'audio', 'downloading')]);
     await fixture.whenStable();
@@ -134,5 +158,18 @@ describe('DownloadsComponent', () => {
     const { fixture } = setup([task(1, 'ready', 100)]);
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('app-media-card [style*="width: 40%"]')).not.toBeNull();
+  });
+
+  it('puts what is on its way above what is ready, and shows the rest of a long queue on demand', async () => {
+    const { fixture, component } = setup([task(1, 'ready', 100), task(2, 'queued'), task(3, 'queued'), task(4, 'queued'), task(5, 'failed')]);
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const sections = [...el.querySelectorAll('section')].map((s) => s.textContent ?? '');
+    expect(sections[0]).toContain('downloads.count_other');
+    expect(sections[0]).not.toContain('Movie 5');
+    expect(sections.at(-1)).toContain('Movie 1');
+    component.allTransfers.set(true);
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Movie 5');
   });
 });

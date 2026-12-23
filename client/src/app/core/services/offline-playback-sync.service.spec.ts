@@ -128,7 +128,7 @@ describe('OfflinePlaybackSyncService', () => {
     const progress = computed(() => svc.progressFor(task));
     expect(progress()).toEqual({ positionS: 0, percent: 0, watched: false });
     svc.record({ ...update(250), durationSeconds: 0 });
-    expect(progress()).toEqual({ positionS: 250, percent: 25, watched: false });
+    expect(progress()).toMatchObject({ positionS: 250, percent: 25, watched: false });
     svc.record(update(990));
     expect(progress().watched).toBe(true);
   });

@@ -27,12 +27,9 @@
       }
 
       <div class="flex-1 min-w-0">
-        @if (poster || !task.episodeLabel) {
-          <a class="block font-medium text-base truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.media?.title ?? '-' }}</a>
-        }
+        <a class="block font-medium text-base truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.media?.title ?? '-' }}</a>
         @if (task.episodeLabel) {
-          <a class="block truncate hover:underline {{ poster ? 'text-sm text-base-content/60' : 'font-medium text-base' }}"
-             [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
+          <a class="block text-sm text-base-content/60 truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
         }
         <p class="text-sm text-base-content/60 mb-1">{{ task.quality }}</p>
         <app-download-status [tasks]="[task]" [controls]="!selectMode()" />
@@ -41,46 +38,74 @@
   </div>
 </ng-template>
 
+<ng-template #libraryRow let-task let-poster="poster" let-title="title" let-subtitle="subtitle">
+  <div class="card bg-panel shadow-sm border border-panel-edge p-3">
+    <div class="flex gap-3 items-center">
+      @if (selectMode()) {
+        <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0" [checked]="selectedIds().has(task.id)"
+               [attr.aria-label]="title" (change)="toggleSelected(task.id)" />
+      }
+      @if (!task.book) {
+        @let at = progressFor(task);
+        <app-media-card selectOnly [aspect]="poster ? 'portrait' : 'landscape'" [widthClass]="poster ? 'w-16 shrink-0' : 'w-24 shrink-0'"
+                        [imageUrl]="task.media?.posterUrl ?? null" [title]="title" [status]="at.watched ? 'watched' : null"
+                        [progressPercent]="at.watched ? 0 : at.percent" [posterMorph]="false" [showRating]="false" [hideCaption]="true"
+                        (clicked)="play(task)" />
+      }
+      <button type="button" class="flex-1 min-w-0 rounded-lg px-1 py-1 text-left cursor-pointer" (click)="play(task)">
+        <span class="block break-words font-medium text-base">{{ title }}</span>
+        <span class="block break-words text-sm text-base-content/60">{{ subtitle }}</span>
+      </button>
+      @if (!selectMode()) {
+        @if (detailRoute(task); as route) {
+          <a class="btn btn-ghost btn-sm btn-square" [routerLink]="route" [attr.aria-label]="'downloads.details' | translate" [title]="'downloads.details' | translate">
+            <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
+          </a>
+        }
+        <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.delete' | translate" [title]="'common.delete' | translate" (click)="remove([task])">
+          <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+        </button>
+      }
+    </div>
+  </div>
+</ng-template>
+
 <div class="flex flex-col gap-4">
   <div class="flex items-center gap-2 flex-wrap">
     <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
-    @if (totalBytes() > 0) {
-      <span class="text-sm text-base-content/60">{{ 'downloads.total_used' | translate:{ size: formatBytes(totalBytes()) } }}</span>
-    }
-    @if (freeBytes() !== null) {
-      <span class="text-sm text-base-content/60">{{ 'downloads.total_free' | translate:{ size: formatBytes(freeBytes()!) } }}</span>
-    }
-    @if (pausable().length > 0) {
-      <button type="button" class="btn btn-sm ms-auto" (click)="pauseAll()">
-        <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
-        {{ 'downloads.pause_all' | translate }}
-      </button>
-    } @else if (paused().length > 0) {
-      <button type="button" class="btn btn-sm ms-auto" (click)="resumeAll()">
-        <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
-        {{ 'downloads.resume_all' | translate }}
+    <span class="ms-auto"></span>
+    @if (!isTv && items().length > 0) {
+      <button type="button" class="btn btn-ghost btn-sm" (click)="readyToLeave.open()">
+        {{ 'downloads.trip.title' | translate }}
       </button>
     }
+    <a class="btn btn-ghost btn-sm btn-square" routerLink="/app-settings/storage" [attr.aria-label]="'app_settings.nav.storage' | translate" [title]="'app_settings.nav.storage' | translate">
+      <svg [lucideIcon]="icons.Settings" class="h-4 w-4"></svg>
+    </a>
     @if (items().length > 0) {
-      <button
-        type="button"
-        class="btn btn-sm"
-        [class.ms-auto]="!pausable().length && !paused().length"
-        [class.btn-active]="selectMode()"
-        [attr.aria-pressed]="selectMode()"
-        (click)="toggleSelectMode()"
-      >
+      <button type="button" class="btn btn-sm" [class.btn-active]="selectMode()" [attr.aria-pressed]="selectMode()" (click)="toggleSelectMode()">
         <svg [lucideIcon]="icons.ListChecks" class="h-4 w-4"></svg>
         {{ 'downloads.select' | translate }}
       </button>
     }
   </div>
 
+  <button type="button" class="block -mx-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
+    <app-storage-bar [used]="totalBytes()" [space]="space()" />
+  </button>
+  <app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
+  <app-ready-to-leave-modal #readyToLeave />
+
   @if (items().length === 0) {
     <div class="text-center py-12 text-base-content/60">
       <svg [lucideIcon]="icons.Download" class="h-12 w-12 mx-auto mb-3 opacity-30"></svg>
       <p class="text-lg">{{ 'downloads.empty' | translate }}</p>
       <p class="text-sm mt-2">{{ 'downloads.empty_hint' | translate }}</p>
+      @if (!isTv) {
+        <button type="button" class="btn btn-sm mt-4" (click)="readyToLeave.open()">
+          {{ 'downloads.trip.title' | translate }}
+        </button>
+      }
     </div>
   } @else {
     @if (selectMode()) {
@@ -89,51 +114,53 @@
         <button class="btn btn-xs btn-ghost" (click)="selectedIds.set(emptySelection)">{{ 'library.bulk_deselect' | translate }}</button>
       </div>
     }
-    <div class="flex flex-col gap-3">
-      @for (entry of entries(); track entryKey(entry)) {
-        @if (entry.kind === 'movie') {
-          <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: entry.task, poster: true }" />
-        } @else if (entry.kind === 'album') {
-          @let album = entry.album;
-          @let albumKey = 'album:' + album.mediaId;
-          @let albumOpen = selectMode() || openKeys().has(albumKey);
-          <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
-            <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
-                 role="button" tabindex="0" [attr.aria-expanded]="albumOpen"
-                 (click)="toggleOpen(albumKey)" (keydown.enter)="toggleOpen(albumKey)">
-              <div class="size-16 shrink-0 rounded overflow-hidden bg-base-300">
-                @if (album.posterUrl) {
-                  <img [cachedSrc]="album.posterUrl | resolveUrl:'thumb'" [alt]="album.title" class="w-full h-full object-cover" />
-                }
-              </div>
-              <div class="flex-1 min-w-0">
-                <h3 class="font-medium text-base line-clamp-1">{{ album.title }}</h3>
-                <p class="text-sm text-base-content/60 mt-0.5 truncate">
-                  {{ 'music.track_count' | translatePlural: album.tasks.length }}@if (album.sizeBytes) { · {{ formatBytes(album.sizeBytes) }} }
-                </p>
-              </div>
-              @if (!selectMode()) {
-                <button
-                  class="btn btn-ghost btn-sm btn-square text-error"
-                  [attr.aria-label]="'downloads.delete_all' | translate"
-                  [title]="'downloads.delete_all' | translate"
-                  (click)="$event.stopPropagation(); deleteGroup(album.tasks, album.title)"
-                >
-                  <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-                </button>
-              }
-              <svg [lucideIcon]="icons.ChevronRight" [class]="albumOpen ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"></svg>
-            </div>
-            <app-collapse [open]="albumOpen">
-              <div class="flex flex-col gap-2 px-3 pb-1.5">
-                @for (task of album.tasks; track task.id) {
-                  <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task, poster: false }" />
-                }
-              </div>
-            </app-collapse>
+    @let lib = sections();
+    @if (transfers().length) {
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center gap-3">
+          @if (ring() !== null) {
+            <span class="radial-progress text-info text-sm shrink-0" [style.--value]="ring()" style="--size: 2.75rem; --thickness: 3px">{{ ring() }}%</span>
+          }
+          <div class="flex-1 min-w-0">
+            <h2 class="font-semibold text-base">{{ (transfers().length === 1 ? 'downloads.count_one' : 'downloads.count_other') | translate: { count: transfers().length } }}</h2>
+            @if (speed()) {
+              <p class="text-sm text-base-content/60 tabular-nums">{{ speed() }}</p>
+            }
           </div>
-        } @else {
-          @let show = entry.show;
+          @if (pausable().length > 0) {
+            <button type="button" class="btn btn-sm" (click)="pauseAll()">
+              <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
+              {{ 'downloads.pause_all' | translate }}
+            </button>
+          } @else if (paused().length > 0) {
+            <button type="button" class="btn btn-sm" (click)="resumeAll()">
+              <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+              {{ 'downloads.resume_all' | translate }}
+            </button>
+          }
+        </div>
+        @for (task of shownTransfers(); track task.id) {
+          <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task, poster: !task.episodeLabel }" />
+        }
+        @if (transfers().length > shownTransfers().length) {
+          <button type="button" class="btn btn-ghost btn-sm self-center" (click)="allTransfers.set(true)">{{ 'downloads.show_all' | translate }}</button>
+        }
+      </section>
+    }
+
+    @if (continueWatching().length && !selectMode()) {
+      <section class="flex flex-col gap-3">
+        <h2 class="font-semibold text-base">{{ 'home.continue_watching' | translate }}</h2>
+        @for (v of continueWatching(); track v.task.id) {
+          <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: v.task, poster: false, title: v.task.media?.title, subtitle: subtitle(v.task, v.positionS) }" />
+        }
+      </section>
+    }
+
+    @if (lib.shows.length) {
+      <section class="flex flex-col gap-3">
+        <h2 class="font-semibold text-base">{{ 'search.filter_series' | translate }}</h2>
+        @for (show of lib.shows; track show.mediaId) {
           @let showKey = 'show:' + show.mediaId;
           @let showOpen = selectMode() || openKeys().has(showKey);
           <!-- Header and card split the bottom padding, so opening adds height without moving anything above it. -->
@@ -201,7 +228,7 @@
                   <app-collapse [open]="seasonOpen">
                     <div class="flex flex-col gap-2">
                       @for (task of season.tasks; track task.id) {
-                        <ng-container *ngTemplateOutlet="taskRow; context: { $implicit: task, poster: false }" />
+                        <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: false, title: task.episodeLabel ?? show.title, subtitle: subtitle(task) }" />
                       }
                     </div>
                   </app-collapse>
@@ -211,8 +238,71 @@
             </app-collapse>
           </div>
         }
-      }
-    </div>
+      </section>
+    }
+
+    @if (lib.movies.length) {
+      <section class="flex flex-col gap-3">
+        <h2 class="font-semibold text-base">{{ 'search.filter_movies' | translate }}</h2>
+        @for (task of lib.movies; track task.id) {
+          <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: true, title: task.media?.title, subtitle: subtitle(task) }" />
+        }
+      </section>
+    }
+
+    @if (lib.albums.length) {
+      <section class="flex flex-col gap-3">
+        <h2 class="font-semibold text-base">{{ 'search.filter_music' | translate }}</h2>
+        @for (album of lib.albums; track album.mediaId) {
+          @let albumKey = 'album:' + album.mediaId;
+          @let albumOpen = selectMode() || openKeys().has(albumKey);
+          <div class="card bg-panel shadow-sm border border-panel-edge pb-1.5">
+            <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
+                 role="button" tabindex="0" [attr.aria-expanded]="albumOpen"
+                 (click)="toggleOpen(albumKey)" (keydown.enter)="toggleOpen(albumKey)">
+              <div class="size-16 shrink-0 rounded overflow-hidden bg-base-300">
+                @if (album.posterUrl) {
+                  <img [cachedSrc]="album.posterUrl | resolveUrl:'thumb'" [alt]="album.title" class="w-full h-full object-cover" />
+                }
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-medium text-base line-clamp-1">{{ album.title }}</h3>
+                <p class="text-sm text-base-content/60 mt-0.5 truncate">
+                  {{ 'music.track_count' | translatePlural: album.tasks.length }}@if (album.sizeBytes) { · {{ formatBytes(album.sizeBytes) }} }
+                </p>
+              </div>
+              @if (!selectMode()) {
+                <button
+                  class="btn btn-ghost btn-sm btn-square text-error"
+                  [attr.aria-label]="'downloads.delete_all' | translate"
+                  [title]="'downloads.delete_all' | translate"
+                  (click)="$event.stopPropagation(); deleteGroup(album.tasks, album.title)"
+                >
+                  <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+                </button>
+              }
+              <svg [lucideIcon]="icons.ChevronRight" [class]="albumOpen ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"></svg>
+            </div>
+            <app-collapse [open]="albumOpen">
+              <div class="flex flex-col gap-2 px-3 pb-1.5">
+                @for (task of album.tasks; track task.id) {
+                  <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: false, title: task.media?.title, subtitle: subtitle(task) }" />
+                }
+              </div>
+            </app-collapse>
+          </div>
+        }
+      </section>
+    }
+
+    @if (lib.books.length) {
+      <section class="flex flex-col gap-3">
+        <h2 class="font-semibold text-base">{{ 'books_search.filter_books' | translate }}</h2>
+        @for (task of lib.books; track task.id) {
+          <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: true, title: task.media?.title, subtitle: subtitle(task) }" />
+        }
+      </section>
+    }
 
     @if (selectMode() && selectedIds().size > 0) {
       <div class="sticky bottom-[var(--chrome-bottom-total,0px)] z-20 bg-base-200 border border-base-300 p-2 flex items-center gap-1 shadow-lg rounded-lg">

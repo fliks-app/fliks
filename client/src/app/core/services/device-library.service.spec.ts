@@ -10,12 +10,12 @@ import type { ShowGroup } from './downloads-grouping';
 const dl = (id: number, over: Partial<DownloadTask>): DownloadTask =>
   ({ id, mediaId: 7, mediaFileId: id, status: 'ready', media: { title: 'A series' }, ...over }) as DownloadTask;
 
-function setup(tasks: DownloadTask[], watched: number[] = []) {
+function setup(tasks: DownloadTask[], watched: number[] = [], started: number[] = []) {
   TestBed.configureTestingModule({
     providers: [
       { provide: DownloadCacheService, useValue: { load: () => tasks } },
       { provide: DownloadManagerService, useValue: { tasks: signal(tasks) } },
-      { provide: OfflinePlaybackSyncService, useValue: { progressFor: (t: DownloadTask) => ({ watched: watched.includes(t.id) }) } },
+      { provide: OfflinePlaybackSyncService, useValue: { progressFor: (t: DownloadTask) => ({ watched: watched.includes(t.id), positionS: started.includes(t.id) ? 60 : 0 }) } },
     ],
   });
   return TestBed.inject(DeviceLibraryService);
@@ -45,5 +45,23 @@ describe('DeviceLibraryService', () => {
     expect(setup(tasks, [2]).nextUp(show)?.id).toBe(4);
     TestBed.resetTestingModule();
     expect(setup(tasks, [4]).nextUp(show)).toBeNull();
+  });
+
+  it('sorts the ready videos into what to resume, what is watched and what was left alone', () => {
+    const now = new Date().toISOString();
+    const library = setup(
+      [
+        dl(1, { createdAt: now }),
+        dl(2, { createdAt: now }),
+        dl(3, { createdAt: '2020-01-01T00:00:00Z' }),
+        dl(4, { createdAt: now, status: 'downloading' }),
+      ],
+      [2],
+      [1],
+    );
+    expect(library.continueWatching().map((v) => v.task.id)).toEqual([1]);
+    expect(library.watched().map((t) => t.id)).toEqual([2]);
+    expect(library.stale().map((t) => t.id)).toEqual([3]);
+    expect(library.readyEntries()).toHaveLength(3);
   });
 });
