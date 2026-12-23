@@ -19,6 +19,7 @@ export class DesktopDownloadTransport implements VideoTransport {
   private readonly shell = desktopDownloaderOrNull()!;
 
   readonly restartable = true;
+  readonly keepsOriginal = true;
   readonly events = new Subject<TransportEvent>();
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.shell.saveFile(this.scoped(key), url),
