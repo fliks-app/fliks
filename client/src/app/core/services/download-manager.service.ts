@@ -2,7 +2,7 @@ import { Injectable, inject, computed, effect, signal, untracked, type Signal } 
 import { merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { StreamingApiService } from './api/streaming-api.service';
-import { MediaService, type Media } from './api/media.service';
+import { MediaService, type Episode, type Media } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 import { isActive, type DownloadFailure, type DownloadStatus } from './download-status';
 import { AuthService } from './auth.service';
@@ -37,6 +37,23 @@ export function episodeLabel(season: number, episode: number, title?: string | n
   return title ? `${code} ${title}` : code;
 }
 
+/** What downloading an episode takes; null without a file. */
+export function episodeTarget(media: Media, season: number, episode: Episode): (DownloadTarget & { mediaFileId: number }) | null {
+  const file = media.files?.find((f) => f.episodeId === episode.id);
+  if (!file) return null;
+  return {
+    mediaId: media.id,
+    episodeId: episode.id,
+    mediaFileId: file.id,
+    title: media.title,
+    episodeLabel: episodeLabel(season, episode.episodeNumber, episode.title),
+    seasonNumber: season,
+    episodeNumber: episode.episodeNumber,
+    posterUrl: media.posterUrl,
+    type: media.type,
+  };
+}
+
 /** Quality keys compare by height; `original` tops them all. */
 const rungRank = (key: string) => (key === 'original' ? Infinity : parseInt(key, 10) || 0);
 
@@ -47,6 +64,11 @@ export function pickRung<T extends { key: string }>(qualities: T[], key: string)
   const rank = rungRank(key);
   const byRank = [...qualities].sort((a, b) => rungRank(b.key) - rungRank(a.key));
   return byRank.find((q) => rungRank(q.key) <= rank) ?? byRank[byRank.length - 1];
+}
+
+/** The file's rung for a wanted key; without one, its best. */
+export function rungFor<T extends { key: string }>(qualities: T[], key?: string): T | undefined {
+  return key ? pickRung(qualities, key) : qualities[0];
 }
 
 export interface DownloadRate {
@@ -212,12 +234,12 @@ export class DownloadManagerService {
       try {
         const fileId = t.mediaFileId ?? (await this.resolveFileId(t, medias));
         if (!fileId) continue;
-        if (this.isOnDevice(fileId)) {
+        if (this.isOnDevice({ ...t, mediaFileId: fileId })) {
           skipped++;
           continue;
         }
         const qualities = await this.streamingApi.getDownloadQualities(fileId);
-        const quality = rungKey ? pickRung(qualities, rungKey) : qualities[0];
+        const quality = rungFor(qualities, rungKey);
         if (!quality) continue;
         await this.createDownload(fileId, quality.key, t.title, t.episodeLabel, {
           mediaId: t.mediaId,
@@ -250,9 +272,14 @@ export class DownloadManagerService {
     return file?.id ?? null;
   }
 
-  /** True when a (non-failed) download for this file already exists. */
-  isOnDevice(mediaFileId: number): boolean {
-    return this.cache.load().some((t) => t.mediaFileId === mediaFileId && t.status !== 'failed');
+  /** True when a (non-failed) download of this file, or of the same title in another version, exists. */
+  isOnDevice({ mediaFileId, mediaId, episodeId }: Pick<DownloadTarget, 'mediaFileId' | 'mediaId' | 'episodeId'>): boolean {
+    return this.cache.load().some(
+      (t) =>
+        t.status !== 'failed' &&
+        !t.book &&
+        (t.mediaFileId === mediaFileId || (t.mediaId === mediaId && (t.episodeId ?? null) === (episodeId ?? null))),
+    );
   }
 
   /** The live (non-failed) download of a music track, if any. */

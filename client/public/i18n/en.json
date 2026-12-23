@@ -2693,7 +2693,18 @@
     "group_done": "{{done}} of {{total}} episodes",
     "use_mobile_data": "Use mobile data",
     "confirm_cancel_many": "Stop {{count}} downloads? What was already downloaded will be removed.",
-    "quality_offline": "Connect to the server to choose a quality"
+    "quality_offline": "Connect to the server to choose a quality",
+    "trip": {
+      "title": "Ready to leave",
+      "away": "How long are you away?",
+      "hours": "{{count}} h",
+      "started": "Downloads started",
+      "needs_server": "Needs the server",
+      "failed": "Couldn't load",
+      "on_device": "{{time}} already on this device",
+      "nothing": "Nothing to add",
+      "full": "Not enough space for more"
+    }
   },
   "setup_checklist": {
     "title": "Set up Fliks",
