@@ -501,7 +501,7 @@ export class DownloadManagerService {
   /** The server dropped the session: once the platform let go of the transfer, it begins again from zero. */
   private async restartSession(task: DownloadTask, progress = task.progress): Promise<void> {
     if (!isPrepared(task)) return;
-    this.update(task.id, task.status === 'paused' ? 'paused' : 'waiting_network', 0, {
+    this.hold(task, 0, {
       hlsUrl: undefined,
       sessionId: undefined,
       downloadToken: undefined,
@@ -521,6 +521,11 @@ export class DownloadManagerService {
     // Lost again before any byte: the retry timer, not a loop.
     if (progress > 0) await this.resumeDownload(next);
     else this.retryLater();
+  }
+
+  /** Waits to be started again; a paused one stays paused. */
+  private hold(task: DownloadTask, progress: number, change?: Partial<DownloadTask>): void {
+    this.update(task.id, task.status === 'paused' ? 'paused' : 'waiting_network', progress, change);
   }
 
   private retryLater(): void {
@@ -671,7 +676,7 @@ export class DownloadManagerService {
     const transport = this.transportOf(task);
     if (transport.restartable) {
       // The bytes are kept: `followReach` starts it again on them.
-      if (task.status !== 'paused') this.update(task.id, 'waiting_network', task.progress);
+      this.hold(task, task.progress);
       return;
     }
     if (onStartup && task.auto) {
