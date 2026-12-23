@@ -193,6 +193,10 @@ export class DownloadsComponent {
     if (this.items().length && !this.isTv) {
       actions.unshift({ labelKey: 'downloads.trip.title', icon: 'plane', run: () => void trip.open() });
     }
+    if (!this.selectMode()) {
+      if (this.pausable().length) actions.unshift({ labelKey: 'downloads.pause_all', icon: 'pause', run: () => this.pauseAll() });
+      else if (this.paused().length) actions.unshift({ labelKey: 'downloads.resume_all', icon: 'play', run: () => this.resumeAll() });
+    }
     this.cardActions.register({ actions, anchor, placement: 'button', title: this.translate.instant('downloads.title') });
     this.cardActions.show();
   }
