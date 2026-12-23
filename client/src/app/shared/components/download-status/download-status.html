@@ -1,0 +1,39 @@
+@let l = look();
+
+<div class="flex flex-wrap items-center gap-2">
+  <div class="min-w-0 flex-auto text-sm">
+    <p class="flex items-center gap-1.5 font-medium" [class]="toneText()">
+      <svg [lucideIcon]="icons[l.icon]" class="size-4 shrink-0"></svg>
+      <span>{{ l.labelKey | translate }}</span>
+    </p>
+    @if (detail(); as d) {
+      <p class="text-base-content/60 tabular-nums break-words">{{ d }}</p>
+    }
+  </div>
+  @if (controls()) {
+    <div class="ms-auto flex shrink-0 items-center gap-1">
+      @for (b of buttons(); track b.action) {
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          [class.btn-square]="b.action !== 'mobile_data'"
+          [disabled]="b.action === 'retry' && busy()"
+          [attr.aria-label]="b.labelKey | translate"
+          [attr.title]="b.labelKey | translate"
+          (click)="run(b.action)"
+        >
+          @if (b.action === 'retry' && busy()) {
+            <span class="loading loading-spinner loading-xs"></span>
+          } @else if (b.action === 'mobile_data') {
+            <span>{{ b.labelKey | translate }}</span>
+          } @else {
+            <svg [lucideIcon]="icons[b.icon]" class="size-4"></svg>
+          }
+        </button>
+      }
+    </div>
+  }
+</div>
+@if (l.percent !== null) {
+  <progress class="progress mt-2 h-1.5 w-full" [class]="toneBar()" [value]="l.percent" max="100" [attr.aria-label]="l.labelKey | translate"></progress>
+}

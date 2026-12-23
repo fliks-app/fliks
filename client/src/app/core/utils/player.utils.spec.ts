@@ -1,4 +1,4 @@
-import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, downloadFor, snapToKeyframe, type BuildPlayerStatsParams } from './player.utils';
+import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, downloadFor, splitDownloads, snapToKeyframe, type BuildPlayerStatsParams } from './player.utils';
 import type { DownloadTask } from '../services/download-cache.service';
 import type { PlaybackInfoResponse } from '../services/api/streaming-api.service';
 
@@ -319,6 +319,20 @@ describe('downloadFor', () => {
     expect(downloadFor([task(2, 'failed')], 2, false)).toBeUndefined();
     expect(downloadFor([task(1, 'downloading'), tasks[0]], 1, false)).toBe(tasks[0]);
     expect(downloadFor(tasks, 3, false)).toBeUndefined();
+  });
+});
+
+describe('splitDownloads', () => {
+  const task = (status: string) => ({ status }) as DownloadTask;
+
+  it.each(['waiting_network', 'failed'])('keeps the copy beside its %s replacement', (status) => {
+    const [ready, next] = [task('ready'), task(status)];
+    expect(splitDownloads([ready, next])).toEqual({ copy: ready, pending: next });
+  });
+
+  it('speaks of the running one over a newer failed one', () => {
+    const [running, failed] = [task('downloading'), task('failed')];
+    expect(splitDownloads([running, failed])).toEqual({ copy: null, pending: running });
   });
 });
 

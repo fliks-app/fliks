@@ -826,25 +826,34 @@ describe('MediaCardComponent type badge scope', () => {
 
 describe('MediaCardComponent download indicator', () => {
   const host = (h: Harness) => h.fixture.nativeElement as HTMLElement;
+  const download = (status: string, progress: number) => ({ copy: null, pending: { id: 1, status, progress } });
 
-  it('shows nothing without a download or after a failure', async () => {
-    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', downloadState: null });
-    expect(host(h).querySelector('.radial-progress')).toBeNull();
-    expect(host(h).querySelector('[title="downloads.on_device"]')).toBeNull();
-    h.fixture.componentRef.setInput('downloadState', { status: 'failed', progress: 0 });
-    h.fixture.detectChanges();
-    expect(host(h).querySelector('.radial-progress')).toBeNull();
-    expect(host(h).querySelector('[title="downloads.on_device"]')).toBeNull();
+  it('shows nothing without a download', async () => {
+    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', download: null });
+    expect(host(h).querySelector('app-download-glyph')).toBeNull();
   });
 
-  it('shows the glyph when ready and a ring while in flight', async () => {
-    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', downloadState: { status: 'ready', progress: 100 } });
+  it('draws the copy beside what is on its way', async () => {
+    const download = { copy: { id: 1, status: 'ready' }, pending: { id: 2, status: 'waiting_wifi' } };
+    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', download });
+    expect(host(h).querySelectorAll('app-download-glyph').length).toBe(2);
+  });
+
+  it('draws the state of the download, a failed or held one included', async () => {
+    const h = await createFixture(FULL_MEMBER, { aspect: 'landscape', download: download('ready', 100) });
     expect(host(h).querySelector('[title="downloads.on_device"]')).not.toBeNull();
     expect(host(h).querySelector('.radial-progress')).toBeNull();
-    h.fixture.componentRef.setInput('downloadState', { status: 'downloading', progress: 40 });
-    h.fixture.detectChanges();
-    expect(host(h).querySelector('.radial-progress')?.getAttribute('aria-valuenow')).toBe('40');
-    expect(host(h).querySelector('[title="downloads.on_device"]')).toBeNull();
+    const show = (status: string, progress: number) => {
+      h.fixture.componentRef.setInput('download', download(status, progress));
+      h.fixture.detectChanges();
+    };
+    show('downloading', 40);
+    expect(host(h).querySelector('.radial-progress')).not.toBeNull();
+    expect(host(h).querySelector('[title="downloads.downloading"]')).not.toBeNull();
+    for (const status of ['failed', 'paused', 'waiting_wifi']) {
+      show(status, 0);
+      expect(host(h).querySelector(`[title="downloads.${status}"] svg`)).not.toBeNull();
+    }
   });
 });
 

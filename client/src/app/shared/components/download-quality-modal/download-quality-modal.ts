@@ -2,7 +2,6 @@ import {
   Component,
   signal,
   computed,
-  input,
   output,
   inject,
   ViewChild,
@@ -22,6 +21,7 @@ import { DownloadSettingsService } from '../../../core/services/download-setting
 import { pickRung } from '../../../core/services/download-manager.service';
 import { formatBytes } from '../../utils/download-format';
 import { ModalComponent } from '../modal';
+import { NetworkService } from '../../../core/services/network.service';
 
 @Component({
   selector: 'app-download-quality-modal',
@@ -36,6 +36,7 @@ export class DownloadQualityModalComponent {
   private readonly settings = inject(DownloadSettingsService);
 
   protected readonly formatBytes = formatBytes;
+  protected readonly network = inject(NetworkService);
 
   /** Original-file download is a browser save-to-disk — hidden on native,
    *  which uses the ExoPlayer/AVAsset offline pipeline instead. */
@@ -58,12 +59,10 @@ export class DownloadQualityModalComponent {
 
   readonly download = output<{ mediaFileId: number; quality: string; unwatchedOnly: boolean }>();
   readonly remove = output<void>();
-  /** Progress of the download under way for this file; null when none. */
-  readonly progress = input<number | null>(null);
 
   private mediaFileId = 0;
 
-  /** Quality of the download already on the device or under way; null for a fresh download. */
+  /** Quality of the download already on the device; null for a fresh download. */
   readonly current = signal<string | null>(null);
 
   /** Batch mode (season or show): the episode counts the size and checkbox speak of; null for a single file. */
@@ -90,10 +89,13 @@ export class DownloadQualityModalComponent {
 
   private async show(mediaFileId: number) {
     this.mediaFileId = mediaFileId;
-    this.loading.set(true);
+    this.qualities.set([]);
     this.downloading.set(false);
     this.downloadProgress.set(0);
     this.dialogRef.nativeElement.showModal();
+    // The list is the server's: nothing to pick from without it.
+    if (!this.network.isOnline()) return;
+    this.loading.set(true);
     try {
       const q = await this.streamingApi.getDownloadQualities(mediaFileId);
       this.qualities.set(q);

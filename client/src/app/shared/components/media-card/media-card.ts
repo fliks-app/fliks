@@ -42,7 +42,8 @@ import { resolveMediaAction, type MediaActionHandlers } from '../../../core/plug
 import type { AlbumListInfo } from '../../../core/services/api/music.models';
 import { albumSubtitle } from '../../../features/music/music-utils';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
-import { isActive, type DownloadStatus } from '../../../core/services/download-status';
+import type { TitleDownloads } from '../../../core/utils/player.utils';
+import { DownloadGlyphComponent } from '../download-glyph/download-glyph';
 import { DisplaySettingsService } from '../../../core/services/display-settings.service';
 import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } from '../../../core/media-kinds';
 
@@ -58,17 +59,11 @@ export type MediaCardAspect = 'portrait' | 'landscape';
 export type CardBadge = 'library' | 'wanted' | 'missing' | 'absent' | 'pending' | 'declined' | 'added' | null;
 export type CardStatus = 'watched' | null;
 
-/** What the device holds for the card's title: shown as a glyph when ready, a ring while in flight. */
-export interface CardDownloadState {
-  status: DownloadStatus;
-  progress: number;
-}
-
 @Component({
   selector: 'app-media-card',
   imports: [
     CachedSrcDirective, PosterMosaicComponent,RouterLink, NgClass, DecimalPipe, ResolveUrlPipe, TranslatePipe,
-    CardActionsDirective, SpoilerDirective, LucideDynamicIcon, AcquisitionLineComponent],
+    CardActionsDirective, SpoilerDirective, LucideDynamicIcon, AcquisitionLineComponent, DownloadGlyphComponent],
   templateUrl: './media-card.html',
   // Stable card identity for focus memory (`focusIdAttr`); the focused figure wraps the link, so `href` can't serve.
   host: {
@@ -172,12 +167,8 @@ export class MediaCardComponent {
   readonly mediaTypeBadge = input<MediaType | string | null>(null);
   readonly badge = input<CardBadge>(null);
   readonly status = input<CardStatus>(null);
-  /** Bottom-left download indicator; null shows nothing (failed counts as nothing). */
-  readonly downloadState = input<CardDownloadState | null>(null);
-  protected readonly downloadInFlight = computed(() => {
-    const d = this.downloadState();
-    return d && isActive(d.status) ? d : null;
-  });
+  /** Bottom-left download glyphs: the copy, and what is on its way. */
+  readonly download = input<TitleDownloads | null>(null);
 
   // Navigation (override media-derived link)
   readonly link = input<string[] | null>(null);
