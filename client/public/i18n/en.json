@@ -2455,6 +2455,7 @@
     "back": "Back"
   },
   "connectivity": {
+    "leave_offline_mode": "Turn off offline mode",
     "offline": "Offline",
     "no_network": "No connection",
     "offline_mode": "Offline mode",
