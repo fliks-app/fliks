@@ -82,6 +82,7 @@ pub(super) async fn attempt(st: &AppState, ev: &EngineEvent) {
         upstream_priority,
         error,
         probe,
+        ..
     } = ev
     else {
         return;
