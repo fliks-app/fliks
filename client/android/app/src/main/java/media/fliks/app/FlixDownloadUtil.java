@@ -246,7 +246,8 @@ public class FlixDownloadUtil {
                     } else if (download.state == Download.STATE_FAILED) {
                         event = "downloadFailed";
                     }
-                    emit(appContext, event, download, manager.getNotMetRequirements());
+                    // A removing download would read as transferring; `removed` closes it.
+                    if (download.state != Download.STATE_REMOVING) emit(appContext, event, download, manager.getNotMetRequirements());
                     FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.onChanged(appContext, manager, download);
                 }
