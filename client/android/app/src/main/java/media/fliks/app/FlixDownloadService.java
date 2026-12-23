@@ -11,8 +11,6 @@ import androidx.media3.exoplayer.offline.DownloadManager;
 import androidx.media3.exoplayer.offline.DownloadService;
 import androidx.media3.exoplayer.scheduler.Scheduler;
 
-import com.getcapacitor.JSObject;
-
 import java.util.List;
 
 /**
@@ -58,11 +56,7 @@ public class FlixDownloadService extends DownloadService {
         // transitions, not progress updates.
         for (Download dl : downloads) {
             if (dl.state == Download.STATE_DOWNLOADING) {
-                JSObject data = new JSObject();
-                data.put("id", dl.request.id);
-                data.put("progress", Math.round(dl.getPercentDownloaded()));
-                data.put("state", "downloading");
-                DownloadNotificationPlugin.emitEvent("downloadProgress", data);
+                FlixDownloadUtil.emit(this, "downloadProgress", dl, notMetRequirements);
             }
         }
 

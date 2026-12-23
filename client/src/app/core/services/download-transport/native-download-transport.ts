@@ -11,6 +11,7 @@ import { heldStatus } from '../download-status';
 import { PushService } from '../push.service';
 import { downloadToFile } from '../../utils/native-download';
 import { openDownloadSession, scopedKey, type Held, type LocalCopy, type SidecarStore, type TransportEvent, type VideoTransport } from './download-transport';
+import { heldFailure } from './failure';
 import { URL_RENEW_MS, renewUrl } from './held-url';
 
 const DOWNLOAD_TOKEN_RENEW_MS = 24 * 3600 * 1000;
@@ -46,10 +47,15 @@ export class NativeDownloadTransport implements VideoTransport {
 
   private toEvent(e: NativeDownloadEvent): TransportEvent {
     const id = Number(e.id) || 0;
-    if (e.type === 'progress') return { id, type: 'progress', progress: e.progress, state: heldStatus(e.state) ?? 'downloading' };
+    if (e.type === 'progress') {
+      const { progress, bytesDone, bytesTotal, playableUntilS } = e;
+      return { id, type: 'progress', progress, state: heldStatus(e.state) ?? 'downloading', bytesDone, bytesTotal, playableUntilS };
+    }
     if (e.type === 'complete') return { id, type: 'done' };
-    // The reason the plugins give is free text: nothing to sort on yet.
-    if (e.type === 'failed') return { id, type: 'failed', failure: 'unknown' };
+    if (e.type === 'failed') {
+      const url = this.cache.load().find((t) => t.id === id)?.hlsUrl;
+      return { id, type: 'failed', failure: heldFailure(url, e.failure ?? 'unknown') };
+    }
     return { id, type: 'removed' };
   }
 
@@ -94,6 +100,10 @@ export class NativeDownloadTransport implements VideoTransport {
     return { ...fresh, progress: 0 };
   }
 
+  async allowMobileData(task: DownloadTask): Promise<void> {
+    await this.notif.allowMobileData(String(task.id));
+  }
+
   async remove(task: DownloadTask): Promise<void> {
     await this.notif.removeDownload(String(task.id));
   }
@@ -110,6 +120,10 @@ export class NativeDownloadTransport implements VideoTransport {
       // A finished task is trusted: the platform's index lags behind.
       if (task.status === 'ready') return { kind: 'done' };
       const d = native.get(String(task.id));
+      // A cut met with the app closed: held, and started again by the resume.
+      if (d?.state === 'failed' && heldFailure(task.hlsUrl, d.failure ?? 'unknown') === 'network') {
+        return { kind: 'running', status: task.status === 'paused' ? 'paused' : 'waiting_network', progress: d.progress };
+      }
       if (d && d.state !== 'failed' && d.state !== 'removing') {
         if (d.state === 'completed') return { kind: 'done' };
         // Held but not transferring reads as queued (ExoPlayer also parks `stopped` / `restarting`).
@@ -120,11 +134,17 @@ export class NativeDownloadTransport implements VideoTransport {
     };
   }
 
-  /** iOS plays a local `.movpkg`, resolved fresh since the container path moves; Android replays the HLS URL from ExoPlayer's cache. */
+  /** iOS plays a local `.movpkg`, resolved fresh since the container path moves; Android replays the HLS URL from ExoPlayer's
+   *  cache, an unfinished copy included. */
   async localSource(task: DownloadTask): Promise<LocalCopy | null> {
-    if (task.status !== 'ready') return null;
+    if (task.status !== 'ready') return this.ios ? null : this.runningCopy(task);
     const url = this.ios ? await this.notif.getOfflineUrl(String(task.id)) : task.hlsUrl;
     return url ? { url } : null;
+  }
+
+  private async runningCopy(task: DownloadTask): Promise<LocalCopy | null> {
+    const d = (await this.notif.getDownloads()).find((i) => String(i.id) === String(task.id));
+    return d?.playableUntilS && task.hlsUrl ? { url: task.hlsUrl, playableUntilS: d.playableUntilS } : null;
   }
 
   async size(task: DownloadTask): Promise<number | null> {
@@ -170,6 +190,7 @@ export class NativeDownloadTransport implements VideoTransport {
       resume: t('notif_resume'),
       cancel: t('notif_cancel'),
       waitingWifi: t('notif_waiting_wifi'),
+      waitingNetwork: t('waiting_network'),
     });
   }
 

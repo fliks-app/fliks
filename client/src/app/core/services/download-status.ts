@@ -5,7 +5,7 @@ export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
 export type DownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'unknown';
 
 /** States the native side reports on a `downloadProgress` event. */
-export type NativeDownloadState = 'queued' | 'downloading' | 'paused' | 'waiting_wifi';
+export type NativeDownloadState = 'queued' | 'downloading' | 'paused' | 'waiting_wifi' | 'waiting_network';
 
 const LEGACY: Record<string, DownloadStatus> = { transcoding: 'preparing', pending: 'preparing' };
 
@@ -26,7 +26,7 @@ export const isTransferring = (s: DownloadStatus): boolean => s === 'preparing' 
 
 /** The held state a native event names, or null while it is transferring. */
 export function heldStatus(state?: string): DownloadStatus | null {
-  return state === 'queued' || state === 'paused' || state === 'waiting_wifi' ? state : null;
+  return state === 'queued' || state === 'paused' || state === 'waiting_wifi' || state === 'waiting_network' ? state : null;
 }
 
 /** Toast key for a batch that started nothing: all targets already on the device, or nothing new. */
