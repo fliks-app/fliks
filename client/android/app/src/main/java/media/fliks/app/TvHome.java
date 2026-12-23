@@ -19,12 +19,10 @@ import android.provider.BaseColumns;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
-import androidx.tvprovider.media.tv.BasePreviewProgram;
 import androidx.tvprovider.media.tv.Channel;
 import androidx.tvprovider.media.tv.ChannelLogoUtils;
 import androidx.tvprovider.media.tv.PreviewProgram;
 import androidx.tvprovider.media.tv.TvContractCompat;
-import androidx.tvprovider.media.tv.WatchNextProgram;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -37,8 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/** The TV home-screen rows: Watch Next, and a channel each for new additions and recommendations.
- *  Rewritten from the server when the app is left, and periodically for other devices' progress. */
+/** The TV home-screen channels: new additions and recommendations.
+ *  Rewritten from the server when the app is left, and periodically for changes made elsewhere. */
 public class TvHome extends JobService {
     private static final String TAG = "TvHome";
     private static final String SCHEME = "media.fliks.app";
@@ -52,7 +50,7 @@ public class TvHome extends JobService {
         if (!MainActivity.isTv(ctx)) return;
         JobScheduler jobs = ctx.getSystemService(JobScheduler.class);
         ComponentName job = new ComponentName(ctx, TvHome.class);
-        // Delayed: the player's last progress write is still in flight when the app is left.
+        // Delayed: the player's last progress write is still in flight, and it decides what is unwatched.
         jobs.schedule(new JobInfo.Builder(ON_LEAVE_JOB, job)
                 .setMinimumLatency(3_000).setOverrideDeadline(10_000).build());
         if (jobs.getPendingJob(PERIODIC_JOB) == null) {
@@ -96,26 +94,12 @@ public class TvHome extends JobService {
         String prefix = session + "|";
         // Another account's cards go first: the fetch below may fail.
         Predicate<String> mine = id -> session != null && id.startsWith(prefix);
-        write(r, TvContractCompat.WatchNextPrograms.CONTENT_URI, new LinkedHashMap<>(), mine);
         write(r, TvContractCompat.PreviewPrograms.CONTENT_URI, new LinkedHashMap<>(), mine);
         if (session == null) return;
 
-        List<TvCard> resume = new ArrayList<>();
-        JSONArray rows = api.getArray("/api/playback/continue-watching");
-        for (int i = 0; i < rows.length() && resume.size() < LIMIT; i++) {
-            TvCard c = TvCard.resume(rows.getJSONObject(i));
-            if (c != null) resume.add(c);
-        }
         List<TvCard> recent = cards(api.getArray("/api/media/recently-added?excludeWatched=true&limit=" + LIMIT), null);
         List<TvCard> recommended = cards(api.getArray("/api/playback/recommendations?limit=" + LIMIT), "media");
         if (!session.equals(api.activeKey())) return;
-
-        Map<String, ContentValues> watchNext = new LinkedHashMap<>();
-        for (TvCard c : resume) {
-            String id = prefix + c.mediaId;
-            watchNext.put(id, watchNext(ctx, api, c, id));
-        }
-        write(r, TvContractCompat.WatchNextPrograms.CONTENT_URI, watchNext, id -> false);
 
         Map<String, ContentValues> programs = new LinkedHashMap<>();
         // Only an app's first channel is shown without asking; the other is added from the launcher.
@@ -144,8 +128,6 @@ public class TvHome extends JobService {
                 ContentValues values = id == null ? null : wanted.get(id);
                 if (values == null) {
                     if (id == null || !keep.test(id)) r.delete(row, null, null);
-                } else if (playedSinceRemoved(c, values)) {
-                    r.delete(row, null, null);
                 } else {
                     wanted.remove(id);
                     r.update(row, values, null, null);
@@ -155,30 +137,6 @@ public class TvHome extends JobService {
         for (ContentValues values : wanted.values()) r.insert(table, values);
     }
 
-    /** A card removed from the home screen stays removed until it is played again. */
-    private static boolean playedSinceRemoved(Cursor c, ContentValues values) {
-        String column = TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS;
-        int browsable = c.getColumnIndex("browsable");
-        int engaged = c.getColumnIndex(column);
-        Long now = values.getAsLong(column);
-        return browsable >= 0 && engaged >= 0 && now != null && c.getInt(browsable) == 0 && now > c.getLong(engaged);
-    }
-
-    private static ContentValues watchNext(Context ctx, FliksApi api, TvCard c, String id) {
-        WatchNextProgram.Builder b = new WatchNextProgram.Builder();
-        fill(b, ctx, api, c, id);
-        b.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
-        b.setWatchNextType(c.upNext()
-                ? TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT
-                : TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE);
-        b.setLastEngagementTimeUtcMillis(c.lastPlayedMs);
-        if (c.durationMs > 0) {
-            b.setDurationMillis((int) c.durationMs);
-            b.setLastPlaybackPositionMillis((int) c.positionMs);
-        }
-        return b.build().toContentValues();
-    }
-
     private static void addChannel(Context ctx, FliksApi api, Map<String, ContentValues> programs, String prefix,
                                    String key, int name, List<TvCard> cards) throws IOException {
         long channel = channel(ctx, key, ctx.getString(name));
@@ -186,29 +144,18 @@ public class TvHome extends JobService {
             TvCard c = cards.get(i);
             String id = prefix + key + "|" + c.mediaId;
             PreviewProgram.Builder b = new PreviewProgram.Builder();
-            fill(b, ctx, api, c, id);
+            b.setInternalProviderId(id);
+            b.setTitle(c.title);
+            b.setSearchable(true);
+            b.setIntent(open(ctx, c.route));
+            b.setType(c.series ? TvContractCompat.PreviewPrograms.TYPE_TV_SERIES : TvContractCompat.PreviewPrograms.TYPE_MOVIE);
+            if (c.description != null) b.setDescription(c.description);
+            if (c.image != null) b.setPosterArtUri(Uri.parse(api.absolute(c.image)));
             b.setChannelId(channel);
             b.setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_2_3);
             b.setWeight(cards.size() - i);
             programs.put(id, b.build().toContentValues());
         }
-    }
-
-    private static void fill(BasePreviewProgram.Builder<?> b, Context ctx, FliksApi api, TvCard c, String id) {
-        b.setInternalProviderId(id);
-        b.setTitle(c.title);
-        b.setSearchable(true);
-        b.setIntent(open(ctx, c.route));
-        b.setType(c.episode >= 0 ? TvContractCompat.PreviewPrograms.TYPE_TV_EPISODE
-                : c.series ? TvContractCompat.PreviewPrograms.TYPE_TV_SERIES
-                : TvContractCompat.PreviewPrograms.TYPE_MOVIE);
-        if (c.episode >= 0) {
-            b.setSeasonNumber(c.season);
-            b.setEpisodeNumber(c.episode);
-            if (c.episodeTitle != null) b.setEpisodeTitle(c.episodeTitle);
-        }
-        if (c.description != null) b.setDescription(c.description);
-        if (c.image != null) b.setPosterArtUri(Uri.parse(api.absolute(c.image)));
     }
 
     private static Intent open(Context ctx, String route) {
