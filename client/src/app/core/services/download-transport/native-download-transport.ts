@@ -136,10 +136,10 @@ export class NativeDownloadTransport implements VideoTransport {
     };
   }
 
-  /** iOS plays a local `.movpkg`, resolved fresh since the container path moves; Android replays the HLS URL from ExoPlayer's
-   *  cache, an unfinished copy included. */
+  /** iOS plays a local `.movpkg`, resolved fresh since the container path moves, an unfinished one only while its
+   *  transfer is stopped; Android replays the HLS URL from ExoPlayer's cache. */
   async localSource(task: DownloadTask): Promise<LocalCopy | null> {
-    if (task.status !== 'ready') return this.ios ? null : this.runningCopy(task);
+    if (task.status !== 'ready') return this.ios ? this.notif.getPartialCopy(String(task.id)) : this.runningCopy(task);
     const url = this.ios ? await this.notif.getOfflineUrl(String(task.id)) : task.hlsUrl;
     return url ? { url } : null;
   }
