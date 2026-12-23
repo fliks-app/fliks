@@ -26,6 +26,8 @@ export class InputFieldComponent {
   readonly hint = input<string>();
   readonly placeholder = input<string>('');
   readonly type = input<InputFieldType>('text');
+  /** The keyboard a phone opens. */
+  readonly inputmode = input<'numeric'>();
   readonly disabled = input<boolean>(false);
   readonly size = input<'md' | 'sm'>('md');
 }

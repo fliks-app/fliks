@@ -1,0 +1,204 @@
+<div class="max-w-md mx-auto flex flex-col gap-4">
+  @let phase = session.phase();
+  @let error = session.error();
+
+  @if (phase === 'form' && page() !== 'wifi' && !(page() === 'check' && session.state()?.ethernet)) {
+    <button type="button" class="btn btn-ghost btn-sm self-start" (click)="go('wifi')">
+      <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
+      {{ 'common.back' | translate }}
+    </button>
+  }
+
+  @if (phase !== 'done') {
+    <h1 class="text-2xl font-bold">
+      @if (phase === 'form') {
+        @switch (page()) {
+          @case ('wifi') {
+            {{ 'appliance_setup.wifi_title' | translate }}
+          }
+          @case ('password') {
+            {{ network() === OTHER ? ('appliance_setup.other_network' | translate) : network() }}
+          }
+          @case ('check') {
+            {{ 'appliance_setup.verify_title' | translate }}
+          }
+        }
+      } @else if (phase === 'working' || phase === 'confirm') {
+        {{ 'appliance_setup.progress_title' | translate }}
+      } @else {
+        {{ 'app_settings.nav.appliance' | translate }}
+      }
+    </h1>
+  }
+
+  @if (error && !(phase === 'form' && page() === 'password')) {
+    <div class="alert alert-error" role="alert">{{ 'appliance_setup.error.' + error | translate }}</div>
+  }
+
+  @switch (phase) {
+    @case ('search') {
+      @let found = session.found();
+      <div class="flex flex-col items-center gap-4 text-center py-6">
+        <img src="fliks-box.svg" alt="" class="w-full max-w-xs" [class.opacity-40]="!found.length" />
+        @if (error) {
+          <button type="button" class="btn btn-primary w-full" (click)="session.search()">
+            {{ 'common.retry' | translate }}
+          </button>
+        } @else if (!found.length) {
+          <p class="flex items-center gap-3 text-base-content/60" role="status">
+            <span class="loading loading-spinner loading-sm"></span>
+            {{ 'appliance_setup.searching' | translate }}
+          </p>
+        } @else if (found.length === 1) {
+          <p class="text-lg font-semibold">{{ found[0].name }}</p>
+          <p class="text-base-content/60">{{ 'appliance_setup.found_hint' | translate }}</p>
+          <button type="button" class="btn btn-primary w-full" (click)="session.choose(found[0].id)">
+            {{ 'appliance_setup.configure' | translate }}
+          </button>
+        } @else {
+          @for (appliance of found; track appliance.id) {
+            <button type="button" class="btn w-full justify-between" (click)="session.choose(appliance.id)">
+              {{ appliance.name }}
+              <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
+            </button>
+          }
+        }
+      </div>
+    }
+    @case ('connecting') {
+      <div class="flex items-center gap-3" role="status">
+        <span class="loading loading-spinner"></span>
+        <p>{{ 'appliance_setup.connecting' | translate }}</p>
+      </div>
+    }
+    @case ('lost') {
+      <button type="button" class="btn btn-primary" (click)="session.follow()">
+        {{ 'common.retry' | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="session.search()">
+        {{ 'appliance_setup.other' | translate }}
+      </button>
+    }
+    @case ('form') {
+      @switch (page()) {
+        @case ('wifi') {
+          <p class="text-base-content/60">{{ 'appliance_setup.wifi_hint' | translate }}</p>
+          <ul class="menu w-full p-0 gap-1 bg-panel border border-panel-edge rounded-box">
+            @for (net of session.state()?.nets; track net.ssid) {
+              <li>
+                <button type="button" class="h-14 content-center justify-between" (click)="pickNetwork(net.ssid)">
+                  <span class="flex min-w-0 items-center gap-3">
+                    <svg [lucideIcon]="icons.Wifi" class="h-5 w-5 shrink-0"></svg>
+                    <span class="truncate text-base">{{ net.ssid }}</span>
+                  </span>
+                  <span class="flex items-center gap-2 text-sm text-base-content/60">
+                    @if (net.secure) {
+                      <svg [lucideIcon]="icons.Lock" class="h-4 w-4"></svg>
+                    } @else {
+                      {{ 'appliance_setup.open' | translate }}
+                    }
+                    <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
+                  </span>
+                </button>
+              </li>
+            }
+            <li>
+              <button type="button" class="h-14 content-center justify-between" (click)="pickNetwork(OTHER)">
+                <span class="text-base">{{ 'appliance_setup.other_network' | translate }}</span>
+                <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
+              </button>
+            </li>
+          </ul>
+          <button type="button" class="btn btn-ghost btn-sm self-start" (click)="rescan()">
+            {{ 'appliance_setup.rescan' | translate }}
+          </button>
+        }
+        @case ('password') {
+          <form class="flex flex-col gap-4" (submit)="error && complete() ? submit() : go('check'); $event.preventDefault()">
+            @if (network() === OTHER) {
+              <app-input-field [(value)]="otherSsid" [label]="'appliance_setup.ssid' | translate" />
+            }
+            <div class="flex items-end gap-2">
+              <app-input-field class="grow" [type]="reveal() ? 'text' : 'password'" [(value)]="password" [label]="'appliance_setup.password' | translate" />
+              <button type="button" class="btn btn-square btn-ghost" (click)="reveal.set(!reveal())"
+                      [attr.aria-label]="'appliance_setup.show_password' | translate" [attr.aria-pressed]="reveal()">
+                <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
+              </button>
+            </div>
+            @if (error) {
+              <p class="text-sm text-error" role="alert">{{ 'appliance_setup.error.' + error | translate }}</p>
+            }
+            <button type="submit" class="btn btn-primary" [disabled]="!networkReady()">
+              {{ (error ? 'common.retry' : 'appliance_setup.continue') | translate }}
+            </button>
+          </form>
+        }
+        @case ('check') {
+          <form class="flex flex-col gap-4" (submit)="submit($event)">
+            <app-input-field [(value)]="name" [label]="'appliance_setup.name' | translate" />
+            @if (session.state()?.ethernet) {
+              <p>{{ 'appliance_setup.cable' | translate }}</p>
+            } @else {
+              <button type="button" class="btn justify-between" (click)="go('wifi')">
+                <span class="text-base-content/60">{{ 'appliance_setup.wifi' | translate }}</span>
+                <span class="flex min-w-0 items-center gap-2">
+                  <span class="truncate">{{ network() === OTHER ? otherSsid() : network() }}</span>
+                  <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0"></svg>
+                </span>
+              </button>
+            }
+            @if (showServer()) {
+              <app-input-field type="url" [(value)]="server" [label]="'appliance_setup.server' | translate" />
+            }
+            <app-select-field [(value)]="lang" [label]="'appliance_setup.language' | translate">
+              @for (l of locales; track l.code) {
+                <option [value]="l.code">{{ l.label }}</option>
+              }
+            </app-select-field>
+            <p class="text-sm text-base-content/60">
+              {{ 'appliance_setup.account' | translate: { name: user()?.username } }}
+            </p>
+            <app-input-field inputmode="numeric" [(value)]="typed" [label]="'appliance_setup.check' | translate" />
+            <button type="submit" class="btn btn-primary" [disabled]="!complete()">
+              {{ 'appliance_setup.submit' | translate }}
+            </button>
+          </form>
+        }
+      }
+    }
+    @case ('working') {
+      <ul class="flex flex-col gap-3" role="status">
+        @for (row of progress(); track row.key) {
+          <li class="flex items-center gap-3" [class.text-base-content/60]="!row.done && !row.running">
+            @if (row.done) {
+              <svg [lucideIcon]="icons.CircleCheck" class="h-5 w-5 text-success"></svg>
+            } @else if (row.running) {
+              <span class="loading loading-spinner loading-sm"></span>
+            } @else {
+              <span class="h-5 w-5 rounded-full border border-current"></span>
+            }
+            {{ 'appliance_setup.progress.' + row.key + (row.done ? '_done' : '') | translate }}
+          </li>
+        }
+      </ul>
+      <p class="text-sm text-base-content/60">{{ 'appliance_setup.stay_close' | translate }}</p>
+    }
+    @case ('confirm') {
+      <app-input-field inputmode="numeric" [(value)]="typed" [label]="'appliance_setup.check' | translate" />
+      <button type="button" class="btn btn-primary" [disabled]="!checked()" (click)="session.approve(typed())">
+        {{ 'appliance_setup.sign_in' | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="session.edit()">
+        {{ 'appliance_setup.edit' | translate }}
+      </button>
+    }
+    @case ('done') {
+      <div class="flex flex-col items-center gap-3 text-center py-12" role="status">
+        <svg [lucideIcon]="icons.CircleCheck" class="h-20 w-20 text-success"></svg>
+        <h1 class="text-2xl font-bold">{{ 'appliance_setup.done' | translate: { name: name() } }}</h1>
+        <p class="text-base-content/60">{{ 'appliance_setup.done_hint' | translate }}</p>
+        <a routerLink="/app-settings" class="btn btn-primary w-full">{{ 'appliance_setup.finish' | translate }}</a>
+      </div>
+    }
+  }
+</div>

@@ -2,6 +2,7 @@
   <div class="label"><span class="label-text font-medium">{{ label() }}</span></div>
   <input
     [type]="type()"
+    [attr.inputmode]="inputmode()"
     class="input input-bordered w-full"
     [class.input-sm]="size() === 'sm'"
     [placeholder]="placeholder()"

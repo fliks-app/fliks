@@ -49,6 +49,8 @@
 		<string>_googlecast._tcp</string>
 		<string>_$(FLIKS_CAST_APP_ID)._googlecast._tcp</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Fliks uses Bluetooth to set up a Fliks device.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Fliks uses the camera to take your profile picture.</string>
 	<key>NSCalendarsUsageDescription</key>

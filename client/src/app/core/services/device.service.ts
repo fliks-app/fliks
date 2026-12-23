@@ -221,6 +221,11 @@ export class DeviceService {
     () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios',
   );
 
+  /** The Android or iOS app on a phone or tablet, not on a TV. */
+  readonly isNativeMobile = computed(
+    () => (this.isAndroidNative() || this.isIosNative()) && !this.isTv(),
+  );
+
   constructor() {
     applyDeviceOverrideFromUrl();
     const detected = detectDevice();

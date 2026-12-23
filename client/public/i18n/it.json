@@ -485,7 +485,8 @@
       "storage": "Archiviazione",
       "home": "Home",
       "update": "Aggiornamento",
-      "notifications": "Notifiche"
+      "notifications": "Notifiche",
+      "appliance": "Aggiungi un dispositivo Fliks"
     },
     "version": "Versione {{version}}",
     "notifications": {
@@ -7979,5 +7980,58 @@
     "retry": "Riprova",
     "invalid": "Passkey non accettata",
     "already_registered": "Questa passkey è già aggiunta"
+  },
+  "appliance_setup": {
+    "found_hint": "La TV mostrerà un codice.",
+    "searching": "Ricerca…",
+    "configure": "Configura",
+    "connecting": "Inserisci il codice mostrato sulla TV",
+    "other": "Scegli un altro dispositivo",
+    "done": "«{{name}}» è pronto",
+    "done_hint": "Continua sulla TV.",
+    "finish": "Fine",
+    "check": "Numero mostrato sulla TV",
+    "cable": "Connesso via cavo",
+    "wifi_title": "Wi-Fi del dispositivo",
+    "wifi_hint": "Reti viste dal dispositivo",
+    "wifi": "Wi-Fi",
+    "open": "Senza password",
+    "rescan": "Cerca di nuovo",
+    "other_network": "Altra rete",
+    "ssid": "Nome della rete",
+    "password": "Password Wi-Fi",
+    "show_password": "Mostra password",
+    "continue": "Continua",
+    "verify_title": "Controlla",
+    "name": "Nome",
+    "server": "Server",
+    "language": "Lingua",
+    "account": "Il dispositivo accederà al tuo account ({{name}}).",
+    "submit": "Configura il dispositivo",
+    "progress_title": "Configurazione",
+    "stay_close": "Resta vicino alla TV.",
+    "sign_in": "Collega il dispositivo",
+    "progress": {
+      "network": "Connessione alla rete…",
+      "network_done": "Rete connessa",
+      "server": "Ricerca del server…",
+      "server_done": "Server trovato",
+      "account": "Accesso al tuo account…"
+    },
+    "error": {
+      "wrong_password": "Password errata",
+      "network_not_found": "Rete non trovata",
+      "no_address": "Nessun indirizzo dalla rete",
+      "join_failed": "Connessione alla rete non riuscita",
+      "server_unreachable": "Il dispositivo non raggiunge il server",
+      "code_expired": "Accesso non riuscito. Riprova",
+      "version": "Aggiorna il dispositivo",
+      "version_app": "Aggiorna Fliks",
+      "approve": "Accesso rifiutato. Riprova",
+      "out_of_range": "Dispositivo fuori portata",
+      "bluetooth": "Attiva il Bluetooth e autorizza Fliks",
+      "pairing": "Associazione non riuscita. Già configurato? Rimuovi il dispositivo nelle impostazioni Bluetooth"
+    },
+    "edit": "Modifica impostazioni"
   }
 }

@@ -485,7 +485,8 @@
       "storage": "Storage",
       "home": "Home",
       "update": "Update",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "appliance": "Add a Fliks device"
     },
     "version": "Version {{version}}",
     "notifications": {
@@ -7979,5 +7980,58 @@
     "retry": "Try again",
     "invalid": "Passkey not accepted",
     "already_registered": "This passkey is already added"
+  },
+  "appliance_setup": {
+    "found_hint": "Your TV will show a code.",
+    "searching": "Searching…",
+    "configure": "Set up",
+    "connecting": "Enter the code shown on the TV",
+    "other": "Choose another device",
+    "done": "“{{name}}” is ready",
+    "done_hint": "Continue on the TV.",
+    "finish": "Done",
+    "check": "Number shown on the TV",
+    "cable": "Connected by cable",
+    "wifi_title": "Device Wi-Fi",
+    "wifi_hint": "Networks the device sees",
+    "wifi": "Wi-Fi",
+    "open": "No password",
+    "rescan": "Search again",
+    "other_network": "Other network",
+    "ssid": "Network name",
+    "password": "Wi-Fi password",
+    "show_password": "Show password",
+    "continue": "Continue",
+    "verify_title": "Check",
+    "name": "Name",
+    "server": "Server",
+    "language": "Language",
+    "account": "The device will be signed in to your account ({{name}}).",
+    "submit": "Set up the device",
+    "progress_title": "Setting up",
+    "stay_close": "Stay near the TV.",
+    "sign_in": "Sign in the device",
+    "progress": {
+      "network": "Joining the network…",
+      "network_done": "Network connected",
+      "server": "Looking for the server…",
+      "server_done": "Server found",
+      "account": "Signing in to your account…"
+    },
+    "error": {
+      "wrong_password": "Wrong password",
+      "network_not_found": "Network not found",
+      "no_address": "No address from the network",
+      "join_failed": "Could not join the network",
+      "server_unreachable": "The device can't reach the server",
+      "code_expired": "Sign-in failed. Try again",
+      "version": "Update the device",
+      "version_app": "Update Fliks",
+      "approve": "Sign-in refused. Try again",
+      "out_of_range": "Device out of range",
+      "bluetooth": "Turn on Bluetooth and allow Fliks",
+      "pairing": "Pairing failed. Already set up? Forget the device in Bluetooth settings"
+    },
+    "edit": "Change settings"
   }
 }

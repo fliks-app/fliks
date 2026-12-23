@@ -44,6 +44,8 @@ export class AppSettingsShellComponent {
         item('remote', icons.MonitorSmartphone),
         ...(this.push.serverSupported() ? [item('notifications', icons.Bell)] : []),
         ...(isTv ? [] : [item('storage', icons.HardDrive)]),
+        // Bluetooth setup is the phone app's job.
+        ...(this.device.isNativeMobile() ? [item('appliance', icons.Tv)] : []),
         ...(this.device.isDesktopNative() || this.update.mode() === 'android' ? [item('update', icons.Download)] : []),
       ],
     }];
