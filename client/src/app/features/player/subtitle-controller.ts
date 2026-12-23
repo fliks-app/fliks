@@ -15,7 +15,7 @@ const HLS_SUBTITLE_REQUEST_FEATURE = 'hlsSubtitleRequest';
 
 export interface SubtitleHost {
   engine(): PlaybackEngine | null;
-  isOfflinePlayback(): boolean;
+  served(): boolean;
   mediaId(): number;
   mediaFileId(): number;
   playbackMode(): PlaybackMode;
@@ -58,7 +58,7 @@ export class SubtitleController {
   /** The resync control is on offer: a soft text track exists and the one on screen is one of them. A
    *  download keeps its own copy, which a resync on the server never reaches. */
   readonly canSync = computed(() => {
-    if (this.host.isOfflinePlayback()) return false;
+    if (!this.host.served()) return false;
     const tracks = this.syncTextTracks();
     const active = this.syncSubtitle();
     return tracks.length > 0 && (!active || tracks.includes(active));
@@ -141,7 +141,7 @@ export class SubtitleController {
       this.hideSoftSubtitle();
       this.needsHlsSubtitles = false;
       this.activeSubtitleId.set(null);
-      if (!this.host.isOfflinePlayback() && this.activeBurnInId) {
+      if (this.host.served() && this.activeBurnInId) {
         this.activeBurnInId = null;
         await this.host.reloadStream(undefined, { reason: 'subtitles' });
       }
@@ -169,12 +169,12 @@ export class SubtitleController {
       // A text sub on an engine that can't sideload it into a raw file needs the
       // HLS master's renditions: renegotiate once, before the track is selected.
       const leavesDirectPlay =
-        this.needsHlsSubtitles && this.host.playbackMode() === 'direct' && !this.host.isOfflinePlayback();
+        this.needsHlsSubtitles && this.host.playbackMode() === 'direct' && this.host.served();
       const burnedIn = this.activeBurnInId != null;
       this.activeBurnInId = null;
       // The burned-in pick is replaced: the restore after the reload must not bring it back.
       if (burnedIn) this.activeSubtitleId.set(null);
-      if ((burnedIn || leavesDirectPlay) && !this.host.isOfflinePlayback()) {
+      if ((burnedIn || leavesDirectPlay) && this.host.served()) {
         await this.host.reloadStream(undefined, {
           reason: 'subtitles',
           ...(leavesDirectPlay && { from: 'hls', to: sub.language }),
