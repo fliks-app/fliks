@@ -191,7 +191,7 @@ export class DownloadsComponent {
       actions.unshift({ labelKey: 'downloads.select', icon: 'list-checks', run: () => this.toggleSelectMode() });
     }
     if (this.items().length && !this.isTv) {
-      actions.unshift({ labelKey: 'downloads.trip.title', icon: 'luggage', run: () => void trip.open() });
+      actions.unshift({ labelKey: 'downloads.trip.title', icon: 'plane', run: () => void trip.open() });
     }
     this.cardActions.register({ actions, anchor, placement: 'button', title: this.translate.instant('downloads.title') });
     this.cardActions.show();
