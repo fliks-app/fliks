@@ -245,8 +245,7 @@ export class DownloadManagerService {
           skipped++;
           continue;
         }
-        // For a batch, "original" is a preference for the best rung, not the raw file.
-        await this.createDownload(fileId, rungKey === 'original' ? '' : (rungKey ?? ''), t.title, t.episodeLabel, {
+        await this.createDownload(fileId, rungKey ?? '', t.title, t.episodeLabel, {
           mediaId: t.mediaId,
           posterUrl: t.posterUrl,
           type: t.type,
@@ -405,10 +404,14 @@ export class DownloadManagerService {
     }
   }
 
+  /** The file itself rather than a rung: the server's quality list does not name it. */
+  wantsFile(quality: string): boolean {
+    return quality === 'original' && this.video.keepsOriginal;
+  }
+
   /** The server session, at the rung the file offers for the one asked: a download queued unanswered gets its rung here too. */
   private async openSession(task: DownloadTask): Promise<Partial<DownloadTask>> {
-    // The original file is no rung: the server's list does not name it.
-    if (task.quality === 'original') return this.video.prepare(task);
+    if (this.wantsFile(task.quality)) return this.video.prepare(task);
     const rung = rungFor(await this.streamingApi.getDownloadQualities(task.mediaFileId), task.quality);
     if (!rung) throw new Error('no download quality');
     return { quality: rung.key, ...(await this.video.prepare({ ...task, quality: rung.key })) };

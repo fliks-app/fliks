@@ -30,6 +30,7 @@ export class NativeDownloadTransport implements VideoTransport {
   private readonly push = inject(PushService);
 
   readonly restartable = false;
+  readonly keepsOriginal = false;
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.saveFile(url, key),
     playerUrl: (key) => this.fileUri(key),
