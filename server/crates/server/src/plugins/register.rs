@@ -500,7 +500,9 @@ impl Plugins {
             self.reregister_after_breaker(rt.clone());
             self.watch_acquisition(rt.clone());
             self.registry.set_jobs(&id, p.declared.jobs.clone());
-            self.start_crons(&id, &p.declared.jobs);
+            if self.opts.crons {
+                self.start_crons(&id, &p.declared.jobs);
+            }
         }
         self.offer_provider(&id, p.rt.as_ref(), p.bundled).await;
     }

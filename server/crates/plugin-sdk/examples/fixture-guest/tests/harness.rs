@@ -97,6 +97,21 @@ fn logged(h: &Harness, text: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cron_never_fires_by_itself() {
+    let mut s = setup(|_| {});
+    for j in s.template["jobs"].as_array_mut().unwrap() {
+        j["cron"] = json!("* * * * * *");
+    }
+    let Some(h) = Harness::start(s).await else {
+        return;
+    };
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(!logged(&h, "job FixtureJob"));
+    h.job("FixtureJob", Some("0")).await.unwrap();
+    assert!(logged(&h, "job FixtureJob"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn exports_and_scheduled_calls() {
     let Some(h) = Harness::start(setup(|c| c.ladder = vec![Duration::from_millis(20)])).await
     else {

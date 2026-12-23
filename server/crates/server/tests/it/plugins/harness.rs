@@ -222,6 +222,7 @@ pub fn options(
         keys,
         // boot() returns at this bound with slow starts unsettled; tests assert settled statuses.
         ready_wait: Duration::from_secs(300),
+        crons: true,
     }
 }
 
