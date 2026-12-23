@@ -97,6 +97,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// Size of the unfinished bundle when last measured, and the whole size it implied.
     private var bytesById: [String: Int] = [:]
     private var totalById: [String: Int] = [:]
+    private var runById: [String: (from: Float, at: Date)] = [:]
+    private static let estimateAfter: TimeInterval = 15
     private var measuredAt: [String: Date] = [:]
     /// What the device is connected to; nil until the monitor says.
     private var path: NWPath?
@@ -168,6 +170,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         var stale: String
         var complete: String
         var failed: String
+        var paused: String?
+        var timeLeft: String?
+        var pauseAll: String?
+        var resumeAll: String?
     }
 
     struct QueuedDownload: Codable {
@@ -186,6 +192,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         var allowsCellular: Bool?
         /// The server could not be reached: a wait, whatever the system says of the network.
         var unreachable: Bool?
+        var pausedByCard: Bool?
         var startedOver: Bool?
         /// The server dropped its session: listed as failed, across launches, until the WebView removes it.
         var sessionLost: Bool?
@@ -412,6 +419,19 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 if progress >= 1 { self.totalById[id] = Int(Double(bytes) * 100 / progress) }
             }
         }
+    }
+
+    /// When the running transfers should be done, or nil while nothing tells. Averaged over each run of a
+    /// transfer, on its progress: the bytes on disk grow in jumps.
+    private func estimatedEnd() -> Date? {
+        let left = activeTasks.keys.compactMap { id -> Double? in
+            guard state(id) == "downloading", let run = runById[id], let progress = progressById[id],
+                  progress > run.from else { return nil }
+            let seconds = Date().timeIntervalSince(run.at)
+            return seconds < Self.estimateAfter ? nil : Double(100 - progress) * seconds / Double(progress - run.from)
+        }
+        // Nothing for the last seconds: the card would turn stale on them.
+        return left.max().flatMap { $0 < 10 ? nil : Date().addingTimeInterval($0) }
     }
 
     /// A session still lists a task whose completion it has already delivered.
@@ -692,11 +712,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = call.getString("id") else { return call.resolve() }
         DispatchQueue.main.async { [weak self] in
             defer { call.resolve() }
-            guard let self, self.activeTasks[id] != nil || self.entry(id) != nil else { return }
-            self.setPaused(id, true)
-            self.settle(id)
-            self.notifyState(id, "paused")
-            self.pumpQueue()
+            self?.pause(id)
         }
     }
 
@@ -704,17 +720,56 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = call.getString("id") else { return call.resolve() }
         DispatchQueue.main.async { [weak self] in
             defer { call.resolve() }
-            guard let self else { return }
-            self.setPaused(id, false)
-            if self.activeTasks[id] != nil {
-                self.settle(id)
-                self.notifyState(id, self.state(id))
-            } else if let index = self.queue.firstIndex(where: { $0.id == id }) {
-                // Asked for now: a retry delay no longer holds it.
-                self.queue[index].notBefore = .distantPast
-                self.notifyState(id, self.state(id))
-                self.pumpQueue()
+            self?.resume(id)
+        }
+    }
+
+    private func pause(_ id: String) {
+        guard activeTasks[id] != nil || entry(id) != nil else { return }
+        setPaused(id, true)
+        settle(id)
+        notifyState(id, "paused")
+        pumpQueue()
+        pushActivityState(force: true)
+    }
+
+    private func resume(_ id: String) {
+        setPaused(id, false)
+        if activeTasks[id] != nil {
+            settle(id)
+            notifyState(id, state(id))
+        } else if let index = queue.firstIndex(where: { $0.id == id }) {
+            // Asked for now: a retry delay no longer holds it.
+            queue[index].notBefore = .distantPast
+            notifyState(id, state(id))
+            pumpQueue()
+        }
+        pushActivityState(force: true)
+    }
+
+    /// The card's button. A process launched for it has no bridge yet: build one, which loads the queue.
+    @MainActor static func cardAction(pause: Bool) {
+        if current == nil { _ = CarPlayHost.plugin() }
+        current?.holdQueue(pause)
+    }
+
+    /// Resuming starts again what the card paused, or everything when the pause came from the app.
+    private func holdQueue(_ hold: Bool) {
+        if hold {
+            // All marked before any settles: pausing one by one would start the next one still waiting.
+            let ids = queue.filter { !$0.paused && $0.sessionLost != true }.map(\.id)
+            for id in ids {
+                setPaused(id, true)
+                if let index = queue.firstIndex(where: { $0.id == id }) { queue[index].pausedByCard = true }
             }
+            for id in ids {
+                settle(id)
+                notifyState(id, "paused")
+            }
+            pushActivityState(force: true)
+        } else {
+            let byCard = queue.filter { $0.pausedByCard == true }
+            for id in (byCard.isEmpty ? queue.filter(\.paused) : byCard).map(\.id) { resume(id) }
         }
     }
 
@@ -730,12 +785,16 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func setPaused(_ id: String, _ paused: Bool) {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         queue[index].paused = paused
+        queue[index].pausedByCard = nil
         queue[index].progress = progressById[id] ?? 0
     }
 
     private func notifyState(_ id: String, _ state: String) {
         notifyListeners("downloadProgress", data: describe(id, state))
-        if Self.isStopped(state) { _ = readEnd(id) }
+        if Self.isStopped(state) {
+            runById[id] = nil
+            _ = readEnd(id)
+        }
     }
 
     // MARK: - Partial copy
@@ -911,7 +970,11 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 detail: detail,
                 stale: call.getString("stale") ?? self.activityCopy?.stale ?? detail,
                 complete: call.getString("complete") ?? self.activityCopy?.complete ?? "",
-                failed: call.getString("failed") ?? self.activityCopy?.failed ?? ""
+                failed: call.getString("failed") ?? self.activityCopy?.failed ?? "",
+                paused: call.getString("paused"),
+                timeLeft: call.getString("timeLeft"),
+                pauseAll: call.getString("pauseAll"),
+                resumeAll: call.getString("resumeAll")
             )
             self.pushActivityState(force: true)
         }
@@ -956,6 +1019,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if progress > progressById[id] ?? 0 { fedWhileDown?.insert(id) }
         // A carried-on transfer counts its ranges again from zero; what is on disk stays.
         progressById[id] = max(progress, progressById[id] ?? 0)
+        if runById[id] == nil { runById[id] = (progressById[id] ?? 0, Date()) }
         measure(id)
 
         pushActivityState()
@@ -1108,6 +1172,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         progressById.removeValue(forKey: id)
         partialEndById.removeValue(forKey: id)
         bytesById.removeValue(forKey: id)
+        runById.removeValue(forKey: id)
         totalById.removeValue(forKey: id)
         measuredAt.removeValue(forKey: id)
     }
@@ -1232,9 +1297,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
               ActivityAuthorizationInfo().areActivitiesEnabled,
               let copy = activityCopy else { return }
         do {
+            let state = currentState(with: copy)
             activity = try Activity.request(
                 attributes: DownloadActivityAttributes(),
-                content: .init(state: currentState(with: copy), staleDate: nextStaleDate())
+                content: .init(state: state, staleDate: nextStaleDate(state))
             )
             activityPercent = 0
         } catch {
@@ -1257,8 +1323,11 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         }
     }
 
-    private func nextStaleDate() -> Date {
-        Date().addingTimeInterval(Self.activityStaleAfter)
+    /// A held queue stays true; an estimate is not shown past its own end.
+    private func nextStaleDate(_ state: DownloadActivityAttributes.ContentState) -> Date? {
+        if state.paused == true { return nil }
+        let fresh = Date().addingTimeInterval(Self.activityStaleAfter)
+        return state.endsAt.map { min($0, fresh) } ?? fresh
     }
 
     /// Progress across the whole batch, finished items counted as complete.
@@ -1271,14 +1340,23 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     private func currentState(
         with copy: ActivityCopy
     ) -> DownloadActivityAttributes.ContentState {
-        .init(
+        let held = isQueueHeld()
+        return .init(
             progress: overallProgress(),
             remaining: max(0, batchTotal - batchDone),
             headline: copy.headline,
-            detail: copy.detail,
+            detail: held ? copy.paused ?? copy.detail : copy.detail,
             stale: copy.stale,
-            finished: false
+            finished: false,
+            paused: held,
+            action: held ? copy.resumeAll : copy.pauseAll,
+            endsAt: estimatedEnd(),
+            timeLeft: copy.timeLeft
         )
+    }
+
+    private func isQueueHeld() -> Bool {
+        !queue.isEmpty && queue.allSatisfy { $0.paused || $0.sessionLost == true }
     }
 
     /// Push the batch's state, coalesced to whole percentage points unless the
@@ -1289,7 +1367,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard force || percent != activityPercent else { return }
         activityPercent = percent
         let state = currentState(with: copy)
-        Task { await activity.update(.init(state: state, staleDate: nextStaleDate())) }
+        Task { await activity.update(.init(state: state, staleDate: nextStaleDate(state))) }
     }
 
     /// One download stopped, for any reason. When that empties the queue the

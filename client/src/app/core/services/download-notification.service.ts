@@ -41,6 +41,11 @@ export interface DownloadActivityCopy {
   stale: string;
   complete: string;
   failed: string;
+  paused: string;
+  /** `%s` is filled natively with the countdown. */
+  timeLeft: string;
+  pauseAll: string;
+  resumeAll: string;
 }
 
 /** Pre-translated wording of the Android download notifications; `%d` and `%s` are filled natively. */

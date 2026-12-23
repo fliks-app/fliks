@@ -18,6 +18,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // (default iOS behaviour suppresses them when the app is active).
         UNUserNotificationCenter.current().delegate = self
         StoredSessions.launch()
+        if #available(iOS 17.0, *) {
+            DownloadQueueIntent.handler = { DownloadPlugin.cardAction(pause: $0) }
+        }
         PushNotifications.start()
 
         // Initialize Google Cast SDK early (required for device discovery)

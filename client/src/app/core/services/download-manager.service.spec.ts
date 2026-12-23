@@ -104,6 +104,13 @@ describe('DownloadManagerService states', () => {
     expect(video.resume.mock.calls.map(([t]) => t.id)).toContain(3);
   });
 
+  it('pauses the waiting downloads before the running one, so that none starts in between', async () => {
+    const { video, service } = await setup([task(1, 'downloading', 40), task(2, 'queued'), task(3, 'queued')]);
+    service.pauseAll();
+    await settle();
+    expect(video.pause.mock.calls.map(([t]) => t.id)).toEqual([2, 3, 1]);
+  });
+
   it('holds running transfers in offline mode and resumes them after, the paused one aside', async () => {
     const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
     network.setOfflineMode(true);
