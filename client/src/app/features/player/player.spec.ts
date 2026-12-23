@@ -2121,6 +2121,30 @@ describe('PlayerComponent remux fallback on a rejected load', () => {
   });
 });
 
+describe('PlayerComponent: a negotiated stream becomes the source', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  async function reloadLocalCopy(negotiationFails: boolean) {
+    const h = await createHarness();
+    await seed(h.component, buildPi(MAIN_FILE_ID));
+    h.component.source = localSource('file', undefined, async () => []);
+    if (negotiationFails) h.streamingApi.getPlaybackInfo.mockRejectedValueOnce(new Error('unreachable'));
+    await refresh(h.component, 5, { preservePause: false, unmute: false }).catch(() => {});
+    expect(h.streamingApi.getPlaybackInfo).toHaveBeenCalled();
+    return h.component.source;
+  }
+
+  it('reads the server side once a playback-info is adopted over a local copy', async () => {
+    expect((await reloadLocalCopy(false)).served).toBe(true);
+  });
+
+  it('keeps the local copy when the negotiation fails', async () => {
+    expect((await reloadLocalCopy(true)).served).toBe(false);
+  });
+});
+
 describe('PlayerComponent stats overlay: offline delivery', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
@@ -3698,7 +3722,10 @@ describe('PlayerComponent offline subtitle order', () => {
     return h;
   }
 
-  const local = (h: any) => localSource('file', undefined, () => h.component.offlineSubtitleOptions());
+  const local = (h: any) => {
+    const [task] = (TestBed.inject(DownloadCacheService) as any).load();
+    return localSource('file', task, () => h.component.offlineSubtitleOptions(task));
+  };
 
   it('lists the sidecars embedded-first by stream index, then externals by DB id', async () => {
     const h = await offlineHarness(['ext-9', 'emb-4', 'ext-2']);

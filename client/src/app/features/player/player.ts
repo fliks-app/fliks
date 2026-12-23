@@ -1104,7 +1104,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.applyVideoCrop();
       await op.wait(this.prepareLoad());
       await op.load(this.engine!, localUrl, from());
-      this.subs.availableSubtitles.set(await op.wait(this.offlineSubtitleOptions()));
     } else if (this.isNative) {
       // Android: ExoPlayer with CacheDataSource (offline HLS from cache)
       await this.createNativeEngine(op);
@@ -1344,7 +1343,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     try {
       // A finished download plays locally whatever the connectivity; `offline=1` (downloads page) insists on it.
       const forced = qp['offline'] === '1';
-      const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !this.session.isLocal());
+      const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
       const offlineCheck =
         forced || download
           ? await op.wait(this.offlineStorage.getLocalUrl(`download-${this.mediaFileId}`).catch(() => null))
@@ -1355,13 +1354,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         });
         return false;
       }
-      const local = offlineCheck
-        ? localSource(
-            offlineCheck,
-            this.dlCache.load().find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready'),
-            () => this.offlineSubtitleOptions(),
-          )
-        : null;
+      const local = offlineCheck ? localSource(offlineCheck, download, () => this.offlineSubtitleOptions(download)) : null;
       this.source = local ?? this.stream;
 
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
@@ -2981,6 +2974,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Apply a freshly negotiated `pi`: playback mode, hw-accel, quality
    *  ladder/pin, crop, and markers/chapters. Shared so every reload path stays in sync. */
   private adoptPlaybackInfo(pi: PlaybackInfoResponse): void {
+    this.source = this.stream;
     this.state.playbackMode.set(playbackModeOf(pi));
     this.state.hwAccel.set(pi.hwAccel);
     this.qualityManager.buildQualityOptions(pi);
@@ -3558,8 +3552,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   // ── Offline subtitles ──
 
   /** The downloaded subtitles of the file, in manifest order like the online list. */
-  private async offlineSubtitleOptions(): Promise<SubtitleOption[]> {
-    const task = this.dlCache.load().find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready');
+  private async offlineSubtitleOptions(task: DownloadTask | undefined): Promise<SubtitleOption[]> {
     const stored: { sub: OfflineSubtitle; url: string }[] = [];
     for (const sub of task?.offlineSubtitles ?? []) {
       // Native: file:// URI (must match preloaded URLs for track matching).
