@@ -228,14 +228,19 @@ pub fn find_case_insensitive<'a>(exact_name: &str, entries: &'a [String]) -> Opt
         .find(|n| n.to_lowercase() == want)
 }
 
+/// A span moved by `shift` seconds and rounded to ms, clamped at 0; `None` once empty.
+pub fn shift_span(start: f64, end: f64, shift: f64) -> Option<(f64, f64)> {
+    let end = round((end + shift) * 1000.0) / 1000.0;
+    let start = round((start + shift).max(0.0) * 1000.0) / 1000.0;
+    (end > start).then_some((start, end))
+}
+
 /// Ranges moved by `shift` seconds, clamped at 0, empty ones dropped.
 pub fn shift_ranges(ranges: &[EdlRange], shift: f64) -> Vec<EdlRange> {
     ranges
         .iter()
         .filter_map(|r| {
-            let end = round((r.end + shift) * 1000.0) / 1000.0;
-            let start = round((r.start + shift).max(0.0) * 1000.0) / 1000.0;
-            (end > start).then_some(EdlRange {
+            shift_span(r.start, r.end, shift).map(|(start, end)| EdlRange {
                 start,
                 end,
                 action: r.action,
