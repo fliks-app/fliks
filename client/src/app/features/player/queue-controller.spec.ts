@@ -48,7 +48,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
   ctl.attach({
     preRollActive: () => false,
     hasEngine: () => false,
-    isOfflinePlayback: () => false,
+    served: () => true,
     clearEdlEnded: () => {},
     ...host,
   } as never);
@@ -176,7 +176,7 @@ describe('QueueController auto-advance into an unavailable item', () => {
 describe('QueueController offline', () => {
   const dl = (id: number, episodeNumber: number) =>
     ({ id, mediaId: 1, episodeId: id, mediaFileId: 10 + id, status: 'ready', seasonNumber: 1, episodeNumber }) as DownloadTask;
-  const offline = (media: unknown) => ({ isOfflinePlayback: () => true, media: () => media, mediaId: () => 1, episodeId: () => 1 });
+  const offline = (media: unknown) => ({ served: () => false, media: () => media, mediaId: () => 1, episodeId: () => 1 });
 
   it('builds the series queue from the downloads without the media record', () => {
     const { ctl, queue } = setup(true, offline(null), [dl(2, 2), dl(1, 1)]);
@@ -195,7 +195,7 @@ describe('QueueController offline', () => {
 
 describe('QueueController marking the item watched', () => {
   const playing = (offlinePlayback: boolean) => ({
-    isOfflinePlayback: () => offlinePlayback,
+    served: () => !offlinePlayback,
     hasEngine: () => !offlinePlayback,
     mediaId: () => 1,
     mediaFileId: () => 11,

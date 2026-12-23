@@ -48,7 +48,7 @@ import { NavbarService } from '../../core/services/navbar.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { downloadResume } from './download-resume';
-import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type OfflineCrop, type PlaybackMode } from '../../core/utils/player.utils';
+import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type PlaybackMode } from '../../core/utils/player.utils';
 import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
 import { normalizeLangCode } from '../../core/utils/language.utils';
@@ -120,6 +120,7 @@ import { type ControlsModel, outputModel } from './controls/controls-model';
 import { NO_NOW_PLAYING, NowPlayingMetadataService, describeNowPlaying, mediaSessionText, type NowPlayingMetadata } from '../../core/services/playback/now-playing-metadata.service';
 import { CopyFallbackController } from './copy-fallback-controller';
 import { RecoveryController } from './recovery-controller';
+import { localSource, type PlaybackSource } from './playback-source';
 import { PlaybackHeartbeat, type HeartbeatSource } from '../../core/services/playback/playback-heartbeat';
 import { WebVideoCropController } from './web-video-crop-controller';
 import { EdlController } from './edl-controller';
@@ -146,8 +147,7 @@ import { isMutedAt, muteRangesOf } from '../../core/utils/edl-policy';
 import { PlayerStatsOverlayComponent, PlayerStats } from './overlay/player-stats-overlay';
 import { SubtitleSyncPanelComponent } from './overlay/subtitle-sync-panel/subtitle-sync-panel';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
-import { isMediaKind, mediaDetailLink, kindOf } from '../../core/media-kinds';
-import type { MediaType } from '../../core/enums/media-type.enum';
+import { mediaDetailLink, kindOf } from '../../core/media-kinds';
 
 @Component({
   imports: [TranslatePipe, PlayerControlsComponent, PlayerStatsOverlayComponent, SubtitleSyncPanelComponent, PlayerErrorOverlayComponent, DefaultFocusDirective, PartyPanelComponent, PartyFloatersComponent, PartyReactionDockComponent, PartyReactionSettingsComponent, PartySettingsComponent, PartyInviteComponent, LucideDynamicIcon],
@@ -592,7 +592,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     hasEngine: () => !!this.engine,
     engineDuration: () => this.engine?.duration,
     duration: () => this.duration(),
-    isOfflinePlayback: () => this.isOfflinePlayback,
+    served: () => this.source.served,
     clearEdlEnded: () => { this.edlEnded = false; },
     setBackdropUrl: (url) => this.showBackdrop(url),
     reloadForEpisode: (fileId, mediaId, episodeId) => this.reloadForEpisode(fileId, mediaId, episodeId),
@@ -661,8 +661,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  this instead of re-guessing from `pi`. */
   private readonly desktopCropApplied = signal(false);
   private readonly nativeCropApplied = signal(false);
-  /** Crop stored with the offline copy; there is no playback-info to read it from. */
-  private offlineCrop: OfflineCrop | null = null;
   private readonly statsRefreshTick = signal(0);
   // ── Skip-intro state ──
   /** Episode-level intro marker received in playback-info (null for movies / no marker). */
@@ -678,7 +676,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Warms the next item's media read (cached, in-flight shared) so the next start joins it; no session is opened. */
   warmNext(): void {
     const next = this.queueCtl.upNext();
-    if (!next || !this.nearEnd() || this.isOfflinePlayback) return;
+    if (!next || !this.nearEnd() || !this.source.served) return;
     untracked(() => void this.mediaService.getOne(next.mediaId, { silent: true }).catch(() => {}));
   }
   /** Embedded chapters from playback-info (MKV/MP4). */
@@ -756,7 +754,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   protected readonly subs = inject(SubtitleController);
   private readonly _subsAttach = (this.subs.attach({
     engine: () => this.engine,
-    isOfflinePlayback: () => this.isOfflinePlayback,
+    served: () => this.source.served,
     mediaId: () => this.mediaId,
     mediaFileId: () => this.mediaFileId,
     playbackMode: () => this.playbackMode(),
@@ -789,7 +787,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** A solo, local, real item (no pre-roll, no download) the host may turn into a party. */
   protected canStartParty(): boolean {
-    return !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && !this.isOfflinePlayback && !!this.mediaFileId && !!this.mediaId;
+    return !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && this.source.served && !!this.mediaFileId && !!this.mediaId;
   }
 
   protected async startParty(): Promise<void> {
@@ -882,7 +880,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly serverVersion = inject(ServerVersionService);
 
   protected get reportable(): boolean {
-    return !this.isOfflinePlayback && this.mediaId > 0 && problemsSupported(this.serverVersion);
+    return this.source.served && this.mediaId > 0 && problemsSupported(this.serverVersion);
   }
 
   /** From the error panel the kind is locked to `playback`; from the menu the user picks it. */
@@ -896,9 +894,15 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       mediaFileId: this.mediaFileId,
     });
   }
-  private isOfflinePlayback = false;
-  /** Offline playback loads no media record; the download carries the type for the back target. */
-  private offlineMediaType: MediaType | undefined;
+  /** The server's side of {@link source}. */
+  private readonly stream: PlaybackSource = {
+    served: true,
+    info: () => this.loader.info(),
+    audioStreams: () => this.currentFile()?.streamInfo?.audio ?? [],
+    subtitles: () => this.itemSubtitles(),
+    sidecars: () => this.directPlaySidecars(),
+  };
+  private source: PlaybackSource = this.stream;
 
   /** The title's original language (TMDB, ISO 639-1) — drives the `original`
    *  audio-selection mode. */
@@ -1056,8 +1060,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       pi: this.loader.info(),
       engineStats: this.engine?.getStats(),
       hwAccel: this.hwAccel(),
-      isOfflinePlayback: this.isOfflinePlayback,
-      lastStreamUrl: this.lastStreamUrl,
+      lastStreamUrl: this.source.served ? this.lastStreamUrl : '',
       activeVariantOriginalVideoId,
       availableQualities: this.qualityManager.availableQualities(),
       resolutionLabel: (w, h) => this.qualityManager.resolutionLabel(w, h),
@@ -1101,7 +1104,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.applyVideoCrop();
       await op.wait(this.prepareLoad());
       await op.load(this.engine!, localUrl, from());
-      await op.wait(this.loadOfflineSubtitles());
     } else if (this.isNative) {
       // Android: ExoPlayer with CacheDataSource (offline HLS from cache)
       await this.createNativeEngine(op);
@@ -1341,7 +1343,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     try {
       // A finished download plays locally whatever the connectivity; `offline=1` (downloads page) insists on it.
       const forced = qp['offline'] === '1';
-      const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !this.session.isLocal());
+      const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
       const offlineCheck =
         forced || download
           ? await op.wait(this.offlineStorage.getLocalUrl(`download-${this.mediaFileId}`).catch(() => null))
@@ -1352,23 +1354,18 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         });
         return false;
       }
-      if (offlineCheck) {
-        this.isOfflinePlayback = true;
-        this.offlineCrop = download?.offlineCrop ?? null;
-        this.offlineMediaType = isMediaKind(download?.media?.type) ? download.media.type : undefined;
-      }
+      const local = offlineCheck ? localSource(offlineCheck, download, () => this.offlineSubtitleOptions(download)) : null;
+      this.source = local ?? this.stream;
 
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
       // built.
-      const streamTokenPromise = this.isOfflinePlayback
-        ? null
-        : this.requireStreamToken();
+      const streamTokenPromise = local ? null : this.requireStreamToken();
       streamTokenPromise?.catch(() => {});
       // None needs the device probe: media, subtitle list and the EDL negotiatePlayback reads run alongside it.
-      const mediaPromise = this.mediaId && !this.isOfflinePlayback ? this.mediaService.getOne(this.mediaId, { silent: true }) : null;
+      const mediaPromise = this.mediaId && !local ? this.mediaService.getOne(this.mediaId, { silent: true }) : null;
       mediaPromise?.catch(() => {});
       if (mediaPromise) void this.itemSubtitles(mediaPromise);
-      if (!this.isOfflinePlayback) void this.hasMuteRanges(this.mediaFileId);
+      if (!local) void this.hasMuteRanges(this.mediaFileId);
 
       // playback-info runs once the media is known: its audio index picks the DEFAULT rendition, and
       // startQuality/startAt let the backend pre-spawn ffmpeg.
@@ -1378,7 +1375,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.qualityManager.restorePreference();
       let playbackInfoPromise: Promise<PlaybackInfoResponse> | null = null;
       const requestPlaybackInfo = () => {
-        if (this.isOfflinePlayback || playbackInfoPromise) return;
+        if (local || playbackInfoPromise) return;
         // The launch failure path shows the server's reason on its error card.
         playbackInfoPromise = op.negotiate((replaces) =>
           this.negotiatePlayback(resumeTime, {}, {
@@ -1413,7 +1410,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
 
       const resume =
-        startTime == null && this.isOfflinePlayback && this.mediaId
+        startTime == null && local && this.mediaId
           ? downloadResume(
               this.offlineSync.resumePositionFor(this.mediaId, this.episodeId),
               this.network.isOnline()
@@ -1426,19 +1423,16 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       startTime = point();
       this.pendingStartTime = startTime ?? 0;
 
-      if (this.isOfflinePlayback) {
-        const offlineTask = this.dlCache
-          .load()
-          .find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready');
-        this.applyOfflineHeader(offlineTask);
-        this.applyMarkers(offlineTask?.offlineMarkers);
+      if (local) {
+        this.applyOfflineHeader(local.task);
+        const info = local.info();
+        this.applyMarkers(info?.markers);
         this.queueCtl.syncSeriesQueue();
         this.loadMediaAside();
-        const offlineEdl = this.authService.user()?.edlEnabled === false ? undefined : offlineTask?.offlineEdl;
-        this.edl.load(this.mediaFileId, offlineEdl);
+        this.edl.load(this.mediaFileId, this.authService.user()?.edlEnabled === false ? undefined : info?.edl);
         this.state.playbackMode.set('direct');
         this.qualityManager.availableQualities.set([]);
-        this.lastStreamUrl = offlineCheck ?? '';
+        this.lastStreamUrl = local.url;
         this.resolveAudioTarget();
 
         const from = () => {
@@ -1446,7 +1440,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           this.pendingStartTime = startTime ?? 0;
           return startTime;
         };
-        await this.launchOffline(op, offlineCheck!, from);
+        await this.launchOffline(op, local.url, from);
         if (resume) {
           op.after(async () => {
             const newer = await resume.late();
@@ -1655,7 +1649,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** Whether a pre-roll may take over this launch, so the server can leave the film's session closed. */
   private preRollMayRun(startTime: number | undefined): boolean {
-    return !startTime && !this.isOfflinePlayback && this.session.isLocal()
+    return !startTime && this.source.served && this.session.isLocal()
       && this.route.snapshot.queryParams['noPreRoll'] !== '1';
   }
 
@@ -1881,17 +1875,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (engine instanceof NativeEngine) engine.on('timeUpdate', this.heartbeatOnNativeTick);
   }
 
-  /** The playing file's audio stream info, in engine track order; offline it is the metadata captured at
-   *  download. */
+  /** The playing file's audio stream info, in engine track order. */
   private audioStreamInfo(): AudioStreamChoice[] {
-    if (this.isOfflinePlayback) {
-      const task = this.dlCache
-        .load()
-        .find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready');
-      return task?.audioStreams ?? [];
-    }
-    const file = this.currentFile();
-    return (file?.streamInfo as any)?.audio ?? [];
+    return this.source.audioStreams();
   }
 
   /** Feeds every report of the engine's audio tracks into {@link adoptAudioTracks}. */
@@ -2848,7 +2834,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.configureAudioLanguage();
     if (this.engine) this.armStartPaused(this.engine);
     if (this.engine instanceof NativeEngine) {
-      this.engine.setPreloadedSubtitles(await this.nativeSidecars());
+      this.engine.setPreloadedSubtitles(await this.source.sidecars());
     }
   }
 
@@ -2866,7 +2852,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The server replaces subtitle files (upgrade, OCR, sync) and a sidecar URL carries its token: a reload re-reads
    *  the list, so no load ships a file that is gone. */
   private async refreshItemSubtitles(): Promise<void> {
-    if (this.isOfflinePlayback || !this.subs.availableSubtitles().length) return;
+    if (!this.source.served || !this.subs.availableSubtitles().length) return;
     const fresh = await this.readFreshSubtitles();
     if (fresh) this.subs.replaceAvailable(fresh);
   }
@@ -2913,10 +2899,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.subs.needsHlsSubtitles = !!picked && !picked.isImage && !burned && this.subs.textNeedsHls();
   }
 
-  /** Sidecar subtitles for the native MediaItem: external files in direct play (HLS ships them as renditions,
-   *  so a list there would double them) and offline VTTs, in {@link subtitleOrdinal} order. */
-  private async nativeSidecars(): Promise<NativeSidecarSubtitle[]> {
-    if (this.isOfflinePlayback) return this.getOfflineSubtitleConfigs();
+  /** A stream's sidecars for the native MediaItem: external files in direct play only (HLS ships them as
+   *  renditions, so a list there would double them), in {@link subtitleOrdinal} order. */
+  private async directPlaySidecars(): Promise<NativeSidecarSubtitle[]> {
     if (this.playbackMode() !== 'direct') return [];
     return (await this.itemSubtitles())
       .filter((s) => !s.isImage && !!s.url && s.id.startsWith('ext-'))
@@ -2944,7 +2929,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The target's language for engines that pre-select by it (Shaka, mpv `alang`), unless a
    *  server master marks it DEFAULT: Shaka would skip that for a 2-channel track of the language. */
   private configureAudioLanguage(): void {
-    const serverMaster = !this.isOfflinePlayback && this.playbackMode() !== 'direct';
+    const serverMaster = this.playbackMode() !== 'direct';
     const language = serverMaster ? undefined : this.targetAudioLanguage();
     this.engine?.configure?.({
       preferredAudioLanguage: language ? normalizeLangCode(language) : '',
@@ -2989,6 +2974,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Apply a freshly negotiated `pi`: playback mode, hw-accel, quality
    *  ladder/pin, crop, and markers/chapters. Shared so every reload path stays in sync. */
   private adoptPlaybackInfo(pi: PlaybackInfoResponse): void {
+    this.source = this.stream;
     this.state.playbackMode.set(playbackModeOf(pi));
     this.state.hwAccel.set(pi.hwAccel);
     this.qualityManager.buildQualityOptions(pi);
@@ -3047,17 +3033,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.postLoadDone = true;
     // Tracks and subtitles load beside playback: a slow subtitle list must not delay the first frame.
     const trackSetupPromise = this.trackSetup = (async () => {
-      if (this.isOfflinePlayback) {
-        // Offline: load pre-downloaded subtitles from local storage (no API)
-        await this.loadOfflineSubtitles();
-        this.loadAudioTracks();
-      } else if (!this.subs.availableSubtitles().length) {
-        // The fetch started in parallel with engine.load (Shaka + native).
-        this.subs.availableSubtitles.set(await this.itemSubtitles());
-        this.loadAudioTracks();
-      } else {
-        this.loadAudioTracks();
-      }
+      // The stream's fetch started in parallel with engine.load (Shaka + native).
+      if (!this.subs.availableSubtitles().length) this.subs.availableSubtitles.set(await this.source.subtitles());
+      this.loadAudioTracks();
       await this.autoSelectSubtitle();
     })();
     trackSetupPromise.catch((e) => console.warn('[player] track setup failed', e));
@@ -3231,7 +3209,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  stream URL carries a `?token=<JWT>` and requests use a Bearer header. */
   /** Whether this start's ABR reads the stored bandwidth: auto quality over HLS, on Shaka or the Android player. */
   private abrReadsSeed(mode: PlaybackMode): boolean {
-    if (this.isOfflinePlayback || mode === 'direct' || this.activeQualityId() !== 'auto') return false;
+    if (mode === 'direct' || this.activeQualityId() !== 'auto') return false;
     if (this.isTizen || this.isWebOs || this.isDesktopNative) return false;
     return !this.isNative || this.device.isAndroidNative();
   }
@@ -3260,7 +3238,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  session and starts ffmpeg at the resume segment (no-op if running). Skipped off HLS and offline. */
   private async prewarmCurrentStream(): Promise<void> {
     const sid = this.loader.sessionId();
-    if (!sid || this.isOfflinePlayback || this.playbackMode() === 'direct') {
+    if (!sid || this.playbackMode() === 'direct') {
       return;
     }
     // A hidden tab sees the same gap from timer throttling and nobody awaits a warm encoder; the heartbeat
@@ -3440,7 +3418,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
       return true;
     },
-    offline: () => this.isOfflinePlayback,
+    offline: () => !this.source.served,
     reading: ({ position, duration }) => {
       // The clock reads 0 until the load's seek to the resume point lands, so report where the load is headed; any true reading retires it.
       if (position > 0) this.pendingStartTime = 0;
@@ -3453,7 +3431,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       extras.episodeLabel = this.episodeTitle() || null;
       if (this.engine && !this.state.error()) {
         extras.qoe = this.qoe.current(sessionId) ?? undefined;
-        if (!this.isOfflinePlayback) this.qualityManager.rememberBandwidth(extras.qoe?.bandwidthBps);
+        if (this.source.served) this.qualityManager.rememberBandwidth(extras.qoe?.bandwidthBps);
         void this.qoe.refresh(this.engine, sessionId);
       }
       return extras;
@@ -3461,7 +3439,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     background: (beat) => {
       // The WebView is suspended in PiP and with the screen off: the native side repeats this beat meanwhile.
       const engine = this.engine;
-      if (!(engine instanceof NativeEngine) || this.isOfflinePlayback) return;
+      if (!(engine instanceof NativeEngine) || !this.source.served) return;
       return beat.token().then((token) => {
         if (token) engine.setHeartbeat({ url: beat.url, token, body: beat.body });
       });
@@ -3504,7 +3482,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.loader.abort();
     this.detachLocalOutput();
     this.savePosition();
-    const kind = this.media?.type ?? this.offlineMediaType ?? 'movie';
+    const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
     const next = this.queueCtl.nextEpisodeContext();
     const target = backTarget({
       origin: this.navHistory.originUrl,
@@ -3574,8 +3552,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   // ── Offline subtitles ──
 
   /** The downloaded subtitles of the file, in manifest order like the online list. */
-  private async offlineSubtitleOptions(): Promise<SubtitleOption[]> {
-    const task = this.dlCache.load().find((t) => t.mediaFileId === this.mediaFileId && t.status === 'ready');
+  private async offlineSubtitleOptions(task: DownloadTask | undefined): Promise<SubtitleOption[]> {
     const stored: { sub: OfflineSubtitle; url: string }[] = [];
     for (const sub of task?.offlineSubtitles ?? []) {
       // Native: file:// URI (must match preloaded URLs for track matching).
@@ -3601,18 +3578,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       hearingImpaired: sub.hearingImpaired,
       providerType: sub.providerType,
     }));
-  }
-
-  /** Subtitle configs from the pre-downloaded local VTT files (for native ExoPlayer preload). */
-  private async getOfflineSubtitleConfigs(): Promise<NativeSidecarSubtitle[]> {
-    return (await this.offlineSubtitleOptions()).map((s) => ({
-      url: s.url, language: s.language, label: s.label, forced: !!s.forced,
-    }));
-  }
-
-  /** Load offline subtitles into the subtitle picker (no API calls). */
-  private async loadOfflineSubtitles() {
-    this.subs.availableSubtitles.set(await this.offlineSubtitleOptions());
   }
 
   /** Apply the user's subtitle style to a native engine, plus the bar-clearance bump (the WebKit `::cue` shift
@@ -3662,7 +3627,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       if (engineTracks.length <= 1 || foldsTracks) {
         // Offline: don't show si-* fallback tracks — they can't be switched
         // via the engine. Only real engine-detected tracks are switchable.
-        if (this.isOfflinePlayback || streams.length <= 1) return;
+        if (!this.source.served || streams.length <= 1) return;
         this.adoptAudioTracks(
           streams.map((a, i) => ({ id: `si-${i}`, language: a.language ?? 'und', label: '' })),
         );
@@ -3725,7 +3690,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // reload marking the new audio index DEFAULT. Offline: nothing to reload.
     if (trackId.startsWith('si-') || !this.switchesAudioInPlace()) {
       this.audioSwitchPending = null;
-      if (this.isOfflinePlayback) {
+      if (!this.source.served) {
         console.warn('[player] applyAudioTrack: no backend to reload for offline playback', trackId);
         return;
       }
@@ -3835,9 +3800,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The rectangle this client should remove: only when this copy is the one
    *  playing (`videoCopyStream`) - a re-encode already cut it server-side. */
   activeCropRect(): CropRect | undefined {
-    if (this.isOfflinePlayback) return this.offlineCrop ?? undefined;
-    const pi = this.loader.info();
-    return pi?.videoCopyStream ? pi.source?.crop : undefined;
+    const info = this.source.info();
+    return info?.videoCopyStream ? info.source?.crop : undefined;
   }
 
   /** Push the black-bar rectangle onto the active engine: mpv crops
@@ -3866,10 +3830,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     return this.isDesktopNative || this.isNativeEngine();
   }
   sourceSize(): { width: number; height: number } {
-    if (this.isOfflinePlayback) {
-      return { width: this.offlineCrop?.sourceWidth ?? 0, height: this.offlineCrop?.sourceHeight ?? 0 };
-    }
-    const source = this.loader.info()?.source;
+    const source = this.source.info()?.source;
     return { width: source?.width ?? 0, height: source?.height ?? 0 };
   }
   fit(): 'contain' | 'cover' {
