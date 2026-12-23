@@ -34,13 +34,12 @@ export class PluginUiRegistryService {
     });
   }
 
-  /** Boot read: the registry stored for this server and account applies at once and is revalidated in the background;
-   *  only a first boot with nothing stored waits on the network. */
+  /** Boot read: a signed-in account opens on its stored registry, revalidated in the background;
+   *  only a signed-out boot waits on the network. */
   async boot(): Promise<void> {
     const key = this.storageKey(this.lang());
-    const stored = key ? readEntries(key) : null;
-    if (!stored) return this.load();
-    this.entriesSignal.set(stored);
+    if (!key) return this.load();
+    this.entriesSignal.set(readEntries(key) ?? []);
     void this.load(true);
   }
 

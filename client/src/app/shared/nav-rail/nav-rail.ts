@@ -13,7 +13,6 @@ import { NavContributionsService, type ResolvedNavItem } from '../../core/plugin
 import type { LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { BackgroundService } from '../../core/services/background.service';
 import { NavbarService } from '../../core/services/navbar.service';
-import { NetworkService } from '../../core/services/network.service';
 import { TvService } from '../../core/services/tv.service';
 import { icons } from '../icons';
 import { LucideIconComponent } from '../components/lucide-icon';
@@ -56,7 +55,6 @@ export class NavRailComponent {
   protected readonly brand = inject(BrandingService);
   protected readonly seasonal = inject(SeasonalService);
   protected readonly navbar = inject(NavbarService);
-  protected readonly network = inject(NetworkService);
   protected readonly tv = inject(TvService);
   private readonly router = inject(Router);
   private readonly contrib = inject(NavContributionsService);

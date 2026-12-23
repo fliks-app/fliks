@@ -21,9 +21,6 @@
             <app-season-badge class="absolute -top-3 left-2 h-4 w-4 rotate-[20deg]" />
           }
         }
-        @if (!network.isOnline()) {
-          <span class="badge badge-xs badge-warning absolute -right-1 -top-1" [attr.title]="'downloads.offline' | translate"></span>
-        }
       </span>
       <span class="rail-label text-xl font-bold">{{ brand.name() ?? ('app.name' | translate) }}</span>
     </div>

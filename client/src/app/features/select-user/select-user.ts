@@ -43,9 +43,10 @@ export class SelectUserComponent {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly serverUsers = signal<PublicUserSummary[]>([]);
+  /** Null until the roster answers. */
+  private readonly serverUsers = signal<PublicUserSummary[] | null>(null);
   readonly loading = signal(true);
-  readonly unreachable = signal(false);
+  readonly rosterMissing = computed(() => !this.loading() && this.serverUsers() === null);
   /** id of the user whose action sheet is open, or null. */
   readonly openSheetFor = signal<number | null>(null);
   /** id of the user being signed back in, or null. */
@@ -69,7 +70,7 @@ export class SelectUserComponent {
         avatar: session.user.avatar,
       });
     }
-    for (const user of this.serverUsers()) byId.set(user.id, user);
+    for (const user of this.serverUsers() ?? []) byId.set(user.id, user);
     return [...byId.values()].sort((a, b) => a.username.localeCompare(b.username));
   });
 
@@ -139,14 +140,13 @@ export class SelectUserComponent {
 
   async loadUsers() {
     this.loading.set(true);
-    this.unreachable.set(false);
     try {
       this.serverUsers.set(await this.auth.listUsersPublic());
       await this.signInInfo;
       // Picker turned off, or a hidden roster with nothing to pick: go straight to typing a username.
       if (!this.auth.userPicker() || !this.users().length) this.toLogin();
     } catch {
-      this.unreachable.set(true);
+      this.serverUsers.set(null);
     } finally {
       this.loading.set(false);
     }

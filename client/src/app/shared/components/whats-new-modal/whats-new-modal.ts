@@ -16,7 +16,7 @@ import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/services/auth.service';
 import { UsersApiService } from '../../../core/services/api/users-api.service';
 import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
-import { ServerBootService } from '../../../core/services/server-boot.service';
+import { NetworkService } from '../../../core/services/network.service';
 import { PwaAutoUpdateService } from '../../../core/services/pwa-auto-update.service';
 import { compareVersions, releaseOf } from '../../../core/utils/semver';
 import { MarkdownPipe } from '../../pipes/markdown.pipe';
@@ -89,7 +89,7 @@ export class WhatsNewModalComponent {
   private readonly api = inject(UsersApiService);
   private readonly versions = inject(ServerVersionService);
   private readonly swUpdate = inject(SwUpdate, { optional: true });
-  private readonly serverBoot = inject(ServerBootService);
+  private readonly network = inject(NetworkService);
   private readonly pwaUpdate = inject(PwaAutoUpdateService);
   private readonly dialog = viewChild<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });
   private readonly track = viewChild<ElementRef<HTMLElement>>('track');
@@ -143,7 +143,7 @@ export class WhatsNewModalComponent {
       return; // Offline: try again on the next launch.
     }
     // A booting server serves these files before its API: the reload it is waiting for shows them.
-    if (this.serverBoot.down() || this.pwaUpdate.installing()) return;
+    if (this.network.reach() !== 'online' || this.pwaUpdate.installing()) return;
     this.markSeen(id, current);
     if (!slides.length) return;
     this.slides.set(slides);

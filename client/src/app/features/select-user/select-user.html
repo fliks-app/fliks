@@ -13,7 +13,7 @@
         <span class="loading loading-spinner loading-lg"></span>
       </div>
     } @else {
-      @if (unreachable()) {
+      @if (rosterMissing()) {
         <p class="text-center text-sm text-warning">
           {{ (users().length ? 'select_user.offline_hint' : 'select_user.load_error') | translate }}
         </p>
