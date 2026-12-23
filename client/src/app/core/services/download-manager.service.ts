@@ -5,7 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService, type Episode, type Media } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
-import { isActive, type DownloadFailure, type DownloadStatus } from './download-status';
+import { isActive, type DownloadFailure, type DownloadStatus, isPausable, isTransferring, meanPercent } from './download-status';
 import { AuthService } from './auth.service';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import { DownloadSettingsService } from './download-settings.service';
@@ -128,6 +128,11 @@ export class DownloadManagerService {
     const left = rates.reduce((n, r) => n + r.secondsLeft * r.bytesPerSecond, 0);
     return { bytesPerSecond, secondsLeft: left / bytesPerSecond };
   });
+
+  readonly pausable = computed(() => this.tasks().filter((t) => !t.book && isPausable(t.status)));
+  readonly paused = computed(() => this.tasks().filter((t) => t.status === 'paused'));
+  /** Mean progress of the running transfers, in percent; null when none runs. */
+  readonly percent = computed(() => meanPercent(this.tasks().filter((t) => isTransferring(t.status))));
 
   private readonly eventsSub = merge(this.video.events, this.files.events).subscribe((e) => this.onEvent(e));
 
@@ -466,6 +471,14 @@ export class DownloadManagerService {
         return next;
       });
     }
+  }
+
+  pauseAll(): void {
+    for (const t of this.pausable()) void this.pauseDownload(t);
+  }
+
+  resumeAll(): void {
+    for (const t of this.paused()) void this.resumeDownload(t);
   }
 
   // ===== STATES =====

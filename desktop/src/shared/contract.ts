@@ -259,6 +259,18 @@ export interface DesktopNotifyLabels {
   notifications: string;
 }
 
+/** What the shell shows of the downloads, from the page's one summary. */
+export interface DesktopDownloads {
+  /** Fill of the taskbar or dock bar, 0 to 1; null draws nothing. */
+  progress: number | null;
+  /** Everything left is paused by the user: only Windows draws that. */
+  paused: boolean;
+  /** The tray tooltip; empty leaves the app's name. */
+  tooltip: string;
+  /** The tray's one download entry; absent when nothing can be paused or resumed. */
+  toggle?: { label: string; action: 'pause' | 'resume' };
+}
+
 export const NOTIFY_IPC = {
   show: 'notify:show',
   setBadge: 'notify:setBadge',
@@ -268,6 +280,9 @@ export const NOTIFY_IPC = {
   windowActive: 'notify:windowActive',
   getStatus: 'notify:getStatus',
   openSettings: 'notify:openSettings',
+  setDownloads: 'notify:setDownloads',
+  /** main → renderer */
+  downloadsToggle: 'notify:downloadsToggle',
   /** main → renderer */
   click: 'notify:click',
   active: 'notify:active',
@@ -455,6 +470,8 @@ export interface FliksDesktopApi {
   /** Resolves with what took effect: `background` stays off where there is no tray to come back from. */
   setNotifyPrefs(patch: Partial<DesktopNotifyPrefs>): Promise<DesktopNotifyPrefs>;
   setNotifyLabels(labels: DesktopNotifyLabels): Promise<void>;
+  setDownloads(downloads: DesktopDownloads): Promise<void>;
+  onDownloadsToggle(handler: (action: 'pause' | 'resume') => void): () => void;
   setMenuLabels(labels: DesktopMenuLabels): Promise<void>;
   /** Read again on each call: the user may have changed it in the OS meanwhile. */
   getNotifyStatus(): Promise<DesktopNotifyStatus>;

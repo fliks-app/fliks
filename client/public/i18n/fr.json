@@ -2663,6 +2663,8 @@
     "notif_cancel": "Annuler",
     "notif_waiting_wifi": "En attente du Wi-Fi",
     "select": "Sélectionner",
+    "queue_ready": "Prêts : {{count}}",
+    "queue_failed": "Échecs : {{count}}",
     "total_used": "{{size}} utilisés",
     "total_free": "{{size}} libres",
     "waiting_wifi": "En attente du Wi-Fi",

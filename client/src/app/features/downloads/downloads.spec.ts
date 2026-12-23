@@ -37,7 +37,7 @@ function setup(initial: DownloadTask[], isTv = false) {
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
-      { provide: DownloadManagerService, useValue: { tasks, pauseDownload: vi.fn(), resumeDownload: vi.fn(), rate: () => null, totals: () => null } },
+      { provide: DownloadManagerService, useValue: { tasks, percent: () => null, pausable: () => [], paused: () => [], rate: () => null, totals: () => null } },
       { provide: DownloadAssetsService, useValue: { refreshAllArtwork: vi.fn() } },
       { provide: OfflinePlaybackSyncService, useValue: { progressFor: () => ({ positionS: 60, percent: 40, watched: false }) } },
       { provide: DownloadNotificationService, useValue: { getFreeSpace: vi.fn().mockResolvedValue({ freeBytes: 5e9, totalBytes: 1e10 }) } },
@@ -58,8 +58,6 @@ describe('DownloadsComponent', () => {
   it('derives its rows from the manager tasks, paused ones included', () => {
     const { component } = setup([task(1, 'paused', 30), task(2, 'downloading', 5), task(3, 'ready', 100)]);
     expect(component.items().map((t) => t.id)).toEqual([1, 2, 3]);
-    expect(component.paused().map((t) => t.id)).toEqual([1]);
-    expect(component.pausable().map((t) => t.id)).toEqual([2]);
   });
 
   it('renders a paused row with its resume button, and progress as it moves', async () => {
@@ -129,7 +127,6 @@ describe('DownloadsComponent', () => {
     expect(component.items()[0].progress).toBe(60);
     tasks.set([task(1, 'ready', 100)]);
     expect(component.items()[0].status).toBe('ready');
-    expect(component.pausable()).toEqual([]);
   });
 
   it('plays a downloaded book from its row, in its reader or its player, and offers no pause on it', async () => {
