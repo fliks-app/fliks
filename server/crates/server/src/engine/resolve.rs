@@ -583,6 +583,8 @@ struct SubLocated {
     kind: Option<String>,
     age: Option<i16>,
     stored: Option<String>,
+    media_id: i32,
+    file_id: Option<i32>,
 }
 
 async fn located(st: &AppState, id: i32) -> Result<Located, Fail> {
@@ -671,11 +673,15 @@ async fn subtitle_on_disk(
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = sqlx::query_as!(
         SubLocated,
-        r#"SELECT m."libraryId" AS library_id, m.type AS kind, m."ageRating" AS age, sf."filePath" AS stored
+        r#"SELECT m."libraryId" AS library_id, m.type AS kind, m."ageRating" AS age, sf."filePath" AS stored,
+             sf."mediaId" AS media_id, sf."mediaFileId" AS file_id
            FROM subtitle_files sf
            LEFT JOIN media m ON m."id" = sf."mediaId"
-           WHERE sf."id" = $1"#,
-        id
+           WHERE sf."id" = $1
+             AND ($2::int IS NULL OR sf."mediaFileId" = $2 OR (sf."mediaFileId" IS NULL
+               AND EXISTS (SELECT 1 FROM media_files f WHERE f.id = $2 AND f."mediaId" = sf."mediaId")))"#,
+        id,
+        bound_file.map(|f| f as i32)
     )
     .fetch_optional(&st.db)
     .await?
@@ -687,23 +693,10 @@ async fn subtitle_on_disk(
         .filter(|s| !s.trim().is_empty())
         .ok_or(Fail::Denied)?;
     // The real parent stays under the media directory and the file is a regular one.
-    let (media_id, file_id, of_bound): (i32, Option<i32>, bool) = sqlx::query_as(
-        r#"SELECT s."mediaId", s."mediaFileId",
-             COALESCE(s."mediaFileId" = $2,
-               EXISTS (SELECT 1 FROM media_files f WHERE f.id = $2 AND f."mediaId" = s."mediaId"))
-           FROM subtitle_files s WHERE s.id = $1"#,
-    )
-    .bind(id)
-    .bind(bound_file.map(|f| f as i32))
-    .fetch_one(&st.db)
-    .await?;
-    if bound_file.is_some() && !of_bound {
-        return Err(Fail::Denied);
-    }
-    if let Some(f) = file_id {
+    if let Some(f) = row.file_id {
         check_file_edition(st, &vis, f).await?;
     }
-    let media = crate::subtitles::files::load_media_of(&st.db, media_id, file_id)
+    let media = crate::subtitles::files::load_media_of(&st.db, row.media_id, row.file_id)
         .await?
         .ok_or(Fail::Denied)?;
     let dirs = media.dirs("no root").map_err(|_| Fail::Denied)?;
