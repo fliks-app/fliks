@@ -105,6 +105,10 @@ export class NativeDownloadTransport implements VideoTransport {
     await this.notif.allowMobileData(String(task.id));
   }
 
+  serverDown(down: boolean): void {
+    this.notif.setServerDown(down);
+  }
+
   async remove(task: DownloadTask): Promise<void> {
     await this.notif.removeDownload(String(task.id));
   }
