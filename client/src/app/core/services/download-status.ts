@@ -1,5 +1,8 @@
-export const DOWNLOAD_STATUSES = ['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi', 'ready', 'failed'] as const;
+export const DOWNLOAD_STATUSES = ['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi', 'waiting_network', 'ready', 'failed'] as const;
 export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
+
+/** Why a download failed, when it needs the user. */
+export type DownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'unknown';
 
 /** States the native side reports on a `downloadProgress` event. */
 export type NativeDownloadState = 'queued' | 'downloading' | 'paused' | 'waiting_wifi';
@@ -15,7 +18,8 @@ export function normalizeStatus(raw: unknown): DownloadStatus {
 /** In flight: the task still has work to do or is held. */
 export const isActive = (s: DownloadStatus): boolean => s !== 'ready' && s !== 'failed';
 
-export const isPausable = (s: DownloadStatus): boolean => s === 'preparing' || s === 'queued' || s === 'downloading';
+export const isPausable = (s: DownloadStatus): boolean =>
+  s === 'preparing' || s === 'queued' || s === 'downloading' || s === 'waiting_network';
 
 /** Shows a progress bar (as opposed to held or finished). */
 export const isTransferring = (s: DownloadStatus): boolean => s === 'preparing' || s === 'downloading';

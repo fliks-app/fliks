@@ -11,7 +11,6 @@ import { DownloadNotificationService, type NativeDownloadEvent } from './downloa
 import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
-import { OfflineStorageService } from './offline-storage.service';
 import { AuthService } from './auth.service';
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
@@ -41,6 +40,7 @@ describe('DownloadManagerService native events', () => {
   beforeEach(() => {
     localStorage.clear();
     removeDownload.mockClear();
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
@@ -48,19 +48,11 @@ describe('DownloadManagerService native events', () => {
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         {
-          provide: OfflineStorageService,
-          useValue: {
-            delete: () => Promise.resolve(),
-            deleteSmallFile: () => Promise.resolve(),
-            sizeBytes: () => Promise.resolve(null),
-            has: () => Promise.resolve(false),
-          },
-        },
-        {
           provide: DownloadNotificationService,
           useValue: {
             nativeEvents: events,
             removeDownload,
+            getDownloadSize: () => Promise.resolve(1),
             setNotificationCopy: vi.fn(),
             setActivityCopy: vi.fn(),
             dismissActivity: vi.fn(),
@@ -77,7 +69,7 @@ describe('DownloadManagerService native events', () => {
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
         { provide: ServerConfigService, useValue: { serverUrl: signal('s') } },
-        { provide: NetworkService, useValue: { isOnline: () => false } },
+        { provide: NetworkService, useValue: { isOnline: () => false, reach: () => 'online', linkChanges: () => 0 } },
         { provide: PushService, useValue: { askInContext: vi.fn() } },
       ],
     });
@@ -152,7 +144,6 @@ describe('DownloadManagerService native start', () => {
         },
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
-        { provide: OfflineStorageService, useValue: {} },
         {
           provide: DownloadNotificationService,
           useValue: {
@@ -180,7 +171,7 @@ describe('DownloadManagerService native start', () => {
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
         { provide: ServerConfigService, useValue: { serverUrl: signal('s') } },
-        { provide: NetworkService, useValue: { isOnline: () => false } },
+        { provide: NetworkService, useValue: { isOnline: () => false, reach: () => 'online', linkChanges: () => 0 } },
         { provide: PushService, useValue: { askInContext: ask } },
       ],
     });
@@ -243,14 +234,11 @@ describe('DownloadManagerService native recovery', () => {
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         {
-          provide: OfflineStorageService,
-          useValue: { delete: () => Promise.resolve(), deleteSmallFile: () => Promise.resolve(), sizeBytes: () => Promise.resolve(1) },
-        },
-        {
           provide: DownloadNotificationService,
           useValue: {
             nativeEvents: new Subject(),
             removeDownload,
+            getDownloadSize: () => Promise.resolve(1),
             setNotificationCopy: vi.fn(),
             setActivityCopy: vi.fn(),
             dismissActivity: vi.fn(),
@@ -269,7 +257,7 @@ describe('DownloadManagerService native recovery', () => {
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
         { provide: ServerConfigService, useValue: { serverUrl: signal('s') } },
-        { provide: NetworkService, useValue: { isOnline: () => false } },
+        { provide: NetworkService, useValue: { isOnline: () => false, reach: () => 'online', linkChanges: () => 0 } },
         { provide: PushService, useValue: { askInContext: vi.fn() } },
       ],
     });
@@ -294,6 +282,18 @@ describe('DownloadManagerService native recovery', () => {
     cache.save([task(2, 'ready', 100)]);
     await recover();
     expect(removeDownload.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['1', '9']);
+  });
+
+  it('keeps a transfer started while the native list was read', async () => {
+    cache.save([]);
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.getDownloads = async () => {
+      cache.save([task(9, 'downloading', 1)]);
+      return [{ id: '9', progress: 1, state: 'downloading' }] as never;
+    };
+    await recover();
+    expect(removeDownload).not.toHaveBeenCalled();
+    expect(service.tasks().map((t) => t.status)).toEqual(['downloading']);
   });
 
   it('deleteAll frees every task of the account: native entry and row', async () => {

@@ -4,12 +4,13 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MusicTrackRequest } from './audio-player/music-queue';
-import { DownloadManagerService, type BookDownloadTarget } from './download-manager.service';
+import { DownloadManagerService } from './download-manager.service';
+import type { BookDownloadTarget } from './download-transport/files-download-transport';
+import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { PushService } from './push.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
-import { OfflineStorageService } from './offline-storage.service';
 import { OfflineBookStoreService } from './offline-book-store.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadNotificationService } from './download-notification.service';
@@ -52,12 +53,14 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
       { provide: StreamingApiService, useValue: streaming },
       { provide: SubtitlesApiService, useValue: {} },
       { provide: MediaService, useValue: {} },
-      { provide: OfflineStorageService, useValue: {} },
+      { provide: VIDEO_TRANSPORT, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
       { provide: OfflineBookStoreService, useValue: books },
       {
         provide: DownloadCacheService,
         useValue: {
           load: () => saved,
+          allIds: () => new Set(saved.map((t) => t.id)),
+          scopeSuffix: () => '',
           save: (t: DownloadTask[]) => (saved = t),
           remove: (id: number) => (saved = saved.filter((t) => t.id !== id)),
         },
@@ -71,7 +74,7 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
       { provide: DownloadSettingsService, useValue: { maxConcurrent: () => 3, wifiOnly: () => !!opts.wifiOnly } },
       { provide: ServerConfigService, useValue: { isNative: false, resolveUrl: (u: string) => u } },
       { provide: ImageUrls, useValue: { resolve: (u: string) => u } },
-      { provide: NetworkService, useValue: { isOnline: () => true, connectionType: () => opts.connection ?? 'unknown' } },
+      { provide: NetworkService, useValue: { isOnline: () => true, reach: () => 'online', linkChanges: () => 0, connectionType: () => opts.connection ?? 'unknown' } },
       { provide: PushService, useValue: { askInContext: vi.fn() } },
     ],
   });
@@ -218,6 +221,29 @@ describe('DownloadManagerService, book downloads', () => {
     expect(removed.every((k) => k.startsWith(`${first.id}-`))).toBe(true);
     expect(removed.length).toBeGreaterThan(0);
     expect(saved().find((t) => t.id === second.id)?.book?.files[0].key).toBe(`${second.id}-40-0.mp3`);
+  });
+
+  it('starts a resumed run once the aborted one let go, and keeps its files', async () => {
+    const { service, books, saved, settled } = setup();
+    let finish!: () => void;
+    // The native and desktop writes take no abort: the first run goes on after the pause.
+    books.storeFile.mockImplementationOnce((...a: unknown[]) => new Promise<number>((ok) => (finish = () => ((a[3] as (p: number) => void)(1), ok(50)))));
+    const task = await service.createBookDownload({ ...text, itemId: 40, family: 'audio', format: 'm4b', fileIds: [400] });
+    await settled();
+    await service.pauseDownload(task);
+    await service.resumeDownload(saved()[0]);
+    await service.pauseDownload(saved()[0]);
+    expect(books.storeFile).toHaveBeenCalledTimes(1);
+    await service.resumeDownload(saved()[0]);
+    books.remove.mockClear();
+    finish();
+    await settled();
+    await settled();
+    // Two parts for the run that goes on, after the single one the aborted run had started.
+    expect(books.storeFile).toHaveBeenCalledTimes(3);
+    expect(books.remove).toHaveBeenCalledTimes(1);
+    expect(books.remove.mock.invocationCallOrder[0]).toBeLessThan(books.storeFile.mock.invocationCallOrder[1]);
+    expect(saved()[0].status).toBe('ready');
   });
 
   it('deleting a failed task keeps the EPUB a ready task of the same item still uses', async () => {

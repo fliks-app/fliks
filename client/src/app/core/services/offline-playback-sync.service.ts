@@ -8,6 +8,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { invalidateResource } from '../interceptors/cache.interceptor';
 import { isUnreachable } from '../interceptors/error.interceptor';
 import { videoFinished } from '../utils/player.utils';
+import type { DownloadTask } from './download-cache.service';
 
 export interface PendingUpdate {
   mediaId: number;
@@ -73,6 +74,9 @@ export class OfflinePlaybackSyncService {
   private readonly _sentCount = signal(0);
   /** Positions the server has accepted from the queue since start. */
   readonly sentCount = this._sentCount.asReadonly();
+
+  /** Bumped on each write of the last positions, which live in storage only. */
+  private readonly lastKnownWrites = signal(0);
 
   private flushing: Promise<void> | null = null;
   private rerun = false;
@@ -173,6 +177,20 @@ export class OfflinePlaybackSyncService {
     const key = entryKey(mediaId, episodeId ?? undefined, itemId);
     const known = this.loadLastKnown().find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key) ?? null;
     return queued && (!known || queued.updatedAt >= known.updatedAt) ? queued : known;
+  }
+
+  /** Where this device left a download, for the list and its cards; reads signals. */
+  progressFor(task: DownloadTask): { positionS: number; percent: number; watched: boolean } {
+    this.lastKnownWrites();
+    const known = this.resumePositionFor(task.mediaId, task.episodeId, task.book?.itemId);
+    if (!known) return { positionS: 0, percent: 0, watched: false };
+    const { positionSeconds: positionS, watchedAt } = known;
+    const duration = known.durationSeconds || task.durationS || 0;
+    return {
+      positionS,
+      percent: duration ? Math.min(100, (positionS / duration) * 100) : 0,
+      watched: !!watchedAt || videoFinished(positionS, duration),
+    };
   }
 
   /** A "watched" the server has not had for this item: a newer position sent first would get it dropped. */
@@ -297,5 +315,6 @@ export class OfflinePlaybackSyncService {
 
   private saveLastKnown(entries: PendingUpdate[]) {
     this.write(LAST_KNOWN_KEY, entries);
+    this.lastKnownWrites.update((n) => n + 1);
   }
 }
