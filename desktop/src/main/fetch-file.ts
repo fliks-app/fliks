@@ -102,8 +102,8 @@ async function refusal(res: Response): Promise<DownloadError> {
     return new DownloadError(message, body.includes('download_quota_reached') ? 'quota' : 'unknown');
   }
   res.body.resume();
-  // Still at download capacity after the retries: a slot frees by itself.
-  if (res.status === 429) return new DownloadError(message, 'network');
+  // The server is full, relocating or restarting, retries spent: a wait.
+  if ([429, 502, 503, 504].includes(res.status)) return new DownloadError(message, 'network');
   const gone = res.status === 404 || res.status === 410;
   return new DownloadError(message, res.status === 401 || res.status === 403 ? 'refused' : gone ? 'file_gone' : 'unknown');
 }
