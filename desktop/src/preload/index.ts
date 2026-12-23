@@ -76,6 +76,12 @@ const api: FliksDesktopApi = {
   getNotifyPrefs: () => ipcRenderer.invoke(NOTIFY_IPC.getPrefs),
   setNotifyPrefs: (patch) => ipcRenderer.invoke(NOTIFY_IPC.setPrefs, patch),
   setNotifyLabels: (labels) => ipcRenderer.invoke(NOTIFY_IPC.setLabels, labels),
+  setDownloads: (downloads) => ipcRenderer.invoke(NOTIFY_IPC.setDownloads, downloads),
+  onDownloadsToggle: (handler) => {
+    const listener = (_e: unknown, action: 'pause' | 'resume') => handler(action);
+    ipcRenderer.on(NOTIFY_IPC.downloadsToggle, listener);
+    return () => ipcRenderer.removeListener(NOTIFY_IPC.downloadsToggle, listener);
+  },
   setMenuLabels: (labels) => ipcRenderer.invoke(MENU_IPC.setLabels, labels),
   getNotifyStatus: () => ipcRenderer.invoke(NOTIFY_IPC.getStatus),
   openNotifySettings: () => ipcRenderer.invoke(NOTIFY_IPC.openSettings),

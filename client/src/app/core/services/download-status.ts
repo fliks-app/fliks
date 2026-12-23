@@ -30,6 +30,10 @@ export const isPausable = (s: DownloadStatus): boolean =>
 /** Shows a progress bar (as opposed to held or finished). */
 export const isTransferring = (s: DownloadStatus): boolean => s === 'preparing' || s === 'downloading';
 
+/** Mean progress of a set, in whole percent; null for an empty one. */
+export const meanPercent = (tasks: readonly DownloadTask[]): number | null =>
+  tasks.length ? Math.round(tasks.reduce((n, t) => n + t.progress, 0) / tasks.length) : null;
+
 /** The held state a native event names, or null while it is transferring. */
 export function heldStatus(state?: string): DownloadStatus | null {
   return state === 'queued' || state === 'paused' || state === 'waiting_wifi' || state === 'waiting_network' ? state : null;

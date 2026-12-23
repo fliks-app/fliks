@@ -1,4 +1,4 @@
-import type { DesktopNotification, DesktopNotificationAction, DesktopNotifyLabels, DesktopNotifyPrefs } from '../../shared/contract.ts';
+import type { DesktopDownloads, DesktopNotification, DesktopNotificationAction, DesktopNotifyLabels, DesktopNotifyPrefs } from '../../shared/contract.ts';
 
 const MAX_TEXT = 1000;
 const MAX_ACTIONS = 2;
@@ -57,6 +57,20 @@ export function parseNotification(v: unknown): DesktopNotification {
 export function parseBadge(v: unknown): number {
   if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error('invalid badge');
   return Math.min(v as number, 9999);
+}
+
+export function parseDownloads(v: unknown): DesktopDownloads {
+  const o = v as Partial<DesktopDownloads>;
+  const p = o?.progress;
+  if (p !== null && !(typeof p === 'number' && p >= 0 && p <= 1)) throw new Error('invalid progress');
+  const toggle = o.toggle;
+  if (toggle && toggle.action !== 'pause' && toggle.action !== 'resume') throw new Error('invalid toggle');
+  return {
+    progress: p,
+    paused: o.paused === true,
+    tooltip: text(o.tooltip, 200),
+    ...(toggle ? { toggle: { label: text(toggle.label, 100), action: toggle.action } } : {}),
+  };
 }
 
 export function parsePrefsPatch(v: unknown): Partial<DesktopNotifyPrefs> {

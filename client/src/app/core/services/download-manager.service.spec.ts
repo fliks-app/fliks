@@ -93,6 +93,16 @@ describe('DownloadManagerService states', () => {
     expect(service.tasks()[0].failure).toBe(failure);
   });
 
+  it('sums up what runs, what can be paused and what is, and pauses or resumes all of it', async () => {
+    const { video, service } = await setup([task(1, 'downloading', 40), task(2, 'downloading', 20), task(3, 'paused', 90)]);
+    expect([service.percent(), service.pausable().map((t) => t.id), service.paused().map((t) => t.id)]).toEqual([30, [1, 2], [3]]);
+    service.pauseAll();
+    service.resumeAll();
+    await settle();
+    expect(video.pause.mock.calls.map(([t]) => t.id)).toEqual([1, 2]);
+    expect(video.resume.mock.calls.map(([t]) => t.id)).toContain(3);
+  });
+
   it('holds running transfers in offline mode and resumes them after, the paused one aside', async () => {
     const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
     network.setOfflineMode(true);

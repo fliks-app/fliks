@@ -2647,6 +2647,8 @@
     "notif_cancel": "Abbrechen",
     "notif_waiting_wifi": "Warten auf WLAN",
     "select": "Auswählen",
+    "queue_ready": "{{count}} bereit",
+    "queue_failed": "{{count}} fehlgeschlagen",
     "total_used": "{{size}} belegt",
     "total_free": "{{size}} frei",
     "waiting_wifi": "Warten auf WLAN",

@@ -5,13 +5,13 @@ import { handle, none } from '../ipc-handle.ts';
 import { appendLog } from '../log-file.ts';
 import { winAddon } from '../smtc-win.ts';
 import { NOTIFY_IPC } from '../../shared/contract.ts';
-import type { DesktopNotification, DesktopNotificationAction, DesktopNotifyLabels, DesktopNotifyPrefs } from '../../shared/contract.ts';
+import type { DesktopDownloads, DesktopNotification, DesktopNotificationAction, DesktopNotifyLabels, DesktopNotifyPrefs } from '../../shared/contract.ts';
 import { setStartAtLogin, startedAtLogin } from './autostart.ts';
 import { saneSize, readCapped } from './image.ts';
 import { hasStatusNotifierHost } from './status-notifier.ts';
 import { loadLabels, loadPrefs, saveLabels, savePrefs } from './prefs.ts';
 import { macNotificationsAllowed, notifyStatus, openNotifySettings } from './status.ts';
-import { parseBadge, parseLabels, parseNotification, parsePrefsPatch } from './validate.ts';
+import { parseBadge, parseDownloads, parseLabels, parseNotification, parsePrefsPatch } from './validate.ts';
 
 /** What the notifier needs from the platform's window code; handed over once the window exists. */
 export interface NotifyHost {
@@ -19,6 +19,8 @@ export interface NotifyHost {
   hide(): void;
   /** Windows: the taskbar overlay; null clears it. */
   setOverlay?(icon: Electron.NativeImage | null, description: string): void;
+  /** The taskbar or dock bar; a negative value removes it. */
+  setProgress?(value: number, mode: 'normal' | 'paused'): void;
   sendToPage(channel: string, payload: unknown): void;
 }
 
@@ -63,6 +65,7 @@ export class Notifier {
   private tray: Tray | null = null;
   private menuOpen = false;
   private active = true;
+  private downloads: DesktopDownloads = { progress: null, paused: false, tooltip: '' };
   private readonly live = new Map<string, Electron.Notification>();
   private readonly shown = new Set<Electron.Notification>();
 
@@ -82,6 +85,7 @@ export class Notifier {
     handle(NOTIFY_IPC.windowActive, none, () => this.active);
     handle(NOTIFY_IPC.getStatus, none, () => notifyStatus());
     handle(NOTIFY_IPC.openSettings, none, () => openNotifySettings());
+    handle(NOTIFY_IPC.setDownloads, (a): [DesktopDownloads] => [parseDownloads(a[0])], (d) => this.setDownloads(d));
   }
 
   /** Closing the window hides it instead of quitting, but only with a tray to come back from. */
@@ -148,12 +152,30 @@ export class Notifier {
   private setLabels(labels: DesktopNotifyLabels): void {
     this.labels = labels;
     saveLabels(labels);
+    this.refreshMenu();
+  }
+
+  private setDownloads(downloads: DesktopDownloads): void {
+    const before = this.downloads.toggle;
+    this.downloads = downloads;
+    const { progress, paused } = downloads;
+    const hidden = progress === null || (paused && process.platform !== 'win32');
+    this.host?.setProgress?.(hidden ? -1 : progress, paused ? 'paused' : 'normal');
+    this.tray?.setToolTip(downloads.tooltip || app.getName());
+    // Rebuilding closes an open menu on some desktops: only when its entry changes.
+    if (before?.label !== downloads.toggle?.label) this.refreshMenu();
+  }
+
+  /** Windows builds its menu when it opens. */
+  private refreshMenu(): void {
     if (process.platform !== 'win32') this.tray?.setContextMenu(Menu.buildFromTemplate(this.items()));
   }
 
   private items(): { label: string; click: () => void }[] {
+    const { toggle } = this.downloads;
     return [
       { label: this.labels.open, click: () => this.show() },
+      ...(toggle ? [{ label: toggle.label, click: () => this.host?.sendToPage(NOTIFY_IPC.downloadsToggle, toggle.action) }] : []),
       { label: this.labels.quit, click: () => app.quit() },
     ];
   }
@@ -167,7 +189,7 @@ export class Notifier {
     if (this.tray || !this.trayIcon || !(await this.hasTrayHost())) return;
     const size = process.platform === 'darwin' ? 18 : 32;
     this.tray = new Tray(nativeImage.createFromPath(this.trayIcon).resize({ width: size, height: size }));
-    this.tray.setToolTip(app.getName());
+    this.tray.setToolTip(this.downloads.tooltip || app.getName());
     // Windows draws this menu in its own style, like the taskbar's; Electron's is drawn by Chromium.
     if (process.platform === 'win32') this.tray.on('right-click', () => void this.popupWinMenu());
     else this.tray.setContextMenu(Menu.buildFromTemplate(this.items()));
