@@ -1,6 +1,6 @@
 //! Senders and dispatch: one POST per matching connection, 10 s timeout, one retry after 5 s.
 use super::db::{self, Connection};
-use crate::{outbound, vetted};
+use crate::outbound;
 use fliks_domain::notifications::{Body, build_request, status_error};
 use reqwest::{Url, header::CONTENT_TYPE};
 use serde_json::{Map, Value};
@@ -67,38 +67,29 @@ async fn deliver(
         text,
         transient: true,
     };
-    let mut url = Url::parse(&req.url).map_err(|_| permanent(UNREACHABLE.into()))?;
-    // By hand: reqwest drops `Authorization` on the http to https upgrade, a token endpoint needs it kept.
-    for _ in 0..=outbound::MAX_REDIRECTS {
-        let mut r = outbound::no_redirect_client()
-            .post(url.clone())
-            .timeout(TIMEOUT);
-        for (k, v) in &req.headers {
-            r = r.header(*k, v);
-        }
-        r = match &req.body {
-            Body::Json(v) => r.json(v),
-            // axios sends a string body as a form.
-            Body::Text(t) => r
-                .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(t.clone()),
-        };
-        let res = r.send().await.map_err(|e| transient(describe(e)))?;
-        if let Some(next) = vetted::next_hop(&url, res.status(), res.headers())
-            && outbound::follows(&url, &next)
-        {
-            url = next;
-            continue;
-        }
-        return match status_error(&conn.typ, res.status().as_u16()) {
-            None => Ok(()),
-            Some(text) => Err(Failure {
-                text,
-                transient: res.status().is_server_error(),
-            }),
-        };
+    let url = Url::parse(&req.url).map_err(|_| permanent(UNREACHABLE.into()))?;
+    let mut r = outbound::no_redirect_client().post(url).timeout(TIMEOUT);
+    for (k, v) in &req.headers {
+        r = r.header(*k, v);
     }
-    Err(permanent("Too many redirects".into()))
+    r = match &req.body {
+        Body::Json(v) => r.json(v),
+        // axios sends a string body as a form.
+        Body::Text(t) => r
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(t.clone()),
+    };
+    let r = r.build().map_err(|e| transient(describe(e)))?;
+    let res = outbound::execute_following(r)
+        .await
+        .map_err(|e| transient(describe(e)))?;
+    match status_error(&conn.typ, res.status().as_u16()) {
+        None => Ok(()),
+        Some(text) => Err(Failure {
+            text,
+            transient: res.status().is_server_error(),
+        }),
+    }
 }
 
 /// Spawned: sends to every enabled connection subscribed to `event`. A failing sender affects

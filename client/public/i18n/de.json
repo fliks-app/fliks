@@ -3268,7 +3268,7 @@
       "requests_imported_other": "{{count}} Anfragen importiert",
       "watch_history": {
         "section": "Wiedergabeverlauf",
-        "description": "Gesehene Filme und Episoden von Ihren Medienservern importieren.",
+        "description": "Gesehene Filme und Episoden von deinen Medienservern importieren.",
         "empty": "Noch kein Medienserver.",
         "import_btn": "Verlauf importieren",
         "import_started": "Import für „{{name}}“ gestartet",

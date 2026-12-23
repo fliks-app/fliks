@@ -76,6 +76,15 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
         .unwrap_or("")
         .to_owned();
     match mode {
+        "moved" => {
+            return Response::builder()
+                .status(307)
+                .header("location", uri.path().replace("/moved/", "/jfonly/"))
+                .body(Body::empty())
+                .unwrap();
+        }
+        "jfonly" if !jellyfin => return json_res(401, json!({})),
+        "html" => return json_res(200, json!(["not plex"])),
         "401" => return json_res(401, json!({})),
         "500" => return json_res(500, json!({})),
         "hit" => {
@@ -690,6 +699,12 @@ async fn test_connection_modes(pool: PgPool) {
         (json!(false), Some("Request failed with status code 401"))
     );
     assert_eq!(check("500").await.1["ok"], false);
+    for (kind, mode, ok) in [("jellyfin", "moved", true), ("plex", "html", false)] {
+        let id = add_kind(&c, kind, mode, &[], true).await;
+        let uri = format!("/api/media-servers/{id}/test");
+        let (_, b) = call(&c, "POST", &uri, &c.admin, None).await;
+        assert_eq!(b["ok"], ok, "{kind} {mode}: {b}");
+    }
     let (_, b) = check("redirect").await;
     assert_eq!(b["ok"], false, "a cross-host redirect is a failure");
     assert!(
@@ -1260,7 +1275,7 @@ async fn a_plex_import_reads_each_account_its_own_way(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(mapped, ["1", "42", "43"]);
+    assert_eq!(mapped, ["42", "43", "m1:1"]);
 }
 
 /// Without plex.tv the watched items still come from the play history.

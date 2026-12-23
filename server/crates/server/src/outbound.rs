@@ -1,5 +1,6 @@
 //! HTTP client and URL helpers shared by the importers and the media servers (`importers.md` rules 37-39, 46).
-use reqwest::{Client, Url, redirect};
+use crate::vetted;
+use reqwest::{Client, Request, Response, Url, redirect};
 use std::{sync::OnceLock, time::Duration};
 
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -9,7 +10,7 @@ pub const MAX_REDIRECTS: usize = 5;
 
 /// Follows a redirect only to the scheme, host and port of the previous URL, or the https upgrade of an
 /// `http` URL on its default port, so `X-Api-Key` never leaves the host. reqwest drops `Authorization`
-/// on the upgrade (the port changes): a caller that sends one follows by hand with `no_redirect_client` and `follows`.
+/// on the upgrade (the port changes): a caller that sends one uses `execute_following`.
 pub fn client() -> &'static Client {
     static C: OnceLock<Client> = OnceLock::new();
     C.get_or_init(|| {
@@ -38,6 +39,22 @@ pub fn no_redirect_client() -> &'static Client {
             .build()
             .expect("outbound client")
     })
+}
+
+/// Follows by hand the redirects `follows` allows, keeping method, body and `Authorization`.
+pub async fn execute_following(mut req: Request) -> reqwest::Result<Response> {
+    for _ in 0..MAX_REDIRECTS {
+        let again = req.try_clone();
+        let from = req.url().clone();
+        let res = no_redirect_client().execute(req).await?;
+        let to = vetted::next_hop(&from, res.status(), res.headers()).filter(|t| follows(&from, t));
+        let (Some(mut next), Some(to)) = (again, to) else {
+            return Ok(res);
+        };
+        *next.url_mut() = to;
+        req = next;
+    }
+    no_redirect_client().execute(req).await
 }
 
 /// Whether a redirect from `from` to `to` may be followed.

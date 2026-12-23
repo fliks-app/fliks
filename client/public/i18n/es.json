@@ -3268,7 +3268,7 @@
       "requests_imported_other": "{{count}} solicitudes importadas",
       "watch_history": {
         "section": "Historial de visionado",
-        "description": "Importar películas y episodios vistos desde sus servidores multimedia.",
+        "description": "Importar películas y episodios vistos desde tus servidores multimedia.",
         "empty": "Aún no hay servidor multimedia.",
         "import_btn": "Importar el historial",
         "import_started": "Importación iniciada para «{{name}}»",

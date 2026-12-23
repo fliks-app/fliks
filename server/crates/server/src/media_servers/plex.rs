@@ -1,6 +1,7 @@
 //! Plex provider and watch-history import (`docs/spec/media-servers.md` rules 8, 11, 30-34).
 use super::{
     db::Server,
+    emby::text,
     import::{Caches, Plan, Stats, episode_item, movie_item, user_for, write},
 };
 use crate::outbound::{ITEM_TIMEOUT, LIST_TIMEOUT, TEST_TIMEOUT, base_url, client, error_text};
@@ -18,6 +19,7 @@ const PAGE: usize = 500;
 /// The server account id of the owner; every other account carries its plex.tv id.
 const OWNER: i64 = 1;
 const PLEX_TV: &str = "https://plex.tv";
+const JSON: &str = "application/json";
 /// Metadata type numbers.
 const MOVIE: u8 = 1;
 const SHOW: u8 = 2;
@@ -42,14 +44,6 @@ pub struct Item {
     pub views: i64,
     pub viewed_at: Option<i64>,
     pub added_at: Option<i64>,
-}
-
-fn text(v: &Value) -> Option<String> {
-    match v {
-        Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(n.to_string()),
-        _ => None,
-    }
 }
 
 fn int(v: &Value) -> Option<i64> {
@@ -135,13 +129,15 @@ pub fn plan(item: &Item, now: DateTime<Utc>) -> Option<Plan> {
 fn shared_users(xml: &str) -> Result<Vec<(i64, String, String)>, String> {
     let bad = |e: &dyn std::fmt::Display| format!("Response is not XML: {e}");
     let mut reader = Reader::from_str(xml);
-    let mut out = vec![];
+    let (mut out, mut container) = (vec![], false);
     loop {
         let e = match reader.read_event().map_err(|e| bad(&e))? {
             Event::Start(e) | Event::Empty(e) => e,
-            Event::Eof => return Ok(out),
+            Event::Eof if container => return Ok(out),
+            Event::Eof => return Err("Response is not a MediaContainer".into()),
             _ => continue,
         };
+        container |= e.local_name().as_ref() == "MediaContainer";
         if e.local_name().as_ref() != "SharedServer" {
             continue;
         }
@@ -173,13 +169,14 @@ impl Conn {
     async fn send(
         &self,
         url: String,
+        accept: &str,
         page: Option<usize>,
         timeout: Duration,
     ) -> Result<String, String> {
         let mut rb = client()
             .get(url)
             .timeout(timeout)
-            .header("Accept", "application/json")
+            .header("Accept", accept)
             .header("X-Plex-Client-Identifier", "fliks");
         if let Some(t) = &self.token {
             rb = rb.header("X-Plex-Token", t);
@@ -207,11 +204,14 @@ impl Conn {
         timeout: Duration,
     ) -> Result<Value, String> {
         let body = self
-            .send(format!("{}{path}", self.base), page, timeout)
+            .send(format!("{}{path}", self.base), JSON, page, timeout)
             .await?;
         let mut v: Value =
             serde_json::from_str(&body).map_err(|e| format!("Response is not JSON: {e}"))?;
-        Ok(v["MediaContainer"].take())
+        match v.get_mut("MediaContainer") {
+            Some(c) if c.is_object() => Ok(c.take()),
+            _ => Err("Not a Plex server".into()),
+        }
     }
 
     /// Every entry of the paged list `name` at `path`.
@@ -242,7 +242,7 @@ impl Conn {
 
     pub async fn refresh_library(&self) -> Result<(), String> {
         let url = format!("{}/library/sections/all/refresh", self.base);
-        self.send(url, None, ITEM_TIMEOUT).await.map(drop)
+        self.send(url, JSON, None, ITEM_TIMEOUT).await.map(drop)
     }
 
     /// The items of one type in every library of `section_type` this token sees.
@@ -288,6 +288,7 @@ impl Conn {
             .all(&path, "Metadata")
             .await?
             .iter()
+            .filter(|h| h["type"] == "movie" || h["type"] == "episode")
             .filter_map(|h| {
                 let key = text(&h["ratingKey"])?;
                 if !seen.insert(key.clone()) {
@@ -311,18 +312,30 @@ impl Conn {
     }
 }
 
-/// Each shared user's own server token; plex.tv is the only source of them.
-async fn shared(conn: &Conn, plex_tv: &str) -> Result<Vec<(i64, String, String)>, String> {
-    let machine = conn.get("/identity", None, ITEM_TIMEOUT).await?;
-    let machine = machine["machineIdentifier"]
+async fn machine_id(conn: &Conn) -> Result<String, String> {
+    let identity = conn.get("/identity", None, ITEM_TIMEOUT).await?;
+    identity["machineIdentifier"]
         .as_str()
         .filter(|m| !m.is_empty() && m.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-        .ok_or("no machineIdentifier")?;
+        .map(Into::into)
+        .ok_or_else(|| "no machineIdentifier".into())
+}
+
+/// Each shared user's own server token; plex.tv is the only source of them.
+async fn shared(
+    conn: &Conn,
+    plex_tv: &str,
+    machine: &str,
+) -> Result<Vec<(i64, String, String)>, String> {
     let url = format!(
         "{}/api/servers/{machine}/shared_servers",
         plex_tv.trim_end_matches('/')
     );
-    shared_users(&conn.send(url, None, ITEM_TIMEOUT).await?)
+    shared_users(
+        &conn
+            .send(url, "application/xml", None, ITEM_TIMEOUT)
+            .await?,
+    )
 }
 
 /// Imports the owner's and every account's history; an account or library listing failure is the error.
@@ -349,8 +362,11 @@ pub async fn import_server(
         })
         .filter(|(id, _)| *id > 0)
         .collect();
+    let machine = machine_id(&conn)
+        .await
+        .map_err(|e| format!("listUsers failed: {e}"))?;
     let mut stats = Stats::default();
-    let tokens = shared(&conn, plex_tv.unwrap_or(PLEX_TV))
+    let tokens = shared(&conn, plex_tv.unwrap_or(PLEX_TV), &machine)
         .await
         .unwrap_or_else(|e| {
             tracing::warn!("watch-history import: plex.tv users: {e}");
@@ -378,7 +394,13 @@ pub async fn import_server(
     let by_key: HashMap<&str, &Item> = library.iter().map(|i| (i.key.as_str(), i)).collect();
     let mut caches = Caches::default();
     for (account, name) in &accounts {
-        let Some(user) = user_for(db, server, &account.to_string(), name, &mut stats).await else {
+        // The owner is id 1 on every server: its mapping must not follow the row to another one.
+        let external = if *account == OWNER {
+            format!("{machine}:{account}")
+        } else {
+            account.to_string()
+        };
+        let Some(user) = user_for(db, server, &external, name, &mut stats).await else {
             continue;
         };
         let own;
@@ -506,5 +528,6 @@ mod tests {
             shared_users(xml).unwrap(),
             vec![(42, "a & b".to_owned(), "t".to_owned())]
         );
+        assert!(shared_users(r#"{"errors":[]}"#).is_err());
     }
 }

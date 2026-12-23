@@ -1,5 +1,7 @@
 //! Emby and Jellyfin provider (`docs/spec/media-servers.md` rules 8, 11, 14): same API family, token header and item routes differ.
-use crate::outbound::{ITEM_TIMEOUT, LIST_TIMEOUT, TEST_TIMEOUT, base_url, client, error_text};
+use crate::outbound::{
+    ITEM_TIMEOUT, LIST_TIMEOUT, TEST_TIMEOUT, base_url, client, error_text, execute_following,
+};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use std::time::Duration;
@@ -41,7 +43,7 @@ pub struct Item {
     pub premiere: Option<String>,
 }
 
-fn text(v: &Value) -> Option<String> {
+pub fn text(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -96,7 +98,12 @@ impl Conn {
                 rb.header("X-Emby-Token", t)
             };
         }
-        let res = rb.send().await.map_err(error_text)?;
+        let res = if self.jellyfin {
+            execute_following(rb.build().map_err(error_text)?).await
+        } else {
+            rb.send().await
+        }
+        .map_err(error_text)?;
         if !res.status().is_success() {
             return Err(format!(
                 "Request failed with status code {}",

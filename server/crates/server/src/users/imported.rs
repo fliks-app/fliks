@@ -1,4 +1,4 @@
-//! Accounts created by the Seerr and Emby importers, reached through `user_external_ids` only.
+//! Accounts created by the Seerr and media-server importers, reached through `user_external_ids` only.
 use super::db::{add_library_access, username_taken};
 use sqlx::{PgExecutor, PgPool};
 
