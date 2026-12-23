@@ -2436,7 +2436,8 @@
     "secret_required": "Clave obligatoria.",
     "secret_will_clear": "El valor guardado se eliminará al guardar.",
     "label_colon": "{{label}}:",
-    "back": "Atrás"
+    "back": "Atrás",
+    "undo": "Deshacer"
   },
   "connectivity": {
     "leave_offline_mode": "Salir del modo sin conexión",

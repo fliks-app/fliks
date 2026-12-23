@@ -2436,7 +2436,8 @@
     "secret_required": "Clé requise.",
     "secret_will_clear": "La valeur enregistrée sera supprimée à l'enregistrement.",
     "label_colon": "{{label}} :",
-    "back": "Retour"
+    "back": "Retour",
+    "undo": "Annuler"
   },
   "connectivity": {
     "leave_offline_mode": "Quitter le mode hors ligne",
@@ -2691,7 +2692,7 @@
     "quality_offline": "Connectez-vous au serveur pour choisir une qualité",
     "trip": {
       "title": "Prêt à partir",
-      "away": "Vous partez combien de temps ?",
+      "away": "Vous partez combien de temps ?",
       "hours": "{{count}} h",
       "started": "Téléchargements lancés",
       "needs_server": "Nécessite le serveur",

@@ -74,7 +74,7 @@ describe('CompanionFilesModalComponent', () => {
     const msg = confirm.confirm.mock.calls[0][0].message as string;
     expect(msg).toContain('file_info.companions_shared_warning');
     expect(msg).toContain('file_info.companions_pair_note');
-    expect(cmp.formatSize(0)).toBe('0 B');
+    expect(cmp.formatSize(0)).toBe('0\u00a0B');
   });
 
   it('shows the primary import button above the list only with an import permission', async () => {
