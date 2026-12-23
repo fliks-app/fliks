@@ -4807,4 +4807,56 @@ describe('PlayerComponent: watching while it downloads', () => {
     await flush();
     expect([play.mock.calls.length, pause.mock.calls.length]).toEqual([1, 0]);
   });
+
+  it('ends on the card, without a retry, when nothing of the copy plays offline', async () => {
+    const { h, c, playLocal, network } = await partial();
+    network(false);
+    for (const run of [
+      { from: 0, played: false, back: false },
+      { from: 3000, played: false, back: true },
+    ]) {
+      h.state.error.set(null);
+      playLocal(undefined);
+      c.copyRun = run;
+      await c.recovery.recoverFromLostSession('other');
+      expect(h.state.error()?.userMessage).toBe('player.offline_not_found');
+      expect(c.canRetry()).toBe(false);
+    }
+  });
+
+  it('counts a copy as played once the watched playhead moves past its start', async () => {
+    const { h, c, playLocal } = await partial();
+    playLocal(PART);
+    c.copyRun = { from: 60, played: false, back: false };
+    Object.assign(h.engine, { currentTime: 62, duration: 7200 });
+    h.state.videoStarted.set(true);
+    h.state.loading.set(false);
+    h.state.paused.set(false);
+    c.watchPlayhead();
+    expect(c.copyRun.played).toBe(true);
+  });
+
+  it('keeps waiting for a copy that played, or that can still step back', async () => {
+    const { h, c, playLocal, network } = await partial();
+    network(false);
+    playLocal(PART);
+    for (const run of [
+      { from: 0, played: true, back: false },
+      { from: 60, played: false, back: false },
+    ]) {
+      c.recovery.clearEpisode();
+      c.copyRun = run;
+      await c.recovery.recoverFromLostSession('other');
+      expect([h.state.error(), h.state.recovering()]).toEqual([null, true]);
+    }
+  });
+
+  it('knows offline mode from a lost network, and leaves it on demand', async () => {
+    const { c } = await partial();
+    const set = vi.fn();
+    c.network = { reach: () => 'offline_mode', setOfflineMode: set };
+    expect(c.offlineByChoice()).toBe(true);
+    c.leaveOfflineMode();
+    expect(set).toHaveBeenCalledWith(false);
+  });
 });
