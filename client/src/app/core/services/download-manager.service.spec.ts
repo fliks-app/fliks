@@ -248,6 +248,17 @@ describe('DownloadManagerService queued without the server', () => {
     TestBed.resetTestingModule();
   });
 
+  it.each([
+    ['one download', 'original'],
+    ['a batch', '1080p'],
+  ])('reads "original" as the file itself for %s', async (how, quality) => {
+    const { service, prepare } = await setup([]);
+    if (how === 'a batch') await service.createMany([{ mediaId: 1, mediaFileId: 20, title: 'T', type: 'movie', posterUrl: null }], 'original');
+    else await service.createDownload(10, 'original', 'T');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare.mock.calls[0][0].quality).toBe(quality);
+  });
+
   it('keeps a download the server did not answer and starts it by itself', async () => {
     const { video, prepare, states, create } = await setup();
     prepare.mockRejectedValueOnce(noAnswer);
