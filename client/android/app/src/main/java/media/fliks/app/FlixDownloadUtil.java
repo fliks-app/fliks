@@ -120,13 +120,19 @@ public class FlixDownloadUtil {
             if (playable != null) data.put("playableUntilS", (double) playable);
         }
         if (download.state == Download.STATE_FAILED) {
-            data.put("failure", retryPrefs(ctx).getString("failure." + download.request.id, "unknown"));
+            data.put("failure", failureCode(ctx, download.request.id));
         }
         return data;
     }
 
+    /** Why a failed download stopped, as `failureOf` kept it. */
+    static String failureCode(Context ctx, String id) {
+        return retryPrefs(ctx).getString("failure." + id, "unknown");
+    }
+
     /** The client's failure codes; `network` is a wait, not a failure. */
     private static String failureOf(Exception error) {
+        boolean unanswered = false;
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
                 HttpDataSource.InvalidResponseCodeException http = (HttpDataSource.InvalidResponseCodeException) cause;
@@ -136,8 +142,9 @@ public class FlixDownloadUtil {
                 return http.responseCode == 409 && bodyContains(http, "download_quota_reached") ? "quota" : "unknown";
             }
             if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return "no_space";
+            unanswered |= cause instanceof HttpDataSource.HttpDataSourceException;
         }
-        return error instanceof HttpDataSource.HttpDataSourceException ? "network" : "unknown";
+        return unanswered ? "network" : "unknown";
     }
 
     private static android.content.SharedPreferences retryPrefs(Context ctx) {
@@ -226,6 +233,7 @@ public class FlixDownloadUtil {
                     if (download.state == Download.STATE_COMPLETED) {
                         clearRetries(appContext, download.request.id);
                         FlixDownloadNetwork.forget(appContext, download.request.id);
+                        FlixPlayableLength.forget(download.request.id);
                         DownloadNotificationPlugin.emitEvent("downloadComplete", data);
                     } else if (download.state == Download.STATE_FAILED) {
                         DownloadNotificationPlugin.emitEvent("downloadFailed", data);
@@ -301,7 +309,9 @@ public class FlixDownloadUtil {
         if (restart) {
             restarting.add(request.id);
             DownloadService.sendRemoveDownload(ctx, FlixDownloadService.class, request.id, /* foreground= */ false);
-            DownloadService.sendAddDownload(ctx, FlixDownloadService.class, request, /* foreground= */ false);
+            DownloadService.sendAddDownload(
+                ctx, FlixDownloadService.class, request, FlixDownloadNetwork.stopReason(ctx, request.id), /* foreground= */ false
+            );
         } else {
             // A relocation is a wait: said so if the app restarts before the requeue runs.
             retryPrefs(ctx).edit().putString("failure." + request.id, "network").apply();

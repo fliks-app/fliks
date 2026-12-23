@@ -31,6 +31,8 @@ const task = (id: number, status: DownloadTask['status'], progress = 0): Downloa
   createdAt: '',
 });
 
+const EXPIRED_URL = `https://s/master.m3u8?token=x.${btoa(JSON.stringify({ iat: 0, exp: 1 }))}.y`;
+
 describe('DownloadManagerService native events', () => {
   const events = new Subject<NativeDownloadEvent>();
   const removeDownload = vi.fn(() => Promise.resolve());
@@ -103,6 +105,12 @@ describe('DownloadManagerService native events', () => {
     expect(service.tasks()[0].status).toBe('waiting_network');
     events.next({ type: 'failed', id: '1', progress: 20, failure: 'no_space' });
     expect(service.tasks()[0]).toMatchObject({ status: 'failed', failure: 'no_space' });
+  });
+
+  it('waits on a refusal of an expired URL, met live', () => {
+    cache.save([{ ...task(1, 'downloading', 10), hlsUrl: EXPIRED_URL }]);
+    events.next({ type: 'failed', id: '1', progress: 10, failure: 'refused' });
+    expect(service.tasks()[0].status).toBe('waiting_network');
   });
 
   it('ignores a late progress tick once the task is ready', () => {
@@ -301,6 +309,24 @@ describe('DownloadManagerService native recovery', () => {
     await recover();
     expect(removeDownload).not.toHaveBeenCalled();
     expect(service.tasks().map((t) => t.status)).toEqual(['waiting_network', 'paused']);
+  });
+
+  it('waits on a refusal of an expired URL, met while the app was closed', async () => {
+    cache.save([{ ...task(1, 'downloading', 30), hlsUrl: EXPIRED_URL }]);
+    TestBed.inject(DownloadNotificationService).getDownloads = async () => [
+      { id: '1', progress: 30, state: 'failed', failure: 'refused' as const },
+    ];
+    await recover();
+    expect(service.tasks()[0].status).toBe('waiting_network');
+  });
+
+  it('plays a running copy as far as it goes', async () => {
+    const running = { ...task(1, 'downloading', 30), hlsUrl: 'https://s/master.m3u8' };
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.getDownloads = async () => [{ id: '1', progress: 30, state: 'downloading', playableUntilS: 90 }];
+    expect(await service.localSource(running)).toEqual({ url: 'https://s/master.m3u8', playableUntilS: 90 });
+    notif.getDownloads = async () => [{ id: '1', progress: 0, state: 'queued' }];
+    expect(await service.localSource(running)).toBeNull();
   });
 
   it('keeps a transfer started while the native list was read', async () => {

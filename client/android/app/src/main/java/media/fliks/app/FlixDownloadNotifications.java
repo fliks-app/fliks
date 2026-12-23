@@ -137,8 +137,9 @@ final class FlixDownloadNotifications {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         int id = itemId(d.request.id);
-        if (d.state == Download.STATE_COMPLETED || d.state == Download.STATE_FAILED) {
-            boolean ok = d.state == Download.STATE_COMPLETED;
+        boolean ok = d.state == Download.STATE_COMPLETED;
+        // A cut network is a wait: the app says so and starts the download again.
+        if (ok || d.state == Download.STATE_FAILED && !"network".equals(FlixDownloadUtil.failureCode(ctx, d.request.id))) {
             nm.notify(id, base(ctx, id)
                 .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(titleOf(ctx, d))
