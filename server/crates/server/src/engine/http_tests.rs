@@ -1005,13 +1005,23 @@ mod resolve {
                 "another file, {purpose}"
             );
         }
-        for purpose in ["sprite", "subtitle", "live", "probe"] {
+        for purpose in ["sprite", "live", "probe"] {
             assert_eq!(
                 ask(token(w.file), w.file, purpose).await.1,
                 denied(),
                 "{purpose}"
             );
         }
+        assert_eq!(
+            ask(token(w.file), w.file, "subtitle").await.1["format"],
+            "embedded"
+        );
+        assert_eq!(
+            ask(token(w.file), w.loose, "subtitle").await.1,
+            denied(),
+            "another file, subtitle"
+        );
+        a_bound_token_reads_the_subtitles_of_its_file_only(&w, token(w.file)).await;
         let now = chrono::Utc::now().timestamp();
         let forged = |claims: serde_json::Value| {
             jsonwebtoken::encode(
@@ -1038,6 +1048,41 @@ mod resolve {
             .await
             .unwrap();
         assert_eq!(ask(token(w.file), w.file, "download").await.1, denied());
+    }
+
+    /// Its own file's subtitle and its media's file-less one open; another file's or media's do not.
+    async fn a_bound_token_reads_the_subtitles_of_its_file_only(w: &World, token: String) {
+        let lib: i32 = sqlx::query_scalar("SELECT id FROM libraries")
+            .fetch_one(&w.c.pool)
+            .await
+            .unwrap();
+        let other: i32 = sqlx::query_scalar(r#"INSERT INTO media (title, type, "libraryId", "folderName") VALUES ('N', 'movie', $1, 'Movie') RETURNING id"#)
+            .bind(lib)
+            .fetch_one(&w.c.pool)
+            .await
+            .unwrap();
+        let add = |media: Option<i32>, file: Option<i32>| {
+            sqlx::query_scalar::<_, i32>(
+                r#"INSERT INTO subtitle_files (language, "providerType", "filePath", "mediaId", "mediaFileId")
+                   VALUES ('en', 'disk', 'Movie/a.fr.SRT', COALESCE($1, (SELECT "mediaId" FROM media_files WHERE id = $3)), $2) RETURNING id"#,
+            )
+            .bind(media)
+            .bind(file)
+            .bind(w.file)
+            .fetch_one(&w.c.pool)
+        };
+        let cases = [
+            (w.subtitle, true),
+            (add(None, Some(w.file)).await.unwrap(), true),
+            (add(None, Some(w.missing)).await.unwrap(), false),
+            (add(Some(other), None).await.unwrap(), false),
+        ];
+        for (id, own) in cases {
+            for (credential, allowed) in [(token.as_str(), own), (w.member.1.as_str(), true)] {
+                let body = json!({"mediaId": w.file, "credential": credential, "purpose": "subtitle", "subtitleId": id});
+                assert_eq!(resolve(w, body).await.1["allow"], allowed, "subtitle {id}");
+            }
+        }
     }
 
     #[sqlx::test(migrations = false)]
