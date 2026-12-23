@@ -73,7 +73,8 @@ export class TripPlanService {
         if (!rung) return 'unavailable';
         return rung.estimatedSize > 0 ? rung.estimatedSize : 'unknown';
       })
-      .catch((): TripSize => 'unavailable');
+      // A passing error must not drop the title, nor leave a hole in a series.
+      .catch((): TripSize => 'unknown');
   }
 
   private async pendingBytes(): Promise<number> {
