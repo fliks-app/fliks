@@ -1,9 +1,12 @@
 //! `info/*`, `:id/edl` and the session stop (spec rules 25-30).
-use super::{edl, engine_err, file::resolve_file};
+use super::{
+    db, edl, engine_err,
+    file::{ResolvedFile, resolve_file},
+};
 use crate::{
     http::{
         AppError,
-        auth::{FileBoundAuthed, StreamAuthed},
+        auth::{Authed, FileBoundAuthed, StreamAuthed},
         validate::PathParams,
     },
     presence::parse_source_fps,
@@ -89,20 +92,45 @@ pub async fn edl(
 ) -> Result<Json<Value>, AppError> {
     a.covers(id)?;
     let file = resolve_file(&st, Some(&a.auth), id).await?;
-    let ranges: Vec<EdlRange> = if a.auth.user.edl_enabled {
-        let fps = file
-            .info
-            .as_ref()
-            .and_then(|i| i.video.first())
-            .and_then(|v| v.frame_rate.as_deref())
-            .and_then(parse_source_fps);
-        edl::read(&st, &file.absolute, fps)
-            .await
-            .unwrap_or_default()
-    } else {
-        vec![]
+    Ok(Json(
+        json!({"ranges": edl_ranges(&st, &a.auth, &file).await}),
+    ))
+}
+
+async fn edl_ranges(st: &AppState, a: &Authed, file: &ResolvedFile) -> Vec<EdlRange> {
+    if !a.user.edl_enabled {
+        return vec![];
+    }
+    let fps = file
+        .info
+        .as_ref()
+        .and_then(|i| i.video.first())
+        .and_then(|v| v.frame_rate.as_deref())
+        .and_then(parse_source_fps);
+    edl::read(st, &file.absolute, fps).await.unwrap_or_default()
+}
+
+/// Markers, chapters and sidecar ranges of one file, for a stored copy that does not have them.
+#[utoipa::path(get, path = "/api/stream/{mediaFileId}/timeline", responses((status = 200)))]
+pub async fn timeline(
+    State(st): State<AppState>,
+    a: FileBoundAuthed,
+    PathParams(id): PathParams<i64>,
+) -> Result<Json<Value>, AppError> {
+    a.covers(id)?;
+    let file = resolve_file(&st, Some(&a.auth), id).await?;
+    // A failed read is an error here: the client keeps the answer for good.
+    let (markers, chapters) = match file.item_id {
+        Some(item) => (
+            db::markers(&st.db, item).await?,
+            db::chapters(&st.db, item, file.id).await?,
+        ),
+        None => (None, vec![]),
     };
-    Ok(Json(json!({"ranges": ranges})))
+    let edl = edl_ranges(&st, &a.auth, &file).await;
+    Ok(Json(
+        json!({"markers": markers, "chapters": chapters, "edl": edl}),
+    ))
 }
 
 /// Keyframe times of the stored scan on the container timeline, for engines whose seeks land on one.

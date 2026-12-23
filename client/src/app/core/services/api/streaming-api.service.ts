@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import type { StemMode } from '../audio-player/stem-mix';
 import { AuthService } from '../auth.service';
@@ -603,6 +603,31 @@ export class StreamingApiService {
       }),
     );
     return res.keyframes ?? [];
+  }
+
+  /** Markers and chapters of one file; null on a server without the route. */
+  async getTimeline(mediaFileId: number): Promise<Pick<PlaybackInfoResponse, 'markers' | 'chapters'> | null> {
+    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.downloadTimeline))) return null;
+    return firstValueFrom(
+      this.http.get<Pick<PlaybackInfoResponse, 'markers' | 'chapters'>>(`/api/stream/${mediaFileId}/timeline`, {
+        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+      }),
+    );
+  }
+
+  /** False when the server has no seek previews of this file. */
+  async hasThumbnails(mediaFileId: number): Promise<boolean> {
+    try {
+      await firstValueFrom(
+        this.http.get(`/api/stream/${mediaFileId}/thumbnails/sprite.json`, {
+          context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        }),
+      );
+      return true;
+    } catch (e) {
+      if ((e as HttpErrorResponse).status === 404) return false;
+      throw e;
+    }
   }
 
   async getEdl(mediaFileId: number): Promise<EdlRange[]> {

@@ -17,12 +17,14 @@ import { NetworkService } from './network.service';
 
 /** Runs the fetch of task 5 over `rows`; returns the task, the subtitle URLs fetched and the keys dropped. */
 async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string> } = {}) {
+  const hasThumbnails = vi.fn(async () => !!opts.previews);
+  const getTimeline = vi.fn(async () => ({ markers: { intro: { startSeconds: 1, endSeconds: 8 } }, chapters: [] }));
   let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
   const fetched: string[] = [];
   const deleted: string[] = [];
   const sidecars = {
     save: async (url: string, key: string) => {
-      if (key.startsWith('sprite')) return !!opts.previews;
+      if (key.startsWith('sprite')) return true;
       fetched.push(url);
       opts.onStore?.();
       return !opts.fails?.has(url);
@@ -43,6 +45,8 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
           getSubtitleDownloadUrl: (_: number, id: number) => `ext-${id}/download`,
           getThumbnailMetadataUrl: (id: number) => `thumbs-${id}.json`,
           getThumbnailSpriteUrl: (id: number) => `thumbs-${id}.jpg`,
+          hasThumbnails,
+          getTimeline,
         },
       },
       { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
@@ -60,7 +64,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
   });
   const service = TestBed.inject(DownloadAssetsService);
   await service.fetch(5);
-  return { service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0] };
+  return { service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0], hasThumbnails, getTimeline };
 }
 
 describe('DownloadAssetsService', () => {
@@ -78,6 +82,15 @@ describe('DownloadAssetsService', () => {
     expect(fetched).toEqual(['ext-2.vtt']);
     expect(current().offlineSubtitles?.map((s) => s.key)).toEqual(['sub-9-1', 'sub-9-2']);
     expect(current().subtitlesComplete).toBe(true);
+  });
+
+  it('fills the timeline once and asks a file without previews once per launch', async () => {
+    const { service, current, hasThumbnails, getTimeline } = await fetchAssets([]);
+    expect(current().offlineMarkers?.intro?.endSeconds).toBe(8);
+    expect(current().chapters).toEqual([]);
+    await service.fetch(5);
+    expect(hasThumbnails).toHaveBeenCalledTimes(1);
+    expect(getTimeline).toHaveBeenCalledTimes(1);
   });
 
   it('records the seek previews of a file that has them', async () => {

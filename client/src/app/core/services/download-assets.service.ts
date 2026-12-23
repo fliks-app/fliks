@@ -16,7 +16,7 @@ import { type ImageSize, ImageUrls } from '../pipes/resolve-url.pipe';
 import { sharesFile } from './download-transport/download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 
-/** What the player needs beside the media: subtitles, seek previews, artwork. A call fetches what is still missing. */
+/** What the player needs beside the media: subtitles, previews, timeline, artwork. A call fetches what is still missing. */
 @Injectable({ providedIn: 'root' })
 export class DownloadAssetsService {
   private readonly video = inject(VIDEO_TRANSPORT);
@@ -34,6 +34,8 @@ export class DownloadAssetsService {
 
   /** The last fetch of each task: a call made while one runs looks again after it. */
   private readonly runs = new Map<number, Promise<void>>();
+  /** Files the server has no previews of: not asked again before the next launch. */
+  private readonly withoutPreviews = new Set<number>();
 
   /** Best effort: a file that fails is left out until the next call, the download goes on. */
   fetch(taskId: number): Promise<void> {
@@ -49,13 +51,15 @@ export class DownloadAssetsService {
 
   private async fetchMissing(taskId: number): Promise<void> {
     const task = this.find(taskId);
-    if (!task?.mediaId || !task.mediaFileId || task.book || (task.subtitlesComplete && task.spriteKey)) return;
+    if (!task?.mediaId || !task.mediaFileId || task.book) return;
+    const previewsSettled = !!task.spriteKey || this.withoutPreviews.has(task.mediaFileId);
+    if (task.subtitlesComplete && task.chapters && previewsSettled) return;
     // The native file download is not held back by the offline interceptor.
     if (this.network.reach() === 'offline_mode') return;
     try {
       // The sidecar URLs carry this token, which a restart of the app forgets.
       await this.auth.ensureStreamToken(task.mediaFileId);
-      await Promise.all([this.subtitles(task), this.previews(task)]);
+      await Promise.all([this.subtitles(task), this.previews(task), this.timeline(task)]);
     } catch (e) {
       console.warn('[DL] Failed to fetch offline files:', e);
     }
@@ -91,12 +95,24 @@ export class DownloadAssetsService {
   }
 
   private async previews(task: DownloadTask): Promise<void> {
-    if (task.spriteKey) return;
+    if (task.spriteKey || this.withoutPreviews.has(task.mediaFileId)) return;
+    // Asked first: a failed file write does not say whether there is anything to fetch.
+    if (!(await this.api.hasThumbnails(task.mediaFileId))) {
+      this.withoutPreviews.add(task.mediaFileId);
+      return;
+    }
     const key = this.spriteKeyOf(task);
-    // The metadata first: a file without previews answers 404 there.
     if ((await this.save(task, this.api.getThumbnailMetadataUrl(task.mediaFileId), `${key}-meta`)) !== true) return;
     if ((await this.save(task, this.api.getThumbnailSpriteUrl(task.mediaFileId), key)) !== true) return;
     this.patch(task.id, () => ({ spriteKey: key }));
+  }
+
+  /** For a copy that did not store it at the start: an older download, a desktop original. */
+  private async timeline(task: DownloadTask): Promise<void> {
+    if (task.chapters) return;
+    const read = await this.api.getTimeline(task.mediaFileId);
+    if (!read) return;
+    this.patch(task.id, () => ({ offlineMarkers: read.markers ?? undefined, chapters: read.chapters ?? [] }));
   }
 
   /** What an offline copy of a subtitle is: text as WebVTT; a bitmap, for an engine that loads one as a file,
