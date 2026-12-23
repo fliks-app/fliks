@@ -1,3 +1,28 @@
+## Des téléchargements plus solides
+![La page Téléchargements](downloads.webp)
+La page Téléchargements montre ce qui est en cours, ce que vous avez commencé et ce qui est sur l'appareil.
+
+### Pendant le téléchargement
+- Lancez la lecture avant la fin. Sans connexion, les applis téléphone et ordinateur lisent la partie déjà reçue.
+- Une connexion perdue ne fait plus échouer un téléchargement : il attend, puis reprend tout seul.
+
+### Avant de partir
+- Dans Téléchargements, ouvrez Plus, puis Préparer un voyage, et indiquez combien de temps vous partez.
+- Fliks choisit ce que vous avez commencé et vos prochains épisodes, selon la place restante. Décochez ce que vous ne voulez pas.
+
+### Faire de la place
+- Sélectionnez la barre de stockage pour ouvrir Libérer de l'espace : vous y trouvez ce que vous avez vu et ce que vous n'avez pas ouvert depuis 60 jours.
+- Activez-y Supprimer après visionnage pour effacer chaque vidéo terminée. C'est désactivé par défaut.
+
+## Fliks sans connexion
+![L'accueil en mode hors ligne](offline.webp)
+Quand le serveur est injoignable, l'Accueil et vos bibliothèques montrent ce qui est sur l'appareil.
+
+### Comment ça marche
+- Le passage se fait tout seul, et le retour aussi dès que le serveur répond. Votre progression lui est alors envoyée.
+- Pour n'utiliser que ce qui est sur l'appareil, activez Mode hors ligne dans le menu de votre compte.
+- Cela marche sur téléphone, tablette, ordinateur et dans le navigateur. Pas sur TV.
+
 ## Se connecter avec une clé d'accès
 ![La section Clés d'accès des paramètres du compte](passkeys.webp)
 Connectez-vous avec votre empreinte, votre visage ou le code de votre appareil, sans mot de passe.

@@ -1,3 +1,28 @@
+## Zuverlässigere Downloads
+![Die Seite Downloads](downloads.webp)
+Die Seite Downloads zeigt, was gerade geladen wird, was Sie begonnen haben und was auf dem Gerät ist.
+
+### Während des Downloads
+- Starten Sie die Wiedergabe, bevor ein Download fertig ist. Ohne Verbindung spielen die Apps für Smartphone und Computer den schon geladenen Teil ab.
+- Eine verlorene Verbindung lässt einen Download nicht mehr scheitern: Er wartet und läuft dann von selbst weiter.
+
+### Vor der Abreise
+- Öffnen Sie unter Downloads Mehr, dann Reise vorbereiten, und geben Sie an, wie lange Sie weg sind.
+- Fliks wählt, was Sie begonnen haben, und Ihre nächsten Folgen, soweit der Platz reicht. Entfernen Sie das Häkchen bei allem, was Sie nicht möchten.
+
+### Platz schaffen
+- Wählen Sie die Speicheranzeige, um Speicher freigeben zu öffnen: Dort steht, was Sie gesehen und was Sie seit 60 Tagen nicht geöffnet haben.
+- Aktivieren Sie dort Nach dem Ansehen entfernen, um jedes fertig gesehene Video zu löschen. Das ist standardmäßig deaktiviert.
+
+## Fliks ohne Verbindung
+![Die Startseite im Offline-Modus](offline.webp)
+Ist der Server nicht erreichbar, zeigen die Startseite und Ihre Bibliotheken, was auf dem Gerät ist.
+
+### So funktioniert es
+- Der Wechsel geschieht von selbst, auch zurück, sobald der Server antwortet. Ihr Fortschritt wird dann an ihn gesendet.
+- Um nur zu nutzen, was auf dem Gerät ist, aktivieren Sie Offline-Modus in Ihrem Kontomenü.
+- Das geht auf Smartphone, Tablet, Computer und im Browser. Nicht auf dem TV.
+
 ## Mit einem Passkey anmelden
 ![Der Bereich Passkeys in den Kontoeinstellungen](passkeys.webp)
 Melden Sie sich mit Fingerabdruck, Gesicht oder der PIN Ihres Geräts an, ganz ohne Passwort.
