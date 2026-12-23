@@ -12,6 +12,7 @@ import { SseService } from '../../core/services/sse.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
+import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { DownloadProgressService } from '../../core/services/download-progress.service';
 import { RecommendService } from '../../core/services/recommend.service';
@@ -111,6 +112,7 @@ export function videoSpecProviders(
     { provide: ConfirmationService, useValue: {} },
     { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
     { provide: DownloadManagerService, useValue: services.downloadManager ?? { tasks: signal([]) } },
+    { provide: DownloadActionsService, useValue: {} },
     { provide: DownloadAssetsService, useValue: { refreshArtwork: () => Promise.resolve() } },
     { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
     { provide: TrackingModalService, useValue: { open: vi.fn() } },

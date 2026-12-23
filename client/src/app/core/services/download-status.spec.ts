@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DOWNLOAD_STATUSES, heldStatus, isActive, isPausable, isTransferring, normalizeStatus, nothingStartedKey } from './download-status';
+import type { DownloadTask } from './download-cache.service';
+import { DOWNLOAD_STATUSES, describeStatus, heldStatus, isActive, isPausable, isTransferring, normalizeStatus, nothingStartedKey } from './download-status';
 
 describe('download status', () => {
   it('maps the statuses saved before the union onto it', () => {
@@ -31,5 +32,30 @@ describe('download status', () => {
     expect(nothingStartedKey(3, 3)).toBe('downloads.already_downloaded');
     expect(nothingStartedKey(1, 3)).toBe('downloads.nothing_new');
     expect(nothingStartedKey(0, 0)).toBe('downloads.nothing_new');
+  });
+});
+
+describe('describeStatus', () => {
+  const task = (status: DownloadTask['status'], change: Partial<DownloadTask> = {}) =>
+    ({ id: 1, status, progress: 10, ...change }) as DownloadTask;
+  const actions = (t: DownloadTask, online = true) => describeStatus(t, online).actions;
+
+  it('offers play while a video downloads: from the server online, else from the part on the device', () => {
+    expect(actions(task('downloading'))).toContain('play');
+    expect(actions(task('downloading'), false)).not.toContain('play');
+    expect(actions(task('downloading', { playableUntilS: 60 }), false)).toContain('play');
+    expect(actions(task('downloading', { book: {} as DownloadTask['book'] }))).toEqual(['remove']);
+    expect(actions(task('failed'))).toEqual(['retry', 'remove']);
+  });
+
+  it('gives each held state its own way out', () => {
+    expect(actions(task('paused'), false)).toEqual(['resume', 'remove']);
+    expect(actions(task('waiting_wifi'), false)).toEqual(['mobile_data', 'remove']);
+    expect(actions(task('waiting_network'), false)).toEqual(['pause', 'remove']);
+  });
+
+  it('gives the reason of a failure only when the platform said one', () => {
+    expect(describeStatus(task('failed', { failure: 'refused' }), true).reasonKey).toBe('downloads.failure_refused');
+    expect(describeStatus(task('failed', { failure: 'unknown' }), true).reasonKey).toBeNull();
   });
 });

@@ -775,10 +775,14 @@ export function downloadFor(tasks: readonly DownloadTask[], mediaFileId: number,
 export function remainingLabel(remainingSeconds: number, translate: TranslateService): string | null {
   const rem = Math.floor(remainingSeconds);
   if (rem <= 0) return null;
-  const h = Math.floor(rem / 3600);
-  const m = Math.floor((rem % 3600) / 60);
-  const suffix = translate.instant('media_info.remaining');
-  return h > 0 ? `${h}h${String(m).padStart(2, '0')} ${suffix}` : `${m}min ${suffix}`;
+  return `${hoursMinutes(rem)} ${translate.instant('media_info.remaining')}`;
+}
+
+/** "1h05" or "12min". */
+export function hoursMinutes(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${m}min`;
 }
 
 /** A hair past the keyframe: the pipeline lands on the last one at or before the target, so rounding must not fall short. */

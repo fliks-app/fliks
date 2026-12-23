@@ -101,6 +101,11 @@
   @if (!tv.isTv()) {
     <ng-container *ngTemplateOutlet="seasonToolbar" />
   }
+  @if (seasonDownloads().length) {
+    <div class="card border border-panel-edge bg-panel p-3">
+      <app-download-status [tasks]="seasonDownloads()" [group]="true" />
+    </div>
+  }
   <ng-template #seasonToolbar>
   <div appTvRow class="flex items-center gap-1 sm:gap-2">
     @if (seasonColumn && selSeason && isSeasonTabVisible(selSeason)) {
@@ -429,7 +434,7 @@
                 [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : null"
                 [progressPercent]="episodeProgress()[ep.id]"
                 [transferPercent]="episodeTransferPercent(ep)"
-                [downloadState]="downloadStateOf(ep)"
+                [download]="downloadOf(ep)"
                 [link]="episodeRoute(ep)"
                 [playlistMediaId]="m.id"
                 [playlistEpisodeId]="ep.id"
@@ -517,7 +522,7 @@
             [status]="watchedEpisodeIds().has(ep.id) ? 'watched' : null"
             [progressPercent]="episodeProgress()[ep.id]"
             [transferPercent]="episodeTransferPercent(ep)"
-            [downloadState]="downloadStateOf(ep)"
+            [download]="downloadOf(ep)"
             [acquisition]="episodeFacts(ep)"
             [link]="episodeRoute(ep)"
             [playlistMediaId]="m.id"

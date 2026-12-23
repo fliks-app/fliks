@@ -22,7 +22,8 @@ import {
 } from '../../../core/services/player-settings.service';
 import { TrackManagerService, matchRememberedSubtitle, type LaunchTracks } from '../../../core/services/track-manager.service';
 import { TvService } from '../../../core/services/tv.service';
-import type { DownloadStatus } from '../../../core/services/download-status';
+import type { DownloadTask } from '../../../core/services/download-cache.service';
+import { DownloadStatusComponent } from '../download-status/download-status';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
@@ -123,6 +124,7 @@ interface AudioTrack {
     HeroProgressComponent,
     DropdownMenuComponent,
     DropdownOptionComponent,
+    DownloadStatusComponent,
     ProgressBadgeComponent,
     TvRowDirective,
     TvSelectDirective,
@@ -259,8 +261,8 @@ export class DetailHeroComponent {
   readonly scopedLeaving = input<string[]>([]);
   /** False when the title has no metadata-provider id; defaults to what `media` says. */
   readonly identified = input<boolean | null>(null);
-  /** Download of the file on screen; null when none (a failed one counts as none). */
-  readonly download = input<{ status: DownloadStatus; progress: number } | null>(null);
+  /** Download of the file on screen, null when none. */
+  readonly download = input<DownloadTask | null>(null);
   /** True iff every downloaded episode of non-special seasons is watched; series have no PlaybackState row. */
   readonly seriesFullyWatched = input<boolean>(false);
   /** Whether the viewer likes the title, or the episode on screen. */
