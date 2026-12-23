@@ -20,7 +20,7 @@ const TASKS = [
   dl(4, 'Unfinished', { status: 'downloading' }),
 ];
 
-function setup(layout: 'rails' | 'grid', kinds: string[] | null = null) {
+function setup(layout: 'rails' | 'grid', kinds: string[] | null = null, watched = false) {
   TestBed.configureTestingModule({
     providers: [
       provideTranslateService(),
@@ -31,9 +31,9 @@ function setup(layout: 'rails' | 'grid', kinds: string[] | null = null) {
       },
       {
         provide: OfflinePlaybackSyncService,
-        useValue: { progressFor: (t: DownloadTask) => ({ percent: t.id === 1 ? 40 : 0, watched: false }) },
+        useValue: { progressFor: (t: DownloadTask) => ({ percent: t.id === 1 ? 40 : 0, watched }) },
       },
-      { provide: OfflineViewService, useValue: { deviceOnly: () => true, showEverything: vi.fn() } },
+      { provide: OfflineViewService, useValue: { showEverything: vi.fn() } },
     ],
   });
   const fixture = TestBed.createComponent(DeviceLibraryComponent);
@@ -52,6 +52,11 @@ describe('DeviceLibraryComponent', () => {
       ['home.next_episodes', ['Series']],
       ['search.filter_movies', ['Fresh']],
     ]);
+  });
+
+  it('keeps a show watched to its end on a rail of its own', () => {
+    const { component } = setup('rails', ['series'], true);
+    expect(component.rails().map((r) => r.titleKey)).toEqual(['search.filter_series']);
   });
 
   it('narrows a library to its kinds and searches titles and episodes', () => {

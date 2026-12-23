@@ -1,5 +1,5 @@
 <div appTvSection [appDefaultFocus]="defaultFocus()" focusKey="home" focusIdAttr="data-home-focus">
-@if (offline.deviceOnly()) {
+@if (deviceOnly()) {
   <app-device-library layout="rails" />
 } @else {
 <!-- Present from the first frame while the zone is on, so nothing under it moves when the picks arrive. -->

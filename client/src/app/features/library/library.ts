@@ -230,6 +230,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   protected readonly offline = inject(OfflineViewService);
+  protected readonly deviceOnly = this.offline.pageView(() => this.list.all().length > 0);
   private readonly mediaStart = inject(MediaStartService);
   private readonly socialApi = inject(SocialApiService);
   private readonly likesApi = inject(LikesApiService);
@@ -733,7 +734,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
     // Resolve library by name
     if (!this.allLibraries.length) {
-      this.allLibraries = await this.librariesApi.listMine({ known: true });
+      this.allLibraries = await this.librariesApi.listMine({ known: true }).catch(() => []);
     }
 
     let lib = this.allLibraries.find((l) => l.name === name);

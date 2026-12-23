@@ -101,7 +101,9 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly serverVersion = inject(ServerVersionService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
-  protected readonly offline = inject(OfflineViewService);
+  protected readonly deviceOnly = inject(OfflineViewService).pageView(
+    () => this.continueWatching().length > 0 || this.libraries().length > 0,
+  );
   private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
   private readonly mediaStart = inject(MediaStartService);
@@ -268,7 +270,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   );
 
   /** The carousel holds its place until its picks answer; an empty answer gives the place back. */
-  protected readonly showHero = computed(() => !this.offline.deviceOnly() && this.heroVisible() && (!this.featuredLoaded() || this.featured().length > 0));
+  protected readonly showHero = computed(() => !this.deviceOnly() && this.heroVisible() && (!this.featuredLoaded() || this.featured().length > 0));
   /** Wherever the top bar shows, the carousel picture runs under it, so home is a hero page from its first frame. */
   readonly heroChrome = computed(() =>
     this.showHero() && this.navbar.mobileNavbarVisible() ? { host: this.heroHost, brand: true } : null,

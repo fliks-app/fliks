@@ -1,6 +1,6 @@
 @if (imageUrl()) {
   <img
-    [src]="imageUrl()! | resolveUrl: (mode() === 'backdrop' ? 'medium' : 'thumb')"
+    [cachedSrc]="imageUrl()! | resolveUrl: (mode() === 'backdrop' ? 'medium' : 'thumb')"
     [alt]="titleText()"
     class="w-full h-full object-cover"
     loading="lazy"

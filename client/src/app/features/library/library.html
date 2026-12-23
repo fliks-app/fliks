@@ -1,5 +1,10 @@
-@if (offline.deviceOnly()) {
-  <app-device-library layout="grid" [kinds]="library()?.mediaTypes ?? null" />
+@if (deviceOnly()) {
+  <!-- Its kinds say what to list, so nothing is listed before the library is known. -->
+  @if (library(); as lib) {
+    <app-device-library layout="grid" [kinds]="lib.mediaTypes" />
+  } @else if (!loading()) {
+    <app-empty-state icon="cloud-off" [title]="'media_detail.unreachable_title' | translate" />
+  }
 } @else {
 <div
   [appDefaultFocus]="defaultFocus()"

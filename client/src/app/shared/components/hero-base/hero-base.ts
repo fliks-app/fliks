@@ -12,6 +12,7 @@ import { HeroMetaRowComponent, type HeroChip } from './hero-meta-row';
 import { HeroPosterComponent } from '../hero-poster/hero-poster';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { SynopsisComponent } from '../synopsis/synopsis';
+import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 export type { HeroChip };
 
@@ -21,7 +22,6 @@ export function heroDesktopLayout() {
   const mdUp = mediaQuerySignal(MD_BREAKPOINT_QUERY);
   return computed(() => device.isTv() || mdUp());
 }
-import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 /** The hero every title page shares, library or preview: cover or fanart, title, facts row, synopsis and the slots a page fills.
  *  Slots: `heroMeta` (before the meta row), `heroTags` (after it), `heroActions` (the button row), `heroStatus` (under it), and the default one. */

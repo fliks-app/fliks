@@ -9,6 +9,7 @@ import {
 import { MetadataService } from '../../../core/services/api/metadata.service';
 import { MediaType } from '../../../core/enums/media-type.enum';
 import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
+import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 /** Per-process metadata detail cache so `app-request-poster` instances on one row share one round-trip; holds the in-flight promise to avoid races. */
 const detailsCache = new Map<
@@ -18,7 +19,7 @@ const detailsCache = new Map<
 
 @Component({
   selector: 'app-request-poster',
-  imports: [ResolveUrlPipe],
+  imports: [CachedSrcDirective, ResolveUrlPipe],
   host: { class: 'block w-full h-full min-h-0' },
   templateUrl: './request-poster.html',
 })

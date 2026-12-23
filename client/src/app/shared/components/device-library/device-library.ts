@@ -15,6 +15,7 @@ import { MediaCardComponent } from '../media-card/media-card';
 /** One card: what it shows and the file a tap plays. */
 export interface DeviceTile {
   key: string;
+  entry: DownloadEntry['kind'];
   kind: string;
   title: string;
   subtitle?: string;
@@ -62,12 +63,14 @@ export class DeviceLibraryComponent {
     const tiles = this.tiles();
     const started = tiles.filter((t) => t.percent > 0 && !t.watched);
     const fresh = tiles.filter((t) => !started.includes(t));
-    const singles = fresh.filter((t) => t.key.startsWith('m'));
+    const singles = fresh.filter((t) => t.entry === 'movie');
+    const shows = fresh.filter((t) => t.entry === 'show');
     return [
       { titleKey: 'home.continue_watching', tiles: started },
-      { titleKey: 'home.next_episodes', tiles: fresh.filter((t) => t.key.startsWith('s') && !t.watched) },
+      { titleKey: 'home.next_episodes', tiles: shows.filter((t) => !t.watched) },
       { titleKey: 'search.filter_movies', tiles: singles.filter((t) => !t.task.book) },
-      { titleKey: 'search.filter_music', tiles: fresh.filter((t) => t.key.startsWith('a')) },
+      { titleKey: 'search.filter_series', tiles: shows.filter((t) => t.watched) },
+      { titleKey: 'search.filter_music', tiles: fresh.filter((t) => t.entry === 'album') },
       { titleKey: 'books_search.filter_books', tiles: singles.filter((t) => t.task.book) },
     ].filter((r) => r.tiles.length);
   });
@@ -99,6 +102,7 @@ export class DeviceLibraryComponent {
     const { percent, watched } = this.sync.progressFor(task);
     return {
       key: entryKey(e),
+      entry: e.kind,
       kind: kindOfTask(task),
       title,
       subtitle,

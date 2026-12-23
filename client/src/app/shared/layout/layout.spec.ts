@@ -419,6 +419,16 @@ describe('LayoutComponent nav — characterisation (data, not pixels)', () => {
     });
   });
 
+  it('native phone without the server: the fourth cell is Downloads, and neither search nor more is left', async () => {
+    const fixture = await createFixture({ ...NATIVE_PHONE, reach: 'server_down' });
+    expect(dockItems(fixture.nativeElement).map((i) => [i.label, i.href])).toEqual([
+      ['nav.home', '/'],
+      ['nav.section_library', null],
+      ['downloads.title', '/downloads'],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-chrome-fab]')).toBeNull();
+  });
+
   it('native phone: the more-sheet holds everything not pinned to the dock', async () => {
     const fixture = await createFixture(NATIVE_PHONE);
     fixture.componentInstance.bottomMenuOpen.set(true);
