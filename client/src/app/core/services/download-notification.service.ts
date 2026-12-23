@@ -161,7 +161,7 @@ export class DownloadNotificationService {
     DownloadNotification.setMaxConcurrentDownloads({ max }).catch(() => {});
   }
 
-  /** Both daemons apply it at once; iOS restarts the running transfers. */
+  /** Both daemons apply it at once; iOS carries the running transfers over to new tasks. */
   setWifiOnly(enabled: boolean): void {
     if (!this.isNative || !DownloadNotification) return;
     DownloadNotification.setWifiOnly({ enabled }).catch(() => {});
