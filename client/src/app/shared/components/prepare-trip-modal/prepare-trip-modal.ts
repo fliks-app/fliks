@@ -13,13 +13,13 @@ import { nothingStartedKey } from '../../../core/services/download-status';
 import { hoursMinutes } from '../../../core/utils/player.utils';
 import { formatBytes } from '../../utils/download-format';
 
-/** "Ready to leave": how long away, what to take for it, one button. */
+/** "Prepare a trip": how long away, what to take for it, one button. */
 @Component({
-  selector: 'app-ready-to-leave-modal',
+  selector: 'app-prepare-trip-modal',
   imports: [ModalComponent, ModalHeaderComponent, ModalFooterComponent, TranslatePipe, LucideDynamicIcon],
-  templateUrl: './ready-to-leave-modal.html',
+  templateUrl: './prepare-trip-modal.html',
 })
-export class ReadyToLeaveModalComponent {
+export class PrepareTripModalComponent {
   private readonly trips = inject(TripPlanService);
   private readonly network = inject(NetworkService);
   private readonly toast = inject(ToastService);
