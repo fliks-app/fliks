@@ -2662,6 +2662,8 @@
     "total_used": "{{size}} usados",
     "total_free": "{{size}} libres",
     "waiting_wifi": "Esperando Wi-Fi",
+    "waiting_network": "Esperando la red",
+    "quota_reached": "Límite de descargas alcanzado",
     "delete_all": "Eliminar todo",
     "other_episodes": "Otros episodios",
     "confirm_delete_many": "¿Eliminar {{count}} descargas? Los archivos se quitarán de este dispositivo.",

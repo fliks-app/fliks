@@ -1,0 +1,139 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DownloadAssetsService } from './download-assets.service';
+import { StreamingApiService } from './api/streaming-api.service';
+import { SubtitlesApiService } from './api/subtitles-api.service';
+import { MediaService } from './api/media.service';
+import { DownloadCacheService, type DownloadTask } from './download-cache.service';
+import { BrowserDeviceProfileService } from './browser-device-profile.service';
+import type { EngineTraits } from './engine-traits';
+import { AppSettingsService } from './app-settings.service';
+import { ImageCacheService } from './image-cache.service';
+import { ImageUrls } from '../pipes/resolve-url.pipe';
+import { VIDEO_TRANSPORT } from './download-transport/video-transport';
+import { AuthService } from './auth.service';
+import { NetworkService } from './network.service';
+
+/** Runs the fetch of task 5 over `rows`; returns the task, the subtitle URLs fetched and the keys dropped. */
+async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string> } = {}) {
+  let saved = [{ id: 5, mediaId: 1, mediaFileId: 9 }] as unknown as DownloadTask[];
+  const fetched: string[] = [];
+  const deleted: string[] = [];
+  const sidecars = {
+    save: async (url: string, key: string) => {
+      if (key.startsWith('sprite')) return !!opts.previews;
+      fetched.push(url);
+      opts.onStore?.();
+      return !opts.fails?.has(url);
+    },
+    remove: async (key: string) => void deleted.push(key),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: VIDEO_TRANSPORT, useValue: { sidecars } },
+      { provide: AuthService, useValue: { ensureStreamToken: async () => 't' } },
+      { provide: NetworkService, useValue: { reach: () => 'online' } },
+      {
+        provide: StreamingApiService,
+        useValue: {
+          getEmbeddedSubtitleUrl: (_: number, i: number) => `emb-${i}.vtt`,
+          getEmbeddedSubtitleDownloadUrl: (_: number, i: number) => `emb-${i}/download`,
+          getSubtitleUrl: (_: number, id: number) => `ext-${id}.vtt`,
+          getSubtitleDownloadUrl: (_: number, id: number) => `ext-${id}/download`,
+          getThumbnailMetadataUrl: (id: number) => `thumbs-${id}.json`,
+          getThumbnailSpriteUrl: (id: number) => `thumbs-${id}.jpg`,
+        },
+      },
+      { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
+      { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [] }) } },
+      {
+        provide: DownloadCacheService,
+        useValue: { load: () => saved, save: (t: DownloadTask[]) => (saved = t), drop: () => (saved = []) },
+      },
+      { provide: BrowserDeviceProfileService, useValue: { engineTraits: () => opts.traits ?? { supportsAbr: true } } },
+      { provide: TranslateService, useValue: { instant: (k: string) => k, currentLang: () => 'en', fallbackLang: () => 'en' } },
+      { provide: AppSettingsService, useValue: { showSubtitleFormat: () => false } },
+      { provide: ImageCacheService, useValue: { prefetch: () => Promise.resolve(), pin: vi.fn(), unpin: vi.fn() } },
+      { provide: ImageUrls, useValue: { resolve: (u: string) => u } },
+    ],
+  });
+  const service = TestBed.inject(DownloadAssetsService);
+  await service.fetch(5);
+  return { service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0] };
+}
+
+describe('DownloadAssetsService', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('fetches again only what an earlier pass missed', async () => {
+    const rows = [1, 2].map((id) => ({ id, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' }));
+    const fails = new Set(['ext-2.vtt']);
+    const { service, fetched, current } = await fetchAssets(rows, { fails });
+    expect(current().subtitlesComplete).toBeUndefined();
+
+    fails.clear();
+    fetched.length = 0;
+    await service.fetch(5);
+    expect(fetched).toEqual(['ext-2.vtt']);
+    expect(current().offlineSubtitles?.map((s) => s.key)).toEqual(['sub-9-1', 'sub-9-2']);
+    expect(current().subtitlesComplete).toBe(true);
+  });
+
+  it('records the seek previews of a file that has them', async () => {
+    expect((await fetchAssets([], { previews: true })).task.spriteKey).toBe('sprite-9');
+    TestBed.resetTestingModule();
+    expect((await fetchAssets([])).task.spriteKey).toBeUndefined();
+  });
+
+  const bitmaps = [
+    { id: 50, mediaFileId: 9, language: 'fr', relativePath: null, streamIndex: 4, codec: 'hdmv_pgs_subtitle' },
+    { id: 51, mediaFileId: 9, language: 'fr', relativePath: 'a.sup', streamIndex: null, codec: 'hdmv_pgs_subtitle' },
+    { id: 52, mediaFileId: 9, language: 'fr', relativePath: 'a.idx', streamIndex: null, codec: 'dvd_subtitle' },
+  ];
+
+  it('records each subtitle\'s online id and descriptors, so offline playback ranks and labels it like online', async () => {
+    const { stored } = await fetchAssets([
+      { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' },
+      { id: 41, mediaFileId: 9, language: 'en', relativePath: null, streamIndex: 3, codec: 'subrip', forced: true },
+    ]);
+
+    expect(stored.map((s) => s.trackKey)).toEqual(['ext-40', 'emb-3']);
+    expect(stored[1]).toMatchObject({ forced: true, hearingImpaired: false, codec: 'subrip' });
+  });
+
+  it('fetches text tracks before bitmap ones', async () => {
+    const text = { id: 40, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' };
+    const { fetched } = await fetchAssets([bitmaps[0], text], { traits: { supportsAbr: false, sideloadsImageSubtitles: true } });
+
+    expect(fetched).toEqual(['ext-40.vtt', 'emb-4/download']);
+  });
+
+  it('stops and drops the file it just stored when the download is deleted meanwhile', async () => {
+    let cache!: DownloadCacheService;
+    const { fetched, deleted } = await fetchAssets(
+      bitmaps,
+      {
+        traits: { supportsAbr: false, sideloadsImageSubtitles: true },
+        onStore: () => (cache ??= TestBed.inject(DownloadCacheService), (cache as any).drop()),
+      },
+    );
+
+    expect(fetched).toEqual(['emb-4/download']);
+    expect(deleted).toEqual(['sub-9-50']);
+  });
+
+  it('keeps bitmap tracks as files of their own where the engine loads one, VobSub pairs aside', async () => {
+    const { stored, fetched } = await fetchAssets(bitmaps, { traits: { supportsAbr: false, sideloadsImageSubtitles: true } });
+
+    expect(fetched).toEqual(['emb-4/download', 'ext-51/download']);
+    expect(stored.map((s) => s.trackKey)).toEqual(['emb-4', 'ext-51']);
+  });
+
+  it('skips bitmap tracks where the engine only draws them from the container', async () => {
+    const { stored, fetched } = await fetchAssets(bitmaps, { traits: { supportsAbr: true, supportsImageSubtitles: true } });
+
+    expect(fetched).toEqual([]);
+    expect(stored).toEqual([]);
+  });
+});

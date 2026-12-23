@@ -33,7 +33,7 @@ import type { CastStart, PlaybackOutput, PlaybackSnapshot, VideoHandoff } from '
 import { PickerRow } from '../../shared/remote-picker/remote-picker-list';
 import { AuthService } from '../../core/services/auth.service';
 import { CastService } from '../../core/services/cast.service';
-import { OfflineStorageService } from '../../core/services/offline-storage.service';
+import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { NetworkService } from '../../core/services/network.service';
 import { DownloadCacheService, type DownloadTask, type OfflineSubtitle } from '../../core/services/download-cache.service';
@@ -311,7 +311,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly heartbeat = inject(PlaybackHeartbeat);
   private readonly qoe = new PlayerQoe(inject(QoeReporter));
-  private readonly offlineStorage = inject(OfflineStorageService);
+  private readonly downloadManager = inject(DownloadManagerService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly network = inject(NetworkService);
   private readonly dlCache = inject(DownloadCacheService);
@@ -1344,10 +1344,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       // A finished download plays locally whatever the connectivity; `offline=1` (downloads page) insists on it.
       const forced = qp['offline'] === '1';
       const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
-      const offlineCheck =
-        forced || download
-          ? await op.wait(this.offlineStorage.getLocalUrl(`download-${this.mediaFileId}`).catch(() => null))
-          : null;
+      const offlineCheck = download ? ((await op.wait(this.downloadManager.localSource(download)))?.url ?? null) : null;
       if (forced && !offlineCheck) {
         this.state.setError(this.translate.instant('player.offline_not_found'), {
           source: 'session',
@@ -3557,7 +3554,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     for (const sub of task?.offlineSubtitles ?? []) {
       // Native: file:// URI (must match preloaded URLs for track matching).
       // Web: blob URL (Shaka handles both).
-      const url = await this.offlineStorage.getSmallFileNativeUri(sub.key);
+      const url = await this.downloadManager.playerFileUrl(sub.key);
       if (url) stored.push({ sub, url });
     }
     const rank = ({ sub }: { sub: OfflineSubtitle }) => subtitleManifestRank(sub.trackKey ?? `offline-${sub.key}`);

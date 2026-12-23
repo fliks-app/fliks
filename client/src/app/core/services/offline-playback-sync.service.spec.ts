@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { computed, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
@@ -7,6 +7,7 @@ import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
+import type { DownloadTask } from './download-cache.service';
 
 /** Resolve every already-queued microtask, including chained flush passes. */
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -119,6 +120,17 @@ describe('OfflinePlaybackSyncService', () => {
     await settle();
     expect(updatePlaybackState).toHaveBeenCalledWith(7, expect.objectContaining({ itemId: 1, progression: 0.5, locator: { href: 'c2' }, positionSeconds: 0 }));
     expect(svc.pending()).toEqual([]);
+  });
+
+  it('reads where a download was left, on each new position', () => {
+    const { svc } = setup();
+    const task = { mediaId: 7, durationS: 1000 } as DownloadTask;
+    const progress = computed(() => svc.progressFor(task));
+    expect(progress()).toEqual({ positionS: 0, percent: 0, watched: false });
+    svc.record({ ...update(250), durationSeconds: 0 });
+    expect(progress()).toEqual({ positionS: 250, percent: 25, watched: false });
+    svc.record(update(990));
+    expect(progress().watched).toBe(true);
   });
 
   it('drops an older queued position once a newer one is recorded', () => {

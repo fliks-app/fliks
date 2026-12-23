@@ -2,7 +2,6 @@ import type { Media } from '../../core/services/api/media.service';
 import type { NextUp } from '../../core/services/api/streaming-api.service';
 import { QueueItem } from '../../core/services/playback-queue.service';
 import { kindOf } from '../../core/media-kinds';
-import { downloadEpisode, type DownloadTask } from '../../core/services/download-cache.service';
 
 /** One entry of {@link Media.files}. */
 export type MediaFile = NonNullable<Media['files']>[number];
@@ -35,7 +34,7 @@ interface SeriesEpisode {
 }
 
 /** Playable episodes as queue items in S/E order, without specials or episodes whose season is unknown. */
-function toSeriesQueue(media: Pick<QueueItem, 'mediaId' | 'title' | 'fanartUrl'>, episodes: SeriesEpisode[]): QueueItem[] {
+export function toSeriesQueue(media: Pick<QueueItem, 'mediaId' | 'title' | 'fanartUrl'>, episodes: SeriesEpisode[]): QueueItem[] {
   return episodes
     .filter((e): e is SeriesEpisode & { season: number } => (e.season ?? 0) > 0)
     .sort((a, b) => a.season - b.season || (a.episode ?? 0) - (b.episode ?? 0))
@@ -67,13 +66,6 @@ export function buildSeriesQueueItems(m: Media): QueueItem[] {
     }
   }
   return toSeriesQueue({ mediaId: m.id, title: m.title, fanartUrl: m.fanartUrl }, episodes);
-}
-
-/** The series' finished downloads as queue items: the series as the device knows it without the server. */
-export function buildDownloadedSeriesQueueItems(tasks: readonly DownloadTask[], mediaId: number): QueueItem[] {
-  const ready = tasks.filter((t) => t.mediaId === mediaId && t.episodeId != null && t.status === 'ready');
-  const episodes = ready.map((t) => ({ ...downloadEpisode(t), episodeId: t.episodeId!, mediaFileId: t.mediaFileId }));
-  return toSeriesQueue({ mediaId, title: ready[0]?.media?.title ?? '' }, episodes);
 }
 
 /** The item after `episodeId` in {@link buildSeriesQueueItems}, or null on the

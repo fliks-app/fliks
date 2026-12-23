@@ -10,6 +10,7 @@ import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
+import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { DownloadManagerService, episodeLabel, type DownloadTarget } from '../../core/services/download-manager.service';
 import { videoProfiled, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import { isActive, nothingStartedKey } from '../../core/services/download-status';
@@ -61,6 +62,7 @@ export abstract class VideoWorkBase {
   protected readonly toast = inject(ToastService);
   protected readonly confirmation = inject(ConfirmationService);
   protected readonly downloadManager = inject(DownloadManagerService);
+  private readonly downloadAssets = inject(DownloadAssetsService);
   private readonly trackingModals = inject(TrackingModalService);
 
   protected readonly kinds = KIND_REGISTRY;
@@ -139,7 +141,7 @@ export abstract class VideoWorkBase {
     if (!this.host.fullLoaded()) return;
     untracked(() => {
       void this.loadPlaybackState();
-      void this.downloadManager.refreshArtwork(this.media());
+      void this.downloadAssets.refreshArtwork(this.media());
     });
   });
 

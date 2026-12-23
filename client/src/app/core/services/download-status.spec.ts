@@ -14,8 +14,9 @@ describe('download status', () => {
   });
 
   it('classifies every status', () => {
-    expect(DOWNLOAD_STATUSES.filter(isActive)).toEqual(['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi']);
-    expect(DOWNLOAD_STATUSES.filter(isPausable)).toEqual(['preparing', 'queued', 'downloading']);
+    expect(DOWNLOAD_STATUSES.filter(isActive)).toEqual(['preparing', 'queued', 'downloading', 'paused', 'waiting_wifi', 'waiting_network']);
+    // A wait for the network is pausable: the pause is what keeps it from resuming by itself.
+    expect(DOWNLOAD_STATUSES.filter(isPausable)).toEqual(['preparing', 'queued', 'downloading', 'waiting_network']);
     expect(DOWNLOAD_STATUSES.filter(isTransferring)).toEqual(['preparing', 'downloading']);
   });
 

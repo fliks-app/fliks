@@ -12,6 +12,7 @@ import { SseService } from '../../core/services/sse.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
+import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { DownloadProgressService } from '../../core/services/download-progress.service';
 import { RecommendService } from '../../core/services/recommend.service';
 import { SpoilerService } from '../../core/services/spoiler.service';
@@ -109,7 +110,8 @@ export function videoSpecProviders(
     { provide: SpoilerService, useValue: { title: (_w: boolean, _l: string, t: string) => t, still: () => false, overview: () => false } },
     { provide: ConfirmationService, useValue: {} },
     { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
-    { provide: DownloadManagerService, useValue: services.downloadManager ?? { tasks: signal([]), refreshArtwork: () => Promise.resolve() } },
+    { provide: DownloadManagerService, useValue: services.downloadManager ?? { tasks: signal([]) } },
+    { provide: DownloadAssetsService, useValue: { refreshArtwork: () => Promise.resolve() } },
     { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
     { provide: TrackingModalService, useValue: { open: vi.fn() } },
     { provide: TvService, useValue: { isTv: () => false } },
