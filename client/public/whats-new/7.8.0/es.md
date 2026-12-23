@@ -1,3 +1,28 @@
+## Descargas más fiables
+![La página Descargas](downloads.webp)
+La página Descargas muestra lo que está en curso, lo que has empezado y lo que hay en el dispositivo.
+
+### Mientras se descarga
+- Empieza a ver antes de que termine la descarga. Sin conexión, las aplicaciones de móvil y ordenador reproducen la parte ya recibida.
+- Perder la conexión ya no hace fallar una descarga: espera y luego sigue sola.
+
+### Antes de salir
+- En Descargas, abre Más, luego Preparar un viaje, e indica cuánto tiempo estarás fuera.
+- Fliks elige lo que has empezado y tus próximos episodios, según el espacio libre. Desmarca lo que no quieras.
+
+### Hacer sitio
+- Selecciona la barra de almacenamiento para abrir Liberar espacio: muestra lo que has visto y lo que no has abierto desde hace 60 días.
+- Activa ahí Borrar después de verlo para eliminar cada vídeo que termines. Está desactivado por defecto.
+
+## Fliks sin conexión
+![La página de inicio en modo sin conexión](offline.webp)
+Cuando no se puede acceder al servidor, Inicio y tus bibliotecas muestran lo que hay en el dispositivo.
+
+### Cómo funciona
+- El cambio es automático, y también la vuelta cuando el servidor responde. Tu progreso se le envía entonces.
+- Para usar solo lo que hay en el dispositivo, activa Modo sin conexión en el menú de tu cuenta.
+- Funciona en móvil, tableta, ordenador y en el navegador. No en la TV.
+
 ## Inicia sesión con un passkey
 ![La sección Passkeys de los ajustes de la cuenta](passkeys.webp)
 Inicia sesión con tu huella, tu cara o el PIN de tu dispositivo, sin contraseña.

@@ -1,3 +1,28 @@
+## Download più affidabili
+![La pagina Download](downloads.webp)
+La pagina Download mostra ciò che è in corso, ciò che hai iniziato e ciò che è sul dispositivo.
+
+### Durante il download
+- Avvia la riproduzione prima della fine. Senza connessione, le app per telefono e computer riproducono la parte già ricevuta.
+- Una connessione persa non fa più fallire un download: aspetta, poi riprende da solo.
+
+### Prima di partire
+- In Download, apri Altro, poi Prepara un viaggio, e indica per quanto tempo sarai via.
+- Fliks sceglie ciò che hai iniziato e i tuoi prossimi episodi, in base allo spazio rimasto. Deseleziona ciò che non vuoi.
+
+### Fare spazio
+- Seleziona la barra dello spazio per aprire Libera spazio: mostra ciò che hai visto e ciò che non apri da 60 giorni.
+- Attiva lì Rimuovi dopo la visione per eliminare ogni video che finisci. È disattivato per impostazione predefinita.
+
+## Fliks senza connessione
+![La home in modalità offline](offline.webp)
+Quando il server non è raggiungibile, la Home e le tue librerie mostrano ciò che è sul dispositivo.
+
+### Come funziona
+- Il passaggio è automatico, e anche il ritorno quando il server risponde. I tuoi progressi gli vengono poi inviati.
+- Per usare solo ciò che è sul dispositivo, attiva Modalità offline nel menu del tuo account.
+- Funziona su telefono, tablet, computer e nel browser. Non sulla TV.
+
 ## Accedi con una passkey
 ![La sezione Passkey delle impostazioni dell'account](passkeys.webp)
 Accedi con l'impronta, il volto o il PIN del tuo dispositivo, senza password.
