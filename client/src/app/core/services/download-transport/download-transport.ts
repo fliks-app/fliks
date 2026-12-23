@@ -54,6 +54,8 @@ export interface SidecarStore {
   save(url: string, key: string): Promise<boolean>;
   /** The URL the player opens a saved file from, or null. */
   playerUrl(key: string): Promise<string | null>;
+  /** The URL the page reads a saved file from (fetch, CSS), or null. */
+  pageUrl(key: string): Promise<string | null>;
   remove(key: string): Promise<void>;
 }
 

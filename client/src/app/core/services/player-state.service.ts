@@ -71,6 +71,12 @@ export class PlayerStateService {
 
   /** Read at error time, not cached, so a mid-session play-method change is reflected. Registered once by PlayerComponent. */
   private dolbyVisionProbe: (() => boolean) | null = null;
+  private endsEarly: (() => boolean) | null = null;
+
+  /** An engine reaching the end of an unfinished copy has not reached the end of the media: it reads as a stall. */
+  setEarlyEndProbe(probe: (() => boolean) | null): void {
+    this.endsEarly = probe;
+  }
 
   /** Levels the voice ducker wrote (x1000), so their async `volumechange` is not saved as the user's level. */
   private readonly duckWrites = new Set<number>();
@@ -170,7 +176,8 @@ export class PlayerStateService {
 
     this.picture.bind(engine);
 
-    engine.on('stateChanged', (e) => {
+    engine.on('stateChanged', (event) => {
+      const e = event.state === 'ended' && this.endsEarly?.() ? { ...event, state: 'buffering' as const } : event;
       // A reload's teardown and the old stream's tail report these: none of them is the viewer's choice.
       const tail = this.reloads > 0 && (e.state === 'idle' || e.state === 'paused' || e.state === 'playing');
       if (!tail) {
@@ -193,7 +200,7 @@ export class PlayerStateService {
     });
 
     engine.on('ended', () => {
-      this.ended.set(true);
+      if (!this.endsEarly?.()) this.ended.set(true);
     });
 
     engine.on('timeUpdate', (e) => {

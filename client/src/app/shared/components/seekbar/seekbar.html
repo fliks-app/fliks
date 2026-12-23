@@ -80,6 +80,14 @@
     class="relative w-full rounded-full overflow-hidden transition-all"
     [class]="trackClass()"
   >
+    <!-- On the device while the rest still downloads. -->
+    @if (downloaded() && duration()) {
+      <div
+        class="absolute inset-y-0 left-0 bg-primary/60 rounded-l-full"
+        data-downloaded
+        [style.width.%]="(downloaded() / duration()) * 100"
+      ></div>
+    }
     <!-- Buffered. Same `rounded-l-full` treatment as the progress so its
          right edge is a crisp vertical line, not a curved bulge. -->
     @if (showBuffered() && bufferedEnd()) {

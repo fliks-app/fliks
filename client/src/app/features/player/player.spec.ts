@@ -2129,7 +2129,7 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
   async function reloadLocalCopy(negotiationFails: boolean) {
     const h = await createHarness();
     await seed(h.component, buildPi(MAIN_FILE_ID));
-    h.component.source = localSource('file', undefined, async () => []);
+    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
     if (negotiationFails) h.streamingApi.getPlaybackInfo.mockRejectedValueOnce(new Error('unreachable'));
     await refresh(h.component, 5, { preservePause: false, unmute: false }).catch(() => {});
     expect(h.streamingApi.getPlaybackInfo).toHaveBeenCalled();
@@ -2143,7 +2143,7 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
   it("moves the subtitle pick to the server's track", async () => {
     const h = await createHarness();
     await seed(h.component, buildPi(MAIN_FILE_ID));
-    h.component.source = localSource('file', undefined, async () => []);
+    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
     h.component.subs.availableSubtitles.set([{ id: 'offline-a', trackKey: 'ext-2', language: 'en' }]);
     h.component.subs.activeSubtitleId.set('offline-a');
     const order: string[] = [];
@@ -2167,7 +2167,7 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
       setPreloadedSubtitles: vi.fn(),
     });
     h.component.engine = engine;
-    h.component.source = localSource('file', undefined, async () => []);
+    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
     await h.component.prepareLoad();
     h.component.adoptPlaybackInfo(buildPi(MAIN_FILE_ID));
     await h.component.prepareLoad();
@@ -2180,7 +2180,7 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
     h.component.network = { away: () => true };
     const away = () => h.component.recovery.host.isNetworkAway();
     expect(away()).toBe(true);
-    h.component.source = localSource('file', undefined, async () => []);
+    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
     expect(away()).toBe(false);
   });
 
@@ -2196,7 +2196,7 @@ describe('PlayerComponent stats overlay: offline delivery', () => {
 
   it('claims no delivery kind or copy mode for an offline copy whose packaging is not recorded', async () => {
     const h = await createHarness();
-    h.component.source = localSource('file', undefined, async () => []);
+    h.component.source = localSource({ url: 'file' }, undefined, async () => []);
     await seed(h.component, null);
     h.component.lastStreamUrl = 'offline:123';
     h.component.statsVisible.set(true);
@@ -2217,7 +2217,7 @@ describe('PlayerComponent: offline crop', () => {
 
   const stored = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
 
-  const downloaded = (offlineCrop: typeof stored | undefined) => localSource('file', { offlineCrop } as never, async () => []);
+  const downloaded = (offlineCrop: typeof stored | undefined) => localSource({ url: 'file' }, { offlineCrop } as never, async () => []);
 
   it('feeds the crop stored with the download through the desktop mpv path', async () => {
     const h = await createHarness();
@@ -2277,7 +2277,7 @@ describe('PlayerComponent: native PiP bypasses the crop on iOS only', () => {
     h.component.engine = engine;
     h.component.isNativeEngine.set(true);
     const offlineCrop = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
-    h.component.source = localSource('file', { offlineCrop } as never, async () => []);
+    h.component.source = localSource({ url: 'file' }, { offlineCrop } as never, async () => []);
     await seed(h.component, null);
     h.component.applyVideoCrop();
     h.component.inPipMode.set(true);
@@ -3768,7 +3768,7 @@ describe('PlayerComponent offline subtitle order', () => {
 
   const local = (h: any) => {
     const [task] = (TestBed.inject(DownloadCacheService) as any).load();
-    return localSource('file', task, () => h.component.offlineSubtitleOptions(task));
+    return localSource({ url: 'file' }, task, () => h.component.offlineSubtitleOptions(task));
   };
 
   it('lists the sidecars embedded-first by stream index, then externals by DB id', async () => {
@@ -4632,5 +4632,71 @@ describe('PlayerComponent launching a download', () => {
     const { h, launched } = await launchDownload(960);
     await launched;
     expect(h.engine.loadCalls[0]?.startTime ?? 0).toBe(0);
+  });
+});
+
+describe('PlayerComponent: watching while it downloads', () => {
+  const PART = 90;
+
+  async function partial() {
+    const h = await createHarness();
+    await seed(h.component, buildPi(MAIN_FILE_ID));
+    const task = { mediaFileId: MAIN_FILE_ID, status: 'downloading', playableUntilS: PART };
+    (TestBed.inject(DownloadCacheService) as any).load = () => [task];
+    const manager = TestBed.inject(DownloadManagerService);
+    const copy = (playableUntilS?: number) =>
+      vi.mocked(manager.localSource).mockResolvedValue({ url: 'file://part', playableUntilS });
+    copy(PART);
+    const playLocal = (playableUntilS: number | undefined) =>
+      (h.component.source = localSource({ url: 'file://part', playableUntilS }, undefined, async () => []));
+    return { h, c: h.component, copy, playLocal };
+  }
+
+  it('leaves the copy only for a seek past what it holds', async () => {
+    const { c, playLocal } = await partial();
+    playLocal(PART);
+    expect([c.sourceChangesAt(50), c.sourceChangesAt(200)]).toEqual([false, true]);
+    playLocal(undefined);
+    expect(c.sourceChangesAt(200)).toBe(false);
+  });
+
+  it('takes an unfinished copy from the stream, never a finished one', async () => {
+    const { c, copy } = await partial();
+    expect((await c.copyTakingOver(50))?.url).toBe('file://part');
+    expect(await c.copyTakingOver(200)).toBeNull();
+    copy(undefined);
+    expect(await c.copyTakingOver(50)).toBeNull();
+  });
+
+  it('reloads a copy only when it reaches further than the one playing', async () => {
+    const { c, copy, playLocal } = await partial();
+    playLocal(PART);
+    expect(await c.copyTakingOver(88)).toBeNull();
+    copy(300);
+    expect((await c.copyTakingOver(88))?.playableUntilS).toBe(300);
+    // A finished copy that fails has nothing further to offer: the stream takes over.
+    playLocal(undefined);
+    expect(await c.copyTakingOver(50)).toBeNull();
+  });
+
+  it('waits for the network at the end of the part, not on a finished copy', async () => {
+    const { c, playLocal } = await partial();
+    c.network = { away: () => true };
+    playLocal(PART);
+    expect(c.recovery.host.isNetworkAway()).toBe(true);
+    playLocal(undefined);
+    expect(c.recovery.host.isNetworkAway()).toBe(false);
+  });
+
+  it('hands a stall at the end of the part to the recovery', async () => {
+    const { h, c, playLocal } = await partial();
+    playLocal(PART);
+    const recover = vi.spyOn(c.recovery, 'recoverFromLostSession').mockResolvedValue(undefined);
+    h.state.currentTime.set(40);
+    c.onStall();
+    expect(recover).not.toHaveBeenCalled();
+    h.state.currentTime.set(PART - 1);
+    c.onStall();
+    expect(recover).toHaveBeenCalledOnce();
   });
 });

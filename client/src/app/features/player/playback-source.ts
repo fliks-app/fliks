@@ -3,6 +3,7 @@ import { isMediaKind } from '../../core/media-kinds';
 import type { NativeSidecarSubtitle } from '../../core/plugins/native-player.plugin';
 import type { PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
 import type { DownloadTask } from '../../core/services/download-cache.service';
+import type { LocalCopy } from '../../core/services/download-transport/download-transport';
 import type { AudioStreamChoice } from '../../core/services/player-settings.service';
 import type { SubtitleOption } from '../../core/services/track-manager.service';
 import type { CropRect } from '../../core/utils/player.utils';
@@ -18,12 +19,22 @@ export interface PlaybackSource {
   readonly served: boolean;
   /** Known without a media record, for the back target. */
   readonly mediaType?: MediaType;
+  /** Set on an unfinished copy: it plays up to here. */
+  readonly playableUntilS?: number;
   info(): SourceInfo | null;
   audioStreams(): AudioStreamChoice[];
   subtitles(): Promise<SubtitleOption[]>;
   /** The text files a native engine takes before load(). */
   sidecars(): Promise<NativeSidecarSubtitle[]>;
+  /** The seek preview sheet and its description, as URLs the page reads. */
+  previews(): Promise<{ sheet: string; metadata: string } | null>;
 }
+
+/** How close to the end of an unfinished copy a stall means it ran out. */
+export const COPY_END_MARGIN_S = 3;
+
+export const copyCovers = (copy: { playableUntilS?: number }, at: number): boolean =>
+  copy.playableUntilS === undefined || at < copy.playableUntilS - COPY_END_MARGIN_S;
 
 export interface LocalSource extends PlaybackSource {
   readonly url: string;
@@ -31,9 +42,10 @@ export interface LocalSource extends PlaybackSource {
 }
 
 export function localSource(
-  url: string,
+  copy: LocalCopy,
   task: DownloadTask | undefined,
   subtitles: () => Promise<SubtitleOption[]>,
+  fileUrl: (key: string) => Promise<string | null> = async () => null,
 ): LocalSource {
   const crop = task?.offlineCrop;
   const info: SourceInfo = {
@@ -41,11 +53,13 @@ export function localSource(
     source: crop && { width: crop.sourceWidth, height: crop.sourceHeight, crop },
     markers: task?.offlineMarkers,
     edl: task?.offlineEdl,
+    chapters: task?.chapters,
   };
   const type = task?.media?.type;
   return {
     served: false,
-    url,
+    url: copy.url,
+    playableUntilS: copy.playableUntilS,
     task,
     mediaType: isMediaKind(type) ? type : undefined,
     info: () => info,
@@ -53,5 +67,10 @@ export function localSource(
     subtitles,
     sidecars: async () =>
       (await subtitles()).map((s) => ({ url: s.url, language: s.language, label: s.label, forced: !!s.forced })),
+    previews: async () => {
+      const key = task?.spriteKey;
+      const [sheet, metadata] = key ? await Promise.all([fileUrl(key), fileUrl(`${key}-meta`)]) : [null, null];
+      return sheet && metadata ? { sheet, metadata } : null;
+    },
   };
 }

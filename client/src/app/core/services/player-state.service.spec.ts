@@ -71,6 +71,17 @@ describe('PlayerStateService buffering latch', () => {
   });
 });
 
+describe('PlayerStateService at the end of an unfinished copy', () => {
+  it('reads it as a stall, not as the end of the media', () => {
+    const { service, state, fire } = setup();
+    state('playing');
+    service.setEarlyEndProbe(() => true);
+    state('ended');
+    fire('ended', undefined);
+    expect([service.ended(), service.paused(), service.buffering()]).toEqual([false, false, true]);
+  });
+});
+
 describe('PlayerStateService engine errors', () => {
   it('reads an engine error as buffering and leaves the card to the recovery', () => {
     const { service, state, fire } = setup();

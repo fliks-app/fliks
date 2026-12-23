@@ -1,4 +1,4 @@
-import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, readyDownloadFor, snapToKeyframe, type BuildPlayerStatsParams } from './player.utils';
+import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, downloadFor, snapToKeyframe, type BuildPlayerStatsParams } from './player.utils';
 import type { DownloadTask } from '../services/download-cache.service';
 import type { PlaybackInfoResponse } from '../services/api/streaming-api.service';
 
@@ -302,21 +302,23 @@ describe('offlineCropOf', () => {
   });
 });
 
-describe('readyDownloadFor', () => {
+describe('downloadFor', () => {
   const task = (mediaFileId: number, status: string) => ({ mediaFileId, status }) as DownloadTask;
   const tasks = [task(1, 'ready'), task(2, 'downloading')];
 
   it('picks the ready download when not casting', () => {
-    expect(readyDownloadFor(tasks, 1, false)).toBe(tasks[0]);
+    expect(downloadFor(tasks, 1, false)).toBe(tasks[0]);
   });
 
   it('uses the network while casting', () => {
-    expect(readyDownloadFor(tasks, 1, true)).toBeUndefined();
+    expect(downloadFor(tasks, 1, true)).toBeUndefined();
   });
 
-  it('uses the network without a ready download', () => {
-    expect(readyDownloadFor(tasks, 2, false)).toBeUndefined();
-    expect(readyDownloadFor(tasks, 3, false)).toBeUndefined();
+  it('picks a running one without a finished one, never a failed one', () => {
+    expect(downloadFor(tasks, 2, false)).toBe(tasks[1]);
+    expect(downloadFor([task(2, 'failed')], 2, false)).toBeUndefined();
+    expect(downloadFor([task(1, 'downloading'), tasks[0]], 1, false)).toBe(tasks[0]);
+    expect(downloadFor(tasks, 3, false)).toBeUndefined();
   });
 });
 
