@@ -80,12 +80,8 @@ export class DownloadStatusComponent {
     const [t] = tasks;
     if (t.status === 'ready') return this.join(t.durationS && hoursMinutes(t.durationS), t.sizeBytes && formatBytes(t.sizeBytes));
     if (t.status === 'failed' || t.status === 'queued') return '';
-    const amount =
-      t.bytesDone != null && t.bytesTotal
-        ? this.translate.instant('downloads.bytes_of', { done: formatBytes(t.bytesDone), total: formatBytes(t.bytesTotal) })
-        : `${t.progress}%`;
     const rate = t.status === 'downloading' ? this.manager.rate(t.id) : null;
-    return this.join(amount, rate && remainingLabel(Math.max(60, rate.secondsLeft), this.translate));
+    return this.join(`${t.progress}%`, rate && remainingLabel(Math.max(60, rate.secondsLeft), this.translate));
   });
 
   private join(...parts: (string | number | null | undefined)[]): string {

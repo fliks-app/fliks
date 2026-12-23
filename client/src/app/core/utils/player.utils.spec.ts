@@ -1,4 +1,4 @@
-import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, downloadFor, splitDownloads, snapToKeyframe, type BuildPlayerStatsParams } from './player.utils';
+import { buildPlayerStats, computeVideoCropStyle, deliveredKindFromVariant, offlineCropOf, downloadFor, splitDownloads, snapToKeyframe, remainingLabel, type BuildPlayerStatsParams } from './player.utils';
 import type { DownloadTask } from '../services/download-cache.service';
 import type { PlaybackInfoResponse } from '../services/api/streaming-api.service';
 
@@ -359,5 +359,12 @@ describe('snapToKeyframe', () => {
   it('is stable on its own result', () => {
     const once = snapToKeyframe(10, 1, kf);
     expect(snapToKeyframe(once, 1, kf)).toBe(once);
+  });
+});
+
+describe('remainingLabel', () => {
+  it('never breaks inside, whatever the language makes of "remaining"', () => {
+    const translate = { instant: () => 'left to watch' } as unknown as Parameters<typeof remainingLabel>[1];
+    expect(remainingLabel(720, translate)).toBe('12min\u00a0left\u00a0to\u00a0watch');
   });
 });

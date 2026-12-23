@@ -16,6 +16,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { AutoDownloadService } from '../../core/services/auto-download.service';
 import { DownloadSettingsService } from '../../core/services/download-settings.service';
+import { CardActionsService } from '../../core/services/card-actions.service';
 
 const task = (id: number, status: DownloadTask['status'], progress = 0): DownloadTask => ({
   id,
@@ -72,7 +73,7 @@ describe('DownloadsComponent', () => {
     expect(el.textContent).toContain('64%');
   });
 
-  it('offers "ready to leave" on the empty page too, but not on TV', async () => {
+  it('offers "prepare a trip" on the empty page too, but not on TV', async () => {
     const phone = setup([]);
     await phone.fixture.whenStable();
     // The modal carries the same title: only the buttons count.
@@ -82,6 +83,28 @@ describe('DownloadsComponent', () => {
     const tv = setup([], true);
     await tv.fixture.whenStable();
     expect(offered(tv.fixture.nativeElement)).toBe(false);
+  });
+
+  it.each([
+    [false, ['downloads.trip.title', 'downloads.select', 'app_settings.nav.storage']],
+    [true, ['downloads.select', 'app_settings.nav.storage']],
+  ])('holds its actions in the ⋮ menu (TV: %s)', async (isTv, labels) => {
+    const { fixture } = setup([task(1, 'ready', 100)], isTv);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
+    expect(TestBed.inject(CardActionsService).actions()!.map((x) => x.labelKey)).toEqual(labels);
+  });
+
+  it('keeps the way out of a selection on the page', async () => {
+    const { fixture } = setup([task(1, 'ready', 100)]);
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const menu = TestBed.inject(CardActionsService);
+    el.querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
+    menu.actions()!.find((x) => x.labelKey === 'downloads.select')!.run();
+    await fixture.whenStable();
+    [...el.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'library.bulk_cancel')!.click();
+    expect(fixture.componentInstance.selectMode()).toBe(false);
   });
 
   it('names the series of an episode on its way', async () => {
