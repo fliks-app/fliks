@@ -48,7 +48,7 @@ pub(super) async fn release(st: &AppState, token: &str, reason: &str) {
         let Some(h) = g.holds.remove(token) else {
             return;
         };
-        g.releases.record(h.source_id, Instant::now(), 3600.0);
+        g.closed(h.source_id, h.connection.clone());
         h
     };
     sync_transcodes(st);
@@ -82,6 +82,7 @@ pub(super) async fn attempt(st: &AppState, ev: &EngineEvent) {
         upstream_priority,
         error,
         probe,
+        connection,
         ..
     } = ev
     else {
@@ -104,14 +105,14 @@ pub(super) async fn attempt(st: &AppState, ev: &EngineEvent) {
         if error.is_none() {
             hold.source_id = stream.source.id;
             hold.fed = Some(*upstream);
+            hold.connection = connection.clone();
             refresh = !hold.pending;
         }
         let fed_failed = error.is_some() && hold.fed == Some(*upstream);
         if fed_failed {
             hold.fed = None;
-        }
-        if fed_failed {
-            g.releases.record(stream.source.id, Instant::now(), 3600.0);
+            let was = hold.connection.take();
+            g.closed(stream.source.id, was);
         }
         (stream.id, expired)
     };
@@ -187,13 +188,12 @@ pub(super) fn viewer_of(s: &LiveSnapshot) -> Viewer {
 pub async fn resync(st: &AppState) -> Result<(), EngineError> {
     let listed_at = now_ms();
     let snaps = st.engine.list_live(None).await?;
-    let tokens: std::collections::HashSet<&str> =
-        snaps.iter().map(|s| s.capacity_token.as_str()).collect();
-    restore_holds(st, &snaps).await;
+    let pipes = st.engine.list_live_pipes().await?;
+    let tokens: HashSet<&str> = pipes.iter().map(|p| p.capacity_token.as_str()).collect();
+    restore_holds(st, &pipes, &snaps).await;
     let stale: Vec<String> = {
         let mut g = st.livetv.live.lock();
-        let known: std::collections::HashSet<&str> =
-            snaps.iter().map(|s| s.session_id.as_str()).collect();
+        let known: HashSet<&str> = snaps.iter().map(|s| s.session_id.as_str()).collect();
         for s in &snaps {
             if !g.viewers.contains_key(&s.session_id) {
                 g.viewers.insert(s.session_id.clone(), viewer_of(s));
@@ -224,13 +224,15 @@ pub async fn resync(st: &AppState) -> Result<(), EngineError> {
     Ok(())
 }
 
-pub(super) async fn restore_holds(st: &AppState, snaps: &[LiveSnapshot]) {
-    for s in snaps {
+/// Every running session holds its connection, watched or not; `snaps` tell the source of a watched one.
+pub(super) async fn restore_holds(st: &AppState, pipes: &[LivePipe], snaps: &[LiveSnapshot]) {
+    for s in pipes {
         let known = {
             let mut g = st.livetv.live.lock();
             match g.holds.get_mut(&s.capacity_token) {
                 Some(h) => {
                     h.mode = h.mode.or(Some(s.mode));
+                    h.connection.clone_from(&s.connection);
                     true
                 }
                 None => false,
@@ -252,7 +254,10 @@ pub(super) async fn restore_holds(st: &AppState, snaps: &[LiveSnapshot]) {
             .iter()
             .find(|x| x.url == s.upstream_url && x.priority == s.upstream_priority)
             .map(|x| x.source.id);
-        let tagged = s.tags.get("sourceId").and_then(|v| v.parse().ok());
+        let tagged = snaps
+            .iter()
+            .find(|v| v.capacity_token == s.capacity_token)
+            .and_then(|v| v.tags.get("sourceId")?.parse().ok());
         let Some(source_id) = by_url.or(tagged) else {
             tracing::warn!(
                 "live hold of channel #{channel_id} not restored: its source is unknown"
@@ -265,6 +270,7 @@ pub(super) async fn restore_holds(st: &AppState, snaps: &[LiveSnapshot]) {
             channel_id,
             streams,
             fed: Some(s.upstream),
+            connection: s.connection.clone(),
             pending: false,
             opened_at: now_ms(),
             mode: Some(s.mode),

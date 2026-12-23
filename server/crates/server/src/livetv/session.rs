@@ -34,12 +34,12 @@ use fliks_domain::{
     qoe::{parse_sample, read_cmcd_raw},
 };
 use fliks_engine_core::api::{
-    EngineEvent, LiveCaps, LiveMode, LiveSnapshot, LiveUpstream, OpenLiveRequest,
+    EngineEvent, LiveCaps, LiveMode, LivePipe, LiveSnapshot, LiveUpstream, OpenLiveRequest,
 };
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     net::SocketAddr,
     sync::Mutex,
     time::Instant,
@@ -176,6 +176,8 @@ struct Hold {
     streams: Vec<HStream>,
     /// Position of the upstream feeding the session now.
     fed: Option<u32>,
+    /// The provider connection it reads, shared by the holds that name the same one.
+    connection: Option<String>,
     pending: bool,
     /// When the hold was made, in ms: a resync that listed the engine earlier does not own it.
     opened_at: f64,
@@ -205,6 +207,25 @@ impl Live {
             .values()
             .filter(|h| h.mode == Some(LiveMode::Transcode))
             .count() as u32
+    }
+}
+
+impl Inner {
+    /// The provider connections open on `source`: a hold whose connection is not known yet is one.
+    fn connections(&self, source: i32) -> usize {
+        let on_source = || self.holds.values().filter(|h| h.source_id == source);
+        let shared: HashSet<_> = on_source()
+            .filter_map(|h| h.connection.as_deref())
+            .collect();
+        shared.len() + on_source().filter(|h| h.connection.is_none()).count()
+    }
+
+    /// `connection` no longer feeds a hold of `source`: the grace starts once no other reads it.
+    fn closed(&mut self, source: i32, connection: Option<String>) {
+        let open = connection.is_some() && self.holds.values().any(|h| h.connection == connection);
+        if !open {
+            self.releases.record(source, Instant::now(), 3600.0);
+        }
     }
 }
 
@@ -365,11 +386,7 @@ pub async fn open(
         let now = Instant::now();
         let mut per_stream = Vec::with_capacity(streams.len());
         for s in &streams {
-            let on_source = g
-                .holds
-                .values()
-                .filter(|h| h.source_id == s.source.id)
-                .count();
+            let on_source = g.connections(s.source.id);
             per_stream.push(g.releases.verdict(
                 (s.source.id, &s.source.name, Some(s.source.max_streams)),
                 grace,
@@ -389,6 +406,7 @@ pub async fn open(
                 channel_id,
                 streams: streams.clone(),
                 fed: None,
+                connection: None,
                 pending: true,
                 opened_at: now_ms(),
                 mode: None,

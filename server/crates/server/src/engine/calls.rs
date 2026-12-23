@@ -6,7 +6,7 @@ use super::{
 use fliks_engine_core::api::{
     CacheDeleteResult, CacheSummary, CapabilitiesResponse, EstimateSizesRequest, HeartbeatRequest,
     HeartbeatResponse, IntroDetectRequest, IntroDetectResponse, JobAccepted, JobKind, JobPriority,
-    JobRequest, JobSnapshot, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
+    JobRequest, JobSnapshot, LivePipe, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
     ModelsResponse, NodeStatus, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest,
     OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, SessionAction, SessionCommand,
     SessionSnapshot,
@@ -343,6 +343,11 @@ impl Engine {
     ) -> Result<Vec<LiveSnapshot>, EngineError> {
         let query = [("ownerId", owner_id.map(str::to_owned))];
         self.get("GET /v1/live", "/v1/live", &query).await
+    }
+
+    /// Every running live session, watched or idle.
+    pub async fn list_live_pipes(&self) -> Result<Vec<LivePipe>, EngineError> {
+        self.get("GET /v1/live/pipes", "/v1/live/pipes", &[]).await
     }
 
     /// One viewer of a live session; `None` on 404.
