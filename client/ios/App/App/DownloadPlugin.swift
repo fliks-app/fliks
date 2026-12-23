@@ -760,9 +760,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         willDownloadTo location: URL
     ) {
         guard let id = aggregateAssetDownloadTask.taskDescription else { return }
-        // A carried-on bundle comes back as an absolute URL, a new one relative to home.
-        let home = (NSHomeDirectory() as NSString).standardizingPath + "/"
-        relativePathById[id] = (location.path as NSString).standardizingPath.replacingOccurrences(of: home, with: "")
+        // A new bundle is named relative to home, a carried-on one by another spelling of the whole path.
+        let container = (NSHomeDirectory() as NSString).lastPathComponent + "/"
+        let path = location.relativePath
+        relativePathById[id] = path.range(of: container).map { String(path[$0.upperBound...]) } ?? path
         persistAssetState()
     }
 
@@ -783,7 +784,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         }
         let expected = CMTimeGetSeconds(timeRangeExpectedToLoad.duration)
         let progress = expected > 0 ? Float(loadedDuration / expected) * 100 : 0
-        progressById[id] = progress
+        // A carried-on transfer counts its ranges again from zero; what is on disk stays.
+        progressById[id] = max(progress, progressById[id] ?? 0)
         measure(id)
 
         pushActivityState()
@@ -932,8 +934,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func discardBundle(id: String) {
         guard relativePathById[id] != nil else { return }
-        bytesById.removeValue(forKey: id)
-        totalById.removeValue(forKey: id)
+        forgetMeasures(id)
         if let bundle = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: bundle) }
         relativePathById.removeValue(forKey: id)
         persistAssetState()
