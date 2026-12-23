@@ -3273,7 +3273,7 @@
         "import_btn": "Importer l'historique",
         "import_started": "Import lancé pour « {{name}} »",
         "import_completed": "{{users}}, {{imported}}, ignorés : {{skipped}}",
-        "import_failed": "Échec de l'import : {{error}}"
+        "import_failed": "Échec de l'import : {{error}}"
       },
       "seerr": {
         "section": "Seerr (Jellyseerr / Overseerr)",
