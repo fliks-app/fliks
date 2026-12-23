@@ -71,6 +71,8 @@ export const SERVER_SINCE = {
   nextUp: '7.7.0',
   embeddedToSrt: '7.7.2',
   letterboxdImport: '7.8.0',
+  // First release serving /api/stream/{id}/timeline.
+  downloadTimeline: '7.8.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

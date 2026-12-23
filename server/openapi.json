@@ -6846,6 +6846,18 @@
         }
       }
     },
+    "/api/stream/{mediaFileId}/timeline": {
+      "get": {
+        "tags": [
+          "crate::stream"
+        ],
+        "summary": "Markers and chapters of one file, for a stored copy that does not have them.",
+        "operationId": "timeline",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/subtitles/blacklist": {
       "get": {
         "tags": [
