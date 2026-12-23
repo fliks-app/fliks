@@ -34,7 +34,7 @@ export class LoginComponent {
   /** The keyboard slides over the page and the card follows it up, instead of the WebView resizing at once. */
   protected readonly keyboard = inject(KeyboardOverlayService);
 
-  readonly isNative = this.serverConfig.isNative;
+  readonly canChangeServer = this.serverConfig.canChangeServer;
   readonly serverHost = computed(() => {
     try {
       return new URL(this.serverConfig.serverUrl()).host;

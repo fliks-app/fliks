@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const LANGS = ['en', 'fr', 'de', 'es', 'it', 'pt'];
-const SOURCE_DIRS = ['client/src', 'client/ios', 'client/android/app/src', 'appletv/Sources', 'server/crates', 'desktop', 'cast-receiver'];
+const SOURCE_DIRS = ['client/src', 'client/ios', 'client/android/app/src', 'client/vega', 'appletv/Sources', 'server/crates', 'desktop', 'cast-receiver'];
 const SOURCE_EXT = /\.(ts|html|swift|kt|java|rs|mjs|js)$/;
 const SKIP_DIR = /(^|\/)(node_modules|target|build|dist|Pods|\.angular)(\/|$)/;
 

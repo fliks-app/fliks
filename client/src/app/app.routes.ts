@@ -5,6 +5,7 @@ import { setupGuard } from './core/guards/setup.guard';
 import { adminGuard, isAdminGuard } from './core/guards/admin.guard';
 import { serverConfigGuard } from './core/guards/server-config.guard';
 import { passwordChangeGuard } from './core/guards/password-change.guard';
+import { vegaSetupGuard } from './core/guards/vega-setup.guard';
 import { noTvGuard } from './core/guards/no-tv.guard';
 import { desktopGuard } from './core/guards/desktop.guard';
 import { pluginViewGuard } from './core/guards/plugin-view.guard';
@@ -25,6 +26,7 @@ export const routes: Routes = [
   {
     path: 'setup',
     data: { rootEntry: true },
+    canActivate: [vegaSetupGuard],
     loadComponent: () =>
       import('./features/setup/setup').then((m) => m.SetupComponent),
   },

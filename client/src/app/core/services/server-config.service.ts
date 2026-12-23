@@ -1,6 +1,7 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { desktopBridgeOrNull } from '../plugins/desktop-player.bridge';
 import { IS_STANDALONE_BUNDLE } from '../utils/standalone-bundle';
+import { vegaShell } from '../utils/vega-shell';
 import {
   readPreference,
   removePreference,
@@ -29,6 +30,8 @@ export class ServerConfigService {
   readonly isConfigured = computed(() => this._serverUrl().length > 0);
   /** Standalone app with no backend serving its shell (see {@link IS_STANDALONE_BUNDLE}); a plain boolean keeps call sites non-reactive. */
   readonly isNative = IS_STANDALONE_BUNDLE;
+  /** `/setup` can pick another server; in the Vega app that route opens the app's own address page. */
+  readonly canChangeServer = this.isNative || vegaShell() !== null;
   /** @deprecated Same as `isNative` since Smart TV got folded in.
    *  Kept as a signal alias for call sites still using it. */
   readonly requiresServerUrl = computed(() => this.isNative);

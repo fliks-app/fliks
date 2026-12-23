@@ -53,7 +53,7 @@ export class SelectUserComponent {
   readonly resuming = signal<number | null>(null);
   /** Only a standalone bundle can point elsewhere: web is served by the very
    *  backend it talks to. */
-  readonly canChangeServer = this.serverConfig.isNative;
+  readonly canChangeServer = this.serverConfig.canChangeServer;
 
   /** Accounts with a session on this device: no password needed to get back in. */
   private readonly resumableIds = computed(

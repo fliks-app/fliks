@@ -1059,7 +1059,8 @@
     "server_url": "Server address",
     "server_url_hint": "The full address of your server, for example http://192.168.1.10:4848",
     "connect": "Connect",
-    "test_error": "Unable to connect to the server."
+    "test_error": "Unable to connect to the server.",
+    "server_outdated": "Update your server to use this app."
   },
   "login": {
     "username": "Username",
