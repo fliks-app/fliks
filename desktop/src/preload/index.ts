@@ -114,6 +114,7 @@ const downloader: FliksDownloaderApi = {
   remove: (id: string) => ipcRenderer.invoke(DOWNLOAD_IPC.remove, id),
   list: () => ipcRenderer.invoke(DOWNLOAD_IPC.list),
   getLocalUrl: (id: string) => ipcRenderer.invoke(DOWNLOAD_IPC.getLocalUrl, id),
+  getPartialCopy: (id: string) => ipcRenderer.invoke(DOWNLOAD_IPC.getPartialCopy, id),
   saveFile: (key: string, url: string) => ipcRenderer.invoke(DOWNLOAD_IPC.saveFile, key, url),
   fileUrl: (key: string) => ipcRenderer.invoke(DOWNLOAD_IPC.fileUrl, key),
   filePlayerUrl: (key: string) => ipcRenderer.invoke(DOWNLOAD_IPC.filePlayerUrl, key),

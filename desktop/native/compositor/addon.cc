@@ -853,6 +853,8 @@ void EventThreadMain(GlState* s) {
           } else if (std::strcmp(p->name, "pause") == 0 && p->format == MPV_FORMAT_FLAG) {
             s->paused.store(*static_cast<int*>(p->data) != 0);
             EmitPlaybackState(s);
+          } else if (std::strcmp(p->name, "eof-reached") == 0 && p->format == MPV_FORMAT_FLAG) {
+            if (*static_cast<int*>(p->data)) Emit("{\"type\":\"stateChanged\",\"state\":\"ended\"}");
           } else if (std::strcmp(p->name, "core-idle") == 0 && p->format == MPV_FORMAT_FLAG) {
             s->coreIdle.store(*static_cast<int*>(p->data) != 0);
             EmitPlaybackState(s);
@@ -876,9 +878,7 @@ void EventThreadMain(GlState* s) {
           break;
         case MPV_EVENT_END_FILE: {
           auto* e = static_cast<mpv_event_end_file*>(ev->data);
-          if (e && e->reason == MPV_END_FILE_REASON_EOF)
-            Emit("{\"type\":\"stateChanged\",\"state\":\"ended\"}");
-          else if (e && e->reason == MPV_END_FILE_REASON_ERROR)
+          if (e && e->reason == MPV_END_FILE_REASON_ERROR)
             Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + "}");
           break;
         }
@@ -917,12 +917,15 @@ Napi::Value Start(const Napi::CallbackInfo& info) {
     M::set_option_string(g_state.mpv, "hwdec", getenv("FLIKS_HWDEC") ? getenv("FLIKS_HWDEC") : "no");
     M::set_option_string(g_state.mpv, "terminal", "no");
     M::set_option_string(g_state.mpv, "load-unsafe-playlists", "yes");
+    // The last frame stays up at the end, as on Windows: the end is then `eof-reached`, not END_FILE.
+    M::set_option_string(g_state.mpv, "keep-open", "yes");
     // Streaming/buffering/reconnect tuning is applied from TS after start
     // (MPV_STREAM_OPTIONS in src/shared/mpv-stream-options.ts) — one source of
     // truth shared with the Windows subprocess + macOS backends.
     if (M::initialize(g_state.mpv) < 0) fprintf(stderr, "[compositor] mpv_initialize failed\n");
     M::observe_property(g_state.mpv, 2, "duration", MPV_FORMAT_DOUBLE);
     M::observe_property(g_state.mpv, 3, "pause", MPV_FORMAT_FLAG);
+    M::observe_property(g_state.mpv, 8, "eof-reached", MPV_FORMAT_FLAG);
     M::observe_property(g_state.mpv, 4, "track-list", MPV_FORMAT_NONE);
     M::observe_property(g_state.mpv, 5, "core-idle", MPV_FORMAT_FLAG);
     M::observe_property(g_state.mpv, 6, "idle-active", MPV_FORMAT_FLAG);
