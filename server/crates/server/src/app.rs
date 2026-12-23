@@ -321,6 +321,8 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         social::like_state,
         social::like_add,
         social::like_remove,
+        crate::ratings::ratings_of,
+        crate::ratings::rating_set,
         social::search,
         social::connectable,
         social::following_popular,
@@ -680,6 +682,7 @@ fn api() -> Router<AppState> {
         .merge(notifications::router())
         .merge(crate::push::router())
         .merge(social::router())
+        .merge(crate::ratings::router())
         .merge(playlists::router())
         .merge(profiles::router())
         .merge(crate::ingest::disk::router())

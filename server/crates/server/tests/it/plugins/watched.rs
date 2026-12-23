@@ -8,12 +8,17 @@ const BOTH: [&str; 3] = ["config:rw", "watched:read", "watched:write"];
 
 /// One call of the fixture's `/test/watched/<op>`, answered as JSON.
 async fn call(h: &H, op: &str, q: &[(&str, &str)]) -> Value {
+    test_call(h, &format!("watched/{op}"), q).await
+}
+
+/// One call of the fixture's `/test/<path>`, answered as JSON.
+pub(super) async fn test_call(h: &H, path: &str, q: &[(&str, &str)]) -> Value {
     let rt = h.st.plugins.rt(PLUGIN).unwrap();
     let r = rt
         .http(
             fliks_server::plugins::HttpRequest {
                 method: "GET".into(),
-                path: format!("/test/watched/{op}"),
+                path: format!("/test/{path}"),
                 query: q.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect(),
                 body: vec![],
                 principal: fliks_server::plugins::Principal::Delegated(1),
@@ -25,7 +30,7 @@ async fn call(h: &H, op: &str, q: &[(&str, &str)]) -> Value {
     serde_json::from_slice(&r.body).unwrap()
 }
 
-async fn setup(tag: &str, scopes: &[&str]) -> Option<(Scratch, H)> {
+pub(super) async fn setup(tag: &str, scopes: &[&str]) -> Option<(Scratch, H)> {
     let (mut m, w) = fixture()?;
     let s = Scratch::create(tag).await?;
     let h = harness(&s, tag, |_| {}).await;
@@ -38,7 +43,7 @@ async fn setup(tag: &str, scopes: &[&str]) -> Option<(Scratch, H)> {
     Some((s, h))
 }
 
-async fn done(s: Scratch, h: H) {
+pub(super) async fn done(s: Scratch, h: H) {
     h.finish().await;
     s.finish().await;
 }
@@ -70,7 +75,7 @@ INSERT INTO item_external_ids ("itemId", provider, value) VALUES (21, 'tmdb', '5
 INSERT INTO plugin_user_links ("pluginId", "userId") VALUES ('fliks.fixture', 101), ('fliks.fixture', 103), ('fliks.fixture', 104)
 "#;
 
-async fn seed(pool: &PgPool) {
+pub(super) async fn seed(pool: &PgPool) {
     sqlx::raw_sql(SEED).execute(pool).await.unwrap();
 }
 

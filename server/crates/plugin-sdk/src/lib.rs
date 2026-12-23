@@ -52,6 +52,7 @@ pub mod harness;
 pub mod http;
 pub mod log;
 pub mod notify;
+pub mod ratings;
 pub mod router;
 pub mod rt;
 pub mod scheduled;

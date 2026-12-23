@@ -457,6 +457,7 @@ async fn drop_unheld(
                   (EXISTS (SELECT 1 FROM playback_states x WHERE x."itemId" = i.id)
                    OR EXISTS (SELECT 1 FROM playback_history x WHERE x."itemId" = i.id)
                    OR EXISTS (SELECT 1 FROM likes x WHERE x."itemId" = i.id)
+                   OR EXISTS (SELECT 1 FROM user_ratings x WHERE x."itemId" = i.id AND x.rating IS NOT NULL)
                    OR EXISTS (SELECT 1 FROM annotations x WHERE x."itemId" = i.id)
                    OR EXISTS (SELECT 1 FROM playlist_items x WHERE x."itemId" = i.id)) AS "user!"
            FROM items i WHERE i.id = ANY($1) FOR UPDATE OF i"#,

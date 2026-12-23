@@ -52,6 +52,7 @@ mod problems;
 mod profiles;
 mod push;
 mod qoe;
+mod ratings;
 mod remote;
 mod requests;
 mod roles;

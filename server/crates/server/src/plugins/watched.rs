@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use fliks_domain::{external_id::Namespace, media::kind::MediaKind};
 use sqlx::PgPool;
 
-const MAX_PAGE: u32 = 500;
+pub(super) const MAX_PAGE: u32 = 500;
 
 pub async fn linked_users(db: &PgPool, plugin: &str) -> sqlx::Result<Vec<u32>> {
     let ids: Vec<i32> = sqlx::query_scalar(
@@ -26,7 +26,7 @@ pub async fn linked_users(db: &PgPool, plugin: &str) -> sqlx::Result<Vec<u32>> {
 }
 
 /// The consent check of every per-user call; `user` as the core's id.
-async fn linked(db: &PgPool, plugin: &str, user: u32) -> Result<i32, HostError> {
+pub(super) async fn linked(db: &PgPool, plugin: &str, user: u32) -> Result<i32, HostError> {
     let denied = || {
         host_err(
             "ERR_DENIED",
@@ -119,7 +119,7 @@ pub async fn list(
 }
 
 /// The items of the first of `ids` (`tmdb`, `tvdb`, `imdb`) that names episodes in a media visible to `vis`.
-async fn by_episode_ids(
+pub(super) async fn by_episode_ids(
     db: &PgPool,
     ids: &[ExternalId],
     vis: &Visibility,

@@ -52,6 +52,7 @@ mod provider_world {
             "fliks:plugin/log": super::fliks::plugin::log,
             "fliks:plugin/notify": super::fliks::plugin::notify,
             "fliks:plugin/watched": super::fliks::plugin::watched,
+            "fliks:plugin/ratings": super::fliks::plugin::ratings,
             "wasi:cli": wasmtime_wasi::p2::bindings::cli,
             "wasi:clocks": wasmtime_wasi::p2::bindings::clocks,
             "wasi:filesystem": wasmtime_wasi::p2::bindings::filesystem,
@@ -237,6 +238,7 @@ pub fn linker(engine: &Engine) -> anyhow::Result<Linker<Ctx>> {
     fliks::plugin::log::add_to_linker::<_, HasSelf<Ctx>>(&mut l, |c| c)?;
     fliks::plugin::notify::add_to_linker::<_, HasSelf<Ctx>>(&mut l, |c| c)?;
     fliks::plugin::watched::add_to_linker::<_, HasSelf<Ctx>>(&mut l, |c| c)?;
+    fliks::plugin::ratings::add_to_linker::<_, HasSelf<Ctx>>(&mut l, |c| c)?;
     Ok(l)
 }
 

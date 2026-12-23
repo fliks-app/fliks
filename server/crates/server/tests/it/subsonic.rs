@@ -709,18 +709,49 @@ async fn stars_ratings_and_scrobbles_land_on_likes_ratings_and_history(pool: PgP
         .unwrap();
     assert_eq!(bobs, 0, "nothing written when one id is refused");
 
-    for id in ["tr-100", "al-10", "tr-103"] {
-        assert_eq!(
-            code(&c.alice("setRating", &format!("id={id}&rating=4")).await),
-            0
-        );
+    let highest = async || {
+        let r = c.alice("getAlbumList2", "type=highest").await;
+        r["albumList2"]["album"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| (a["id"].clone(), a["userRating"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(highest().await, [], "nothing rated");
+    for id in ["tr-100", "al-10"] {
+        let r = c.alice("setRating", &format!("id={id}&rating=4")).await;
+        assert_eq!(r["status"], "ok", "{id}: {r}");
     }
-    assert!(c.alice("getSong", "id=tr-100").await["song"]["userRating"].is_null());
-    assert!(c.alice("getAlbum", "id=al-10").await["album"]["userRating"].is_null());
     assert_eq!(
-        c.alice("getAlbumList2", "type=highest").await["albumList2"]["album"],
-        json!([])
+        c.alice("getSong", "id=tr-100").await["song"]["userRating"],
+        4
     );
+    assert_eq!(
+        c.alice("getAlbum", "id=al-10").await["album"]["userRating"],
+        4
+    );
+    assert_eq!(highest().await, [(json!("al-10"), json!(4))]);
+    let stored: Vec<i16> = sqlx::query_scalar("SELECT rating FROM user_ratings")
+        .fetch_all(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, [8, 8], "a star is two points");
+    for (q, want) in [
+        ("id=ar-1&rating=4", 0),
+        ("id=tr-100&rating=6", 0),
+        ("id=tr-100", 10),
+    ] {
+        assert_eq!(code(&c.alice("setRating", q).await), want, "{q}");
+    }
+    assert_eq!(
+        code(&c.bob("setRating", "id=tr-103&rating=4").await),
+        70,
+        "a hidden track"
+    );
+    c.alice("setRating", "id=al-10&rating=0").await;
+    assert!(c.alice("getAlbum", "id=al-10").await["album"]["userRating"].is_null());
+    assert_eq!(highest().await, []);
 
     let at = "1700000000000";
     for _ in 0..2 {

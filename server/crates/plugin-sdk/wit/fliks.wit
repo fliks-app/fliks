@@ -404,7 +404,7 @@ interface watched {
   /// `next-after-id` is the cursor of the next call; fewer plays than `limit` is the end.
   record watch-page { plays: list<watch-play>, next-after-id: u64 }
 
-  /// The users who linked this plugin; needs `watched:read` or `watched:write`.
+  /// The users who linked this plugin; needs one of the `watched` or `ratings` scopes.
   /// Since fliks 7.4.0.
   linked-users: func() -> result<list<u32>, host-error>;
   /// The completions the core logged for `user-id` with a history id above `after-id`, oldest first, at most `limit`
@@ -415,6 +415,36 @@ interface watched {
   /// changed (no title matches, or each has a play at that instant or later); needs `watched:write`.
   /// Since fliks 7.4.0.
   watched-set: func(user-id: u32, play: watch-play) -> result<bool, host-error>;
+}
+
+/// Optional import (the manifest `fliks` names the release): the ratings of the users who linked this plugin
+/// (`watched.linked-users`); both calls answer `ERR_DENIED` for a user who has not.
+interface ratings {
+  use types.{host-error, external-id, kind, unit-ref};
+
+  /// One rating: `ids` name the work of `kind`, `unit` a piece of it (`group` alone a season; `group` and `number` an
+  /// episode, or a disc and its track; `number` and `label` a comic issue), none the whole work. `item-ids` are the ids of
+  /// the item itself: `tmdb`, `tvdb` and `imdb` for an episode, `musicbrainz` (the recording) and `isrc` for a track.
+  /// `value` is 1 to 10, none a cleared rating.
+  record rating {
+    kind: kind,
+    ids: list<external-id>,
+    unit: option<unit-ref>,
+    item-ids: list<external-id>,
+    value: option<u32>,
+    rated-at-ms: s64,
+  }
+  /// `next-after` is the cursor of the next call; fewer ratings than `limit` is the end.
+  record rating-page { ratings: list<rating>, next-after: u64 }
+
+  /// What `user-id` rated or cleared on this server since the cursor `after`, oldest change first, at most `limit`
+  /// (1 to 500); never a rating a plugin wrote; needs `ratings:read`.
+  /// Since fliks 7.8.0.
+  ratings-list: func(user-id: u32, after: u64, limit: u32) -> result<rating-page, host-error>;
+  /// Writes `rating` on what it names in the libraries `user-id` can open; false when nothing changed (no match, or
+  /// each has a rating as recent); needs `ratings:write`.
+  /// Since fliks 7.8.0.
+  rating-set: func(user-id: u32, rating: rating) -> result<bool, host-error>;
 }
 
 interface guest {
@@ -590,6 +620,7 @@ world plugin {
   import log;
   import notify;
   import watched;
+  import ratings;
   export guest;
 }
 

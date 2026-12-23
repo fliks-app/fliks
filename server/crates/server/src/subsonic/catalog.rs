@@ -109,6 +109,7 @@ pub struct SongRow {
     pub stream: Option<Json<Value>>,
     pub created: DateTime<Utc>,
     pub starred: Option<DateTime<Utc>>,
+    pub rating: Option<i16>,
     pub plays: i64,
     pub played: Option<DateTime<Utc>>,
 }
@@ -164,6 +165,7 @@ SELECT i.id AS item_id, m.id AS album_id, COALESCE(i.title, td.label) AS title, 
   e."albumGain" AS album_gain, e."albumPeak" AS album_peak, f.size, f."relativePath" AS rel_path,
   f."streamInfo" AS stream, i."createdAt" AS created,
   (SELECT l."createdAt" FROM likes l WHERE l."userId" = $1 AND l."itemId" = i.id) AS starred,
+  (SELECT r.rating FROM user_ratings r WHERE r."userId" = $1 AND r."itemId" = i.id) AS rating,
   (SELECT count(*) FROM playback_history h WHERE h."userId" = $1 AND h."itemId" = i.id) AS plays,
   (SELECT max(h."playedAt") FROM playback_history h WHERE h."userId" = $1 AND h."itemId" = i.id) AS played
 FROM page
@@ -209,6 +211,7 @@ pub struct AlbumRow {
     pub plays: i64,
     pub played: Option<DateTime<Utc>>,
     pub starred: Option<DateTime<Utc>>,
+    pub rating: Option<i16>,
     pub first_release: Option<String>,
     pub compilation: Option<bool>,
     pub primary_type: Option<String>,
@@ -224,6 +227,7 @@ pub enum AlbumOrder {
     Frequent,
     Recent,
     Starred,
+    Rated,
     Name,
     Artist,
     Year,
@@ -233,6 +237,7 @@ pub enum AlbumOrder {
 const ALBUM_PLAYS: &str = r#"(SELECT count(*) FROM playback_history h JOIN items hi ON hi.id = h."itemId" WHERE h."userId" = $1 AND hi."mediaId" = m.id)"#;
 const ALBUM_PLAYED: &str = r#"(SELECT max(h."playedAt") FROM playback_history h JOIN items hi ON hi.id = h."itemId" WHERE h."userId" = $1 AND hi."mediaId" = m.id)"#;
 const ALBUM_STARRED: &str = r#"(SELECT l."createdAt" FROM likes l WHERE l."userId" = $1 AND l."mediaId" = m.id AND l."itemId" IS NULL AND l."groupId" IS NULL)"#;
+const ALBUM_RATING: &str = r#"(SELECT r.rating FROM user_ratings r WHERE r."userId" = $1 AND r."mediaId" = m.id AND r."itemId" IS NULL AND r."groupId" IS NULL)"#;
 const ALBUM_ARTIST_SORT: &str = r#"(SELECT lower(COALESCE(p."sortName", p.name)) FROM media_credits mc JOIN persons p ON p.id = mc."personId"
     WHERE mc."mediaId" = m.id AND mc.role = 'artist' ORDER BY mc.position LIMIT 1)"#;
 
@@ -249,6 +254,7 @@ pub async fn albums(
         AlbumOrder::Frequent => "plays DESC, id",
         AlbumOrder::Recent => "played DESC, id",
         AlbumOrder::Starred => "starred DESC, id",
+        AlbumOrder::Rated => "rating DESC, lower(title), id",
         AlbumOrder::Name => "lower(title), id",
         AlbumOrder::Artist => "artist_sort, lower(title), id",
         AlbumOrder::Year => "year, lower(title), id",
@@ -272,6 +278,12 @@ pub async fn albums(
     } else {
         "NULL::timestamptz"
     };
+    let rated = matches!(sort, AlbumOrder::Rated);
+    let rating = if rated {
+        ALBUM_RATING
+    } else {
+        "NULL::smallint"
+    };
     let artist_sort = if matches!(sort, AlbumOrder::Artist) {
         ALBUM_ARTIST_SORT
     } else {
@@ -280,7 +292,7 @@ pub async fn albums(
     let sql = format!(
         r#"WITH page AS MATERIALIZED (SELECT id, row_number() OVER () AS n FROM (
   SELECT id FROM (SELECT m.id, m.title, m.year, m."createdAt" AS created, {plays} AS plays, {played} AS played,
-    {starred} AS starred, {artist_sort} AS artist_sort
+    {starred} AS starred, {rating} AS rating, {artist_sort} AS artist_sort
   FROM media m
   WHERE {visible}
     AND ($3::text IS NULL OR {GENRE_OF_ALBUM})
@@ -288,12 +300,12 @@ pub async fn albums(
     AND ($8::text[] IS NULL OR f_unaccent(m.title || ' ' || {ALBUM_ARTISTS_TEXT}) ILIKE ALL (ARRAY(SELECT f_unaccent(w) FROM unnest($8) w)))
     AND ($9::int[] IS NULL OR m.id = ANY($9))
     AND ($10::int IS NULL OR EXISTS (SELECT 1 FROM media_credits mc WHERE mc."mediaId" = m.id AND mc."personId" = $10 AND mc.role = 'artist'))
-  ) a WHERE (NOT $11 OR starred IS NOT NULL) AND (NOT $12 OR played IS NOT NULL)
+  ) a WHERE (NOT $11 OR starred IS NOT NULL) AND (NOT $12 OR played IS NOT NULL) AND (NOT {rated} OR rating IS NOT NULL)
   ORDER BY {order} LIMIT $6 OFFSET $7) s)
 SELECT m.id, m.title, m.year, m.genres, m."createdAt" AS created, m.overview,
   (SELECT x.value FROM media_external_ids x WHERE x."mediaId" = m.id AND x.kind = 'album' AND x.provider = 'musicbrainz' LIMIT 1) AS mbid,
   m."posterUrl" IS NOT NULL AS has_cover, st.songs, st.duration,
-  {ALBUM_PLAYS} AS plays, {ALBUM_PLAYED} AS played, {ALBUM_STARRED} AS starred,
+  {ALBUM_PLAYS} AS plays, {ALBUM_PLAYED} AS played, {ALBUM_STARRED} AS starred, {ALBUM_RATING} AS rating,
   album_first_release(m.id)::text AS first_release, ad."isCompilation" AS compilation, ad."primaryType" AS primary_type,
   ad."secondaryTypes" AS secondary,
   (SELECT e2.publisher FROM editions e2 WHERE e2."mediaId" = m.id AND e2.publisher IS NOT NULL ORDER BY e2.id LIMIT 1) AS publisher,
@@ -664,6 +676,9 @@ pub fn song(r: &SongRow, c: &Credits) -> Value {
     if let Some(t) = r.starred {
         set(&mut o, "starred", iso(t));
     }
+    if let Some(n) = r.rating {
+        set(&mut o, "userRating", (n + 1) / 2);
+    }
     set(&mut o, "playCount", r.plays);
     if let Some(t) = r.played {
         set(&mut o, "played", iso(t));
@@ -792,6 +807,9 @@ pub fn album(r: &AlbumRow, c: &Credits, discs: &HashMap<i32, Vec<Value>>) -> Obj
     set(&mut o, "created", iso(r.created));
     if let Some(t) = r.starred {
         set(&mut o, "starred", iso(t));
+    }
+    if let Some(n) = r.rating {
+        set(&mut o, "userRating", (n + 1) / 2);
     }
     if let Some(y) = r.year {
         set(&mut o, "year", y);

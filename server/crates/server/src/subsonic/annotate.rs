@@ -1,13 +1,14 @@
-//! `star`, `unstar` and `scrobble` (`opensubsonic.md` rules 25-26).
+//! `star`, `unstar`, `setRating` and `scrobble` (`opensubsonic.md` rules 25-26).
 use super::{
     Caller, Params, catalog,
     ids::Id,
     render::{Answer, SubError},
 };
+use crate::ratings::{self, Target};
 use crate::state::AppState;
 use chrono::{DateTime, Utc};
 
-pub(super) fn not_supported() -> SubError {
+fn not_supported() -> SubError {
     SubError::new(0, "Not supported")
 }
 
@@ -84,6 +85,26 @@ pub async fn star(st: &AppState, c: &Caller, p: &Params, on: bool) -> Answer {
     }
     for media in &albums {
         crate::social::likes::announce(st, user, *media, None, None, on);
+    }
+    Ok(Default::default())
+}
+
+/// Stars are half of a rating; 0 removes it.
+pub async fn rate(st: &AppState, c: &Caller, p: &Params) -> Answer {
+    let id = p.required("id")?;
+    let stars = match p.required("rating")?.trim().parse::<i16>() {
+        Ok(n @ 0..=5) => (n > 0).then_some(n * 2),
+        _ => return Err(SubError::new(0, "rating: 0 to 5")),
+    };
+    let (tracks, albums) = targets(st, c, &[id]).await?;
+    let tracks = tracks.into_iter().map(|(item, media)| (media, Some(item)));
+    for (media, item) in tracks.chain(albums.into_iter().map(|m| (m, None))) {
+        let to = Target {
+            media,
+            group: None,
+            item,
+        };
+        ratings::set(&st.db, c.user(), to, stars, Utc::now(), None).await?;
     }
     Ok(Default::default())
 }

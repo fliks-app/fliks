@@ -326,7 +326,7 @@ pub async fn album_list(st: &AppState, c: &Caller, p: &Params, legacy: bool) -> 
             f.played = true;
             AlbumOrder::Recent
         }
-        "highest" => return one(key, json!({"album": []})),
+        "highest" => AlbumOrder::Rated,
         "starred" => {
             f.starred = true;
             AlbumOrder::Starred
