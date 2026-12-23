@@ -125,6 +125,63 @@ async fn ctx_with(pool: PgPool, engine: Option<&str>) -> Ctx {
     }
 }
 
+/// A session of `user` before its first beat.
+pub(crate) fn live_session(sid: &str, user: i32) -> LiveSession {
+    LiveSession {
+        session_id: sid.into(),
+        user_id: Some(user),
+        username: None,
+        media_file_id: 1,
+        media_title: None,
+        media_type: None,
+        poster_url: None,
+        fanart_url: None,
+        profile_hash: None,
+        quality: None,
+        qualities: None,
+        attributed_user_id: None,
+        autoplay_blocked: false,
+        has_next: false,
+        kind: SessionKind::Directplay,
+        device_label: None,
+        system_name: None,
+        app_version: None,
+        sse_connection_id: None,
+        owner: None,
+        started_at: 0.0,
+        last_beat: 0.0,
+        position: 0.0,
+        state: fliks_server::events::event::PlayState::Playing,
+        episode_label: None,
+        item_id: None,
+        media_id: None,
+        episode_id: None,
+        duration: None,
+        play: None,
+        supports_volume: Some(true),
+        subtitle_id: None,
+        audio_track_index: None,
+        subtitle_track_index: None,
+        volume: None,
+        muted: None,
+        playback_rate: 1.0,
+        stem_mode: None,
+        vocal_level: None,
+        pitch: None,
+        stems_available: None,
+        karaoke_stage: None,
+        karaoke_hold: None,
+        can_shift_key: None,
+        queue: None,
+        audio_plan: None,
+        source_fps: None,
+        bitrate_by_quality: None,
+        hdr_ladder: false,
+        transcode_reasons: vec![],
+        client_tonemap: false,
+    }
+}
+
 impl Ctx {
     /// Status and raw body text (empty for a body-less answer).
     async fn put(&self, media: i32, body: Value) -> (u16, String) {
@@ -155,56 +212,10 @@ impl Ctx {
 
     fn live(&self, sid: &str, conn: Option<&str>) -> LiveSession {
         LiveSession {
-            session_id: sid.into(),
-            user_id: Some(self.user),
-            username: None,
             media_file_id: self.file as u32,
             media_title: Some("M".into()),
-            media_type: None,
-            poster_url: None,
-            fanart_url: None,
-            profile_hash: None,
-            quality: None,
-            qualities: None,
-            attributed_user_id: None,
-            autoplay_blocked: false,
-            has_next: false,
-            kind: SessionKind::Directplay,
-            device_label: None,
-            system_name: None,
-            app_version: None,
             sse_connection_id: conn.map(Into::into),
-            owner: None,
-            started_at: 0.0,
-            last_beat: 0.0,
-            position: 0.0,
-            state: fliks_server::events::event::PlayState::Playing,
-            episode_label: None,
-            item_id: None,
-            media_id: None,
-            episode_id: None,
-            duration: None,
-            supports_volume: Some(true),
-            subtitle_id: None,
-            audio_track_index: None,
-            subtitle_track_index: None,
-            volume: None,
-            muted: None,
-            playback_rate: 1.0,
-            stem_mode: None,
-            vocal_level: None,
-            pitch: None,
-            stems_available: None,
-            karaoke_stage: None,
-            karaoke_hold: None,
-            can_shift_key: None,
-            queue: None,
-            audio_plan: None,
-            source_fps: None,
-            bitrate_by_quality: None,
-            hdr_ladder: false,
-            transcode_reasons: vec![],
-            client_tonemap: false,
+            ..live_session(sid, self.user)
         }
     }
 }
@@ -614,4 +625,27 @@ async fn a_file_bound_stream_token_beats_only_for_its_own_file(pool: PgPool) {
         let res = c.app.clone().oneshot(req(m)).await.unwrap();
         assert!(matches!(res.status().as_u16(), 401 | 403), "{m}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_session_completes_its_play_only_when_one_is_logged(pool: PgPool) {
+    use fliks_server::presence::Change::{Completed, Started};
+    let c = ctx(pool).await;
+    let mut rx = c.st.presence.plays();
+    let mut told = || {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|e| e.change)
+            .collect::<Vec<_>>()
+    };
+    c.st.presence.create(c.live("s1", None));
+    let at =
+        |sid: &str, pos: i32| json!({"sessionId": sid, "state": "playing", "positionSeconds": pos});
+    c.beat(at("s1", 100)).await;
+    c.beat(at("s1", 3500)).await;
+    c.beat(at("s1", 3501)).await;
+    assert_eq!(told(), [Started, Completed]);
+    // Reopened in the credits: the item is completed already, no play is logged.
+    c.st.presence.create(c.live("s2", None));
+    c.beat(at("s2", 3550)).await;
+    assert_eq!(told(), [Started]);
 }

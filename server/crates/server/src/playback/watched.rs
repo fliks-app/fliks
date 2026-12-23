@@ -30,8 +30,11 @@ async fn log_play(
     .map(drop)
 }
 
+/// Two plays of one item closer than this are one viewing, stamped by two services.
+const SAME_VIEWING: chrono::Duration = chrono::Duration::hours(12);
+
 /// Completes `item` at `at` for a play a plugin synced (`plugins.md` rule 81), logged with `source`: `false` when a
-/// history row at that instant or later exists. A state already played at or after `at` keeps its resume point.
+/// history row of the same viewing or a later one exists. A state already played at or after `at` keeps its resume point.
 pub async fn complete_synced(
     db: &PgPool,
     user: i32,
@@ -42,11 +45,11 @@ pub async fn complete_synced(
     let _one = serialise(user, item).await;
     let seen: bool = sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM playback_history
-                          WHERE "userId" = $1 AND "itemId" = $2 AND "playedAt" >= $3)"#,
+                          WHERE "userId" = $1 AND "itemId" = $2 AND "playedAt" > $3)"#,
     )
     .bind(user)
     .bind(item)
-    .bind(at)
+    .bind(at - SAME_VIEWING)
     .fetch_one(db)
     .await?;
     if seen {
@@ -501,6 +504,8 @@ async fn replaced(db: &PgPool, item: i32) -> sqlx::Result<bool> {
 pub struct Saved {
     pub row: Value,
     pub written: Option<DateTime<Utc>>,
+    /// The write completed the item and logged a play.
+    pub played: bool,
 }
 
 /// Upserts the viewer's row for the item the beat names; `None` after an FK violation (file gone
@@ -564,7 +569,8 @@ pub async fn record_watch(
         return Ok(None);
     }
     let written = saved?;
-    if completed && !was_completed && !stale {
+    let played = completed && !was_completed && !stale;
+    if played {
         log_play(db, user, w.item, at, None).await?;
         let mut done = vec![w.item];
         if w.episode.is_some() {
@@ -588,5 +594,9 @@ pub async fn record_watch(
         out["episode"] = w.episode.map_or(Value::Null, |id| json!({"id": id}));
     }
     out["mediaFile"] = json!({"id": w.file});
-    Ok(Some(Saved { row: out, written }))
+    Ok(Some(Saved {
+        row: out,
+        written,
+        played,
+    }))
 }

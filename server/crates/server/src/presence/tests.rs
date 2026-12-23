@@ -375,3 +375,65 @@ async fn a_node_lost_end_tells_the_player_before_presence_forgets_the_session() 
     assert_eq!(told.into_inner().unwrap(), ["a"]);
     assert!(p.list().is_empty());
 }
+
+#[test]
+fn plays_are_told_as_transitions_of_the_item_the_beats_name() {
+    let p = Presence::default();
+    let mut rx = p.plays();
+    let mut told = || -> Vec<(Change, i32, bool)> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|e| {
+                assert_eq!(e.user_id, 9, "the account the history goes to");
+                (e.change, e.item_id, e.completed)
+            })
+            .collect()
+    };
+    let beat = |item: Option<i32>, state: PlayState| {
+        p.heartbeat(
+            "a",
+            &Beat {
+                item_id: item,
+                state: Some(state),
+                ..Default::default()
+            },
+        );
+    };
+    p.restore(&snap("a", Some("3"), 1.0, 1.0));
+    beat(None, PlayState::Playing);
+    beat(Some(7), PlayState::Paused);
+    assert!(told().is_empty(), "nothing plays yet");
+    beat(None, PlayState::Playing);
+    beat(None, PlayState::Buffering);
+    beat(None, PlayState::Playing);
+    beat(None, PlayState::Paused);
+    beat(None, PlayState::Paused);
+    beat(None, PlayState::Playing);
+    use Change::*;
+    assert_eq!(
+        told(),
+        [(Started, 7, false), (Paused, 7, false), (Started, 7, false)]
+    );
+    p.completed("a", 8);
+    p.completed("a", 7);
+    p.completed("a", 7);
+    beat(Some(8), PlayState::Playing);
+    p.stop("a");
+    p.stop("a");
+    assert_eq!(
+        told(),
+        [
+            (Completed, 7, true),
+            (Stopped, 7, true),
+            (Started, 8, false),
+            (Stopped, 8, false)
+        ]
+    );
+    p.restore(&snap("a", Some("3"), 1.0, 1.0));
+    beat(Some(7), PlayState::Playing);
+    p.resync(&[], 400.0);
+    assert_eq!(
+        told(),
+        [(Started, 7, false), (Stopped, 7, false)],
+        "an orphan ends its play"
+    );
+}

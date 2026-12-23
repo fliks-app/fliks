@@ -80,7 +80,7 @@ const PROCESS_KEYS: [&str; 13] = [
     "checklist",
     "network",
 ];
-pub const SCOPES: [&str; 14] = [
+pub const SCOPES: [&str; 16] = [
     "media:read",
     "media:create",
     "acquisition:candidates",
@@ -95,6 +95,8 @@ pub const SCOPES: [&str; 14] = [
     "watched:write",
     "ratings:read",
     "ratings:write",
+    "playback:live",
+    "watchlist:write",
 ];
 
 fn s(v: &Value) -> Option<&str> {
@@ -400,7 +402,18 @@ fn shaped_page(v: &Value) -> bool {
                     ["status", "start", "disconnect"]
                         .into_iter()
                         .chain(device.then_some("poll"))
+                        .chain(v.get("options").map(|_| "options"))
                         .all(|k| r.get(k).is_some_and(Value::is_string))
+                })
+                && v.get("options").is_none_or(|o| {
+                    o.as_array().is_some_and(|o| {
+                        (1..=8).contains(&o.len())
+                            && o.iter().all(|o| {
+                                non_empty(&o["key"])
+                                    && non_empty(&o["labelKey"])
+                                    && o.get("hintKey").is_none_or(non_empty)
+                            })
+                    })
                 })
         }
         _ => v["fields"]
@@ -835,6 +848,22 @@ mod tests {
         for ok in ["fliks.tab", "fliks.avtest", "fliksx", "acme.fliks"] {
             assert!(legal_id(ok), "{ok}");
         }
+    }
+
+    #[test]
+    fn account_link_options_need_a_route_and_labels() {
+        let page = |options: Value, route: Value| {
+            super::validate_shape(&json!({"ui": {"configPages": [{
+                "id": "l", "labelKey": "p.l", "kind": "account-link", "mode": "apiKey", "options": options,
+                "routes": {"status": "/s", "start": "/a", "disconnect": "/d", "options": route},
+            }]}}))
+            .is_ok()
+        };
+        let one = json!([{"key": "k", "labelKey": "p.k"}]);
+        assert!(page(one.clone(), json!("/o")));
+        assert!(!page(one, Value::Null), "no route");
+        assert!(!page(json!([{"key": "k"}]), json!("/o")), "no label");
+        assert!(!page(json!([]), json!("/o")), "empty");
     }
 
     #[test]

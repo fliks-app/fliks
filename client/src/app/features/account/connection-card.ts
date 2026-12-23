@@ -21,11 +21,12 @@ import { DeviceStart, LinkStatus, PluginLinksApiService } from '../../core/servi
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ToastService } from '../../core/services/toast.service';
 import { InputFieldComponent } from '../../shared/components/forms/input-field/input-field';
+import { ToggleFieldComponent } from '../../shared/components/forms/toggle-field/toggle-field';
 
 /** One `account.connections` contribution: connect with a device code or an API key, and disconnect. */
 @Component({
   selector: 'app-connection-card',
-  imports: [DatePipe, TranslatePipe, TranslatePluralPipe, InputFieldComponent],
+  imports: [DatePipe, TranslatePipe, TranslatePluralPipe, InputFieldComponent, ToggleFieldComponent],
   templateUrl: './connection-card.html',
 })
 export class ConnectionCardComponent implements OnInit {
@@ -114,6 +115,18 @@ export class ConnectionCardComponent implements OnInit {
       // Errors are surfaced by the global HTTP interceptor.
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  async setOption(key: string, on: boolean): Promise<void> {
+    // Shown at once: the refresh only moves the switch back when the bound value changes.
+    this.status.update((s) => s && { ...s, options: { ...s.options, [key]: on } });
+    try {
+      await this.api.setOption(this.pluginId(), this.page(), key, on);
+    } catch {
+      // Errors are surfaced by the global HTTP interceptor.
+    } finally {
+      await this.refresh();
     }
   }
 

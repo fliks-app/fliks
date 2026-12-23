@@ -6,6 +6,7 @@ mod bundled;
 mod create;
 mod harness;
 mod image_bytes;
+mod live;
 mod namespaces;
 pub(crate) mod net;
 mod no_tmdb;

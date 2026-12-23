@@ -1,4 +1,5 @@
 //! The `LiveSession` shape, its defaults and the engine-side mappings (`presence.md` rules 2-9).
+use super::Play;
 use crate::account_session::QueueState;
 use crate::events::{
     Identity,
@@ -46,6 +47,8 @@ pub struct LiveSession {
     pub media_id: Option<i32>,
     pub episode_id: Option<i32>,
     pub duration: Option<f64>,
+    /// What the beats said it plays (`presence.md` rule 29).
+    pub play: Option<Play>,
     pub supports_volume: Option<bool>,
     pub subtitle_id: Option<String>,
     pub audio_track_index: Option<i32>,
@@ -218,6 +221,7 @@ impl LiveSession {
             media_id: f.media_id,
             episode_id: f.episode_id,
             duration: None,
+            play: None,
             supports_volume: Some(true),
             subtitle_id: None,
             audio_track_index: None,

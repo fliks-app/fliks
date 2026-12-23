@@ -15,6 +15,7 @@ pub mod ingest;
 pub mod install;
 pub mod jobs;
 pub mod links;
+mod live;
 pub mod logs;
 pub mod namespaces;
 pub mod notify;
@@ -34,6 +35,7 @@ pub mod units;
 #[cfg(test)]
 mod vectors;
 pub mod watched;
+mod watchlist;
 pub mod webhooks;
 
 pub use fliks_plugin_manifest::{archive, manifest, trust};
@@ -520,6 +522,7 @@ impl Plugins {
             move |ev| me.domain_event(&st2, ev),
             on_lag,
         ));
+        live::spawn(st);
         jobs::spawn_claimer(st);
         let st3 = st.clone();
         crate::jobs::spawn_cron(

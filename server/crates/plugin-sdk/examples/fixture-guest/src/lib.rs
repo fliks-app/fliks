@@ -139,6 +139,20 @@ fn host_result<T: serde::Serialize>(r: Result<T, t::HostError>) -> Result<Respon
     }
 }
 
+/// `kind:provider:value`.
+fn watch_title(s: &str) -> Option<fliks_plugin_sdk::watchlist::WatchTitle> {
+    let mut p = s.splitn(3, ':');
+    let (kind, provider, value) = (p.next()?, p.next()?, p.next()?);
+    Some(fliks_plugin_sdk::watchlist::WatchTitle {
+        kind: kind.into(),
+        ids: vec![t::ExternalId {
+            provider: provider.into(),
+            value: value.into(),
+        }],
+        title: format!("Title {value}"),
+    })
+}
+
 fn hello(req: &Request) -> Result<Response, String> {
     ok(json!({ "hello": "world", "path": req.path }))
 }
@@ -674,6 +688,26 @@ fn test_route(req: &Request) -> Result<Response, String> {
                 num("user").unwrap_or(0),
                 &rating,
             ))
+        }
+        "watchlist/set" => {
+            // `titles` is a comma list of `kind:provider:value`.
+            let titles: Vec<_> = req
+                .query("titles")
+                .into_iter()
+                .flat_map(|t| t.split(','))
+                .filter_map(watch_title)
+                .collect();
+            let user = req.query("user").and_then(|v| v.parse().ok()).unwrap_or(0);
+            host_result(fliks_plugin_sdk::watchlist::set(user, "My list", &titles))
+        }
+        "watchlist/request" => {
+            let user = req.query("user").and_then(|v| v.parse().ok()).unwrap_or(0);
+            match req.query("title").and_then(watch_title) {
+                Some(t) => host_result(
+                    fliks_plugin_sdk::watchlist::request(user, &t).map(|o| format!("{o:?}")),
+                ),
+                None => Err("title is kind:provider:value".into()),
+            }
         }
         "emit" => host_result(host::events_emit_own(
             "ping",

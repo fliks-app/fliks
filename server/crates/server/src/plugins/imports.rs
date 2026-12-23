@@ -2,7 +2,9 @@
 use super::db::UNAVAILABLE;
 use super::logs::Level;
 use super::outbound::Gates;
-use super::runtime::fliks::plugin::{db, host, log, notify, ratings, types as t, watched};
+use super::runtime::fliks::plugin::{
+    db, host, log, notify, ratings, types as t, watched, watchlist,
+};
 use super::runtime::{Ctx, HostError};
 use super::scheduled;
 use super::units;
@@ -244,6 +246,40 @@ impl ratings::Host for Ctx {
         call!(self, "ratings.set", ["ratings:write"], HOST_CALL, async {
             super::ratings::set(&app?, &id, user_id, rating).await
         })
+    }
+}
+
+impl watchlist::Host for Ctx {
+    async fn watchlist_set(
+        &mut self,
+        user_id: u32,
+        name: String,
+        titles: Vec<watchlist::WatchTitle>,
+    ) -> Result<Vec<bool>, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(
+            self,
+            "watchlist.set",
+            ["watchlist:write"],
+            CREATE_CALL,
+            async { super::watchlist::set(&app?, &id, user_id, &name, &titles).await }
+        )
+    }
+    async fn watchlist_request(
+        &mut self,
+        user_id: u32,
+        title: watchlist::WatchTitle,
+    ) -> Result<watchlist::RequestOutcome, HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(
+            self,
+            "watchlist.request",
+            ["watchlist:write"],
+            CREATE_CALL,
+            async { super::watchlist::request(&app?, &id, user_id, title).await }
+        )
     }
 }
 

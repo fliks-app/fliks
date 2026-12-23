@@ -23,6 +23,14 @@
           }
         </p>
       }
+      @for (o of page().options ?? []; track o.key) {
+        <app-toggle-field
+          [value]="status()?.options?.[o.key] ?? false"
+          (valueChange)="setOption(o.key, $event)"
+          [label]="o.labelKey | translate"
+          [hint]="o.hintKey ? (o.hintKey | translate) : undefined"
+        />
+      }
     }
 
     @if (device(); as d) {

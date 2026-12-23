@@ -765,6 +765,12 @@ pub async fn heartbeat(
     let completed = saved
         .as_ref()
         .is_some_and(|s| s.row["completed"] == json!(true));
+    if let Some(sid) = sid
+        && client_played_at.is_none()
+        && saved.as_ref().is_some_and(|s| s.played)
+    {
+        st.presence.completed(sid, item);
+    }
     if let (true, Some(sid)) = (completed, sid) {
         st.account_sessions.complete(&st, history_user, sid).await;
     }
@@ -824,6 +830,7 @@ mod tests {
             media_id: None,
             episode_id: None,
             duration: None,
+            play: None,
             supports_volume: Some(true),
             subtitle_id: None,
             audio_track_index: None,

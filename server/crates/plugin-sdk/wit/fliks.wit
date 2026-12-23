@@ -404,7 +404,7 @@ interface watched {
   /// `next-after-id` is the cursor of the next call; fewer plays than `limit` is the end.
   record watch-page { plays: list<watch-play>, next-after-id: u64 }
 
-  /// The users who linked this plugin; needs one of the `watched` or `ratings` scopes.
+  /// The users who linked this plugin; needs one of the per-user scopes.
   /// Since fliks 7.4.0.
   linked-users: func() -> result<list<u32>, host-error>;
   /// The completions the core logged for `user-id` with a history id above `after-id`, oldest first, at most `limit`
@@ -412,7 +412,7 @@ interface watched {
   /// Since fliks 7.4.0.
   watched-list: func(user-id: u32, after-id: u64, limit: u32) -> result<watch-page, host-error>;
   /// Marks the titles `play` names, in the libraries `user-id` can open, completed at `played-at-ms`; false when nothing
-  /// changed (no title matches, or each has a play at that instant or later); needs `watched:write`.
+  /// changed (no title matches, or each has a play since 12 hours before); needs `watched:write`.
   /// Since fliks 7.4.0.
   watched-set: func(user-id: u32, play: watch-play) -> result<bool, host-error>;
 }
@@ -445,6 +445,26 @@ interface ratings {
   /// each has a rating as recent); needs `ratings:write`.
   /// Since fliks 7.8.0.
   rating-set: func(user-id: u32, rating: rating) -> result<bool, host-error>;
+}
+
+/// Optional import (the manifest `fliks` names the release): the watchlists of the users who linked this plugin
+/// (`watched.linked-users`); both calls answer `ERR_DENIED` for a user who has not, and need `watchlist:write`.
+interface watchlist {
+  use types.{host-error, external-id, kind};
+
+  /// A `movie` or a `series`; `ids` hold its `tmdb`, `tvdb` or `imdb` ids.
+  record watch-title { kind: kind, ids: list<external-id>, title: string }
+  /// `already`: a library holds it or it was requested before. `quota`: the user has no request left for now.
+  /// `refused`: the user may not ask for it, or no single library accepts it.
+  enum request-outcome { requested, already, quota, refused }
+
+  /// Mirrors `titles` into the playlist `name` of `user-id`: a movie, or the next episode to watch of a series.
+  /// One bool per title: whether a library the user can open holds it.
+  /// Since fliks 7.8.0.
+  watchlist-set: func(user-id: u32, name: string, titles: list<watch-title>) -> result<list<bool>, host-error>;
+  /// Asks for `title` as `user-id`, under the user's own request rules; needs its `tmdb` id.
+  /// Since fliks 7.8.0.
+  watchlist-request: func(user-id: u32, title: watch-title) -> result<request-outcome, host-error>;
 }
 
 interface guest {
@@ -621,6 +641,7 @@ world plugin {
   import notify;
   import watched;
   import ratings;
+  import watchlist;
   export guest;
 }
 

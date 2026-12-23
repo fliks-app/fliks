@@ -1,4 +1,4 @@
-//! `/api/me/plugin-links` (`plugins.md` rule 82): the viewer's consent to a plugin's `watched` and `ratings` calls.
+//! `/api/me/plugin-links` (`plugins.md` rule 82): the viewer's consent to a plugin's per-user calls.
 use super::install::ie;
 use super::routes::Bail;
 use crate::http::{auth::SessionAuthed, validate::PathParams};
@@ -74,6 +74,8 @@ pub(super) const SCOPES: &[&str] = &[
     "watched:write",
     "ratings:read",
     "ratings:write",
+    "playback:live",
+    "watchlist:write",
 ];
 
 /// A registered plugin with a card in Connected accounts and one of `SCOPES`.

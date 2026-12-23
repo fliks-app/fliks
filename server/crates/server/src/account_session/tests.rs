@@ -100,6 +100,7 @@ fn alive(st: &AppState, sid: &str) {
         media_id: None,
         episode_id: None,
         duration: None,
+        play: None,
         supports_volume: None,
         subtitle_id: None,
         audio_track_index: None,
