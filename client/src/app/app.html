@@ -14,7 +14,7 @@
   [message]="'update.pwa_installing' | translate"
 />
 <app-blocking-overlay
-  [open]="serverBoot.down() !== null"
-  [message]="(serverBoot.down() === 'upgrading' ? 'system.boot_upgrading' : 'system.boot_restarting') | translate"
+  [open]="restarting() !== null"
+  [message]="(restarting() === 'upgrading' ? 'system.boot_upgrading' : 'system.boot_restarting') | translate"
   [actions]="serverBootActions()"
 />

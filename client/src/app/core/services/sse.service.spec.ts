@@ -1,4 +1,5 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
@@ -9,7 +10,7 @@ import { DownloadProgressService } from './download-progress.service';
 import { ToastService } from './toast.service';
 import { ServerConfigService } from './server-config.service';
 import { AuthService } from './auth.service';
-import { NetworkService } from './network.service';
+import { NetworkService, REACH_GRACE_MS } from './network.service';
 import { DeviceService } from './device.service';
 import { SystemInfoService } from './system-info.service';
 import { AppResumeService } from './app-resume.service';
@@ -102,18 +103,18 @@ function setupStream(authenticated: boolean): SseService {
 }
 
 describe('SseService: feeds the reach state', () => {
-  it('reports the stream as live, down, or not expected', () => {
+  it('reports the server as live, silent, or not expected', () => {
     const sse = setupStream(true);
     const network = TestBed.inject(NetworkService);
     TestBed.tick();
-    expect(network.stream()).toBe('down');
+    expect(network.server()).toBe('silent');
     sse.connectionId.set('conn-1');
     TestBed.tick();
-    expect(network.stream()).toBe('live');
+    expect(network.server()).toBe('live');
 
     setupStream(false);
     TestBed.tick();
-    expect(TestBed.inject(NetworkService).stream()).toBe('idle');
+    expect(TestBed.inject(NetworkService).server()).toBe('idle');
   });
 });
 
@@ -151,7 +152,7 @@ describe('SseService: dial credential', () => {
   const urls: string[] = [];
   const sources: { onmessage: (e: { data: string }) => void }[] = [];
 
-  async function dial(ticket: string | null | Error, deviceName = '', isNative = true): Promise<string> {
+  async function dial(ticket: string | null | Error | HttpErrorResponse, deviceName = '', isNative = true, signedIn = false): Promise<string> {
     vi.restoreAllMocks();
     urls.length = 0;
     vi.stubGlobal(
@@ -185,10 +186,10 @@ describe('SseService: dial credential', () => {
           useValue: {
             accessToken: 'at',
             refreshToken: null,
-            isAuthenticated: () => false,
+            isAuthenticated: () => signedIn,
             sessionEpoch: () => 0,
             mintEventTicket: async () => {
-              if (ticket instanceof Error) throw ticket;
+              if (ticket !== null && typeof ticket === 'object') throw ticket;
               return ticket;
             },
           },
@@ -197,14 +198,20 @@ describe('SseService: dial credential', () => {
         { provide: SystemInfoService, useValue: { ready: async () => {}, deviceName: () => deviceName, systemName: () => 'Linux' } },
       ],
     });
+    const auto = signedIn ? vi.spyOn(SseService.prototype, 'connect').mockResolvedValue() : null;
     const sse = TestBed.inject(SseService);
+    TestBed.tick();
+    auto?.mockRestore();
     Object.assign(sse, { deviceIdPromise: Promise.resolve('dev'), tabNoncePromise: Promise.resolve('tab') });
     await sse.connect();
     sse.close();
     return urls[0]!;
   }
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('carries the ticket and never the access token', async () => {
     const url = await dial('tk1');
@@ -241,6 +248,19 @@ describe('SseService: dial credential', () => {
   it('mints a ticket on the web too, so an expired cookie is refreshed before the dial', async () => {
     expect(await dial('tk2', '', false)).toMatch(/^\/api\/system\/events\?.*ticket=tk2/);
     expect(await dial(null, '', false)).not.toContain('token=');
+  });
+
+  it.each([
+    ['a ticket with no stream behind it', 'tk', 'online'],
+    ['a refused ticket', new HttpErrorResponse({ status: 500 }), 'online'],
+    ['a ticket call with no answer', new HttpErrorResponse({ status: 0 }), 'server_down'],
+  ])('after the grace: %s', async (_, ticket, reach) => {
+    vi.useFakeTimers();
+    await dial(ticket, '', true, true);
+    const network = TestBed.inject(NetworkService);
+    vi.advanceTimersByTime(REACH_GRACE_MS);
+    expect(network.reach()).toBe(reach);
+    expect(network.isOnline()).toBe(reach === 'online');
   });
 
   it('opens no stream and keeps the access token out of a URL when the ticket call fails', async () => {

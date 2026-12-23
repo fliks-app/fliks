@@ -13,14 +13,14 @@ const POLL_MS = 2000;
 export class ServerBootService {
   private readonly http = inject(HttpClient);
   private readonly swUpdate = inject(SwUpdate, { optional: true });
-  readonly down = inject(NetworkService).restarting;
+  private readonly network = inject(NetworkService);
   private polling = false;
   private dismissed = false;
 
   /** `upgrading` sticks: a restart that turns into a migration keeps saying so. */
   waitAndReload(state: ServerRestart): void {
     if (this.dismissed) return;
-    if (this.down() !== 'upgrading') this.down.set(state);
+    if (this.network.restarting() !== 'upgrading') this.network.restarting.set(state);
     if (this.polling) return;
     this.polling = true;
     void this.poll();
@@ -29,7 +29,7 @@ export class ServerBootService {
   /** Leaves the app usable offline (downloads) until the server is back, then lets it reconnect in place. */
   dismiss(): void {
     this.dismissed = true;
-    this.down.set(null);
+    this.network.restarting.set(null);
   }
 
   private async poll(): Promise<void> {
