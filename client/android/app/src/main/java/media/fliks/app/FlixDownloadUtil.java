@@ -21,11 +21,13 @@ import androidx.media3.datasource.cache.NoOpCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
 import androidx.media3.database.DatabaseProvider;
 import androidx.media3.exoplayer.offline.DefaultDownloadIndex;
+import androidx.media3.exoplayer.offline.DefaultDownloaderFactory;
 import androidx.media3.exoplayer.offline.Download;
 import androidx.media3.exoplayer.offline.DownloadManager;
-import androidx.media3.exoplayer.scheduler.Requirements;
 import androidx.media3.exoplayer.offline.DownloadRequest;
 import androidx.media3.exoplayer.offline.DownloadService;
+import androidx.media3.exoplayer.offline.DownloaderFactory;
+import androidx.media3.exoplayer.scheduler.Requirements;
 
 import java.io.File;
 import java.io.IOException;
@@ -216,13 +218,7 @@ public class FlixDownloadUtil {
     public static synchronized DownloadManager getDownloadManager(Context ctx) {
         if (downloadManager == null) {
             FlixDownloadNotifications.ensureChannel(ctx);
-            downloadManager = new DownloadManager(
-                ctx,
-                getDatabaseProvider(ctx),
-                getCache(ctx),
-                buildHttpDataSourceFactory(ctx),
-                buildDownloadExecutor()
-            );
+            downloadManager = new DownloadManager(ctx, getDownloadIndex(ctx), downloaderFactory(ctx.getApplicationContext()));
             downloadManager.setMaxParallelDownloads(maxParallelDownloads);
             downloadManager.setRequirements(FlixDownloadNetwork.requirements(ctx));
             FlixDownloadNetwork.watch(ctx.getApplicationContext());
@@ -290,6 +286,18 @@ public class FlixDownloadUtil {
             });
         }
         return downloadManager;
+    }
+
+    /** The manager retries any IOException, and starts its count over when the bytes moved, as they do between two
+     *  tries on a full disk. Another exception ends the task at once. */
+    private static DownloaderFactory downloaderFactory(Context ctx) {
+        DefaultDownloaderFactory factory = new DefaultDownloaderFactory(
+            new CacheDataSource.Factory().setCache(getCache(ctx)).setUpstreamDataSourceFactory(buildHttpDataSourceFactory(ctx)),
+            buildDownloadExecutor()
+        );
+        return request -> FlixDownloadFailure.endingOn(
+            factory.createDownloader(request), error -> "no_space".equals(failureOf(ctx, error))
+        );
     }
 
     /** A 409 download_restart (the init changed, the copy mixes two encoders) or a 503 the manager gave up on: queue the request again. */
