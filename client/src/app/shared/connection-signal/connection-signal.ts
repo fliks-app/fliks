@@ -24,7 +24,7 @@ export class ConnectionSignalComponent {
   protected readonly network = inject(NetworkService);
   private readonly sse = inject(SseService);
   private readonly router = inject(Router);
-  protected readonly canChangeServer = inject(ServerConfigService).isNative;
+  protected readonly canChangeServer = inject(ServerConfigService).canChangeServer;
 
   protected readonly retrying = signal(false);
 

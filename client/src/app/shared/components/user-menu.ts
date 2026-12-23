@@ -45,9 +45,7 @@ export class UserMenuComponent {
   private readonly router = inject(Router);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly serverVersion = inject(ServerVersionService);
-  /** Only a standalone bundle can point elsewhere: web is served by the very
-   *  backend it talks to. */
-  protected readonly canChangeServer = this.serverConfig.isNative;
+  protected readonly canChangeServer = this.serverConfig.canChangeServer;
 
   /** Leaves the account signed in on this device: the picker offers it back in
    *  one tap. `replaceUrl` so hardware back can't land on the shell we left. */

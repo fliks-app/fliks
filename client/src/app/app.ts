@@ -42,6 +42,7 @@ import { BlockingOverlayAction, BlockingOverlayComponent } from './shared/compon
 import { ServerBootService } from './core/services/server-boot.service';
 import { NetworkService } from './core/services/network.service';
 import { IS_STANDALONE_BUNDLE } from './core/utils/standalone-bundle';
+import { vegaShell } from './core/utils/vega-shell';
 import { detectDevice } from './core/services/device.service';
 import { ReportProblemDialogComponent } from './shared/components/report-problem-dialog/report-problem-dialog';
 import { ReportProblemService } from './core/services/report-problem.service';
@@ -324,8 +325,7 @@ export class App implements OnInit, OnDestroy {
       }
     } else if (platform === 'vega') {
       // Only the native shell can close the app; it listens for this message.
-      const shell = (window as unknown as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
-      shell?.postMessage('exit');
+      vegaShell()?.postMessage('exit');
     }
   }
 
