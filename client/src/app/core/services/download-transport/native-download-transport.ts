@@ -178,21 +178,21 @@ export class NativeDownloadTransport implements VideoTransport {
 
   /** Native persists it, so a restarted service keeps the language. */
   private setNotificationCopy(): void {
-    const t = (key: string, params?: object) => this.translate.instant(`downloads.${key}`, params);
+    const t = (key: string, params?: object) => this.translate.instant(key, params);
     this.notif.setNotificationCopy({
-      channelName: t('notif_channel_name'),
-      channelDescription: t('notif_channel_description'),
-      progress: t('notif_progress'),
-      paused: t('notif_paused'),
-      complete: t('notif_complete'),
-      failed: t('notif_failed'),
-      activeCount: t('notif_active_count', { count: '%d' }),
-      timeLeft: t('notif_time_left', { time: '%s' }),
-      pause: t('notif_pause'),
-      resume: t('notif_resume'),
-      cancel: t('notif_cancel'),
-      waitingWifi: t('notif_waiting_wifi'),
-      waitingNetwork: t('waiting_network'),
+      channelName: t('downloads.notif_channel_name'),
+      channelDescription: t('downloads.notif_channel_description'),
+      progress: t('downloads.notif_progress'),
+      paused: t('downloads.notif_paused'),
+      complete: t('downloads.notif_complete'),
+      failed: t('downloads.notif_failed'),
+      activeCount: t('downloads.notif_active_count', { count: '%d' }),
+      timeLeft: t('downloads.notif_time_left', { time: '%s' }),
+      pause: t('downloads.notif_pause'),
+      resume: t('downloads.notif_resume'),
+      cancel: t('downloads.notif_cancel'),
+      waitingWifi: t('downloads.notif_waiting_wifi'),
+      waitingNetwork: t('downloads.waiting_connection'),
     });
   }
 

@@ -136,6 +136,7 @@ describe('DownloadManagerService native events', () => {
 });
 
 describe('DownloadManagerService native start', () => {
+  const setNotificationCopy = vi.fn();
   const ask = vi.fn();
   const startDownload = vi.fn();
   const removeDownload = vi.fn(async () => undefined);
@@ -164,7 +165,7 @@ describe('DownloadManagerService native start', () => {
             removeDownload,
             resumeDownload,
             pauseDownload: async () => undefined,
-            setNotificationCopy: vi.fn(),
+            setNotificationCopy,
             getDownloads,
           },
         },
@@ -206,6 +207,11 @@ describe('DownloadManagerService native start', () => {
     expect(resolveDownloadUrl.mock.calls[0][3]).toBe('dl');
     expect(startDownload).toHaveBeenCalledWith(String(task.id), 'https://s.test/hls', 'dl', expect.anything());
     expect(task.downloadToken?.token).toBe('dl');
+  });
+
+  it('gives the notification the text of a waiting download', async () => {
+    await setup().createDownload(10, '1080p', 'T');
+    expect(setNotificationCopy).toHaveBeenCalledWith(expect.objectContaining({ waitingNetwork: 'downloads.waiting_connection' }));
   });
 
   it('restarts a paused transfer on a fresh token and session once its token nears expiry', async () => {
