@@ -30,7 +30,6 @@ function baseParams(overrides: Partial<BuildPlayerStatsParams> = {}): BuildPlaye
     pi: basePi(),
     engineStats: undefined,
     hwAccel: 'none',
-    isOfflinePlayback: false,
     lastStreamUrl: '/api/stream/1?token=x',
     activeVariantOriginalVideoId: null,
     availableQualities: [],
@@ -97,7 +96,7 @@ describe('buildPlayerStats', () => {
   });
 
   it('an undelivered (offline) negotiation reports no playback mode, only the container', () => {
-    const stats = buildPlayerStats(baseParams({ isOfflinePlayback: true, lastStreamUrl: '' }));
+    const stats = buildPlayerStats(baseParams({ lastStreamUrl: '' }));
     expect(stats.videoPlaybackMode).toBe('');
     expect(stats.audioPlaybackMode).toBe('');
     expect(stats.streamTypeKey).toBe('');

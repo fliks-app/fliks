@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { localSource } from './playback-source';
 import type { PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixtureAutoDetect, TestBed } from '@angular/core/testing';
@@ -2127,7 +2128,7 @@ describe('PlayerComponent stats overlay: offline delivery', () => {
 
   it('claims no delivery kind or copy mode for an offline copy whose packaging is not recorded', async () => {
     const h = await createHarness();
-    h.component.isOfflinePlayback = true;
+    h.component.source = localSource('file', undefined, async () => []);
     await seed(h.component, null);
     h.component.lastStreamUrl = 'offline:123';
     h.component.statsVisible.set(true);
@@ -2148,12 +2149,13 @@ describe('PlayerComponent: offline crop', () => {
 
   const stored = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
 
+  const downloaded = (offlineCrop: typeof stored | undefined) => localSource('file', { offlineCrop } as never, async () => []);
+
   it('feeds the crop stored with the download through the desktop mpv path', async () => {
     const h = await createHarness();
     h.component.isDesktopNative = true;
-    h.component.isOfflinePlayback = true;
+    h.component.source = downloaded(stored);
     await seed(h.component, null);
-    h.component.offlineCrop = stored;
 
     expect(h.component.sourceSize()).toEqual({ width: 1920, height: 1080 });
     h.component.applyVideoCrop();
@@ -2164,9 +2166,8 @@ describe('PlayerComponent: offline crop', () => {
     const h = await createHarness();
     const engine = Object.assign(Object.create(NativeEngine.prototype), { setCrop: vi.fn(() => true) });
     h.component.engine = engine;
-    h.component.isOfflinePlayback = true;
+    h.component.source = downloaded(stored);
     await seed(h.component, null);
-    h.component.offlineCrop = stored;
 
     h.component.applyVideoCrop();
     expect(engine.setCrop).toHaveBeenCalledWith(
@@ -2180,9 +2181,8 @@ describe('PlayerComponent: offline crop', () => {
     const h = await createHarness();
     const engine = Object.assign(Object.create(TizenEngine.prototype), { setCrop: vi.fn(() => true) });
     h.component.engine = engine;
-    h.component.isOfflinePlayback = true;
+    h.component.source = downloaded(stored);
     await seed(h.component, null);
-    h.component.offlineCrop = stored;
 
     h.component.applyVideoCrop();
     expect(engine.setCrop).toHaveBeenCalledWith(expect.objectContaining({ y: 140 }), 1920, 1080);
@@ -2190,9 +2190,8 @@ describe('PlayerComponent: offline crop', () => {
 
   it('applies nothing for a download without a stored crop', async () => {
     const h = await createHarness();
-    h.component.isOfflinePlayback = true;
+    h.component.source = downloaded(undefined);
     await seed(h.component, null);
-    h.component.offlineCrop = null;
     expect(h.component.activeCropRect()).toBeUndefined();
   });
 });
@@ -2209,9 +2208,9 @@ describe('PlayerComponent: native PiP bypasses the crop on iOS only', () => {
     const engine = Object.assign(Object.create(NativeEngine.prototype), { setCrop: vi.fn(() => true) });
     h.component.engine = engine;
     h.component.isNativeEngine.set(true);
-    h.component.isOfflinePlayback = true;
+    const offlineCrop = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
+    h.component.source = localSource('file', { offlineCrop } as never, async () => []);
     await seed(h.component, null);
-    h.component.offlineCrop = { x: 0, y: 140, width: 1920, height: 800, sourceWidth: 1920, sourceHeight: 1080 };
     h.component.applyVideoCrop();
     h.component.inPipMode.set(true);
     h.component.statsVisible.set(true);
@@ -3699,17 +3698,19 @@ describe('PlayerComponent offline subtitle order', () => {
     return h;
   }
 
+  const local = (h: any) => localSource('file', undefined, () => h.component.offlineSubtitleOptions());
+
   it('lists the sidecars embedded-first by stream index, then externals by DB id', async () => {
     const h = await offlineHarness(['ext-9', 'emb-4', 'ext-2']);
 
-    const urls = (await h.component.getOfflineSubtitleConfigs()).map((s: { url: string }) => s.url);
+    const urls = (await local(h).sidecars()).map((s: { url: string }) => s.url);
 
     expect(urls).toEqual(['file://sub-1', 'file://sub-2', 'file://sub-0']);
   });
 
   it('ranks same-language downloads like the manifest, so the Nth pick is the Nth rendition', async () => {
     const h = await offlineHarness(['ext-9', 'emb-4']);
-    await h.component.loadOfflineSubtitles();
+    h.component.subs.availableSubtitles.set(await local(h).subtitles());
     const [first, second] = h.component.subs.availableSubtitles();
 
     expect([first.id, second.id]).toEqual(['offline-sub-1', 'offline-sub-0']);
@@ -3719,7 +3720,7 @@ describe('PlayerComponent offline subtitle order', () => {
 
   it('labels downloads on two lines like the online menu, the flags on the subline', async () => {
     const h = await offlineHarness(['emb-3'], { forced: true, hearingImpaired: false, codec: 'subrip' });
-    await h.component.loadOfflineSubtitles();
+    h.component.subs.availableSubtitles.set(await local(h).subtitles());
     const [sub] = h.component.subs.availableSubtitles();
 
     expect([sub.menuHead, sub.menuSub]).toEqual(['en', 'forced']);
@@ -3727,7 +3728,7 @@ describe('PlayerComponent offline subtitle order', () => {
 
   it('shows the stored one-line label for a download saved before its descriptors', async () => {
     const h = await offlineHarness(['emb-3']);
-    await h.component.loadOfflineSubtitles();
+    h.component.subs.availableSubtitles.set(await local(h).subtitles());
     const [sub] = h.component.subs.availableSubtitles();
 
     expect([sub.menuHead, sub.menuSub]).toEqual(['s0', '']);
@@ -3735,8 +3736,8 @@ describe('PlayerComponent offline subtitle order', () => {
 
   it('offers a downloaded bitmap track as a file the engine loads, and no resync offline', async () => {
     const h = await offlineHarness(['emb-4', 'ext-2'], { codec: 'hdmv_pgs_subtitle' });
-    h.component.isOfflinePlayback = true;
-    await h.component.loadOfflineSubtitles();
+    h.component.source = local(h);
+    h.component.subs.availableSubtitles.set(await local(h).subtitles());
     const subs = h.component.subs.availableSubtitles();
 
     expect(subs.map((s: any) => [s.url, s.isImage, s.imageFile])).toEqual([
@@ -3749,7 +3750,7 @@ describe('PlayerComponent offline subtitle order', () => {
   it('keeps the stored order for a download saved before the source was recorded', async () => {
     const h = await offlineHarness([undefined, undefined]);
 
-    const urls = (await h.component.getOfflineSubtitleConfigs()).map((s: { url: string }) => s.url);
+    const urls = (await local(h).sidecars()).map((s: { url: string }) => s.url);
 
     expect(urls).toEqual(['file://sub-0', 'file://sub-1']);
   });

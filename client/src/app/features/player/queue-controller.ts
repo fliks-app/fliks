@@ -28,7 +28,7 @@ export interface QueueHost {
   hasEngine(): boolean;
   engineDuration(): number | undefined;
   duration(): number;
-  isOfflinePlayback(): boolean;
+  served(): boolean;
   clearEdlEnded(): void;
   setBackdropUrl(url: string): void;
   /** Switches the open engine to another file; false when the switch did not run to its end. */
@@ -147,7 +147,7 @@ export class QueueController {
   private seriesItems(): QueueItem[] {
     const m = this.host.media();
     if (m) return buildSeriesQueueItems(m);
-    return this.host.isOfflinePlayback() ? buildDownloadedSeriesQueueItems(this.downloads.load(), this.host.mediaId()) : [];
+    return this.host.served() ? [] : buildDownloadedSeriesQueueItems(this.downloads.load(), this.host.mediaId());
   }
 
   /** Moves the cursor to the item an output switched to on its own. */
@@ -306,7 +306,7 @@ export class QueueController {
     }
 
     const canReloadInPlace =
-      this.host.hasEngine() && !this.host.isOfflinePlayback() && this.session.isLocal();
+      this.host.hasEngine() && this.host.served() && this.session.isLocal();
     if (canReloadInPlace) {
       // Match the incoming item's backdrop during the brief reload (the episode
       // still, else the media fanart) so it's not the outgoing frame.
@@ -322,7 +322,7 @@ export class QueueController {
       return this.host.reloadForEpisode(mediaFileId, item.mediaId, item.episodeId);
     }
 
-    // Offline / Cast fallback: detour through `/` to force a remount, as the router would reuse the component.
+    // Local copy / Cast fallback: detour through `/` to force a remount, as the router would reuse the component.
     void this.router
       .navigateByUrl('/', { skipLocationChange: true })
       .then(() =>
