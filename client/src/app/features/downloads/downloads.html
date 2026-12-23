@@ -31,7 +31,7 @@
         @if (task.episodeLabel) {
           <a class="block text-sm text-base-content/60 truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
         }
-        <p class="text-sm text-base-content/60 mb-1">{{ task.quality }}</p>
+        <p class="text-sm text-base-content/60 mb-1">{{ task.quality === 'original' ? ('downloads.original' | translate) : task.quality }}</p>
         <app-download-status [tasks]="[task]" [controls]="!selectMode()" />
       </div>
     </div>

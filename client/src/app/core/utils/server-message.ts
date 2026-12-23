@@ -10,7 +10,7 @@ export interface ServerErrorKey {
   resetsAt?: string;
 }
 
-/** Access-limit refusals the API names by `code`: the i18n key of each. */
+/** Limit refusals the API names by `code`: the i18n key of each. */
 const LIMIT_CODE_KEYS: Record<string, string> = {
   stream_user_at_capacity: 'errors.stream_user_at_capacity',
   transcode_user_at_capacity: 'errors.transcode_user_at_capacity',
@@ -20,6 +20,7 @@ const LIMIT_CODE_KEYS: Record<string, string> = {
   transcode_at_capacity: 'errors.transcode_at_capacity',
   downloads_at_capacity: 'errors.downloads_at_capacity',
   playback_node_unavailable: 'errors.playback_node_unavailable',
+  video_conversion_off: 'errors.video_conversion_off',
 };
 
 function limitCodeMessage(body: ServerErrorKey | null | undefined, translate: TranslateService): string | null {

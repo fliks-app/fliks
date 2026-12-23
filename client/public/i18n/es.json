@@ -271,7 +271,8 @@
       "skipped_cut": "Escena omitida",
       "muted": "Audio silenciado",
       "skip_commercial": "Saltar anuncio"
-    }
+    },
+    "subtitle_not_shown": "No se puede mostrar este subtítulo."
   },
   "sse": {
     "subtitle_synced": "Subtítulo sincronizado correctamente.",
@@ -2915,7 +2916,12 @@
       "nodes_policy_local_help": "El motor del servidor ejecuta la sesión; un nodo solo la toma si ningún dispositivo local puede codificarla por hardware.",
       "nodes_policy_spill_help": "El servidor conserva las sesiones mientras aguanta; las nuevas van a un nodo cuando sus dispositivos y su CPU se saturan.",
       "nodes_policy_prefer_help": "Toda sesión en streaming, remux incluido, va a un nodo. El servidor la ejecuta solo si ningún nodo puede.",
-      "nodes_policy_only_help": "El servidor no ejecuta ningún ffmpeg de reproducción. Sin nodo disponible, la reproducción se rechaza. Cambiar a esta política recarga los reproductores en curso."
+      "nodes_policy_only_help": "El servidor no ejecuta ningún ffmpeg de reproducción. Sin nodo disponible, la reproducción se rechaza. Cambiar a esta política recarga los reproductores en curso.",
+      "video_conversion": "Conversión de vídeo",
+      "video_conversion_help": "Los archivos que no necesitan conversión de vídeo se siguen reproduciendo.",
+      "video_conversion_unlimited": "Ilimitada",
+      "video_conversion_up_to": "Hasta {{height}}p",
+      "video_conversion_off": "Desactivada"
     },
     "general": {
       "title": "Ajustes generales",
@@ -5035,7 +5041,8 @@
     "plugin_timeout": "El plugin tardó demasiado en responder. Su búsqueda puede seguir en curso: inténtalo de nuevo en un momento.",
     "plugin_unavailable": "El plugin no respondió. Comprueba que está en marcha en Ajustes › Plugins.",
     "unknown": "Error {{code}}",
-    "playback_node_unavailable": "Ningún nodo de reproducción está disponible ahora. Inténtalo de nuevo en un minuto."
+    "playback_node_unavailable": "Ningún nodo de reproducción está disponible ahora. Inténtalo de nuevo en un minuto.",
+    "video_conversion_off": "Este archivo necesita una conversión de vídeo, desactivada en este servidor."
   },
   "media_card": {
     "type_movie": "Película",
@@ -5588,7 +5595,8 @@
         "never_ok": "Nunca tuvo éxito",
         "adult_guard_failed": "Restricción de contenido adulto fallida"
       }
-    }
+    },
+    "error_conversion_off": "Este canal necesita una conversión de vídeo, desactivada en este servidor."
   },
   "cleanup": {
     "leaving_today": "Se retira hoy",

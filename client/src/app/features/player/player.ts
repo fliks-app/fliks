@@ -18,6 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BrandingService } from '../../core/services/branding.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ToastService } from '../../core/services/toast.service';
 import { StreamingApiService, PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
 import { MediaService, Media } from '../../core/services/api/media.service';
 import { BrowserDeviceProfileService, DeviceProfile } from '../../core/services/browser-device-profile.service';
@@ -341,6 +342,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly queue = inject(PlaybackQueueService);
   private readonly audioPlayer = inject(AudioPlayerService);
   private readonly translate = inject(TranslateService);
+  private readonly toast = inject(ToastService);
   private readonly title = inject(Title);
   private readonly brand = inject(BrandingService);
 
@@ -2979,6 +2981,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (dropClearsPick(row)) {
       this.subs.activeSubtitleId.set(null);
       this.subs.activeBurnInId = null;
+      this.toast.info(this.translate.instant('player.subtitle_not_shown'));
     }
   }
 

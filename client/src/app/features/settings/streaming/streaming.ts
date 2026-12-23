@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -7,6 +7,7 @@ import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-fi
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { StreamsApiService } from '../../../core/services/api/streams-api.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
@@ -22,6 +23,7 @@ export class StreamingSettingsComponent implements OnInit {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly streamsApi = inject(StreamsApiService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
@@ -36,6 +38,12 @@ export class StreamingSettingsComponent implements OnInit {
   readonly cacheStatsLoaded = signal(false);
   readonly purging = signal(false);
 
+  /** An older server ignores the key: the field is hidden and the key not saved. */
+  readonly videoConversionSupported = computed(() => this.auth.hasServerFeature('videoConversionLimit'));
+  /** Highest picture the server converts to. */
+  readonly videoConversion = signal('unlimited');
+  readonly videoConversionHeights = ['1080', '720', '480'] as const;
+  readonly conversionOff = computed(() => this.videoConversionSupported() && this.videoConversion() === 'off');
   readonly segmentDuration = signal('3');
   readonly qsvPreset = signal('faster');
   readonly tonemapAlgo = signal('auto');
@@ -85,6 +93,8 @@ export class StreamingSettingsComponent implements OnInit {
         this.streamingApi.getEffectiveSettings().catch(() => null),
       ]);
       this.refreshCacheStats();
+      const conversion = all['streaming_video_conversion_max'];
+      this.videoConversion.set(['off', ...this.videoConversionHeights].find((v) => v === conversion) ?? 'unlimited');
       this.segmentDuration.set(all['streaming_segment_duration'] ?? '3');
       this.qsvPreset.set(all['streaming_qsv_preset'] ?? 'faster');
       this.autoCropEnabled.set(all['streaming_auto_crop_enabled'] !== 'false');
@@ -122,6 +132,7 @@ export class StreamingSettingsComponent implements OnInit {
     this.saving.set(true);
     try {
       await this.api.setBulk({
+        ...(this.videoConversionSupported() && { streaming_video_conversion_max: this.videoConversion() }),
         streaming_segment_duration: this.segmentDuration(),
         streaming_qsv_preset: this.qsvPreset(),
         streaming_tonemap_algo: this.tonemapAlgo(),

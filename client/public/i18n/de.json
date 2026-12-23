@@ -271,7 +271,8 @@
       "skipped_cut": "Szene übersprungen",
       "muted": "Ton stummgeschaltet",
       "skip_commercial": "Werbung überspringen"
-    }
+    },
+    "subtitle_not_shown": "Dieser Untertitel kann nicht angezeigt werden."
   },
   "sse": {
     "subtitle_synced": "Untertitel erfolgreich synchronisiert.",
@@ -2915,7 +2916,12 @@
       "nodes_policy_local_help": "Die Engine des Servers führt die Sitzung aus; ein Knoten übernimmt sie nur, wenn kein lokales Gerät sie in Hardware kodieren kann.",
       "nodes_policy_spill_help": "Der Server behält Sitzungen, solange er mithält; neue Sitzungen gehen an einen Knoten, sobald seine Geräte und CPU ausgelastet sind.",
       "nodes_policy_prefer_help": "Jede gestreamte Sitzung, auch Remux, geht an einen Knoten. Der Server führt sie nur aus, wenn kein Knoten kann.",
-      "nodes_policy_only_help": "Der Server führt kein Wiedergabe-ffmpeg aus. Ohne verfügbaren Knoten wird die Wiedergabe abgelehnt. Der Wechsel zu dieser Richtlinie lädt laufende Player neu."
+      "nodes_policy_only_help": "Der Server führt kein Wiedergabe-ffmpeg aus. Ohne verfügbaren Knoten wird die Wiedergabe abgelehnt. Der Wechsel zu dieser Richtlinie lädt laufende Player neu.",
+      "video_conversion": "Videoumwandlung",
+      "video_conversion_help": "Dateien, die keine Videoumwandlung brauchen, werden weiterhin abgespielt.",
+      "video_conversion_unlimited": "Unbegrenzt",
+      "video_conversion_up_to": "Bis {{height}}p",
+      "video_conversion_off": "Aus"
     },
     "general": {
       "title": "Allgemeine Einstellungen",
@@ -5035,7 +5041,8 @@
     "plugin_timeout": "Das Plugin hat zu lange gebraucht. Seine Suche läuft möglicherweise noch: versuche es in einem Moment erneut.",
     "plugin_unavailable": "Das Plugin hat nicht geantwortet. Prüfe unter Einstellungen › Plugins, ob es läuft.",
     "unknown": "Fehler {{code}}",
-    "playback_node_unavailable": "Im Moment ist kein Wiedergabeknoten verfügbar. Versuche es in einer Minute erneut."
+    "playback_node_unavailable": "Im Moment ist kein Wiedergabeknoten verfügbar. Versuche es in einer Minute erneut.",
+    "video_conversion_off": "Diese Datei braucht eine Videoumwandlung, die auf diesem Server aus ist."
   },
   "media_card": {
     "type_movie": "Film",
@@ -5588,7 +5595,8 @@
         "never_ok": "Nie erfolgreich",
         "adult_guard_failed": "Einschränkung für Erwachseneninhalte fehlgeschlagen"
       }
-    }
+    },
+    "error_conversion_off": "Dieser Sender braucht eine Videoumwandlung, die auf diesem Server aus ist."
   },
   "cleanup": {
     "leaving_today": "Heute entfernt",

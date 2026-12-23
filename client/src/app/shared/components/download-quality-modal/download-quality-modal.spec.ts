@@ -66,4 +66,27 @@ describe('DownloadQualityModalComponent', () => {
     expect(!!file).toBe(keepsOriginal);
     if (file) expect(file.classList).toContain('btn-primary');
   });
+
+  it.each([
+    ['has its own button for the file', true, ['480p']],
+    ['has not', false, ['original', '480p']],
+  ])('lists the original rung only where the platform %s', async (_, keepsOriginal, keys) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideTranslateService(),
+        { provide: StreamingApiService, useValue: { getDownloadQualities: async () => [{ key: 'original' }, { key: '480p' }] } },
+        { provide: AuthService, useValue: {} },
+        { provide: VIDEO_TRANSPORT, useValue: { keepsOriginal } },
+        { provide: DownloadSettingsService, useValue: { defaultQuality: () => '' } },
+        { provide: DownloadNotificationService, useValue: { getFreeSpace: async () => null } },
+        { provide: NetworkService, useValue: { isOnline: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DownloadQualityModalComponent);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('dialog').showModal = () => {};
+    await fixture.componentInstance.open(1);
+    expect(fixture.componentInstance.qualities().map((q) => q.key)).toEqual(keys);
+  });
 });

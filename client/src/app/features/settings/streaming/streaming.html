@@ -7,6 +7,21 @@
     <h2 class="text-xl font-semibold">{{ 'settings.streaming.title' | translate }}</h2>
     <p class="text-base-content/60">{{ 'settings.streaming.description' | translate }}</p>
 
+    @if (videoConversionSupported()) {
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.video_conversion' | translate }}</span></label>
+        <select
+    appTvSelect class="select select-bordered w-full" [ngModel]="videoConversion()" (ngModelChange)="videoConversion.set($event)">
+          <option value="unlimited">{{ 'settings.streaming.video_conversion_unlimited' | translate }} ({{ 'settings.streaming.default' | translate }})</option>
+          @for (height of videoConversionHeights; track height) {
+            <option [value]="height">{{ 'settings.streaming.video_conversion_up_to' | translate: { height } }}</option>
+          }
+          <option value="off">{{ 'settings.streaming.video_conversion_off' | translate }}</option>
+        </select>
+        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.video_conversion_help' | translate }}</span></label>
+      </div>
+    }
+
     <!-- "Auto" quality behavior: Direct Play (zero transcode) vs adaptive ABR.
          The help line below shows the trade-off of the selected mode. -->
     <div class="form-control">
@@ -14,7 +29,7 @@
       <select
     appTvSelect class="select select-bordered w-full" [ngModel]="autoQualityMode()" (ngModelChange)="autoQualityMode.set($event)">
         <option value="directplay">{{ 'settings.streaming.auto_quality_mode_directplay' | translate }} ({{ 'settings.streaming.default' | translate }})</option>
-        <option value="abr">{{ 'settings.streaming.auto_quality_mode_abr' | translate }}</option>
+        <option value="abr" [disabled]="conversionOff()">{{ 'settings.streaming.auto_quality_mode_abr' | translate }}</option>
       </select>
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.auto_quality_mode_help' | translate }}</span></label>
       <div class="mt-1 rounded-lg bg-base-200 p-3 text-sm text-base-content/70">
@@ -51,19 +66,21 @@
 
     <div class="divider">{{ 'settings.streaming.transcoding_title' | translate }}</div>
 
-    <!-- Auto-crop black bars. Off = keep the bars and Direct Play / remux
-         instead of forcing a re-encode just to crop (low-power servers). -->
-    <app-toggle-field
-      [(value)]="autoCropEnabled"
-      [label]="'settings.streaming.auto_crop' | translate"
-      [hint]="'settings.streaming.auto_crop_help' | translate"
-    />
+    @if (!conversionOff()) {
+      <!-- Auto-crop black bars. Off = keep the bars and Direct Play / remux
+           instead of forcing a re-encode just to crop (low-power servers). -->
+      <app-toggle-field
+        [(value)]="autoCropEnabled"
+        [label]="'settings.streaming.auto_crop' | translate"
+        [hint]="'settings.streaming.auto_crop_help' | translate"
+      />
 
-    <app-toggle-field
-      [(value)]="burnInStyledSubtitles"
-      [label]="'settings.streaming.burn_in_styled' | translate"
-      [hint]="'settings.streaming.burn_in_styled_help' | translate"
-    />
+      <app-toggle-field
+        [(value)]="burnInStyledSubtitles"
+        [label]="'settings.streaming.burn_in_styled' | translate"
+        [hint]="'settings.streaming.burn_in_styled_help' | translate"
+      />
+    }
 
     <!-- Throttle follows the viewer's playhead (pause ahead, resume on catch-up); disabled when ffmpeg can't pause a run (Windows without the key). -->
     <app-toggle-field
@@ -98,49 +115,51 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.downloads_total_rate_kbps_help' | translate }}</span></label>
     </div>
 
-    <!-- QSV / libx264 encoder preset -->
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.qsv_preset' | translate }}</span></label>
-      <select
-    appTvSelect class="select select-bordered w-full" [ngModel]="qsvPreset()" (ngModelChange)="qsvPreset.set($event)">
-        <option value="veryfast">veryfast</option>
-        <option value="faster">faster ({{ 'settings.streaming.default' | translate }})</option>
-        <option value="fast">fast</option>
-        <option value="medium">medium</option>
-        <option value="slow">slow</option>
-        <option value="slower">slower</option>
-        <option value="veryslow">veryslow</option>
-      </select>
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.qsv_preset_help' | translate }}</span></label>
-    </div>
-
-    <!-- HDR → SDR tone-mapping algorithm. Hidden when the server reports
-         only 'auto' as available: nothing meaningful to choose. -->
-    @if (tonemapAlgosAvailable().length > 1) {
+    @if (!conversionOff()) {
+      <!-- QSV / libx264 encoder preset -->
       <div class="form-control">
-        <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.tonemap_algo' | translate }}</span></label>
+        <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.qsv_preset' | translate }}</span></label>
         <select
-    appTvSelect class="select select-bordered w-full" [ngModel]="tonemapAlgo()" (ngModelChange)="tonemapAlgo.set($event)">
-          @for (algo of tonemapAlgosAvailable(); track algo) {
-            <option [value]="algo">{{ ('settings.streaming.tonemap_algo_' + algo) | translate }}@if (algo === 'auto') { ({{ 'settings.streaming.default' | translate }}) }</option>
-          }
+      appTvSelect class="select select-bordered w-full" [ngModel]="qsvPreset()" (ngModelChange)="qsvPreset.set($event)">
+          <option value="veryfast">veryfast</option>
+          <option value="faster">faster ({{ 'settings.streaming.default' | translate }})</option>
+          <option value="fast">fast</option>
+          <option value="medium">medium</option>
+          <option value="slow">slow</option>
+          <option value="slower">slower</option>
+          <option value="veryslow">veryslow</option>
         </select>
-        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.tonemap_algo_help' | translate }}</span></label>
+        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.qsv_preset_help' | translate }}</span></label>
+      </div>
+
+      <!-- HDR → SDR tone-mapping algorithm. Hidden when the server reports
+           only 'auto' as available: nothing meaningful to choose. -->
+      @if (tonemapAlgosAvailable().length > 1) {
+        <div class="form-control">
+          <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.tonemap_algo' | translate }}</span></label>
+          <select
+      appTvSelect class="select select-bordered w-full" [ngModel]="tonemapAlgo()" (ngModelChange)="tonemapAlgo.set($event)">
+            @for (algo of tonemapAlgosAvailable(); track algo) {
+              <option [value]="algo">{{ ('settings.streaming.tonemap_algo_' + algo) | translate }}@if (algo === 'auto') { ({{ 'settings.streaming.default' | translate }}) }</option>
+            }
+          </select>
+          <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.tonemap_algo_help' | translate }}</span></label>
+        </div>
+      }
+
+      <!-- Tone-map curve. Only tonemap_opencl / the CPU chain apply it; the
+           vpp_qsv and tonemap_vaapi LUTs ignore the operator. -->
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.tonemap_curve' | translate }}</span></label>
+        <select
+      appTvSelect class="select select-bordered w-full" [ngModel]="tonemapCurve()" (ngModelChange)="tonemapCurve.set($event)">
+          <option value="mobius">mobius ({{ 'settings.streaming.default' | translate }})</option>
+          <option value="hable">hable</option>
+          <option value="reinhard">reinhard</option>
+        </select>
+        <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.tonemap_curve_help' | translate }}</span></label>
       </div>
     }
-
-    <!-- Tone-map curve. Only tonemap_opencl / the CPU chain apply it; the
-         vpp_qsv and tonemap_vaapi LUTs ignore the operator. -->
-    <div class="form-control">
-      <label class="label"><span class="label-text font-medium">{{ 'settings.streaming.tonemap_curve' | translate }}</span></label>
-      <select
-    appTvSelect class="select select-bordered w-full" [ngModel]="tonemapCurve()" (ngModelChange)="tonemapCurve.set($event)">
-        <option value="mobius">mobius ({{ 'settings.streaming.default' | translate }})</option>
-        <option value="hable">hable</option>
-        <option value="reinhard">reinhard</option>
-      </select>
-      <label class="label"><span class="label-text-alt text-base-content/60">{{ 'settings.streaming.tonemap_curve_help' | translate }}</span></label>
-    </div>
 
     <!-- Transcode cache footprint + manual purge -->
     <div class="divider">{{ 'settings.streaming.cache_title' | translate }}</div>

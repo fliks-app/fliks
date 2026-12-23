@@ -8,9 +8,10 @@ final class StreamReloadTests: XCTestCase {
         XCTAssertNil(StreamReload.sessionId(in: Data(#"{"type":"notification","sessionId":"s1"}"#.utf8)))
     }
 
-    func testNodeUnavailableIsTheCodeOfTheRefusal() {
+    func testFinalRefusalsAreReadFromTheCode() {
         let body = Data(#"{"statusCode":503,"message":"x","code":"playback_node_unavailable"}"#.utf8)
-        XCTAssertTrue(PlaybackCapacity.isNodeUnavailable(body))
-        XCTAssertFalse(PlaybackCapacity.isNodeUnavailable(Data(#"{"code":"other"}"#.utf8)))
+        XCTAssertEqual(PlaybackCapacity.finalRefusal(body), "playback_node_unavailable")
+        XCTAssertEqual(PlaybackCapacity.finalRefusal(Data(#"{"code":"video_conversion_off"}"#.utf8)), "video_conversion_off")
+        XCTAssertNil(PlaybackCapacity.finalRefusal(Data(#"{"code":"other"}"#.utf8)))
     }
 }

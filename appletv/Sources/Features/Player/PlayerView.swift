@@ -128,8 +128,8 @@ struct PlayerView: View {
         } catch APIError.capacity(let refused) {
             capacity = refused
             if inParty { await party.leave() }
-        } catch APIError.nodeUnavailable {
-            loadErrorText = tr("errors.playback_node_unavailable")
+        } catch APIError.refused(let code) {
+            loadErrorText = tr("errors.\(code)")
             if inParty { await party.leave() }
         } catch {
             loadErrorText = tr("player.load_error")

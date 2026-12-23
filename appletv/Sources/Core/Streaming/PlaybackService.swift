@@ -599,10 +599,10 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             // A newer playback owns the guard now.
             guard gen == generation else { return }
             recoveringGuard = false
-            if case APIError.nodeUnavailable = error {
+            if case APIError.refused(let code) = error {
                 recovering = false
                 failed = true
-                onLimitRefused?("playback_node_unavailable")
+                onLimitRefused?(code)
             } else if recoverAttempts >= maxRecoverAttempts {
                 giveUp(position: position)
             } else {

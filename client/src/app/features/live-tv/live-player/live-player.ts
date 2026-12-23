@@ -606,7 +606,9 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
           ? this.translate.instant('liveTv.error_user_at_capacity', { limit: body.limit ?? 0 })
           : body?.code === 'livetv_account_expired'
             ? this.translate.instant('liveTv.error_account_expired', { sourceName: body.sourceName ?? '' })
-            : this.translate.instant('liveTv.error_play_failed');
+            : body?.code === 'livetv_conversion_off'
+              ? this.translate.instant('liveTv.error_conversion_off')
+              : this.translate.instant('liveTv.error_play_failed');
     const { source, code } = classifyPlaybackError(err);
     this.playbackError.set({ userMessage, source, code });
   }

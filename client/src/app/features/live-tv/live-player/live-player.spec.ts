@@ -208,6 +208,14 @@ describe('LivePlayerComponent — handlePlayError', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('says a channel needs a conversion the server has off', () => {
+    const { component } = createComponent();
+
+    component.handlePlayError(new HttpErrorResponse({ status: 409, error: { code: 'livetv_conversion_off' } }));
+
+    expect(component.playbackError()?.userMessage).toContain('error_conversion_off');
+  });
+
   it('surfaces an expired-account 503 on the retry overlay without navigating away', () => {
     const { component, router } = createComponent();
 

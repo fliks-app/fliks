@@ -271,7 +271,8 @@
       "skipped_cut": "Scene skipped",
       "muted": "Audio muted",
       "skip_commercial": "Skip ad"
-    }
+    },
+    "subtitle_not_shown": "This subtitle can't be shown."
   },
   "sse": {
     "subtitle_synced": "Subtitle synced successfully.",
@@ -2915,7 +2916,12 @@
       "nodes_policy_local_help": "The server's own engine runs a session; a node takes it only when no local device can encode it in hardware.",
       "nodes_policy_spill_help": "The server keeps sessions while it keeps up; new sessions go to a node once its devices and CPU are saturated.",
       "nodes_policy_prefer_help": "Every streamed session, remux included, goes to a node. The server runs it only when no node can.",
-      "nodes_policy_only_help": "The server runs no playback ffmpeg. With no node available, playback is refused. Switching to this policy reloads the players that are playing."
+      "nodes_policy_only_help": "The server runs no playback ffmpeg. With no node available, playback is refused. Switching to this policy reloads the players that are playing.",
+      "video_conversion": "Video conversion",
+      "video_conversion_help": "Files that need no video conversion still play.",
+      "video_conversion_unlimited": "Unlimited",
+      "video_conversion_up_to": "Up to {{height}}p",
+      "video_conversion_off": "Off"
     },
     "general": {
       "title": "General settings",
@@ -5035,7 +5041,8 @@
     "plugin_timeout": "The plugin took too long to answer. Its search may still be running: try again in a moment.",
     "plugin_unavailable": "The plugin did not answer. Check that it is running in Settings › Plugins.",
     "unknown": "Error {{code}}",
-    "playback_node_unavailable": "No playback node is available right now. Try again in a minute."
+    "playback_node_unavailable": "No playback node is available right now. Try again in a minute.",
+    "video_conversion_off": "This file needs video conversion, which is off on this server."
   },
   "media_card": {
     "type_movie": "Movie",
@@ -5588,7 +5595,8 @@
         "never_ok": "Never succeeded",
         "adult_guard_failed": "Adult-content restriction failed"
       }
-    }
+    },
+    "error_conversion_off": "This channel needs video conversion, which is off on this server."
   },
   "cleanup": {
     "leaving_today": "Leaving today",

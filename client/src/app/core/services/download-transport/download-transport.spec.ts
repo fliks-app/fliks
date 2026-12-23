@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { openDownloadSession } from './download-transport';
 import type { DownloadTask } from '../download-cache.service';
 import type { StreamingApiService } from '../api/streaming-api.service';
@@ -16,5 +16,15 @@ describe('openDownloadSession, offline crop metadata', () => {
   it('keeps nothing for a re-encode, the server already cropped it', async () => {
     const { fields } = await open({ videoCopyStream: false, source });
     expect(fields.offlineCrop).toBeUndefined();
+  });
+
+  it.each([
+    ['original', false],
+    ['1080p', undefined],
+  ])('asks for a remux only for the %s rung', async (quality, supportsDirectPlay) => {
+    const getPlaybackInfo = vi.fn(async () => ({}));
+    await openDownloadSession({ getPlaybackInfo } as unknown as StreamingApiService, {} as never, { mediaFileId: 1, quality } as DownloadTask);
+    const profile = (getPlaybackInfo.mock.calls[0] as unknown[])[1] as { supportsDirectPlay?: boolean };
+    expect(profile.supportsDirectPlay).toBe(supportsDirectPlay);
   });
 });
