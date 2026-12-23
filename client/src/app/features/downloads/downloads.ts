@@ -4,12 +4,14 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
-import { isActive, isTransferring } from '../../core/services/download-status';
+import { isActive } from '../../core/services/download-status';
 import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { StorageBarComponent } from './storage-bar/storage-bar';
 import { FreeUpSpaceComponent } from './free-up-space/free-up-space';
-import { ReadyToLeaveModalComponent } from '../../shared/components/ready-to-leave-modal/ready-to-leave-modal';
+import { PrepareTripModalComponent } from '../../shared/components/prepare-trip-modal/prepare-trip-modal';
+import { CardActionsService, type CardAction } from '../../core/services/card-actions.service';
+import { mediaQuerySignal } from '../../core/utils/viewport';
 import { TvService } from '../../core/services/tv.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { hoursMinutes, remainingLabel } from '../../core/utils/player.utils';
@@ -49,13 +51,16 @@ const TRANSFERS_SHOWN = 3;
     ResolveUrlPipe,
     SeasonLabelPipe,
     CollapseComponent, LucideDynamicIcon,
-    DownloadStatusComponent, MediaCardComponent, StorageBarComponent, FreeUpSpaceComponent, ReadyToLeaveModalComponent,
+    DownloadStatusComponent, MediaCardComponent, StorageBarComponent, FreeUpSpaceComponent, PrepareTripModalComponent,
   ],
   templateUrl: './downloads.html',
 })
 export class DownloadsComponent {
   protected readonly icons = icons;
   protected readonly isTv = inject(TvService).isTv();
+  /** From where the page shows its own title, Tailwind's `lg`. */
+  protected readonly wide = mediaQuerySignal('(min-width: 1024px)');
+  private readonly cardActions = inject(CardActionsService);
 
   private readonly dlManager = inject(DownloadManagerService);
   private readonly library = inject(DeviceLibraryService);
@@ -181,6 +186,15 @@ export class DownloadsComponent {
       { number: seasonNumber },
     );
     return `${show} · ${season}`;
+  }
+
+  protected openMenu(anchor: HTMLElement): void {
+    const actions: CardAction[] = [{ labelKey: 'app_settings.nav.storage', icon: 'settings', route: '/app-settings/storage', run: () => {} }];
+    if (this.items().length && !this.selectMode()) {
+      actions.unshift({ labelKey: 'downloads.select', icon: 'list-checks', run: () => this.toggleSelectMode() });
+    }
+    this.cardActions.register({ actions, anchor, placement: 'button', title: this.translate.instant('downloads.title') });
+    this.cardActions.show();
   }
 
   toggleSelectMode() {

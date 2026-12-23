@@ -74,30 +74,33 @@
 </ng-template>
 
 <div class="flex flex-col gap-4">
-  <div class="flex items-center gap-2 flex-wrap">
-    <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
-    <span class="ms-auto"></span>
-    @if (!isTv && items().length > 0) {
-      <button type="button" class="btn btn-ghost btn-sm" (click)="readyToLeave.open()">
-        {{ 'downloads.trip.title' | translate }}
+  <!-- Placed around the storage bar by screen size, so focus and reading order follow the eye. -->
+  <ng-template #header>
+    <div class="flex items-center gap-2">
+      <h1 class="page-title">{{ 'downloads.title' | translate }}</h1>
+      @if (!isTv && items().length > 0) {
+        <button type="button" class="btn btn-sm flex-1 lg:flex-none lg:ms-auto" (click)="prepareTrip.open()">
+          {{ 'downloads.trip.title' | translate }}
+        </button>
+      }
+      <button #more type="button" class="btn btn-ghost btn-sm btn-square ms-auto" [class.lg:ms-0]="!isTv && items().length > 0"
+              [attr.aria-label]="'common.more' | translate" [title]="'common.more' | translate" (click)="openMenu(more)">
+        <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
       </button>
-    }
-    <a class="btn btn-ghost btn-sm btn-square" routerLink="/app-settings/storage" [attr.aria-label]="'app_settings.nav.storage' | translate" [title]="'app_settings.nav.storage' | translate">
-      <svg [lucideIcon]="icons.Settings" class="h-4 w-4"></svg>
-    </a>
-    @if (items().length > 0) {
-      <button type="button" class="btn btn-sm" [class.btn-active]="selectMode()" [attr.aria-pressed]="selectMode()" (click)="toggleSelectMode()">
-        <svg [lucideIcon]="icons.ListChecks" class="h-4 w-4"></svg>
-        {{ 'downloads.select' | translate }}
-      </button>
-    }
-  </div>
+    </div>
+  </ng-template>
+  @if (wide()) {
+    <ng-container *ngTemplateOutlet="header" />
+  }
 
   <button type="button" class="block -mx-2 rounded-lg px-2 py-1 text-left cursor-pointer" [attr.aria-label]="'downloads.free_up' | translate" (click)="freeUp.open()">
     <app-storage-bar [used]="totalBytes()" [space]="space()" />
   </button>
   <app-free-up-space #freeUp [used]="totalBytes()" [space]="space()" />
-  <app-ready-to-leave-modal #readyToLeave />
+  @if (!wide()) {
+    <ng-container *ngTemplateOutlet="header" />
+  }
+  <app-prepare-trip-modal #prepareTrip />
 
   @if (items().length === 0) {
     <div class="text-center py-12 text-base-content/60">
@@ -105,7 +108,7 @@
       <p class="text-lg">{{ 'downloads.empty' | translate }}</p>
       <p class="text-sm mt-2">{{ 'downloads.empty_hint' | translate }}</p>
       @if (!isTv) {
-        <button type="button" class="btn btn-sm mt-4" (click)="readyToLeave.open()">
+        <button type="button" class="btn btn-sm mt-4" (click)="prepareTrip.open()">
           {{ 'downloads.trip.title' | translate }}
         </button>
       }
@@ -115,6 +118,7 @@
       <div class="flex items-center gap-2 text-sm">
         <button class="btn btn-xs btn-ghost" (click)="selectAll()">{{ 'library.bulk_select_all' | translate }}</button>
         <button class="btn btn-xs btn-ghost" (click)="selectedIds.set(emptySelection)">{{ 'library.bulk_deselect' | translate }}</button>
+        <button class="btn btn-xs btn-ghost ms-auto" (click)="toggleSelectMode()">{{ 'library.bulk_cancel' | translate }}</button>
       </div>
     }
     @let lib = sections();
