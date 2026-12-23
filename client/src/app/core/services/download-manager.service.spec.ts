@@ -75,6 +75,24 @@ describe('DownloadManagerService states', () => {
     TestBed.resetTestingModule();
   });
 
+  const missing = () => Promise.reject({ status: 404 });
+  const there = () => Promise.resolve([]);
+  const silent = () => Promise.reject({ status: 0 });
+  it.each([
+    ['file_gone', 'missing', missing, 'file_gone'],
+    ['file_gone', 'there', there, 'unknown'],
+    ['file_gone', 'unanswered', silent, 'unknown'],
+    ['refused', 'missing', missing, 'file_gone'],
+    ['refused', 'there', there, 'refused'],
+    ['refused', 'unanswered', silent, 'refused'],
+  ] as const)('asks the server about a %s transfer, file %s', async (reported, _, answer, failure) => {
+    const { video, service } = await setup([task(1, 'downloading', 40)]);
+    TestBed.inject(StreamingApiService).getDownloadQualities = answer as never;
+    video.events.next({ id: 1, type: 'failed', failure: reported });
+    await settle();
+    expect(service.tasks()[0].failure).toBe(failure);
+  });
+
   it('holds running transfers in offline mode and resumes them after, the paused one aside', async () => {
     const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
     network.setOfflineMode(true);
