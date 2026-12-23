@@ -45,6 +45,7 @@ export class WebDownloadTransport implements VideoTransport {
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.saveFile(url, key),
     playerUrl: (key) => this.fileUrl(key),
+    pageUrl: (key) => this.fileUrl(key),
     remove: async (key) => {
       await (await caches.open(CACHE_NAME)).delete(this.scoped(key));
     },

@@ -53,6 +53,8 @@ export class SeekbarComponent {
   readonly outroMarker = input<{ startSeconds: number; endSeconds: number } | null>(null);
   /** EDL ranges drawn over the track: cuts and commercials as bands, mutes as one thin strip. */
   readonly edlRanges = input<readonly EdlRange[]>([]);
+  /** How far an unfinished download reaches, in seconds; 0 draws nothing. */
+  readonly downloaded = input(0);
   /** What a seek lands on when the player cannot land between keyframes: the bar settles where the video will. */
   readonly keyframes = input<readonly number[]>([]);
   /** Chapter start times as % of duration for seekbar tick rendering. */

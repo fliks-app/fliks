@@ -32,6 +32,10 @@ export class NativeDownloadTransport implements VideoTransport {
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.saveFile(url, key),
     playerUrl: (key) => this.fileUri(key),
+    pageUrl: async (key) => {
+      const uri = await this.fileUri(key);
+      return uri && Capacitor.convertFileSrc(uri);
+    },
     remove: (key) => this.removeFile(key),
   };
 

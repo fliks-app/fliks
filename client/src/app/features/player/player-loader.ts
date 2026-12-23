@@ -116,6 +116,12 @@ export class PlayerLoader {
     this.committed.set(null);
   }
 
+  /** A copy on the device plays: the session this player holds ends. */
+  release(): void {
+    this.forget();
+    this.dropCarried();
+  }
+
   /** The view is left: outdates the running op, deletes the session it can no longer deliver and loads nothing more. */
   abort(): void {
     this.drop();
