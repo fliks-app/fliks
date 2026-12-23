@@ -1,4 +1,4 @@
-//! Emby watch-history import (`docs/spec/media-servers.md` rules 13-21).
+//! Watch-history import (`docs/spec/media-servers.md` rules 13-21); the user, matching and write rules Plex shares.
 use super::{
     db::Server,
     emby::{Conn, Item, Mode},
@@ -24,10 +24,10 @@ pub struct Stats {
     pub unmapped: ImportUnmapped,
 }
 
+/// Id lookups shared across the users of one run, misses included.
 #[derive(Default)]
-struct Caches {
-    movies: HashMap<i32, Option<i32>>,
-    series: HashMap<i32, Option<i32>>,
+pub struct Caches {
+    media: HashMap<(MediaKind, Namespace, String), Option<i32>>,
     series_tmdb: HashMap<String, Option<i32>>,
 }
 
@@ -72,9 +72,46 @@ pub fn plan(item: &Item, in_resume: bool, now: DateTime<Utc>) -> Plan {
     }
 }
 
-/// Imports every Emby user's history; a `listUsers` failure is the error.
+/// The Fliks user for an external one; `None` (counted or listed in `stats`) when none may be written to.
+pub async fn user_for(
+    db: &PgPool,
+    server: &Server,
+    external_id: &str,
+    name: &str,
+    stats: &mut Stats,
+) -> Option<i32> {
+    stats.users += 1;
+    if name.trim().is_empty() {
+        tracing::warn!("watch-history import: user \"\": missing name");
+        stats.errors.push("user \"\": missing name".into());
+        return None;
+    }
+    let provider = format!("{}:{}", server.r#type, server.id);
+    match imported_user(db, &provider, external_id, name, &server.r#type).await {
+        Ok(Imported::Known(id)) => Some(id),
+        Ok(Imported::Created(id)) => {
+            stats.users_created += 1;
+            Some(id)
+        }
+        Ok(Imported::NameTaken) => {
+            stats.unmapped.push(UnmappedUser {
+                provider,
+                external_id: external_id.to_owned(),
+                username: name.to_owned(),
+            });
+            None
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "watch-history import: user \"{name}\"");
+            stats.errors.push(format!("user \"{name}\": {e}"));
+            None
+        }
+    }
+}
+
+/// Imports every Emby or Jellyfin user's history; a `listUsers` failure is the error.
 pub async fn import_server(db: &PgPool, server: &Server) -> Result<Stats, String> {
-    let conn = Conn::new(&server.url, server.api_key.as_deref());
+    let conn = Conn::new(&server.r#type, &server.url, server.api_key.as_deref());
     let users = conn
         .users()
         .await
@@ -82,32 +119,10 @@ pub async fn import_server(db: &PgPool, server: &Server) -> Result<Stats, String
     let mut stats = Stats::default();
     let mut caches = Caches::default();
     for user in users {
-        stats.users += 1;
         let name = user.name.as_deref().unwrap_or_default();
-        if name.trim().is_empty() {
-            tracing::warn!("watch-history import: user \"\": missing name");
-            stats.errors.push("user \"\": missing name".into());
+        let Some(user_id) = user_for(db, server, &user.id, name, &mut stats).await else {
             continue;
-        }
-        let provider = format!("emby:{}", server.id);
-        let (user_id, created) = match imported_user(db, &provider, &user.id, name, "emby").await {
-            Ok(Imported::Known(id)) => (id, false),
-            Ok(Imported::Created(id)) => (id, true),
-            Ok(Imported::NameTaken) => {
-                stats.unmapped.push(UnmappedUser {
-                    provider,
-                    external_id: user.id.clone(),
-                    username: name.to_owned(),
-                });
-                continue;
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "watch-history import: user \"{name}\"");
-                stats.errors.push(format!("user \"{name}\": {e}"));
-                continue;
-            }
         };
-        stats.users_created += i64::from(created);
         match import_user(db, &conn, &user.id, user_id, &mut caches, &mut stats.errors).await {
             Ok((imported, skipped)) => {
                 stats.imported += imported;
@@ -182,8 +197,65 @@ fn tmdb_of(raw: Option<&str>) -> Option<i32> {
         .ok()
 }
 
-async fn media_id(db: &PgPool, kind: MediaKind, tmdb: i32) -> sqlx::Result<Option<i32>> {
-    crate::media::external_ids::find_numeric(db, kind, Namespace::TMDB, tmdb).await
+/// The media of `kind` holding one of these ids, tried in order.
+async fn find_media(
+    db: &PgPool,
+    c: &mut Caches,
+    kind: MediaKind,
+    ids: &[(Namespace, String)],
+) -> sqlx::Result<Option<i32>> {
+    for (ns, value) in ids {
+        let key = (kind, *ns, value.clone());
+        let found = match c.media.get(&key) {
+            Some(m) => *m,
+            None => {
+                let m = crate::media::external_ids::find(db, kind, *ns, value).await?;
+                c.media.insert(key, m);
+                m
+            }
+        };
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
+pub async fn movie_item(
+    db: &PgPool,
+    c: &mut Caches,
+    ids: &[(Namespace, String)],
+) -> sqlx::Result<Option<i32>> {
+    match find_media(db, c, MediaKind::Movie, ids).await? {
+        Some(media) => crate::playback::item_of(db, media, None).await,
+        None => Ok(None),
+    }
+}
+
+/// The episode of the series holding one of `ids`; a multi-episode file matches by its first number.
+pub async fn episode_item(
+    db: &PgPool,
+    c: &mut Caches,
+    ids: &[(Namespace, String)],
+    season: i64,
+    number: i64,
+) -> sqlx::Result<Option<i32>> {
+    let (Ok(season), Ok(number)) = (i32::try_from(season), i32::try_from(number)) else {
+        return Ok(None);
+    };
+    let Some(series) = find_media(db, c, MediaKind::Series, ids).await? else {
+        return Ok(None);
+    };
+    sqlx::query_scalar!(
+        r#"SELECT e.id FROM items e JOIN item_groups s ON s.id = e."groupId"
+           WHERE s."mediaId" = $1 AND s."number" = $2 AND e."number" = $3
+           ORDER BY e.id LIMIT 1"#,
+        series,
+        season,
+        number
+    )
+    .fetch_optional(db)
+    .await
 }
 
 /// `true` when a row was written, `false` for an unmatched item or one Fliks played more recently.
@@ -198,79 +270,51 @@ async fn apply(
 ) -> Result<bool, String> {
     let sql = |e: sqlx::Error| e.to_string();
     let p = plan(item, in_resume, Utc::now());
-    if item.kind == "Movie" {
+    let found = if item.kind == "Movie" {
         let Some(tmdb) = tmdb_of(item.tmdb.as_deref()) else {
             return Ok(false);
         };
-        let media = match c.movies.get(&tmdb) {
-            Some(m) => *m,
-            None => {
-                let m = media_id(db, MediaKind::Movie, tmdb).await.map_err(sql)?;
-                c.movies.insert(tmdb, m);
-                m
-            }
-        };
-        let Some(media) = media else {
-            return Ok(false);
-        };
-        let Some(item) = crate::playback::item_of(db, media, None)
+        movie_item(db, c, &[(Namespace::TMDB, tmdb.to_string())])
             .await
             .map_err(sql)?
+    } else {
+        let Some(series_emby) = &item.series_id else {
+            return Ok(false);
+        };
+        let tmdb = match c.series_tmdb.get(series_emby) {
+            Some(t) => *t,
+            None => {
+                let raw = conn.item(emby_user, series_emby).await.and_then(|i| i.tmdb);
+                let t = raw
+                    .filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|r| r.parse::<i32>().ok());
+                c.series_tmdb.insert(series_emby.clone(), t);
+                t
+            }
+        };
+        let (Some(tmdb), Some(season), Some(number)) =
+            (tmdb.filter(|t| *t != 0), item.season, item.episode)
         else {
             return Ok(false);
         };
-        return write(db, user_id, item, &p).await.map_err(sql);
-    }
-    let Some(series_emby) = &item.series_id else {
+        episode_item(
+            db,
+            c,
+            &[(Namespace::TMDB, tmdb.to_string())],
+            season,
+            number,
+        )
+        .await
+        .map_err(sql)?
+    };
+    let Some(found) = found else {
         return Ok(false);
     };
-    let tmdb = match c.series_tmdb.get(series_emby) {
-        Some(t) => *t,
-        None => {
-            let raw = conn.item(emby_user, series_emby).await.and_then(|i| i.tmdb);
-            let t = raw
-                .filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|r| r.parse::<i32>().ok());
-            c.series_tmdb.insert(series_emby.clone(), t);
-            t
-        }
-    };
-    let Some(tmdb) = tmdb.filter(|t| *t != 0) else {
-        return Ok(false);
-    };
-    let series = match c.series.get(&tmdb) {
-        Some(m) => *m,
-        None => {
-            let m = media_id(db, MediaKind::Series, tmdb).await.map_err(sql)?;
-            c.series.insert(tmdb, m);
-            m
-        }
-    };
-    let Some(series) = series else {
-        return Ok(false);
-    };
-    let (Some(season), Some(number)) = (item.season, item.episode) else {
-        return Ok(false);
-    };
-    let episode = sqlx::query_scalar!(
-        r#"SELECT e.id FROM items e JOIN item_groups s ON s.id = e."groupId"
-           WHERE s."mediaId" = $1 AND s."number" = $2 AND e."number" = $3
-           ORDER BY e.id LIMIT 1"#,
-        series,
-        i32::try_from(season).map_err(|e| e.to_string())?,
-        i32::try_from(number).map_err(|e| e.to_string())?
-    )
-    .fetch_optional(db)
-    .await
-    .map_err(sql)?;
-    let Some(episode) = episode else {
-        return Ok(false);
-    };
-    write(db, user_id, episode, &p).await.map_err(sql)
+    write(db, user_id, found, &p).await.map_err(sql)
 }
 
 /// The database decides whether Fliks' newer state wins.
-async fn write(db: &PgPool, user: i32, item: i32, p: &Plan) -> sqlx::Result<bool> {
+pub async fn write(db: &PgPool, user: i32, item: i32, p: &Plan) -> sqlx::Result<bool> {
     let row = sqlx::query_scalar!(
         r#"INSERT INTO playback_states ("userId", "itemId", "positionSeconds", "durationSeconds",
                completed, "hiddenFromContinueWatching", "lastPlayedAt", "playedAt")

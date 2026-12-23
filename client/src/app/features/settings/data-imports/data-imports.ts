@@ -145,10 +145,10 @@ export class DataImportsSettingsComponent implements OnInit {
   /** Stored keys the user chose to erase on the next save. */
   readonly clearedKeys = signal<ReadonlySet<string>>(new Set());
 
-  // ---- Emby (watch history) ----
-  readonly embyServers = signal<MediaServerRow[]>([]);
+  // ---- Media servers (watch history) ----
+  readonly historyServers = signal<MediaServerRow[]>([]);
   /** Server IDs whose watch-history import is currently running. */
-  readonly embyImportingIds = signal<Set<number>>(new Set());
+  readonly historyImportingIds = signal<Set<number>>(new Set());
 
   // ---- Seerr ----
   readonly seerrSaving = signal(false);
@@ -162,8 +162,8 @@ export class DataImportsSettingsComponent implements OnInit {
   } | null>(null);
   readonly seerrLastSummary = signal<SeerrSummary | null>(null);
 
-  // ---- Source users no account could take over (Seerr and Emby imports) ----
-  /** Per import source (`seerr`, `emby:<server id>`): the listed users and the total the run counted. */
+  // ---- Source users no account could take over (Seerr and media-server imports) ----
+  /** Per import source (`seerr`, `server:<server id>`): the listed users and the total the run counted. */
   private readonly unmappedBySource = signal<Record<string, { users: UnmappedUser[]; count: number }>>({});
   readonly unmappedUsers = computed(() => Object.values(this.unmappedBySource()).flatMap((g) => g.users));
   readonly unmappedCount = computed(() => Object.values(this.unmappedBySource()).reduce((n, g) => n + g.count, 0));
@@ -262,21 +262,21 @@ export class DataImportsSettingsComponent implements OnInit {
 
   readonly IGNORE_VALUE = IGNORE_VALUE;
 
-  // Listen for Seerr + Emby watch-history import SSE events. Toasts on
+  // Listen for Seerr + media-server watch-history import SSE events. Toasts on
   // completion / failure and updates `importing` flags so buttons re-enable.
   private readonly importEvents = this.sse
     .on('watch-history.import.completed', 'watch-history.import.failed', 'seerr.import.completed', 'seerr.import.failed')
     .pipe(takeUntilDestroyed())
     .subscribe((event) => {
       if (event.type === 'watch-history.import.completed') {
-        this.setEmbyImporting(Number(event['serverId']), false);
+        this.setHistoryImporting(Number(event['serverId']), false);
         const users = Number(event['users'] ?? 0);
         const created = Number(event['usersCreated'] ?? 0);
         const imported = Number(event['imported'] ?? 0);
-        this.noteUnmapped(`emby:${event['serverId']}`, event);
-        this.noteErrors(`emby:${event['serverId']}`, event);
+        this.noteUnmapped(`server:${event['serverId']}`, event);
+        this.noteErrors(`server:${event['serverId']}`, event);
         this.toast.success(
-          this.translate.instant('settings.data_imports.emby.import_completed', {
+          this.translate.instant('settings.data_imports.watch_history.import_completed', {
             users: translatePlural(this.translate, 'settings.data_imports.users_created', users, { created }),
             imported: translatePlural(this.translate, 'settings.data_imports.views_imported', imported),
             skipped: Number(event['skipped'] ?? 0),
@@ -285,10 +285,10 @@ export class DataImportsSettingsComponent implements OnInit {
         return;
       }
       if (event.type === 'watch-history.import.failed') {
-        this.setEmbyImporting(Number(event['serverId']), false);
+        this.setHistoryImporting(Number(event['serverId']), false);
         const err = (event['error'] as string | undefined) ?? this.translate.instant('common.error');
         this.toast.error(
-          this.translate.instant('settings.data_imports.emby.import_failed', { error: err }),
+          this.translate.instant('settings.data_imports.watch_history.import_failed', { error: err }),
         );
         return;
       }
@@ -340,16 +340,16 @@ export class DataImportsSettingsComponent implements OnInit {
         this.arr[p].apiKey.set(all[ARR_SETTINGS[p].apiKey] ?? '');
       }
       this.libraries.set(libs);
-      this.embyServers.set(servers.filter((s) => s.type === 'emby'));
+      this.historyServers.set(servers.filter((s) => s.type !== 'local'));
     } finally {
       this.loading.set(false);
     }
   }
 
-  // ---- Emby watch history ----
+  // ---- Media-server watch history ----
 
-  private setEmbyImporting(serverId: number, running: boolean) {
-    this.embyImportingIds.update((s) => {
+  private setHistoryImporting(serverId: number, running: boolean) {
+    this.historyImportingIds.update((s) => {
       const next = new Set(s);
       if (running) next.add(serverId);
       else next.delete(serverId);
@@ -362,25 +362,25 @@ export class DataImportsSettingsComponent implements OnInit {
   private readonly reconnectClearsImporting = effect(() => {
     if (!this.sse.connectionId()) return;
     untracked(() => {
-      this.embyImportingIds.set(new Set());
+      this.historyImportingIds.set(new Set());
       this.seerrImporting.set(false);
     });
   });
 
-  async importEmbyWatchHistory(server: MediaServerRow) {
-    if (this.embyImportingIds().has(server.id)) return;
-    this.setEmbyImporting(server.id, true);
+  async importHistory(server: MediaServerRow) {
+    if (this.historyImportingIds().has(server.id)) return;
+    this.setHistoryImporting(server.id, true);
     try {
       await this.mediaServersApi.importWatchHistory(server.id);
       this.toast.success(
-        this.translate.instant('settings.data_imports.emby.import_started', { name: server.name }),
+        this.translate.instant('settings.data_imports.watch_history.import_started', { name: server.name }),
       );
     } catch (err: unknown) {
-      this.setEmbyImporting(server.id, false);
+      this.setHistoryImporting(server.id, false);
       const httpErr = err as { error?: { message?: string } };
       this.toast.error(
         httpErr.error?.message ??
-          this.translate.instant('settings.data_imports.emby.import_failed', { error: '' }),
+          this.translate.instant('settings.data_imports.watch_history.import_failed', { error: '' }),
       );
     }
   }

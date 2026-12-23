@@ -1,6 +1,7 @@
 use super::{
+    EVENTS, PLEX, PROVIDERS,
     db::{self, Server, Write, not_found},
-    emby, import,
+    emby, has_provider, import, plex,
 };
 use crate::{
     events::SseEvent,
@@ -166,8 +167,8 @@ fn validate(dto: &Dto, cur: Option<&Server>) -> Res<()> {
         _ => &[],
     };
     if cur.is_none_or(|c| c.r#type != dto.r#type || c.events.0 != events) {
-        let supported: &[&str] = if dto.r#type == emby::TYPE {
-            &emby::EVENTS
+        let supported: &[&str] = if has_provider(&dto.r#type) {
+            &EVENTS
         } else {
             &[]
         };
@@ -206,9 +207,9 @@ async fn one(st: &AppState, id: i32) -> Res<Server> {
 #[utoipa::path(get, path = "/api/media-servers/types", responses((status = 200)))]
 pub async fn types(a: Authed) -> Res<Json<Value>> {
     a.require(Action::Read, Subject::Settings)?;
-    Ok(Json(json!([{
-        "type": emby::TYPE, "label": emby::LABEL, "supportedEvents": emby::EVENTS
-    }])))
+    let types = PROVIDERS
+        .map(|(kind, label)| json!({"type": kind, "label": label, "supportedEvents": EVENTS}));
+    Ok(Json(json!(types)))
 }
 
 #[utoipa::path(post, path = "/api/media-servers", responses((status = 201)))]
@@ -310,8 +311,11 @@ pub async fn test(
 ) -> Res<(StatusCode, Json<Value>)> {
     a.require(Action::Manage, Subject::Settings)?;
     let s = one(&st, id_of(id)?).await?;
-    let (ok, message) = if s.r#type == emby::TYPE {
-        emby::Conn::new(&s.url, s.api_key.as_deref()).test().await
+    let key = s.api_key.as_deref();
+    let (ok, message) = if s.r#type == PLEX {
+        plex::Conn::new(&s.url, key).test().await
+    } else if has_provider(&s.r#type) {
+        emby::Conn::new(&s.r#type, &s.url, key).test().await
     } else {
         (false, format!("Type \"{}\" is not supported", s.r#type))
     };
@@ -329,10 +333,8 @@ pub async fn import_watch_history(
 ) -> Res<(StatusCode, Json<Value>)> {
     a.require(Action::Manage, Subject::Settings)?;
     let server = one(&st, id_of(id)?).await?;
-    if server.r#type != emby::TYPE {
-        return Err(AppError::not_found(
-            "Watch-history import is only supported for Emby servers",
-        ));
+    if !has_provider(&server.r#type) {
+        return Err(AppError::not_found("Watch-history import: not supported"));
     }
     let payload = json!({"serverId": server.id});
     let busy = || AppError::conflict("Import already running");
@@ -366,7 +368,13 @@ pub async fn run_watch_history(st: &AppState, payload: &Value) -> Result<Option<
         .ok_or("payload has no serverId")?;
     let server = one(st, id).await.map_err(|e| format!("{e:?}"))?;
     let (server_id, server_name) = (i64::from(server.id), server.name.clone());
-    match import::import_server(&st.db, &server).await {
+    let imported = if server.r#type == PLEX {
+        let plex_tv = st.cfg.plex_tv_url.as_deref();
+        plex::import_server(&st.db, &server, plex_tv).await
+    } else {
+        import::import_server(&st.db, &server).await
+    };
+    match imported {
         Ok(s) => {
             crate::settings::checklist::mark_data_imported(&st.db).await;
             st.hub.emit_admin(SseEvent::WatchHistoryImportCompleted {

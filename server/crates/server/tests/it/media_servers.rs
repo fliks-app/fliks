@@ -1,5 +1,5 @@
-//! Media-servers routes, Emby provider, dispatch and watch-history import (`docs/spec/media-servers.md`)
-//! against an in-process Emby stub serving `fixtures/media-servers/emby`.
+//! Media-servers routes, providers, dispatch and watch-history import (`docs/spec/media-servers.md`)
+//! against an in-process stub serving `fixtures/media-servers` (Jellyfin answers from the Emby set).
 use crate::session;
 use axum::{
     Router,
@@ -30,6 +30,11 @@ const SERIES: &str = include_str!("../../../../fixtures/media-servers/emby/serie
 const ITEMS: &str = include_str!("../../../../fixtures/media-servers/emby/items.json");
 const INFO: &str = include_str!("../../../../fixtures/media-servers/emby/system-info.json");
 
+const PLEX_LIBRARY: &str = include_str!("../../../../fixtures/media-servers/plex/library.json");
+const PLEX_USERS: &str = include_str!("../../../../fixtures/media-servers/plex/users.json");
+const PLEX_SHARED: &str =
+    include_str!("../../../../fixtures/media-servers/plex/shared_servers.xml");
+
 #[derive(Clone, Default)]
 struct Hits(Arc<Mutex<Vec<(String, String)>>>);
 
@@ -54,6 +59,16 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
     let q: HashMap<String, String> = uri.query().map(url_pairs).unwrap_or_default();
     let segs: Vec<&str> = uri.path().trim_matches('/').split('/').collect();
     let mode = segs[0];
+    let header = |name: &str| {
+        req.headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+    };
+    if mode == "plex" || mode == "plextv" {
+        return plex_stub(&hits, &segs[1..], &q, header("x-plex-token"), &req);
+    }
+    let jellyfin = header("authorization") == r#"MediaBrowser Token="tok""#;
     let token = req
         .headers()
         .get("x-emby-token")
@@ -61,6 +76,15 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
         .unwrap_or("")
         .to_owned();
     match mode {
+        "moved" => {
+            return Response::builder()
+                .status(307)
+                .header("location", uri.path().replace("/moved/", "/jfonly/"))
+                .body(Body::empty())
+                .unwrap();
+        }
+        "jfonly" if !jellyfin => return json_res(401, json!({})),
+        "html" => return json_res(200, json!(["not plex"])),
         "401" => return json_res(401, json!({})),
         "500" => return json_res(500, json!({})),
         "hit" => {
@@ -71,6 +95,22 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
     }
     let rest = &segs[1..];
     let items: Value = serde_json::from_str(ITEMS).unwrap();
+    // Jellyfin's item routes, as the Emby ones of the same user.
+    let renamed: Vec<&str>;
+    let user = q.get("userId").map(String::as_str).unwrap_or_default();
+    let rest = match rest {
+        ["Items", tail @ ..] | ["UserItems", tail @ ..] => {
+            if !jellyfin || user.is_empty() {
+                return json_res(401, json!({}));
+            }
+            renamed = ["Users", user, "Items"]
+                .into_iter()
+                .chain(tail.iter().copied())
+                .collect();
+            &renamed[..]
+        }
+        _ => rest,
+    };
     match (req.method().as_str(), rest) {
         ("GET", ["System", "Info"]) if mode == "redirect" => Response::builder()
             .status(302)
@@ -100,7 +140,7 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
         ("GET", ["Users", uid, "Items", kind @ ..]) => {
             let empty = vec![];
             if mode == "big" {
-                let resume = !kind.is_empty() || q.contains_key("IsResumable");
+                let resume = !kind.is_empty() || resumable(&q);
                 if resume || *uid != "u1" {
                     return json_res(200, page(&[], &q));
                 }
@@ -119,6 +159,69 @@ async fn stub(hits: Hits, req: Request<Body>) -> Response {
             };
             let set = items[*uid][which].as_array().unwrap_or(&empty);
             json_res(200, page(set, &q))
+        }
+        _ => json_res(404, json!({})),
+    }
+}
+
+fn resumable(q: &HashMap<String, String>) -> bool {
+    q.contains_key("IsResumable") || q.get("Filters").is_some_and(|f| f == "IsResumable")
+}
+
+fn plex_stub(
+    hits: &Hits,
+    rest: &[&str],
+    q: &HashMap<String, String>,
+    token: &str,
+    req: &Request<Body>,
+) -> Response {
+    if token != "tok" && token != "friend-token" {
+        return json_res(401, json!({}));
+    }
+    let library: Value = serde_json::from_str(PLEX_LIBRARY).unwrap();
+    let users: Value = serde_json::from_str(PLEX_USERS).unwrap();
+    let container = |name: &str, set: &Value| {
+        let set = set.as_array().unwrap();
+        let start: usize = req
+            .headers()
+            .get("x-plex-container-start")
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .unwrap_or(0);
+        let page: Vec<_> = set.iter().skip(start).collect();
+        json_res(
+            200,
+            json!({"MediaContainer": {"totalSize": set.len(), name: page}}),
+        )
+    };
+    match rest {
+        ["identity"] => json_res(200, json!({"MediaContainer": {"machineIdentifier": "m1"}})),
+        ["accounts"] => container("Account", &users["accounts"]),
+        ["api", "servers", "m1", "shared_servers"] => Response::new(Body::from(PLEX_SHARED)),
+        ["library", "sections"] => container("Directory", &library["sections"]),
+        ["library", "sections", "all", "refresh"] => {
+            hits.0.lock_clean().push(("plex".into(), token.into()));
+            json_res(200, json!({}))
+        }
+        ["library", "sections", section, "all"] => {
+            let kind = q.get("type").map(String::as_str);
+            let name = match (*section, kind) {
+                ("1", Some("1")) => "movies",
+                ("2", Some("2")) => "shows",
+                ("2", Some("4")) => "episodes",
+                _ => return json_res(404, json!({})),
+            };
+            if token == "tok" {
+                container("Metadata", &library[name])
+            } else if name == "movies" {
+                container("Metadata", &users["friend"])
+            } else {
+                container("Metadata", &json!([]))
+            }
+        }
+        ["status", "sessions", "history", "all"]
+            if q.get("accountID").is_some_and(|a| a == "43") =>
+        {
+            container("Metadata", &users["history"])
         }
         _ => json_res(404, json!({})),
     }
@@ -186,12 +289,14 @@ async fn user(pool: &PgPool, st: &AppState, name: &str, perms: &str, admin: bool
 async fn ctx(pool: PgPool) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
     roles::seed(&pool).await.unwrap();
-    let st = AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET);
+    let (base, hits) = spawn_stub().await;
+    let plex_tv = format!("{base}/plextv");
+    let config = Config::from_lookup(|k| (k == "FLIKS_PLEX_TV_URL").then(|| plex_tv.clone()));
+    let st = AppState::new(pool.clone(), config, SECRET);
     fliks_server::tasks::spawn(&st);
     let admin = user(&pool, &st, "admin", r#"["settings.access"]"#, true).await;
     let plain = user(&pool, &st, "plain", r#"["media.read"]"#, false).await;
     let app = app::router(st.clone(), None, std::env::temp_dir(), None);
-    let (base, hits) = spawn_stub().await;
     Ctx {
         st,
         app,
@@ -231,12 +336,16 @@ async fn call(c: &Ctx, method: &str, uri: &str, token: &str, body: Option<Value>
 }
 
 async fn add_server(c: &Ctx, mode: &str, events: &[&str], enabled: bool) -> i64 {
+    add_kind(c, "emby", mode, events, enabled).await
+}
+
+async fn add_kind(c: &Ctx, kind: &str, mode: &str, events: &[&str], enabled: bool) -> i64 {
     let (s, b) = call(
         c,
         "POST",
         "/api/media-servers",
         &c.admin,
-        Some(json!({"name": format!("emby-{mode}"), "type": "emby", "url": format!("{}/{mode}/", c.base),
+        Some(json!({"name": format!("{kind}-{mode}"), "type": kind, "url": format!("{}/{mode}/", c.base),
             "apiKey": "tok", "events": events, "enabled": enabled})),
     )
     .await;
@@ -299,8 +408,18 @@ async fn crud_validation_and_acl(pool: PgPool) {
     }
     let (s, b) = call(&c, "GET", "/api/media-servers/types", &c.admin, None).await;
     assert_eq!(s, 200);
-    assert_eq!(b[0]["type"], "emby");
-    assert_eq!(b[0]["supportedEvents"].as_array().unwrap().len(), 7);
+    let types: Vec<_> = b
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["type"].as_str().unwrap(),
+                t["supportedEvents"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(types, [("emby", 7), ("jellyfin", 7), ("plex", 7)]);
 
     let (s, b) = call(
         &c,
@@ -509,10 +628,13 @@ async fn url_and_events_are_validated_on_change(pool: PgPool) {
         assert_eq!(s, 400, "{url}");
         assert!(msg(&b).starts_with(want), "{b}");
     }
-    let plex =
-        json!({"name": "n", "type": "plex", "url": "HTTPS://plex", "events": ["library.rescan"]});
-    let (s, b) = call(&c, "POST", "/api/media-servers", &c.admin, Some(plex)).await;
-    assert_eq!((s, msg(&b).as_str()), (400, "type plex supports no events"));
+    let local =
+        json!({"name": "n", "type": "local", "url": "HTTPS://nas", "events": ["library.rescan"]});
+    let (s, b) = call(&c, "POST", "/api/media-servers", &c.admin, Some(local)).await;
+    assert_eq!(
+        (s, msg(&b).as_str()),
+        (400, "type local supports no events")
+    );
 
     let legacy: i32 = sqlx::query_scalar(
         r#"INSERT INTO media_servers (name, type, url, events) VALUES ('old', 'emby', 'ftp://old', '["bogus"]') RETURNING id"#,
@@ -537,7 +659,7 @@ async fn url_and_events_are_validated_on_change(pool: PgPool) {
     assert_eq!(put(json!({"url": "ftp://other"})).await.0, 400);
     assert_eq!(put(json!({"events": ["bogus", "x"]})).await.0, 400);
     assert_eq!(
-        put(json!({"type": "plex"})).await.0,
+        put(json!({"type": "local"})).await.0,
         400,
         "a new type re-checks the events"
     );
@@ -577,6 +699,12 @@ async fn test_connection_modes(pool: PgPool) {
         (json!(false), Some("Request failed with status code 401"))
     );
     assert_eq!(check("500").await.1["ok"], false);
+    for (kind, mode, ok) in [("jellyfin", "moved", true), ("plex", "html", false)] {
+        let id = add_kind(&c, kind, mode, &[], true).await;
+        let uri = format!("/api/media-servers/{id}/test");
+        let (_, b) = call(&c, "POST", &uri, &c.admin, None).await;
+        assert_eq!(b["ok"], ok, "{kind} {mode}: {b}");
+    }
     let (_, b) = check("redirect").await;
     assert_eq!(b["ok"], false, "a cross-host redirect is a failure");
     assert!(
@@ -588,7 +716,7 @@ async fn test_connection_modes(pool: PgPool) {
         "POST",
         "/api/media-servers",
         &c.admin,
-        Some(json!({"name":"p","type":"plex","url":"http://u"})),
+        Some(json!({"name":"p","type":"local","url":"http://u"})),
     )
     .await;
     let (s, b) = call(
@@ -603,7 +731,7 @@ async fn test_connection_modes(pool: PgPool) {
         (s, b),
         (
             201,
-            json!({"ok": false, "message": "Type \"plex\" is not supported"})
+            json!({"ok": false, "message": "Type \"local\" is not supported"})
         )
     );
     assert_eq!(
@@ -643,13 +771,16 @@ async fn dispatch_hits_enabled_subscribers_only(pool: PgPool) {
     add_server(&c, "ok", &["library.rescan"], false).await;
     add_server(&c, "500", &["library.rescan"], true).await;
     add_server(&c, "401", &["library.rescan"], true).await;
+    add_kind(&c, "plex", "plex", &["library.rescan"], true).await;
     media_servers::dispatch(&c.st, "library.rescan").await;
+    let mut hits = c.hits.0.lock_clean().clone();
+    hits.sort();
     assert_eq!(
-        *c.hits.0.lock_clean(),
-        vec![("ok".to_owned(), "tok".to_owned())]
+        hits,
+        [("ok", "tok"), ("plex", "tok")].map(|(m, t)| (m.to_owned(), t.to_owned()))
     );
     media_servers::dispatch(&c.st, "unknown.event").await;
-    assert_eq!(c.hits.0.lock_clean().len(), 1);
+    assert_eq!(c.hits.0.lock_clean().len(), 2);
 }
 
 /// `acquisition.imported` keeps SSE and the queue event; the refresh belongs to `library.ingest`.
@@ -745,6 +876,15 @@ async fn run_import(c: &Ctx, id: i64) -> Vec<SseEvent> {
 
 #[sqlx::test(migrations = false)]
 async fn import_history_follows_the_resume_rules(pool: PgPool) {
+    history_follows_the_resume_rules(pool, "emby").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_jellyfin_import_follows_the_same_rules(pool: PgPool) {
+    history_follows_the_resume_rules(pool, "jellyfin").await;
+}
+
+async fn history_follows_the_resume_rules(pool: PgPool, kind: &str) {
     let c = ctx(pool.clone()).await;
     seed_library(&pool).await;
     let existing: i32 =
@@ -755,13 +895,13 @@ async fn import_history_follows_the_resume_rules(pool: PgPool) {
     // Fliks played movie 2 after Emby did, so Emby must not overwrite it.
     sqlx::query(r#"INSERT INTO playback_states ("userId","itemId","positionSeconds","lastPlayedAt") SELECT $1, id, 5, '2026-01-03' FROM items WHERE "mediaId" = (SELECT "mediaId" FROM media_external_ids WHERE provider = 'tmdb' AND value = '1002')"#)
         .bind(existing).execute(&pool).await.unwrap();
-    let id = add_server(&c, "ok", &[], true).await;
+    let id = add_kind(&c, kind, "ok", &[], true).await;
     let (s, _) = call(
         &c,
         "POST",
         "/api/imports/user-mappings",
         &c.admin,
-        Some(json!({"provider": format!("emby:{id}"), "externalId": "u1", "userId": existing})),
+        Some(json!({"provider": format!("{kind}:{id}"), "externalId": "u1", "userId": existing})),
     )
     .await;
     assert_eq!(s, 201);
@@ -789,7 +929,7 @@ async fn import_history_follows_the_resume_rules(pool: PgPool) {
         ev[2],
         SseEvent::WatchHistoryImportCompleted {
             server_id: id,
-            server_name: "emby-ok".into(),
+            server_name: format!("{kind}-ok"),
             users: 2,
             users_created: 1,
             imported: 6,
@@ -846,6 +986,13 @@ async fn import_history_follows_the_resume_rules(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(status, "done");
+    let typed: String = sqlx::query_scalar(
+        r#"SELECT "mediaServerType"::text FROM users WHERE username = 'newbie'"#,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(typed, kind);
     // a re-run changes nothing the second time but still counts the same writes
     let again = run_import(&c, id).await;
     assert!(matches!(
@@ -987,7 +1134,7 @@ async fn import_guards_and_failures(pool: PgPool) {
         "POST",
         "/api/media-servers",
         &c.admin,
-        Some(json!({"name":"p","type":"plex","url":"http://u"})),
+        Some(json!({"name":"p","type":"local","url":"http://u"})),
     )
     .await;
     let (s, b) = call(
@@ -1000,10 +1147,7 @@ async fn import_guards_and_failures(pool: PgPool) {
     .await;
     assert_eq!(
         (s, b["message"].as_str()),
-        (
-            404,
-            Some("Watch-history import is only supported for Emby servers")
-        )
+        (404, Some("Watch-history import: not supported"))
     );
     assert_eq!(
         call(
@@ -1060,5 +1204,99 @@ async fn import_guards_and_failures(pool: PgPool) {
         )
         .await
         .0
+    );
+}
+
+/// The owner reads with the admin token, a shared user with its own, the others from the play history.
+#[sqlx::test(migrations = false)]
+async fn a_plex_import_reads_each_account_its_own_way(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    seed_library(&pool).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+        SELECT id, type, 'imdb', 'tt0000003' FROM media WHERE title = 'Movie 3';
+        INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+        SELECT id, type, 'tvdb', '121361' FROM media WHERE title = 'Show'"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = add_kind(&c, "plex", "plex", &[], true).await;
+    let (s, b) = call(
+        &c,
+        "POST",
+        &format!("/api/media-servers/{id}/test"),
+        &c.admin,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (s, b),
+        (201, json!({"ok": true, "message": "Connected to Plex"}))
+    );
+    let ev = run_import(&c, id).await;
+    assert!(
+        matches!(
+            &ev[2],
+            SseEvent::WatchHistoryImportCompleted {
+                users: 3,
+                users_created: 3,
+                imported: 7,
+                skipped: 2,
+                error_count: 0,
+                ..
+            }
+        ),
+        "{ev:?}"
+    );
+    let rows: Vec<(String, String, Option<i32>, f64, bool)> = sqlx::query_as(
+        r#"SELECT u.username, m.title, i."number", ps."positionSeconds", ps.completed
+           FROM playback_states ps JOIN items i ON i.id = ps."itemId" JOIN media m ON m.id = i."mediaId"
+           JOIN users u ON u.id = ps."userId" ORDER BY 1, 2, 3"#,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let want = [
+        ("friend", "Movie 2", None, 90.0, false),
+        ("kid", "Movie 1", None, 0.0, true),
+        ("kid", "Show", Some(1), 0.0, true),
+        ("owner", "Movie 1", None, 600.0, false),
+        ("owner", "Movie 2", None, 0.0, true),
+        ("owner", "Movie 3", None, 0.0, true),
+        ("owner", "Show", Some(1), 0.0, true),
+    ]
+    .map(|(u, m, n, p, done)| (u.to_owned(), m.to_owned(), n, p, done));
+    assert_eq!(rows, want);
+    let mapped: Vec<String> = sqlx::query_scalar(
+        r#"SELECT "externalId" FROM user_external_ids WHERE provider = $1 ORDER BY 1"#,
+    )
+    .bind(format!("plex:{id}"))
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(mapped, ["42", "43", "m1:1"]);
+}
+
+/// Without plex.tv the watched items still come from the play history.
+#[sqlx::test(migrations = false)]
+async fn a_plex_import_survives_without_plex_tv(pool: PgPool) {
+    let mut c = ctx(pool.clone()).await;
+    seed_library(&pool).await;
+    let config =
+        Config::from_lookup(|k| (k == "FLIKS_PLEX_TV_URL").then(|| "http://127.0.0.1:1".into()));
+    c.st = AppState::new(pool.clone(), config, SECRET);
+    fliks_server::tasks::spawn(&c.st);
+    c.app = app::router(c.st.clone(), None, std::env::temp_dir(), None);
+    let id = add_kind(&c, "plex", "plex", &[], true).await;
+    let ev = run_import(&c, id).await;
+    let SseEvent::WatchHistoryImportCompleted { users, errors, .. } = &ev[2] else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(*users, 3);
+    assert!(
+        errors[0].starts_with("Other users' resume points skipped")
+            && !errors[0].contains("127.0.0.1"),
+        "{errors:?}"
     );
 }

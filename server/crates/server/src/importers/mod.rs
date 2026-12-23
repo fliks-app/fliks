@@ -212,10 +212,9 @@ pub(crate) async fn map_user(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     a.require(Action::Manage, Subject::User)?;
     let known = body.provider == "seerr"
-        || body
-            .provider
-            .strip_prefix("emby:")
-            .is_some_and(|id| id.parse::<i32>().is_ok());
+        || body.provider.split_once(':').is_some_and(|(kind, id)| {
+            matches!(kind, "emby" | "jellyfin" | "plex") && id.parse::<i32>().is_ok()
+        });
     if !known || body.external_id.trim().is_empty() {
         return Err(AppError::bad_request("provider or externalId is invalid"));
     }

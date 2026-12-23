@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer friendlyName="myPlex" machineIdentifier="m1" size="1">
+  <SharedServer id="7" username="friend" userID="42" accessToken="friend-token">
+    <Section id="1" key="1" title="Movies" type="movie" shared="1"/>
+  </SharedServer>
+</MediaContainer>
