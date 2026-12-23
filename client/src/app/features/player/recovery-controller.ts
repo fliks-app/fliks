@@ -37,6 +37,8 @@ export interface RecoveryHost {
   setRecovering(recovering: boolean): void;
   /** The current load is on screen and its playhead moves. */
   isAdvancing(): boolean;
+  /** Nothing is left to reload: waiting would never end. */
+  isDeadEnd?(): boolean;
   /** The error card is up: playback ended and nothing retries any more. */
   hasError(): boolean;
   /** Puts up the error card for `failure`. */
@@ -289,6 +291,10 @@ export class RecoveryController {
   ): Promise<void> {
     if (this.host.isDestroyed() || this.host.hasError()) return;
     if (this.recovering) return;
+    if (this.host.isDeadEnd?.()) {
+      this.fail();
+      return;
+    }
     // A user reload (quality/audio switch, episode swap) owns the session, so a 410 or sessionLost inside it is
     // expected and recovering would race a second load; also clear any veil held across a backoff.
     if (this.host.reloadInFlight()) {

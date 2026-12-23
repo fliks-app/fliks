@@ -148,7 +148,15 @@
         <p class="text-sm text-white">{{ 'connectivity.waiting' | translate }}</p>
       }
       @if (copyStopped()) {
-        <button type="button" class="btn btn-sm pointer-events-auto" (click)="backToDownloaded()">{{ 'player.go_back_30' | translate }}</button>
+        @if (offlineByChoice()) {
+          <p class="text-sm text-white">{{ 'connectivity.hint.offline_mode' | translate }}</p>
+        }
+        <div class="flex flex-wrap justify-center gap-2">
+          <button type="button" class="btn btn-sm pointer-events-auto" (click)="backToDownloaded()">{{ 'player.go_back_30' | translate }}</button>
+          @if (offlineByChoice()) {
+            <button type="button" class="btn btn-sm pointer-events-auto" (click)="leaveOfflineMode()">{{ 'connectivity.leave_offline_mode' | translate }}</button>
+          }
+        </div>
       }
     </div>
   }

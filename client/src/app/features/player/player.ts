@@ -449,6 +449,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** A network failure can be retried once the link is back, even mid-playback. */
   protected readonly canRetry = computed(() => {
     const e = this.error();
+    // A retry would play into the same broken copy.
+    if (e && this.copyIsDead()) return false;
     return !this.videoStarted() || (!!e && isNetworkOrAbort(e));
   });
   /** Spinner stands in for the video until first paint, except on a refused autoplay (ready, paused: show
@@ -560,8 +562,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     setRecovering: (on) => this.state.setRecovering(on),
     isAdvancing: () => this.state.advancing() && this.frozenSince() === 0,
     hasError: () => !!this.state.error(),
+    isDeadEnd: () => this.copyIsDead(),
     showFailure: (f) => {
-      if ('engine' in f) this.state.failWithEngineError(f.engine);
+      if (this.copyIsDead()) this.state.setError(this.translate.instant('player.offline_not_found'), { source: 'session' });
+      else if ('engine' in f) this.state.failWithEngineError(f.engine);
       else this.state.failWith(f.thrown, { dolbyVision: this.isDolbyVisionPassthrough(), source: f.source, code: f.code });
     },
     tryFallback: (e) =>
@@ -1449,6 +1453,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           return startTime;
         };
         await this.launchOffline(op, local.url, from);
+        this.copyRun = { from: startTime ?? 0, played: false, back: false };
         if (resume) {
           op.after(async () => {
             const newer = await resume.late();
@@ -2117,7 +2122,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private copyHasMore(): boolean {
     if (this.source.served) return false;
     const now = this.reach();
-    const loaded = (this.source as LocalSource).loadedUntilS ?? Infinity;
+    const loaded = this.source.loadedUntilS ?? Infinity;
     return now !== undefined && now > loaded && copyCovers({ playableUntilS: now }, this.enginePosition());
   }
 
@@ -2392,7 +2397,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // From the stream only an unfinished copy; from a copy only one that has grown since it was taken.
     const takes = this.source.served
       ? next.loadedUntilS !== undefined
-      : (next.loadedUntilS ?? Infinity) > ((this.source as LocalSource).loadedUntilS ?? Infinity);
+      : (next.loadedUntilS ?? Infinity) > (this.source.loadedUntilS ?? Infinity);
     return takes ? next : null;
   }
 
@@ -2413,7 +2418,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     op: LoadOp,
     local: LocalSource,
     at: number,
-    opts: { preservePause: boolean },
+    opts: { preservePause: boolean; back?: boolean },
   ): Promise<void> {
     const paused = opts.preservePause && this.pauseIntent();
     const endReload = this.state.beginReload();
@@ -2425,12 +2430,31 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.applyVideoCrop();
       await op.wait(this.prepareLoad());
       const mime = this.isNative && !this.isDesktopNative ? 'application/x-mpegURL' : undefined;
-      await op.load(this.engine!, local.url, op.start(at), mime);
+      const from = op.start(at);
+      await op.load(this.engine!, local.url, from, mime);
+      this.copyRun = { from: from ?? 0, played: false, back: !!opts.back };
       this.restorePlayState(paused);
       op.after(() => this.subs.restoreSubtitle(at));
     } finally {
       endReload();
     }
+  }
+
+  /** The copy's last load: where it started, whether it has played since, and whether it was a step back. */
+  private copyRun = { from: 0, played: false, back: false };
+
+  /** Offline, nothing of the copy plays: it never did from the start, or not even after stepping back. */
+  private copyIsDead(): boolean {
+    const { from, played, back } = this.copyRun;
+    return !this.source.served && !this.network.isOnline() && !played && (back || from <= COPY_END_MARGIN_S);
+  }
+
+  protected offlineByChoice(): boolean {
+    return this.network.reach() === 'offline_mode';
+  }
+
+  protected leaveOfflineMode(): void {
+    this.network.setOfflineMode(false);
   }
 
   /** Offline, a copy stopped at a hole or at the end of its part: there is nothing to retry there. */
@@ -2444,11 +2468,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** The engine stopped on the copy: a seek loads it again there, and the wait ends. */
   private async replayCopy(at: number): Promise<void> {
-    const stopped = this.source as LocalSource;
+    const stopped = this.source;
+    if (stopped.served) return;
     this.recovery.clearEpisode();
     await this.loader.run('resume', async (op) => {
       const local = (await op.wait(this.copyTakingOver(at))) ?? stopped;
-      await this.loadLocalCopy(op, local, at, { preservePause: false });
+      await this.loadLocalCopy(op, local, at, { preservePause: false, back: true });
     });
     this.state.seekLocked.set(false);
   }
@@ -2706,6 +2731,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       !(typeof document !== 'undefined' && document.hidden);
     const pos = watching ? engine.currentTime : -1;
     const dur = watching ? engine.duration : 0;
+    if (pos > this.copyRun.from + 1) this.copyRun.played = true;
     this.playheadWatch.tick(pos, watching && !(dur && pos >= dur - 0.5), now, frozenAfterMs(engine?.positionUpdateMs));
     this.frozenSince.set(this.playheadWatch.frozenSince);
   }

@@ -13,10 +13,7 @@ export interface SourceInfo extends Pick<PlaybackInfoResponse, 'markers' | 'chap
   source?: { width?: number; height?: number; crop?: CropRect };
 }
 
-/** What the player plays from: a server session, or a copy on this device. */
-export interface PlaybackSource {
-  /** A server session serves it: it can be renegotiated, and the server asked about it. */
-  readonly served: boolean;
+interface Source {
   /** Known without a media record, for the back target. */
   readonly mediaType?: MediaType;
   /** Set on an unfinished copy: what plays without loading it again. */
@@ -29,6 +26,14 @@ export interface PlaybackSource {
   /** The seek preview sheet and its description, as URLs the page reads. */
   previews(): Promise<{ sheet: string; metadata: string } | null>;
 }
+
+/** A server session: it can be renegotiated, and the server asked about it. */
+export interface StreamSource extends Source {
+  readonly served: true;
+}
+
+/** What the player plays from. */
+export type PlaybackSource = StreamSource | LocalSource;
 
 /** How close to the end of an unfinished copy a stall means it ran out. */
 export const COPY_END_MARGIN_S = 3;
@@ -44,7 +49,9 @@ const copyEnd = (end: number | undefined, durationS: number | undefined): number
 export const copyReach = (task: DownloadTask | undefined): number | undefined =>
   task && (task.status === 'ready' ? Infinity : (copyEnd(task.playableUntilS ?? 0, task.durationS) ?? Infinity));
 
-export interface LocalSource extends PlaybackSource {
+/** A copy on this device. */
+export interface LocalSource extends Source {
+  readonly served: false;
   readonly url: string;
   readonly task: DownloadTask | undefined;
   /** Where the copy stopped when it was taken; undefined for a whole one. */
