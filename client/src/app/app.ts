@@ -39,6 +39,7 @@ import { isRootEntryRoute } from './shared/utils/view-transition';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { BlockingOverlayAction, BlockingOverlayComponent } from './shared/components/blocking-overlay/blocking-overlay';
 import { ServerBootService } from './core/services/server-boot.service';
+import { NetworkService } from './core/services/network.service';
 import { IS_STANDALONE_BUNDLE } from './core/utils/standalone-bundle';
 import { detectDevice } from './core/services/device.service';
 import { ReportProblemDialogComponent } from './shared/components/report-problem-dialog/report-problem-dialog';
@@ -75,10 +76,11 @@ export class App implements OnInit, OnDestroy {
   private readonly navbar = inject(NavbarService);
   private readonly backGesture = inject(BackGestureService);
   protected readonly pwaAutoUpdate = inject(PwaAutoUpdateService);
-  protected readonly serverBoot = inject(ServerBootService);
+  private readonly serverBoot = inject(ServerBootService);
+  protected readonly restarting = inject(NetworkService).restarting;
   /** Native keeps its downloads reachable while the server is down, as the unreachable chip does; TV has none. */
   protected readonly serverBootActions = computed<BlockingOverlayAction[]>(() =>
-    this.serverBoot.down() && IS_STANDALONE_BUNDLE && detectDevice().formFactor !== 'tv'
+    this.restarting() && IS_STANDALONE_BUNDLE && detectDevice().formFactor !== 'tv'
       ? [{ label: this.translate.instant('downloads.title'), run: () => {
           this.serverBoot.dismiss();
           void this.router.navigate(['/downloads'], { state: { rootEntry: true } });

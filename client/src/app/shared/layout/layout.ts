@@ -41,6 +41,7 @@ import { NavigationHistoryService } from '../../core/services/navigation-history
 import { NetworkService } from '../../core/services/network.service';
 import { ConnectionChipComponent } from '../connection-signal/connection-chip';
 import { ConnectionSignalComponent } from '../connection-signal/connection-signal';
+import { CAUSES } from '../connection-signal/connection-signal.service';
 import { PageScrollerService } from '../../core/services/page-scroller.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { CardActionsPanelComponent } from '../components/card-actions-panel/card-actions-panel';
@@ -240,7 +241,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return bars ? `calc(${this.chromeBottom()} + ${bars * 4.25}rem)` : this.chromeBottom();
   });
   /** TV keeps a plain bar; elsewhere the connection strip and chip say it. */
-  readonly offlineBar = computed(() => this.device.isTv() && this.network.reach() !== 'online');
+  readonly offlineBar = computed(() => {
+    const reach = this.network.reach();
+    return this.device.isTv() && reach !== 'online' ? CAUSES[reach].title : null;
+  });
   /** What content, sticky bars and toasts clear: the mini-bars, then the offline bar and its gap. */
   readonly chromeBottomTotal = computed(() => (this.offlineBar() ? `calc(${this.barsBottom()} + 3.25rem)` : this.barsBottom()));
 
