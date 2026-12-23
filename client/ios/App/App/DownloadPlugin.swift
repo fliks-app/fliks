@@ -241,8 +241,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 guard let aggTask = task as? AVAggregateAssetDownloadTask,
                       let id = aggTask.taskDescription, self.isHeld(aggTask, id) else { continue }
                 self.activeTasks[id] = aggTask
-                // Suspended for a player that died with the app.
-                if aggTask.state == .suspended, self.entry(id)?.paused != true { aggTask.resume() }
+                // One suspended for a player or a read that died with the app goes on.
+                self.settle(id)
             }
             NSLog("[Download] restored: tasks \(self.activeTasks.keys.sorted()) queue \(self.queue.map(\.id))")
             self.batchTotal = max(self.batchTotal, self.activeTasks.count, self.queue.count)
@@ -477,7 +477,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             }
             task.taskDescription = id
             self.activeTasks[id] = task
-            task.resume()
+            self.settle(id)
             self.notifyState(id, "downloading")
         }
     }
@@ -669,7 +669,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             defer { call.resolve() }
             guard let self, self.activeTasks[id] != nil || self.entry(id) != nil else { return }
             self.setPaused(id, true)
-            self.activeTasks[id]?.suspend()
+            self.settle(id)
             self.notifyState(id, "paused")
             self.pumpQueue()
         }
@@ -681,8 +681,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             defer { call.resolve() }
             guard let self else { return }
             self.setPaused(id, false)
-            if let task = self.activeTasks[id] {
-                if id != self.playedId { task.resume() }
+            if self.activeTasks[id] != nil {
+                self.settle(id)
                 self.notifyState(id, self.state(id))
             } else if let index = self.queue.firstIndex(where: { $0.id == id }) {
                 // Asked for now: a retry delay no longer holds it.
@@ -691,6 +691,14 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
                 self.pumpQueue()
             }
         }
+    }
+
+    /// Runs the task unless the user, the player or a read holds it. `suspend()` counts: only a change is sent.
+    private func settle(_ id: String) {
+        guard let task = activeTasks[id] else { return }
+        let held = isPaused(id) || id == playedId || reads[id] != nil
+        if held, task.state == .running { task.suspend() }
+        if !held, task.state == .suspended { task.resume() }
     }
 
     private func setPaused(_ id: String, _ paused: Bool) {
@@ -716,7 +724,12 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if let running = reads[id] { return running }
         let read = Task { @MainActor [weak self] () -> Double? in
             guard let self else { return nil }
-            defer { self.reads[id] = nil }
+            defer {
+                self.reads[id] = nil
+                self.settle(id)
+            }
+            // A bundle is read from disk only while its task is suspended, or when nothing answers.
+            self.settle(id)
             guard id != self.playedId, UIApplication.shared.applicationState != .background,
                   let url = self.resolvedAssetURL(id: id) else { return self.partialEndById[id] }
             let end = await Self.diskEnd(of: url)
@@ -783,7 +796,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             releasePlayed()
             playedId = id
             if let id, entry(id) != nil {
-                activeTasks[id]?.suspend()
+                settle(id)
                 notifyState(id, state(id))
                 pumpQueue()
             }
@@ -798,8 +811,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if UserDefaults.standard.string(forKey: Self.discardKey) == id {
             UserDefaults.standard.removeObject(forKey: Self.discardKey)
             discardBundle(id: id)
-        } else if !isPaused(id) {
-            activeTasks[id]?.resume()
+        } else {
+            settle(id)
         }
         if entry(id) != nil { notifyState(id, state(id)) }
         pumpQueue()
