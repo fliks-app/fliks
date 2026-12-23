@@ -26,7 +26,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use fliks_domain::js::parse_int;
-use fliks_domain::{edl::shift_ranges, track_markers};
+use fliks_domain::{
+    edl::{shift_ranges, shift_span},
+    track_markers,
+};
 use fliks_engine_core::{
     api::{
         Chapter, ClientInfo, DecideMedia, DecideRequest, DecideSelection, DeviceProfile, ItemPart,
@@ -763,6 +766,37 @@ fn rescan_hint(
     }
 }
 
+/// Markers and chapters moved by the session's `shift`; what ends before the picture is dropped.
+fn on_session_clock(
+    markers: Option<db::Markers>,
+    mut chapters: Vec<Chapter>,
+    shift: f64,
+) -> (Option<db::Markers>, Vec<Chapter>) {
+    if shift == 0.0 {
+        return (markers, chapters);
+    }
+    let range = |r: db::Range| {
+        shift_span(r.start_seconds, r.end_seconds, shift).map(|(start_seconds, end_seconds)| {
+            db::Range {
+                start_seconds,
+                end_seconds,
+            }
+        })
+    };
+    let markers = markers
+        .map(|m| db::Markers {
+            intro: m.intro.and_then(range),
+            outro: m.outro.and_then(range),
+        })
+        .filter(|m| m.intro.is_some() || m.outro.is_some());
+    chapters.retain_mut(|c| {
+        shift_span(c.start_seconds, c.end_seconds, shift)
+            .map(|(start, end)| (c.start_seconds, c.end_seconds) = (start, end))
+            .is_some()
+    });
+    (markers, chapters)
+}
+
 /// Step 15: the decision plus the app-side keys; absent ones are omitted, `tonemapAlgo` and `profileHash` never.
 fn assemble(
     open: &OpenSessionResponse,
@@ -800,14 +834,10 @@ fn assemble(
         out.insert(k.to_owned(), v);
     };
     put("playUrl", open.play_path.clone().into());
+    // Stored times are on the source's clock; the session's starts at the picture.
+    let shift = open.playback_clock_offset_s.unwrap_or(0.0);
     if let Some(e) = edl.filter(|e| !e.is_empty()) {
-        put(
-            "edl",
-            json!(shift_ranges(
-                &e,
-                open.playback_clock_offset_s.unwrap_or(0.0)
-            )),
-        );
+        put("edl", json!(shift_ranges(&e, shift)));
     }
     put("tonemapAlgo", json!(open.tonemap_algo));
     if let Some(c) = open.tonemap_curve {
@@ -822,6 +852,7 @@ fn assemble(
                 .unwrap_or(0.0)
         ),
     );
+    let (markers, chapters) = on_session_clock(markers, chapters, shift);
     if let Some(m) = markers {
         put("markers", json!(m));
     }
