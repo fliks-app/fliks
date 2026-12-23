@@ -78,10 +78,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// UserDefaults key for the ids whose transfer actually finished.
     private static let completedDefaultsKey = "fliks_offline_completed"
     private static let wifiOnlyDefaultsKey = "fliks_downloads_wifi_only"
-    /// Requests not finished yet, running ones first, so the queue outlives the process.
+    /// The unfinished downloads (see `queue`).
     private static let queueDefaultsKey = "fliks_offline_queue"
-    /// Held ids, each with the progress it stopped at.
-    private static let pausedDefaultsKey = "fliks_offline_paused"
 
     private var cellularSession: AVAssetDownloadURLSession!
     private var wifiSession: AVAssetDownloadURLSession!
@@ -106,13 +104,12 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// id → notification strings supplied by the WebView (already localized via
     /// ngx-translate so no user-facing text is hardcoded in native).
     private var notifById: [String: NotifCopy] = [:]
-    /// Requests waiting for a free slot, oldest first.
-    private var pending: [PendingDownload] = [] { didSet { persistQueue() } }
+    /// Every unfinished download, next to start first: the one persisted owner of what is
+    /// queued, held and running. An entry with no task in `activeTasks` or `starting` waits.
+    private var queue: [QueuedDownload] = [] { didSet { persistQueue() } }
     /// Ids whose task is being created or whose failure is being probed: they hold a slot
     /// without being in `activeTasks`.
     private var starting: Set<String> = []
-    /// Downloads held one by one; they give up their slot.
-    private var pausedIds: Set<String> = [] { didSet { persistPaused() } }
     /// Nothing starts until the sessions have said which transfers they still hold.
     private var restoring = true
 
@@ -152,7 +149,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         var failed: String
     }
 
-    struct PendingDownload: Codable {
+    struct QueuedDownload: Codable {
         let id: String
         let url: URL
         let headers: [String: String]
@@ -160,11 +157,13 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         /// Tries made so far; a 429 or 503 (server at capacity, or relocating the session to another node) or a 409 `download_restart` requeues the request until `notBefore`.
         var tries = 1
         var notBefore = Date.distantPast
+        /// Held by the user; it gives up its slot.
+        var paused = false
+        /// Where a held download stopped.
+        var progress: Float = 0
     }
 
     private static let capacityTries = 12
-    /// id → the request its running task was made from, kept to requeue it.
-    private var requests: [String: PendingDownload] = [:] { didSet { persistQueue() } }
 
     override public func load() {
         Self.current = self
@@ -181,34 +180,29 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             for id in completedIds { progressById[id] = 100 }
         }
 
-        let held = UserDefaults.standard.dictionary(forKey: Self.pausedDefaultsKey) as? [String: Float] ?? [:]
-        progressById.merge(held) { done, _ in done }
-        pausedIds = Set(held.keys)
         if let data = UserDefaults.standard.data(forKey: Self.queueDefaultsKey),
-           let queued = try? JSONDecoder().decode([PendingDownload].self, from: data) {
-            pending = queued.filter { !completedIds.contains($0.id) }
-            for request in pending { notifById[request.id] = request.notif }
+           let saved = try? JSONDecoder().decode([QueuedDownload].self, from: data) {
+            queue = saved
+            for entry in saved {
+                notifById[entry.id] = entry.notif
+                progressById[entry.id] = entry.progress
+            }
         }
 
         cellularSession = makeSession(BackgroundDownloadCompletion.sessionIdentifier, cellular: true)
         wifiSession = makeSession(BackgroundDownloadCompletion.wifiSessionIdentifier, cellular: false)
 
-        // Re-adopt the transfers the OS kept running. A persisted request without one was
-        // queued, or lost with the process (a force quit cancels transfers): it starts over.
+        // Re-adopt the transfers the OS kept running. An entry without one is queued, or was
+        // lost with the process (a force quit cancels transfers): it starts over.
         allTasks { [weak self] tasks in
             guard let self = self else { return }
             for task in tasks {
                 guard let aggTask = task as? AVAggregateAssetDownloadTask,
-                      let id = aggTask.taskDescription else { continue }
+                      let id = aggTask.taskDescription, self.isHeld(aggTask, id) else { continue }
                 self.activeTasks[id] = aggTask
-                if let index = self.pending.firstIndex(where: { $0.id == id }) {
-                    self.requests[id] = self.pending.remove(at: index)
-                }
             }
-            for request in self.pending where !self.pausedIds.contains(request.id) {
-                self.progressById[request.id] = 0
-            }
-            self.batchTotal = max(self.batchTotal, self.activeTasks.count + self.pending.count)
+            NSLog("[Download] restored: tasks \(self.activeTasks.keys.sorted()) queue \(self.queue.map(\.id))")
+            self.batchTotal = max(self.batchTotal, self.activeTasks.count, self.queue.count)
             self.restoring = false
             self.pumpQueue()
         }
@@ -274,7 +268,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if let copy { self.notifById[id] = copy }
-            self.pending.append(PendingDownload(id: id, url: url, headers: headers, notif: copy))
+            self.queue.append(QueuedDownload(id: id, url: url, headers: headers, notif: copy))
             self.batchTotal += 1
             self.seedActivityCopy(from: id)
             self.startActivityIfNeeded()
@@ -293,13 +287,24 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     // MARK: - Queue
 
-    private var inFlightCount: Int { activeTasks.keys.filter { !pausedIds.contains($0) }.count + starting.count }
+    private var inFlightCount: Int { activeTasks.keys.filter { !isPaused($0) }.count + starting.count }
+
+    private func entry(_ id: String) -> QueuedDownload? { queue.first { $0.id == id } }
+
+    private func isPaused(_ id: String) -> Bool { entry(id)?.paused == true }
+
+    /// A session still lists a task whose completion it has already delivered.
+    private func isHeld(_ task: URLSessionTask, _ id: String) -> Bool {
+        task.state != .completed || entry(id) != nil
+    }
 
     /// Start as many queued downloads as the concurrency cap allows.
     private func pumpQueue() {
         while !restoring, inFlightCount < maxConcurrentDownloads,
-              let next = pending.firstIndex(where: { $0.notBefore <= Date() && !pausedIds.contains($0.id) }) {
-            beginDownload(pending.remove(at: next))
+              let next = queue.first(where: {
+                  activeTasks[$0.id] == nil && !starting.contains($0.id) && !$0.paused && $0.notBefore <= Date()
+              }) {
+            beginDownload(next)
         }
     }
 
@@ -310,10 +315,9 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     /// business once the task is resumed. A background assertion covers that
     /// gap, so backgrounding the app right after tapping Download can't suspend
     /// us in between and lose the download before it starts.
-    private func beginDownload(_ request: PendingDownload) {
+    private func beginDownload(_ request: QueuedDownload) {
         let id = request.id
         starting.insert(id)
-        requests[id] = request
 
         let asset = AVURLAsset(
             url: request.url,
@@ -357,9 +361,10 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             // `removeDownload` drops the id from `starting`; if it is gone
             // the user cancelled while the asset was loading.
             guard self.starting.remove(id) != nil else { return }
-            if self.pausedIds.contains(id) { return self.requeue(id: id) }
+            // Paused while loading: the entry waits in the queue.
+            if self.isPaused(id) { return self.pumpQueue() }
             // A transfer starting over leaves no earlier bundle behind.
-            self.discardPartial(id: id)
+            self.discardBundle(id: id)
             guard let task = (self.wifiOnly ? self.wifiSession : self.cellularSession).aggregateAssetDownloadTask(
                 with: asset,
                 mediaSelections: selections,
@@ -415,23 +420,17 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         // being created, or waiting its turn.
         let wasTracked = activeTasks[id] != nil
             || starting.contains(id)
-            || pending.contains { $0.id == id }
+            || entry(id) != nil
         activeTasks[id]?.cancel()
         activeTasks.removeValue(forKey: id)
-        pausedIds.remove(id)
         starting.remove(id)
-        pending.removeAll { $0.id == id }
-        requests.removeValue(forKey: id)
+        queue.removeAll { $0.id == id }
         progressById.removeValue(forKey: id)
         completedIds.remove(id)
         notifById.removeValue(forKey: id)
         if wasTracked { dropFromBatch() }
 
-        // Delete the on-disk bundle (resolved from the stored relative path).
-        if let url = resolvedAssetURL(id: id) {
-            try? FileManager.default.removeItem(at: url)
-        }
-        relativePathById.removeValue(forKey: id)
+        discardBundle(id: id)
         persistAssetState()
 
         // Drop any lingering completion banner for this download.
@@ -459,26 +458,23 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             var live: [String: AVAggregateAssetDownloadTask] = [:]
             for task in tasks where task.state != .canceling {
                 guard let aggTask = task as? AVAggregateAssetDownloadTask,
-                      let id = aggTask.taskDescription else { continue }
+                      let id = aggTask.taskDescription, self.isHeld(aggTask, id) else { continue }
                 live[id] = aggTask
                 arr.append([
                     "id": id,
                     "progress": Int(self.progressById[id] ?? 0),
-                    "state": self.pausedIds.contains(id) ? "paused" : "downloading",
+                    "state": self.isPaused(id) ? "paused" : "downloading",
                 ])
             }
 
-            // Tasks the session hasn't been handed yet, and requests still
-            // waiting for a slot. Neither is in `getAllTasks`, and reporting
-            // them as gone makes the WebView fail a healthy download.
-            for id in self.starting where live[id] == nil {
-                arr.append(["id": id, "progress": 0, "state": self.pausedIds.contains(id) ? "paused" : "downloading"])
-            }
-            for request in self.pending where live[request.id] == nil {
+            // Entries the sessions have no task for yet, or any more. Reporting them as gone
+            // makes the WebView fail a healthy download.
+            for entry in self.queue where live[entry.id] == nil {
+                let idle = self.starting.contains(entry.id) ? "downloading" : "queued"
                 arr.append([
-                    "id": request.id,
-                    "progress": Int(self.progressById[request.id] ?? 0),
-                    "state": self.pausedIds.contains(request.id) ? "paused" : "queued",
+                    "id": entry.id,
+                    "progress": Int(self.progressById[entry.id] ?? 0),
+                    "state": entry.paused ? "paused" : idle,
                 ])
             }
 
@@ -587,9 +583,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = call.getString("id") else { return call.resolve() }
         DispatchQueue.main.async { [weak self] in
             defer { call.resolve() }
-            guard let self, self.activeTasks[id] != nil || self.starting.contains(id)
-                || self.pending.contains(where: { $0.id == id }) else { return }
-            self.pausedIds.insert(id)
+            guard let self, self.activeTasks[id] != nil || self.entry(id) != nil else { return }
+            self.setPaused(id, true)
             self.activeTasks[id]?.suspend()
             self.notifyState(id, "paused")
             self.pumpQueue()
@@ -600,15 +595,22 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         guard let id = call.getString("id") else { return call.resolve() }
         DispatchQueue.main.async { [weak self] in
             defer { call.resolve() }
-            guard let self, self.pausedIds.remove(id) != nil else { return }
+            guard let self else { return }
+            self.setPaused(id, false)
             if let task = self.activeTasks[id] {
                 task.resume()
                 self.notifyState(id, "downloading")
-            } else {
+            } else if self.entry(id) != nil {
                 self.notifyState(id, self.starting.contains(id) ? "downloading" : "queued")
                 self.pumpQueue()
             }
         }
+    }
+
+    private func setPaused(_ id: String, _ paused: Bool) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        queue[index].paused = paused
+        queue[index].progress = progressById[id] ?? 0
     }
 
     private func notifyState(_ id: String, _ state: String) {
@@ -636,7 +638,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
             // The WebView repeats the setting at every launch.
             guard let self, enabled != self.wifiOnly else { return }
             UserDefaults.standard.set(enabled, forKey: Self.wifiOnlyDefaultsKey)
-            for (id, task) in self.activeTasks where self.requests[id] != nil {
+            for (id, task) in self.activeTasks where self.entry(id) != nil {
                 self.requeue(id: id)
                 task.cancel()
             }
@@ -740,8 +742,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     private func handleFailure(id: String, error: NSError) {
         // No usable network (or Wi-Fi only on cellular) is a wait, not a failure.
-        if requests[id] != nil, Self.isOffline(error) { return requeue(id: id, after: 30) }
-        guard let again = requests[id], again.tries < Self.capacityTries else {
+        if entry(id) != nil, Self.isOffline(error) { return requeue(id: id, after: 30) }
+        guard let again = entry(id), again.tries < Self.capacityTries else {
             return finishTask(id: id, error: error)
         }
         // An aggregate task carries no response: probe the URL that failed.
@@ -803,37 +805,37 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         return json["code"] as? String == "download_restart"
     }
 
-    /// Put a transfer back at the head of the queue, from the start.
+    /// Let go of the task and put its entry back at the head of the queue, from the start.
     private func requeue(id: String, after wait: TimeInterval = 0, tries: Int = 0) {
         activeTasks.removeValue(forKey: id)
-        guard var again = requests.removeValue(forKey: id) else { return }
-        discardPartial(id: id)
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        discardBundle(id: id)
         progressById[id] = 0
+        var again = queue.remove(at: index)
+        again.progress = 0
         again.tries += tries
         again.notBefore = Date().addingTimeInterval(wait)
-        pending.insert(again, at: 0)
-        notifyState(id, pausedIds.contains(id) ? "paused" : "queued")
+        queue.insert(again, at: 0)
+        notifyState(id, again.paused ? "paused" : "queued")
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.pumpQueue() }
     }
 
-    private func discardPartial(id: String) {
+    private func discardBundle(id: String) {
         guard relativePathById[id] != nil else { return }
-        if let partial = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: partial) }
+        if let bundle = resolvedAssetURL(id: id) { try? FileManager.default.removeItem(at: bundle) }
         relativePathById.removeValue(forKey: id)
         persistAssetState()
     }
 
     private func finishTask(id: String, error: NSError?) {
-        requests.removeValue(forKey: id)
-        pending.removeAll { $0.id == id }
+        queue.removeAll { $0.id == id }
         starting.remove(id)
-        pausedIds.remove(id)
 
         if let error {
             progressById.removeValue(forKey: id)
             // Nothing may report the partial bundle as ready or play it.
             completedIds.remove(id)
-            discardPartial(id: id)
+            discardBundle(id: id)
             persistAssetState()
             let cause = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { " <- [\($0.domain) \($0.code)]" } ?? ""
             NSLog("[Download] task \(id) failed: [\(error.domain) \(error.code)] \(error.localizedDescription)\(cause)")
@@ -1012,7 +1014,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     }
 
     private func settleBatch() {
-        guard activeTasks.isEmpty, starting.isEmpty, pending.isEmpty else {
+        guard activeTasks.isEmpty, queue.isEmpty else {
             pushActivityState(force: true)
             return
         }
@@ -1086,13 +1088,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
     }
 
     private func persistQueue() {
-        let data = try? JSONEncoder().encode(Array(requests.values) + pending)
-        UserDefaults.standard.set(data, forKey: Self.queueDefaultsKey)
-    }
-
-    private func persistPaused() {
-        let held = Dictionary(uniqueKeysWithValues: pausedIds.map { ($0, progressById[$0] ?? 0) })
-        UserDefaults.standard.set(held, forKey: Self.pausedDefaultsKey)
+        UserDefaults.standard.set(try? JSONEncoder().encode(queue), forKey: Self.queueDefaultsKey)
     }
 
     /// Rebuild the absolute asset URL from the stored relative path and confirm
