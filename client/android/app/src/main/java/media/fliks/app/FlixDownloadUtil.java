@@ -141,8 +141,10 @@ public class FlixDownloadUtil {
         return retryPrefs(ctx).getString("failure." + id, "unknown");
     }
 
+    private static final long FULL_DISK_BYTES = 16L << 20;
+
     /** The client's failure codes; `network` is a wait, not a failure. */
-    private static String failureOf(Exception error) {
+    private static String failureOf(Context ctx, Exception error) {
         boolean unanswered = false;
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof HttpDataSource.InvalidResponseCodeException) {
@@ -152,7 +154,9 @@ public class FlixDownloadUtil {
             if (cause instanceof ErrnoException && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return "no_space";
             unanswered |= cause instanceof HttpDataSource.HttpDataSourceException;
         }
-        return unanswered ? "network" : "unknown";
+        if (unanswered) return "network";
+        // A full disk can reach here as any SQLite error from the cache index: ask the volume.
+        return getSpace(ctx)[0] < FULL_DISK_BYTES ? "no_space" : "unknown";
     }
 
     private static android.content.SharedPreferences retryPrefs(Context ctx) {
@@ -235,7 +239,7 @@ public class FlixDownloadUtil {
                     }
                     // Kept: a failure met with the app closed is read back from the list.
                     if (download.state == Download.STATE_FAILED) {
-                        retryPrefs(appContext).edit().putString("failure." + download.request.id, failureOf(finalException)).apply();
+                        retryPrefs(appContext).edit().putString("failure." + download.request.id, failureOf(appContext, finalException)).apply();
                     }
                     String event = "downloadProgress";
                     if (download.state == Download.STATE_COMPLETED) {

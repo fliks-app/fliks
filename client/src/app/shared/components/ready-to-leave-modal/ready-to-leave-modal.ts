@@ -3,6 +3,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { ModalComponent } from '../modal';
+import { ModalFooterComponent } from '../modal-footer';
+import { ModalHeaderComponent } from '../modal-header';
 import { NetworkService } from '../../../core/services/network.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { TripPlanService, type TripPool } from '../../../core/services/trip-plan.service';
@@ -14,7 +16,7 @@ import { formatBytes } from '../../utils/download-format';
 /** "Ready to leave": how long away, what to take for it, one button. */
 @Component({
   selector: 'app-ready-to-leave-modal',
-  imports: [ModalComponent, TranslatePipe, LucideDynamicIcon],
+  imports: [ModalComponent, ModalHeaderComponent, ModalFooterComponent, TranslatePipe, LucideDynamicIcon],
   templateUrl: './ready-to-leave-modal.html',
 })
 export class ReadyToLeaveModalComponent {

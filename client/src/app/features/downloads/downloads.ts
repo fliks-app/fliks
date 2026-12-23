@@ -4,6 +4,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
+import { isActive, isTransferring } from '../../core/services/download-status';
 import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { StorageBarComponent } from './storage-bar/storage-bar';
@@ -137,7 +138,7 @@ export class DownloadsComponent {
   readonly paused = this.dlManager.paused;
 
   protected readonly space = signal<{ freeBytes: number; totalBytes: number } | null>(null);
-  private readonly settled = computed(() => `${this.items().filter((t) => t.status === 'ready').length}:${this.items().length}`);
+  private readonly settled = computed(() => `${this.items().filter((t) => !isActive(t.status)).length}:${this.items().length}`);
   private readonly freeSpaceEffect = effect(() => {
     this.settled();
     void this.notif.getFreeSpace().then((s) => this.space.set(s));
