@@ -2140,6 +2140,50 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
     expect((await reloadLocalCopy(false)).served).toBe(true);
   });
 
+  it("moves the subtitle pick to the server's track", async () => {
+    const h = await createHarness();
+    await seed(h.component, buildPi(MAIN_FILE_ID));
+    h.component.source = localSource('file', undefined, async () => []);
+    h.component.subs.availableSubtitles.set([{ id: 'offline-a', trackKey: 'ext-2', language: 'en' }]);
+    h.component.subs.activeSubtitleId.set('offline-a');
+    const order: string[] = [];
+    h.component.requireStreamToken = async () => void order.push('token');
+    (TestBed.inject(TrackManagerService) as any).loadSubtitles = async () => {
+      order.push('list');
+      return [{ id: 'ext-2', language: 'en' }];
+    };
+
+    await refresh(h.component, 5, { preservePause: false, unmute: false });
+
+    expect(h.component.subs.activeSubtitleId()).toBe('ext-2');
+    // The list's URLs carry the stream token.
+    expect(order).toEqual(['token', 'list']);
+  });
+
+  it('tells the native engine where each load reads from', async () => {
+    const h = await createHarness();
+    const engine = Object.assign(Object.create(NativeEngine.prototype), {
+      setOffline: vi.fn(),
+      setPreloadedSubtitles: vi.fn(),
+    });
+    h.component.engine = engine;
+    h.component.source = localSource('file', undefined, async () => []);
+    await h.component.prepareLoad();
+    h.component.adoptPlaybackInfo(buildPi(MAIN_FILE_ID));
+    await h.component.prepareLoad();
+
+    expect(engine.setOffline.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('a failing local copy does not wait for the network', async () => {
+    const h = await createHarness();
+    h.component.network = { away: () => true };
+    const away = () => h.component.recovery.host.isNetworkAway();
+    expect(away()).toBe(true);
+    h.component.source = localSource('file', undefined, async () => []);
+    expect(away()).toBe(false);
+  });
+
   it('keeps the local copy when the negotiation fails', async () => {
     expect((await reloadLocalCopy(true)).served).toBe(false);
   });

@@ -36,6 +36,20 @@ describe('SubtitleController.replaceAvailable', () => {
     expect(ctl.activeSubtitleId()).toBe('ext-7');
   });
 
+  it("moves a downloaded pick to the server's same track", () => {
+    const ctl = controller();
+    const copy = (id: string, language: string, trackKey?: string) => ({ ...sub(id, language), trackKey });
+    ctl.availableSubtitles.set([copy('offline-a', 'en', 'emb-4'), copy('offline-b', 'fr')]);
+    ctl.activeSubtitleId.set('offline-a');
+    ctl.replaceAvailable([sub('emb-3', 'en'), sub('emb-4', 'en'), sub('ext-2', 'fr')]);
+    expect(ctl.activeSubtitleId()).toBe('emb-4');
+
+    ctl.availableSubtitles.set([copy('offline-b', 'fr')]);
+    ctl.activeSubtitleId.set('offline-b');
+    ctl.replaceAvailable([sub('emb-3', 'en'), sub('ext-2', 'fr')]);
+    expect(ctl.activeSubtitleId()).toBe('ext-2');
+  });
+
   it('keeps a subtitle still listed and clears one with no successor', () => {
     const ctl = controller();
     ctl.availableSubtitles.set([sub('ext-1', 'en'), sub('ext-2', 'fr')]);
