@@ -1,6 +1,6 @@
 import type { Observable } from 'rxjs';
 import type { DownloadTask } from '../download-cache.service';
-import type { DownloadFailure, DownloadStatus } from '../download-status';
+import type { DownloadStatus, TransferFailure } from '../download-status';
 import type { StreamingApiService, PlaybackInfoResponse } from '../api/streaming-api.service';
 import type { DeviceProfile } from '../browser-device-profile.service';
 import { offlineCropOf } from '../../utils/player.utils';
@@ -17,12 +17,17 @@ export type TransportEvent =
       playableUntilS?: number;
     }
   | { id: number; type: 'done' }
-  | { id: number; type: 'failed'; failure: DownloadFailure | 'network' }
+  | { id: number; type: 'failed'; failure: TransferFailure }
   /** Cancelled outside the app. */
   | { id: number; type: 'removed' };
 
 /** What the platform holds of a task at start-up or reconnect. */
-export type Held = { kind: 'done' } | { kind: 'running'; status: DownloadStatus; progress: number } | { kind: 'lost' };
+export type Held =
+  | { kind: 'done' }
+  | { kind: 'running'; status: DownloadStatus; progress: number }
+  /** The platform stopped it on `session_lost`. */
+  | { kind: 'session_lost'; progress: number }
+  | { kind: 'lost' };
 
 export interface LocalCopy {
   url: string;
