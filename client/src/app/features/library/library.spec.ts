@@ -661,7 +661,7 @@ describe('LibraryComponent: featured carousel', () => {
   });
 });
 
-describe('LibraryComponent — first opened without the server', () => {
+describe('LibraryComponent, first opened without the server', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('resolves the library once the server is back', async () => {
