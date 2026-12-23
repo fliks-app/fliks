@@ -138,8 +138,9 @@ final class FlixDownloadNotifications {
         if (nm == null) return;
         int id = itemId(d.request.id);
         boolean ok = d.state == Download.STATE_COMPLETED;
-        // A cut network is a wait: the app says so and starts the download again.
-        if (ok || d.state == Download.STATE_FAILED && !"network".equals(FlixDownloadUtil.failureCode(ctx, d.request.id))) {
+        // A cut network or a lost session is not the user's: the app starts the download again.
+        String failure = d.state == Download.STATE_FAILED ? FlixDownloadUtil.failureCode(ctx, d.request.id) : null;
+        if (ok || failure != null && !"network".equals(failure) && !"session_lost".equals(failure)) {
             nm.notify(id, base(ctx, id)
                 .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
                 .setContentTitle(titleOf(ctx, d))

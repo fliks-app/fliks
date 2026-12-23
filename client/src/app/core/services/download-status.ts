@@ -4,6 +4,9 @@ export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
 /** Why a download failed, when it needs the user. */
 export type DownloadFailure = 'no_space' | 'refused' | 'file_gone' | 'quota' | 'unknown';
 
+/** How a transfer ended short: `network` is a wait, `session_lost` starts over on a new server session. */
+export type TransferFailure = DownloadFailure | 'network' | 'session_lost';
+
 /** States the native side reports on a `downloadProgress` event. */
 export type NativeDownloadState = 'queued' | 'downloading' | 'paused' | 'waiting_wifi' | 'waiting_network';
 

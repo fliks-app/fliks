@@ -66,6 +66,8 @@ public class FlixDownloadUtil {
     private static final String RETRY_PREFS = "fliks_download_retries";
     /** Ids being removed to restart: their removal is not the user's. */
     private static final java.util.Set<String> restarting = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Removals the WebView asked for: only the others are reported to it. */
+    private static final java.util.Set<String> asked = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Delayed relocation requeues by id, main thread only. */
     private static final java.util.Map<String, Runnable> pendingRequeues = new java.util.HashMap<>();
     private static final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -244,7 +246,8 @@ public class FlixDownloadUtil {
                     } else if (download.state == Download.STATE_FAILED) {
                         event = "downloadFailed";
                     }
-                    emit(appContext, event, download, manager.getNotMetRequirements());
+                    // A removing download would read as transferring; `removed` closes it.
+                    if (download.state != Download.STATE_REMOVING) emit(appContext, event, download, manager.getNotMetRequirements());
                     FlixDownloadNetwork.applyLater(appContext);
                     FlixDownloadNotifications.onChanged(appContext, manager, download);
                 }
@@ -271,11 +274,13 @@ public class FlixDownloadUtil {
                     if (restarting.contains(download.request.id)) return;
                     clearRetries(appContext, download.request.id);
                     FlixDownloadNetwork.forget(appContext, download.request.id);
-                    JSObject data = new JSObject();
-                    data.put("id", download.request.id);
-                    data.put("state", "removed");
-                    data.put("progress", 0);
-                    events.execute(() -> DownloadNotificationPlugin.emitEvent("downloadRemoved", data));
+                    if (!asked.remove(download.request.id)) {
+                        JSObject data = new JSObject();
+                        data.put("id", download.request.id);
+                        data.put("state", "removed");
+                        data.put("progress", 0);
+                        events.execute(() -> DownloadNotificationPlugin.emitEvent("downloadRemoved", data));
+                    }
                     FlixDownloadNotifications.onRemoved(appContext, manager, download);
                 }
             });
@@ -400,6 +405,8 @@ public class FlixDownloadUtil {
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .setData(title.getBytes(java.nio.charset.StandardCharsets.UTF_8))
             .build();
+        // A removal overtaken by this add reports nothing.
+        asked.remove(id);
         DownloadService.sendAddDownload(
             ctx, FlixDownloadService.class, request, FlixDownloadNetwork.stopReason(ctx, id), /* foreground= */ true
         );
@@ -409,6 +416,7 @@ public class FlixDownloadUtil {
     /** Remove a download (cancel + delete cached data). */
     public static void removeDownload(Context ctx, String id) {
         restarting.remove(id);
+        asked.add(id);
         mainHandler.post(() -> {
             Runnable pending = pendingRequeues.remove(id);
             if (pending != null) mainHandler.removeCallbacks(pending);

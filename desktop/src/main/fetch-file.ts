@@ -101,6 +101,9 @@ async function refusal(res: Response): Promise<DownloadError> {
     if (body.includes('download_restart')) return new RestartError('download_restart');
     return new DownloadError(message, body.includes('download_quota_reached') ? 'quota' : 'unknown');
   }
+  if (res.status === 410 && (await text(res.body).catch(() => '')).includes('session_expired')) {
+    return new DownloadError(message, 'session_lost');
+  }
   res.body.resume();
   // The server is full, relocating or restarting, retries spent: a wait.
   if ([429, 502, 503, 504].includes(res.status)) return new DownloadError(message, 'network');
