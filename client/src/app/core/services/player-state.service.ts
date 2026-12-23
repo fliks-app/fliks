@@ -43,6 +43,7 @@ export class PlayerStateService {
   );
   readonly currentTime = signal(0);
   readonly duration = signal(0);
+  private minDuration = 0;
   /** Raw output level (0..1), independent of {@link muted} so unmuting recovers it; restored from localStorage. */
   readonly volume = signal(this.loadVolume());
   /** Mute flag, mirrored from the engine. Intentionally NOT persisted — a new
@@ -71,6 +72,12 @@ export class PlayerStateService {
 
   /** Read at error time, not cached, so a mid-session play-method change is reflected. Registered once by PlayerComponent. */
   private dolbyVisionProbe: (() => boolean) | null = null;
+  private endsEarly: (() => boolean) | null = null;
+
+  /** An engine reaching the end of an unfinished copy has not reached the end of the media: it reads as a stall. */
+  setEarlyEndProbe(probe: (() => boolean) | null): void {
+    this.endsEarly = probe;
+  }
 
   /** Levels the voice ducker wrote (x1000), so their async `volumechange` is not saved as the user's level. */
   private readonly duckWrites = new Set<number>();
@@ -100,6 +107,11 @@ export class PlayerStateService {
       }
     } catch { /* ignore */ }
     return 1;
+  }
+
+  /** The media's length where the engine may only see part of it; 0 to trust the engine. */
+  setMinDuration(seconds: number): void {
+    this.minDuration = seconds;
   }
 
   setRecovering(value: boolean): void {
@@ -170,7 +182,8 @@ export class PlayerStateService {
 
     this.picture.bind(engine);
 
-    engine.on('stateChanged', (e) => {
+    engine.on('stateChanged', (event) => {
+      const e = event.state === 'ended' && this.endsEarly?.() ? { ...event, state: 'buffering' as const } : event;
       // A reload's teardown and the old stream's tail report these: none of them is the viewer's choice.
       const tail = this.reloads > 0 && (e.state === 'idle' || e.state === 'paused' || e.state === 'playing');
       if (!tail) {
@@ -193,12 +206,12 @@ export class PlayerStateService {
     });
 
     engine.on('ended', () => {
-      this.ended.set(true);
+      if (!this.endsEarly?.()) this.ended.set(true);
     });
 
     engine.on('timeUpdate', (e) => {
       if (!this.seekLocked()) this.currentTime.set(e.position);
-      if (e.duration > 0) this.duration.set(e.duration);
+      if (e.duration > 0) this.duration.set(Math.max(e.duration, this.minDuration));
       this.bufferedEnd.set(e.buffered);
       // Some engines (iOS AVPlayer after a re-buffer) never emit 'playing', so a moving playhead is what clears the spinner.
       if (
@@ -286,6 +299,7 @@ export class PlayerStateService {
     this.startingPlayback.set(true);
     this.currentTime.set(0);
     this.duration.set(0);
+    this.minDuration = 0;
     this.buffering.set(false);
     this.bufferedEnd.set(0);
     this.ended.set(false);

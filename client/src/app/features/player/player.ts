@@ -48,7 +48,7 @@ import { NavbarService } from '../../core/services/navbar.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { downloadResume } from './download-resume';
-import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type PlaybackMode } from '../../core/utils/player.utils';
+import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, downloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type PlaybackMode } from '../../core/utils/player.utils';
 import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
 import { normalizeLangCode } from '../../core/utils/language.utils';
@@ -120,7 +120,8 @@ import { type ControlsModel, outputModel } from './controls/controls-model';
 import { NO_NOW_PLAYING, NowPlayingMetadataService, describeNowPlaying, mediaSessionText, type NowPlayingMetadata } from '../../core/services/playback/now-playing-metadata.service';
 import { CopyFallbackController } from './copy-fallback-controller';
 import { RecoveryController } from './recovery-controller';
-import { localSource, type PlaybackSource } from './playback-source';
+import type { LocalCopy } from '../../core/services/download-transport/download-transport';
+import { localSource, type LocalSource, type PlaybackSource, copyCovers, copyReach, COPY_END_MARGIN_S } from './playback-source';
 import { PlaybackHeartbeat, type HeartbeatSource } from '../../core/services/playback/playback-heartbeat';
 import { WebVideoCropController } from './web-video-crop-controller';
 import { EdlController } from './edl-controller';
@@ -376,8 +377,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Reset the singleton state at field-init: effects below run before ngAfterViewInit's reset. */
   private readonly _stateReset = (this.state.reset(), null);
 
-  /** One-shot DV-passthrough probe, read at error time; a per-load `reset()` must not clear it. */
-  private readonly _dvProbe = (
+  /** Probes read at event time; a per-load `reset()` must not clear them. */
+  private readonly _probes = (
+    this.state.setEarlyEndProbe(() => this.atCopyEnd()),
     this.state.setDolbyVisionProbe(() => this.isDolbyVisionPassthrough()),
     null
   );
@@ -542,9 +544,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     playhead: () => this.engine,
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
-    isOnline: () => this.network.isOnline(),
-    // A local copy that fails has nothing to wait for: the stream takes over, or the card goes up.
-    isNetworkAway: () => this.source.served && this.network.away(),
+    isOnline: () => this.network.isOnline() || this.copyHasMore(),
+    // Offline mode leaves a copy nothing to fail to: it waits there too.
+    isNetworkAway: () => (this.source.served ? this.network.away() : !this.network.isOnline()),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
@@ -902,6 +904,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     audioStreams: () => this.currentFile()?.streamInfo?.audio ?? [],
     subtitles: () => this.itemSubtitles(),
     sidecars: () => this.directPlaySidecars(),
+    previews: async () => ({
+      sheet: this.streamingApi.getThumbnailSpriteUrl(this.mediaFileId),
+      metadata: this.streamingApi.getThumbnailMetadataUrl(this.mediaFileId),
+    }),
   };
   private source: PlaybackSource = this.stream;
 
@@ -1343,15 +1349,30 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     try {
       // A finished download plays locally whatever the connectivity; `offline=1` (downloads page) insists on it.
       const forced = qp['offline'] === '1';
-      const download = readyDownloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
-      const offlineCheck = download ? ((await op.wait(this.downloadManager.localSource(download)))?.url ?? null) : null;
-      if (forced && !offlineCheck) {
+      const download = downloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
+      const copy = download ? await op.wait(this.downloadManager.localSource(download)) : null;
+      if (forced && !copy) {
         this.state.setError(this.translate.instant('player.offline_not_found'), {
           source: 'session',
         });
         return false;
       }
-      const local = offlineCheck ? localSource(offlineCheck, download, () => this.offlineSubtitleOptions(download)) : null;
+      let local = copy ? this.deviceSource(copy, download) : null;
+      const resume =
+        startTime === undefined && local && this.mediaId
+          ? downloadResume(
+              this.offlineSync.resumePositionFor(this.mediaId, this.episodeId),
+              this.network.isOnline()
+                ? this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true })
+                : undefined,
+            )
+          : undefined;
+      // An unfinished copy that stops short of the start leaves it to the stream; offline there is nothing else.
+      const startsAt = resume?.at() ?? resumeTime;
+      if (local && this.network.isOnline() && !copyCovers(local, startsAt ?? 0)) {
+        local = null;
+        resumeTime = startTime = startsAt;
+      }
       this.source = local ?? this.stream;
 
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
@@ -1406,34 +1427,24 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      const resume =
-        startTime == null && local && this.mediaId
-          ? downloadResume(
-              this.offlineSync.resumePositionFor(this.mediaId, this.episodeId),
-              this.network.isOnline()
-                ? this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true })
-                : undefined,
-            )
-          : undefined;
       const requested = startTime;
-      const point = () => (resume ? resume.at() : requested);
+      const point = () => (local && resume ? resume.at() : requested);
       startTime = point();
       this.pendingStartTime = startTime ?? 0;
 
       if (local) {
         this.applyOfflineHeader(local.task);
-        const info = local.info();
-        this.applyMarkers(info?.markers);
         this.queueCtl.syncSeriesQueue();
         this.loadMediaAside();
-        this.edl.load(this.mediaFileId, this.authService.user()?.edlEnabled === false ? undefined : info?.edl);
-        this.state.playbackMode.set('direct');
-        this.qualityManager.availableQualities.set([]);
-        this.lastStreamUrl = local.url;
+        this.adoptLocalSource(local);
         this.resolveAudioTarget();
 
         const from = () => {
-          startTime = this.edlStartTime(point());
+          const end = local!.playableUntilS;
+          const asked = point();
+          startTime = this.edlStartTime(
+            asked === undefined || end === undefined ? asked : Math.max(0, Math.min(asked, end - 2 * COPY_END_MARGIN_S)),
+          );
           this.pendingStartTime = startTime ?? 0;
           return startTime;
         };
@@ -1443,7 +1454,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
             const newer = await resume.late();
             if (newer === undefined || op.stale() || this.state.videoStarted()) return;
             const at = this.edlStartTime(newer) ?? 0;
-            if (Math.abs(at - (startTime ?? 0)) > 2) await this.engine?.seek(at);
+            if (Math.abs(at - (startTime ?? 0)) <= 2) return;
+            if (this.sourceChangesAt(at)) this.seekInternal(at);
+            else await this.engine?.seek(at);
           });
         }
       } else {
@@ -2064,8 +2077,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.edlEnded = false;
       this.state.ended.set(false);
     }
-    const t = this.edl.resolveSeek(snapToKeyframe(requested, this.currentTime(), this.keyframeGrid.keyframes()));
+    let t = this.edl.resolveSeek(snapToKeyframe(requested, this.currentTime(), this.keyframeGrid.keyframes()));
     if (t === null) return;
+    // Offline, seeking stops at the downloaded part.
+    const end = this.reach();
+    if (end && !this.network.isOnline()) t = Math.max(0, Math.min(t, end - 2 * COPY_END_MARGIN_S));
     this.seekInternal(t);
     // Suppress auto-skip for 2s after a manual seek so the user can step back
     // into the intro on purpose without being kicked forward again.
@@ -2074,6 +2090,36 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private readonly injector = inject(Injector);
+
+  /** See {@link copyReach}: the one reading of the download behind this file. */
+  private readonly reach = computed(() =>
+    copyReach(downloadFor(this.downloadManager.tasks(), this.current().fileId, false)),
+  );
+
+  /** An unfinished copy running out reads as a stall there: the recovery picks what plays next. */
+  private readonly copyEndEffect = effect(() => {
+    if (this.state.buffering()) untracked(() => this.onStall());
+  });
+
+  private onStall(): void {
+    if (this.atCopyEnd()) void this.recovery.recoverFromLostSession('other');
+  }
+
+  private atCopyEnd(): boolean {
+    return !copyCovers(this.source, this.enginePosition());
+  }
+
+  private enginePosition(): number {
+    return this.engine?.currentTime || this.state.currentTime();
+  }
+
+  /** The copy playing has since grown past where it stopped: loading it again needs no network. */
+  private copyHasMore(): boolean {
+    if (this.source.served) return false;
+    const now = this.reach();
+    const loaded = (this.source as LocalSource).loadedUntilS ?? Infinity;
+    return now !== undefined && now > loaded && copyCovers({ playableUntilS: now }, this.enginePosition());
+  }
 
   /** The reaction row alone, open, on the emoji last focused there (else the first): the controls stay down. */
   private openReactions(): void {
@@ -2104,7 +2150,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       } else {
         // A seek to 0 is the user's, not an unsettled load.
         this.pendingStartTime = 0;
-        if (this.desktopFarSeekNeedsReload(t)) void this.seekByReload(t);
+        if (this.copyStopped()) void this.replayCopy(t);
+        else if (this.sourceChangesAt(t) || this.desktopFarSeekNeedsReload(t)) void this.seekByReload(t);
         else void this.awaitSeekUnlock(t);
       }
     }
@@ -2185,7 +2232,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const outcome = await this.loader.reload({ at: target }, async (op) => {
       this.engine?.resetRecoveryGuard();
       try {
-        reloaded = await this.refreshSidAndReload(op, target, { preservePause: true, unmute: false });
+        reloaded = await this.loadSourceAt(op, target, { preservePause: true, unmute: false });
         this.recovery.clearEpisode();
       } catch (e) {
         if (!isLoadSuperseded(e)) this.recoverOnceEnded(op);
@@ -2256,6 +2303,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         return this.cues.inIntroRange() ? { labelKey: 'player.skip_intro' } : null;
       }),
       timeline: computed(() => ({
+        downloadedEnd: Number.isFinite(this.reach()) ? this.reach() : 0,
         intro: this.introMarker(),
         outro: this.outroMarker(),
         chapters: this.chapters(),
@@ -2299,6 +2347,111 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly notificationLikeEffect = effect(() => this.queueCtl.trackNotificationLike());
   private readonly notificationNavEffect = effect(() => this.queueCtl.syncNotificationNav());
   private readonly autoAdvanceEffect = effect(() => this.queueCtl.autoAdvance());
+
+  private deviceSource(copy: LocalCopy, task: DownloadTask | undefined): LocalSource {
+    return localSource(
+      copy,
+      task,
+      () => this.offlineSubtitleOptions(task),
+      (key) => this.downloadManager.pageFileUrl(key),
+      () => this.reach(),
+    );
+  }
+
+  /** What a copy on the device stands in for: playback-info's markers, chapters and EDL, on a direct play. */
+  private adoptLocalSource(local: LocalSource): void {
+    this.source = local;
+    const info = local.info();
+    this.applyMarkers(info?.markers);
+    this.chapters.set(info?.chapters ?? []);
+    this.edl.load(this.mediaFileId, this.authService.user()?.edlEnabled === false ? undefined : info?.edl);
+    this.state.playbackMode.set('direct');
+    this.state.setMinDuration(local.durationS ?? 0);
+    this.qualityManager.availableQualities.set([]);
+    this.lastStreamUrl = local.url;
+    void this.loadSpriteMetadata();
+  }
+
+  /** Whether a seek to `t` leaves what plays: past an unfinished copy, or from the stream back into one. */
+  private sourceChangesAt(t: number): boolean {
+    if (!this.source.served) return !copyCovers(this.source, t);
+    // A download that finished while its title streams is left alone.
+    const end = this.reach();
+    return Number.isFinite(end) && this.session.isLocal() && copyCovers({ playableUntilS: end }, t);
+  }
+
+  /** The copy on the device if it takes over at `at`: an unfinished one from the stream, or one that reaches further
+   *  than what plays. */
+  private async copyTakingOver(at: number): Promise<LocalSource | null> {
+    if (!this.session.isLocal()) return null;
+    const task = downloadFor(this.dlCache.load(), this.mediaFileId, false);
+    const copy = task && (await this.downloadManager.localSource(task));
+    if (!copy) return null;
+    const next = this.deviceSource(copy, task);
+    if (!copyCovers(next, at)) return null;
+    // From the stream only an unfinished copy; from a copy only one that has grown since it was taken.
+    const takes = this.source.served
+      ? next.loadedUntilS !== undefined
+      : (next.loadedUntilS ?? Infinity) > ((this.source as LocalSource).loadedUntilS ?? Infinity);
+    return takes ? next : null;
+  }
+
+  /** The copy on the device where it takes over, else the stream. False as {@link refreshSidAndReload}. */
+  private async loadSourceAt(
+    op: LoadOp,
+    at: number,
+    opts: { preservePause: boolean; unmute: boolean; follow?: boolean },
+  ): Promise<boolean> {
+    if (!this.engine) return true;
+    const local = await op.wait(this.copyTakingOver(at));
+    if (!local) return this.refreshSidAndReload(op, at, opts);
+    await this.loadLocalCopy(op, local, at, opts);
+    return true;
+  }
+
+  private async loadLocalCopy(
+    op: LoadOp,
+    local: LocalSource,
+    at: number,
+    opts: { preservePause: boolean },
+  ): Promise<void> {
+    const paused = opts.preservePause && this.pauseIntent();
+    const endReload = this.state.beginReload();
+    try {
+      this.loader.release();
+      this.adoptLocalSource(local);
+      this.subs.replaceAvailable(await op.wait(local.subtitles()));
+      this.subs.activeBurnInId = null;
+      this.applyVideoCrop();
+      await op.wait(this.prepareLoad());
+      const mime = this.isNative && !this.isDesktopNative ? 'application/x-mpegURL' : undefined;
+      await op.load(this.engine!, local.url, op.start(at), mime);
+      this.restorePlayState(paused);
+      op.after(() => this.subs.restoreSubtitle(at));
+    } finally {
+      endReload();
+    }
+  }
+
+  /** Offline, a copy stopped at a hole or at the end of its part: there is nothing to retry there. */
+  protected copyStopped(): boolean {
+    return this.state.recovering() && !this.source.served && !this.network.isOnline();
+  }
+
+  protected backToDownloaded(): void {
+    this.onSeek(this.currentTime() - 30);
+  }
+
+  /** The engine stopped on the copy: a seek loads it again there, and the wait ends. */
+  private async replayCopy(at: number): Promise<void> {
+    const stopped = this.source as LocalSource;
+    this.recovery.clearEpisode();
+    await this.loader.run('resume', async (op) => {
+      const local = (await op.wait(this.copyTakingOver(at))) ?? stopped;
+      await this.loadLocalCopy(op, local, at, { preservePause: false });
+    });
+    this.state.seekLocked.set(false);
+  }
 
   /** The header from the download, so it shows offline; online, the media fetch fills in what the download lacks. */
   private applyOfflineHeader(task: DownloadTask | undefined): void {
@@ -2982,7 +3135,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Apply a freshly negotiated `pi`: playback mode, hw-accel, quality
    *  ladder/pin, crop, and markers/chapters. Shared so every reload path stays in sync. */
   private adoptPlaybackInfo(pi: PlaybackInfoResponse): void {
+    const leftCopy = !this.source.served;
     this.source = this.stream;
+    this.state.setMinDuration(0);
+    if (leftCopy) void this.loadSpriteMetadata();
     this.state.playbackMode.set(playbackModeOf(pi));
     this.state.hwAccel.set(pi.hwAccel);
     this.qualityManager.buildQualityOptions(pi);
@@ -3108,7 +3264,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     await this.autoSelectSubtitle();
 
     // Refresh the seek-preview sprites for the new file.
-    this.spriteAbort?.abort();
     void this.loadSpriteMetadata();
 
     // Reveal the controls across the switch so the new title/episode shows;
@@ -3909,8 +4064,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** A recovery's reload: yields to the load that already runs, since that one owns the session. */
   private async recoverStream(pos: number): Promise<'done' | 'superseded'> {
     if (!this.engine || !this.mediaFileId) return 'done';
+    // A copy only fails while playing: a pause then is the engine's own (mpv at the end of a file).
+    const preservePause = this.source.served;
     const out = await this.loader.recover((op) =>
-      this.refreshSidAndReload(op, pos, { preservePause: true, unmute: false, follow: true }),
+      this.loadSourceAt(op, pos, { preservePause, unmute: false, follow: true }),
     );
     return out === undefined ? 'superseded' : 'done';
   }
@@ -4079,18 +4236,21 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private async loadSpriteMetadata(): Promise<void> {
-    this.spriteAbort = new AbortController();
+    this.spriteAbort?.abort();
+    const { signal } = (this.spriteAbort = new AbortController());
     try {
-      const url = this.streamingApi.getThumbnailMetadataUrl(this.mediaFileId);
-      const res = await fetch(url, { signal: this.spriteAbort.signal });
+      // A copy saved without previews borrows the server's.
+      const files =
+        (await this.source.previews()) ?? (this.network.isOnline() ? await this.stream.previews() : null);
+      if (!files || signal.aborted) return;
+      const res = await fetch(files.metadata, { signal });
       if (!res.ok) return;
       const meta: SpriteMetadata = await res.json();
       this.spriteMetadata.set(meta);
-      const spriteUrl = this.streamingApi.getThumbnailSpriteUrl(this.mediaFileId);
-      this.spriteUrl.set(spriteUrl);
+      this.spriteUrl.set(files.sheet);
       // Decode now, not on the first arrow press: the sheet is one large image, and a lazy fetch leaves the
       // first scrub previewing an empty tooltip.
-      new Image().src = spriteUrl;
+      new Image().src = files.sheet;
     } catch {
       // Sprite not available or aborted on teardown — tooltip shows time only
     }

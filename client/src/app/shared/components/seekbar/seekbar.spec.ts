@@ -450,3 +450,19 @@ describe('SeekbarComponent EDL bands', () => {
     expect(build([{ start: 1, end: 2, action: 'cut' }]).muteStrip()).toBeNull();
   });
 });
+
+describe('SeekbarComponent downloaded part', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('draws how far the download reaches, and nothing without one', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(SeekbarComponent);
+    fixture.componentRef.setInput('duration', 600);
+    fixture.detectChanges();
+    const band = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-downloaded]');
+    expect(band()).toBeNull();
+    fixture.componentRef.setInput('downloaded', 150);
+    fixture.detectChanges();
+    expect(band()?.style.width).toBe('25%');
+  });
+});

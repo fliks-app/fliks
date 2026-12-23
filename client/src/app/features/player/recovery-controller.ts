@@ -148,6 +148,7 @@ export class RecoveryController {
     this.retriedInPlace = false;
     this.lastFailure = null;
     this.sessionStopped = false;
+    this.whenOnline = null;
   }
 
   /** A stall the stream healed by itself while the recovery waited needs no new session. */

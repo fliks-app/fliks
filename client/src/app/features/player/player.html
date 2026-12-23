@@ -141,8 +141,14 @@
   @if (view().spinner) {
     <div class="loading-overlay player-stage absolute inset-0 flex flex-col items-center justify-center gap-3 z-50 pointer-events-none">
       <span class="loading loading-spinner loading-lg text-white"></span>
+      @if (copyStopped()) {
+        <p class="text-lg font-medium text-white">{{ 'player.not_downloaded' | translate }}</p>
+      }
       @if (waitingForNetwork()) {
         <p class="text-sm text-white">{{ 'connectivity.waiting' | translate }}</p>
+      }
+      @if (copyStopped()) {
+        <button type="button" class="btn btn-sm pointer-events-auto" (click)="backToDownloaded()">{{ 'player.go_back_30' | translate }}</button>
       }
     </div>
   }
@@ -267,6 +273,7 @@
     [introMarker]="view().timeline.intro"
     [outroMarker]="view().timeline.outro"
     [edlRanges]="view().timeline.edl"
+    [downloaded]="view().timeline.downloadedEnd ?? 0"
     [keyframes]="view().keyframes"
     [showSkipIntro]="!!view().skipCueLabelKey"
     [skipCueKey]="cues.skipCueKey()"

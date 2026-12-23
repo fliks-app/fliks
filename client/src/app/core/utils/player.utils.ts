@@ -763,10 +763,12 @@ export function buildPlayerStats(p: BuildPlayerStatsParams): PlayerStats {
   };
 }
 
-/** The finished download to play instead of the network stream; a Cast receiver can't read local files. */
-export function readyDownloadFor(tasks: readonly DownloadTask[], mediaFileId: number, casting: boolean): DownloadTask | undefined {
+/** The download of this file the device may play: the finished one, else one still running. A Cast receiver
+ *  can't read local files. */
+export function downloadFor(tasks: readonly DownloadTask[], mediaFileId: number, casting: boolean): DownloadTask | undefined {
   if (casting) return undefined;
-  return tasks.find((t) => t.mediaFileId === mediaFileId && t.status === 'ready');
+  const mine = tasks.filter((t) => t.mediaFileId === mediaFileId && t.status !== 'failed');
+  return mine.find((t) => t.status === 'ready') ?? mine[0];
 }
 
 /** "1h05 remaining" / "12min remaining" for the seconds left; null once nothing is left. */

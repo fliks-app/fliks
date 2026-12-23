@@ -28,6 +28,8 @@ export interface LocalCopy {
   url: string;
   /** Set on an unfinished copy: it plays up to here. */
   playableUntilS?: number;
+  /** The player reads what lands after the load; without it, only a reload does. */
+  grows?: boolean;
 }
 
 /** Moves the bytes of a download on one platform; the manager keeps the policy. */
@@ -54,6 +56,8 @@ export interface SidecarStore {
   save(url: string, key: string): Promise<boolean>;
   /** The URL the player opens a saved file from, or null. */
   playerUrl(key: string): Promise<string | null>;
+  /** The URL the page reads a saved file from (fetch, CSS), or null. */
+  pageUrl(key: string): Promise<string | null>;
   remove(key: string): Promise<void>;
 }
 
