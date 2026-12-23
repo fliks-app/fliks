@@ -46,6 +46,10 @@ describe('offlineInterceptor', () => {
   it.each([
     ['a sign-in', true, 'POST', '/api/auth/login'],
     ['an OIDC exchange', true, 'POST', '/api/auth/oidc/exchange'],
+    ['a passkey sign-in start', true, 'POST', '/api/auth/passkeys/login/start'],
+    ['a passkey exchange', true, 'POST', '/api/auth/passkeys/login/exchange'],
+    ['a passkey ceremony', true, 'POST', '/api/auth/passkeys/ceremony'],
+    ['a passkey answer', true, 'POST', '/api/auth/passkeys/ceremony/finish'],
     ['a sign-out the user asks for', true, 'POST', '/api/auth/logout'],
     ['anything while signed out', false, 'GET', '/api/auth/users-public'],
     ['bundled files', true, 'GET', 'i18n/en.json'],
