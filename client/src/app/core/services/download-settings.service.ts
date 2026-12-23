@@ -38,8 +38,8 @@ export class DownloadSettingsService {
   /** Opt-in: remove the offline copy of a book once it is finished. */
   readonly autoDeleteBooks = signal(read(AUTO_DELETE_BOOKS_KEY, (r) => r === 'true', false));
 
-  /** Opt-in: remove a downloaded video once it is watched on this device. */
-  readonly removeWatched = signal(read(REMOVE_WATCHED_KEY, (r) => r === 'true', false));
+  /** Opt-in "remove once watched": when it was turned on, 0 = off. What was watched before stays. */
+  readonly removeWatchedSince = signal(read(REMOVE_WATCHED_KEY, (r) => Number(r) || 0, 0));
 
   constructor() {
     // Fires on construction too, so the native queue is capped before the first
@@ -69,8 +69,9 @@ export class DownloadSettingsService {
   }
 
   setRemoveWatched(value: boolean): void {
-    this.removeWatched.set(value);
-    write(REMOVE_WATCHED_KEY, String(value));
+    const since = value ? Date.now() : 0;
+    this.removeWatchedSince.set(since);
+    write(REMOVE_WATCHED_KEY, String(since));
   }
 
   setAutoCapGb(value: number | string): void {

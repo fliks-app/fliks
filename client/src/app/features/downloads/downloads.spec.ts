@@ -43,7 +43,7 @@ function setup(initial: DownloadTask[]) {
       { provide: ToastService, useValue: {} },
       { provide: AudioPlayerService, useValue: { play } },
       { provide: AutoDownloadService, useValue: { KEEP_OPTIONS: [], enabled: false } },
-      { provide: DownloadSettingsService, useValue: { removeWatched: () => false } },
+      { provide: DownloadSettingsService, useValue: { removeWatchedSince: () => 0 } },
     ],
   });
   const fixture = TestBed.createComponent(DownloadsComponent);
@@ -68,6 +68,13 @@ describe('DownloadsComponent', () => {
     tasks.set([task(1, 'paused', 30), task(2, 'downloading', 64)]);
     await fixture.whenStable();
     expect(el.textContent).toContain('64%');
+  });
+
+  it('names the series of an episode on its way', async () => {
+    const episode = { ...task(1, 'downloading', 5), episodeId: 4, episodeLabel: 'S01E03 Low tide' };
+    const { fixture } = setup([episode]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toMatch(/Movie 1\s*S01E03 Low tide/);
   });
 
   it('lists an in-flight movie once', async () => {

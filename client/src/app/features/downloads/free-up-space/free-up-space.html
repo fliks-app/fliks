@@ -13,7 +13,8 @@
       <div class="flex items-center gap-3 rounded-lg border border-panel-edge bg-panel p-3">
         <svg [lucideIcon]="icons[s.icon]" class="h-4 w-4 shrink-0"></svg>
         <span class="flex-1 min-w-0 font-medium">{{ s.labelKey | translate: { count: s.tasks.length, days } }}</span>
-        <button type="button" class="btn btn-sm" (click)="remove(s.tasks)">
+        <button type="button" class="btn btn-sm" (click)="remove(s.tasks)"
+                [attr.aria-label]="('common.delete' | translate) + ' · ' + (s.labelKey | translate: { count: s.tasks.length, days }) + ' · ' + formatBytes(s.bytes)">
           <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
           {{ formatBytes(s.bytes) }}
         </button>

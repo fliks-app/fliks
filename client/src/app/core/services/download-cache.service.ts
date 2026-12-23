@@ -60,8 +60,7 @@ export interface DownloadTask {
   chapters?: PlaybackInfoResponse['chapters'];
   /** Sidecar key of the seek previews: the sheet at this key, its metadata at `<key>-meta`. */
   spriteKey?: string;
-  /** Created by the auto-download reconciler from an autoDownload playlist.
-   *  Only these are removed once watched — manual downloads are never touched. */
+  /** Created by the auto-download reconciler, from a playlist or a series rule. */
   auto?: boolean;
   /** The user undid its removal once watched: left alone from then on. */
   kept?: boolean;

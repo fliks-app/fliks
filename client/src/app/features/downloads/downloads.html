@@ -27,12 +27,9 @@
       }
 
       <div class="flex-1 min-w-0">
-        @if (poster || !task.episodeLabel) {
-          <a class="block font-medium text-base truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.media?.title ?? '-' }}</a>
-        }
+        <a class="block font-medium text-base truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.media?.title ?? '-' }}</a>
         @if (task.episodeLabel) {
-          <a class="block truncate hover:underline {{ poster ? 'text-sm text-base-content/60' : 'font-medium text-base' }}"
-             [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
+          <a class="block text-sm text-base-content/60 truncate hover:underline" [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
         }
         <p class="text-sm text-base-content/60 mb-1">{{ task.quality }}</p>
         <app-download-status [tasks]="[task]" [controls]="!selectMode()" />

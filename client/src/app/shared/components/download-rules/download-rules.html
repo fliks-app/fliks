@@ -1,6 +1,6 @@
 <label class="flex items-center justify-between gap-4 cursor-pointer">
   <span class="font-medium">{{ 'downloads.remove_watched' | translate }}</span>
-  <input type="checkbox" class="toggle toggle-primary" [ngModel]="settings.removeWatched()" (ngModelChange)="settings.setRemoveWatched($event)" />
+  <input type="checkbox" class="toggle toggle-primary" [ngModel]="settings.removeWatchedSince() > 0" (ngModelChange)="settings.setRemoveWatched($event)" />
 </label>
 @if (auto.enabled) {
   <label class="flex items-center justify-between gap-4">
