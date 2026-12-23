@@ -440,31 +440,35 @@ export class PushService {
     if (path) await this.router.navigateByUrl(path);
   }
 
+  /** Desktop: an OS notification, when the window is not in front and the user keeps them on. */
+  notifyDesktop(n: Pick<PushNotification, 'id' | 'title' | 'body' | 'url'> & Partial<Pick<PushNotification, 'image' | 'tag' | 'actions'>>): boolean {
+    const user = this.auth.user();
+    const bridge = desktopBridgeOrNull();
+    // The test checks the OS path, so it skips the in-app toast even with the window in front.
+    const away = !this.desktopActive() || n.tag === TEST_TAG;
+    if (!away || !this.desktopShows() || !user || !bridge?.notify) return false;
+    void bridge
+      .notify({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        image: n.image,
+        tag: n.tag,
+        url: n.url,
+        serverUrl: this.serverConfig.serverUrl(),
+        user: user.id,
+        actions: n.actions ?? [],
+      })
+      .catch(() => undefined);
+    return true;
+  }
+
   private onNotification(received: PushNotification): void {
     const n = received.v > PUSH_PLAIN_VERSION ? this.unreadable(received) : received;
     if (n.badge !== undefined) this.setBadge(n.badge);
     if (this.systemCovers()) return;
     if (this.device.isTv() && !this.toastsEnabled()) return;
-    const user = this.auth.user();
-    const bridge = desktopBridgeOrNull();
-    // The test checks the OS path, so it skips the in-app toast even with the window in front.
-    const away = !this.desktopActive() || n.tag === TEST_TAG;
-    if (away && this.desktopShows() && user && bridge?.notify) {
-      void bridge
-        .notify({
-          id: n.id,
-          title: n.title,
-          body: n.body,
-          image: n.image,
-          tag: n.tag,
-          url: n.url,
-          serverUrl: this.serverConfig.serverUrl(),
-          user: user.id,
-          actions: n.actions ?? [],
-        })
-        .catch(() => undefined);
-      return;
-    }
+    if (this.notifyDesktop(n)) return;
     const tv = this.device.isTv();
     this.toast.notify({
       title: n.title,

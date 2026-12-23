@@ -2663,6 +2663,8 @@
     "notif_cancel": "Cancel",
     "notif_waiting_wifi": "Waiting for Wi-Fi",
     "select": "Select",
+    "queue_ready": "{{count}} ready",
+    "queue_failed": "{{count}} failed",
     "total_used": "{{size}} used",
     "total_free": "{{size}} free",
     "waiting_wifi": "Waiting for Wi-Fi",

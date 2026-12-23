@@ -293,6 +293,10 @@ export class PlayerSession {
     if (!this.frameWin.isDestroyed()) this.frameWin.setOverlayIcon(icon, description);
   }
 
+  setProgress(value: number, mode: 'normal' | 'paused'): void {
+    if (!this.frameWin.isDestroyed()) this.frameWin.setProgressBar(value, { mode });
+  }
+
   /** Focus moves between the session's windows, so the verdict waits for it to settle. */
   private watchActive(): void {
     let timer: NodeJS.Timeout | undefined;

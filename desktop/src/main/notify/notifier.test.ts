@@ -13,9 +13,15 @@ const app = Object.assign(new EventEmitter(), {
   quit: mock.fn(),
 });
 const handlers = new Map<string, (...a: unknown[]) => unknown>();
+let menu: { label: string; click: () => void }[] = [];
+let tooltip = '';
 class Tray {
-  setToolTip() {}
-  setContextMenu() {}
+  setToolTip(t: string) {
+    tooltip = t;
+  }
+  setContextMenu(m: typeof menu) {
+    menu = m;
+  }
   on() {}
   destroy() {}
 }
@@ -89,4 +95,21 @@ test('a second launch brings the window back', async () => {
   await n.attach(h);
   app.emit('second-instance');
   assert.ok(h.calls.includes('show'));
+});
+
+test('the downloads summary reaches the bar, the tooltip and one menu entry', async () => {
+  const notifier = new Notifier('icon.png', async () => true);
+  const sent: unknown[] = [];
+  const bar: unknown[] = [];
+  await notifier.attach({ ...host(), setProgress: (v: number, mode: string) => bar.push([v, mode]), sendToPage: (_: string, p: unknown) => sent.push(p) });
+  await setPrefs({ background: true });
+  const set = (d: object) => handlers.get('notify:setDownloads')!({}, d);
+  set({ progress: 0.5, paused: false, tooltip: '1 download', toggle: { label: 'Pause all', action: 'pause' } });
+  assert.equal(tooltip, '1 download');
+  menu.find((i) => i.label === 'Pause all')!.click();
+  assert.deepEqual(sent, ['pause']);
+  set({ progress: null, paused: false, tooltip: '' });
+  assert.equal(tooltip, 'Fliks');
+  assert.equal(menu.length, 2);
+  assert.deepEqual(bar, [[0.5, 'normal'], [-1, 'normal']]);
 });

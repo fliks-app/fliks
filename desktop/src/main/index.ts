@@ -274,6 +274,7 @@ async function startEmbedSession(haveApp: boolean): Promise<void> {
     show: () => raiseWindow?.(),
     hide: () => session.hide(),
     setOverlay: (icon, description) => session.setOverlay(icon, description),
+    setProgress: (value, mode) => session.setProgress(value, mode),
     sendToPage: (channel, payload) => {
       if (!session.uiContents.isDestroyed()) session.uiContents.send(channel, payload);
     },
@@ -361,6 +362,7 @@ async function startUiOnly(haveApp: boolean): Promise<void> {
   await notifier?.attach({
     show: () => win.show(),
     hide: () => win.hide(),
+    setProgress: (value, mode) => win.setProgressBar(value, { mode }),
     sendToPage: (channel, payload) => {
       if (!win.isDestroyed()) win.webContents.send(channel, payload);
     },
@@ -562,6 +564,8 @@ app.whenReady().then(async () => {
       addon.hide();
       host.windowHidden();
     },
+    // Linux: the launcher entry of the app, whichever window carries it.
+    setProgress: (value) => uiWin?.setProgressBar(value),
     sendToPage: (channel, payload) => {
       if (uiWin && !uiWin.isDestroyed()) uiWin.webContents.send(channel, payload);
     },
