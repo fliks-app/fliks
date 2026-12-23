@@ -1,4 +1,4 @@
-//! Provider orchestration, negative cache, the fetch sweep and write-back (`docs/spec/music.md` rules 68-70).
+//! Provider orchestration, negative cache, the `LyricsSearch` sweep and write-back (`docs/spec/music.md` rules 68-70).
 use super::store::{self, New};
 use crate::{
     metadata::{LyricsHit, LyricsQuery, MetadataProvider},
@@ -10,11 +10,18 @@ use fliks_domain::{
     lyrics::{self, Format, Parsed, Sync},
     metadata::limiter::Priority,
 };
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+    },
+};
 use tokio::io::AsyncWriteExt;
 
-/// A miss or an instrumental answer is not asked again of the same provider for this long.
-const MISS_DAYS: i32 = 30;
+/// Minutes between two scheduled sweeps.
+pub const INTERVAL_KEY: &str = "lyrics.search_interval";
+pub const DEFAULT_INTERVAL_MINUTES: f64 = 360.0;
 
 /// The available lyrics providers in `lyrics.provider_order`, less those of `lyrics.disabled_providers`.
 async fn providers(st: &AppState) -> Vec<Arc<dyn MetadataProvider>> {
@@ -56,14 +63,15 @@ async fn facts(st: &AppState, item: i32) -> sqlx::Result<Option<Facts>> {
     .await
 }
 
-async fn lookup_fresh(st: &AppState, item: i32, provider: &str) -> bool {
+/// A miss or an instrumental answer still waiting for its retry; a miss of another plugin version is not.
+async fn lookup_fresh(st: &AppState, item: i32, p: &dyn MetadataProvider) -> bool {
     sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM lyrics_lookups WHERE "itemId" = $1 AND provider = $2
-             AND status <> 'found' AND "checkedAt" > now() - make_interval(days => $3))"#,
+             AND status <> 'found' AND "retryAt" > now() AND (status <> 'miss' OR "providerVersion" = $3))"#,
     )
     .bind(item)
-    .bind(provider)
-    .bind(MISS_DAYS)
+    .bind(p.id().as_str())
+    .bind(p.version())
     .fetch_one(&st.db)
     .await
     .unwrap_or(false)
@@ -83,14 +91,24 @@ fn warn_provider(ns: &str, e: &dyn std::fmt::Display) {
     }
 }
 
-async fn record(st: &AppState, item: i32, provider: &str, status: &str) {
+/// A miss is retried after 1 day, then 7, then 30; the count restarts with a new plugin version.
+async fn record(st: &AppState, item: i32, p: &dyn MetadataProvider, status: &str) {
     if let Err(e) = sqlx::query(
-        r#"INSERT INTO lyrics_lookups ("itemId", provider, status) VALUES ($1, $2, $3)
-           ON CONFLICT ("itemId", provider) DO UPDATE SET status = EXCLUDED.status, "checkedAt" = now()"#,
+        r#"INSERT INTO lyrics_lookups AS k ("itemId", provider, status, "providerVersion", "retryAt")
+           VALUES ($1, $2, $3, $4, now() + make_interval(days => CASE WHEN $3 = 'miss' THEN 1 ELSE 30 END))
+           ON CONFLICT ("itemId", provider) DO UPDATE SET status = EXCLUDED.status, "checkedAt" = now(),
+             "providerVersion" = EXCLUDED."providerVersion",
+             attempts = CASE WHEN EXCLUDED.status = 'miss' AND k.status = 'miss'
+                 AND k."providerVersion" = EXCLUDED."providerVersion" THEN k.attempts + 1 ELSE 1 END,
+             "retryAt" = CASE WHEN EXCLUDED.status = 'miss' AND k.status = 'miss'
+                 AND k."providerVersion" = EXCLUDED."providerVersion"
+               THEN now() + make_interval(days => CASE k.attempts WHEN 1 THEN 7 ELSE 30 END)
+               ELSE EXCLUDED."retryAt" END"#,
     )
     .bind(item)
-    .bind(provider)
+    .bind(p.id().as_str())
     .bind(status)
+    .bind(p.version())
     .execute(&st.db)
     .await
     {
@@ -117,9 +135,9 @@ pub async fn fetch(
         return Ok(());
     };
     let (Some(title), Some(artist)) = (f.title.clone(), f.artist.clone()) else {
-        // Recorded as a miss so the sweep waits `MISS_DAYS` before it asks again.
+        // Recorded as a miss so the sweep backs off.
         for p in providers(st).await {
-            record(st, item, p.id().as_str(), "miss").await;
+            record(st, item, p.as_ref(), "miss").await;
         }
         return Ok(());
     };
@@ -132,10 +150,10 @@ pub async fn fetch(
         isrc: f.isrc,
         language: None,
     };
-    let mut fallback: Option<(String, LyricsHit, Parsed)> = None;
+    let mut fallback: Option<(Arc<dyn MetadataProvider>, LyricsHit, Parsed)> = None;
     for p in providers(st).await {
         let ns = p.id().as_str().to_owned();
-        if !force && lookup_fresh(st, item, &ns).await {
+        if !force && lookup_fresh(st, item, p.as_ref()).await {
             continue;
         }
         let hit = match p.fetch_lyrics(&q, priority).await {
@@ -146,11 +164,11 @@ pub async fn fetch(
             }
         };
         let Some(hit) = hit else {
-            record(st, item, &ns, "miss").await;
+            record(st, item, p.as_ref(), "miss").await;
             continue;
         };
         if hit.instrumental {
-            record(st, item, &ns, "instrumental").await;
+            record(st, item, p.as_ref(), "instrumental").await;
             return Ok(());
         }
         let parsed = Format::parse(&hit.format)
@@ -161,13 +179,13 @@ pub async fn fetch(
             continue;
         };
         if parsed.sync == Sync::None {
-            fallback.get_or_insert((ns, hit, parsed));
+            fallback.get_or_insert((p, hit, parsed));
             continue;
         }
-        return stored(st, item, &ns, &hit, &parsed).await;
+        return stored(st, item, p.as_ref(), &hit, &parsed).await;
     }
     match fallback {
-        Some((ns, hit, parsed)) => stored(st, item, &ns, &hit, &parsed).await,
+        Some((p, hit, parsed)) => stored(st, item, p.as_ref(), &hit, &parsed).await,
         None => Ok(()),
     }
 }
@@ -176,12 +194,12 @@ pub async fn fetch(
 async fn stored(
     st: &AppState,
     item: i32,
-    ns: &str,
+    p: &dyn MetadataProvider,
     hit: &LyricsHit,
     parsed: &Parsed,
 ) -> Result<(), String> {
-    let r = keep(st, item, ns, hit, parsed).await;
-    record(st, item, ns, if r.is_ok() { "found" } else { "miss" }).await;
+    let r = keep(st, item, p.id().as_str(), hit, parsed).await;
+    record(st, item, p, if r.is_ok() { "found" } else { "miss" }).await;
     r
 }
 
@@ -306,16 +324,16 @@ pub async fn write_back(st: &AppState, id: i32) {
 }
 
 /// Rule 69: the tracks of `media` (every album when `None`) with a file, no synced main document and a provider
-/// that has not answered within the negative cache, queued for the fetch worker.
+/// due to be asked, queued for the fetch worker.
 pub async fn enqueue_missing(st: &AppState, media: Option<i32>) {
     if !settings::flag(&st.db, "lyrics.auto_fetch", true).await {
         return;
     }
-    let ns: Vec<String> = providers(st)
+    let (ns, versions): (Vec<String>, Vec<String>) = providers(st)
         .await
         .iter()
-        .map(|p| p.id().as_str().to_owned())
-        .collect();
+        .map(|p| (p.id().as_str().to_owned(), p.version().to_owned()))
+        .unzip();
     if ns.is_empty() {
         return;
     }
@@ -324,14 +342,14 @@ pub async fn enqueue_missing(st: &AppState, media: Option<i32>) {
            WHERE ($1::int IS NULL OR i."mediaId" = $1)
              AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = i.id)
              AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l."itemId" = i.id AND l.kind = 'main' AND l.sync <> 'none' AND l.source <> 'generated')
-             AND EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE NOT EXISTS (
-               SELECT 1 FROM lyrics_lookups k WHERE k."itemId" = i.id AND k.provider = p
-                 AND k."checkedAt" > now() - make_interval(days => $3)))
+             AND EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS p(ns, version) WHERE NOT EXISTS (
+               SELECT 1 FROM lyrics_lookups k WHERE k."itemId" = i.id AND k.provider = p.ns
+                 AND k."retryAt" > now() AND (k.status <> 'miss' OR k."providerVersion" = p.version)))
            ORDER BY i.id"#,
     )
     .bind(media)
     .bind(&ns)
-    .bind(MISS_DAYS)
+    .bind(&versions)
     .fetch_all(&st.db)
     .await
     .unwrap_or_else(|e| {
@@ -343,5 +361,31 @@ pub async fn enqueue_missing(st: &AppState, media: Option<i32>) {
         if let Err(e) = tasks::enqueue(st, new).await {
             tracing::warn!("lyrics of track #{track} not queued: {e}");
         }
+    }
+}
+
+/// The hourly tick: `LyricsSearch` is queued once `lyrics.search_interval` has passed since the last one.
+pub fn spawn_tick(st: &AppState) {
+    let last = Arc::new(AtomicI64::new(0));
+    let st = st.clone();
+    crate::jobs::spawn_cron(
+        "0 * * * *",
+        crate::jobs::server_tz(),
+        chrono::Utc::now,
+        move || {
+            let (st, last) = (st.clone(), last.clone());
+            tokio::spawn(async move { tick(&st, &last).await });
+        },
+    );
+}
+
+async fn tick(st: &AppState, last: &AtomicI64) {
+    let now = chrono::Utc::now().timestamp_millis();
+    let minutes = settings::number(&st.db, INTERVAL_KEY, DEFAULT_INTERVAL_MINUTES).await;
+    // A minute of slack: the previous tick fired a few ms after its own hour mark.
+    if (now - last.load(Ordering::Relaxed)) as f64 >= (minutes - 1.0) * 60_000.0
+        && crate::jobs::tick(st, "LyricsSearch").await
+    {
+        last.store(now, Ordering::Relaxed);
     }
 }

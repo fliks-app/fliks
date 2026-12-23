@@ -1,7 +1,6 @@
 //! Lyrics of tracks (`docs/spec/music.md` rules 61-70).
 pub mod discover;
 pub mod providers;
-pub mod queue;
 pub mod store;
 
 use crate::{

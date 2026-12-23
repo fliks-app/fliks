@@ -1,7 +1,7 @@
 //! The job name lists of `scheduler.md` rules 10 and 15; they equal `core-scheduler-jobs.ts`.
 
 /// `(name, cron, labelKey)`, in listing order; every one is triggerable.
-pub const CORE: [(&str, &str, &str); 10] = [
+pub const CORE: [(&str, &str, &str); 11] = [
     ("Backup", "0 02 * * *", "system.cmd_backup"),
     (
         "RefreshMetadata",
@@ -24,6 +24,7 @@ pub const CORE: [(&str, &str, &str); 10] = [
         "0 0-23/6 * * *",
         "system.cmd_subtitle_upgrade",
     ),
+    ("LyricsSearch", "0 * * * *", "system.cmd_lyrics_search"),
     (
         "AcquisitionSweep",
         "0 * * * *",
@@ -63,8 +64,13 @@ pub const TRIGGER_ONLY: [&str; 7] = [
     "DetectMissingMarkers",
 ];
 
-/// Jobs run by their own interval tick, not the runner's: the subtitle ticks (rule 31) and the acquisition sweep.
-pub const TICKED: [&str; 3] = ["SubtitleSearch", "SubtitleUpgrade", "AcquisitionSweep"];
+/// Jobs run by their own interval tick, not the runner's: subtitles (rule 31), lyrics and the acquisition sweep.
+pub const TICKED: [&str; 4] = [
+    "SubtitleSearch",
+    "SubtitleUpgrade",
+    "LyricsSearch",
+    "AcquisitionSweep",
+];
 
 /// Run at boot only (rule 27): not listed, not triggerable.
 pub const STALE_PROBES: &str = "RescanStaleProbes";

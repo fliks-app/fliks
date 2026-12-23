@@ -16,6 +16,7 @@ const KEYS = {
   sidecars: 'lyrics.sidecars',
   writeBack: 'lyrics.write_back',
   autoFetch: 'lyrics.auto_fetch',
+  searchInterval: 'lyrics.search_interval',
   discoveryOrder: 'music.discovery_order',
   discoveryDisabled: 'music.discovery_disabled',
 };
@@ -92,6 +93,7 @@ export class LyricsSettingsComponent implements OnInit {
 
   readonly autoFetch = signal(true);
   readonly writeBack = signal(false);
+  readonly searchInterval = signal('360');
   readonly sidecars = signal('');
 
   private namesOf(has: (p: NonNullable<PluginUiEntry['provider']>) => boolean) {
@@ -121,6 +123,7 @@ export class LyricsSettingsComponent implements OnInit {
       const map = await this.api.getAll(true);
       this.autoFetch.set(map[KEYS.autoFetch] !== 'false');
       this.writeBack.set(map[KEYS.writeBack] === 'true');
+      this.searchInterval.set(map[KEYS.searchInterval] ?? '360');
       this.lyricsProviders.load(map[KEYS.order], map[KEYS.disabled]);
       this.discovery.load(map[KEYS.discoveryOrder], map[KEYS.discoveryDisabled]);
       this.sidecars.set(listText(map[KEYS.sidecars], ', '));
@@ -137,6 +140,7 @@ export class LyricsSettingsComponent implements OnInit {
       await this.api.setBulk({
         [KEYS.autoFetch]: String(this.autoFetch()),
         [KEYS.writeBack]: String(this.writeBack()),
+        [KEYS.searchInterval]: String(this.searchInterval()),
         [KEYS.order]: JSON.stringify(this.lyricsProviders.order()),
         [KEYS.disabled]: JSON.stringify([...this.lyricsProviders.disabled()]),
         ...(this.showDiscovery()

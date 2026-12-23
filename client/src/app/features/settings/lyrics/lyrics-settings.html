@@ -22,6 +22,17 @@
           [hint]="'settings.lyrics.auto_fetch_hint' | translate"
           toggleClass="toggle-sm toggle-primary" />
 
+        <label class="form-control w-full max-w-xs">
+          <div class="label">
+            <span class="label-text">{{ 'settings.lyrics.search_interval' | translate }}</span>
+          </div>
+          <input type="number" class="input input-bordered input-sm w-full" min="60" max="10080"
+            [ngModel]="searchInterval()" (ngModelChange)="searchInterval.set($event)" />
+          <div class="label">
+            <span class="label-text-alt text-base-content/60">{{ 'settings.lyrics.search_interval_hint' | translate }}</span>
+          </div>
+        </label>
+
         <div class="flex flex-col gap-2 max-w-lg">
           <div>
             <span class="text-sm">{{ 'settings.lyrics.provider_order' | translate }}</span>

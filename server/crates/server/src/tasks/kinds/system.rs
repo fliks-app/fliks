@@ -65,6 +65,7 @@ pub fn kinds() -> Vec<Kind> {
         },
         bulk(job!("SubtitleSearch", "subtitles")),
         bulk(job!("SubtitleUpgrade", "subtitles")),
+        job!("LyricsSearch", "library"),
         job!("AcquisitionSweep", "acquisition"),
         job!("MediaCleanup", "maintenance"),
         job!("FollowRefresh", "maintenance"),

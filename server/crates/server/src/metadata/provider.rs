@@ -365,6 +365,10 @@ pub trait MetadataProvider: Send + Sync {
         })
     }
     /// Whether `fetch_lyrics` answers (the `lyrics` capability under `album`).
+    /// The version of the plugin behind the provider: a new one makes its cached lyrics misses due.
+    fn version(&self) -> &str {
+        ""
+    }
     fn has_lyrics(&self) -> bool {
         false
     }
