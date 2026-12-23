@@ -41,9 +41,16 @@ export const COPY_END_MARGIN_S = 3;
 export const copyCovers = (copy: { playableUntilS?: number }, at: number): boolean =>
   copy.playableUntilS === undefined || at < copy.playableUntilS - COPY_END_MARGIN_S;
 
+const isMediaEnd = (at: number, durationS: number | undefined): boolean =>
+  !!durationS && at >= durationS - COPY_END_MARGIN_S;
+
 /** Where a copy stops: undefined once that is the end of the media. */
 const copyEnd = (end: number | undefined, durationS: number | undefined): number | undefined =>
-  end === undefined || (durationS && end >= durationS - COPY_END_MARGIN_S) ? undefined : end;
+  end === undefined || isMediaEnd(end, durationS) ? undefined : end;
+
+/** Whether the copy that plays ran out at `at`. The media's own end is not the copy's, whatever it held at load. */
+export const copyRanOut = (source: PlaybackSource, at: number): boolean =>
+  !source.served && !copyCovers(source, at) && !isMediaEnd(at, source.durationS);
 
 /** How far the copy of `task` reaches now: Infinity for the whole media, undefined without a copy. */
 export const copyReach = (task: DownloadTask | undefined): number | undefined =>

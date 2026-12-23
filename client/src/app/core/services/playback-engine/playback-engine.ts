@@ -22,7 +22,7 @@ export type EngineState = 'idle' | 'playing' | 'paused' | 'buffering' | 'ended' 
  * 'buffering', 'error' and 'idle' (nothing loaded, e.g. after a failed load) are not a pause the user asked for. */
 export function pausedFlagForState(state: EngineState): boolean | undefined {
   if (state === 'playing') return false;
-  if (state === 'paused') return true;
+  if (state === 'paused' || state === 'ended') return true;
   return undefined;
 }
 

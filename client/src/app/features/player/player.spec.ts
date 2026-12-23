@@ -4752,6 +4752,15 @@ describe('PlayerComponent: watching while it downloads', () => {
     expect(recover).toHaveBeenCalledOnce();
   });
 
+  it('takes the end of the media as its end, though the copy was loaded unfinished', async () => {
+    const { h, c, playLocal } = await partial();
+    playLocal(PART);
+    h.state.currentTime.set(FULL - 1);
+    expect(c.atCopyEnd()).toBe(false);
+    h.state.currentTime.set(FULL - 8); // past the loaded part, short of the media
+    expect(c.atCopyEnd()).toBe(true);
+  });
+
   it('keeps the audio and subtitle picks from the stream to the copy', async () => {
     const { h, c } = await partial();
     vi.spyOn(c, 'offlineSubtitleOptions').mockResolvedValue([

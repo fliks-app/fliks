@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyCovers, copyReach, localSource } from './playback-source';
+import { copyCovers, copyReach, localSource, copyRanOut } from './playback-source';
 
 describe('localSource', () => {
   it('gives the downloaded crop, markers and tracks in playback-info shape', async () => {
@@ -57,5 +57,15 @@ describe('localSource', () => {
     expect([growing.playableUntilS, frozen.playableUntilS, growing.loadedUntilS]).toEqual([300, 90, 90]);
     live = Infinity;
     expect(growing.playableUntilS).toBeUndefined();
+  });
+});
+
+describe('copyRanOut', () => {
+  const part = (playableUntilS?: number) =>
+    localSource({ url: 'file', playableUntilS }, { durationS: 600 } as never, async () => []);
+
+  it("holds past the loaded part, never at the media's own end", () => {
+    expect([40, 89, 592, 599].map((at) => copyRanOut(part(90), at))).toEqual([false, true, true, false]);
+    expect(copyRanOut(part(), 599)).toBe(false);
   });
 });
