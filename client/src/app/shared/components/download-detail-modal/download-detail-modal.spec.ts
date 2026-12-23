@@ -66,10 +66,10 @@ describe('DownloadDetailModalComponent — one row per download', () => {
     expect(six.labelNumber).toBe(6);
     expect(six.percent).toBe(3);
     expect(six.stateLabelKey).toBe('activity.tstatus_downloading');
-    expect(six.speed).toBe('1.0 KB/s');
+    expect(six.speed).toBe('1.0\u00a0KB/s');
     expect(six.eta).toBeTruthy();
     expect(eight.percent).toBe(19);
-    expect(eight.speed).toBe('2.0 KB/s');
+    expect(eight.speed).toBe('2.0\u00a0KB/s');
   });
 
   it('states a stall — the row has no other way to explain itself', async () => {
@@ -126,6 +126,6 @@ describe('DownloadDetailModalComponent — one row per download', () => {
 
     expect(fixture.componentInstance.isSingleDownload()).toBe(true);
     expect(fixture.componentInstance.seasonRows()).toEqual([]);
-    expect(fixture.componentInstance.speedLabel()).toBe('1.0 KB/s');
+    expect(fixture.componentInstance.speedLabel()).toBe('1.0\u00a0KB/s');
   });
 });

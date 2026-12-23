@@ -14,7 +14,8 @@ export function formatBytes(bytes: number): string {
     val /= 1024;
     i++;
   }
-  return `${localized(val, i === 0 ? 0 : 1)} ${units[i]}`;
+  // A no-break space: the unit never wraps away from its number.
+  return `${localized(val, i === 0 ? 0 : 1)}\u00a0${units[i]}`;
 }
 
 /** Decimal bitrate: Mbps with one decimal, kbps whole. */

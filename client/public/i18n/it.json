@@ -2452,7 +2452,8 @@
     "secret_required": "Chiave richiesta.",
     "secret_will_clear": "Il valore salvato verrà rimosso al salvataggio.",
     "label_colon": "{{label}}:",
-    "back": "Indietro"
+    "back": "Indietro",
+    "undo": "Annulla"
   },
   "connectivity": {
     "leave_offline_mode": "Esci dalla modalità offline",

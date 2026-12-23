@@ -68,6 +68,18 @@ const unused = [...locales.en.keys()].filter((key) => {
 for (const k of unused) console.error(`unused: ${k}`);
 if (unused.length) failed = true;
 
+// A key handed whole to the translator must exist; `x.` and `x_` are run-time prefixes.
+const KEY = `['"]([a-z]\\w*(?:\\.\\w+)*\\.\\w*[a-zA-Z0-9])['"]`;
+const handed = new RegExp(`(?:\\binstant\\(\\s*${KEY})|(?:${KEY}\\s*\\|\\s*translate)`, 'g');
+const known = [...locales.en.keys()];
+const absent = new Set(
+  [...text.matchAll(handed)]
+    .map((m) => m[1] ?? m[2])
+    .filter((key) => !known.some((k) => k === key || k.startsWith(`${key}.`) || k.startsWith(`${key}_`))),
+);
+for (const k of absent) console.error(`not in the locale files: ${k}`);
+if (absent.size) failed = true;
+
 // French puts a non-breaking space before : ; ? ! » and after «, so the sign never starts a line.
 const loose = [...locales.fr].filter(([, v]) => typeof v === 'string' && / [:;?!»](?![\w/])|« /.test(v));
 for (const [k] of loose) console.error(`fr: breakable space around punctuation in ${k}`);
