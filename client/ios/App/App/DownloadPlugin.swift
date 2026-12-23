@@ -727,10 +727,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
         if failure?.code == NSURLErrorCancelled {
             // `remove` and `setWifiOnly` let go of a task before cancelling it: one still
             // held here was cancelled by the system, so it starts over.
-            if activeTasks[id] === task {
-                activeTasks.removeValue(forKey: id)
-                requeue(id: id)
-            }
+            if activeTasks[id] === task { requeue(id: id) }
             return
         }
         activeTasks.removeValue(forKey: id)
@@ -808,6 +805,7 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     /// Put a transfer back at the head of the queue, from the start.
     private func requeue(id: String, after wait: TimeInterval = 0, tries: Int = 0) {
+        activeTasks.removeValue(forKey: id)
         guard var again = requests.removeValue(forKey: id) else { return }
         discardPartial(id: id)
         progressById[id] = 0
