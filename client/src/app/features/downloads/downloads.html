@@ -151,23 +151,23 @@
     @let lib = sections();
     @if (transfers().length) {
       <section class="flex flex-col gap-3">
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           @if (ring() !== null) {
             <span class="radial-progress text-info text-sm shrink-0" [style.--value]="ring()" style="--size: 2.75rem; --thickness: 3px">{{ ring() }}%</span>
           }
-          <div class="flex-1 min-w-0">
+          <div class="grow">
             <h2 class="font-semibold text-base">{{ (transfers().length === 1 ? 'downloads.count_one' : 'downloads.count_other') | translate: { count: transfers().length } }}</h2>
             @if (speed()) {
               <p class="text-sm text-base-content/60 tabular-nums">{{ speed() }}</p>
             }
           </div>
           @if (pausable().length > 0) {
-            <button type="button" class="btn btn-sm" (click)="pauseAll()">
+            <button type="button" class="btn btn-sm ms-auto" (click)="pauseAll()">
               <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
               {{ 'downloads.pause_all' | translate }}
             </button>
           } @else if (paused().length > 0) {
-            <button type="button" class="btn btn-sm" (click)="resumeAll()">
+            <button type="button" class="btn btn-sm ms-auto" (click)="resumeAll()">
               <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
               {{ 'downloads.resume_all' | translate }}
             </button>
