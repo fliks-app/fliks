@@ -4064,8 +4064,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** A recovery's reload: yields to the load that already runs, since that one owns the session. */
   private async recoverStream(pos: number): Promise<'done' | 'superseded'> {
     if (!this.engine || !this.mediaFileId) return 'done';
+    // A copy only fails while playing: a pause then is the engine's own (mpv at the end of a file).
+    const preservePause = this.source.served;
     const out = await this.loader.recover((op) =>
-      this.loadSourceAt(op, pos, { preservePause: true, unmute: false, follow: true }),
+      this.loadSourceAt(op, pos, { preservePause, unmute: false, follow: true }),
     );
     return out === undefined ? 'superseded' : 'done';
   }

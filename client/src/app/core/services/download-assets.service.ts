@@ -144,6 +144,8 @@ export class DownloadAssetsService {
     this.patch(task.id, (t) => ({
       offlineSubtitles: t.offlineSubtitles ?? [],
       ...(si?.audio?.length > 1 ? { audioStreams: si.audio } : {}),
+      // A desktop original opens no playback session to read its length from.
+      ...(!t.durationS && si?.durationSeconds ? { durationS: si.durationSeconds } : {}),
       ...(t.media ? { media: { ...t.media, logoUrl } } : {}),
     }));
     const stored: OfflineSubtitle[] = [...(this.find(task.id)?.offlineSubtitles ?? [])];

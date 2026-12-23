@@ -4795,4 +4795,16 @@ describe('PlayerComponent: watching while it downloads', () => {
     c.adoptPlaybackInfo(buildPi(MAIN_FILE_ID));
     expect(previews).toHaveBeenCalledOnce();
   });
+
+  it('plays what takes over from a copy the engine paused at its end', async () => {
+    const { h, c, playLocal } = await partial();
+    playLocal(PART);
+    h.state.videoStarted.set(true);
+    h.state.paused.set(true);
+    h.state.currentTime.set(PART - 1);
+    const [play, pause] = [vi.spyOn(c, 'playPlayback'), vi.spyOn(c, 'pausePlayback')];
+    await c.recoverStream(PART - 1);
+    await flush();
+    expect([play.mock.calls.length, pause.mock.calls.length]).toEqual([1, 0]);
+  });
 });
