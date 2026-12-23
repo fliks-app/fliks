@@ -150,3 +150,15 @@ describe('OfflinePlaybackSyncService', () => {
     expect(svc.pending()).toHaveLength(1);
   });
 });
+
+describe('OfflinePlaybackSyncService watched items', () => {
+  it('sends the watched write before a later beat of the same item', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    svc.queue(update(1000));
+    svc.queue(update(850));
+    online.set(true);
+    await svc.flush();
+    expect(updatePlaybackState.mock.calls.map((c: any[]) => c[1].positionSeconds)).toEqual([1000, 850]);
+    expect(svc.pending()).toEqual([]);
+  });
+});

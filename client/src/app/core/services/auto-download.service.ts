@@ -1,6 +1,7 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, take } from 'rxjs';
 import { AudioPlayerService } from './audio-player/audio-player.service';
 import { AuthService } from './auth.service';
 import { TvService } from './tv.service';
@@ -143,8 +144,28 @@ export class AutoDownloadService {
       .find((t) => t.auto && t.mediaFileId === mediaFileId);
     if (task) {
       this.log(`item completed → deleting auto download for file ${mediaFileId}`);
-      await this.downloads.deleteDownload(task);
+      await this.deleteUnlessPlaying(task);
     }
+  }
+
+  private readonly awaitingLeave = new Set<number>();
+
+  private playingFileId(): number {
+    return Number(/^\/watch\/(\d+)/.exec(this.router.url)?.[1]);
+  }
+
+  /** The player reads these files: a watched item goes once playback has left it. */
+  private async deleteUnlessPlaying(task: DownloadTask): Promise<void> {
+    const fileId = task.mediaFileId;
+    if (this.playingFileId() !== fileId) return this.downloads.deleteDownload(task);
+    if (this.awaitingLeave.has(fileId)) return;
+    this.awaitingLeave.add(fileId);
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd && this.playingFileId() !== fileId), take(1))
+      .subscribe(() => {
+        this.awaitingLeave.delete(fileId);
+        void this.onItemCompleted(fileId);
+      });
   }
 
   /** Enumerate autoDownload playlists, download what's missing, delete what's watched. */
@@ -312,7 +333,7 @@ export class AutoDownloadService {
       try {
         const watched = new Set(await this.streamingApi.getWatchedMediaIds());
         for (const t of movies) {
-          if (watched.has(t.mediaId)) await this.downloads.deleteDownload(t);
+          if (watched.has(t.mediaId)) await this.deleteUnlessPlaying(t);
         }
       } catch {
         /* offline / transient — retry next reconcile */
@@ -333,7 +354,7 @@ export class AutoDownloadService {
         );
         for (const t of tasks) {
           if (t.episodeId != null && watched.has(t.episodeId)) {
-            await this.downloads.deleteDownload(t);
+            await this.deleteUnlessPlaying(t);
           }
         }
       } catch {

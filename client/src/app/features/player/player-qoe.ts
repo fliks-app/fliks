@@ -149,9 +149,10 @@ export class PlayheadWatch {
   }
 
   /** The engine stopped buffering but the playhead never moved: keep the episode open from its start.
-   *  A coarse position (`positionUpdateMs`) can't move during buffering, so it proves nothing. */
+   *  A coarse position (`positionUpdateMs`) can't move during buffering: it proves nothing, so the episode ends. */
   carryOver(now: number, startAt: number, startPos: number, pos: number, positionUpdateMs?: number): boolean {
     this.lastAdvanceAt = now;
+    if (positionUpdateMs) this.frozenSince = 0;
     if (positionUpdateMs || this.frozenSince || now - startAt < MIN_STALL_MS || Math.abs(pos - startPos) >= 0.05) {
       return false;
     }

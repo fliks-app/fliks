@@ -91,7 +91,7 @@ export class AccountComponent implements OnInit {
         label: this.translate.instant('account.sign_in_again'),
         run: () => {
           this.auth.returnAfterSignIn('/account/password');
-          void this.auth.logout();
+          void this.auth.logout({ keepDownloads: true });
         },
       });
     } else {

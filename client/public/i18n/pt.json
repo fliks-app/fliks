@@ -693,6 +693,8 @@
     "rail_label": "Navegação principal",
     "edit_library_order": "Ordenar as bibliotecas",
     "logout": "Terminar sessão",
+    "logout_downloads_title": "Terminar sessão?",
+    "logout_downloads_message": "Transferências a eliminar: {{count}} ({{size}})",
     "switch_user": "Mudar de utilizador",
     "administration": "Administração",
     "account_settings": "Definições da conta",

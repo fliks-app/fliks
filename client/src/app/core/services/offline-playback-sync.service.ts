@@ -5,6 +5,7 @@ import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
 import { invalidateResource } from '../interceptors/cache.interceptor';
+import { videoFinished } from '../utils/player.utils';
 
 export interface PendingUpdate {
   mediaId: number;
@@ -19,6 +20,8 @@ export interface PendingUpdate {
   /** Wall-clock of the last write. Lets a flush drop only what it actually
    *  sent, and orders an entry against the one that replaced it. */
   updatedAt: number;
+  /** When the item was watched to the end, if a later position replaced that write before it was sent. */
+  watchedAt?: number;
 }
 
 const STORAGE_KEY = 'fliks.offline.pendingPlayback';
@@ -81,8 +84,13 @@ export class OfflinePlaybackSyncService {
 
   /** Record a position the server hasn't got, and try to hand it over. */
   queue(update: Omit<PendingUpdate, 'updatedAt'>) {
+    const prev = this.queuedPositionFor(update.mediaId, update.episodeId, update.itemId);
     const entry = this.record(update);
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
+    // The last beat on leaving must not erase that the video was watched.
+    if (prev && entry.itemId == null && !videoFinished(entry.positionSeconds, entry.durationSeconds)) {
+      entry.watchedAt = prev.watchedAt ?? (videoFinished(prev.positionSeconds, prev.durationSeconds) ? prev.updatedAt : undefined);
+    }
     const next = this._pending().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     next.push(entry);
     this.setPending(next);
@@ -178,6 +186,15 @@ export class OfflinePlaybackSyncService {
     const sent: PendingUpdate[] = [];
     for (const update of pending) {
       try {
+        if (update.watchedAt) {
+          await this.streamingApi.updatePlaybackState(update.mediaId, {
+            positionSeconds: update.durationSeconds,
+            durationSeconds: update.durationSeconds,
+            mediaFileId: update.mediaFileId,
+            episodeId: update.episodeId,
+            playedAt: update.watchedAt,
+          });
+        }
         await this.streamingApi.updatePlaybackState(update.mediaId, {
           ...update.extra,
           itemId: update.itemId,

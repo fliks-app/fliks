@@ -23,8 +23,14 @@ export class PlayerStateService {
   readonly videoStarted = signal(false);
   /** The error card: playback ended, every retry spent. Engine errors never set it; the recovery decides. */
   readonly error = signal<PlaybackError | null>(null);
-  /** A retry is running (reload, backoff, waiting for the network): the spinner stays up. */
+  /** A retry is running: reload, backoff, or waiting for the network. */
   readonly recovering = signal(false);
+  private readonly rendered = signal(false);
+  private readonly enginePlaying = signal(false);
+  /** The current load has rendered and the engine last said `playing`, whatever reloads behind it. */
+  readonly advancing = computed(() => this.rendered() && this.enginePlaying());
+  /** A reload or a recovery spins only while it has taken the picture away. */
+  readonly holding = computed(() => (this.reloading() || this.recovering()) && !this.advancing());
   readonly paused = signal(true);
   /** In flight until the engine reports `playing`, the viewer pauses or launch fails; engines report `paused`/`buffering` before playing. */
   readonly startingPlayback = signal(true);
@@ -162,14 +168,22 @@ export class PlayerStateService {
     engine.volume = this.volume();
     engine.muted = this.muted();
 
+    this.forgetPicture();
+    engine.on('loadStart', () => this.forgetPicture());
+    engine.on('firstFrame', () => this.rendered.set(true));
+
     engine.on('stateChanged', (e) => {
-      if (this.reloads > 0 && (e.state === 'idle' || e.state === 'paused' || e.state === 'playing')) return;
-      const paused = pausedFlagForState(e.state);
-      if (paused !== undefined) this.paused.set(paused);
-      if (e.state === 'playing' || e.state === 'error' || e.state === 'ended') {
-        this.startingPlayback.set(false);
+      this.enginePlaying.set(e.state === 'playing');
+      // A reload's teardown and the old stream's tail report these: none of them is the viewer's choice.
+      const tail = this.reloads > 0 && (e.state === 'idle' || e.state === 'paused' || e.state === 'playing');
+      if (!tail) {
+        const paused = pausedFlagForState(e.state);
+        if (paused !== undefined) this.paused.set(paused);
+        if (e.state === 'playing' || e.state === 'error' || e.state === 'ended') {
+          this.startingPlayback.set(false);
+        }
+        if (e.state === 'playing') this.ended.set(false);
       }
-      if (e.state === 'playing') this.ended.set(false);
       // Never latch while paused: the only clear path needs an advancing playhead, so the spinner would hide the play button.
       // An engine error reads as buffering until the recovery retries or ends on the card.
       const buffering = (e.state === 'buffering' || e.state === 'error') && !this.paused();
@@ -191,7 +205,6 @@ export class PlayerStateService {
       this.bufferedEnd.set(e.buffered);
       // Some engines (iOS AVPlayer after a re-buffer) never emit 'playing', so a moving playhead is what clears the spinner.
       if (
-        this.reloads === 0 &&
         !this.seekLocked() &&
         !this.paused() &&
         this.buffering() &&
@@ -199,11 +212,13 @@ export class PlayerStateService {
         e.position - this.lastBufferingPos <= PlayerStateService.MAX_PLAYBACK_STEP
       ) {
         this.buffering.set(false);
+        this.enginePlaying.set(true);
       }
       this.lastBufferingPos = e.position;
     });
 
     engine.on('error', () => {
+      this.enginePlaying.set(false);
       this.startingPlayback.set(false);
       if (!this.paused()) this.buffering.set(true);
     });
@@ -244,18 +259,20 @@ export class PlayerStateService {
   /** An engine reload is in flight: the engine's state is the old stream's, not yet the one being loaded. */
   readonly reloading = signal(false);
 
-  /** Brackets an engine reload: the old stream's tail and the teardown report `playing`/`idle`/`paused`, none of
-   *  them the viewer's choice, so the spinner holds, past the end of the load too, until playback resumes. Returns
-   *  the end callback. */
+  private forgetPicture(): void {
+    this.rendered.set(false);
+    this.enginePlaying.set(false);
+  }
+
+  /** Brackets an engine reload; returns the end callback. A load that ends before playback resumes keeps spinning. */
   beginReload(): () => void {
     const epoch = this.reloadEpoch;
     this.reloads++;
     this.reloading.set(true);
-    this.buffering.set(true);
     return () => {
       if (epoch !== this.reloadEpoch || --this.reloads > 0) return;
       this.reloading.set(false);
-      this.buffering.set(!this.paused());
+      this.buffering.set(!this.paused() && !this.advancing());
     };
   }
 
@@ -269,6 +286,7 @@ export class PlayerStateService {
   /** Reset all signals for a new playback session. */
   reset(): void {
     this.abandonReloads();
+    this.forgetPicture();
     this.loading.set(true);
     this.videoStarted.set(false);
     this.error.set(null);

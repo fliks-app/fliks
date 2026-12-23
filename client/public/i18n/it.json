@@ -693,6 +693,8 @@
     "rail_label": "Navigazione principale",
     "edit_library_order": "Ordina le raccolte",
     "logout": "Esci",
+    "logout_downloads_title": "Disconnettersi?",
+    "logout_downloads_message": "Download da eliminare: {{count}} ({{size}})",
     "switch_user": "Cambia utente",
     "administration": "Amministrazione",
     "account_settings": "Impostazioni dell'account",

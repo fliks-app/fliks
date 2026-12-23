@@ -11,6 +11,7 @@ import { NavbarService } from '../../core/services/navbar.service';
 import { NotificationLike } from '../../core/services/notification-like';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
 import { PlayerStateService } from '../../core/services/player-state.service';
+import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { PlaybackQueueService, type QueueItem } from '../../core/services/playback-queue.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
@@ -47,6 +48,7 @@ export class QueueController {
   private readonly device = inject(DeviceService);
   private readonly mediaService = inject(MediaService);
   private readonly streamingApi = inject(StreamingApiService);
+  private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly navbar = inject(NavbarService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -158,15 +160,20 @@ export class QueueController {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
     const dur = this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
     if (dur <= 0) return;
+    const update = {
+      mediaFileId: this.host.mediaFileId(),
+      episodeId: this.host.episodeId(),
+      positionSeconds: dur,
+      durationSeconds: dur,
+    };
+    const queued = { mediaId: this.host.mediaId(), ...update };
+    // A download never waits on the server to move on.
+    if (this.host.isOfflinePlayback()) return this.offlineSync.queue(queued);
     try {
-      await this.streamingApi.updatePlaybackState(this.host.mediaId(), {
-        positionSeconds: dur,
-        durationSeconds: dur,
-        mediaFileId: this.host.mediaFileId(),
-        episodeId: this.host.episodeId(),
-      });
+      await this.streamingApi.updatePlaybackState(queued.mediaId, update);
+      this.offlineSync.record(queued);
     } catch {
-      /* non-blocking — advance even if the update fails */
+      this.offlineSync.queue(queued);
     }
   }
 
