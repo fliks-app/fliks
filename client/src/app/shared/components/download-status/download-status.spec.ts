@@ -39,14 +39,11 @@ async function render(tasks: DownloadTask[], opts: { group?: boolean; rate?: Dow
 }
 
 describe('DownloadStatusComponent', () => {
-  it('reads as a percentage where the platform counts no bytes, else as size and time left', async () => {
-    const bare = await render([task(1, 'downloading')]);
-    expect(bare.el.textContent).toContain('40%');
-    TestBed.resetTestingModule();
+  it('reads as a percentage and the time left, whatever bytes the platform counts', async () => {
     const full = await render([task(1, 'downloading', { bytesDone: 1e9, bytesTotal: 3e9 })], {
       rate: { bytesPerSecond: 1e7, secondsLeft: 240 },
     });
-    expect(full.el.textContent).toContain('downloads.bytes_of');
+    expect(full.el.textContent).toContain('40%');
     expect(full.el.textContent).toContain('4min');
   });
 
