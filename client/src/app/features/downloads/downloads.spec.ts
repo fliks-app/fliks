@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
+import { TvService } from '../../core/services/tv.service';
+import { TripPlanService } from '../../core/services/trip-plan.service';
 import { DownloadsComponent } from './downloads';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
@@ -28,7 +30,7 @@ const task = (id: number, status: DownloadTask['status'], progress = 0): Downloa
 
 const play = vi.fn();
 
-function setup(initial: DownloadTask[]) {
+function setup(initial: DownloadTask[], isTv = false) {
   const tasks = signal(initial);
   TestBed.configureTestingModule({
     providers: [
@@ -44,6 +46,8 @@ function setup(initial: DownloadTask[]) {
       { provide: AudioPlayerService, useValue: { play } },
       { provide: AutoDownloadService, useValue: { KEEP_OPTIONS: [], enabled: false } },
       { provide: DownloadSettingsService, useValue: { removeWatchedSince: () => 0 } },
+      { provide: TvService, useValue: { isTv: () => isTv } },
+      { provide: TripPlanService, useValue: {} },
     ],
   });
   const fixture = TestBed.createComponent(DownloadsComponent);
@@ -68,6 +72,18 @@ describe('DownloadsComponent', () => {
     tasks.set([task(1, 'paused', 30), task(2, 'downloading', 64)]);
     await fixture.whenStable();
     expect(el.textContent).toContain('64%');
+  });
+
+  it('offers "ready to leave" on the empty page too, but not on TV', async () => {
+    const phone = setup([]);
+    await phone.fixture.whenStable();
+    // The modal carries the same title: only the buttons count.
+    const offered = (el: HTMLElement) => [...el.querySelectorAll('button')].some((x) => x.textContent?.trim() === 'downloads.trip.title');
+    expect(offered(phone.fixture.nativeElement)).toBe(true);
+    TestBed.resetTestingModule();
+    const tv = setup([], true);
+    await tv.fixture.whenStable();
+    expect(offered(tv.fixture.nativeElement)).toBe(false);
   });
 
   it('names the series of an episode on its way', async () => {

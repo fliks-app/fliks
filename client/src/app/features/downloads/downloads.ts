@@ -9,6 +9,8 @@ import { DownloadActionsService } from '../../core/services/download-actions.ser
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { StorageBarComponent } from './storage-bar/storage-bar';
 import { FreeUpSpaceComponent } from './free-up-space/free-up-space';
+import { ReadyToLeaveModalComponent } from '../../shared/components/ready-to-leave-modal/ready-to-leave-modal';
+import { TvService } from '../../core/services/tv.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { hoursMinutes, remainingLabel } from '../../core/utils/player.utils';
 import { DownloadStatusComponent } from '../../shared/components/download-status/download-status';
@@ -47,12 +49,13 @@ const TRANSFERS_SHOWN = 3;
     ResolveUrlPipe,
     SeasonLabelPipe,
     CollapseComponent, LucideDynamicIcon,
-    DownloadStatusComponent, MediaCardComponent, StorageBarComponent, FreeUpSpaceComponent,
+    DownloadStatusComponent, MediaCardComponent, StorageBarComponent, FreeUpSpaceComponent, ReadyToLeaveModalComponent,
   ],
   templateUrl: './downloads.html',
 })
 export class DownloadsComponent {
   protected readonly icons = icons;
+  protected readonly isTv = inject(TvService).isTv();
 
   private readonly dlManager = inject(DownloadManagerService);
   private readonly library = inject(DeviceLibraryService);
