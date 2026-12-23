@@ -42,8 +42,6 @@ export interface DownloadTransport {
   readonly events: Observable<TransportEvent>;
   /** Whether an unfinished task the platform no longer runs can be started again. */
   readonly restartable: boolean;
-  /** Whether `original` downloads the file as it is; elsewhere it asks for the best rung. */
-  readonly keepsOriginal: boolean;
   start(task: DownloadTask): Promise<void>;
   pause(task: DownloadTask): Promise<void>;
   /** What changed on the task, or null when it cannot be resumed. */
@@ -70,6 +68,8 @@ export interface SidecarStore {
 
 export interface VideoTransport extends DownloadTransport {
   readonly sidecars: SidecarStore;
+  /** Whether `original` downloads the file as it is; elsewhere it asks for the best rung. */
+  readonly keepsOriginal: boolean;
   /** Where the bytes come from and what the player needs, before the task is saved. */
   prepare(task: DownloadTask): Promise<Partial<DownloadTask>>;
   allowMobileData?(task: DownloadTask): Promise<void>;
