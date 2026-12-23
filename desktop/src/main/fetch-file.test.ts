@@ -58,7 +58,7 @@ test('a cut transfer keeps what arrived, and a full server is waited out', async
     }
   });
   const { part, run } = job(url);
-  await assert.rejects(run());
+  await assert.rejects(run(), (e) => failureOf(e) === 'network');
   assert.equal(readFileSync(part, 'utf8'), '0123');
 });
 
@@ -73,6 +73,8 @@ test('failures carry their reason', async (t) => {
     await assert.rejects(job(url).run(), (e) => failureOf(e) === failure, `${status}`);
   }
   assert.equal(failureOf(Object.assign(new Error('write'), { code: 'ENOSPC' })), 'no_space');
+  assert.equal(failureOf(new Error('net::ERR_CONTENT_LENGTH_MISMATCH')), 'network');
+  await assert.rejects(job('http://127.0.0.1:1/f').run(), (e) => failureOf(e) === 'network');
 });
 
 test('a locked file keeps its name instead of failing the download', async () => {

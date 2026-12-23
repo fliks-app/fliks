@@ -6,7 +6,7 @@ import { RESTART_TRIES } from './download-parse.ts';
 import { fetchFile, fetchText, renameOrKeep, RestartError, type RequestOpts } from './fetch-file.ts';
 
 // Mirror a transcoded HLS stream to disk, the desktop equivalent of iOS's .movpkg / Android's
-// ExoPlayer cache. Every playlist is written first, then the segments in playback order across
+// ExoPlayer cache. The playlists are written first, then the segments in playback order across
 // video and audio, so the start plays while the rest arrives and the backend's on-demand
 // transcode advances linearly.
 
@@ -27,6 +27,19 @@ export function localPath(dir: string, name: string, pathApi: typeof path = path
   return full;
 }
 
+type Progress = (received: number, total: number) => void;
+
+/** Absolutises a playlist-relative URI and carries the master's stream token forward. */
+function resolveFrom(masterUrl: string, base: string, uri: string): string {
+  const master = new URL(masterUrl);
+  const token = master.searchParams.get('token') ?? '';
+  const abs = /^https?:/i.test(uri) ? uri : uri.startsWith('/') ? master.origin + uri : new URL(uri, base).toString();
+  if (!token) return abs;
+  const u = new URL(abs);
+  if (!u.searchParams.has('token')) u.searchParams.set('token', token);
+  return u.toString();
+}
+
 const exists = (p: string): Promise<boolean> =>
   fsp.access(p).then(
     () => true,
@@ -45,20 +58,14 @@ interface MirrorOpts extends RequestOpts {
   quality: string | undefined;
 }
 
-/** Writes the playlists into `dir` and returns every file they name, in fetch order. */
-async function plan(dir: string, { masterUrl, quality, ...opts }: MirrorOpts): Promise<Part[]> {
-  const origin = new URL(masterUrl).origin;
-  const token = new URL(masterUrl).searchParams.get('token') ?? '';
+interface Playlist {
+  url: string;
+  /** The child directory it is mirrored into. */
+  name: string;
+}
 
-  // Absolutise a playlist-relative URI and carry the stream token forward.
-  const resolveFrom = (base: string, uri: string): string => {
-    const abs = /^https?:/i.test(uri) ? uri : uri.startsWith('/') ? origin + uri : new URL(uri, base).toString();
-    if (!token) return abs;
-    const u = new URL(abs);
-    if (!u.searchParams.has('token')) u.searchParams.set('token', token);
-    return u.toString();
-  };
-
+/** Writes the local master into `dir`; returns the playlists it names. */
+async function writeMaster(dir: string, { masterUrl, quality, ...opts }: MirrorOpts): Promise<Playlist[]> {
   const mlines = (await fetchText(masterUrl, opts)).split(/\r?\n/);
 
   // Pick one variant: the rung whose URI matches the requested quality, else
@@ -70,7 +77,7 @@ async function plan(dir: string, { masterUrl, quality, ...opts }: MirrorOpts): P
   const chosenUri = variants.find((u) => quality && u.includes(`/${quality}/`)) ?? variants[0];
   if (!chosenUri) throw new Error('no variant in master playlist');
 
-  const children: { url: string; dir: string }[] = [{ url: resolveFrom(masterUrl, chosenUri), dir: 'video' }];
+  const children: Playlist[] = [{ url: resolveFrom(masterUrl, masterUrl, chosenUri), name: 'video' }];
   const masterOut: string[] = [];
   let audioN = 0;
   let subN = 0;
@@ -87,42 +94,85 @@ async function plan(dir: string, { masterUrl, quality, ...opts }: MirrorOpts): P
       const isAudio = /TYPE=AUDIO/.test(line);
       if (uriM && (isAudio || /TYPE=SUBTITLES/.test(line))) {
         const name = isAudio ? `audio${audioN++}` : `subs${subN++}`;
-        children.push({ url: resolveFrom(masterUrl, uriM[1]), dir: name });
+        children.push({ url: resolveFrom(masterUrl, masterUrl, uriM[1]), name });
         masterOut.push(line.replace(/URI="[^"]+"/, `URI="${name}/index.m3u8"`));
         continue;
       }
     }
     masterOut.push(line);
   }
-
-  const parts: Part[] = [];
-  for (const c of children) {
-    const text = await fetchText(c.url, opts);
-    const cdir = path.join(dir, c.dir);
-    const played = PLAYED.test(c.dir);
-    let at = 0;
-    let seconds = 0;
-    let n = 0;
-    // Local names come from the position in the playlist, never from the server's text.
-    const rewritten = text.split(/\r?\n/).map((line) => {
-      const t = line.trim();
-      const map = /^#EXT-X-MAP:URI="([^"]+)"/.exec(t)?.[1];
-      if (map) {
-        const name = `init${extensionOf(map)}`;
-        parts.push({ url: resolveFrom(c.url, map), dest: localPath(cdir, name), at: -1 });
-        return line.replace(/URI="[^"]+"/, `URI="${name}"`);
-      }
-      if (t.startsWith('#EXTINF:')) seconds = Number.parseFloat(t.slice(8)) || 0;
-      if (!t || t.startsWith('#')) return line;
-      const name = `seg-${String(++n).padStart(5, '0')}${extensionOf(t)}`;
-      parts.push({ url: resolveFrom(c.url, t), dest: localPath(cdir, name), at: played ? at : -2 });
-      at += seconds;
-      return name;
-    });
-    writeFileAtomic(path.join(cdir, 'index.m3u8'), rewritten.join('\n'));
-  }
   writeFileAtomic(path.join(dir, 'master.m3u8'), masterOut.join('\n'));
-  return parts.sort((a, b) => a.at - b.at);
+  return children;
+}
+
+/** Writes one local child playlist and returns the files it names, with their playback time. */
+async function writePlaylist(dir: string, child: Playlist, { masterUrl, ...opts }: MirrorOpts): Promise<Part[]> {
+  const text = await fetchText(child.url, opts);
+  const cdir = path.join(dir, child.name);
+  const parts: Part[] = [];
+  let at = 0;
+  let seconds = 0;
+  let n = 0;
+  // Local names come from the position in the playlist, never from the server's text.
+  const rewritten = text.split(/\r?\n/).map((line) => {
+    const t = line.trim();
+    const map = /^#EXT-X-MAP:URI="([^"]+)"/.exec(t)?.[1];
+    if (map) {
+      const name = `init${extensionOf(map)}`;
+      parts.push({ url: resolveFrom(masterUrl, child.url, map), dest: localPath(cdir, name), at: -1 });
+      return line.replace(/URI="[^"]+"/, `URI="${name}"`);
+    }
+    if (t.startsWith('#EXTINF:')) seconds = Number.parseFloat(t.slice(8)) || 0;
+    if (!t || t.startsWith('#')) return line;
+    const name = `seg-${String(++n).padStart(5, '0')}${extensionOf(t)}`;
+    parts.push({ url: resolveFrom(masterUrl, child.url, t), dest: localPath(cdir, name), at });
+    at += seconds;
+    return name;
+  });
+  writeFileAtomic(path.join(cdir, 'index.m3u8'), rewritten.join('\n'));
+  return parts;
+}
+
+/** Fetches into `dir`: video and audio in playback order, the subtitles beside them as they can take minutes. */
+async function mirrorInto(dir: string, opts: MirrorOpts & { signal: AbortSignal }, onProgress: Progress): Promise<void> {
+  const children = await writeMaster(dir, opts);
+  const played: Part[] = [];
+  for (const child of children.filter((c) => PLAYED.test(c.name))) played.push(...(await writePlaylist(dir, child, opts)));
+  played.sort((a, b) => a.at - b.at);
+  const subtitles = children.filter((c) => !PLAYED.test(c.name));
+
+  // A subtitle rendition counts as one step: its files are only known once its playlist answers.
+  const total = played.length + subtitles.length;
+  let received = 0;
+  const failed = new AbortController();
+  const run = { ...opts, signal: AbortSignal.any([opts.signal, failed.signal]) };
+  const fetchPart = async (part: Part): Promise<void> => {
+    run.signal.throwIfAborted();
+    // A file already on disk was completed by an earlier run (writes are atomic).
+    if (!(await exists(part.dest))) await fetchFile({ ...run, url: part.url, part: `${part.dest}.part`, dest: () => part.dest });
+  };
+  const lane = (work: () => Promise<void>): Promise<void> =>
+    work().catch((e) => {
+      failed.abort(e);
+      throw e;
+    });
+  // Both lanes are awaited, so nothing still writes once this returns.
+  await Promise.allSettled([
+    lane(async () => {
+      for (const part of played) {
+        await fetchPart(part);
+        onProgress(++received, total);
+      }
+    }),
+    lane(async () => {
+      for (const child of subtitles) {
+        for (const part of await writePlaylist(dir, child, run)) await fetchPart(part);
+        onProgress(++received, total);
+      }
+    }),
+  ]);
+  opts.signal.throwIfAborted();
+  failed.signal.throwIfAborted();
 }
 
 /** Seconds of `dir`'s playlist whose segments are all on disk, from the start. */
@@ -147,20 +197,10 @@ export function mirrorCopy(dir: string, opts: MirrorOpts): Copy {
   const restartDir = `${dir}.restart`;
   return {
     async run(signal, onProgress) {
-      const run = { ...opts, signal };
       for (let restarts = 0; ; restarts++) {
         const target = (await exists(restartDir)) ? restartDir : dir;
         try {
-          const parts = await plan(target, run);
-          let received = 0;
-          for (const part of parts) {
-            signal.throwIfAborted();
-            // A file already on disk was completed by an earlier run (writes are atomic).
-            if (!(await exists(part.dest))) {
-              await fetchFile({ ...run, url: part.url, part: `${part.dest}.part`, dest: () => part.dest });
-            }
-            onProgress(++received, parts.length);
-          }
+          await mirrorInto(target, { ...opts, signal }, onProgress);
           let landed = target;
           if (target !== dir) {
             await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -184,7 +224,7 @@ export function mirrorCopy(dir: string, opts: MirrorOpts): Copy {
         return null;
       }
     },
-    async discard() {
+    async delete() {
       await fsp.rm(dir, { recursive: true, force: true });
       await fsp.rm(restartDir, { recursive: true, force: true });
     },

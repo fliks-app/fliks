@@ -9,10 +9,9 @@ import {
   type DesktopDownloadRequest,
   type DesktopDownloadStatus,
 } from '../shared/contract';
-import { originalCopy, type Copy } from './copy';
+import { copyAt, type Copy } from './copy';
 import { httpUrl, parseDownloadRequest, parseManifest } from './download-parse';
 import { failureOf, fetchFile } from './fetch-file';
-import { mirrorCopy } from './hls-mirror';
 import { handle, none, str } from './ipc-handle';
 import { appendLog, redactUrls } from './log-file';
 import { localFileUrl } from './protocol';
@@ -109,14 +108,8 @@ interface Task {
   done: Promise<void>;
 }
 
-/** A `.m3u8` source is a transcoded stream; after a restart of the app the bundle on disk says so. */
-function copyOf(id: string, req?: DesktopDownloadRequest): Copy {
-  const base = path.join(baseDir(), safe(id));
-  const mirrored = req ? /\.m3u8(\?|$)/i.test(req.url) : existsSync(base);
-  return mirrored
-    ? mirrorCopy(base, { masterUrl: req?.url ?? '', quality: req?.quality })
-    : originalCopy(req?.url ?? '', base);
-}
+const copyOf = (id: string, req?: DesktopDownloadRequest, finished?: string): Copy =>
+  copyAt(path.join(baseDir(), safe(id)), req, finished);
 
 /** Registers the id synchronously, so a second `start` while one runs is a no-op. */
 function start(req: DesktopDownloadRequest): Promise<void> {
@@ -194,21 +187,19 @@ async function cancel(id: string): Promise<void> {
   await stop(id, false);
   // A paused copy has no running task to say what it left.
   if (!(await loadManifest())[id]?.complete) {
-    await (running ?? copyOf(id)).discard().catch((e) => logError('discard failed', e));
+    await (running ?? copyOf(id)).delete().catch((e) => logError('delete failed', e));
   }
 }
 
 async function remove(id: string): Promise<void> {
-  await cancel(id);
+  await stop(id, false);
   const m = await loadManifest();
   const item = m[id];
+  await copyOf(id, undefined, item?.path).delete().catch((e) => logError('delete failed', e));
   if (item) {
-    await fsp.rm(item.path, { force: true }).catch(() => {});
     delete m[id];
     await saveManifest();
   }
-  // An HLS download lives in a per-id directory alongside the manifest entry.
-  await fsp.rm(path.join(baseDir(), safe(id)), { recursive: true, force: true }).catch(() => {});
 }
 
 async function getPartialCopy(id: string): Promise<DesktopPartialCopy | null> {

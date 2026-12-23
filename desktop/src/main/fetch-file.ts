@@ -28,10 +28,17 @@ export class DownloadError extends Error {
 /** A 409 `download_restart`: the pinned session's init changed, the mirrored files no longer match. */
 export class RestartError extends DownloadError {}
 
+const NETWORK_CODES = new Set([
+  'ECONNABORTED', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETDOWN', 'ENETUNREACH',
+  'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ETIMEDOUT', 'ERR_STREAM_PREMATURE_CLOSE',
+]);
+
 export function failureOf(e: unknown): DesktopDownloadFailure {
   if (e instanceof DownloadError) return e.failure;
-  const code = (e as NodeJS.ErrnoException)?.code;
-  return code === 'ENOSPC' || code === 'EDQUOT' ? 'no_space' : 'unknown';
+  const { code = '', message = '' } = (e ?? {}) as NodeJS.ErrnoException;
+  if (code === 'ENOSPC' || code === 'EDQUOT') return 'no_space';
+  // Electron's net reports `net::ERR_*`, Node a socket code.
+  return message.startsWith('net::') || NETWORK_CODES.has(code) ? 'network' : 'unknown';
 }
 
 // Loaded lazily so the module imports under plain node.
@@ -71,8 +78,10 @@ function send(url: string, range: number, { signal, request = netRequest }: Requ
       body.on('end', release).on('error', release);
       resolve({ status: res.statusCode ?? 0, headers: res.headers as Headers, body });
     });
+    // Electron reports a connection cut mid-body here, and nothing on the body.
     req.on('error', (e) => {
       release();
+      body?.destroy(e);
       reject(e);
     });
     req.end();
