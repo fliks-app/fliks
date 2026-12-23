@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.\"libraryId\" AS library_id, m.type AS kind, m.\"ageRating\" AS age, sf.\"filePath\" AS stored,\n             sf.\"mediaId\" AS media_id, sf.\"mediaFileId\" AS file_id\n           FROM subtitle_files sf\n           LEFT JOIN media m ON m.\"id\" = sf.\"mediaId\"\n           WHERE sf.\"id\" = $1\n             AND ($2::int IS NULL OR sf.\"mediaFileId\" = $2 OR (sf.\"mediaFileId\" IS NULL\n               AND EXISTS (SELECT 1 FROM media_files f WHERE f.id = $2 AND f.\"mediaId\" = sf.\"mediaId\")))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "library_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "libraryId"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "age",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "ageRating"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stored",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "filePath"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "media_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "mediaId"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "file_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "mediaFileId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "ae089b6103baed300eaea44830deca0478a4c32308e3e3f8debb10ecddbc75f6"
+}
