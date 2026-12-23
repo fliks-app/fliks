@@ -139,25 +139,27 @@
   />
 
   @if (view().spinner) {
-    <div class="loading-overlay player-stage absolute inset-0 flex flex-col items-center justify-center gap-3 z-50 pointer-events-none">
-      <span class="loading loading-spinner loading-lg text-white"></span>
-      @if (copyStopped()) {
-        <p class="text-lg font-medium text-white">{{ 'player.not_downloaded' | translate }}</p>
-      }
-      @if (waitingForNetwork()) {
-        <p class="text-sm text-white">{{ 'connectivity.waiting' | translate }}</p>
-      }
-      @if (copyStopped()) {
-        @if (offlineByChoice()) {
-          <p class="text-sm text-white">{{ 'connectivity.hint.offline_mode' | translate }}</p>
+    <div class="loading-overlay player-stage absolute inset-0 flex items-center justify-center z-50 pointer-events-none">
+      <div class="flex flex-col items-center gap-3 rounded-box p-4" [class.bg-black/60]="copyStopped() || waitingForNetwork()">
+        <span class="loading loading-spinner loading-lg text-white"></span>
+        @if (copyStopped()) {
+          <p class="text-lg font-medium text-white">{{ 'player.not_downloaded' | translate }}</p>
         }
-        <div class="flex flex-wrap justify-center gap-2">
-          <button type="button" class="btn btn-sm pointer-events-auto" (click)="backToDownloaded()">{{ 'player.go_back_30' | translate }}</button>
+        @if (waitingForNetwork()) {
+          <p class="text-sm text-white">{{ 'connectivity.waiting' | translate }}</p>
+        }
+        @if (copyStopped()) {
           @if (offlineByChoice()) {
-            <button type="button" class="btn btn-sm pointer-events-auto" (click)="leaveOfflineMode()">{{ 'connectivity.leave_offline_mode' | translate }}</button>
+            <p class="text-sm text-white">{{ 'connectivity.hint.offline_mode' | translate }}</p>
           }
-        </div>
-      }
+          <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" class="btn btn-sm pointer-events-auto" (click)="backToDownloaded()">{{ 'player.go_back_30' | translate }}</button>
+            @if (offlineByChoice()) {
+              <button type="button" class="btn btn-sm pointer-events-auto" (click)="leaveOfflineMode()">{{ 'connectivity.leave_offline_mode' | translate }}</button>
+            }
+          </div>
+        }
+      </div>
     </div>
   }
 
