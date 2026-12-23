@@ -20,7 +20,7 @@ import type {
 } from '../../shared/contract';
 import { mpvStreamOptions } from './stream-options.ts';
 import { muteFilterCommands } from './edl-filter.ts';
-import { FirstFrameGate } from './first-frame-gate.ts';
+import { FirstFrameGate, SEEK_TIMEOUT_MS } from './first-frame-gate.ts';
 import { mpvLoadFileOptions } from './load-options.ts';
 import { assOverride, mpvSubtitleProps } from './subtitle-style.ts';
 import { mapTrackList, type MpvTrack } from './tracks.ts';
@@ -85,6 +85,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
   private buf = '';
   private sawFirstFrame = false;
   private readonly firstFrameGate = new FirstFrameGate();
+  private readonly seekGate = new FirstFrameGate();
   /** `playback-restart` seen for the current load — one of the two signals
    *  {@link maybeEmitFirstFrame} waits on before emitting `firstFrame`. */
   private sawPlaybackRestart = false;
@@ -128,7 +129,11 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     // path is rejected), so build the path per-platform.
     const stamp = `fliks-mpv-${process.pid}-${instanceSeq++}-${Math.floor(performance.now())}`;
     this.on('firstFrame', () => this.firstFrameGate.release());
-    this.on('error', () => this.firstFrameGate.release()); // don't hang a load() that failed to open
+    // Don't hang a load() or a seek() that failed.
+    this.on('error', () => {
+      this.firstFrameGate.release();
+      this.seekGate.release();
+    });
     this.sockPath =
       process.platform === 'win32'
         ? `\\\\.\\pipe\\${stamp}`
@@ -277,6 +282,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
         // or belongs to the segment/seek that just succeeded.
         this.errorLog.reset();
         this.sawPlaybackRestart = true;
+        this.seekGate.release();
         this.maybeEmitFirstFrame();
         break;
       case 'end-file':
@@ -443,6 +449,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
 
   async load(opts: DesktopLoadOptions): Promise<void> {
     this.qoe.reset();
+    this.seekGate.release();
     this.sawFirstFrame = false;
     this.sawPlaybackRestart = false;
     this.sawVoConfigured = false;
@@ -508,17 +515,21 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     // bumps loadGen — drop the stale seek instead of surfacing its failure
     // (or racing the new load) once the round-trip settles.
     const gen = this.loadGen;
+    const landed = this.seekGate.wait(SEEK_TIMEOUT_MS);
     try {
       await this.command(['seek', position, 'absolute']);
     } catch (e) {
+      this.seekGate.release();
       if (gen !== this.loadGen) return;
       throw e;
     }
+    await landed;
   }
 
   stop(): Promise<void> {
     this.loadGen++;
     this.firstFrameGate.release();
+    this.seekGate.release();
     // Reset baselines so the persistent player can't replay a stale first-frame
     // / position into the next session after a back-navigation.
     this.sawFirstFrame = false;
@@ -620,6 +631,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     this.muteRanges = [];
     this.loadGen++;
     this.firstFrameGate.release();
+    this.seekGate.release();
     this.shuttingDown = true;
     try {
       // mpv may close the socket on quit without replying — cap the wait.

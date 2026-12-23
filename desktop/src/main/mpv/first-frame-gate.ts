@@ -1,10 +1,11 @@
 /** Cap on a load()'s first-frame wait: a file that never opens (dead stream, bad
  *  URL) must not hang the caller. */
 export const FIRST_FRAME_TIMEOUT_MS = 15_000;
+/** A seek may wait on a transcode restarting. */
+export const SEEK_TIMEOUT_MS = 30_000;
 
-/** Holds a libmpv backend's load() open until the new file has opened. The
- *  addons only queue `loadfile`, so resolving earlier lets a caller's follow-up
- *  `sub-add` run while no file is open, and mpv rejects it. */
+/** Holds a libmpv backend's load() or seek() open until playback restarts. A load must: the addons only
+ *  queue `loadfile`, and a caller's follow-up `sub-add` is rejected while no file is open. */
 export class FirstFrameGate {
   private current: (() => void) | null = null;
 
