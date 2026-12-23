@@ -71,6 +71,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     let heartbeat = PositionHeartbeat()
     var subtitleSelectionGeneration = 0
     var firstFrameEmitted = false
+    /// Until the latest seek lands, `currentTime()` reads where it left from (often 0): no position goes out.
+    var seekSerial = 0
+    var seekLanding = false
     var fillScreen = false
     var videoCrop: VideoCrop?
     var savedBrightness: CGFloat?
@@ -87,10 +90,11 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// (the synchronous asset accessor is gone since iOS 16) so call sites stay synchronous.
     var audibleGroup: AVMediaSelectionGroup?
     var legibleGroup: AVMediaSelectionGroup?
-    lazy var nowPlaying = NowPlayingController(
-        emitEvent: { [weak self] name in self?.emitWindowEvent(name) },
-        didSeek: { [weak self] in self?.emitTimeUpdate() }
-    )
+    lazy var nowPlaying: NowPlayingController = {
+        let controller = NowPlayingController(emitEvent: { [weak self] name in self?.emitWindowEvent(name) })
+        controller.seekPlayer = { [weak self] player, seconds, done in self?.seekPlayer(player, to: seconds, then: done) }
+        return controller
+    }()
 
     /// Exposed for PipPlugin to access the player layer.
     public var activePlayerLayer: AVPlayerLayer? { playerLayer }
@@ -230,6 +234,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             self.removeObservers()
             self.videoCrop = nil
             self.firstFrameEmitted = false
+            // A replaced item's seek must not report for this one.
+            self.seekSerial += 1
+            self.seekLanding = false
             self.player?.pause()
             self.subtitleOverlay?.render([])
 
@@ -410,16 +417,31 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         return player
     }
 
-    /// Frame-accurate seek (`.zero` tolerance) then `play()`: the default tolerance snaps audio and video to different
-    /// keyframes, a 0-3 s A/V desync. `play()` stays outside the completion handler, which may report `finished=false`.
-    /// A paused start still paints its first frame (`isReadyForDisplay`).
+    /// `play()` stays outside the seek's completion, which may report `finished=false`. A paused start still paints
+    /// its first frame (`isReadyForDisplay`).
     func startPlayback(player: AVPlayer, startTime: Double, startPaused: Bool) {
-        if startTime > 0 {
-            applyMuteGate(at: startTime)
-            let cmTime = CMTime(seconds: startTime, preferredTimescale: 1000)
-            player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
-        }
+        if startTime > 0 { seekPlayer(player, to: startTime) }
         if !startPaused { player.play() }
+    }
+
+    /// Every seek of the player. Frame-accurate: the default tolerance snaps audio and video to different keyframes.
+    /// `done` runs on the main queue once the seek ends, a pre-empted one included.
+    func seekPlayer(_ player: AVPlayer, to seconds: Double, then done: @escaping () -> Void = {}) {
+        seekSerial += 1
+        let serial = seekSerial
+        seekLanding = true
+        applyMuteGate(at: seconds)
+        let cmTime = CMTime(seconds: seconds, preferredTimescale: 1000)
+        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async {
+                if let self = self, self.seekSerial == serial {
+                    self.seekLanding = false
+                    self.applyMuteGate(at: player.currentTime().seconds)
+                    self.emitTimeUpdate()
+                }
+                done()
+            }
+        }
     }
 
     @objc func play(_ call: CAPPluginCall) {
@@ -443,20 +465,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
                 return
             }
-            let cmTime = CMTime(seconds: position, preferredTimescale: 1000)
-            self?.applyMuteGate(at: position)
-            // Resolve only after the seek finishes: resolving early let a mid-seek `currentTime()` (often 0) snap the
-            // seekbar back before AVPlayer settled. The completion fires even when the seek is pre-empted.
-            player.seek(
-                to: cmTime,
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            ) { _ in
-                DispatchQueue.main.async {
-                    self?.nowPlaying.refresh()
-                    self?.applyMuteGate(at: player.currentTime().seconds)
-                    self?.emitTimeUpdate()
-                }
+            // Resolves only once landed: the player holds its seek bar on this.
+            self?.seekPlayer(player, to: position) {
+                self?.nowPlaying.refresh()
                 call.resolve()
             }
         }

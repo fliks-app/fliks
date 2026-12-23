@@ -104,6 +104,8 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   private orientationHandler: (() => void) | null = null;
   private _seekInFlight = false;
   private _pendingSeek: number | null = null;
+  /** Callers of a seek held behind another, settled once the queue has drained. */
+  private _seekWaiters: (() => void)[] = [];
   /** Between open() and the end of prepareAsync: AVPlay refuses seekTo there (PLAYER_ERROR_SEEK_FAILED). */
   private _preparing = false;
   /** Bumped by load, unload and destroy: a prepare callback of an older number belongs to a load no one waits for. */
@@ -499,7 +501,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     if (!isFinite(position) || isNaN(position)) return;
     if (this._seekInFlight || this._preparing) {
       this._pendingSeek = position;
-      return;
+      return new Promise<void>((resolve) => this._seekWaiters.push(resolve));
     }
     return this.runSeek(position);
   }
@@ -562,6 +564,8 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
         const next = this._pendingSeek;
         this._pendingSeek = null;
         void this.runSeek(next);
+      } else {
+        for (const settle of this._seekWaiters.splice(0)) settle();
       }
     }
   }

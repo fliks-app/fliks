@@ -1779,7 +1779,6 @@ describe('PlayerComponent: the previous session on a reload', () => {
     await h.component.reloadStream();
     expect(end).toHaveBeenCalled();
     end.mockClear();
-    (h.component as any).pollSeekConverge = vi.fn(async () => {});
     await (h.component as any).seekByReload(50);
     expect(end).toHaveBeenCalled();
   });
@@ -4048,6 +4047,38 @@ describe('PlayerComponent stall counting', () => {
     vi.restoreAllMocks();
   });
 
+  it('awaitSeekUnlock: holds the bar until the engine lands, wherever it lands, or the cap', async () => {
+    const h = await createHarness();
+    const c = h.component as any;
+    let land!: () => void;
+    (h.engine as any).seek = vi.fn(() => new Promise<void>((r) => (land = r)));
+    Object.assign(h.engine, { currentTime: 106 });
+    h.state.seekLocked.set(true);
+    const landing = c.awaitSeekUnlock(100);
+    await flush();
+    expect(h.state.seekLocked()).toBe(true);
+    land();
+    await landing;
+    expect(h.state.seekLocked()).toBe(false);
+
+    vi.useFakeTimers();
+    h.state.seekLocked.set(true);
+    const lost = c.awaitSeekUnlock(100);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await lost;
+    vi.useRealTimers();
+    expect(h.state.seekLocked()).toBe(false);
+  });
+
+  it('awaitSeekUnlock: a seek that lands while the engine buffers keeps the speed', async () => {
+    const h = await createHarness();
+    const c = h.component as any;
+    c.playbackRate.set(1.5);
+    Object.assign(h.engine, { seek: vi.fn(async () => {}), playbackRate: 0 });
+    await c.awaitSeekUnlock(100);
+    expect([c.playbackRate(), (h.engine as any).playbackRate]).toEqual([1.5, 0]);
+  });
+
   it('awaitSeekUnlock: a rejected seek releases the seekbar lock', async () => {
     const h = await createHarness();
     h.state.seekLocked.set(true);
@@ -4769,7 +4800,6 @@ describe('PlayerComponent: watching while it downloads', () => {
     c.subs.availableSubtitles.set([{ id: 'ext-2', trackKey: 'ext-2', language: 'fr', label: 'fr', url: 'u' }]);
     c.subs.activeSubtitleId.set('ext-2');
     c.activeAudioStreamIndex = 1;
-    c.pollSeekConverge = vi.fn(async () => {});
     await c.seekByReload(50);
     await flush();
     expect(h.engine.loadCalls.at(-1)).toMatchObject({ url: 'file://part' });

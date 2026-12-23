@@ -133,6 +133,8 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
       artist: info?.artist,
       artworkUrl: info?.artworkUrl,
     });
+    // A loaded engine reports where it starts, not where the last media was.
+    this._currentTime = startTime ?? 0;
 
     // Apply subtitle style settings
     if (this._subtitleStyle) {

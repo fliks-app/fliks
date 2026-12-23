@@ -27,6 +27,13 @@ test('a zero start time and an empty language add nothing', () => {
   assert.deepEqual(mpvLoadFileOptions({ url: 'u', startTime: 0, audioLanguage: '' }), ['sid=no']);
 });
 
+test('an HLS manifest seeks a segment early, so it lands on the target', () => {
+  for (const url of ['file:///d/master.m3u8', 'https://s/api/stream/1/master.m3u8?token=t']) {
+    assert.deepEqual(mpvLoadFileOptions({ url }), ['sid=no', 'hr-seek-demuxer-offset=3']);
+  }
+  assert.deepEqual(mpvLoadFileOptions({ url: 'file:///d/film.mkv' }), ['sid=no']);
+});
+
 test('the addon request keeps the renderer options next to the file options', () => {
   assert.deepEqual(mpvLoadRequest({ url: 'u', videoCrop: '1x1+0+0' }), {
     url: 'u',
@@ -39,8 +46,8 @@ test('a pinned server mpv cannot verify opens with its own check off', async () 
   const { trustServer, acceptCertificate } = await import('../trusted-servers.ts');
   trustServer('https://by-ip.lan');
   await acceptCertificate('https://by-ip.lan/', 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint: 'f', chain: ['not a certificate'] }, async () => true);
-  assert.deepEqual(mpvLoadFileOptions({ url: 'https://by-ip.lan/m.m3u8' }), ['sid=no', 'tls-verify=no']);
-  assert.deepEqual(mpvLoadFileOptions({ url: 'https://other.lan/m.m3u8' }), ['sid=no']);
+  assert.deepEqual(mpvLoadFileOptions({ url: 'https://by-ip.lan/f.mkv' }), ['sid=no', 'tls-verify=no']);
+  assert.deepEqual(mpvLoadFileOptions({ url: 'https://other.lan/f.mkv' }), ['sid=no']);
 });
 
 test('a pinned server mpv can verify opens against its own CA file, quoted', async () => {
@@ -50,7 +57,7 @@ test('a pinned server mpv can verify opens against its own CA file, quoted', asy
   loadTrust(path.join(dir, 'trusted-servers.json'));
   trustServer('https://good.lan');
   await acceptCertificate('https://good.lan/', 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint: 'g', chain: [GOOD_PEM] }, async () => true);
-  const [, ca] = mpvLoadFileOptions({ url: 'https://good.lan/m.m3u8' });
+  const [, ca] = mpvLoadFileOptions({ url: 'https://good.lan/f.mkv' });
   const file = path.join(dir, 'tls-pins');
   assert.match(ca, new RegExp(`^tls-ca-file=%${Buffer.byteLength(path.join(file, '0123456789abcdef.pem'))}%`));
   assert.ok(ca.includes(file));
