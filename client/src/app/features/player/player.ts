@@ -462,6 +462,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.frozenSince() > 0 ||
         !this.videoStarted()),
   );
+  protected readonly waitingForNetwork = computed(() => this.state.recovering() && this.network.away());
   /** The playhead the seekbar and time label read: the output's while another device plays, else the engine's. */
   protected readonly playhead = computed(() => {
     const o = this.session.isLocal() ? null : this.session.output();
@@ -542,6 +543,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
     isOnline: () => this.network.isOnline(),
+    isNetworkAway: () => this.network.away(),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),

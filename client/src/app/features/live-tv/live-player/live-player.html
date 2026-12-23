@@ -26,8 +26,11 @@
   />
 
   @if (!playbackError() && (loading() || recovering())) {
-    <div class="absolute inset-0 flex items-center justify-center">
+    <div class="absolute inset-0 flex flex-col items-center justify-center gap-3">
       <span class="loading loading-spinner loading-lg"></span>
+      @if (waitingForNetwork()) {
+        <p class="text-sm text-white">{{ 'connectivity.waiting' | translate }}</p>
+      }
     </div>
   }
 

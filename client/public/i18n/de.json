@@ -2462,7 +2462,8 @@
       "server_down": "Der Server ist vielleicht aus oder startet neu.",
       "offline_mode": "Es werden nur Inhalte auf diesem Gerät verwendet."
     },
-    "server_unreachable": "Server nicht erreichbar"
+    "server_unreachable": "Server nicht erreichbar",
+    "waiting": "Warten auf Verbindung"
   },
   "not_found": {
     "title": "Seite nicht gefunden",
