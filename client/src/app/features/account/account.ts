@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { LucideDynamicIcon } from '@lucide/angular';
 import { OidcApiService, OidcIdentity } from '../../core/services/api/oidc-api.service';
 import { UsersApiService, passwordErrorMessage } from '../../core/services/api/users-api.service';
 import { AuthSession, SessionsApiService } from '../../core/services/api/sessions-api.service';
@@ -13,13 +14,15 @@ import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseDeviceLabel } from '../../core/utils/format-device-label';
 import { isPasskeyCancel } from '../../core/utils/webauthn';
+import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
+import { icons } from '../../shared/icons';
 
 /** The server's translation key for a sensitive change that needs a fresh sign-in. */
 const RECENT_SIGN_IN = 'account.recent_sign_in_required';
 
 @Component({
   selector: 'app-account',
-  imports: [DatePipe, FormsModule, TranslatePipe],
+  imports: [DatePipe, DropdownMenuComponent, FormsModule, LucideDynamicIcon, TranslatePipe],
   templateUrl: './account.html',
 })
 export class AccountComponent implements OnInit {
@@ -33,6 +36,7 @@ export class AccountComponent implements OnInit {
   private readonly passkeysApi = inject(PasskeysApiService);
   private readonly tv = inject(TvService);
 
+  protected readonly icons = icons;
   readonly saving = signal(false);
   readonly formCurrentPassword = signal('');
   readonly linkPassword = signal('');

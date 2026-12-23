@@ -81,8 +81,8 @@
             @if (renaming()?.id !== p.id) {
               <span class="flex flex-1 min-w-0 flex-col">
                 <span class="font-medium truncate">{{ p.name }}</span>
-                <span class="text-sm text-base-content/60 truncate">
-                  {{ 'passkey.created' | translate: { date: (p.createdAt | date: 'mediumDate') } }} ·
+                <span class="text-sm text-base-content/60">{{ 'passkey.created' | translate: { date: (p.createdAt | date: 'mediumDate') } }}</span>
+                <span class="text-sm text-base-content/60">
                   @if (p.lastUsedAt) {
                     {{ 'passkey.last_used' | translate: { date: (p.lastUsedAt | date: 'mediumDate') } }}
                   } @else {
@@ -90,12 +90,19 @@
                   }
                 </span>
               </span>
-              <button type="button" class="btn btn-ghost btn-sm" data-testid="passkey-rename" (click)="renaming.set({ id: p.id, name: p.name })">
-                {{ 'passkey.rename' | translate }}
-              </button>
-              <button type="button" class="btn btn-ghost btn-sm text-error" data-testid="passkey-delete" (click)="removePasskey(p)">
-                {{ 'common.delete' | translate }}
-              </button>
+              <app-dropdown-menu [heading]="p.name">
+                <button trigger type="button" class="btn btn-ghost btn-sm btn-circle" data-testid="passkey-menu" [attr.aria-label]="'common.actions' | translate">
+                  <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
+                </button>
+                <button type="button" class="dropdown-item" data-testid="passkey-rename" (click)="renaming.set({ id: p.id, name: p.name })">
+                  <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
+                  {{ 'passkey.rename' | translate }}
+                </button>
+                <button type="button" class="dropdown-item text-error" data-testid="passkey-delete" (click)="removePasskey(p)">
+                  <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+                  {{ 'common.delete' | translate }}
+                </button>
+              </app-dropdown-menu>
             }
           </div>
         }
