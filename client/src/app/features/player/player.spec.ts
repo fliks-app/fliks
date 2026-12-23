@@ -2146,11 +2146,18 @@ describe('PlayerComponent: a negotiated stream becomes the source', () => {
     h.component.source = localSource('file', undefined, async () => []);
     h.component.subs.availableSubtitles.set([{ id: 'offline-a', trackKey: 'ext-2', language: 'en' }]);
     h.component.subs.activeSubtitleId.set('offline-a');
-    (TestBed.inject(TrackManagerService) as any).loadSubtitles = async () => [{ id: 'ext-2', language: 'en' }];
+    const order: string[] = [];
+    h.component.requireStreamToken = async () => void order.push('token');
+    (TestBed.inject(TrackManagerService) as any).loadSubtitles = async () => {
+      order.push('list');
+      return [{ id: 'ext-2', language: 'en' }];
+    };
 
     await refresh(h.component, 5, { preservePause: false, unmute: false });
 
     expect(h.component.subs.activeSubtitleId()).toBe('ext-2');
+    // The list's URLs carry the stream token.
+    expect(order).toEqual(['token', 'list']);
   });
 
   it('tells the native engine where each load reads from', async () => {

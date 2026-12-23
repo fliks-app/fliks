@@ -3935,10 +3935,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.negotiatePlayback(o.negotiateAt, {}, { replaces, timeoutMs: o.timeoutMs }),
     );
     this.adoptPlaybackInfo(pi);
-    if (leavesLocalCopy) await op.wait(this.adoptServerTracks());
-    // Refresh a near-expiry stream token first: it's baked into every segment URL and can't be swapped after
-    // load.
+    // Refresh a near-expiry stream token first: segment and subtitle URLs bake it in.
     await op.wait(this.requireStreamToken());
+    if (leavesLocalCopy) await op.wait(this.adoptServerTracks());
     const start = o.start(pi);
     const { url, mimeType } = this.buildPlayUrl({ startTime: start.url });
     await op.wait(this.prepareLoad());
