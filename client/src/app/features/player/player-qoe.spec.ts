@@ -91,6 +91,15 @@ describe('PlayheadWatch', () => {
     expect(new PlayheadWatch(0).carryOver(2_000, 1_000, 5, 6)).toBe(false);
     expect(new PlayheadWatch(0).carryOver(5_000, 1_000, 5, 5, 1_000)).toBe(false);
   });
+
+  it('ends a frozen episode with the buffering on a coarse position', () => {
+    const w = new PlayheadWatch(0);
+    w.tick(5, true, 1_000);
+    w.tick(5, true, 3_500, 2_500);
+    expect(w.frozenSince).toBeGreaterThan(0);
+    w.carryOver(4_000, 1_000, 5, 5, 1_000);
+    expect(w.frozenSince).toBe(0);
+  });
 });
 
 describe('StallTracker overlap', () => {

@@ -803,3 +803,13 @@ export function snapToKeyframe(target: number, from: number, keyframes: readonly
   }
   return best;
 }
+
+/** The server's video rule (`finish.rs`): within 30 s of the end, or past 90 %. */
+export function videoFinished(position: number, duration: number): boolean {
+  return duration > 0 && (position >= duration - 30 || position >= duration * 0.9);
+}
+
+/** Where a saved point starts again: a finished title starts over, and the first seconds are not worth a seek. */
+export function resumeAt(position: number, duration: number, completed = videoFinished(position, duration)): number {
+  return completed || position <= 10 ? 0 : position;
+}

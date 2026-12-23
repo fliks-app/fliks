@@ -4461,3 +4461,57 @@ describe('PlayerComponent: every load goes through the loader', () => {
     expect((h.streamingApi.getPlaybackInfo as any).mock.calls[0][2]).toBe(9);
   });
 });
+
+describe('PlayerComponent launching a download', () => {
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  /** A downloads-page launch: this device last stopped at `localAt` of 1000 s, the server answers through `answer`. */
+  async function launchDownload(localAt: number) {
+    const h = await createHarness();
+    let answer!: (state: unknown) => void;
+    h.streamingApi.getPlaybackState.mockReturnValue(new Promise((r) => (answer = r)) as never);
+    vi.mocked(TestBed.inject(OfflineStorageService).getLocalUrl).mockResolvedValue('offline:1');
+    vi.mocked(TestBed.inject(OfflinePlaybackSyncService).resumePositionFor).mockReturnValue({
+      mediaId: MEDIA_ID, mediaFileId: MAIN_FILE_ID, positionSeconds: localAt, durationSeconds: 1000, updatedAt: 1_000_000,
+    });
+    (TestBed.inject(ActivatedRoute).snapshot.queryParams as any) = { mediaId: String(MEDIA_ID), offline: '1' };
+    h.component.createShakaEngine = async () => {
+      h.component.engine = h.engine;
+    };
+    const serverAt = (positionSeconds: number, completed = false) =>
+      answer({ positionSeconds, durationSeconds: 1000, completed, lastPlayedAt: new Date(2_000_000).toISOString() });
+    return { h, serverAt, launched: h.component.ngAfterViewInit() as Promise<void> };
+  }
+
+  it('starts from the position of this device while the server has not answered', async () => {
+    const { h, launched } = await launchDownload(120);
+    await launched;
+    expect(h.engine.loadCalls[0]?.startTime).toBe(120);
+  });
+
+  it('moves to a newer server position while no picture is up', async () => {
+    const { h, serverAt, launched } = await launchDownload(120);
+    await launched;
+    serverAt(500);
+    await flush();
+    expect(h.engine.seek).toHaveBeenCalledWith(500);
+  });
+
+  it('leaves the picture where it is once the viewer is watching', async () => {
+    const { h, serverAt, launched } = await launchDownload(120);
+    await launched;
+    h.state.videoStarted.set(true);
+    serverAt(500);
+    await flush();
+    expect(h.engine.seek).not.toHaveBeenCalled();
+  });
+
+  it('restarts a finished title from the beginning', async () => {
+    const { h, launched } = await launchDownload(960);
+    await launched;
+    expect(h.engine.loadCalls[0]?.startTime ?? 0).toBe(0);
+  });
+});

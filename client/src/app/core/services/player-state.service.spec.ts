@@ -36,6 +36,9 @@ function setup() {
   return { service, state, fire };
 }
 
+/** The spinner as the player composes it from this service. */
+const spins = (s: PlayerStateService) => s.buffering() || s.holding();
+
 /**
  * The spinner hides the play button, so a buffering flag that cannot clear
  * strands the viewer: the only clear path needs a playhead that advances, and
@@ -166,16 +169,32 @@ describe('PlayerStateService engine reload', () => {
     expect(service.reloading()).toBe(false);
   });
 
+  it('shows no spinner while the old stream plays behind a reload or a recovery', () => {
+    const { service, state, fire } = setup();
+    state('playing');
+    fire('firstFrame', undefined);
+    const end = service.beginReload();
+    service.setRecovering(true);
+    fire('timeUpdate', { position: 12, duration: 100, buffered: 20 });
+    expect(spins(service)).toBe(false);
+    end();
+    expect(spins(service)).toBe(false);
+  });
+
   it('keeps the viewer playing and the spinner on through the teardown', () => {
     const { service, state, fire } = setup();
     state('playing');
+    fire('firstFrame', undefined);
     const end = service.beginReload();
-    state('playing');
-    fire('timeUpdate', { position: 12, duration: 100, buffered: 20 });
+    fire('loadStart', undefined);
     state('idle');
     state('paused');
     expect(service.paused()).toBe(false);
-    expect(service.buffering()).toBe(true);
+    expect(spins(service)).toBe(true);
+    state('playing');
+    expect(spins(service)).toBe(true);
+    fire('firstFrame', undefined);
+    expect(spins(service)).toBe(false);
     end();
   });
 

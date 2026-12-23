@@ -172,6 +172,8 @@ export type EngineEventMap = {
   /** Single source of truth for the UI volume slider; `volume` is the raw 0..1 level, independent of `muted`. */
   volumechange: { volume: number; muted: boolean };
   ended: void;
+  /** A `load()` began: what the engine showed so far is no longer the stream to come. */
+  loadStart: void;
   /** First video frame presented; distinct from `stateChanged: 'playing'`, which fires on play(). */
   firstFrame: void;
   /** Backend 410 `session_expired`: the player mints a fresh sid and reloads.
@@ -251,6 +253,7 @@ export abstract class AbstractPlaybackEngine {
    *  re-emits `firstFrame`. */
   protected resetFirstFrame(): void {
     this.firstFrameEmitted = false;
+    this.emit('loadStart', undefined);
   }
 
   /** Emits `firstFrame` once per load, from whichever signal first proves a frame was presented. */

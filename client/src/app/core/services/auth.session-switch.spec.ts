@@ -126,7 +126,7 @@ describe('AuthService session switching', () => {
     expect(stopNative).toHaveBeenCalled();
   });
 
-  it('forgets a session the server refuses', async () => {
+  it('forgets a session the server refuses, and keeps its downloads', async () => {
     const rotation = auth.refreshAccessToken();
     await settle();
     http
@@ -135,7 +135,7 @@ describe('AuthService session switching', () => {
 
     expect(await rotation).toBe(false);
     expect(sessions.get('', 1)).toBeNull();
-    expect(deleteAll).toHaveBeenCalledTimes(1);
+    expect(deleteAll).not.toHaveBeenCalled();
   });
 
   it('adopts the pair another refresher stored instead of dropping on "already rotated"', async () => {

@@ -9,6 +9,7 @@ import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
 import { DownloadCacheService, type DownloadTask } from '../../core/services/download-cache.service';
+import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
@@ -36,6 +37,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
       stub(DeviceService),
       stub(MediaService),
       stub(StreamingApiService),
+      { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn(), record: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
       stub(LikesApiService),
@@ -188,5 +190,26 @@ describe('QueueController offline', () => {
     const { ctl, queue } = setup(true, offline(null), [dl(1, 1)]);
     ctl.syncSeriesQueue();
     expect(queue.active()).toBe(false);
+  });
+});
+
+describe('QueueController marking the item watched', () => {
+  it('queues it on the device when the item plays from a download', async () => {
+    const { ctl } = setup(true, {
+      isOfflinePlayback: () => true,
+      mediaId: () => 1,
+      mediaFileId: () => 11,
+      episodeId: () => 1,
+      engineDuration: () => 1000,
+      duration: () => 0,
+    });
+    await ctl.markCurrentComplete();
+    expect(TestBed.inject(OfflinePlaybackSyncService).queue).toHaveBeenCalledWith({
+      mediaId: 1,
+      mediaFileId: 11,
+      episodeId: 1,
+      positionSeconds: 1000,
+      durationSeconds: 1000,
+    });
   });
 });

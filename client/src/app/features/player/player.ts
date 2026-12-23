@@ -48,7 +48,7 @@ import { NavigationHistoryService } from '../../core/services/navigation-history
 import { NavbarService } from '../../core/services/navbar.service';
 import { PlaybackQueueService } from '../../core/services/playback-queue.service';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
-import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, snapToKeyframe, SpriteMetadata, type CropRect, type OfflineCrop, type PlaybackMode } from '../../core/utils/player.utils';
+import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, readyDownloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type OfflineCrop, type PlaybackMode } from '../../core/utils/player.utils';
 import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
 import { normalizeLangCode } from '../../core/utils/language.utils';
@@ -457,7 +457,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       !this.error() &&
       (this.loading() ||
         this.buffering() ||
-        this.state.recovering() ||
+        this.state.holding() ||
         // Shaka can hold a starved playhead without ever reporting `buffering`.
         this.frozenSince() > 0 ||
         !this.videoStarted()),
@@ -553,6 +553,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       return pos > 1 ? pos : this.state.currentTime();
     },
     setRecovering: (on) => this.state.setRecovering(on),
+    isAdvancing: () => this.state.advancing() && this.frozenSince() === 0,
     hasError: () => !!this.state.error(),
     showFailure: (f) => {
       if ('engine' in f) this.state.failWithEngineError(f.engine);
@@ -1090,14 +1091,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   // ── Lifecycle ──
 
   /** Offline launch on the engine this shell plays local files with. */
-  private async launchOffline(op: LoadOp, localUrl: string, startTime: number | undefined): Promise<void> {
+  private async launchOffline(op: LoadOp, localUrl: string, from: () => number | undefined): Promise<void> {
     if (this.isDesktopNative) {
       // Desktop: the original container lives on disk; mpv plays it back
       // offline (file://) with full codec coverage + embedded tracks.
       await this.createDesktopEngine(op);
       this.applyVideoCrop();
       await op.wait(this.prepareLoad());
-      await op.load(this.engine!, localUrl, startTime);
+      await op.load(this.engine!, localUrl, from());
       await op.wait(this.loadOfflineSubtitles());
     } else if (this.isNative) {
       // Android: ExoPlayer with CacheDataSource (offline HLS from cache)
@@ -1107,13 +1108,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.applyVideoCrop();
 
       await op.wait(this.prepareLoad());
-      await op.load(this.engine!, localUrl, startTime, 'application/x-mpegURL');
+      await op.load(this.engine!, localUrl, from(), 'application/x-mpegURL');
     } else {
       // Web: Shaka offline URI ("offline:123") — IndexedDB-backed
       await this.createShakaEngine(op);
       this.applyVideoCrop();
       await op.wait(this.prepareLoad());
-      await op.load(this.engine!, localUrl, startTime);
+      await op.load(this.engine!, localUrl, from());
     }
   }
 
@@ -1409,18 +1410,26 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      // The server's resume point (another device may have advanced it) wins when it answers; else this device's last.
-      if (startTime == null && this.isOfflinePlayback && this.mediaId && this.network.isOnline()) {
-        // A refusal (4xx) fails the launch onto the error card; an unreachable server just skips the server resume point.
-        const st = await op.wait(this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true }).catch((e) => {
-          if (e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500) throw e;
-          return null;
-        }));
-        if (st && !st.completed && st.positionSeconds > 10) startTime = st.positionSeconds;
-      }
+      // A download starts from this device's point; the server's, if newer, moves it only while no picture is up.
+      let serverStart: number | undefined;
+      let serverAnswer: Promise<void> | undefined;
       if (startTime == null && this.isOfflinePlayback && this.mediaId) {
         const local = this.offlineSync.resumePositionFor(this.mediaId, this.episodeId);
-        if (local && local.positionSeconds > 10) startTime = local.positionSeconds;
+        if (local) startTime = resumeAt(local.positionSeconds, local.durationSeconds) || undefined;
+        if (this.network.isOnline()) {
+          serverAnswer = this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true }).then(
+            (st) => {
+              if (st && Date.parse(st.lastPlayedAt) > (local?.updatedAt ?? 0)) {
+                serverStart = resumeAt(st.positionSeconds, st.durationSeconds, st.completed);
+              }
+            },
+            (e) => {
+              // A refusal (4xx) still ends on the error card, as long as nothing shows yet.
+              const refusal = e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500;
+              if (refusal && !op.stale() && !this.state.videoStarted()) this.recovery.fail({ thrown: e });
+            },
+          );
+        }
       }
       this.pendingStartTime = startTime ?? 0;
 
@@ -1440,7 +1449,22 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.lastStreamUrl = offlineCheck ?? '';
         this.resolveAudioTarget();
 
-        await this.launchOffline(op, offlineCheck!, startTime);
+        let loadedAt: number | undefined;
+        const from = () => {
+          loadedAt = serverStart === undefined ? startTime : this.edlStartTime(serverStart);
+          this.pendingStartTime = loadedAt ?? 0;
+          return loadedAt;
+        };
+        await this.launchOffline(op, offlineCheck!, from);
+        if (serverAnswer) {
+          const answer = serverAnswer;
+          op.after(async () => {
+            await answer;
+            if (op.stale() || serverStart === undefined || this.state.videoStarted()) return;
+            const at = this.edlStartTime(serverStart) ?? 0;
+            if (Math.abs(at - (loadedAt ?? 0)) > 2) await this.engine?.seek(at);
+          });
+        }
       } else {
         // Await playback-info (kicked off in parallel with media load above)
         requestPlaybackInfo();
@@ -2510,19 +2534,16 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.bufferStartPos = pos;
       } else if (this.wasBuffering && !buffering) {
         // Still frozen once the engine calls it over: keep one episode open until the playhead moves.
-        if (
-          started &&
-          !this.paused() &&
-          this.playheadWatch.carryOver(
+        if (started && !this.paused()) {
+          const carried = this.playheadWatch.carryOver(
             Date.now(),
             this.bufferStartAt,
             this.bufferStartPos,
             pos,
             this.engine?.positionUpdateMs,
-          )
-        ) {
-          this.frozenSince.set(this.bufferStartAt);
-          frozenSince = this.bufferStartAt;
+          );
+          frozenSince = carried ? this.bufferStartAt : this.playheadWatch.frozenSince;
+          this.frozenSince.set(frozenSince);
         }
       }
       this.wasBuffering = buffering;
@@ -3408,9 +3429,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private episodeFinished(): boolean {
     // A pre-roll item reading past 90% must not send "back" to the next episode.
     if (this.preRollActive()) return false;
-    const dur = this.duration();
-    const pos = this.currentTime();
-    return dur > 0 && (pos >= dur - 30 || pos >= dur * 0.9);
+    return videoFinished(this.currentTime(), this.duration());
   }
 
   /** What the shared heartbeat reports for this page, including its final beat after the output is detached. */

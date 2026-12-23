@@ -397,3 +397,54 @@ describe('RecoveryController', () => {
     expect(host.beat).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RecoveryController with a picture that moves', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('drops a parked stall that healed by itself, without a negotiation', async () => {
+    let advancing = false;
+    const { ctl, host, setOnline } = setup({ isAdvancing: () => advancing });
+    ctl.armClock();
+    setOnline(false);
+    await ctl.recoverFromLostSession('stall');
+    advancing = true;
+    setOnline(true);
+    ctl.tickClockWatch();
+    await flush();
+    expect(host.reloadSession).not.toHaveBeenCalled();
+    expect(host.setRecovering).toHaveBeenLastCalledWith(false);
+  });
+
+  it('still reloads a lost session', async () => {
+    const { ctl, host, setOnline } = setup({ isAdvancing: () => true });
+    ctl.armClock();
+    setOnline(false);
+    await ctl.recoverFromLostSession('session_lost');
+    setOnline(true);
+    ctl.tickClockWatch();
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on after a failed reload, which may have stopped the old session', async () => {
+    const reloadSession = vi.fn().mockRejectedValueOnce(new Error('502')).mockResolvedValue('done');
+    const { ctl } = setup({ isAdvancing: () => true, reloadSession });
+    await ctl.recoverFromLostSession('stall');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reloadSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('never ends on the card while the picture moves', async () => {
+    let advancing = true;
+    const { ctl, host } = setup({ isAdvancing: () => advancing, reloadSession: vi.fn(() => new Promise(() => {})) });
+    void ctl.recoverFromLostSession('session_lost');
+    await flush();
+    vi.advanceTimersByTime(60_000);
+    ctl.checkStall();
+    expect(host.showFailure).not.toHaveBeenCalled();
+    advancing = false;
+    ctl.checkStall();
+    expect(host.showFailure).toHaveBeenCalled();
+  });
+});
