@@ -42,6 +42,8 @@ import { LikesApiService, LikedItem } from '../../core/services/api/likes-api.se
 import { StreamingApiService, featuredSupported, type FeaturedItem } from '../../core/services/api/streaming-api.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
+import { OfflineViewService } from '../../core/services/offline-view.service';
+import { DeviceLibraryComponent } from '../../shared/components/device-library/device-library';
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
@@ -194,6 +196,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     TranslatePluralPipe,
     MediaCardComponent,
     DefaultFocusDirective,
+    DeviceLibraryComponent,
     TvRowDirective,
     HeroCarouselComponent,
     TvSelectDirective,
@@ -226,6 +229,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly serverVersion = inject(ServerVersionService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
+  protected readonly offline = inject(OfflineViewService);
   private readonly mediaStart = inject(MediaStartService);
   private readonly socialApi = inject(SocialApiService);
   private readonly likesApi = inject(LikesApiService);
@@ -687,85 +691,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   ngOnInit() {
     this.bindLetterScroll();
     // Subscribe to route param changes (handles initial load + sidebar nav).
-    this.paramSub = this.route.params.subscribe(async (params) => {
-      const rawName = params['libraryName'] as string;
-      if (!rawName) return;
-      const name = decodeURIComponent(rawName);
-      this.libraryName.set(name);
-
-      // Resolve library by name
-      if (!this.allLibraries.length) {
-        this.allLibraries = await this.librariesApi.listMine({ known: true });
-      }
-
-      let lib = this.allLibraries.find((l) => l.name === name);
-      if (!lib) {
-        this.allLibraries = await this.librariesApi.listMine({ force: true }).catch(() => this.allLibraries);
-        lib = this.allLibraries.find((l) => l.name === name);
-      }
-      this.library.set(lib ?? null);
-      if (!lib) {
-        this.stopLoading();
-        return;
-      }
-
-      this.listsGen++;
-      this.seriesList.set([]);
-      this.authorsList.set([]);
-      this.narratorsList.set([]);
-      this.genresList.set([]);
-      this.collectionsList.set([]);
-      this.likesList.set([]);
-      this.suggestionsContinueRaw.set([]);
-      this.suggestionsRecommendations.set([]);
-      this.suggestionsFromFollowing.set([]);
-      // A fresh instance (never cached, or evicted from the reuse cache) has
-      // no attach$ event to trigger keepRouteFresh's own restoreSticky.
-      const scrollKey = this.scrollMemoryKey();
-      if (scrollKey) this.scrollMemory.activate(scrollKey);
-
-      // Restore filters
-      const qp = this.route.snapshot.queryParamMap;
-      const stored = this.loadFilters(lib.name);
-      this.searchQuery.set(qp.get('q') ?? stored['q'] ?? '');
-      this.filterMonitored.set(
-        (qp.get('monitored') ?? stored['monitored'] ?? '') as FilterMonitored,
-      );
-      this.setStatusAndWatched(qp.get('status') ?? stored['status'] ?? '', qp.get('watched') ?? stored['watched'] ?? '');
-      const sortBy = qp.get('sortBy') ?? stored['sortBy'] ?? 'title';
-      this.sortBy.set(this.sortOptions().some((o) => o.value === sortBy) ? sortBy : 'title');
-      this.sortOrder.set(
-        (qp.get('sortOrder') ?? stored['sortOrder'] ?? 'ASC') as SortOrder,
-      );
-      this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? stored[k] ?? ''])));
-      this.advancedFilters.set(advancedFromParams((k) => qp.get(k) ?? stored[k]));
-      // View / genre / collection are navigation state read only from the URL, never persisted filters, so a fresh open lands on `all`.
-      this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
-      this.selectedGenre.set(qp.get('genre') ?? '');
-      const collId = qp.get('collectionId');
-      this.selectedCollectionId.set(collId ? Number(collId) : null);
-
-      // Navigating now would skip the slide that is bringing this page in.
-      const path = this.router.url.split('?')[0];
-      void viewTransitionDone().then(() => {
-        if (this.router.url.split('?')[0] === path) this.syncQueryParams();
-      });
-      await this.load(lib.id);
-      if (scrollKey) this.scrollMemory.restore(scrollKey, this.injector);
-      void this.loadLikes();
-      if (this.hasBooks()) void this.loadBookPeople(lib.id);
-      if (this.viewMode() === 'series') {
-        void this.loadSeries();
-      } else if (this.viewMode() === 'suggestions') {
-        // Deep-link `?view=suggestions` or back-nav with the persisted mode: fetch suggestions alongside the grid.
-        void this.loadSuggestions();
-      } else if (this.viewMode() === 'genres') {
-        void this.loadGenres();
-      } else if (this.viewMode() === 'collections') {
-        void this.loadCollections();
-      } else if (this.viewMode() === 'likes') {
-        void this.loadLikes();
-      }
+    this.paramSub = this.route.params.subscribe((params) => {
+      const raw = params['libraryName'] as string | undefined;
+      if (raw) void this.openLibrary(decodeURIComponent(raw));
     });
 
     // Re-apply state on browser back/forward; the `skipQueryParamSync` flag skips initial load and our own writes.
@@ -800,11 +728,93 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     });
   }
 
+  private async openLibrary(name: string): Promise<void> {
+    this.libraryName.set(name);
+
+    // Resolve library by name
+    if (!this.allLibraries.length) {
+      this.allLibraries = await this.librariesApi.listMine({ known: true });
+    }
+
+    let lib = this.allLibraries.find((l) => l.name === name);
+    if (!lib) {
+      this.allLibraries = await this.librariesApi.listMine({ force: true }).catch(() => this.allLibraries);
+      lib = this.allLibraries.find((l) => l.name === name);
+    }
+    this.library.set(lib ?? null);
+    if (!lib) {
+      this.stopLoading();
+      return;
+    }
+
+    this.listsGen++;
+    this.seriesList.set([]);
+    this.authorsList.set([]);
+    this.narratorsList.set([]);
+    this.genresList.set([]);
+    this.collectionsList.set([]);
+    this.likesList.set([]);
+    this.suggestionsContinueRaw.set([]);
+    this.suggestionsRecommendations.set([]);
+    this.suggestionsFromFollowing.set([]);
+    // A fresh instance (never cached, or evicted from the reuse cache) has
+    // no attach$ event to trigger keepRouteFresh's own restoreSticky.
+    const scrollKey = this.scrollMemoryKey();
+    if (scrollKey) this.scrollMemory.activate(scrollKey);
+
+    // Restore filters
+    const qp = this.route.snapshot.queryParamMap;
+    const stored = this.loadFilters(lib.name);
+    this.searchQuery.set(qp.get('q') ?? stored['q'] ?? '');
+    this.filterMonitored.set(
+      (qp.get('monitored') ?? stored['monitored'] ?? '') as FilterMonitored,
+    );
+    this.setStatusAndWatched(qp.get('status') ?? stored['status'] ?? '', qp.get('watched') ?? stored['watched'] ?? '');
+    const sortBy = qp.get('sortBy') ?? stored['sortBy'] ?? 'title';
+    this.sortBy.set(this.sortOptions().some((o) => o.value === sortBy) ? sortBy : 'title');
+    this.sortOrder.set(
+      (qp.get('sortOrder') ?? stored['sortOrder'] ?? 'ASC') as SortOrder,
+    );
+    this.bookFilters.set(Object.fromEntries(BOOK_FILTER_KEYS.map((k) => [k, qp.get(k) ?? stored[k] ?? ''])));
+    this.advancedFilters.set(advancedFromParams((k) => qp.get(k) ?? stored[k]));
+    // View / genre / collection are navigation state read only from the URL, never persisted filters, so a fresh open lands on `all`.
+    this.viewMode.set((qp.get('view') ?? 'all') as LibraryViewMode);
+    this.selectedGenre.set(qp.get('genre') ?? '');
+    const collId = qp.get('collectionId');
+    this.selectedCollectionId.set(collId ? Number(collId) : null);
+
+    // Navigating now would skip the slide that is bringing this page in.
+    const path = this.router.url.split('?')[0];
+    void viewTransitionDone().then(() => {
+      if (this.router.url.split('?')[0] === path) this.syncQueryParams();
+    });
+    await this.load(lib.id);
+    if (scrollKey) this.scrollMemory.restore(scrollKey, this.injector);
+    void this.loadLikes();
+    if (this.hasBooks()) void this.loadBookPeople(lib.id);
+    if (this.viewMode() === 'series') {
+      void this.loadSeries();
+    } else if (this.viewMode() === 'suggestions') {
+      // Deep-link `?view=suggestions` or back-nav with the persisted mode: fetch suggestions alongside the grid.
+      void this.loadSuggestions();
+    } else if (this.viewMode() === 'genres') {
+      void this.loadGenres();
+    } else if (this.viewMode() === 'collections') {
+      void this.loadCollections();
+    } else if (this.viewMode() === 'likes') {
+      void this.loadLikes();
+    }
+  }
+
   /** Bring the visible library up to date: the grid always, plus whichever tab
    *  is on screen so its SWR cache gets a chance to bring in fresh data. */
   private refreshCurrentView(): void {
     const lib = this.library();
-    if (!lib) return;
+    // A page first opened without the server never resolved its library.
+    if (!lib) {
+      if (this.libraryName()) void this.openLibrary(this.libraryName());
+      return;
+    }
     void this.load(lib.id, true);
     void this.loadLikes();
     if (this.viewMode() === 'suggestions') void this.loadSuggestions();

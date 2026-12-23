@@ -1,11 +1,9 @@
 import { ErrorBadgeComponent } from '../../shared/components/error-badge';
 import { Component, signal, computed, inject, effect } from '@angular/core';
-import { Router } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import type { DownloadTask } from '../../core/services/download-cache.service';
-import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { isPausable, isTransferring } from '../../core/services/download-status';
 import { DownloadNotificationService } from '../../core/services/download-notification.service';
@@ -24,6 +22,7 @@ import { AutoDownloadRuleComponent } from '../../shared/components/auto-download
 import { entryKey } from '../../core/services/downloads-grouping';
 import { DeviceLibraryService } from '../../core/services/device-library.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
+import { MediaStartService } from '../../core/services/media-start.service';
 import { isMediaKind, mediaDetailLink } from '../../core/media-kinds';
 
 const openGroupKeys = signal<ReadonlySet<string>>(new Set());
@@ -50,12 +49,11 @@ export class DownloadsComponent {
 
   private readonly dlManager = inject(DownloadManagerService);
   private readonly library = inject(DeviceLibraryService);
+  private readonly mediaStart = inject(MediaStartService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
-  private readonly router = inject(Router);
   private readonly notif = inject(DownloadNotificationService);
-  private readonly audio = inject(AudioPlayerService);
 
   /** Ids being re-queued, so the button can't be double-tapped into two
    *  downloads of the same file. */
@@ -215,32 +213,6 @@ export class DownloadsComponent {
   }
 
   playOffline(task: DownloadTask) {
-    const { book, media } = task;
-    if (book?.family === 'text') {
-      void this.router.navigate(['/read', task.mediaId, book.itemId]);
-      return;
-    }
-    if (book?.track) {
-      const album = this.items().filter((t) => t.book?.track && t.mediaId === task.mediaId && t.status === 'ready');
-      void this.audio.playTracks(album.map((t) => t.book!.track!), Math.max(0, album.findIndex((t) => t.id === task.id)));
-      return;
-    }
-    if (book) {
-      void this.audio.play({
-        mediaId: task.mediaId,
-        itemId: book.itemId,
-        title: media?.title ?? '',
-        artist: book.artist,
-        coverUrl: book.coverUrl ?? media?.posterUrl,
-      });
-      return;
-    }
-    void this.router.navigate(['/watch', task.mediaFileId], {
-      queryParams: {
-        mediaId: task.mediaId,
-        ...(task.episodeId ? { episodeId: task.episodeId } : {}),
-        offline: '1',
-      },
-    });
+    this.mediaStart.startDownload(task);
   }
 }

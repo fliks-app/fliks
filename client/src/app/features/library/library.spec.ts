@@ -128,7 +128,7 @@ function createHarness(remembered?: number) {
       { provide: SocialApiService, useValue: {} },
       { provide: LikesApiService, useValue: {} },
       { provide: ProfilesService, useValue: {} },
-      { provide: LibrariesApiService, useValue: {} },
+      { provide: LibrariesApiService, useValue: { listMine: vi.fn(async () => []) } },
       {
         provide: BooksApiService,
         useValue: {

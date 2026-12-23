@@ -1,0 +1,48 @@
+<ng-template #card let-tile>
+  <app-media-card
+    selectOnly
+    [kind]="tile.kind"
+    [square]="tile.kind === 'album'"
+    [imageUrl]="tile.posterUrl"
+    [title]="tile.title"
+    [subtitle]="tile.subtitle"
+    [showRating]="false"
+    [progressPercent]="tile.percent"
+    [status]="tile.watched ? 'watched' : null"
+    (clicked)="play(tile)"
+  />
+</ng-template>
+
+<div class="flex flex-col gap-8">
+  @if (!tiles().length) {
+    <app-empty-state icon="download" [title]="'downloads.empty' | translate" />
+  } @else if (layout() === 'grid') {
+    <div class="flex flex-col gap-4">
+      <input type="search" enterkeyhint="search" class="input input-sm w-full max-w-sm rounded-full"
+             [placeholder]="'common.search' | translate" [attr.aria-label]="'common.search' | translate"
+             [ngModel]="query()" (ngModelChange)="query.set($event)" />
+      @if (matches().length) {
+        <div class="grid content-start grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 gap-x-1.5 gap-y-4 sm:gap-4">
+          @for (tile of matches(); track tile.key) {
+            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: tile }" />
+          }
+        </div>
+      } @else {
+        <app-empty-state icon="search" [title]="'library.no_match' | translate: { query: query() }" />
+      }
+    </div>
+  } @else {
+    @for (rail of rails(); track rail.titleKey) {
+      <app-horizontal-scroller [title]="rail.titleKey | translate">
+        @for (tile of rail.tiles; track tile.key) {
+          <div class="shrink-0 w-28 sm:w-32 lg:w-40">
+            <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: tile }" />
+          </div>
+        }
+      </app-horizontal-scroller>
+    }
+  }
+  @if (offline.deviceOnly()) {
+    <button type="button" class="btn btn-ghost self-center" (click)="offline.showEverything()">{{ 'home.show_everything' | translate }}</button>
+  }
+</div>

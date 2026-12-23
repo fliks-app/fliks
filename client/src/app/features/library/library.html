@@ -1,3 +1,6 @@
+@if (offline.deviceOnly()) {
+  <app-device-library layout="grid" [kinds]="library()?.mediaTypes ?? null" />
+} @else {
 <div
   [appDefaultFocus]="defaultFocus()"
   [focusKey]="'library-' + (library()?.id ?? '')"
@@ -183,7 +186,9 @@
           }
         </div>
       } @else if (list.all().length === 0) {
-        @if (noMatch()) {
+        @if (offline.active()) {
+          <app-empty-state icon="cloud-off" [title]="'media_detail.unreachable_title' | translate" />
+        } @else if (noMatch()) {
           <app-empty-state icon="search"
             [title]="(searchQuery() ? 'library.no_match' : 'library.no_match_filters') | translate: { query: searchQuery() }">
             <button type="button" class="btn btn-ghost" (click)="clearSearchAndFilters()">{{ 'library.clear_filters' | translate }}</button>
@@ -637,3 +642,4 @@
   }
   </div>
 </div>
+}

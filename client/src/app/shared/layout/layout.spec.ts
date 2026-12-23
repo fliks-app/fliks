@@ -161,7 +161,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
           connected: () => true,
         },
       },
-      { provide: DownloadManagerService, useValue: {} },
+      { provide: DownloadManagerService, useValue: { tasks: () => [] } },
       { provide: NavigationHistoryService, useValue: { resetNavHistory: () => {} } },
       { provide: AddToPlaylistService, useValue: { request: () => null, clear: () => {} } },
       { provide: RecommendService, useValue: { request: () => null, clear: () => {} } },

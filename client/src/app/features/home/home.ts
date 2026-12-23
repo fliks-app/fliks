@@ -11,6 +11,8 @@ import { MediaService, Media, CalendarEntry } from '../../core/services/api/medi
 import { StreamingApiService, ContinueWatchingItem, RecommendationItem, FeaturedItem, featuredSupported } from '../../core/services/api/streaming-api.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
+import { OfflineViewService } from '../../core/services/offline-view.service';
+import { DeviceLibraryComponent } from '../../shared/components/device-library/device-library';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
 import { PlaylistsApiService, Playlist } from '../../core/services/api/playlists-api.service';
 import { LikesApiService, LikedItem, LikeTarget } from '../../core/services/api/likes-api.service';
@@ -88,6 +90,7 @@ import type { MediaType } from '../../core/enums/media-type.enum';
     RequestCardComponent,
     RequestDeclineModalComponent,
     DownloadDetailModalComponent,
+    DeviceLibraryComponent,
   ],
   templateUrl: './home.html',
 })
@@ -98,6 +101,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   private readonly streamingApi = inject(StreamingApiService);
   private readonly serverVersion = inject(ServerVersionService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
+  protected readonly offline = inject(OfflineViewService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
   private readonly mediaStart = inject(MediaStartService);
@@ -264,7 +268,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   );
 
   /** The carousel holds its place until its picks answer; an empty answer gives the place back. */
-  protected readonly showHero = computed(() => this.heroVisible() && (!this.featuredLoaded() || this.featured().length > 0));
+  protected readonly showHero = computed(() => !this.offline.deviceOnly() && this.heroVisible() && (!this.featuredLoaded() || this.featured().length > 0));
   /** Wherever the top bar shows, the carousel picture runs under it, so home is a hero page from its first frame. */
   readonly heroChrome = computed(() =>
     this.showHero() && this.navbar.mobileNavbarVisible() ? { host: this.heroHost, brand: true } : null,

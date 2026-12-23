@@ -12,7 +12,7 @@ export const CORE_NAV_CONTRIBUTIONS: readonly UiContribution[] = [
   { id: 'core.search', slot: 'nav.main', weight: 200, labelKey: 'search.title', icon: 'search', action: { kind: 'route', path: '/search' } },
   { id: 'core.live_tv', slot: 'nav.main', weight: 900, labelKey: 'liveTv.title', icon: 'tv', when: ['hasPermission:livetv.read', 'liveTv'], action: { kind: 'route', path: '/live-tv' } },
   { id: 'core.playlists', slot: 'nav.main', weight: 2000, labelKey: 'nav.playlists', icon: 'list-video', action: { kind: 'route', path: '/playlists' } },
-  { id: 'core.downloads', slot: 'nav.main', weight: 2100, labelKey: 'downloads.title', icon: 'download', when: [not('isTv')], action: { kind: 'route', path: '/downloads' } },
+  { id: 'core.downloads', slot: 'nav.main', weight: 2100, labelKey: 'downloads.title', icon: 'download', badge: 'activeDownloads', when: [not('isTv')], action: { kind: 'route', path: '/downloads' } },
   { id: 'core.history', slot: 'nav.main', weight: 2200, labelKey: 'nav.history', icon: 'history', action: { kind: 'route', path: '/history' } },
 
   { id: 'core.requests', slot: 'nav.acquisition', weight: 100, labelKey: 'nav.requests', icon: 'clipboard-list', badge: 'pendingRequests', tone: 'danger', when: [not('isTv'), 'hasPermission:requests.create'], action: { kind: 'route', path: '/requests' } },

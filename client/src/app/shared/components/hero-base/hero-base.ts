@@ -21,12 +21,13 @@ export function heroDesktopLayout() {
   const mdUp = mediaQuerySignal(MD_BREAKPOINT_QUERY);
   return computed(() => device.isTv() || mdUp());
 }
+import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 /** The hero every title page shares, library or preview: cover or fanart, title, facts row, synopsis and the slots a page fills.
  *  Slots: `heroMeta` (before the meta row), `heroTags` (after it), `heroActions` (the button row), `heroStatus` (under it), and the default one. */
 @Component({
   selector: 'app-hero-base',
-  imports: [HeroMetaRowComponent, RouterLink, ResolveUrlPipe, TranslatePipe, SpoilerDirective, TvRowDirective, HeroPosterComponent, MobileFanartHeroComponent, SynopsisComponent],
+  imports: [CachedSrcDirective, HeroMetaRowComponent, RouterLink, ResolveUrlPipe, TranslatePipe, SpoilerDirective, TvRowDirective, HeroPosterComponent, MobileFanartHeroComponent, SynopsisComponent],
   templateUrl: './hero-base.html',
   host: { class: 'block' },
 })
