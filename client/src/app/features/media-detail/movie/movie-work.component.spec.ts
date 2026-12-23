@@ -89,24 +89,9 @@ describe('MovieWorkComponent', () => {
     const request = { mediaFileId: 7, quality: '720p', unwatchedOnly: false };
     const download = (c: object) => (c as { onDownload(ev: typeof request): Promise<void> }).onDownload(request);
 
-    it('deletes the downloaded copy, then creates the new quality', async () => {
-      const calls: string[] = [];
+    it('only creates: the manager replaces the older copy once the new one has its session', async () => {
       const ready = { id: 5, mediaFileId: 7, quality: '1080p', status: 'ready', progress: 100 };
-      const manager = {
-        tasks: signal([ready]),
-        refreshArtwork: vi.fn(),
-        deleteDownload: vi.fn(async () => void calls.push('delete')),
-        createDownload: vi.fn(async () => void calls.push('create')),
-      };
-      const { c } = render(BASE_MOVIE, { downloadManager: manager });
-      await download(c);
-
-      expect(manager.deleteDownload).toHaveBeenCalledWith(ready);
-      expect(calls).toEqual(['delete', 'create']);
-    });
-
-    it('only creates when nothing is downloaded', async () => {
-      const manager = { tasks: signal([]), refreshArtwork: vi.fn(), deleteDownload: vi.fn(), createDownload: vi.fn(async () => {}) };
+      const manager = { tasks: signal([ready]), deleteDownload: vi.fn(), createDownload: vi.fn(async () => {}) };
       const { c } = render(BASE_MOVIE, { downloadManager: manager });
       await download(c);
 

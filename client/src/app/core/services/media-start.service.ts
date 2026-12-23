@@ -152,7 +152,7 @@ export class MediaStartService {
     });
   }
 
-  /** Plays a download from its copy on this device, without asking the server. */
+  /** Plays a download. A finished one without asking the server; an unfinished one as its title page would. */
   startDownload(task: DownloadTask): void {
     const { book, media } = task;
     if (book?.family === 'text') {
@@ -178,7 +178,7 @@ export class MediaStartService {
       queryParams: {
         mediaId: task.mediaId,
         ...(task.episodeId ? { episodeId: task.episodeId } : {}),
-        offline: '1',
+        ...(task.status === 'ready' ? { offline: '1' } : {}),
       },
     });
   }

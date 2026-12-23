@@ -7,6 +7,7 @@ import { MediaDetailSeasonsComponent } from './media-detail-seasons.component';
 import { Episode, Media, Season } from '../../../../core/services/api/media.service';
 import { PlayableMediaService } from '../../../../core/services/playable-media.service';
 import { AddToPlaylistService } from '../../../../core/services/add-to-playlist.service';
+import { DownloadActionsService } from '../../../../core/services/download-actions.service';
 import { DownloadManagerService } from '../../../../core/services/download-manager.service';
 import { TvService } from '../../../../core/services/tv.service';
 import { ServerVersionService } from '../../../../core/services/server-version.service';
@@ -87,6 +88,7 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: DownloadManagerService, useValue: { tasks: signal([]) } },
+      { provide: DownloadActionsService, useValue: {} },
       { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
       { provide: AuthService, useValue: { hasPermission: () => false, sharingDisabled: () => false } },
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false } },

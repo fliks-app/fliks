@@ -13,9 +13,9 @@ import {
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { DownloadManagerService } from '../../../../core/services/download-manager.service';
-import { ConfirmationService } from '../../../../core/services/confirmation.service';
-import type { CardDownloadState } from '../../../../shared/components/media-card/media-card';
 import { isActive } from '../../../../core/services/download-status';
+import { DownloadActionsService } from '../../../../core/services/download-actions.service';
+import { DownloadStatusComponent } from '../../../../shared/components/download-status/download-status';
 import type { DownloadTask } from '../../../../core/services/download-cache.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -63,6 +63,7 @@ import { AcquisitionLineComponent } from '../../../../shared/components/acquisit
 import { AcquisitionStatusComponent } from '../../../../shared/components/acquisition-status/acquisition-status';
 import { needsAttention, packActive, packWorth, type AcquisitionView } from '../../../../shared/utils/acquisition-status';
 import type { SeriesAcquisition } from '../../series-acquisition';
+import { NO_DOWNLOADS, splitDownloads, type TitleDownloads } from '../../../../core/utils/player.utils';
 
 const LS_EPISODE_VIEW = 'fliks.mediaDetail.episodeView';
 
@@ -82,7 +83,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent],
+  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent, DownloadStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {
@@ -99,7 +100,7 @@ export class MediaDetailSeasonsComponent {
   private readonly device = inject(DeviceService);
   private readonly displaySettings = inject(DisplaySettingsService);
   private readonly downloads = inject(DownloadManagerService);
-  private readonly confirmation = inject(ConfirmationService);
+  private readonly downloadActions = inject(DownloadActionsService);
   private readonly acquisitionViews = inject(AcquisitionViewService);
   readonly media = input.required<Media>();
   /** The acquisition facts of each season and episode, built by the page. */
@@ -327,20 +328,29 @@ export class MediaDetailSeasonsComponent {
     this.selectedEpisodeIds.set(new Set());
   }
 
-  /** Latest non-failed download of each episode of this series; empty on TV, which has no offline downloads. */
-  private readonly episodeTasks = computed(() => {
-    const map = new Map<number, DownloadTask>();
-    if (this.tv.isTv()) return map;
-    const mediaId = this.media().id;
-    for (const t of this.downloads.tasks()) {
-      if (t.mediaId === mediaId && t.episodeId != null && t.status !== 'failed') map.set(t.episodeId, t);
+  /** Downloads of each episode of this series; empty on TV, which has no offline downloads. */
+  private readonly episodeDownloads = computed(() => {
+    const mine = new Map<number, DownloadTask[]>();
+    if (!this.tv.isTv()) {
+      const mediaId = this.media().id;
+      for (const t of this.downloads.tasks()) {
+        if (t.mediaId === mediaId && t.episodeId != null) mine.set(t.episodeId, [...(mine.get(t.episodeId) ?? []), t]);
+      }
     }
-    return map;
+    return new Map([...mine].map(([id, tasks]) => [id, splitDownloads(tasks)]));
   });
 
-  downloadStateOf(ep: Episode): CardDownloadState | null {
-    const t = this.episodeTasks().get(ep.id);
-    return t ? { status: t.status, progress: t.progress } : null;
+  /** The selected season's downloads while one of them is unfinished. */
+  readonly seasonDownloads = computed(() => {
+    const tasks = (this.selectedSeason()?.episodes ?? []).flatMap((e) => {
+      const { copy, pending } = this.downloadOf(e);
+      return pending ?? copy ?? [];
+    });
+    return tasks.some((t) => t.status !== 'ready') ? tasks : [];
+  });
+
+  downloadOf(ep: Episode): TitleDownloads {
+    return this.episodeDownloads().get(ep.id) ?? NO_DOWNLOADS;
   }
 
   episodeActions(season: Season, ep: Episode): CardAction[] {
@@ -348,24 +358,17 @@ export class MediaDetailSeasonsComponent {
       ? [{ labelKey: 'media_detail.edit_details', icon: 'pencil', run: () => this.editor.open({ kind: 'episode', media: this.media(), season, episode: ep }) }]
       : [];
     if (this.tv.isTv() || !ep.hasFile) return edit;
-    const task = this.episodeTasks().get(ep.id);
-    if (!task) return [...edit, { labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
-    if (isActive(task.status)) return edit;
-    return [...edit, { labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.deleteDownload(task) }];
+    const { copy, pending } = this.downloadOf(ep);
+    const mine = [copy, pending].filter((t) => t !== null);
+    if (!mine.length) return [...edit, { labelKey: 'downloads.download', icon: 'download', run: () => this.downloadEpisode.emit({ season, episode: ep }) }];
+    if (!copy && isActive(pending!.status)) return edit;
+    const remove: CardAction = { labelKey: 'downloads.delete_download', icon: 'trash-2', tone: 'danger', run: () => void this.downloadActions.remove(mine) };
+    if (pending?.status !== 'failed') return [...edit, remove];
+    return [...edit, { labelKey: 'downloads.retry', icon: 'rotate-ccw', run: () => void this.downloadActions.run('retry', [pending]) }, remove];
   }
 
   editSeason(season: Season): void {
     this.editor.open({ kind: 'season', media: this.media(), season });
-  }
-
-  private async deleteDownload(task: DownloadTask) {
-    const confirmed = await this.confirmation.confirm({
-      title: this.translate.instant('common.confirm'),
-      message: this.translate.instant('downloads.confirm_delete'),
-      confirmLabel: this.translate.instant('common.delete'),
-      variant: 'danger',
-    });
-    if (confirmed) await this.downloads.deleteDownload(task);
   }
 
   toggleSelected(ep: Episode) {

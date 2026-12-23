@@ -353,7 +353,7 @@ export class DownloadManagerService {
         return;
       }
       // The copy this one replaces goes only now: a wait of hours must not lose it.
-      if (this.video.onePerFile && wanted()) {
+      if (wanted()) {
         for (const prev of this.cache.load().filter((t) => t.mediaFileId === task.mediaFileId && t.id < id)) await this.deleteDownload(prev);
       }
       const held = wanted();

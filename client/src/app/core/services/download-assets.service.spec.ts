@@ -69,12 +69,19 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
     ],
   });
   const service = TestBed.inject(DownloadAssetsService);
+  const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne');
   await service.fetch(5);
-  return { service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0], hasThumbnails, getTimeline, ensureStreamToken };
+  return { getOne, service, task: saved[0], stored: saved[0]?.offlineSubtitles ?? [], fetched, deleted, current: () => saved[0], hasThumbnails, getTimeline, ensureStreamToken };
 }
 
 describe('DownloadAssetsService', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  // A title removed from the server keeps its copy: no "not found" toast for it.
+  it('looks the title up without reporting a failure', async () => {
+    const { getOne } = await fetchAssets([]);
+    expect(getOne).toHaveBeenCalledWith(expect.anything(), { silent: true });
+  });
 
   it('fetches again only what an earlier pass missed', async () => {
     const rows = [1, 2].map((id) => ({ id, mediaFileId: 9, language: 'en', relativePath: 'a.srt', streamIndex: null, codec: 'subrip' }));

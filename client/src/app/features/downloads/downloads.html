@@ -10,12 +10,20 @@
           (change)="toggleSelected(task.id)"
         />
       }
-      @if (poster) {
-        <div class="w-16 h-24 shrink-0 rounded overflow-hidden bg-base-300">
-          @if (task.media?.posterUrl) {
-            <img [cachedSrc]="task.media!.posterUrl | resolveUrl:'thumb'" [alt]="task.media!.title" class="w-full h-full object-cover" />
-          }
-        </div>
+      @if (!task.book) {
+        @let at = progressFor(task);
+        <app-media-card
+          [aspect]="poster ? 'portrait' : 'landscape'"
+          [widthClass]="poster ? 'w-16 shrink-0' : 'w-24 shrink-0'"
+          [imageUrl]="task.media?.posterUrl ?? null"
+          [title]="task.episodeLabel ?? task.media?.title ?? ''"
+          [link]="detailRoute(task)"
+          [status]="at.watched ? 'watched' : null"
+          [progressPercent]="at.watched ? 0 : at.percent"
+          [posterMorph]="false"
+          [showRating]="false"
+          [hideCaption]="true"
+        />
       }
 
       <div class="flex-1 min-w-0">
@@ -26,72 +34,10 @@
           <a class="block truncate hover:underline {{ poster ? 'text-sm text-base-content/60' : 'font-medium text-base' }}"
              [routerLink]="detailRoute(task)">{{ task.episodeLabel }}</a>
         }
-        <div class="flex items-center justify-between gap-2 mt-0.5">
-          <div class="min-w-0">
-            <p class="text-sm text-base-content/60">
-              {{ task.quality }}@if (task.sizeBytes) { · {{ formatBytes(task.sizeBytes) }} }
-            </p>
-            @if (task.status === 'failed') {
-              <div class="flex items-center gap-1 mt-1 text-error text-sm">
-                <svg [lucideIcon]="icons.AlertCircle" class="h-4 w-4"></svg>
-                <app-error-badge [label]="'downloads.failed' | translate" [badgeClass]="null" />
-              </div>
-            } @else if (task.status === 'ready') {
-              <span class="badge badge-sm badge-success mt-1">{{ 'downloads.ready' | translate }}</span>
-            }
-          </div>
-          @if (!selectMode()) {
-            <div class="flex items-center gap-1 shrink-0">
-              @if (task.status === 'ready') {
-                <button class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'player.play' | translate" (click)="playOffline(task)">
-                  <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
-                </button>
-              } @else if (task.status === 'paused') {
-                <button class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'downloads.resume' | translate" (click)="resumeItem(task)">
-                  <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
-                </button>
-              } @else if (isPausable(task)) {
-                <button class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'downloads.pause' | translate" (click)="pauseItem(task)">
-                  <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
-                </button>
-              }
-              @if (task.status === 'failed') {
-                <button
-                  class="btn btn-ghost btn-sm btn-square"
-                  [disabled]="retrying().has(task.id)"
-                  [attr.aria-label]="'downloads.retry' | translate"
-                  [title]="'downloads.retry' | translate"
-                  (click)="retryItem(task)"
-                >
-                  @if (retrying().has(task.id)) {
-                    <span class="loading loading-spinner loading-xs"></span>
-                  } @else {
-                    <svg [lucideIcon]="icons.RotateCcw" class="h-4 w-4"></svg>
-                  }
-                </button>
-              }
-              <button class="btn btn-ghost btn-sm btn-square text-error" [attr.aria-label]="'common.delete' | translate" (click)="deleteItem(task)">
-                <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-              </button>
-            </div>
-          }
-        </div>
+        <p class="text-sm text-base-content/60 mb-1">{{ task.quality }}</p>
+        <app-download-status [tasks]="[task]" [controls]="!selectMode()" />
       </div>
     </div>
-    @if (task.status === 'queued') {
-      <progress class="progress progress-info w-full h-1.5 mt-2"></progress>
-      <p class="text-sm text-base-content/60 mt-1">{{ 'downloads.queued' | translate }}</p>
-    } @else if (task.status === 'paused' || task.status === 'waiting_wifi' || task.status === 'waiting_network') {
-      <progress class="progress w-full h-1.5 mt-2" [value]="task.progress" max="100"></progress>
-      <p class="flex justify-between gap-2 text-sm text-base-content/60 mt-1">
-        <span class="truncate">{{ 'downloads.' + task.status | translate }}</span><span class="tabular-nums">{{ task.progress }}%</span>
-      </p>
-    } @else if (isTransferring(task)) {
-      <progress class="progress progress-info w-full h-1.5 mt-2" [value]="task.progress" max="100"></progress>
-      <p class="flex justify-between gap-2 text-sm text-base-content/60 mt-1">
-        <span class="truncate">{{ 'downloads.downloading' | translate }}</span><span class="tabular-nums">{{ task.progress }}%</span>
-      </p>
-    }
   </div>
 </ng-template>
 
