@@ -26,7 +26,7 @@ pub(crate) use item::audio_parts_of_file;
 pub(crate) use media_jobs::{enqueue_sprite, scan_file, sprite_file};
 pub use routes::{
     __path_delete_session, __path_edl, __path_effective_settings, __path_gpus, __path_hw_accel,
-    __path_keyframes, __path_qualities, __path_tonemap_algos,
+    __path_keyframes, __path_qualities, __path_timeline, __path_tonemap_algos,
 };
 pub(crate) use scan::{
     keep_now as keep_scan, reprobe_task, scan_done, scan_now, schedule_under, spawn_scan,
@@ -96,6 +96,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/stream/info/gpus", get(routes::gpus))
         .route("/api/stream/{mediaFileId}/edl", get(routes::edl))
+        .route("/api/stream/{mediaFileId}/timeline", get(routes::timeline))
         .route(
             "/api/stream/{mediaFileId}/keyframes",
             get(routes::keyframes),
