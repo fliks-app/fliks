@@ -201,7 +201,6 @@ public class DownloadNotificationPlugin extends Plugin {
                 }
             }
             DownloadManager dm = FlixDownloadUtil.getDownloadManager(getContext());
-            int notMet = dm.getNotMetRequirements();
             if (dm.isInitialized()) {
                 for (Download dl : dm.getCurrentDownloads()) {
                     byId.put(dl.request.id, dl);
@@ -210,7 +209,7 @@ public class DownloadNotificationPlugin extends Plugin {
 
             JSArray arr = new JSArray();
             for (Download dl : byId.values()) {
-                arr.put(FlixDownloadUtil.describe(getContext(), dl, notMet));
+                arr.put(FlixDownloadUtil.describe(getContext(), dl));
             }
             JSObject result = new JSObject();
             result.put("downloads", arr.toString());
