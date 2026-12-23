@@ -24,16 +24,38 @@ describe('durable storage on a native app', () => {
     await loadDurable();
   });
 
-  it('moves the localStorage copy, dropped only once a later start finds it stored', async () => {
+  it('moves the localStorage copy, dropped once a start finds both equal', async () => {
     localStorage.setItem(KEY, '[1]');
     await loadDurable();
-    expect([native.get(KEY), readDurable(KEY)]).toEqual(['[1]', '[1]']);
-    // The write may not have reached the disk yet: both are kept.
-    writeDurable(KEY, '[1,2]');
-    expect(localStorage.getItem(KEY)).toBe('[1,2]');
+    expect([native.get(KEY), readDurable(KEY), localStorage.getItem(KEY)]).toEqual(['[1]', '[1]', '[1]']);
     await loadDurable();
     expect(localStorage.getItem(KEY)).toBeNull();
-    expect(readDurable(KEY)).toBe('[1,2]');
+    expect(readDurable(KEY)).toBe('[1]');
+  });
+
+  it('prefers the localStorage copy over an older native value, for one more start', async () => {
+    native.set(KEY, '[1]');
+    localStorage.setItem(KEY, '[1,2]');
+    await loadDurable();
+    expect([readDurable(KEY), native.get(KEY), localStorage.getItem(KEY)]).toEqual(['[1,2]', '[1,2]', '[1,2]']);
+  });
+
+  it('takes the native value when the localStorage copy is gone or unreadable', async () => {
+    native.set(KEY, '[1]');
+    await loadDurable();
+    expect(readDurable(KEY)).toBe('[1]');
+    localStorage.setItem(KEY, '[1');
+    await loadDurable();
+    expect([readDurable(KEY), native.get(KEY)]).toEqual(['[1]', '[1]']);
+  });
+
+  it('does not bring back a list emptied while both copies exist', async () => {
+    localStorage.setItem(KEY, '[1]');
+    await loadDurable();
+    writeDurable(KEY, '[]');
+    expect([native.get(KEY), localStorage.getItem(KEY)]).toEqual(['[]', '[]']);
+    await loadDurable();
+    expect([readDurable(KEY), localStorage.getItem(KEY)]).toEqual(['[]', null]);
   });
 
   it('keeps the stored value when a write fails, and writes again on the next change', async () => {
@@ -53,5 +75,22 @@ describe('durable storage on a native app', () => {
     writeDurable(KEY, '[]');
     expect(native.get(KEY)).toBe('[1]');
     expect(durableKeys('fliks.downloads.cache.')).toBeNull();
+  });
+
+  it('starts without the store past the limit, and ignores the late answer', async () => {
+    vi.useFakeTimers();
+    let answer!: (v: { keys: string[] }) => void;
+    vi.mocked(Preferences.keys).mockReturnValue(new Promise((r) => (answer = r)));
+    native.set(KEY, '[1]');
+    localStorage.setItem(KEY, '[1,2]');
+    const load = loadDurable();
+    await vi.advanceTimersByTimeAsync(3000);
+    await load;
+    answer({ keys: [KEY] });
+    await vi.advanceTimersByTimeAsync(0);
+    writeDurable(KEY, '[]');
+    expect([native.get(KEY), localStorage.getItem(KEY)]).toEqual(['[1]', '[1,2]']);
+    expect(durableKeys('fliks.downloads.cache.')).toBeNull();
+    vi.useRealTimers();
   });
 });

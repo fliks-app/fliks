@@ -107,10 +107,13 @@ export async function removePreference(key: string): Promise<void> {
 }
 
 /** The download list, offline positions and automatic-download rules: a full disk can wipe the WebView's
- *  localStorage, so native apps keep them in `Preferences`, loaded once and then read from memory. */
+ *  localStorage, so native apps keep them in `Preferences`, loaded once and then read from memory.
+ *  Unlike `writePreference`, a rejected write keeps the stored value: a stale list beats a lost one. */
 const DURABLE_PREFIXES = ['fliks.downloads.cache.', 'fliks.offline.', 'fliks.series.autoDownload.', 'fliks.playlists.autoDownload'];
+/** How long the start waits for `Preferences`. */
+const LOAD_LIMIT_MS = 3000;
 const durable = new Map<string, string>();
-/** 'local' until a native app has loaded `Preferences`; 'unreadable' writes nothing. */
+/** 'local' until a native app has loaded `Preferences`; 'unreadable' writes nothing and lists nothing. */
 let store: 'local' | 'native' | 'unreadable' = 'local';
 
 const isDurable = (key: string) => DURABLE_PREFIXES.some((p) => key.startsWith(p));
@@ -119,30 +122,52 @@ function localKeys(): string[] {
   return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(isDurable);
 }
 
-/** Runs before the app boots. A localStorage copy is dropped only on a later start that finds the value
- *  stored natively: a write reports success before it reaches the disk. */
+function parses(value: string): boolean {
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readNative(): Promise<[string, string][]> {
+  const found: [string, string][] = [];
+  for (const key of (await Preferences.keys()).keys.filter(isDurable)) {
+    const { value } = await Preferences.get({ key });
+    if (value !== null) found.push([key, value]);
+  }
+  return found;
+}
+
+/** Runs before the app boots, and never holds or fails the start. */
 export async function loadDurable(): Promise<void> {
   durable.clear();
   store = 'local';
   if (!Capacitor.isNativePlatform()) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    for (const key of (await Preferences.keys()).keys.filter(isDurable)) {
-      const { value } = await Preferences.get({ key });
-      if (value !== null) durable.set(key, value);
-    }
+    // Nothing is touched until every key has answered, so an answer past the limit changes nothing.
+    const found = await Promise.race([
+      readNative(),
+      new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), LOAD_LIMIT_MS))),
+    ]);
+    for (const [key, value] of found) durable.set(key, value);
+    // A localStorage copy wins until a start finds both equal: a native write reports success before the disk has it.
     for (const key of localKeys()) {
-      if (durable.has(key)) {
-        localStorage.removeItem(key);
-      } else {
-        const value = localStorage.getItem(key)!;
-        durable.set(key, value);
-        void Preferences.set({ key, value }).catch(() => {});
+      const old = localStorage.getItem(key)!;
+      if (old === durable.get(key)) localStorage.removeItem(key);
+      else if (parses(old)) {
+        durable.set(key, old);
+        void Preferences.set({ key, value: old }).catch(() => {});
       }
     }
     store = 'native';
   } catch (e) {
-    console.warn('[storage] unreadable', e);
+    console.warn('[storage] not read', e);
     store = 'unreadable';
+  } finally {
+    clearTimeout(timer);
   }
 }
 
