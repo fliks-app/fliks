@@ -38,9 +38,10 @@
   </div>
 </ng-template>
 
-<ng-template #libraryRow let-task let-poster="poster" let-title="title" let-subtitle="subtitle">
-  <div class="card bg-panel shadow-sm border border-panel-edge p-3">
-    <div class="flex gap-3 items-center">
+<ng-template #libraryRow let-task let-poster="poster" let-title="title" let-subtitle="subtitle" let-nested="nested">
+  <!-- On a phone, a row inside a season drops its own card: two paddings leave the text no room. -->
+  <div class="card bg-panel shadow-sm border border-panel-edge p-3" [class]="nested ? 'max-sm:border-0 max-sm:px-0 max-sm:shadow-none' : ''">
+    <div class="flex gap-2 sm:gap-3 items-center">
       @if (selectMode()) {
         <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0" [checked]="selectedIds().has(task.id)"
                [attr.aria-label]="title" (change)="toggleSelected(task.id)" />
@@ -57,14 +58,16 @@
         <span class="block break-words text-sm text-base-content/60">{{ subtitle }}</span>
       </button>
       @if (!selectMode()) {
-        @if (detailRoute(task); as route) {
-          <a class="btn btn-ghost btn-sm btn-square" [routerLink]="route" [attr.aria-label]="'downloads.details' | translate" [title]="'downloads.details' | translate">
-            <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
-          </a>
-        }
-        <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.delete' | translate" [title]="'common.delete' | translate" (click)="remove([task])">
-          <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
-        </button>
+        <div class="flex flex-col gap-2 sm:flex-row sm:gap-3">
+          @if (detailRoute(task); as route) {
+            <a class="btn btn-ghost btn-sm btn-square" [routerLink]="route" [attr.aria-label]="'downloads.details' | translate" [title]="'downloads.details' | translate">
+              <svg [lucideIcon]="icons.Info" class="h-4 w-4"></svg>
+            </a>
+          }
+          <button type="button" class="btn btn-ghost btn-sm btn-square" [attr.aria-label]="'common.delete' | translate" [title]="'common.delete' | translate" (click)="remove([task])">
+            <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+          </button>
+        </div>
       }
     </div>
   </div>
@@ -228,7 +231,7 @@
                   <app-collapse [open]="seasonOpen">
                     <div class="flex flex-col gap-2">
                       @for (task of season.tasks; track task.id) {
-                        <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: false, title: task.episodeLabel ?? show.title, subtitle: subtitle(task) }" />
+                        <ng-container *ngTemplateOutlet="libraryRow; context: { $implicit: task, poster: false, title: task.episodeLabel ?? show.title, subtitle: subtitle(task), nested: true }" />
                       }
                     </div>
                   </app-collapse>

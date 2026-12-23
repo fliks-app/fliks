@@ -792,7 +792,8 @@ export function downloadFor(tasks: readonly DownloadTask[], mediaFileId: number,
 export function remainingLabel(remainingSeconds: number, translate: TranslateService): string | null {
   const rem = Math.floor(remainingSeconds);
   if (rem <= 0) return null;
-  return `${hoursMinutes(rem)} ${translate.instant('media_info.remaining')}`;
+  // No-break spaces: a narrow row wraps the whole label, never inside it.
+  return `${hoursMinutes(rem)} ${translate.instant('media_info.remaining')}`.replaceAll(' ', '\u00a0');
 }
 
 /** "1h05" or "12min". */
