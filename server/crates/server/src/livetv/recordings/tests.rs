@@ -336,6 +336,86 @@ async fn the_connection_taken_ends_every_viewer_on_it(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_recording_the_engine_leaves_without_a_connection_takes_one(pool: PgPool) {
+    let w = world(pool).await;
+    let id = w.running().await;
+    assert!(w.open(w.b, "s1", SELF).await.is_ok());
+    let recording = w.posted()[0]["capacityToken"].clone();
+    let viewer = session::peek(&w.c.st)
+        .1
+        .into_iter()
+        .find(|h| recording != h.0.as_str())
+        .expect("the viewer's hold")
+        .0;
+    w.c.fake.script(
+        "DELETE",
+        &format!("/v1/live/pipes/{viewer}"),
+        vec![status(200)],
+    );
+    let snap = json!({"recordingId": id.to_string(), "channelId": w.a.to_string(),
+        "capacityToken": recording, "connection": null, "upstream": 0, "upstreamUrl": "http://h/a.ts",
+        "upstreamPriority": 0, "tags": {}, "state": "retrying", "reason": null, "parts": 1, "bytes": 0.0});
+    w.c.fake.script("GET", LIST, vec![ok(json!([snap]))]);
+    w.pass().await;
+    for _ in 0..100 {
+        if w.posted().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(w.c.fake.seen("DELETE", &format!("{LIST}/{id}")).len(), 1);
+    let pipe = w.c.fake.seen("DELETE", &format!("/v1/live/pipes/{viewer}"));
+    assert_eq!(pipe.len(), 1);
+    assert_eq!(w.posted().len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_recordings_starting_together_take_two_viewers(pool: PgPool) {
+    let w = world(pool).await;
+    sqlx::query(r#"UPDATE livetv_sources SET "maxStreams" = 2 WHERE id = $1"#)
+        .bind(w.src)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    assert!(w.open(w.b, "s1", SELF).await.is_ok());
+    assert!(w.open(w.b, "s2", SELF).await.is_ok());
+    let viewers: Vec<String> = session::peek(&w.c.st).1.into_iter().map(|h| h.0).collect();
+    for token in &viewers {
+        w.c.fake.script(
+            "DELETE",
+            &format!("/v1/live/pipes/{token}"),
+            vec![status(200)],
+        );
+    }
+    for (channel, key) in [(w.a, "a"), (w.b, "b")] {
+        let starts = w.programme(key, -1, 30, "Show").await;
+        w.record(channel, starts).await;
+    }
+    w.pass().await;
+    for _ in 0..100 {
+        if w.posted().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    for token in &viewers {
+        let ended = w.c.fake.seen("DELETE", &format!("/v1/live/pipes/{token}"));
+        assert_eq!(ended.len(), 1);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_running_recording_takes_the_corrected_start(pool: PgPool) {
+    let w = world(pool).await;
+    let id = w.running().await;
+    w.clear_guide().await;
+    let earlier = w.programme("a", -3, 30, "Show").await;
+    schedule::guide_changed(&w.c.st).await;
+    let row = w.row(id).await;
+    assert_eq!((row.starts_at, row.state.as_str()), (earlier, "recording"));
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_passes_at_once_open_once(pool: PgPool) {
     let w = world(pool).await;
     let starts = w.programme("a", -1, 30, "Show").await;

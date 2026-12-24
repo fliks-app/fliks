@@ -196,6 +196,8 @@ struct Inner {
     viewers: HashMap<String, Viewer>,
     holds: HashMap<String, Hold>,
     releases: Releases,
+    /// Viewers' holds a recording is ending: no second one picks them.
+    ending: HashSet<String>,
 }
 
 /// Process-wide live state: one mutex, never held across an `.await` (rule 1).

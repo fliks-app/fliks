@@ -182,20 +182,21 @@ async fn request_by_rule(c: &mut PgConnection, recording: i32, rule: &Rule) -> s
     Ok(done.rows_affected() > 0)
 }
 
-/// Whether the library already holds this numbered episode.
-async fn on_disk(db: &PgPool, p: &Program) -> sqlx::Result<bool> {
+/// Whether one of `libraries` already holds this numbered episode.
+async fn on_disk(db: &PgPool, p: &Program, libraries: &[i32]) -> sqlx::Result<bool> {
     let (Some(season), Some(episode)) = (p.season_number, p.episode_number) else {
         return Ok(false);
     };
     sqlx::query_scalar(
         r#"SELECT EXISTS (SELECT 1 FROM media m JOIN seasons s ON s."mediaId" = m.id
              JOIN episodes e ON e."seasonId" = s.id
-             WHERE m.type = 'series' AND lower(m.title) = lower($1)
+             WHERE m.type = 'series' AND lower(m.title) = lower($1) AND m."libraryId" = ANY($4)
                AND s."seasonNumber" = $2 AND e."episodeNumber" = $3 AND e."hasFile")"#,
     )
     .bind(&p.title)
     .bind(season)
     .bind(episode)
+    .bind(libraries)
     .fetch_one(db)
     .await
 }
@@ -275,7 +276,7 @@ async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
         let id = match known {
             Some((id, state)) if state == "scheduled" || state == "recording" => id,
             Some(_) => continue,
-            None if on_disk(&st.db, p).await? => continue,
+            None if on_disk(&st.db, p, &who.libraries).await? => continue,
             None => {
                 let pads = (rule.pad_before, rule.pad_after);
                 let (id, new) =
@@ -337,16 +338,17 @@ fn entry<'a>(p: &'a Program, key: &'a Option<String>) -> Entry<'a> {
     }
 }
 
-async fn follow(st: &AppState, row: &Recording, p: &Program) -> sqlx::Result<bool> {
-    // On air: only its end may still move.
+async fn follow(c: &mut PgConnection, row: &Recording, p: &Program) -> sqlx::Result<bool> {
+    // On air: only its times may still move.
     if row.state == "recording" {
         let done = sqlx::query(
-            r#"UPDATE livetv_recordings SET "endsAt" = $2
-               WHERE id = $1 AND state = 'recording' AND "endsAt" IS DISTINCT FROM $2"#,
+            r#"UPDATE livetv_recordings SET "startsAt" = $2, "endsAt" = $3
+               WHERE id = $1 AND state = 'recording' AND ("startsAt", "endsAt") IS DISTINCT FROM ($2, $3)"#,
         )
         .bind(row.id)
+        .bind(p.starts_at)
         .bind(p.ends_at)
-        .execute(&st.db)
+        .execute(c)
         .await?;
         return Ok(done.rows_affected() > 0);
     }
@@ -369,9 +371,31 @@ async fn follow(st: &AppState, row: &Recording, p: &Program) -> sqlx::Result<boo
     .bind(p.episode_number)
     .bind(episode)
     .bind(p.year)
-    .execute(&st.db)
+    .execute(c)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Writes all moves at once: two rows may swap starts, so each leaves for a free value first.
+async fn follow_all(st: &AppState, moves: &[(&Recording, &Program)]) -> sqlx::Result<bool> {
+    let mut tx = st.db.begin().await?;
+    for (row, p) in moves {
+        if p.starts_at != row.starts_at {
+            sqlx::query(
+                r#"UPDATE livetv_recordings SET "startsAt" = to_timestamp(-id)
+                   WHERE id = $1 AND state IN ('scheduled', 'recording')"#,
+            )
+            .bind(row.id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    let mut any = false;
+    for (row, p) in moves {
+        any |= follow(&mut tx, row, p).await?;
+    }
+    tx.commit().await?;
+    Ok(any)
 }
 
 /// Moves the active rows to where the guide now puts their programme (rule D6).
@@ -410,16 +434,13 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
             });
         !stays
     });
-    let mut times: HashMap<i32, DateTime<Utc>> = rows.iter().map(|r| (r.id, r.starts_at)).collect();
-    let mut matched: HashSet<i32> = HashSet::new();
-    let mut any = false;
-    // Until nothing moves: a slot one row leaves may be what another was waiting for.
-    loop {
-        let before = matched.len();
+    // The slots of rows that stay where they are; matched again until no move lands on one.
+    let mut held: HashSet<(i32, DateTime<Utc>)> = HashSet::new();
+    let moves = loop {
+        let mut moves: Vec<(&Recording, &Program)> = vec![];
         for row in &rows {
             let channel = row.channel_id.unwrap_or_default();
-            let Some(programmes) = guide.get(&channel).filter(|_| !matched.contains(&row.id))
-            else {
+            let Some(programmes) = guide.get(&channel) else {
                 continue;
             };
             let programmes: Vec<&Program> = programmes
@@ -435,30 +456,44 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
                 .zip(&keys)
                 .map(|(p, k)| entry(p, k))
                 .collect();
-            let taken: Vec<DateTime<Utc>> = rows
+            let taken: Vec<DateTime<Utc>> = held
                 .iter()
-                .filter(|o| o.id != row.id && o.channel_id == row.channel_id)
-                .map(|o| times[&o.id])
+                .filter(|(c, t)| *c == channel && *t != row.starts_at)
+                .map(|(_, t)| *t)
+                .chain(
+                    moves
+                        .iter()
+                        .filter(|(o, _)| o.channel_id == row.channel_id)
+                        .map(|(_, p)| p.starts_at),
+                )
                 .collect();
             let me = Entry {
                 starts: row.starts_at,
                 title: &row.title,
                 episode_key: row.episode_key.as_deref(),
             };
-            let Some(i) = recording::find(me, &entries, &taken) else {
-                continue;
-            };
-            matched.insert(row.id);
-            times.insert(row.id, programmes[i].starts_at);
-            match follow(st, row, programmes[i]).await {
-                Ok(m) => any |= m,
-                Err(e) => tracing::warn!("recording #{} not reconciled: {e}", row.id),
+            if let Some(i) = recording::find(me, &entries, &taken) {
+                moves.push((row, programmes[i]));
             }
         }
-        if matched.len() == before {
-            break;
+        let stuck: Vec<(i32, DateTime<Utc>)> = rows
+            .iter()
+            .filter(|r| !moves.iter().any(|(m, _)| m.id == r.id))
+            .filter_map(|r| Some((r.channel_id?, r.starts_at)))
+            .filter(|(c, t)| {
+                !held.contains(&(*c, *t))
+                    && moves
+                        .iter()
+                        .any(|(m, p)| m.channel_id == Some(*c) && p.starts_at == *t)
+            })
+            .collect();
+        if stuck.is_empty() {
+            break moves;
         }
-    }
+        held.extend(stuck);
+    };
+    let matched: HashSet<i32> = moves.iter().map(|(r, _)| r.id).collect();
+    let mut any = follow_all(st, &moves).await?;
     // Only rules wanted it and the guide now shows something else there.
     for row in rows
         .iter()

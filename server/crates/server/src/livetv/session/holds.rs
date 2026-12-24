@@ -45,6 +45,46 @@ impl Inner {
 }
 
 impl Inner {
+    /// One of `streams`' sources that no recording reads, an idle connection first, else the latest opened.
+    fn victim(&self, recording: i32, streams: &[HStream]) -> Option<(i32, Vec<String>)> {
+        let recorded: HashSet<(i32, String)> = self
+            .holds
+            .values()
+            .filter(|h| h.recording.is_some() && h.recording != Some(recording))
+            .filter_map(|h| Some((h.source_id, h.connection.clone()?)))
+            .collect();
+        // Every hold of one connection is one candidate.
+        let mut groups: BTreeMap<(i32, String), Vec<(&String, &Hold)>> = BTreeMap::new();
+        for (token, h) in &self.holds {
+            let usable = streams.iter().any(|s| s.source.id == h.source_id);
+            let key = h.connection.clone().unwrap_or_else(|| token.clone());
+            let key = (h.source_id, key);
+            let free = !h.pending && !self.ending.contains(token) && !recorded.contains(&key);
+            if h.recording.is_none() && usable && free {
+                groups.entry(key).or_default().push((token, h));
+            }
+        }
+        let watched = |pipes: &[(&String, &Hold)]| {
+            pipes
+                .iter()
+                .any(|(t, _)| self.viewers.values().any(|v| v.capacity_token == **t))
+        };
+        let opened = |p: &[(&String, &Hold)]| p.iter().map(|x| x.1.opened_at).fold(0.0, f64::max);
+        groups
+            .into_iter()
+            .min_by(|(_, a), (_, b)| {
+                watched(a)
+                    .cmp(&watched(b))
+                    .then(opened(b).total_cmp(&opened(a)))
+            })
+            .map(|((source, _), pipes)| {
+                (
+                    source,
+                    pipes.iter().map(|(t, _)| (*t).clone()).collect::<Vec<_>>(),
+                )
+            })
+    }
+
     /// The stream the engine will read: one a running feed serves, else the first with a free place.
     fn pick<'a>(&self, streams: &'a [HStream], vetoes: &[bool]) -> Option<&'a HStream> {
         streams
@@ -144,46 +184,16 @@ impl Live {
         streams.iter().any(|s| g.feeds(s))
     }
 
-    /// The connection a recording takes from viewers: one of `streams`' sources that no recording reads, an
-    /// idle one first, else the latest opened. Moves the recording's hold there and returns its pipes.
+    /// Whether there is a viewers' connection `take_victim` could give the recording.
+    pub fn has_victim(&self, recording: i32, streams: &[HStream]) -> bool {
+        self.lock().victim(recording, streams).is_some()
+    }
+
+    /// Takes a connection from viewers: moves the recording's hold there and returns its pipes.
     pub fn take_victim(&self, recording: i32, streams: &[HStream]) -> Option<Vec<String>> {
         let mut g = self.lock();
-        let recorded: HashSet<(i32, String)> = g
-            .holds
-            .values()
-            .filter(|h| h.recording.is_some() && h.recording != Some(recording))
-            .filter_map(|h| Some((h.source_id, h.connection.clone()?)))
-            .collect();
-        // Every hold of one connection is one candidate.
-        let mut groups: BTreeMap<(i32, String), Vec<(&String, &Hold)>> = BTreeMap::new();
-        for (token, h) in &g.holds {
-            let usable = streams.iter().any(|s| s.source.id == h.source_id);
-            let key = h.connection.clone().unwrap_or_else(|| token.clone());
-            let key = (h.source_id, key);
-            if h.recording.is_none() && !h.pending && usable && !recorded.contains(&key) {
-                groups.entry(key).or_default().push((token, h));
-            }
-        }
-        let watched = |pipes: &[(&String, &Hold)]| {
-            pipes
-                .iter()
-                .any(|(t, _)| g.viewers.values().any(|v| v.capacity_token == **t))
-        };
-        let (source, tokens) = groups
-            .into_iter()
-            .min_by(|(_, a), (_, b)| {
-                let opened =
-                    |p: &[(&String, &Hold)]| p.iter().map(|x| x.1.opened_at).fold(0.0, f64::max);
-                watched(a)
-                    .cmp(&watched(b))
-                    .then(opened(b).total_cmp(&opened(a)))
-            })
-            .map(|((source, _), pipes)| {
-                (
-                    source,
-                    pipes.iter().map(|(t, _)| (*t).clone()).collect::<Vec<_>>(),
-                )
-            })?;
+        let (source, tokens) = g.victim(recording, streams)?;
+        g.ending.extend(tokens.iter().cloned());
         if let Some(h) = g
             .holds
             .values_mut()
@@ -192,5 +202,29 @@ impl Live {
             h.source_id = source;
         }
         Some(tokens)
+    }
+
+    /// The take of `pipes` is over, whether they went or not.
+    pub fn took(&self, pipes: &[String]) {
+        let mut g = self.lock();
+        for p in pipes {
+            g.ending.remove(p);
+        }
+    }
+
+    /// The engine runs only `running`: the holds of the other recordings are closed.
+    pub fn keep_recordings(&self, running: &HashSet<i32>) {
+        let mut g = self.lock();
+        let gone: Vec<String> = g
+            .holds
+            .iter()
+            .filter(|(_, h)| !h.pending && h.recording.is_some_and(|r| !running.contains(&r)))
+            .map(|(t, _)| t.clone())
+            .collect();
+        for token in gone {
+            if let Some(h) = g.holds.remove(&token) {
+                g.closed(h.source_id, h.connection, h.recording);
+            }
+        }
     }
 }
