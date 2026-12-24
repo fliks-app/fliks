@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM refresh_tokens t WHERE \"expiresAt\" < $1 OR (\"revokedAt\" < $1 AND (\"lastUsedAt\" IS NOT NULL\n           OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = t.\"sessionId\" AND s.\"revokedAt\" IS NOT NULL)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c97ac7ee3c242664aba0597e599d1692c04501b2994ad7c69a6e0605af6fd064"
+}

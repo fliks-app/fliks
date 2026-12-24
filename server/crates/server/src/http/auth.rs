@@ -138,8 +138,24 @@ pub async fn load_session_user(
     db: &PgPool,
     id: i32,
     sid: i32,
+    rid: Option<i32>,
 ) -> Result<Option<(UserRow, Option<RoleRow>)>, sqlx::Error> {
-    Ok(load_rows(db, Some(id), true, Some(sid)).await?.pop())
+    let Some((user, role, unreceived)) = load_rows(db, Some(id), true, Some(sid), rid).await?.pop()
+    else {
+        return Ok(None);
+    };
+    // The access token came back, so its refresh answer arrived (`auth.md` rule 34a).
+    if unreceived {
+        sqlx::query(
+            r#"UPDATE refresh_tokens SET "lastUsedAt" = now()
+               WHERE id = $1 AND "sessionId" = $2 AND "lastUsedAt" IS NULL AND "revokedAt" IS NULL"#,
+        )
+        .bind(rid)
+        .bind(sid)
+        .execute(db)
+        .await?;
+    }
+    Ok(Some((user, role)))
 }
 
 /// The users (all, or one by id) with their role, optionally only enabled ones, ordered by username.
@@ -148,7 +164,8 @@ pub async fn load_users(
     id: Option<i32>,
     enabled_only: bool,
 ) -> Result<Vec<(UserRow, Option<RoleRow>)>, sqlx::Error> {
-    load_rows(db, id, enabled_only, None).await
+    let rows = load_rows(db, id, enabled_only, None, None).await?;
+    Ok(rows.into_iter().map(|(u, r, _)| (u, r)).collect())
 }
 
 async fn load_rows(
@@ -156,7 +173,8 @@ async fn load_rows(
     id: Option<i32>,
     enabled_only: bool,
     session: Option<i32>,
-) -> Result<Vec<(UserRow, Option<RoleRow>)>, sqlx::Error> {
+    token: Option<i32>,
+) -> Result<Vec<(UserRow, Option<RoleRow>, bool)>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT
         u."id", u."createdAt" AS created_at, u."updatedAt" AS updated_at,
@@ -205,7 +223,9 @@ async fn load_rows(
         r."unratedVisible" AS "r_unrated_visible?",
         r."downloadsAllowed" AS "r_downloads_allowed?",
         r."id" AS "role_row_id?", r."createdAt" AS "role_created_at?", r."updatedAt" AS "role_updated_at?",
-        r."name" AS "role_name?", r."permissions" AS "role_permissions?: Json<Vec<String>>", r."isDefault" AS "role_is_default?"
+        r."name" AS "role_name?", r."permissions" AS "role_permissions?: Json<Vec<String>>", r."isDefault" AS "role_is_default?",
+        EXISTS (SELECT 1 FROM refresh_tokens t WHERE t."id" = $4 AND t."sessionId" = $3
+            AND t."lastUsedAt" IS NULL AND t."revokedAt" IS NULL) AS "unreceived!"
     FROM users u LEFT JOIN roles r ON r."id" = u."roleId"
     WHERE ($1::int IS NULL OR u."id" = $1) AND (NOT $2 OR u."enabled")
         AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM sessions s
@@ -213,7 +233,8 @@ async fn load_rows(
     ORDER BY u."username" ASC"#,
         id,
         enabled_only,
-        session
+        session,
+        token
     )
     .fetch_all(db)
     .await?;
@@ -291,7 +312,7 @@ async fn load_rows(
                     downloads_allowed: r.u_downloads_allowed,
                 },
             };
-            (user, role)
+            (user, role, r.unreceived)
         })
         .collect())
 }
@@ -644,7 +665,7 @@ async fn session_authed(
         .filter(|c| c.live.is_none() && (!in_query || c.may_travel_in_url(parts.uri.path())))
         .ok_or_else(unauthorized)?;
     let sid = claims.sid.ok_or_else(unauthorized)?;
-    let (user, role) = load_session_user(&state.db, claims.sub, sid)
+    let (user, role) = load_session_user(&state.db, claims.sub, sid, claims.rid)
         .await?
         .ok_or_else(unauthorized)?;
     Ok((

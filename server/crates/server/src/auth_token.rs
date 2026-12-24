@@ -28,6 +28,7 @@ pub enum TokenScope {
 /// What a token is bound to besides its user: its session, and a live viewer session or a media file.
 struct Bound<'a> {
     sid: Option<i32>,
+    rid: Option<i32>,
     live: Option<&'a str>,
     mf: Option<u32>,
     /// The `subsonic` or `abs` device token that issued a stream credential, which then has no session, and
@@ -39,6 +40,7 @@ impl Bound<'_> {
     fn session(sid: i32) -> Self {
         Self {
             sid: Some(sid),
+            rid: None,
             live: None,
             mf: None,
             dt: None,
@@ -54,6 +56,8 @@ struct SignClaims<'a> {
     scope: Option<TokenScope>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sid: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rid: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     live: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +77,8 @@ pub struct Claims {
     pub scope: Option<TokenScope>,
     /// The `sessions` row the token belongs to; a token without one is refused.
     pub sid: Option<i32>,
+    /// The `refresh_tokens` row an access token was issued with: its first use shows the answer arrived.
+    pub rid: Option<i32>,
     /// The live viewer session a token is bound to: it opens that data plane and nothing else.
     pub live: Option<String>,
     /// The media file a stream token opens on the data plane; absent on legacy tokens, which open any.
@@ -151,6 +157,26 @@ impl Jwt {
         )
     }
 
+    /// The access token of a freshly issued refresh token.
+    pub fn sign_access_for(
+        &self,
+        user_id: i32,
+        username: &str,
+        sid: i32,
+        rid: i32,
+    ) -> Result<Signed, AppError> {
+        self.sign(
+            user_id,
+            username,
+            None,
+            self.access_ttl_secs,
+            Bound {
+                rid: Some(rid),
+                ..Bound::session(sid)
+            },
+        )
+    }
+
     pub fn sign_stream(&self, user_id: i32, username: &str, sid: i32) -> Result<Signed, AppError> {
         self.sign(
             user_id,
@@ -217,6 +243,7 @@ impl Jwt {
             ttl_secs,
             Bound {
                 sid: None,
+                rid: None,
                 live: None,
                 mf: Some(media_file_id),
                 dt: Some((device_token, stamp)),
@@ -296,6 +323,7 @@ impl Jwt {
             username,
             scope,
             sid: bound.sid,
+            rid: bound.rid,
             live: bound.live,
             mf: bound.mf,
             dt: bound.dt.map(|(id, _)| id),

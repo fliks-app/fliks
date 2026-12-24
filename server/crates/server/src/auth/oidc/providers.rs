@@ -462,7 +462,14 @@ pub(crate) async fn remove(
     )
     .fetch_all(&mut *tx)
     .await?;
-    // Tokens are locked before sessions, as a refresh does; the rows then go with the provider.
+    // Waits out the refreshes of these sessions (`auth::db::lock_session`); the rows go with the provider.
+    sqlx::query(
+        r#"SELECT pg_advisory_xact_lock(hashtext('refresh'), id) FROM sessions
+           WHERE "providerId" = $1 ORDER BY id"#,
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         r#"UPDATE refresh_tokens SET "revokedAt" = COALESCE("revokedAt", now())
            WHERE "sessionId" IN (SELECT id FROM sessions WHERE "providerId" = $1)"#,

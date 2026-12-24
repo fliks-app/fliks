@@ -348,7 +348,7 @@ async fn user_for(st: &AppState, req: &ResolveRequest) -> Result<Option<Caller>,
     if download_only && file.is_none() {
         return Ok(None);
     }
-    Ok(load_session_user(&st.db, claims.sub, sid)
+    Ok(load_session_user(&st.db, claims.sub, sid, claims.rid)
         .await?
         .map(|(user, role)| Caller {
             download_only,

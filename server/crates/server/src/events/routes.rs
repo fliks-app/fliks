@@ -43,7 +43,7 @@ pub async fn credential(
             let unauthorized = || AppError::bare(StatusCode::UNAUTHORIZED);
             let (id, sid) = st.sse_tickets.redeem(&ticket).ok_or_else(unauthorized)?;
             let user = match sid {
-                Some(sid) => load_session_user(&st.db, id, sid).await?,
+                Some(sid) => load_session_user(&st.db, id, sid, None).await?,
                 None => load_enabled(&st.db, id).await?,
             };
             Ok((user.ok_or_else(unauthorized)?.0.id, sid))
