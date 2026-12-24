@@ -706,6 +706,103 @@
         }
       }
     },
+    "/api/box/update/{model}/{channel}/bundle": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "box_bundle",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The version of the box's manifest, `x.y.z`: 404 when another one is offered.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {},
+          "206": {}
+        }
+      }
+    },
+    "/api/box/update/{model}/{channel}/manifest": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "box_manifest",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/box/update/{model}/{channel}/manifest.sig": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "box_signature",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/cleanup/candidates": {
       "get": {
         "tags": [
