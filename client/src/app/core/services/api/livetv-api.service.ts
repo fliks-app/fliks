@@ -15,6 +15,8 @@ export interface LiveChannel {
   groupName: string | null;
   favorite: boolean;
   hidden: boolean;
+  /** Records into the restricted library; absent from a server without recordings. */
+  restricted?: boolean;
   /** Present on guide responses; absent elsewhere. */
   guideChannelId?: string | null;
 }
@@ -282,6 +284,76 @@ export interface SetUserGroupGrantsResult {
   ignored: string[];
 }
 
+export type LibraryState = 'ok' | 'unset' | 'no_access';
+export type RecordingKind = 'series' | 'movie';
+
+export interface RecordingStatus {
+  series: LibraryState;
+  movie: LibraryState;
+  restricted: LibraryState;
+  /** False when the guide never marks a programme new. */
+  newFlag: boolean;
+}
+
+export interface RecordingPlan {
+  status: 'ok' | 'trimmed' | 'conflict';
+  startsAt: string;
+  endsAt: string;
+  with: { id: number; title?: string; startsAt: string; endsAt: string }[];
+}
+
+export interface Recording {
+  id: number;
+  channelId: number | null;
+  channelName: string;
+  title: string;
+  subtitle: string | null;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  mediaType: RecordingKind;
+  startsAt: string;
+  endsAt: string;
+  padBefore: number;
+  padAfter: number;
+  state: 'scheduled' | 'recording' | 'importing' | 'done' | 'failed' | 'cancelled';
+  reason: string | null;
+  mediaId: number | null;
+  mediaFileId: number | null;
+  plan?: RecordingPlan;
+  mine: boolean;
+  ruleId?: number;
+  can: { edit: boolean; stop: boolean; delete: boolean; retry: boolean };
+}
+
+/** Options of a recording and of a rule; an absent one keeps the server's default. */
+export interface RecordingOptions {
+  mediaType?: RecordingKind;
+  padBefore?: number;
+  padAfter?: number;
+  anyChannel?: boolean;
+  newOnly?: boolean;
+  keepLast?: number | null;
+  deleteWatched?: boolean;
+  enabled?: boolean;
+}
+
+export interface RecordingRule {
+  id: number;
+  mine: boolean;
+  anyChannel: boolean;
+  channelId: number | null;
+  channelName: string | null;
+  title: string;
+  mediaType: RecordingKind;
+  newOnly: boolean;
+  padBefore: number;
+  padAfter: number;
+  keepLast: number | null;
+  deleteWatched: boolean;
+  enabled: boolean;
+  upcoming: Recording[];
+}
+
 /** Drops undefined/empty values. `HttpClient` stringifies every remaining key as a query param. */
 function queryParams(
   obj: Record<string, string | number | boolean | undefined>,
@@ -317,7 +389,7 @@ export class LiveTvApiService {
   /** Whether the signed-in user has any channel. Silent on failure: it only gates a nav entry. */
   getStatus() {
     return firstValueFrom(
-      this.http.get<{ available: boolean }>('/api/livetv/status', {
+      this.http.get<{ available: boolean; recording?: RecordingStatus }>('/api/livetv/status', {
         context: new HttpContext().set(SKIP_ERROR_TOAST, true),
       }),
     );
@@ -394,6 +466,61 @@ export class LiveTvApiService {
 
   setPrefs(channelId: number, body: ChannelPrefsBody) {
     return firstValueFrom(this.http.put<void>(`/api/livetv/channels/${channelId}/prefs`, body));
+  }
+
+  // ── Recordings ──
+
+  listRecordings() {
+    return firstValueFrom(this.http.get<{ items: Recording[] }>('/api/livetv/recordings'));
+  }
+
+  /** The caller words its own refusals (library unset or closed). */
+  record(channelId: number, startsAt: string, options: RecordingOptions) {
+    return firstValueFrom(
+      this.http.post<Recording>(
+        '/api/livetv/recordings',
+        { channelId, startsAt, ...options },
+        { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
+      ),
+    );
+  }
+
+  updateRecording(id: number, body: Pick<RecordingOptions, 'padBefore' | 'padAfter'>) {
+    return firstValueFrom(this.http.patch<Recording>(`/api/livetv/recordings/${id}`, body));
+  }
+
+  stopRecording(id: number) {
+    return firstValueFrom(this.http.post<Recording>(`/api/livetv/recordings/${id}/stop`, {}));
+  }
+
+  retryRecording(id: number) {
+    return firstValueFrom(this.http.post<Recording>(`/api/livetv/recordings/${id}/retry`, {}));
+  }
+
+  deleteRecording(id: number) {
+    return firstValueFrom(this.http.delete<void>(`/api/livetv/recordings/${id}`));
+  }
+
+  listRecordingRules() {
+    return firstValueFrom(this.http.get<{ items: RecordingRule[] }>('/api/livetv/recording-rules'));
+  }
+
+  createRecordingRule(channelId: number, startsAt: string, options: RecordingOptions) {
+    return firstValueFrom(
+      this.http.post<RecordingRule>(
+        '/api/livetv/recording-rules',
+        { channelId, startsAt, ...options },
+        { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
+      ),
+    );
+  }
+
+  updateRecordingRule(id: number, body: RecordingOptions) {
+    return firstValueFrom(this.http.patch<RecordingRule>(`/api/livetv/recording-rules/${id}`, body));
+  }
+
+  deleteRecordingRule(id: number) {
+    return firstValueFrom(this.http.delete<void>(`/api/livetv/recording-rules/${id}`));
   }
 
   // ── Admin: sources ──

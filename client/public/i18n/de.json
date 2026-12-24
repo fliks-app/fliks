@@ -3293,6 +3293,14 @@
           "adult_guard_failed": {
             "label": "Jugendschutzfilter fehlgeschlagen",
             "hint": "Der Filter für Erwachsenenkanäle konnte nicht laufen."
+          },
+          "recording_completed": {
+            "label": "Aufnahme fertig",
+            "hint": "Eine Aufnahme ist bereit."
+          },
+          "recording_failed": {
+            "label": "Aufnahme fehlgeschlagen",
+            "hint": "Eine Aufnahme war nicht möglich."
           }
         },
         "health": {
@@ -5600,7 +5608,64 @@
         "adult_guard_failed": "Einschränkung für Erwachseneninhalte fehlgeschlagen"
       }
     },
-    "error_conversion_off": "Dieser Sender braucht eine Videoumwandlung, die auf diesem Server aus ist."
+    "error_conversion_off": "Dieser Sender braucht eine Videoumwandlung, die auf diesem Server aus ist.",
+    "tab_recordings": "Aufnahmen",
+    "recordings": {
+      "record": "Aufnehmen",
+      "record_series": "Serie aufnehmen",
+      "cancel": "Aufnahme abbrechen",
+      "cancel_series": "Serie abbrechen",
+      "options": "Optionen",
+      "recorded": "Aufgenommen",
+      "unavailable": "Für diesen Sender nicht verfügbar",
+      "set_library": "Bibliothek wählen",
+      "series_set": "Die Serie wird aufgenommen",
+      "error_record": "Aufnahme nicht möglich",
+      "error_no_library": "Für diesen Sender nicht verfügbar",
+      "error_no_access": "Kein Zugriff auf die Bibliothek",
+      "delete_title": "Aufnahme löschen?",
+      "taken": "Eine Aufnahme hat diesen Sender übernommen",
+      "type": "Typ",
+      "type_auto": "Automatisch",
+      "type_series": "Serie",
+      "type_movie": "Film",
+      "pad_before": "Vorlauf (Min.)",
+      "pad_after": "Nachlauf (Min.)",
+      "series_options": "Ganze Serie",
+      "any_channel": "Alle Sender",
+      "new_only": "Nur neue Folgen",
+      "keep_last": "Behaltene Folgen",
+      "keep_all": "Alle",
+      "delete_watched": "Nach dem Ansehen löschen",
+      "empty": "Keine Aufnahmen",
+      "in_progress": "Läuft",
+      "upcoming": "Geplant",
+      "finished": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "series": "Serien",
+      "conflict": "Konflikt: keine freie Verbindung",
+      "trimmed": "Gekürzt",
+      "importing": "Wird zur Bibliothek hinzugefügt",
+      "extend": "+15 Min.",
+      "stop": "Stoppen",
+      "open": "Öffnen",
+      "file_deleted": "Datei gelöscht",
+      "upcoming_count": "{{count}} geplant",
+      "no_library": "Keine",
+      "series_library": "Serienbibliothek",
+      "movie_library": "Filmbibliothek",
+      "restricted_library": "Bibliothek für eingeschränkte Sender",
+      "reason": {
+        "no_signal": "Kein Signal",
+        "missed": "Verpasst",
+        "disk_full": "Festplatte voll",
+        "channel_gone": "Sender entfernt",
+        "channel_unavailable": "Sender nicht verfügbar",
+        "no_library": "Keine Bibliothek",
+        "restricted": "Eingeschränkter Sender"
+      },
+      "other_user": "Von anderem Konto"
+    }
   },
   "cleanup": {
     "leaving_today": "Heute entfernt",
@@ -7660,7 +7725,8 @@
       "align": "Karaoke-Textsynchronisierung",
       "melody": "Karaoke-Melodie",
       "WatchSync": "Import eines überwachten Ordners",
-      "KaraokeRequest": "Songwunsch"
+      "KaraokeRequest": "Songwunsch",
+      "LiveTvRecordingImport": "Import einer TV-Aufnahme"
     },
     "stop": {
       "not_active": "Die Aufgabe ist bereits beendet.",

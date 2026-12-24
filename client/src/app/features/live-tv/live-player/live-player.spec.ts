@@ -4,6 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
+import { Subject, filter } from 'rxjs';
+import { LiveTvRecordingsService } from '../../../core/services/live-tv-recordings.service';
 import { PlayerStateService } from '../../../core/services/player-state.service';
 import { LivePlayerComponent } from './live-player';
 import { LiveTvApiService, PlaySession } from '../../../core/services/api/livetv-api.service';
@@ -11,6 +13,7 @@ import { DeviceService } from '../../../core/services/device.service';
 import { ServerVersionService } from '../../../core/services/server-version.service';
 import { ServerConfigService } from '../../../core/services/server-config.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { SseService } from '../../../core/services/sse.service';
 import { SessionSyncService } from '../../../core/services/session-sync.service';
 import { ControlsVisibilityService } from '../../player/controls/controls-visibility';
 
@@ -68,7 +71,7 @@ function createComponent(overrides: Record<string, unknown> = {}) {
         provide: ActivatedRoute,
         useValue: {
           snapshot: { paramMap: { get: () => '5' } },
-          paramMap: { subscribe: () => ({ unsubscribe() {} }) },
+          paramMap: new Subject(),
         },
       },
       { provide: Router, useValue: router },
@@ -91,6 +94,8 @@ function createComponent(overrides: Record<string, unknown> = {}) {
       { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
       { provide: TranslateService, useValue: { instant: (key: string) => key, currentLang: () => 'en' } },
       { provide: SessionSyncService, useValue: { registerPlayer: () => () => {} } },
+      { provide: SseService, useFactory: () => { const events = new Subject(); return { events, on: (type: string) => events.pipe(filter((e) => (e as { type: string }).type === type)) }; } },
+      { provide: LiveTvRecordingsService, useValue: { supported: () => false, buttonFor: () => ({ recorded: false }) } },
       ControlsVisibilityService,
     ],
   });
@@ -386,3 +391,22 @@ describe('LivePlayerComponent live edge badge', () => {
     expect(component.liveEdgeReached()).toBe(true);
   });
 });
+
+describe('LivePlayerComponent: a recording takes the channel', () => {
+  it('ignores the end of a replaced session and stops on the current one', () => {
+    const { component, stopCalls } = createComponent();
+    const events = TestBed.inject(SseService).events;
+    component.ngOnInit();
+    component.ownSessions.add('old');
+    component.currentSessionId = 'new';
+
+    events.next({ type: 'livetv.session.ended', sessionId: 'old', reason: 'recording' });
+    expect(component.playbackError()).toBeNull();
+
+    events.next({ type: 'livetv.session.ended', sessionId: 'new', reason: 'recording' });
+    expect(component.playbackError()?.userMessage).toBe('liveTv.recordings.taken');
+    expect(stopCalls).toContain('new');
+    component.ngOnDestroy();
+  });
+});
+

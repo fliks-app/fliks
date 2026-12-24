@@ -3293,6 +3293,14 @@
           "adult_guard_failed": {
             "label": "Filtro adulto falhado",
             "hint": "O filtro de canais para adultos não conseguiu correr."
+          },
+          "recording_completed": {
+            "label": "Gravação concluída",
+            "hint": "Uma gravação está pronta."
+          },
+          "recording_failed": {
+            "label": "Falha na gravação",
+            "hint": "Não foi possível fazer uma gravação."
           }
         },
         "health": {
@@ -5600,7 +5608,64 @@
         "adult_guard_failed": "Restrição de conteúdo adulto falhou"
       }
     },
-    "error_conversion_off": "Este canal precisa de conversão de vídeo, desativada neste servidor."
+    "error_conversion_off": "Este canal precisa de conversão de vídeo, desativada neste servidor.",
+    "tab_recordings": "Gravações",
+    "recordings": {
+      "record": "Gravar",
+      "record_series": "Gravar a série",
+      "cancel": "Cancelar gravação",
+      "cancel_series": "Cancelar série",
+      "options": "Opções",
+      "recorded": "Gravado",
+      "unavailable": "Indisponível neste canal",
+      "set_library": "Escolher biblioteca",
+      "series_set": "A série será gravada",
+      "error_record": "Falha ao gravar",
+      "error_no_library": "Indisponível neste canal",
+      "error_no_access": "Sem acesso à biblioteca",
+      "delete_title": "Eliminar a gravação?",
+      "taken": "Uma gravação ocupou este canal",
+      "type": "Tipo",
+      "type_auto": "Automático",
+      "type_series": "Série",
+      "type_movie": "Filme",
+      "pad_before": "Margem antes (min)",
+      "pad_after": "Margem depois (min)",
+      "series_options": "Série completa",
+      "any_channel": "Qualquer canal",
+      "new_only": "Apenas novos",
+      "keep_last": "Episódios guardados",
+      "keep_all": "Todos",
+      "delete_watched": "Eliminar depois de ver",
+      "empty": "Sem gravações",
+      "in_progress": "Em curso",
+      "upcoming": "Próximas",
+      "finished": "Concluídas",
+      "failed": "Falhadas",
+      "series": "Séries",
+      "conflict": "Conflito: sem ligação livre",
+      "trimmed": "Encurtada",
+      "importing": "A adicionar à biblioteca",
+      "extend": "+15 min",
+      "stop": "Parar",
+      "open": "Abrir",
+      "file_deleted": "Ficheiro eliminado",
+      "upcoming_count": "{{count}} próximas",
+      "no_library": "Nenhuma",
+      "series_library": "Biblioteca de séries",
+      "movie_library": "Biblioteca de filmes",
+      "restricted_library": "Biblioteca de canais restritos",
+      "reason": {
+        "no_signal": "Sem sinal",
+        "missed": "Perdida",
+        "disk_full": "Disco cheio",
+        "channel_gone": "Canal removido",
+        "channel_unavailable": "Canal indisponível",
+        "no_library": "Sem biblioteca",
+        "restricted": "Canal restrito"
+      },
+      "other_user": "De outro utilizador"
+    }
   },
   "cleanup": {
     "leaving_today": "Sai hoje",
@@ -7660,7 +7725,8 @@
       "align": "Sincronização de letras de karaoke",
       "melody": "Melodia de karaoke",
       "WatchSync": "Importação de uma pasta vigiada",
-      "KaraokeRequest": "Pedido de música"
+      "KaraokeRequest": "Pedido de música",
+      "LiveTvRecordingImport": "Importação de gravação de TV"
     },
     "stop": {
       "not_active": "A tarefa já terminou.",

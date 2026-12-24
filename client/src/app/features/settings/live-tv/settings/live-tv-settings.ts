@@ -4,6 +4,11 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TvSelectDirective } from '../../../../shared/directives/tv-select.directive';
 import { SettingsApiService } from '../../../../core/services/api/settings-api.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { LibrariesApiService, Library } from '../../../../core/services/api/libraries-api.service';
+import { LiveTvApiService } from '../../../../core/services/api/livetv-api.service';
+import { LiveTvRecordingsService } from '../../../../core/services/live-tv-recordings.service';
+import { LiveTvAvailabilityService } from '../../../../core/services/live-tv-availability.service';
+import type { MediaType } from '../../../../core/enums/media-type.enum';
 
 type FastZapMode = 'auto' | 'true' | 'false';
 
@@ -23,6 +28,10 @@ export class LiveTvSettingsComponent implements OnInit {
   private readonly api = inject(SettingsApiService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
+  private readonly librariesApi = inject(LibrariesApiService);
+  private readonly liveTv = inject(LiveTvApiService);
+  private readonly availability = inject(LiveTvAvailabilityService);
+  protected readonly recordings = inject(LiveTvRecordingsService);
 
   readonly loading = signal(true);
   readonly loadError = signal(false);
@@ -38,6 +47,16 @@ export class LiveTvSettingsComponent implements OnInit {
   readonly slotReleaseSeconds = signal(15);
   readonly maxViewersPerUser = signal(0);
   readonly fastZap = signal<FastZapMode>('auto');
+
+  readonly seriesLibraries = signal<Library[]>([]);
+  readonly movieLibraries = signal<Library[]>([]);
+  readonly restrictedLibraries = signal<Library[]>([]);
+  readonly seriesLibrary = signal('');
+  readonly movieLibrary = signal('');
+  readonly restrictedLibrary = signal('');
+  readonly hasRestrictedGroup = signal(false);
+  readonly padBefore = signal(2);
+  readonly padAfter = signal(5);
 
   /** Only the keys the admin actually touched are sent, so an untouched field
    *  never overwrites a value another session (or an env var upstream) set. */
@@ -63,11 +82,32 @@ export class LiveTvSettingsComponent implements OnInit {
       this.maxViewersPerUser.set(parseIntOr(map['livetv_max_viewers_per_user'], 0));
       const rawFastZap = map['livetv_fast_zap'];
       this.fastZap.set(rawFastZap === 'true' || rawFastZap === 'false' ? rawFastZap : 'auto');
+      await this.availability.refresh();
+      if (this.recordings.supported()) await this.loadRecording(map);
     } catch {
       this.loadError.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  private async loadRecording(map: Record<string, string | null>): Promise<void> {
+    this.seriesLibrary.set(map['livetv_recording_series_library'] ?? '');
+    this.movieLibrary.set(map['livetv_recording_movie_library'] ?? '');
+    this.restrictedLibrary.set(map['livetv_recording_restricted_library'] ?? '');
+    this.padBefore.set(parseIntOr(map['livetv_recording_pad_before'], 2));
+    this.padAfter.set(parseIntOr(map['livetv_recording_pad_after'], 5));
+    const [libraries, groups] = await Promise.all([this.librariesApi.list(), this.liveTv.getRestrictedGroups()]);
+    const holds = (...types: MediaType[]) => libraries.filter((l) => types.some((t) => l.mediaTypes.includes(t)));
+    this.seriesLibraries.set(holds('series'));
+    this.movieLibraries.set(holds('movie'));
+    this.restrictedLibraries.set(holds('series', 'movie'));
+    this.hasRestrictedGroup.set(groups.groups.length > 0);
+  }
+
+  setLibrary(target: WritableSignal<string>, key: string, value: string): void {
+    target.set(value);
+    this.touch(key);
   }
 
   touch(key: string): void {
@@ -95,6 +135,7 @@ export class LiveTvSettingsComponent implements OnInit {
         await this.api.setBulk(changes);
       }
       this.dirtyKeys.clear();
+      void this.availability.refresh();
       this.toast.success(this.translate.instant('liveTv.admin.settings.saved'));
     } catch { /* interceptor */ } finally { this.saving.set(false); }
   }
@@ -116,6 +157,11 @@ export class LiveTvSettingsComponent implements OnInit {
     set('livetv_slot_release_seconds', String(this.slotReleaseSeconds()));
     set('livetv_max_viewers_per_user', String(this.maxViewersPerUser()));
     set('livetv_fast_zap', this.fastZap() === 'auto' ? null : this.fastZap());
+    set('livetv_recording_series_library', this.seriesLibrary() || null);
+    set('livetv_recording_movie_library', this.movieLibrary() || null);
+    set('livetv_recording_restricted_library', this.restrictedLibrary() || null);
+    set('livetv_recording_pad_before', String(this.padBefore()));
+    set('livetv_recording_pad_after', String(this.padAfter()));
     return changes;
   }
 }
