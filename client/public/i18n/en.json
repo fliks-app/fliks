@@ -1058,6 +1058,7 @@
     "egress_error": "Media traffic could not be loaded."
   },
   "setup": {
+    "appliance": "Set up a new device",
     "subtitle": "The address of your server",
     "server_url": "Server address",
     "server_url_hint": "The full address of your server, for example http://192.168.1.10:4848",
@@ -8015,6 +8016,12 @@
     "verify_title": "Check",
     "name": "Name",
     "server": "Server",
+    "server_own": "My server",
+    "server_host": "This device",
+    "host_hint": "This device will be your Fliks server.",
+    "needs_account": "Sign in to your server first",
+    "create_account": "Create your account",
+    "sign_in_title": "Your account",
     "language": "Language",
     "account": "The device will be signed in to your account ({{name}}).",
     "submit": "Set up the device",
@@ -8026,6 +8033,8 @@
       "network_done": "Network connected",
       "server": "Looking for the server…",
       "server_done": "Server found",
+      "downloading": "Downloading the server… {{pct}}%",
+      "starting": "Starting the server…",
       "account": "Signing in to your account…"
     },
     "error": {
@@ -8038,6 +8047,11 @@
       "version": "Update the device",
       "version_app": "Update Fliks",
       "approve": "Sign-in refused. Try again",
+      "no_space": "Not enough space on the device",
+      "download_failed": "Download failed. Try again",
+      "start_failed": "The server does not start",
+      "account": "Check your name and password",
+      "other_network": "Connect your phone to the same network as the device",
       "out_of_range": "Device out of range",
       "bluetooth": "Turn on Bluetooth and allow Fliks",
       "pairing": "Pairing failed. Already set up? Forget the device in Bluetooth settings"

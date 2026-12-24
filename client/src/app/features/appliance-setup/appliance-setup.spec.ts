@@ -11,15 +11,16 @@ import { APPLIANCE_TRANSPORT } from './appliance-transport';
 
 const second = () => vi.advanceTimersByTimeAsync(1000);
 
-async function open() {
+async function open(signedIn = true, host = false) {
   const appliance = new FakeAppliance();
+  if (host) appliance.state.host = true;
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService(),
       { provide: APPLIANCE_TRANSPORT, useValue: appliance },
-      { provide: AuthService, useValue: { user: signal({ username: 'camille' }) } },
+      { provide: AuthService, useValue: { user: signal(signedIn ? { username: 'camille' } : null) } },
       { provide: ServerConfigService, useValue: { serverUrl: () => 'https://fliks.example.org' } },
     ],
   });
@@ -53,6 +54,34 @@ describe('ApplianceSetupComponent', () => {
     await second();
     expect(submit().disabled).toBe(false);
     expect(appliance.written).toEqual([]);
+  });
+
+  it('offers the appliance as the server only when it can be one', async () => {
+    for (const host of [false, true]) {
+      TestBed.resetTestingModule();
+      const { appliance, fixture, page, root, press } = await open(true, host);
+      await press('appliance_setup.configure');
+      page.pickNetwork('Café');
+      fixture.detectChanges();
+      expect(root.querySelector('option[value=host]') !== null).toBe(host);
+      page.pickServer('host');
+      page.typed.set('4821');
+      page.submit();
+      expect(appliance.written[0]['host']).toBe(host || undefined);
+      expect(appliance.written[0]['server']).toBe(host ? undefined : 'https://fliks.example.org');
+    }
+  });
+
+  it('without an account, only sets up an appliance that can be the server', async () => {
+    for (const host of [false, true]) {
+      TestBed.resetTestingModule();
+      const { fixture, page, press } = await open(false, host);
+      await press('appliance_setup.configure');
+      page.pickNetwork('Café');
+      page.typed.set('4821');
+      fixture.detectChanges();
+      expect(page.complete()).toBe(host);
+    }
   });
 
   it('shows the name the appliance sends, never a product name of its own', async () => {

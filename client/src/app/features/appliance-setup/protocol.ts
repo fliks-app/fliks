@@ -11,7 +11,10 @@ export type ApplianceError =
   | 'join_failed'
   | 'server_unreachable'
   | 'code_expired'
-  | 'version';
+  | 'version'
+  | 'no_space'
+  | 'download_failed'
+  | 'start_failed';
 
 export interface ApplianceNetwork {
   ssid: string;
@@ -23,20 +26,29 @@ export interface ApplianceState {
   v: number;
   /** The last command the appliance took. */
   id: number;
-  step: 'ready' | 'joining' | 'checking' | 'approve' | 'done';
+  step: 'ready' | 'joining' | 'downloading' | 'starting' | 'checking' | 'approve' | 'done';
   check: string;
   ethernet: boolean;
   wifi?: string;
   nets: ApplianceNetwork[];
   code?: string;
   error?: ApplianceError;
+  /** The appliance can be the server itself. */
+  host?: boolean;
+  /** Percent, while `downloading`. */
+  pct?: number;
+  /** The appliance's own server, and the code its first account asks for; without the code it has accounts. */
+  url?: string;
+  setup?: string;
 }
 
 export type ApplianceCommand =
   | { cmd: 'scan' }
   | {
       cmd: 'setup';
-      server: string;
+      /** Left out with `host`. */
+      server?: string;
+      host?: true;
       lang: string;
       name: string;
       wifi?: { ssid: string; password?: string; hidden?: boolean };
