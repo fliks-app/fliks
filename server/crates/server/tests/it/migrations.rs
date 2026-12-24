@@ -240,6 +240,9 @@ async fn kind_and_family_checks_match_the_domain(pool: PgPool) {
             );
             assert_eq!(rest, ["episode", "season"], "{name}");
             levels = true;
+        } else if name.starts_with("livetv_recording") {
+            // A broadcast is a film or an episode.
+            assert_eq!(values, &["movie", "series"], "{name}");
         } else {
             assert_eq!(values, &kinds, "{name}");
             lists.push(name.clone());

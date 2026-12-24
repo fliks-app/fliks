@@ -167,6 +167,9 @@ pub struct ChannelItem {
     #[sqlx(rename = "guideShiftMinutes")]
     pub guide_shift_minutes: i32,
     pub favorite: bool,
+    /// Its group is restricted: it records into the restricted library.
+    #[sqlx(default)]
+    pub restricted: bool,
 }
 
 /// The entity row of the admin list, without its `streams`.

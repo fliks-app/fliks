@@ -21,6 +21,7 @@ const RECIPIENT_TTL: Duration = Duration::from_secs(5);
 /// What the frames of one connected user are filtered by.
 struct Recipient {
     settings: bool,
+    livetv: bool,
     vis: Visibility,
 }
 
@@ -62,6 +63,7 @@ async fn recipient(db: &PgPool, cache: &Cache, id: i32) -> Option<Arc<Recipient>
     let all = perms.can(Action::Manage, &Subject::All);
     let r = Arc::new(Recipient {
         settings: perms.can(Action::Read, &Subject::Settings),
+        livetv: perms.can(Action::Read, &Subject::LiveTvChannel),
         vis: visibility_of(db, id, all).await.ok()?,
     });
     cache.lock_clean().insert(id, (Instant::now(), r.clone()));
@@ -82,7 +84,7 @@ async fn allowed(db: &PgPool, cache: &Cache, scope: Scope, users: Vec<i32>) -> V
                 _ => return vec![],
             }
         }
-        Scope::Settings => None,
+        Scope::Settings | Scope::LiveTv => None,
     };
     let mut out = vec![];
     for u in users {
@@ -90,6 +92,7 @@ async fn allowed(db: &PgPool, cache: &Cache, scope: Scope, users: Vec<i32>) -> V
             continue;
         };
         let ok = match &media {
+            None if scope == Scope::LiveTv => r.livetv,
             None => r.settings,
             Some((lib, kind, age)) => r.vis.allows(*lib, kind, *age),
         };

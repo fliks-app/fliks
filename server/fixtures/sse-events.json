@@ -14,6 +14,8 @@
   {"type":"queue.updated"},
   {"type":"activity.changed"},
   {"type":"task.changed"},
+  {"type":"livetv.recordings.changed"},
+  {"reason":"recording","sessionId":"s","type":"livetv.session.ended"},
   {"name":"n","type":"command.started"},
   {"name":"n","status":"failed","type":"command.completed"},
   {"mediaId":1,"title":"t","type":"rescan.started"},

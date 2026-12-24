@@ -228,6 +228,7 @@ pub async fn update(
     }
     if dto.enabled == Some(false) || role_changing || admin_changing || dto.library_ids.is_some() {
         revoke_in_background(&st, id);
+        crate::livetv::session::revoke_lost_access(&st).await;
     }
     public(&st, id).await
 }
@@ -474,6 +475,7 @@ pub async fn remove(
 ) -> Result<(), AppError> {
     a.require(Action::Manage, Subject::User)?;
     let id = int_param(&id)?;
+    let edit = crate::livetv::editing(&st).await;
     let mut tx = st.db.begin().await?;
     let target = db::lock_user(&mut tx, id)
         .await?
@@ -487,15 +489,18 @@ pub async fn remove(
     crate::party::end_owned(&st, id).await?;
     let covers = crate::party::owned_uploads(&st.db, id).await?;
     st.push.forget_user(&st, id).await;
+    crate::livetv::forget_user(&mut tx, id).await?;
     sqlx::query!("DELETE FROM users WHERE id = $1", id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    drop(edit);
     for party in covers {
         upload::remove(crate::party::COVER_DIR, party).await;
     }
     st.hub.drop_connections_for_user(id);
     revoke_in_background(&st, id);
+    crate::livetv::session::revoke_lost_access(&st).await;
     Ok(())
 }
 

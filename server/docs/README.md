@@ -26,6 +26,8 @@ Item delivery: [`spec/item-delivery.md`](spec/item-delivery.md) (audio and text 
 
 Music: [`spec/music.md`](spec/music.md) (the `album` kind, release groups, releases and tracks, credits, works, ratings, the music id namespaces, the records a music provider answers and the resolution of an artist).
 
+Live TV recordings: [`spec/livetv-recordings.md`](spec/livetv-recordings.md) (what gets recorded, the drive, the planner, rules, requests, libraries and access).
+
 Karaoke: [`spec/karaoke.md`](spec/karaoke.md) (models, stems, on-demand and background preparation, generated lyrics, reference melody, stem delivery).
 
 Podcasts: [`spec/podcasts.md`](spec/podcasts.md) (the `podcast` kind, shows and episodes, follow, the `PodcastRefresh` job, retention, the acquisition contract).

@@ -421,6 +421,8 @@ pub enum SseEvent {
     ActivityChanged {},
     #[serde(rename = "task.changed")]
     TaskChanged {},
+    #[serde(rename = "livetv.recordings.changed")]
+    LivetvRecordingsChanged {},
     #[serde(rename = "acquisition.grab-best")]
     AcquisitionGrabBest { payload: GrabBest },
     #[serde(rename = "acquisition.queue")]
@@ -1013,6 +1015,7 @@ mod tests {
             QueueUpdated => json!({"type":"queue.updated"}),
             ActivityChanged => json!({"type":"activity.changed"}),
             TaskChanged => json!({"type":"task.changed"}),
+            LivetvRecordingsChanged => json!({"type":"livetv.recordings.changed"}),
             CommandStarted => json!({"type":"command.started","name":"n"}),
             CommandCompleted => json!({"type":"command.completed","name":"n","status":"failed"}),
             RescanStarted => json!({"type":"rescan.started","mediaId":1,"title":"t"}),

@@ -131,16 +131,16 @@ async fn provider() -> (String, Shared) {
 
 // ---- the world ----------------------------------------------------------------------------------
 
-struct Ctx {
-    st: AppState,
-    app: Router,
-    fake: Fake,
-    pool: PgPool,
+pub(super) struct Ctx {
+    pub(super) st: AppState,
+    pub(super) app: Router,
+    pub(super) fake: Fake,
+    pub(super) pool: PgPool,
     base: String,
     prov: Shared,
 }
 
-async fn ctx(pool: PgPool) -> Ctx {
+pub(super) async fn ctx(pool: PgPool) -> Ctx {
     ctx_with(pool, |_| {}, false).await
 }
 
@@ -185,7 +185,7 @@ async fn user(pool: &PgPool, name: &str, admin: bool) -> i32 {
 }
 
 /// A user holding `livetv.read` only, or an administrator.
-async fn viewer(c: &Ctx, name: &str, admin: bool) -> (i32, String) {
+pub(super) async fn viewer(c: &Ctx, name: &str, admin: bool) -> (i32, String) {
     let id = user(&c.pool, name, admin).await;
     if !admin {
         let role: i32 = sqlx::query_scalar(r#"INSERT INTO roles (name, permissions, "isDefault") VALUES ($1, '["livetv.read"]', false) RETURNING id"#)
@@ -203,7 +203,7 @@ async fn viewer(c: &Ctx, name: &str, admin: bool) -> (i32, String) {
     (id, testing::token(&c.st, id, name).await)
 }
 
-async fn call(
+pub(super) async fn call(
     app: &Router,
     method: &str,
     uri: &str,
@@ -246,7 +246,7 @@ async fn call_with(
     )
 }
 
-async fn source(c: &Ctx, name: &str, kind: &str, url: &str, max: i32) -> i32 {
+pub(super) async fn source(c: &Ctx, name: &str, kind: &str, url: &str, max: i32) -> i32 {
     sqlx::query_scalar(r#"INSERT INTO livetv_sources (name, kind, url, "maxStreams") VALUES ($1, $2, $3, $4) RETURNING id"#)
         .bind(name)
         .bind(kind)
@@ -257,7 +257,7 @@ async fn source(c: &Ctx, name: &str, kind: &str, url: &str, max: i32) -> i32 {
         .unwrap()
 }
 
-async fn channel(pool: &PgPool, name: &str, group: &str, enabled: bool) -> i32 {
+pub(super) async fn channel(pool: &PgPool, name: &str, group: &str, enabled: bool) -> i32 {
     sqlx::query_scalar(r#"INSERT INTO livetv_channels (name, "groupName", enabled) VALUES ($1, $2, $3) RETURNING id"#)
         .bind(name)
         .bind(group)
@@ -267,7 +267,13 @@ async fn channel(pool: &PgPool, name: &str, group: &str, enabled: bool) -> i32 {
         .unwrap()
 }
 
-async fn stream(pool: &PgPool, channel: i32, source: i32, url: &str, priority: i32) -> i32 {
+pub(super) async fn stream(
+    pool: &PgPool,
+    channel: i32,
+    source: i32,
+    url: &str,
+    priority: i32,
+) -> i32 {
     sqlx::query_scalar(
         r#"INSERT INTO livetv_channel_streams ("channelId", "sourceId", "externalId", url, priority, "providerName") VALUES ($1, $2, $3, $4, $5, 'p') RETURNING id"#,
     )

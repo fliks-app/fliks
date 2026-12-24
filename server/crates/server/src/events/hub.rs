@@ -154,6 +154,8 @@ pub enum Scope {
     Media(i32),
     /// Users who may read the settings (the task list's audience).
     Settings,
+    /// Users with `livetv.read`.
+    LiveTv,
 }
 
 /// Narrows the connected users to those allowed `Scope`.

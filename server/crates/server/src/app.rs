@@ -609,7 +609,17 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         livetv::access::set_restricted_groups,
         livetv::access::users,
         livetv::access::grants,
-        livetv::access::set_grants
+        livetv::access::set_grants,
+        livetv::recordings::routes::list,
+        livetv::recordings::routes::create,
+        livetv::recordings::routes::update,
+        livetv::recordings::routes::remove,
+        livetv::recordings::routes::stop,
+        livetv::recordings::routes::retry,
+        livetv::recordings::routes::list_rules,
+        livetv::recordings::routes::create_rule,
+        livetv::recordings::routes::update_rule,
+        livetv::recordings::routes::remove_rule
     )
 )]
 pub struct ApiDoc;
