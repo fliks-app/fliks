@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - run: for t in .github/scripts/*.test.sh; do "$t" || exit 1; done
+      - run: for t in .github/scripts/*.test.sh box/*.test.sh; do "$t" || exit 1; done
       # Early signal on the release PR; release-please.yml gates the tag itself. The script comes from the
       # base branch, never from the PR. Only a branch of this repository is a release PR (a fork's is a PR).
       - name: the release PR's base commit is green on main

@@ -14,9 +14,15 @@ FLIKS_SETUP_CODE=$(printf %06d $(($(od -An -N4 -tu4 /dev/urandom) % 1000000)))
 export FLIKS_SETUP_CODE
 (umask 077; echo "$FLIKS_SETUP_CODE" > /data/conf/.setup-code)
 # Left by the box when a newer server did not work: the database as it was before that one.
+up() { pg_isready -q -h "$DB_HOST" -p "$DB_PORT"; }
 if [ -f /data/restore.dump ]; then
+	# No database, no try: the box starts this again, and the dump waits.
+	up || { echo "restore: the database is not up yet" >&2; exit 1; }
 	if fliks-server restore /data/restore.dump || fliks-server restore /data/restore.dump; then
 		rm -f /data/restore.dump /data/restore.failed.dump
+	elif ! up; then
+		echo "restore: the database went away" >&2
+		exit 1
 	else
 		# Maybe only a plugin's part, so the server starts all the same. Kept, not tried at each start.
 		mv -f /data/restore.dump /data/restore.failed.dump
