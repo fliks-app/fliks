@@ -1,0 +1,48 @@
+<div class="flex flex-col gap-3">
+  <label class="flex items-center justify-between gap-3">
+    <span>{{ 'liveTv.recordings.type' | translate }}</span>
+    <select appTvSelect class="select select-bordered select-sm w-40" [ngModel]="options().mediaType ?? ''"
+            (ngModelChange)="set({ mediaType: $event || undefined })">
+      <option value="">{{ 'liveTv.recordings.type_auto' | translate }}</option>
+      <option value="series">{{ 'liveTv.recordings.type_series' | translate }}</option>
+      <option value="movie">{{ 'liveTv.recordings.type_movie' | translate }}</option>
+    </select>
+  </label>
+  <label class="flex items-center justify-between gap-3">
+    <span>{{ 'liveTv.recordings.pad_before' | translate }}</span>
+    <input type="number" min="0" max="240" step="1" class="input input-bordered input-sm w-40"
+           [ngModel]="options().padBefore ?? null" (ngModelChange)="set({ padBefore: minutes($event) })" />
+  </label>
+  <label class="flex items-center justify-between gap-3">
+    <span>{{ 'liveTv.recordings.pad_after' | translate }}</span>
+    <input type="number" min="0" max="240" step="1" class="input input-bordered input-sm w-40"
+           [ngModel]="options().padAfter ?? null" (ngModelChange)="set({ padAfter: minutes($event) })" />
+  </label>
+
+  @if (series()) {
+    <p class="font-semibold">{{ 'liveTv.recordings.series_options' | translate }}</p>
+    <label class="flex items-center justify-between gap-3">
+      <span>{{ 'liveTv.recordings.any_channel' | translate }}</span>
+      <input type="checkbox" class="toggle toggle-sm" [ngModel]="!!options().anyChannel"
+             (ngModelChange)="set({ anyChannel: $event })" />
+    </label>
+    @if (recordings.newFlag()) {
+      <label class="flex items-center justify-between gap-3">
+        <span>{{ 'liveTv.recordings.new_only' | translate }}</span>
+        <input type="checkbox" class="toggle toggle-sm" [ngModel]="!!options().newOnly"
+               (ngModelChange)="set({ newOnly: $event })" />
+      </label>
+    }
+    <label class="flex items-center justify-between gap-3">
+      <span>{{ 'liveTv.recordings.keep_last' | translate }}</span>
+      <input type="number" min="1" step="1" class="input input-bordered input-sm w-40"
+             [placeholder]="'liveTv.recordings.keep_all' | translate" [ngModel]="options().keepLast ?? null"
+             (ngModelChange)="set({ keepLast: $event >= 1 ? $event : null })" />
+    </label>
+    <label class="flex items-center justify-between gap-3">
+      <span>{{ 'liveTv.recordings.delete_watched' | translate }}</span>
+      <input type="checkbox" class="toggle toggle-sm" [ngModel]="!!options().deleteWatched"
+             (ngModelChange)="set({ deleteWatched: $event })" />
+    </label>
+  }
+</div>

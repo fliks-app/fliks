@@ -10,7 +10,6 @@ import {
   viewChild,
   ElementRef,
 } from '@angular/core';
-import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -22,12 +21,12 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { LiveTvGroupLabelPipe } from '../../../core/pipes/live-tv-group-label.pipe';
 import { TvSectionDirective } from '../../../shared/directives/tv-section.directive';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
-import { ModalHeaderComponent } from '../../../shared/components/modal-header';
+import { LiveTvRecordingsService } from '../../../core/services/live-tv-recordings.service';
+import { ProgrammeSheetComponent, ProgrammeSelection } from '../recordings/programme-sheet';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { MD_BREAKPOINT_QUERY, mediaQuerySignal } from '../../../core/utils/viewport';
-import { ModalComponent } from '../../../shared/components/modal';
 
 /** Visible span of the grid, in hours. */
 const TIMELINE_HOURS = 4;
@@ -59,25 +58,24 @@ interface DisplayRow extends GuideRow {
 
 @Component({
   selector: 'app-live-tv-guide',
-  imports: [ModalComponent, TvSelectDirective, 
+  imports: [ProgrammeSheetComponent, TvSelectDirective,
     FormsModule,
     TranslatePipe,
     LocaleDatePipe,
     LiveTvGroupLabelPipe,
     TvSectionDirective,
     TvRowDirective,
-    ModalHeaderComponent, LucideDynamicIcon],
+    LucideDynamicIcon],
   templateUrl: './guide.html',
 })
 export class LiveTvGuideComponent implements OnInit, OnDestroy {
   protected readonly icons = icons;
 
   private readonly api = inject(LiveTvApiService);
-  private readonly router = inject(Router);
+  protected readonly recordings = inject(LiveTvRecordingsService);
 
   private readonly scrollEl = viewChild<ElementRef<HTMLElement>>('scrollArea');
   private readonly sentinelEl = viewChild<ElementRef<HTMLElement>>('sentinel');
-  private readonly sheetDialog = viewChild<string, ElementRef<HTMLDialogElement>>('sheetDialog', { read: ElementRef });
 
   /** The time grid from `md` up, the now/next list below: a grid is unreadable at phone width. */
   readonly isGrid = mediaQuerySignal(MD_BREAKPOINT_QUERY);
@@ -143,7 +141,7 @@ export class LiveTvGuideComponent implements OnInit, OnDestroy {
     this.rows().slice(this.windowFirst(), this.windowFirst() + this.windowSize()),
   );
 
-  readonly selectedSheet = signal<{ channel: LiveChannel; program: LiveProgram } | null>(null);
+  readonly selectedSheet = signal<ProgrammeSelection | null>(null);
 
   private page = 1;
   private loadSeq = 0;
@@ -152,6 +150,7 @@ export class LiveTvGuideComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.loadGroups();
     void this.loadWindow(true);
+    void this.recordings.load();
     this.clockTimer = setInterval(() => this.clock.set(Date.now()), 60_000);
   }
 
@@ -311,24 +310,5 @@ export class LiveTvGuideComponent implements OnInit, OnDestroy {
 
   openSheet(channel: LiveChannel, program: LiveProgram): void {
     this.selectedSheet.set({ channel, program });
-    this.sheetDialog()?.nativeElement.showModal();
-  }
-
-  closeSheet(): void {
-    this.sheetDialog()?.nativeElement.close();
-  }
-
-  watchFromSheet(): void {
-    const sheet = this.selectedSheet();
-    if (!sheet) return;
-    this.closeSheet();
-    void this.router.navigate(['/watch-live', sheet.channel.id]);
-  }
-
-  episodeLabel(program: LiveProgram): string {
-    if (program.seasonNumber == null || program.episodeNumber == null) return '';
-    const s = String(program.seasonNumber).padStart(2, '0');
-    const e = String(program.episodeNumber).padStart(2, '0');
-    return `S${s}E${e}`;
   }
 }

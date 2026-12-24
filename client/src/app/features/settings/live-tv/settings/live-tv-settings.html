@@ -96,6 +96,53 @@
       <label class="label"><span class="label-text-alt text-base-content/60">{{ ('liveTv.admin.settings.fast_zap_' + fastZap() + '_help') | translate }}</span></label>
     </div>
 
+    @if (recordings.supported()) {
+      <div class="divider">{{ 'liveTv.tab_recordings' | translate }}</div>
+
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'liveTv.recordings.series_library' | translate }}</span></label>
+        <select appTvSelect class="select select-bordered w-full" [ngModel]="seriesLibrary()"
+                (ngModelChange)="setLibrary(seriesLibrary, 'livetv_recording_series_library', $event)">
+          <option value="">{{ 'liveTv.recordings.no_library' | translate }}</option>
+          @for (l of seriesLibraries(); track l.id) {
+            <option [value]="'' + l.id">{{ l.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'liveTv.recordings.movie_library' | translate }}</span></label>
+        <select appTvSelect class="select select-bordered w-full" [ngModel]="movieLibrary()"
+                (ngModelChange)="setLibrary(movieLibrary, 'livetv_recording_movie_library', $event)">
+          <option value="">{{ 'liveTv.recordings.no_library' | translate }}</option>
+          @for (l of movieLibraries(); track l.id) {
+            <option [value]="'' + l.id">{{ l.name }}</option>
+          }
+        </select>
+      </div>
+      @if (hasRestrictedGroup()) {
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'liveTv.recordings.restricted_library' | translate }}</span></label>
+        <select appTvSelect class="select select-bordered w-full" [ngModel]="restrictedLibrary()"
+                (ngModelChange)="setLibrary(restrictedLibrary, 'livetv_recording_restricted_library', $event)">
+          <option value="">{{ 'liveTv.recordings.no_library' | translate }}</option>
+          @for (l of restrictedLibraries(); track l.id) {
+            <option [value]="'' + l.id">{{ l.name }}</option>
+          }
+        </select>
+      </div>
+      }
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'liveTv.recordings.pad_before' | translate }}</span></label>
+        <input type="number" min="0" max="240" step="1" class="input input-bordered w-full"
+               [ngModel]="padBefore()" (ngModelChange)="setInt(padBefore, 'livetv_recording_pad_before', $event)" />
+      </div>
+      <div class="form-control">
+        <label class="label"><span class="label-text font-medium">{{ 'liveTv.recordings.pad_after' | translate }}</span></label>
+        <input type="number" min="0" max="240" step="1" class="input input-bordered w-full"
+               [ngModel]="padAfter()" (ngModelChange)="setInt(padAfter, 'livetv_recording_pad_after', $event)" />
+      </div>
+    }
+
     <div class="card-actions justify-end">
       <button class="btn btn-primary" [disabled]="saving()" (click)="save()">
         @if (saving()) { <span class="loading loading-spinner loading-xs"></span> }

@@ -3280,17 +3280,13 @@
           }
         },
         "livetv": {
-          "account_expiring": {
-            "label": "Cuenta a punto de caducar",
-            "hint": "Una cuenta de TV en directo está a punto de caducar."
+          "recording_completed": {
+            "label": "Grabación terminada",
+            "hint": "Una grabación está lista."
           },
-          "account_expired": {
-            "label": "Cuenta caducada",
-            "hint": "Una cuenta de TV en directo ha caducado."
-          },
-          "adult_guard_failed": {
-            "label": "Filtro adulto fallido",
-            "hint": "No se pudo ejecutar el filtro de canales para adultos."
+          "recording_failed": {
+            "label": "Grabación fallida",
+            "hint": "No se pudo hacer una grabación."
           }
         },
         "health": {
@@ -5598,7 +5594,62 @@
         "adult_guard_failed": "Restricción de contenido adulto fallida"
       }
     },
-    "error_conversion_off": "Este canal necesita una conversión de vídeo, desactivada en este servidor."
+    "error_conversion_off": "Este canal necesita una conversión de vídeo, desactivada en este servidor.",
+    "tab_recordings": "Grabaciones",
+    "recordings": {
+      "record": "Grabar",
+      "record_series": "Grabar la serie",
+      "cancel": "Cancelar grabación",
+      "cancel_series": "Cancelar serie",
+      "options": "Opciones",
+      "recorded": "Grabado",
+      "unavailable": "No disponible para este canal",
+      "set_library": "Elegir biblioteca",
+      "series_set": "Se grabará la serie",
+      "error_record": "No se pudo grabar",
+      "error_no_library": "No disponible para este canal",
+      "error_no_access": "Sin acceso a la biblioteca",
+      "delete_title": "¿Eliminar la grabación?",
+      "taken": "Una grabación ha ocupado este canal",
+      "type": "Tipo",
+      "type_auto": "Automático",
+      "type_series": "Serie",
+      "type_movie": "Película",
+      "pad_before": "Margen antes (min)",
+      "pad_after": "Margen después (min)",
+      "series_options": "Toda la serie",
+      "any_channel": "Cualquier canal",
+      "new_only": "Solo estrenos",
+      "keep_last": "Episodios guardados",
+      "keep_all": "Todos",
+      "delete_watched": "Eliminar al verlo",
+      "empty": "Sin grabaciones",
+      "in_progress": "En curso",
+      "upcoming": "Próximas",
+      "finished": "Terminadas",
+      "failed": "Fallidas",
+      "series": "Series",
+      "conflict": "Conflicto: sin conexión libre",
+      "trimmed": "Recortada",
+      "importing": "Añadiendo a la biblioteca",
+      "extend": "+15 min",
+      "stop": "Detener",
+      "open": "Abrir",
+      "upcoming_count": "{{count}} próximas",
+      "no_library": "Ninguna",
+      "series_library": "Biblioteca de series",
+      "movie_library": "Biblioteca de películas",
+      "restricted_library": "Biblioteca de canales restringidos",
+      "reason": {
+        "no_signal": "Sin señal",
+        "missed": "Perdida",
+        "disk_full": "Disco lleno",
+        "channel_gone": "Canal eliminado",
+        "channel_unavailable": "Canal no disponible",
+        "no_library": "Sin biblioteca",
+        "restricted": "Canal restringido"
+      }
+    }
   },
   "cleanup": {
     "leaving_today": "Se retira hoy",

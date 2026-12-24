@@ -35,6 +35,7 @@ export interface SseEvent {
 /** The frame types components subscribe to with `on()`: only those delivered on `events`, never the ones owned by a dedicated Subject. */
 export const SSE_STREAM_TYPES = [
   'acquisition.sources', 'activity.changed', 'command.completed', 'command.started', 'import.complete',
+  'livetv.recordings.changed', 'livetv.session.ended',
   'media.move.completed', 'metadata.failed', 'metadata.refreshed', 'player.command', 'queue.updated',
   'remote.ack', 'remote.targets_changed', 'request.changed', 'rescan.completed', 'seerr.import.completed', 'seerr.import.failed',
   'social.content_recommended', 'social.follow_request', 'stalled.removed', 'stream.reload', 'subtitle.downloaded',

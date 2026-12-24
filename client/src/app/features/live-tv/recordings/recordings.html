@@ -1,0 +1,126 @@
+@if (!recordings.loaded()) {
+  <div class="skeleton h-24 w-full rounded-lg"></div>
+} @else if (isEmpty()) {
+  <p class="text-center py-12 text-base-content/60">{{ 'liveTv.recordings.empty' | translate }}</p>
+} @else {
+  <div appTvSection class="flex flex-col gap-4">
+    @for (group of groups(); track group.id) {
+      <!-- Series sit between what is to come and what is over. -->
+      @if (group.id === firstOver()) {
+        <ng-container *ngTemplateOutlet="series" />
+      }
+      <div class="flex flex-col gap-2">
+        <h2 class="text-sm font-semibold text-base-content/60 uppercase tracking-wide">
+          {{ 'liveTv.recordings.' + group.id | translate }}
+        </h2>
+        @for (r of group.items; track r.id) {
+          <div class="flex flex-wrap items-center gap-3 p-3 rounded-lg border border-panel-edge bg-panel">
+            <div class="min-w-0 flex-1 basis-60">
+              <p class="font-medium truncate">
+                {{ r.title }}
+                @if (episodeLabel(r); as ep) {
+                  <span class="badge badge-ghost badge-sm">{{ ep }}</span>
+                }
+                @if (r.subtitle) {
+                  <span class="text-base-content/60">{{ r.subtitle }}</span>
+                }
+              </p>
+              <p class="text-sm text-base-content/60 truncate">
+                {{ r.channelName }} ·
+                {{ r.startsAt | localeDate:{ weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } }}
+              </p>
+              @if (r.plan?.status === 'conflict') {
+                <p class="text-sm text-warning">{{ 'liveTv.recordings.conflict' | translate }}</p>
+              } @else if (r.plan?.status === 'trimmed') {
+                <p class="text-sm text-warning">{{ 'liveTv.recordings.trimmed' | translate }}</p>
+              }
+              @if (r.state === 'importing') {
+                <p class="text-sm text-base-content/60">{{ 'liveTv.recordings.importing' | translate }}</p>
+              }
+              @if (r.state === 'failed' && r.reason) {
+                <p class="text-sm text-error">{{ 'liveTv.recordings.reason.' + r.reason | translate }}</p>
+              }
+            </div>
+            <div appTvRow class="flex flex-wrap gap-2">
+              @if (canExtend(r)) {
+                <button type="button" class="btn btn-sm" (click)="extend(r)">
+                  {{ 'liveTv.recordings.extend' | translate }}
+                </button>
+              }
+              @if (r.can.stop) {
+                <button type="button" class="btn btn-sm" (click)="recordings.stop(r)">
+                  {{ 'liveTv.recordings.stop' | translate }}
+                </button>
+              }
+              @if (r.can.retry) {
+                <button type="button" class="btn btn-sm" (click)="recordings.retry(r)">
+                  {{ 'common.retry' | translate }}
+                </button>
+              }
+              @if (r.mediaId) {
+                <a class="btn btn-sm" [routerLink]="[r.mediaType === 'movie' ? '/movies' : '/series', r.mediaId]">
+                  {{ 'liveTv.recordings.open' | translate }}
+                </a>
+              }
+              @if (r.can.delete) {
+                <button type="button" class="btn btn-ghost btn-sm"
+                        (click)="group.id === 'finished' || group.id === 'failed' ? recordings.remove(r) : recordings.cancel(r)">
+                  {{ (group.id === 'finished' || group.id === 'failed' ? 'common.delete' : 'liveTv.recordings.cancel') | translate }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+    @if (!firstOver()) {
+      <ng-container *ngTemplateOutlet="series" />
+    }
+  </div>
+}
+
+<ng-template #series>
+  @if (recordings.rules().length) {
+    <div class="flex flex-col gap-2">
+      <h2 class="text-sm font-semibold text-base-content/60 uppercase tracking-wide">
+        {{ 'liveTv.recordings.series' | translate }}
+      </h2>
+      @for (rule of recordings.rules(); track rule.id) {
+        <div class="flex flex-col gap-3 p-3 rounded-lg border border-panel-edge bg-panel">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="min-w-0 flex-1 basis-60">
+              <p class="font-medium truncate">{{ rule.title }}</p>
+              <p class="text-sm text-base-content/60 truncate">
+                @if (rule.anyChannel) {
+                  {{ 'liveTv.recordings.any_channel' | translate }}
+                } @else {
+                  {{ rule.channelName ?? ('liveTv.recordings.reason.channel_gone' | translate) }}
+                }
+                · {{ 'liveTv.recordings.upcoming_count' | translate: { count: rule.upcoming.length } }}
+              </p>
+            </div>
+            <div appTvRow class="flex flex-wrap items-center gap-2">
+              <input type="checkbox" class="toggle toggle-sm" [checked]="rule.enabled"
+                     [disabled]="!rule.anyChannel && !rule.channelId" [attr.aria-label]="rule.title"
+                     (change)="recordings.updateRule(rule.id, { enabled: !rule.enabled })" />
+              <button type="button" class="btn btn-sm" [attr.aria-expanded]="editing() === rule.id" (click)="edit(rule)">
+                {{ 'liveTv.recordings.options' | translate }}
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="recordings.deleteRule(rule.id)">
+                {{ 'common.delete' | translate }}
+              </button>
+            </div>
+          </div>
+          @if (editing() === rule.id) {
+            <div class="flex flex-col gap-3 max-w-md">
+              <app-recording-options [(options)]="draft" />
+              <button type="button" class="btn btn-primary btn-sm w-fit" (click)="save(rule.id)">
+                {{ 'common.save' | translate }}
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</ng-template>
