@@ -29,6 +29,9 @@ struct Groups {
     groups: Vec<Vec<Part>>,
     /// Parts probed to hold neither picture nor sound.
     empty: Vec<String>,
+    /// A part was left out for good: the row ends in error and keeps it.
+    #[serde(skip)]
+    unread: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -120,10 +123,10 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
     }
     let dir = row.staging_dir.clone().map(PathBuf::from);
     let found = match &dir {
-        Some(d) => groups(st, d).await?,
+        Some(d) => groups(st, d, last).await?,
         None => Groups::default(),
     };
-    let Some(dir) = dir.filter(|_| !found.groups.is_empty()) else {
+    let Some(dir) = dir.filter(|_| !found.groups.is_empty() || found.unread) else {
         fail(st, id, Some("no_signal")).await?;
         return Ok(0);
     };
@@ -153,6 +156,13 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
         .into_iter()
         .find(|(_, name)| !found.empty.contains(name))
     {
+        // A Retry probes what is left again; every output of the old groups is gone by now.
+        let file = dir.join(GROUPS);
+        if let Err(e) = tokio::fs::remove_file(&file).await
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(io(&file, e));
+        }
         return Err(TaskError::Failed(format!("{name}: not imported")));
     }
     if linked == 0
@@ -243,7 +253,7 @@ async fn part_names(dir: &Path) -> Result<Vec<(u32, String)>, TaskError> {
 }
 
 /// The groups still to import, from `groups.json` or from a probe of every part.
-async fn groups(st: &AppState, dir: &Path) -> Result<Groups, TaskError> {
+async fn groups(st: &AppState, dir: &Path, give_up: bool) -> Result<Groups, TaskError> {
     let file = dir.join(GROUPS);
     match tokio::fs::read(&file).await {
         Ok(text) => {
@@ -256,7 +266,17 @@ async fn groups(st: &AppState, dir: &Path) -> Result<Groups, TaskError> {
     let mut out = Groups::default();
     let mut last = None;
     for (_, name) in part_names(dir).await? {
-        let path = dir.join(&name).to_string_lossy().into_owned();
+        let path = dir.join(&name);
+        if tokio::fs::metadata(&path)
+            .await
+            .map_err(|e| io(&path, e))?
+            .len()
+            == 0
+        {
+            out.empty.push(name);
+            continue;
+        }
+        let path = path.to_string_lossy().into_owned();
         let probe = st
             .engine
             .probe(&path, false, false, false)
@@ -264,7 +284,11 @@ async fn groups(st: &AppState, dir: &Path) -> Result<Groups, TaskError> {
             .map_err(|e| TaskError::Failed(e.to_string()))?;
         // The probe could not tell: the part is kept for another try.
         if !probe.ok {
-            return Err(TaskError::Failed(format!("{name}: not probed")));
+            if !give_up {
+                return Err(TaskError::Failed(format!("{name}: not probed")));
+            }
+            out.unread = true;
+            continue;
         }
         let Some(info) = probe
             .info

@@ -10,6 +10,7 @@ async fn expired(st: &AppState) -> sqlx::Result<Vec<(i32, i32)>> {
                dense_rank() OVER (PARTITION BY q."ruleId" ORDER BY r."startsAt" DESC, r.id DESC) AS rank
              FROM livetv_recordings r
              CROSS JOIN unnest(r."mediaFileIds") AS f(file)
+             JOIN media_files m ON m.id = f.file
              JOIN livetv_recording_requests q ON q."recordingId" = r.id AND (NOT q."left" OR q.kind = 'keep')
              WHERE r.state = 'done'),
            let_go AS (

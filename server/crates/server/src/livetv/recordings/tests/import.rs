@@ -387,35 +387,78 @@ async fn a_file_a_download_overwrote_is_no_longer_the_recordings(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_hand_request_cleared_from_the_list_still_keeps_the_file(pool: PgPool) {
     let w = world(pool).await;
-    let (id, dir) = over(&w, 1, "Show", 1).await;
-    published(&dir);
-    import::import_row(&w.c.st, id, false).await.unwrap();
     let (other, _) = viewer(&w.c, "other", false).await;
-    let rule: i32 = sqlx::query_scalar(
-        r#"INSERT INTO livetv_recording_rules ("userId", "anyChannel", title, "seriesKey", "mediaType", "padBefore", "padAfter", "keepLast", "deleteWatched")
-           VALUES ($1, true, 'Show', 'show', 'series', 0, 0, 1, false) RETURNING id"#,
-    )
-    .bind(other)
-    .fetch_one(&w.c.pool)
-    .await
-    .unwrap();
-    sqlx::query(r#"INSERT INTO livetv_recording_requests ("recordingId", "userId", "ruleId", kind) VALUES ($1, $2, $3, 'rule')"#)
-        .bind(id)
-        .bind(other)
-        .bind(rule)
+    let rule = keep_last(&w, other, 1).await;
+    let mut ids = vec![];
+    for from in [1, 40] {
+        let (id, dir) = over(&w, from, "Show", 1).await;
+        published(&dir);
+        import::import_row(&w.c.st, id, false).await.unwrap();
+        sqlx::query(r#"INSERT INTO livetv_recording_requests ("recordingId", "userId", "ruleId", kind) VALUES ($1, $2, $3, 'rule')"#)
+            .bind(id)
+            .bind(other)
+            .bind(rule)
+            .execute(&w.c.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let url = format!("/api/livetv/recordings/{}", ids[0]);
+    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    retention::run(&w.c.st).await;
+    assert!(w.row(ids[0]).await.media_file_id.is_some());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_already_gone_takes_no_place_in_keep_last(pool: PgPool) {
+    let w = world(pool).await;
+    let rule = keep_last(&w, w.uid, 2).await;
+    let mut ids = vec![];
+    for from in [1, 40, 80] {
+        let (id, dir) = over(&w, from, "Show", 1).await;
+        published(&dir);
+        import::import_row(&w.c.st, id, false).await.unwrap();
+        sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'rule', "ruleId" = $2 WHERE "recordingId" = $1"#)
+            .bind(id)
+            .bind(rule)
+            .execute(&w.c.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    sqlx::query("DELETE FROM media_files WHERE id = $1")
+        .bind(w.row(ids[2]).await.media_file_id)
         .execute(&w.c.pool)
         .await
         .unwrap();
-    let url = format!("/api/livetv/recordings/{id}");
-    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
-    assert_eq!(s, 200, "{v}");
-    let kind: String = sqlx::query_scalar(
-        r#"SELECT kind FROM livetv_recording_requests WHERE "recordingId" = $1 AND "userId" = $2"#,
+    retention::run(&w.c.st).await;
+    assert_eq!(files(&w).await, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_unreadable_part_is_left_behind_on_the_last_try(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 2).await;
+    std::fs::write(dir.join("part-002.ts"), b"").unwrap();
+    let unread = json!({"ok": false, "info": {"video": [], "audio": [], "subtitles": []}});
+    w.c.fake
+        .script("POST", "/v1/probe", vec![ok(probe(1080)), ok(unread)]);
+    published(&dir);
+    assert!(import::import_row(&w.c.st, id, true).await.is_err());
+    assert_eq!(files(&w).await, 1);
+    assert!(dir.join("part-001.ts").exists() && !dir.join("part-000.ts").exists());
+}
+
+/// A rule of `user` keeping the last `count`.
+async fn keep_last(w: &World, user: i32, count: i32) -> i32 {
+    sqlx::query_scalar(
+        r#"INSERT INTO livetv_recording_rules ("userId", "anyChannel", title, "seriesKey", "mediaType", "padBefore", "padAfter", "keepLast")
+           VALUES ($1, true, 'Show', 'show', 'series', 0, 0, $2) RETURNING id"#,
     )
-    .bind(id)
-    .bind(w.uid)
+    .bind(user)
+    .bind(count)
     .fetch_one(&w.c.pool)
     .await
-    .unwrap();
-    assert_eq!(kind, "keep");
+    .unwrap()
 }
