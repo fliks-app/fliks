@@ -42,9 +42,19 @@ export class ProgrammeSheetComponent implements OnInit {
   readonly selection = input<ProgrammeSelection | null>(null);
   readonly closed = output<void>();
 
-  protected readonly options = linkedSignal<ProgrammeSelection | null, RecordingOptions>({
-    source: this.selection,
-    computation: () => ({}),
+  /** The caller's scheduled recording of this airing, whose padding the options change. */
+  protected readonly editable = computed(() => {
+    const s = this.selection();
+    const found = s && this.recordings.recordingFor(s.channel.id, s.program.startsAt);
+    return found?.mine && found.state === 'scheduled' && found.can.edit ? found : null;
+  });
+
+  protected readonly options = linkedSignal<string, RecordingOptions>({
+    source: () => `${this.selection()?.channel.id}|${this.selection()?.program.startsAt}|${this.editable()?.id}`,
+    computation: () => {
+      const r = this.editable();
+      return r ? { padBefore: r.padBefore, padAfter: r.padAfter } : {};
+    },
   });
   protected readonly detailsOpen = signal(false);
   protected readonly episodeLabel = episodeLabel;
@@ -70,6 +80,11 @@ export class ProgrammeSheetComponent implements OnInit {
   watch(channelId: number): void {
     this.closed.emit();
     void this.router.navigate(['/watch-live', channelId]);
+  }
+
+  savePadding(id: number): void {
+    const { padBefore, padAfter } = this.options();
+    void this.recordings.setPadding(id, { padBefore, padAfter });
   }
 
   /** Series options belong to the rule, not to one airing. */

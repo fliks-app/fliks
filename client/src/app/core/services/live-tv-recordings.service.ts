@@ -125,8 +125,8 @@ export class LiveTvRecordingsService {
     return this.act(() => this.api.retryRecording(recording.id));
   }
 
-  setPadAfter(recording: Recording, padAfter: number) {
-    return this.act(() => this.api.updateRecording(recording.id, { padAfter }));
+  setPadding(id: number, padding: Pick<RecordingOptions, 'padBefore' | 'padAfter'>) {
+    return this.act(() => this.api.updateRecording(id, padding));
   }
 
   updateRule(id: number, options: RecordingOptions) {

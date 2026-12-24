@@ -14,6 +14,8 @@ import { TvSelectDirective } from '../../../shared/directives/tv-select.directiv
 export class RecordingOptionsComponent {
   protected readonly recordings = inject(LiveTvRecordingsService);
   readonly options = model<RecordingOptions>({});
+  /** The type is fixed once a recording exists. */
+  readonly type = input(true);
   /** Also shows the options only a series rule has. */
   readonly series = input(true);
 

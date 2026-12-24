@@ -45,7 +45,7 @@ export class LiveTvRecordingsComponent implements OnInit {
   }
 
   extend(r: Recording): void {
-    void this.recordings.setPadAfter(r, Math.min(MAX_PAD, r.padAfter + EXTEND_MINUTES));
+    void this.recordings.setPadding(r.id, { padAfter: Math.min(MAX_PAD, r.padAfter + EXTEND_MINUTES) });
   }
 
   edit(rule: RecordingRule): void {

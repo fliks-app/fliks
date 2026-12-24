@@ -59,7 +59,12 @@
           </p>
         }
         @if (detailsOpen()) {
-          <app-recording-options [(options)]="options" />
+          <app-recording-options [(options)]="options" [type]="!editable()" [series]="!sheet.mine?.ruleId" />
+          @if (editable(); as r) {
+            <button type="button" class="btn btn-primary btn-sm w-fit" (click)="savePadding(r.id)">
+              {{ 'common.save' | translate }}
+            </button>
+          }
         }
       }
     </div>

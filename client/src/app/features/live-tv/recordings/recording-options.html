@@ -1,13 +1,15 @@
 <div class="flex flex-col gap-3">
-  <label class="flex items-center justify-between gap-3">
-    <span>{{ 'liveTv.recordings.type' | translate }}</span>
-    <select appTvSelect class="select select-bordered select-sm w-40" [ngModel]="options().mediaType ?? ''"
-            (ngModelChange)="set({ mediaType: $event || undefined })">
-      <option value="">{{ 'liveTv.recordings.type_auto' | translate }}</option>
-      <option value="series">{{ 'liveTv.recordings.type_series' | translate }}</option>
-      <option value="movie">{{ 'liveTv.recordings.type_movie' | translate }}</option>
-    </select>
-  </label>
+  @if (type()) {
+    <label class="flex items-center justify-between gap-3">
+      <span>{{ 'liveTv.recordings.type' | translate }}</span>
+      <select appTvSelect class="select select-bordered select-sm w-40" [ngModel]="options().mediaType ?? ''"
+              (ngModelChange)="set({ mediaType: $event || undefined })">
+        <option value="">{{ 'liveTv.recordings.type_auto' | translate }}</option>
+        <option value="series">{{ 'liveTv.recordings.type_series' | translate }}</option>
+        <option value="movie">{{ 'liveTv.recordings.type_movie' | translate }}</option>
+      </select>
+    </label>
+  }
   <label class="flex items-center justify-between gap-3">
     <span>{{ 'liveTv.recordings.pad_before' | translate }}</span>
     <input type="number" min="0" max="240" step="1" class="input input-bordered input-sm w-40"
