@@ -338,6 +338,7 @@ export interface RecordingOptions {
 
 export interface RecordingRule {
   id: number;
+  mine: boolean;
   anyChannel: boolean;
   channelId: number | null;
   channelName: string | null;

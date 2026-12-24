@@ -18,7 +18,7 @@
             <div class="min-w-0 flex-1 basis-60">
               <p class="font-medium truncate">
                 {{ r.title }}
-                @if (episodeLabel(r); as ep) {
+                @if (episodeLabel({ seasonNumber: r.seasonNumber, episodeNumber: r.episodeNumber, episodeTitle: null }); as ep) {
                   <span class="badge badge-ghost badge-sm">{{ ep }}</span>
                 }
                 @if (r.subtitle) {
@@ -26,11 +26,19 @@
                 }
               </p>
               <p class="text-sm text-base-content/60 truncate">
+                @if (!r.mine) {
+                  <span class="badge badge-ghost badge-sm">{{ 'liveTv.recordings.other_user' | translate }}</span>
+                }
                 {{ r.channelName }} ·
                 {{ r.startsAt | localeDate:{ weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } }}
               </p>
               @if (r.plan?.status === 'conflict') {
-                <p class="text-sm text-warning">{{ 'liveTv.recordings.conflict' | translate }}</p>
+                <p class="text-sm text-warning">
+                  {{ 'liveTv.recordings.conflict' | translate }}
+                  @for (other of r.plan!.with; track other.id) {
+                    · {{ other.title }} {{ other.startsAt | localeDate:{ hour: 'numeric', minute: '2-digit' } }}
+                  }
+                </p>
               } @else if (r.plan?.status === 'trimmed') {
                 <p class="text-sm text-warning">{{ 'liveTv.recordings.trimmed' | translate }}</p>
               }
@@ -58,7 +66,7 @@
                 </button>
               }
               @if (r.mediaId) {
-                <a class="btn btn-sm" [routerLink]="[r.mediaType === 'movie' ? '/movies' : '/series', r.mediaId]">
+                <a class="btn btn-sm" [routerLink]="mediaDetailLink(r.mediaType, r.mediaId)">
                   {{ 'liveTv.recordings.open' | translate }}
                 </a>
               }
@@ -89,7 +97,12 @@
         <div class="flex flex-col gap-3 p-3 rounded-lg border border-panel-edge bg-panel">
           <div class="flex flex-wrap items-center gap-3">
             <div class="min-w-0 flex-1 basis-60">
-              <p class="font-medium truncate">{{ rule.title }}</p>
+              <p class="font-medium truncate">
+                {{ rule.title }}
+                @if (!rule.mine) {
+                  <span class="badge badge-ghost badge-sm">{{ 'liveTv.recordings.other_user' | translate }}</span>
+                }
+              </p>
               <p class="text-sm text-base-content/60 truncate">
                 @if (rule.anyChannel) {
                   {{ 'liveTv.recordings.any_channel' | translate }}

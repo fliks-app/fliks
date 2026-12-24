@@ -106,13 +106,13 @@
         <button
           type="button"
           class="btn btn-sm join-item gap-2"
-          [disabled]="r.blocked"
-          [attr.aria-pressed]="!!r.mine"
-          [attr.aria-label]="(r.mine ? 'liveTv.recordings.cancel' : 'liveTv.recordings.record') | translate"
-          [title]="(r.blocked ? 'liveTv.recordings.unavailable' : r.mine ? 'liveTv.recordings.cancel' : 'liveTv.recordings.record') | translate"
+          [disabled]="r.disabled"
+          [attr.aria-pressed]="!!r.active"
+          [attr.aria-label]="r.label | translate"
+          [title]="r.label | translate"
           (click)="toggleRecord()"
         >
-          <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="r.mine" [attr.fill]="r.mine ? 'currentColor' : 'none'"></svg>
+          <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="r.active || r.recorded" [attr.fill]="r.active || r.recorded ? 'currentColor' : 'none'"></svg>
         </button>
       }
       <button

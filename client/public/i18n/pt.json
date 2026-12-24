@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Conta a expirar",
+            "hint": "Uma conta de TV em direto vai expirar."
+          },
+          "account_expired": {
+            "label": "Conta expirada",
+            "hint": "Uma conta de TV em direto expirou."
+          },
+          "adult_guard_failed": {
+            "label": "Filtro adulto falhado",
+            "hint": "O filtro de canais para adultos não conseguiu correr."
+          },
           "recording_completed": {
             "label": "Gravação concluída",
             "hint": "Uma gravação está pronta."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Canal indisponível",
         "no_library": "Sem biblioteca",
         "restricted": "Canal restrito"
-      }
+      },
+      "other_user": "De outro utilizador"
     }
   },
   "cleanup": {

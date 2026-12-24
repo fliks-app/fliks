@@ -9,6 +9,7 @@ import {
   RecordingOptions,
   RecordingRule,
 } from './api/livetv-api.service';
+import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
 import { ConfirmationService } from './confirmation.service';
 import { LiveTvAvailabilityService } from './live-tv-availability.service';
@@ -61,6 +62,8 @@ export class LiveTvRecordingsService {
     inject(SseService)
       .on('livetv.recordings.changed')
       .subscribe(() => void this.load());
+    // Whatever was emitted while the event stream was down.
+    inject(AppResumeService).resume$.subscribe(() => void this.load());
     // The status can answer after the first surface asked.
     effect(() => {
       if (this.supported() && this.userId()) untracked(() => void this.load());
@@ -69,6 +72,19 @@ export class LiveTvRecordingsService {
 
   recordingFor(channelId: number, startsAt: string): Recording | undefined {
     return this.byAiring().get(airingKey(channelId, startsAt));
+  }
+
+  /** What a record button shows: the caller's running or planned recording, else whether they already have it. */
+  buttonFor(channelId: number, startsAt: string): { active?: Recording; recorded: boolean } {
+    const found = this.recordingFor(channelId, startsAt);
+    if (!found?.mine) return { recorded: false };
+    const active = found.state === 'scheduled' || found.state === 'recording';
+    return active ? { active: found, recorded: false } : { recorded: true };
+  }
+
+  /** The caller's rule for this show, as far as the client can tell without the server's series key. */
+  ruleFor(channelId: number, title: string): RecordingRule | undefined {
+    return this.rules().find((r) => r.mine && r.title === title && (r.anyChannel || r.channelId === channelId));
   }
 
   /** Whether the library a recording of this channel lands in takes it; without a kind, either of the two will do. */
@@ -133,7 +149,10 @@ export class LiveTvRecordingsService {
     return this.act(() => this.api.updateRecordingRule(id, options));
   }
 
-  deleteRule(id: number) {
+  /** Deleting a rule cancels what it is recording right now. */
+  async deleteRule(id: number) {
+    const rule = this.rules().find((r) => r.id === id);
+    if (rule?.upcoming.some((r) => r.state === 'recording') && !(await this.confirmDelete(rule.title))) return false;
     return this.act(() => this.api.deleteRecordingRule(id));
   }
 

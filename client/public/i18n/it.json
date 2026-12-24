@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Account in scadenza",
+            "hint": "Un account TV in diretta sta per scadere."
+          },
+          "account_expired": {
+            "label": "Account scaduto",
+            "hint": "Un account TV in diretta è scaduto."
+          },
+          "adult_guard_failed": {
+            "label": "Filtro adulti fallito",
+            "hint": "Il filtro dei canali per adulti non ha potuto funzionare."
+          },
           "recording_completed": {
             "label": "Registrazione completata",
             "hint": "Una registrazione è pronta."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Canale non disponibile",
         "no_library": "Nessuna libreria",
         "restricted": "Canale con restrizioni"
-      }
+      },
+      "other_user": "Di un altro utente"
     }
   },
   "cleanup": {

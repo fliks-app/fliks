@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -11,7 +11,7 @@ import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
 import { icons } from '../../../shared/icons';
 import { RecordingOptionsComponent } from './recording-options';
-import { episodeLabel } from './episode-label';
+import { episodeLabel } from '../../../shared/utils/episode-label';
 
 export interface ProgrammeSelection {
   channel: LiveChannel;
@@ -33,7 +33,7 @@ export interface ProgrammeSelection {
   ],
   templateUrl: './programme-sheet.html',
 })
-export class ProgrammeSheetComponent implements OnInit {
+export class ProgrammeSheetComponent {
   protected readonly icons = icons;
   protected readonly recordings = inject(LiveTvRecordingsService);
   protected readonly auth = inject(AuthService);
@@ -56,26 +56,24 @@ export class ProgrammeSheetComponent implements OnInit {
       return r ? { padBefore: r.padBefore, padAfter: r.padAfter } : {};
     },
   });
-  protected readonly detailsOpen = signal(false);
+  protected readonly detailsOpen = linkedSignal({ source: this.selection, computation: () => false });
   protected readonly episodeLabel = episodeLabel;
 
   protected readonly view = computed(() => {
     const s = this.selection();
     if (!s) return null;
-    const found = this.recordings.recordingFor(s.channel.id, s.program.startsAt);
-    const mine = found?.mine ? found : undefined;
+    const button = this.recordings.buttonFor(s.channel.id, s.program.startsAt);
     return {
       ...s,
-      mine,
-      active: mine?.state === 'scheduled' || mine?.state === 'recording',
+      ...button,
+      // Recording the series again would answer the existing rule and drop the options.
+      ruleId:
+        this.recordings.recordingFor(s.channel.id, s.program.startsAt)?.ruleId ??
+        this.recordings.ruleFor(s.channel.id, s.program.title)?.id,
       over: Date.parse(s.program.endsAt) <= Date.now(),
       library: this.recordings.libraryState(s.channel, this.options().mediaType),
     };
   });
-
-  ngOnInit(): void {
-    void this.recordings.load();
-  }
 
   watch(channelId: number): void {
     this.closed.emit();

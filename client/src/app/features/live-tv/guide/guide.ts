@@ -150,7 +150,6 @@ export class LiveTvGuideComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.loadGroups();
     void this.loadWindow(true);
-    void this.recordings.load();
     this.clockTimer = setInterval(() => this.clock.set(Date.now()), 60_000);
   }
 
