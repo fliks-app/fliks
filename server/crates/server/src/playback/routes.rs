@@ -242,7 +242,7 @@ pub async fn history(
     Query(q): Q,
 ) -> Result<Json<db::History>, AppError> {
     let (page, limit) = history_window(&q)?;
-    let vis = visibility(&st.db, &a).await?;
+    let vis = scope(visibility(&st.db, &a).await?, &q);
     Ok(Json(
         db::history(
             &st.db,

@@ -385,3 +385,26 @@ async fn stats_hide_last_login_from_other_viewers(pool: PgPool) {
         .await;
     assert!(own["activity"]["lastActiveAt"].is_string());
 }
+
+#[sqlx::test(migrations = false)]
+async fn likes_elsewhere_do_not_crowd_a_library_out(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.sql(
+        r#"INSERT INTO libraries (name) VALUES ('other');
+           INSERT INTO library_user_access ("userId", "libraryId") VALUES (2, 2);
+           INSERT INTO media (title, type, "libraryId") SELECT 'o', 'movie', 2 FROM generate_series(1, 60);
+           INSERT INTO likes ("userId", "mediaId", "createdAt") VALUES (2, 1, now() - interval '1 day');
+           INSERT INTO likes ("userId", "mediaId") SELECT 2, id FROM media WHERE "libraryId" = 2"#,
+    )
+    .await;
+    let ids = |v: Value| -> Vec<i64> {
+        let rows = v.as_array().unwrap();
+        rows.iter()
+            .map(|r| r["mediaId"].as_i64().unwrap())
+            .collect()
+    };
+    let (s, mine) = c.call(1, "GET", "/api/likes?libraryId=1", json!({})).await;
+    assert_eq!((s, ids(mine)), (200, vec![1]));
+    let (_, all) = c.call(1, "GET", "/api/likes", json!({})).await;
+    assert_eq!(ids(all).len(), 60);
+}
