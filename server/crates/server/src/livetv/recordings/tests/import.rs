@@ -1,7 +1,7 @@
 //! The import of a finished recording, and the retention of what it linked.
 use super::*;
 use crate::ingest::disk::recorded;
-use crate::livetv::recordings::{import, retention};
+use crate::livetv::recordings::{import, retention, schedule};
 
 fn probe(height: u32) -> Value {
     json!({"ok": true, "info": {"video": [{"streamIndex": 0, "codec": "h264", "width": 1920, "height": height}],
@@ -448,6 +448,29 @@ async fn an_unreadable_part_is_left_behind_on_the_last_try(pool: PgPool) {
     assert!(import::import_row(&w.c.st, id, true).await.is_err());
     assert_eq!(files(&w).await, 1);
     assert!(dir.join("part-001.ts").exists() && !dir.join("part-000.ts").exists());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_row_restricted_before_its_library_is_set_still_starts(pool: PgPool) {
+    let w = world(pool).await;
+    let starts = w.programme("a", -1, 30, "Show").await;
+    let id = w.record(w.a, starts).await;
+    sqlx::query(r#"INSERT INTO livetv_group_access ("userId", "groupName") VALUES ($1, 'Live')"#)
+        .bind(w.uid)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    set(&w.c.pool, "livetv_restricted_groups", r#"["Live"]"#).await;
+    schedule::sweep(&w.c.st).await;
+    assert_eq!(w.row(id).await.library_id, None);
+    let lib = w.library.to_string();
+    set(&w.c.pool, "livetv_recording_restricted_library", &lib).await;
+    w.pass().await;
+    let row = w.row(id).await;
+    assert_eq!(
+        (row.state.as_str(), row.library_id),
+        ("recording", Some(w.library))
+    );
 }
 
 /// A rule of `user` keeping the last `count`.

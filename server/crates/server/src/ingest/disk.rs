@@ -1778,13 +1778,20 @@ async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     };
     let found =
         crate::metadata::walk_with(st, named.into_iter(), &search, Priority::Background, &how)
-            .await?;
+            .await;
+    let found = match found {
+        Err(_) if d.captured && d.last_try => {
+            d.reorganize = false;
+            return Ok(());
+        }
+        found => found?,
+    };
     match best_hit(&found.hits, &title, d.year) {
         Some(h) => {
             d.external_id = h["externalId"].as_str().map(str::to_owned);
             d.provider = h["provider"].as_str().map(str::to_owned);
         }
-        None if d.captured && found.degraded => {
+        None if d.captured && !d.last_try && found.degraded => {
             return Err(AppError::bad_request("A metadata provider did not answer"));
         }
         None => d.reorganize = false,
