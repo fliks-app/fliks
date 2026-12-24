@@ -283,6 +283,7 @@ pub async fn update(
     .fetch_one(&st.db)
     .await?;
     super::session::revoke_lost_access(&st).await;
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(Json(row))
 }
 
@@ -316,6 +317,7 @@ pub async fn remove(
     tx.commit().await?;
     playlist_file::remove(&source.url).await;
     super::session::revoke_lost_access(&st).await;
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(StatusCode::OK)
 }
 

@@ -381,6 +381,7 @@ pub async fn remove(
     if done.rows_affected() == 0 {
         return Err(not_found(id));
     }
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(StatusCode::OK)
 }
 
@@ -452,7 +453,10 @@ pub async fn task_body(st: &AppState, id: i32) -> Result<Option<Value>, String> 
 async fn run_claimed(st: &AppState, id: i32) -> Result<GuideSyncResult, SyncError> {
     let source = find(&st.db, id).await?.ok_or(SyncError::NotFound(id))?;
     match run(st, &source).await {
-        Ok(r) => Ok(r),
+        Ok(r) => {
+            super::recordings::schedule::guide_changed(st).await;
+            Ok(r)
+        }
         Err(message) => {
             sqlx::query(r#"UPDATE livetv_guide_sources SET "lastSyncAt" = now(), "lastSyncStatus" = 'error', "lastSyncError" = $2 WHERE id = $1"#)
                 .bind(id)
