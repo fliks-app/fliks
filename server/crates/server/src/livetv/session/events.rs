@@ -42,13 +42,13 @@ pub(super) async fn drop_viewer(st: &AppState, sid: &str, settle: bool) {
 }
 
 /// `LiveReleased` and the internal release: the hold is gone, its provider connection lingers for the grace.
-pub(super) async fn release(st: &AppState, token: &str, reason: &str) {
+pub(in crate::livetv) async fn release(st: &AppState, token: &str, reason: &str) {
     let hold = {
         let mut g = st.livetv.live.lock();
         let Some(h) = g.holds.remove(token) else {
             return;
         };
-        g.closed(h.source_id, h.connection.clone());
+        g.closed(h.source_id, h.connection.clone(), h.recording);
         h
     };
     sync_transcodes(st);
@@ -105,6 +105,7 @@ pub(super) async fn attempt(st: &AppState, ev: &EngineEvent) {
         if error.is_none() {
             hold.source_id = stream.source.id;
             hold.fed = Some(*upstream);
+            hold.stream = Some(stream.id);
             hold.connection = connection.clone();
             refresh = !hold.pending;
         }
@@ -112,7 +113,8 @@ pub(super) async fn attempt(st: &AppState, ev: &EngineEvent) {
         if fed_failed {
             hold.fed = None;
             let was = hold.connection.take();
-            g.closed(stream.source.id, was);
+            let recording = hold.recording;
+            g.closed(stream.source.id, was, recording);
         }
         (stream.id, expired)
     };
@@ -188,9 +190,25 @@ pub(super) fn viewer_of(s: &LiveSnapshot) -> Viewer {
 pub async fn resync(st: &AppState) -> Result<(), EngineError> {
     let listed_at = now_ms();
     let snaps = st.engine.list_live(None).await?;
-    let pipes = st.engine.list_live_pipes().await?;
+    let mut pipes = st.engine.list_live_pipes().await?;
+    let recordings = st.engine.list_live_recordings().await?;
+    // An ended recording holds no connection.
+    let recordings: Vec<_> = recordings
+        .into_iter()
+        .filter(|r| r.state != RecordingState::Ended)
+        .collect();
+    pipes.extend(recordings.iter().map(|r| LivePipe {
+        channel_id: r.channel_id.clone(),
+        capacity_token: r.capacity_token.clone(),
+        connection: r.connection.clone(),
+        mode: LiveMode::Remux,
+        upstream: r.upstream,
+        upstream_url: r.upstream_url.clone(),
+        upstream_priority: r.upstream_priority,
+        viewers: 0,
+    }));
     let tokens: HashSet<&str> = pipes.iter().map(|p| p.capacity_token.as_str()).collect();
-    restore_holds(st, &pipes, &snaps).await;
+    restore_holds(st, &pipes, &snaps, &recordings).await;
     let stale: Vec<String> = {
         let mut g = st.livetv.live.lock();
         let known: HashSet<&str> = snaps.iter().map(|s| s.session_id.as_str()).collect();
@@ -225,8 +243,16 @@ pub async fn resync(st: &AppState) -> Result<(), EngineError> {
 }
 
 /// Every running session holds its connection, watched or not; `snaps` tell the source of a watched one.
-pub(super) async fn restore_holds(st: &AppState, pipes: &[LivePipe], snaps: &[LiveSnapshot]) {
+pub(super) async fn restore_holds(
+    st: &AppState,
+    pipes: &[LivePipe],
+    snaps: &[LiveSnapshot],
+    recordings: &[RecordingSnapshot],
+) {
     for s in pipes {
+        let recording = recordings
+            .iter()
+            .find(|r| r.capacity_token == s.capacity_token);
         let known = {
             let mut g = st.livetv.live.lock();
             match g.holds.get_mut(&s.capacity_token) {
@@ -254,10 +280,16 @@ pub(super) async fn restore_holds(st: &AppState, pipes: &[LivePipe], snaps: &[Li
             .iter()
             .find(|x| x.url == s.upstream_url && x.priority == s.upstream_priority)
             .map(|x| x.source.id);
+        let fed = streams
+            .iter()
+            .find(|x| x.url == s.upstream_url && x.priority == s.upstream_priority)
+            .map(|x| x.id);
         let tagged = snaps
             .iter()
             .find(|v| v.capacity_token == s.capacity_token)
-            .and_then(|v| v.tags.get("sourceId")?.parse().ok());
+            .map(|v| &v.tags)
+            .or_else(|| recording.map(|r| &r.tags))
+            .and_then(|t| t.get("sourceId")?.parse().ok());
         let Some(source_id) = by_url.or(tagged) else {
             tracing::warn!(
                 "live hold of channel #{channel_id} not restored: its source is unknown"
@@ -270,11 +302,13 @@ pub(super) async fn restore_holds(st: &AppState, pipes: &[LivePipe], snaps: &[Li
             channel_id,
             streams,
             fed: Some(s.upstream),
+            stream: fed,
             connection: s.connection.clone(),
             pending: false,
             opened_at: now_ms(),
             mode: Some(s.mode),
             owner: None,
+            recording: recording.and_then(|r| r.recording_id.parse().ok()),
         });
     }
 }
@@ -289,6 +323,7 @@ pub fn spawn(st: &AppState) {
         loop {
             match rx.recv().await {
                 Ok(Feed::Resync(..)) => {
+                    crate::livetv::recordings::poke(&st);
                     if let Err(e) = resync(&st).await {
                         tracing::warn!("live TV resync failed: {e}");
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -314,6 +349,7 @@ pub(in crate::livetv) async fn on_event(st: &AppState, ev: &EngineEvent) {
             reason,
         } => release(st, capacity_token, reason).await,
         EngineEvent::SessionEnded { session_id, .. } => drop_viewer(st, session_id, false).await,
+        EngineEvent::RecordingChanged(_) => crate::livetv::recordings::poke(st),
         EngineEvent::SegmentServed {
             session_id,
             cmcd_raw,

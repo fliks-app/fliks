@@ -35,6 +35,7 @@ use fliks_domain::{
 };
 use fliks_engine_core::api::{
     EngineEvent, LiveCaps, LiveMode, LivePipe, LiveSnapshot, LiveUpstream, OpenLiveRequest,
+    RecordingSnapshot, RecordingState,
 };
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgPool};
@@ -176,6 +177,8 @@ struct Hold {
     streams: Vec<HStream>,
     /// Position of the upstream feeding the session now.
     fed: Option<u32>,
+    /// The id of the stream feeding it now.
+    stream: Option<i32>,
     /// The provider connection it reads, shared by the holds that name the same one.
     connection: Option<String>,
     pending: bool,
@@ -184,6 +187,8 @@ struct Hold {
     mode: Option<LiveMode>,
     /// Who an open in flight belongs to (`None` for a hold rebuilt from the engine).
     owner: Option<i32>,
+    /// The recording that holds it, `None` for a viewers' session.
+    recording: Option<i32>,
 }
 
 #[derive(Default)]
@@ -213,7 +218,17 @@ impl Live {
 impl Inner {
     /// The provider connections open on `source`: a hold whose connection is not known yet is one.
     fn connections(&self, source: i32) -> usize {
-        let on_source = || self.holds.values().filter(|h| h.source_id == source);
+        self.connections_without(source, None)
+    }
+
+    /// `connections` leaving out the holds of the recording `except`.
+    fn connections_without(&self, source: i32, except: Option<i32>) -> usize {
+        let on_source = || {
+            self.holds
+                .values()
+                .filter(move |h| h.source_id == source)
+                .filter(move |h| except.is_none() || h.recording != except)
+        };
         let shared: HashSet<_> = on_source()
             .filter_map(|h| h.connection.as_deref())
             .collect();
@@ -221,11 +236,19 @@ impl Inner {
     }
 
     /// `connection` no longer feeds a hold of `source`: the grace starts once no other reads it.
-    fn closed(&mut self, source: i32, connection: Option<String>) {
+    fn closed(&mut self, source: i32, connection: Option<String>, recording: Option<i32>) {
         let open = connection.is_some() && self.holds.values().any(|h| h.connection == connection);
         if !open {
-            self.releases.record(source, Instant::now(), 3600.0);
+            self.releases
+                .record(source, Instant::now(), 3600.0, recording);
         }
+    }
+}
+
+impl Hold {
+    /// The stream feeding the hold now.
+    fn fed_stream(&self) -> Option<&HStream> {
+        self.streams.iter().find(|s| Some(s.id) == self.stream)
     }
 }
 
@@ -235,7 +258,7 @@ fn stream_at<'a>(hold: &'a Hold, url: &str, priority: i32) -> Option<&'a HStream
         .find(|s| s.url == url && s.priority == priority)
 }
 
-fn grace_of(raw: Option<String>) -> f64 {
+pub(super) fn grace_of(raw: Option<String>) -> f64 {
     raw.as_deref()
         .and_then(fliks_domain::js::parse_int)
         .unwrap_or(15) as f64
@@ -313,7 +336,7 @@ fn pick(entry: &Option<String>, source: &Option<String>) -> Option<String> {
         .cloned()
 }
 
-fn upstream(s: &HStream, at_capacity: bool) -> LiveUpstream {
+pub(super) fn upstream(s: &HStream, at_capacity: bool) -> LiveUpstream {
     let mut headers = BTreeMap::new();
     headers.insert(
         "User-Agent".to_owned(),
@@ -343,6 +366,17 @@ pub struct Who {
     pub remote: bool,
 }
 
+/// The order the engine tries the streams in (rule 5).
+pub(super) fn in_order(streams: &mut [HStream]) {
+    sort_streams(streams, |s| {
+        (
+            s.priority,
+            s.last_error.as_deref().is_some_and(|e| !e.is_empty()),
+            s.last_ok_at.map_or(0, |t| t.timestamp_millis()),
+        )
+    });
+}
+
 /// Opens the channel on the engine: capacity verdict and hold in one critical section, then the engine call.
 pub async fn open(
     st: &AppState,
@@ -353,13 +387,7 @@ pub async fn open(
     caps: Caps,
     device: Option<String>,
 ) -> Result<Opened, PlayError> {
-    sort_streams(&mut streams, |s| {
-        (
-            s.priority,
-            s.last_error.as_deref().is_some_and(|e| !e.is_empty()),
-            s.last_ok_at.map_or(0, |t| t.timestamp_millis()),
-        )
-    });
+    in_order(&mut streams);
     let Some(primary) = streams.first() else {
         return Err(unavailable(channel_name));
     };
@@ -386,12 +414,17 @@ pub async fn open(
         let now = Instant::now();
         let mut per_stream = Vec::with_capacity(streams.len());
         for s in &streams {
+            if g.feeds(s) {
+                per_stream.push(None);
+                continue;
+            }
             let on_source = g.connections(s.source.id);
             per_stream.push(g.releases.verdict(
                 (s.source.id, &s.source.name, Some(s.source.max_streams)),
                 grace,
                 on_source,
                 now,
+                None,
             ));
         }
         let vetoes: Vec<bool> = per_stream.iter().map(Option::is_some).collect();
@@ -406,11 +439,13 @@ pub async fn open(
                 channel_id,
                 streams: streams.clone(),
                 fed: None,
+                stream: None,
                 connection: None,
                 pending: true,
                 opened_at: now_ms(),
                 mode: None,
                 owner: Some(who.id),
+                recording: None,
             },
         );
         (
@@ -566,6 +601,7 @@ async fn open_failed(
 pub(super) mod events;
 use events::*;
 pub use events::{resync, spawn};
+pub(super) mod holds;
 
 // ---- routes ----------------------------------------------------------------------------------
 
@@ -738,6 +774,7 @@ fn may_watch(perms: &[String]) -> bool {
 /// Every live viewer whose owner can no longer watch its channel ends now: a disabled or deleted user, a role
 /// without `livetv.read`, a restricted group, a disabled channel, a removed source. `direct.ts` is resolved once.
 pub async fn revoke_lost_access(st: &AppState) {
+    super::recordings::sweep(st).await;
     let mut by_owner: BTreeMap<i32, Vec<(String, i32, Option<i32>)>> = BTreeMap::new();
     {
         let g = st.livetv.live.lock();

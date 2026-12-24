@@ -4,6 +4,8 @@ pub mod capacity;
 pub mod guide;
 pub mod m3u;
 pub mod names;
+pub mod recording;
+pub mod recording_plan;
 pub mod sync;
 pub mod xmltv;
 pub mod xtream;

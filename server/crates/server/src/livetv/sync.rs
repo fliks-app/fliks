@@ -348,6 +348,7 @@ async fn run(st: &AppState, id: i32, manual: bool) -> Result<SyncResult, SyncErr
     .await?;
     tx.commit().await?;
     super::session::revoke_lost_access(st).await;
+    super::recordings::schedule::guide_changed(st).await;
     tracing::info!(
         "Sync \"{}\": added={} updated={} removed={} (live={} onDemandSkipped={on_demand_count})",
         source.name,

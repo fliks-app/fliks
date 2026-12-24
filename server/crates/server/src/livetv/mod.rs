@@ -12,6 +12,7 @@ mod logos;
 mod model;
 mod net;
 mod playlist_file;
+pub mod recordings;
 pub mod session;
 pub mod sources;
 pub mod sync;
@@ -34,15 +35,22 @@ pub(crate) fn admin(a: &Authed) -> Result<(), AppError> {
     )
 }
 
+/// Before a user is deleted, in its transaction: their recording requests are settled.
+pub async fn forget_user(c: &mut sqlx::PgConnection, user: i32) -> sqlx::Result<()> {
+    recordings::schedule::forget_user(c, user).await
+}
+
 /// Process-wide live TV state: the access mutex and the viewers and holds.
 #[derive(Default)]
 pub struct Shared {
     pub access: access::Access,
     pub live: session::Live,
+    recordings: recordings::Shared,
 }
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(recordings::router())
         .route("/api/livetv/status", get(channels::status))
         .route("/api/livetv/channels", get(channels::list))
         .route("/api/livetv/channels/groups", get(channels::groups))
@@ -110,7 +118,8 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// The engine events consumer, subscribed before the engine starts.
+/// The engine events consumer, subscribed before the engine starts, and the recordings drive.
 pub fn spawn(st: &AppState) {
     session::spawn(st);
+    recordings::spawn(st);
 }
