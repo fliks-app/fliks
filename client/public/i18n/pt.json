@@ -1087,6 +1087,8 @@
     "password_hint": "Pelo menos 8 caracteres.",
     "confirm": "Confirmar palavra-passe",
     "mismatch": "As palavras-passe não coincidem.",
+    "code": "Código de instalação",
+    "wrong_code": "Código incorreto.",
     "submit": "Criar conta"
   },
   "forced_password_change": {

@@ -52,7 +52,7 @@ Keys of other domains that the settings page writes: `kobo_store_proxy` (`true` 
 Filesystem browse (`/api/fs/browse`)
 19. Same admin gate as settings (`Manage Settings`), "same gate as library management".
 20. Empty / whitespace-only / absent `path` -> roots view. Otherwise `path` is trimmed and resolved against the process cwd (a relative path is allowed and resolved).
-21. POSIX roots view = the listing of `/` (`current: "/"`, `parent: null`). Windows roots view = drive letters `A:\`..`Z:\` that exist, `{ current: "", parent: null, entries: [{name: "C:\\", path: "C:\\", isDirectory: true}] }`; a drive root's `parent` is `""` (back to the roots view).
+21. POSIX roots view = the listing of `/` (`current: "/"`, `parent: null`). Windows roots view = drive letters `A:\`..`Z:\` that exist, `{ current: "", parent: null, entries: [{name: "C:\\", path: "C:\\", isDirectory: true}] }`; a drive root's `parent` is `""` (back to the roots view). With `FLIKS_BROWSE_ROOT` set (`config.md`), the roots view is the listing of that folder, whose `parent` is `null`: it is where the picker opens, not an access limit, a path outside it is listed as usual.
 22. Entries: sub-directories only (a symlink to a directory is NOT listed, files are not listed, hidden directories are listed); `path` = `dir` joined with `name`; `isDirectory` is always `true`; entries are sorted case-insensitively by `name`, lowercase first (no accent folding). No limit or pagination.
 23. `parent` = the parent directory of `dir`, `null` when it equals `dir` (the root).
 24. Any `readdir` failure (missing, not a directory, EACCES) -> `400 BadRequest` with message `Cannot read "<resolved path>": <os error message>`. The OS part of the message is free text, not matched by clients.

@@ -11,6 +11,7 @@ Environment variables read by `fliks-server`, with defaults and parsing rules.
 | `DB_USERNAME` | `'fliks'` | string as-is |
 | `DB_PASSWORD` | `'fliks'` for the connection; **`''` in the backup spawn env** (`PGPASSWORD`) | string as-is |
 | `DB_NAME` | `'fliks'` | string as-is |
+| `FLIKS_PG_DIR`, `FLIKS_PG_BIN_DIR`, `FLIKS_PG_OPTIONS` | unset; read by `fliks-server db-start` only (`system.md` rule 60), with `DB_PORT` | `.trim`, empty = unset |
 | `DB_ADMIN_USERNAME`, `DB_ADMIN_PASSWORD` | unset; read by `fliks-server db-role` only (`system.md` rule 41), never by the server | string as-is |
 
 ## Auth
@@ -19,6 +20,7 @@ Environment variables read by `fliks-server`, with defaults and parsing rules.
 |---|---|---|
 | `JWT_SECRET` | none (else file `<conf>/.jwt-secret` or generated) | empty = unset (truthiness); file content trimmed; generated 32-byte hex written mode 0600; in-memory fallback if the write fails |
 | `FLIKS_CONF_DIR` | none (`override \|\| '/app/conf'`, then temp; rules in `auth.md` rule 2) | `.trim`, empty = unset |
+| `FLIKS_SETUP_CODE` | none (the first visitor creates the administrator) | `.trim`, empty = unset; asked by `POST /api/auth/setup` (`auth.md` rule 38) |
 | `FLIKS_PUSH_RELAY_URL` | the official relay | `.trim`, empty = unset; the push relay of development builds and forks (`push.md`), never an admin setting |
 | `FLIKS_PLEX_TV_URL` | `https://plex.tv` | `.trim`, empty = unset; where the Plex watch-history import reads users' tokens (`media-servers.md` rule 31), for tests |
 | `JWT_EXPIRATION` | **`'1h'`** | the env string is parsed by `ms`; a unitless string is milliseconds (`3600` = 3.6 s token). The access cookie `Max-Age` equals the token lifetime; an unparsable value or one under 1 s falls back to the default with a warning |
@@ -41,6 +43,7 @@ Environment variables read by `fliks-server`, with defaults and parsing rules.
 | `FLIKS_DATA_DIR` | none (fallbacks: `FLIKS_IMAGES_DIR`, `cwd/images`, `cwd/data`, temp) | `.trim`, empty = unset |
 | `FLIKS_IMAGES_DIR` | none (alias for the data dir) | `.trim`, empty = unset |
 | `FLIKS_CACHE_DIR` | none (`<dataDir>/cache` or temp) | `.trim`, empty = unset |
+| `FLIKS_BROWSE_ROOT` | none (the filesystem root, or the drives on Windows) | `.trim`, empty = unset; where `GET /api/fs/browse` opens (`settings.md` rule 21) |
 | `FLIKS_RUNTIME_DIR` | none (`<override>/fliks-plugins`, else `<dataDir>/plugins`) | `.trim`, empty = unset |
 
 ## CORS

@@ -618,18 +618,23 @@ export class AuthService {
 
   /** True while the server has no account at all; an older server has no such route and answers 404 (false, no toast). */
   async setupRequired(): Promise<boolean> {
+    return (await this.setupStatus()).required;
+  }
+
+  async setupStatus(): Promise<{ required: boolean; codeRequired?: boolean }> {
     try {
-      const res = await firstValueFrom(
-        this.http.get<{ required: boolean }>('/api/auth/setup', { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }),
+      return await firstValueFrom(
+        this.http.get<{ required: boolean; codeRequired?: boolean }>('/api/auth/setup', {
+          context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        }),
       );
-      return res.required;
     } catch {
-      return false;
+      return { required: false };
     }
   }
 
-  async createFirstAdmin(username: string, password: string): Promise<void> {
-    await firstValueFrom(this.http.post('/api/auth/setup', { username, password }));
+  async createFirstAdmin(username: string, password: string, code?: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/auth/setup', { username, password, code }));
     await this.login(username, password);
   }
 

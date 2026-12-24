@@ -3,7 +3,11 @@ use crate::{
     http::{AppError, auth::Authed},
     state::AppState,
 };
-use axum::{Json, Router, extract::Query, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 #[cfg(not(windows))]
@@ -35,12 +39,24 @@ pub(crate) struct Listing {
 }
 
 #[utoipa::path(get, path = "/api/fs/browse", responses((status = 200)))]
-pub(crate) async fn browse(authed: Authed, Query(q): Query<Q>) -> Result<Json<Listing>, AppError> {
+pub(crate) async fn browse(
+    State(st): State<AppState>,
+    authed: Authed,
+    Query(q): Query<Q>,
+) -> Result<Json<Listing>, AppError> {
     authed.require(Action::Manage, Subject::Settings)?;
-    match q.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-        Some(p) => list(resolve(p)).await,
-        None => roots().await,
+    let top = st.cfg.browse_root.as_deref();
+    let top = top.map(|p| resolve(&p.to_string_lossy()));
+    let asked = q.path.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    let Some(dir) = asked.map(resolve).or_else(|| top.clone()) else {
+        return roots().await;
+    };
+    let is_top = top.as_ref() == Some(&dir);
+    let mut listing = list(dir).await?;
+    if is_top {
+        listing.parent = None;
     }
+    Ok(listing)
 }
 
 async fn list(dir: PathBuf) -> Result<Json<Listing>, AppError> {

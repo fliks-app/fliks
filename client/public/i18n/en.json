@@ -1087,6 +1087,8 @@
     "password_hint": "At least 8 characters.",
     "confirm": "Confirm password",
     "mismatch": "Passwords do not match.",
+    "code": "Setup code",
+    "wrong_code": "Wrong code.",
     "submit": "Create account"
   },
   "forced_password_change": {
