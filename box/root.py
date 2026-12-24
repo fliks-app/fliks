@@ -67,6 +67,9 @@ for folder in "proc dev sys tmp run media data box".split():
 for name in ("passwd", "group"):
     open(f"{OUT}/etc/{name}", "w").close()
 os.symlink("/run/NetworkManager/resolv.conf", f"{OUT}/etc/resolv.conf")
+# PostgreSQL listens on `localhost`, and a box has no name server of its own.
+with open(f"{OUT}/etc/hosts", "w") as f:
+    f.write("127.0.0.1 localhost\n::1 localhost\n")
 for name in ("db", "server"):
     shutil.copy2(f"{HERE}/{name}", f"{OUT}/box/{name}")
 if missing:
