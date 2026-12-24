@@ -486,7 +486,8 @@
       "storage": "Speicher",
       "home": "Startseite",
       "update": "Update",
-      "notifications": "Benachrichtigungen"
+      "notifications": "Benachrichtigungen",
+      "appliance": "Fliks Gerät hinzufügen"
     },
     "version": "Version {{version}}",
     "notifications": {
@@ -7989,5 +7990,58 @@
     "retry": "Erneut versuchen",
     "invalid": "Passkey nicht akzeptiert",
     "already_registered": "Dieser Passkey ist schon hinzugefügt"
+  },
+  "appliance_setup": {
+    "found_hint": "Ihr TV zeigt gleich einen Code.",
+    "searching": "Suche…",
+    "configure": "Einrichten",
+    "connecting": "Code vom TV eingeben",
+    "other": "Anderes Gerät wählen",
+    "done": "„{{name}}“ ist bereit",
+    "done_hint": "Weiter am TV.",
+    "finish": "Fertig",
+    "check": "Nummer auf dem TV",
+    "cable": "Per Kabel verbunden",
+    "wifi_title": "WLAN des Geräts",
+    "wifi_hint": "Netzwerke, die das Gerät sieht",
+    "wifi": "WLAN",
+    "open": "Ohne Passwort",
+    "rescan": "Erneut suchen",
+    "other_network": "Anderes Netzwerk",
+    "ssid": "Netzwerkname",
+    "password": "WLAN-Passwort",
+    "show_password": "Passwort anzeigen",
+    "continue": "Weiter",
+    "verify_title": "Prüfen",
+    "name": "Name",
+    "server": "Server",
+    "language": "Sprache",
+    "account": "Das Gerät wird mit Ihrem Konto ({{name}}) angemeldet.",
+    "submit": "Gerät einrichten",
+    "progress_title": "Einrichtung",
+    "stay_close": "Bleiben Sie in der Nähe des TVs.",
+    "sign_in": "Gerät anmelden",
+    "progress": {
+      "network": "Verbindung zum Netzwerk…",
+      "network_done": "Netzwerk verbunden",
+      "server": "Suche nach dem Server…",
+      "server_done": "Server gefunden",
+      "account": "Anmeldung bei Ihrem Konto…"
+    },
+    "error": {
+      "wrong_password": "Falsches Passwort",
+      "network_not_found": "Netzwerk nicht gefunden",
+      "no_address": "Keine Adresse vom Netzwerk",
+      "join_failed": "Netzwerkverbindung fehlgeschlagen",
+      "server_unreachable": "Das Gerät erreicht den Server nicht",
+      "code_expired": "Anmeldung fehlgeschlagen. Erneut versuchen",
+      "version": "Gerät aktualisieren",
+      "version_app": "Fliks aktualisieren",
+      "approve": "Anmeldung abgelehnt. Erneut versuchen",
+      "out_of_range": "Gerät außer Reichweite",
+      "bluetooth": "Bluetooth einschalten und Fliks erlauben",
+      "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen"
+    },
+    "edit": "Einstellungen ändern"
   }
 }

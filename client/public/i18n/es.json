@@ -486,7 +486,8 @@
       "storage": "Almacenamiento",
       "home": "Inicio",
       "update": "Actualización",
-      "notifications": "Notificaciones"
+      "notifications": "Notificaciones",
+      "appliance": "Añadir un dispositivo Fliks"
     },
     "version": "Versión {{version}}",
     "notifications": {
@@ -7989,5 +7990,58 @@
     "retry": "Reintentar",
     "invalid": "Passkey no aceptado",
     "already_registered": "Este passkey ya está añadido"
+  },
+  "appliance_setup": {
+    "found_hint": "Tu TV mostrará un código.",
+    "searching": "Buscando…",
+    "configure": "Configurar",
+    "connecting": "Introduce el código de la TV",
+    "other": "Elegir otro dispositivo",
+    "done": "«{{name}}» está listo",
+    "done_hint": "Sigue en la TV.",
+    "finish": "Terminar",
+    "check": "Número que muestra la TV",
+    "cable": "Conectado por cable",
+    "wifi_title": "Wi-Fi del dispositivo",
+    "wifi_hint": "Redes que ve el dispositivo",
+    "wifi": "Wi-Fi",
+    "open": "Sin contraseña",
+    "rescan": "Buscar de nuevo",
+    "other_network": "Otra red",
+    "ssid": "Nombre de la red",
+    "password": "Contraseña Wi-Fi",
+    "show_password": "Mostrar contraseña",
+    "continue": "Continuar",
+    "verify_title": "Comprobar",
+    "name": "Nombre",
+    "server": "Servidor",
+    "language": "Idioma",
+    "account": "El dispositivo iniciará sesión con tu cuenta ({{name}}).",
+    "submit": "Configurar el dispositivo",
+    "progress_title": "Configuración",
+    "stay_close": "Quédate cerca de la TV.",
+    "sign_in": "Conectar el dispositivo",
+    "progress": {
+      "network": "Conectando a la red…",
+      "network_done": "Red conectada",
+      "server": "Buscando el servidor…",
+      "server_done": "Servidor encontrado",
+      "account": "Iniciando sesión en tu cuenta…"
+    },
+    "error": {
+      "wrong_password": "Contraseña incorrecta",
+      "network_not_found": "Red no encontrada",
+      "no_address": "La red no dio ninguna dirección",
+      "join_failed": "No se pudo conectar a la red",
+      "server_unreachable": "El dispositivo no llega al servidor",
+      "code_expired": "Error al iniciar sesión. Reintenta",
+      "version": "Actualiza el dispositivo",
+      "version_app": "Actualiza Fliks",
+      "approve": "Sesión rechazada. Reintenta",
+      "out_of_range": "Dispositivo fuera de alcance",
+      "bluetooth": "Activa el Bluetooth y autoriza Fliks",
+      "pairing": "Emparejamiento fallido. ¿Ya configurado? Olvida el dispositivo en los ajustes Bluetooth"
+    },
+    "edit": "Cambiar ajustes"
   }
 }

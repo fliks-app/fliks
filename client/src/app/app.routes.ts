@@ -539,6 +539,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'appliance',
+        canActivate: [noTvGuard],
+        loadComponent: () =>
+          import('./features/appliance-setup/appliance-setup').then((m) => m.ApplianceSetupComponent),
+      },
+      {
         path: 'storage',
         canActivate: [noTvGuard],
         loadComponent: () =>

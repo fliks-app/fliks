@@ -74,8 +74,7 @@ export class PlayerSettingsPageComponent {
   readonly avoidNotch = signal(this.initial.avoidNotch);
   readonly edlEnabled = signal(this.auth.user()?.edlEnabled ?? true);
   readonly edlAutoSkip = signal(this.auth.user()?.edlAutoSkipCommercials !== false);
-  readonly showBackgroundAudio =
-    (this.device.isAndroidNative() || this.device.isIosNative()) && !this.device.isTv();
+  readonly showBackgroundAudio = this.device.isNativeMobile();
   // Shortest screen side, not the viewport: stays a phone when held in landscape.
   readonly showLandscapeOnOpen =
     this.showBackgroundAudio && Math.min(screen.width, screen.height) < 600;

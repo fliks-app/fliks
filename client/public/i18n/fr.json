@@ -486,7 +486,8 @@
       "storage": "Stockage",
       "home": "Accueil",
       "update": "Mise à jour",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "appliance": "Ajouter un appareil Fliks"
     },
     "version": "Version {{version}}",
     "notifications": {
@@ -7989,5 +7990,58 @@
     "retry": "Réessayer",
     "invalid": "Clé d'accès refusée",
     "already_registered": "Cette clé d'accès est déjà ajoutée"
+  },
+  "appliance_setup": {
+    "found_hint": "Votre TV va afficher un code.",
+    "searching": "Recherche…",
+    "configure": "Configurer",
+    "connecting": "Saisissez le code affiché sur la TV",
+    "other": "Choisir un autre appareil",
+    "done": "« {{name}} » est prêt",
+    "done_hint": "La suite se passe sur la TV.",
+    "finish": "Terminer",
+    "check": "Numéro affiché sur la TV",
+    "cable": "Connecté par câble",
+    "wifi_title": "Wi-Fi de l'appareil",
+    "wifi_hint": "Réseaux vus par l'appareil",
+    "wifi": "Wi-Fi",
+    "open": "Sans mot de passe",
+    "rescan": "Chercher à nouveau",
+    "other_network": "Autre réseau",
+    "ssid": "Nom du réseau",
+    "password": "Mot de passe du Wi-Fi",
+    "show_password": "Afficher le mot de passe",
+    "continue": "Continuer",
+    "verify_title": "Vérifier",
+    "name": "Nom",
+    "server": "Serveur",
+    "language": "Langue",
+    "account": "L'appareil sera connecté à votre compte ({{name}}).",
+    "submit": "Configurer l'appareil",
+    "progress_title": "Configuration",
+    "stay_close": "Restez près de la TV.",
+    "sign_in": "Connecter l'appareil",
+    "progress": {
+      "network": "Connexion au réseau…",
+      "network_done": "Réseau connecté",
+      "server": "Recherche du serveur…",
+      "server_done": "Serveur trouvé",
+      "account": "Connexion à votre compte…"
+    },
+    "error": {
+      "wrong_password": "Mot de passe incorrect",
+      "network_not_found": "Réseau introuvable",
+      "no_address": "Aucune adresse reçue du réseau",
+      "join_failed": "Connexion au réseau impossible",
+      "server_unreachable": "L'appareil ne joint pas le serveur",
+      "code_expired": "Connexion échouée. Réessayez",
+      "version": "Mettez l'appareil à jour",
+      "version_app": "Mettez Fliks à jour",
+      "approve": "Connexion refusée. Réessayez",
+      "out_of_range": "Appareil hors de portée",
+      "bluetooth": "Activez le Bluetooth et autorisez Fliks",
+      "pairing": "Association échouée. Déjà configuré ? Oubliez l'appareil dans les réglages Bluetooth"
+    },
+    "edit": "Modifier les réglages"
   }
 }
