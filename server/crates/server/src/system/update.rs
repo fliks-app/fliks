@@ -1,4 +1,4 @@
-//! The GitHub release check (`docs/spec/system.md` rules 9-11).
+//! The GitHub release check (`docs/spec/system.md` rules 9-11), its cache and client shared with the box relay.
 use crate::sync::MutexExt;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -6,7 +6,39 @@ use std::{
     time::{Duration, Instant},
 };
 
-const TTL: Duration = Duration::from_secs(6 * 3600);
+pub(super) const TTL: Duration = Duration::from_secs(6 * 3600);
+
+/// A value in memory, fresh until its time is up.
+pub(super) struct Fresh<T>(Mutex<Option<(Instant, T)>>);
+
+impl<T> Default for Fresh<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T: Clone> Fresh<T> {
+    pub(super) fn get(&self) -> Option<T> {
+        let kept = self.0.lock_clean();
+        kept.as_ref()
+            .filter(|(until, _)| Instant::now() < *until)
+            .map(|(_, v)| v.clone())
+    }
+
+    /// The last value, expired or not.
+    fn peek(&self) -> Option<T> {
+        self.0.lock_clean().as_ref().map(|(_, v)| v.clone())
+    }
+
+    pub(super) fn put(&self, value: T, ttl: Duration) {
+        *self.0.lock_clean() = Some((Instant::now() + ttl, value));
+    }
+}
+
+/// The client of the update lookups: the destination is fixed by the app.
+pub(super) fn client_builder() -> reqwest::ClientBuilder {
+    crate::net::guard::open_builder().user_agent("fliks-server")
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,7 +53,7 @@ pub struct UpdateStatus {
 
 /// The cached success; memory only.
 #[derive(Default)]
-pub struct Cache(Mutex<Option<(Instant, UpdateStatus)>>);
+pub struct Cache(Fresh<UpdateStatus>);
 
 #[derive(Deserialize)]
 struct Release {
@@ -84,7 +116,7 @@ fn pre_release(v: &str) -> bool {
     v.split('+').next().unwrap_or_default().contains('-')
 }
 
-fn disabled() -> bool {
+pub(super) fn disabled() -> bool {
     let v = std::env::var("FLIKS_DISABLE_UPDATE_CHECK").unwrap_or_default();
     matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes")
 }
@@ -102,29 +134,26 @@ impl Cache {
         if disabled() {
             return None;
         }
-        self.0.lock_clean().as_ref().map(|(_, s)| s.clone())
+        self.0.peek()
     }
 
     pub async fn check(&self) -> UpdateStatus {
         if disabled() {
             return fallback();
         }
-        if let Some((at, s)) = &*self.0.lock_clean()
-            && at.elapsed() < TTL
-        {
-            return s.clone();
+        if let Some(s) = self.0.get() {
+            return s;
         }
         let status = fetch().await.unwrap_or_else(fallback);
         if status.latest_version.is_some() {
-            *self.0.lock_clean() = Some((Instant::now(), status.clone()));
+            self.0.put(status.clone(), TTL);
         }
         status
     }
 }
 
 async fn fetch() -> Option<UpdateStatus> {
-    let client = crate::net::guard::open_builder()
-        .user_agent("fliks-server")
+    let client = client_builder()
         .timeout(Duration::from_secs(15))
         .build()
         .ok()?;
@@ -200,7 +229,7 @@ mod tests {
     fn the_cached_read_never_fills_the_cache() {
         let c = Cache::default();
         assert!(c.cached().is_none());
-        *c.0.lock_clean() = Some((Instant::now(), fallback()));
+        c.0.put(fallback(), Duration::ZERO);
         assert!(c.cached().is_some());
     }
 }

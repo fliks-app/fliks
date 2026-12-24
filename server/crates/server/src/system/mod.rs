@@ -1,5 +1,6 @@
 //! `/api/system/*` rest (`docs/spec/system.md`): health, restart, version, update, stats, backups, logs.
 pub mod backup;
+mod box_update;
 pub mod egress;
 pub mod instance;
 pub mod logs;
@@ -8,6 +9,7 @@ pub mod restore;
 mod routes;
 mod supervisor;
 mod update;
+pub use box_update::*;
 pub use update::UpdateStatus;
 
 /// The product version: `FLIKS_VERSION` at build time (dev images), else the workspace version.
@@ -33,6 +35,7 @@ pub use routes::*;
 /// Process-wide state of these routes.
 pub struct Shared {
     pub(crate) update: update::Cache,
+    boxes: std::sync::Arc<box_update::Relay>,
     started: Instant,
     restarting: AtomicBool,
     supervisor: Option<&'static str>,
@@ -50,6 +53,7 @@ impl Shared {
     pub fn supervised_by(supervisor: Option<&'static str>) -> Self {
         Self {
             update: update::Cache::default(),
+            boxes: Default::default(),
             started: Instant::now(),
             restarting: AtomicBool::new(false),
             supervisor,
@@ -102,4 +106,13 @@ pub fn api() -> Router<AppState> {
             get(backup_download).delete(backup_delete),
         )
         .route("/api/system/logs", get(log_list))
+        .route(
+            "/api/box/update/{model}/{channel}/manifest",
+            get(box_manifest),
+        )
+        .route(
+            "/api/box/update/{model}/{channel}/manifest.sig",
+            get(box_signature),
+        )
+        .route("/api/box/update/{model}/{channel}/bundle", get(box_bundle))
 }
