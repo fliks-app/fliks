@@ -8,8 +8,8 @@ use fliks_engine_core::api::{
     HeartbeatResponse, IntroDetectRequest, IntroDetectResponse, JobAccepted, JobKind, JobPriority,
     JobRequest, JobSnapshot, LivePipe, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
     ModelsResponse, NodeStatus, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest,
-    OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, SessionAction, SessionCommand,
-    SessionSnapshot,
+    OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, RecordingSnapshot,
+    SessionAction, SessionCommand, SessionSnapshot, StartRecordingRequest, UpdateRecordingRequest,
 };
 use reqwest::Method;
 use serde::Serialize;
@@ -139,6 +139,14 @@ fn expect<T: serde::de::DeserializeOwned>(what: &str, reply: &Reply) -> Result<T
             "{what}: unreadable answer: {e}"
         ))),
         Err(_) => Err(EngineError::http(what, reply)),
+    }
+}
+
+fn ok_status(what: &str, reply: &Reply) -> Result<(), EngineError> {
+    if reply.ok() {
+        Ok(())
+    } else {
+        Err(EngineError::http(what, reply))
     }
 }
 
@@ -348,6 +356,48 @@ impl Engine {
     /// Every running live session, watched or idle.
     pub async fn list_live_pipes(&self) -> Result<Vec<LivePipe>, EngineError> {
         self.get("GET /v1/live/pipes", "/v1/live/pipes", &[]).await
+    }
+
+    pub async fn list_live_recordings(&self) -> Result<Vec<RecordingSnapshot>, EngineError> {
+        self.get("GET /v1/live/recordings", "/v1/live/recordings", &[])
+            .await
+    }
+
+    /// Idempotent on `recordingId`.
+    pub async fn start_live_recording(
+        &self,
+        body: &StartRecordingRequest,
+    ) -> Result<(), EngineError> {
+        let reply = self
+            .need()?
+            .send(Method::POST, "/v1/live/recordings", body)
+            .await?;
+        ok_status("POST /v1/live/recordings", &reply)
+    }
+
+    pub async fn update_live_recording(
+        &self,
+        id: &str,
+        body: &UpdateRecordingRequest,
+    ) -> Result<(), EngineError> {
+        let path = format!("/v1/live/recordings/{}", enc(id));
+        let reply = self.need()?.send(Method::PATCH, &path, body).await?;
+        ok_status("PATCH recording", &reply)
+    }
+
+    /// Stops the recording and forgets it; an unknown one is fine.
+    pub async fn delete_live_recording(&self, id: &str) -> Result<(), EngineError> {
+        let path = format!("/v1/live/recordings/{}", enc(id));
+        let reply = self.need()?.delete(&path, &[]).await?;
+        ok_status("DELETE recording", &reply)
+    }
+
+    /// Ends a pipe and its viewers with `reason`, idle or not.
+    pub async fn delete_live_pipe(&self, token: &str, reason: &str) -> Result<(), EngineError> {
+        let path = format!("/v1/live/pipes/{}", enc(token));
+        let query = [("reason", Some(reason.to_owned()))];
+        let reply = self.need()?.delete(&path, &query).await?;
+        ok_status("DELETE live pipe", &reply)
     }
 
     /// One viewer of a live session; `None` on 404.

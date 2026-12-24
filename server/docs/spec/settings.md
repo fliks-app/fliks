@@ -116,6 +116,7 @@ This domain stores every key; the semantics belong to consumers. Registry of doc
 | `plugin.<id>.<key>` | plugin `config.get` strips the prefix; writes tagged with the plugin id as origin | running-plugin notification |
 | `plugins.skip_compatibility_check` (`'true'`), plugin allow-unsigned key | read on demand | none |
 | `engine_url`, `engine_token`, `engine_path_mappings` (JSON `{from,to}[]`) | loaded by the engine remote settings loader, on init and on `reconfigure` | engine service fields, refreshed by an explicit `reconfigure` call, not by the change notification |
+| `livetv_recording_series_library`, `_movie_library`, `_restricted_library`, `livetv_recording_pad_before`, `_after` (`livetv-recordings.md`) | library id; minutes (2, 5) | read per request |
 | `livetv_restricted_groups`, `_exempt`, `_vanished`, `livetv_guide_days_past/_future`, `livetv_stale_stream_days`, `livetv_slot_release_seconds`, `livetv_max_viewers_per_user` (`livetv-sessions.md` rule 39) | integer or JSON parse in the livetv services | none |
 | `subtitle_auto_search`, `subtitle_search_interval`, `subtitle_upgrade_interval`, `subtitle_upgrade_threshold`, `subtitle_remove_hi_tags`, `subtitle_custom_exclusions`, `subtitle_burn_in_covers_language`, `subtitle_ocr_*` | read on demand by subtitle services | none |
 | `naming_*`, `companion_file_extensions`, `search_missing_auto`, `markers_auto_detect_on_import`, `sprites_auto_generate_on_import`, `rss_sync_interval` | read on demand | none |

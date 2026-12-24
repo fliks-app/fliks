@@ -90,7 +90,7 @@ pub async fn match_report(
 // ---- reads --------------------------------------------------------------------------------
 
 /// Programmes of the guide ids in `[from, to)`, in start order; a channel id two guide sources define keeps the winner's rows.
-async fn ranked(
+pub(super) async fn ranked(
     db: &PgPool,
     ids: &[String],
     from: DateTime<Utc>,
@@ -140,7 +140,7 @@ fn widest_shift(minutes: impl Iterator<Item = i32>) -> Duration {
 }
 
 /// The programmes of `guide_id` moved by `minutes` (rule 36).
-fn shifted(rows: &[Program], guide_id: Option<&str>, minutes: i32) -> Vec<Program> {
+pub(super) fn shifted(rows: &[Program], guide_id: Option<&str>, minutes: i32) -> Vec<Program> {
     let by = Duration::minutes(i64::from(minutes));
     rows.iter()
         .filter(|p| Some(p.guide_channel_id.as_str()) == guide_id)

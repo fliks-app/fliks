@@ -109,6 +109,11 @@ impl<'a> Visible<'a> {
         .fetch_all(db)
         .await?;
         let total = self.count(db).await?;
+        let restricted = super::recordings::restricted_groups(db).await?;
+        let mut items = items;
+        for c in &mut items {
+            c.restricted = super::recordings::is_restricted(&restricted, c.group_name.as_deref());
+        }
         Ok((items, total))
     }
 
@@ -166,7 +171,8 @@ pub async fn status(State(st): State<AppState>, a: Authed) -> Result<Json<Value>
     read(&a)?;
     let denied = denied_for(&st, &a).await?;
     let n = Visible::new(a.user.id, &denied).count(&st.db).await?;
-    Ok(Json(json!({"available": n > 0})))
+    let recording = super::recordings::availability(&st, &a).await?;
+    Ok(Json(json!({"available": n > 0, "recording": recording})))
 }
 
 /// The filters shared by the channel list and `on-now`: group and query as text, a repeated key is not text.
@@ -533,6 +539,7 @@ pub async fn bulk_update(
     }
     tx.commit().await?;
     super::session::revoke_lost_access(&st).await;
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(Json(json!({"affected": matched_ids.len()})))
 }
 
@@ -584,6 +591,7 @@ pub async fn merge(
     if ids.is_empty() {
         return Ok(StatusCode::CREATED);
     }
+    let edit = super::editing(&st).await;
     let mut tx = st.db.begin().await?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM livetv_channels WHERE id = $1)")
@@ -616,12 +624,15 @@ pub async fn merge(
         .execute(&mut *tx)
         .await?;
     }
+    super::recordings::schedule::merged(&mut tx, target, &ids).await?;
     sqlx::query("DELETE FROM livetv_channels WHERE id = ANY($1)")
         .bind(&ids)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    drop(edit);
     super::session::revoke_lost_access(&st).await;
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(StatusCode::CREATED)
 }
 
@@ -697,6 +708,7 @@ pub async fn update_channel(
     .await?;
     let row = row.ok_or_else(|| not_found(id))?;
     super::session::revoke_lost_access(&st).await;
+    super::recordings::schedule::guide_changed(&st).await;
     Ok(Json(row))
 }
 
