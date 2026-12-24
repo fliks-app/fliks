@@ -34,6 +34,8 @@ pub struct State {
     poke: tokio::sync::Notify,
     /// The end each running recording was last told.
     ends: Mutex<HashMap<i32, DateTime<Utc>>>,
+    /// Recordings the engine left without a connection, beside a feed they could have joined.
+    shut: Mutex<HashSet<i32>>,
     /// Recordings taking a connection from viewers right now.
     taking: Mutex<HashSet<i32>>,
     /// How many takes ended: a listing made before one of them is out of date.
