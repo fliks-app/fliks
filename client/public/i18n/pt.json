@@ -271,7 +271,8 @@
       "skipped_cut": "Cena ignorada",
       "muted": "Áudio silenciado",
       "skip_commercial": "Saltar anúncio"
-    }
+    },
+    "subtitle_not_shown": "Não é possível mostrar esta legenda."
   },
   "sse": {
     "subtitle_synced": "Legenda sincronizada com sucesso.",
@@ -2915,7 +2916,12 @@
       "nodes_policy_local_help": "O motor do servidor executa a sessão; um nó só a aceita se nenhum dispositivo local a puder codificar em hardware.",
       "nodes_policy_spill_help": "O servidor mantém as sessões enquanto aguenta; as novas vão para um nó quando os seus dispositivos e CPU saturam.",
       "nodes_policy_prefer_help": "Todas as sessões em streaming, remux incluído, vão para um nó. O servidor só a executa se nenhum nó puder.",
-      "nodes_policy_only_help": "O servidor não executa nenhum ffmpeg de reprodução. Sem nó disponível, a reprodução é recusada. Mudar para esta política recarrega os leitores em curso."
+      "nodes_policy_only_help": "O servidor não executa nenhum ffmpeg de reprodução. Sem nó disponível, a reprodução é recusada. Mudar para esta política recarrega os leitores em curso.",
+      "video_conversion": "Conversão de vídeo",
+      "video_conversion_help": "Os ficheiros que não precisam de conversão de vídeo continuam a ser reproduzidos.",
+      "video_conversion_unlimited": "Ilimitada",
+      "video_conversion_up_to": "Até {{height}}p",
+      "video_conversion_off": "Desativada"
     },
     "general": {
       "title": "Definições gerais",
@@ -5035,7 +5041,8 @@
     "plugin_timeout": "O plugin demorou demasiado a responder. A pesquisa pode ainda estar a decorrer: tenta novamente dentro de um momento.",
     "plugin_unavailable": "O plugin não respondeu. Verifica se está em execução em Definições › Plugins.",
     "unknown": "Erro {{code}}",
-    "playback_node_unavailable": "Nenhum nó de reprodução está disponível neste momento. Tente novamente dentro de um minuto."
+    "playback_node_unavailable": "Nenhum nó de reprodução está disponível neste momento. Tente novamente dentro de um minuto.",
+    "video_conversion_off": "Este ficheiro precisa de conversão de vídeo, desativada neste servidor."
   },
   "media_card": {
     "type_movie": "Filme",
@@ -5588,7 +5595,8 @@
         "never_ok": "Nunca teve sucesso",
         "adult_guard_failed": "Restrição de conteúdo adulto falhou"
       }
-    }
+    },
+    "error_conversion_off": "Este canal precisa de conversão de vídeo, desativada neste servidor."
   },
   "cleanup": {
     "leaving_today": "Sai hoje",

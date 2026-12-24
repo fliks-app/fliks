@@ -1294,6 +1294,61 @@ async fn an_unresolvable_burn_in_pick_is_dropped_and_reported(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn conversion_off_drops_the_burn_in_and_refuses_the_rest(pool: PgPool) {
+    let c = ctx(pool, true).await;
+    let sub: i32 = sqlx::query_scalar(
+        r#"INSERT INTO subtitle_files (language, "providerType", "streamIndex", codec, "mediaId", "mediaFileId")
+           VALUES ('eng', 'embedded', 4, 'hdmv_pgs_subtitle', $1, $2) RETURNING id"#,
+    )
+    .bind(c.media)
+    .bind(c.file)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let off = || coded(409, "video_conversion_off");
+    let query = format!("?burnInSubtitleId={sub}");
+
+    // Refused with the burn-in, served without it.
+    c.fake
+        .script("POST", "/v1/sessions", vec![off(), ok(golden().0)]);
+    let (status, body) = info(&c, &query).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["burnInDropped"], sub);
+    let sent = c.fake.seen("POST", "/v1/sessions");
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].body.get("burnIn").is_some() && sent[1].body.get("burnIn").is_none());
+
+    // Refused for another reason: the refusal stands, nothing is left behind.
+    let live = c.st.presence.list().len();
+    c.fake.script("POST", "/v1/sessions", vec![off(), off()]);
+    let (status, body) = info(&c, &query).await;
+    assert_eq!(
+        (status, &body["code"], &body["key"]),
+        (
+            409,
+            &json!("video_conversion_off"),
+            &json!("player.error_unsupported")
+        )
+    );
+    assert_eq!(c.st.presence.list().len(), live);
+    assert_eq!(c.fake.seen("POST", "/v1/sessions").len(), 4);
+
+    // Off voids the styled opt-in.
+    for (k, v) in [
+        ("streaming_burn_in_styled_subtitles", "true"),
+        ("streaming_video_conversion_max", "off"),
+    ] {
+        sqlx::query(r#"INSERT INTO app_settings ("key", "value") VALUES ($1, $2)"#)
+            .bind(k)
+            .bind(v)
+            .execute(&c.pool)
+            .await
+            .unwrap();
+    }
+    assert!(!super::styled_enabled(&c.pool).await.unwrap());
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_burn_in_sends_its_source_and_never_a_filter(pool: PgPool) {
     let c = ctx(pool, true).await;
     fs::write(c.dir.join("clip.srt"), b"x").unwrap();

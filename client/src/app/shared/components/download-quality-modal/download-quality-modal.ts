@@ -111,7 +111,8 @@ export class DownloadQualityModalComponent {
     this.loading.set(true);
     try {
       const q = await this.streamingApi.getDownloadQualities(mediaFileId);
-      this.qualities.set(q);
+      // Where the file is kept as is, it has its own button below.
+      this.qualities.set(this.keepsOriginal ? q.filter((r) => r.key !== 'original') : q);
     } finally {
       this.loading.set(false);
     }

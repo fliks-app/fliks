@@ -21,9 +21,10 @@ pub const LIVETV_KEYS: [&str; 5] = [
     "livetv_fast_zap",
 ];
 
+const VIDEO_CONVERSION_KEY: &str = "streaming_video_conversion_max";
 const DOWNLOADS_TOTAL_KEY: &str = "downloads_total_rate_kbps";
 const NODES_POLICY_KEY: &str = "streaming_nodes_policy";
-const STREAMING_KEYS: [&str; 18] = [
+const STREAMING_KEYS: [&str; 19] = [
     "streaming_segment_duration",
     "streaming_qsv_preset",
     "streaming_tonemap_algo",
@@ -33,6 +34,7 @@ const STREAMING_KEYS: [&str; 18] = [
     "streaming_ffmpeg_slots",
     "streaming_auto_quality_mode",
     "streaming_auto_crop_enabled",
+    VIDEO_CONVERSION_KEY,
     "streaming_gpu_render_node",
     "streaming_throttle_enabled",
     "streaming_throttle_threshold_seconds",
@@ -103,6 +105,12 @@ pub fn streaming(raw: &HashMap<String, String>) -> StreamingConfig {
             .and_then(parse)
             .unwrap_or(d.auto_quality_mode),
         auto_crop_enabled: get("streaming_auto_crop_enabled") != Some("false"),
+        // Empty or `unlimited`: no limit.
+        video_conversion_max_height: get(VIDEO_CONVERSION_KEY).and_then(|v| match v {
+            "off" => Some(0),
+            "480" | "720" | "1080" => v.parse().ok(),
+            _ => None,
+        }),
         gpu_render_node: get("streaming_gpu_render_node")
             .map(str::trim)
             .filter(|n| !n.is_empty())
@@ -288,6 +296,9 @@ pub fn validate_streaming_setting(key: &str, value: Option<&str>) -> Result<(), 
         NODES_POLICY_KEY if parse::<NodePolicy>(v).is_none() => Err(format!(
             "{key} must be one of the following values: local, spill, prefer, only"
         )),
+        VIDEO_CONVERSION_KEY if !["off", "480", "720", "1080", "unlimited"].contains(&v) => Err(
+            format!("{key} must be one of the following values: off, 480, 720, 1080, unlimited"),
+        ),
         "streaming_opencl_device" if !is_opencl_device(v.trim()) => Err(format!(
             "{key} must be a platform and device index such as 0.0"
         )),
@@ -595,6 +606,25 @@ mod tests {
         assert!(validate_streaming_setting("streaming_opencl_device", Some("0.0")).is_ok());
         assert!(validate_streaming_setting("streaming_opencl_device", Some("gpu")).is_err());
         assert!(validate_streaming_setting("streaming_opencl_device", Some("")).is_ok());
+    }
+
+    #[test]
+    fn the_video_conversion_limit_parses_and_refuses_other_values() {
+        let parsed = |v| streaming(&raw(&[(VIDEO_CONVERSION_KEY, v)])).video_conversion_max_height;
+        for (v, limit) in [("off", Some(0)), ("480", Some(480)), ("1080", Some(1080))] {
+            assert_eq!(parsed(v), limit, "{v}");
+        }
+        for v in ["", "unlimited", "360", "abc"] {
+            assert_eq!(parsed(v), None, "{v}");
+        }
+        assert_eq!(streaming(&raw(&[])).video_conversion_max_height, None);
+        let ok = |v| validate_streaming_setting(VIDEO_CONVERSION_KEY, Some(v)).is_ok();
+        assert!(
+            ["", "off", "480", "720", "1080", "unlimited"]
+                .into_iter()
+                .all(ok)
+        );
+        assert!(!ok("360") && !ok("Off"));
     }
 
     #[test]

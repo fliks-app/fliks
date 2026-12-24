@@ -83,7 +83,8 @@ export interface VideoTransport extends DownloadTransport {
 export async function openDownloadSession(api: StreamingApiService, profile: DeviceProfile, task: DownloadTask) {
   const info: PlaybackInfoResponse = await api.getPlaybackInfo(
     task.mediaFileId,
-    profile,
+    // A converted stream is not the original: without Direct Play the answer is a remux, stored as is.
+    task.quality === 'original' ? { ...profile, supportsDirectPlay: false } : profile,
     undefined,
     undefined,
     task.quality,

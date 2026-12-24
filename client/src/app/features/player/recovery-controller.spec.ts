@@ -94,6 +94,17 @@ describe('RecoveryController', () => {
     expect(host.reloadSession).not.toHaveBeenCalled();
   });
 
+  it.each(['video_conversion_off', 'livetv_conversion_off'])('does not retry a %s refusal', async (code) => {
+    const reloadSession = vi.fn(async () => {
+      throw new HttpErrorResponse({ status: 409, error: { code } });
+    });
+    const { ctl, host } = setup({ reloadSession });
+    await ctl.recoverFromLostSession();
+    await flush();
+    expect(host.showFailure).toHaveBeenCalledTimes(1);
+    expect(reloadSession).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up after three failed attempts and unloads the engine behind the error card', async () => {
     const { ctl, host, engine } = setup({ reloadSession: vi.fn(async () => { throw new Error('gone'); }) });
     await ctl.recoverFromLostSession('stall');

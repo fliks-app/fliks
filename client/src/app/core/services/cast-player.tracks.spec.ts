@@ -144,7 +144,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
       { provide: PlayerSettingsService, useValue: playerSettings },
       { provide: TrackManagerService, useValue: trackManager },
       { provide: MediaService, useValue: mediaService },
-      { provide: ToastService, useValue: { error: vi.fn() } },
+      { provide: ToastService, useValue: { error: vi.fn(), info: vi.fn() } },
       { provide: SseService, useValue: sseStub() },
       { provide: SessionSyncService, useValue: { registerPlayer: (p: SessionPlayer) => (players.push(p), () => {}), handleSuperseded: vi.fn() } },
       { provide: RemoteService, useValue: { lastAppliedCmdId: () => null, lastCmdRefused: () => null } },
@@ -263,6 +263,7 @@ describe('cast session start', () => {
       const { svc, cast } = await dropped(rows);
 
       expect(cast.loadMedia).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(ToastService).info).toHaveBeenCalledWith('player.subtitle_not_shown');
       expect(svc.activeSubtitleId()).toBeNull();
       expect(priv(svc).activeBurnInId).toBeNull();
     });

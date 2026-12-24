@@ -1012,7 +1012,9 @@ export class CastPlayerService {
   private async settleDroppedBurnIn(dropped: number | undefined): Promise<void> {
     if (dropped == null || dropped !== this.activeBurnInId) return;
     this.activeBurnInId = null;
-    if (!(await this.keepDroppedAsText(dropped))) this.activeSubtitleId.set(null);
+    if (await this.keepDroppedAsText(dropped)) return;
+    this.activeSubtitleId.set(null);
+    this.toast.info(this.translate.instant('player.subtitle_not_shown'));
   }
 
   /** The server dropped a burn-in: the fresh list decides, and the options are renumbered from it so the LOAD

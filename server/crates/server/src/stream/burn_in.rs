@@ -32,9 +32,13 @@ fn not_found(msg: &str) -> AppError {
 
 const STYLED_KEY: &str = "streaming_burn_in_styled_subtitles";
 
-/// The admin opt-in to burn in ASS/SSA tracks.
+/// The admin opt-in to burn in ASS/SSA tracks, void while video conversion is off.
 pub async fn styled_enabled(db: &sqlx::PgPool) -> sqlx::Result<bool> {
-    crate::settings::try_flag(db, STYLED_KEY, false).await
+    Ok(crate::settings::try_flag(db, STYLED_KEY, false).await?
+        && crate::engine::load_streaming(db)
+            .await?
+            .video_conversion_max_height
+            != Some(0))
 }
 
 /// What a request burns in; an image is overlaid from `stream_index` (embedded) or `path` (sidecar).

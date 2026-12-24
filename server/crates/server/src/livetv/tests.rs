@@ -1882,6 +1882,35 @@ mod sessions {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn conversion_off_is_named_and_blames_no_channel(pool: PgPool) {
+        let w = world(pool).await;
+        let c = &w.c;
+        c.fake
+            .script("POST", "/v1/live", vec![coded(409, "live_conversion_off")]);
+        let (s, body) = open(&w, w.a, "A")
+            .await
+            .map(|_| ())
+            .map_err(err_body)
+            .unwrap_err();
+        assert_eq!(
+            (s, body),
+            (
+                409,
+                json!({"code": "livetv_conversion_off", "channelName": "A"})
+            )
+        );
+        let failures: i32 = sqlx::query_scalar(
+            r#"SELECT "consecutiveFailures" FROM livetv_channels WHERE id = $1"#,
+        )
+        .bind(w.a)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+        assert_eq!(failures, 0);
+        assert!(session::peek(&c.st).1.is_empty(), "no hold left");
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn an_expired_account_is_named_and_any_other_refusal_is_a_502(pool: PgPool) {
         let w = world(pool).await;
         let c = &w.c;

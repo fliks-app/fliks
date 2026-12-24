@@ -341,7 +341,7 @@ async function createHarness(opts: {
       { provide: CastSettingsService, useValue: { get: () => ({ maxQuality: 'auto' }) } },
       { provide: ServerConfigService, useValue: { isNative: false, resolveUrl: (u: string) => u, serverUrl: () => '' } },
       { provide: NavigationHistoryService, useValue: { originUrl: null } },
-      { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
+      { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       {
         provide: PlaybackQueueService,
@@ -601,6 +601,7 @@ describe('PlayerComponent pre-roll', () => {
     expect((h.streamingApi.getPlaybackInfo.mock.calls.at(-1) as unknown[])[2]).toBe(7);
     expect(h.component.subs.activeBurnInId).toBeNull();
     expect(h.component.subs.activeSubtitleId()).toBeNull();
+    expect(TestBed.inject(ToastService).info).toHaveBeenCalledWith('player.subtitle_not_shown');
   });
 
   it('a pre-roll transition does not resume it from the main film\'s stored position', async () => {

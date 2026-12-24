@@ -58,4 +58,9 @@ describe('serverMessage', () => {
     ).toBe('scoring timed out');
     expect(serverMessage({ error: { error: { key: 'plugin.unknown' } } }, translate, 'fallback.key')).toBe('Fallback');
   });
+
+  it('names a conversion refusal by its code, over the generic body key', () => {
+    const body = { code: 'video_conversion_off', key: 'fallback.key' };
+    expect(translatedServerMessage('video_conversion_off', translate, body)).toBe('errors.video_conversion_off');
+  });
 });

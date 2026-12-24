@@ -32,10 +32,11 @@ struct PlaybackCapacity: Equatable {
         sessions = b.sessions ?? []
     }
 
-    /// The 503 body of a playback-info request when no playback node can run the session.
-    static func isNodeUnavailable(_ body: Data) -> Bool {
+    /// The `code` of a playback-info refusal no retry can change, nil for any other body.
+    static func finalRefusal(_ body: Data) -> String? {
         struct Body: Decodable { let code: String? }
-        return (try? JSONDecoder().decode(Body.self, from: body))?.code == "playback_node_unavailable"
+        let code = (try? JSONDecoder().decode(Body.self, from: body))?.code
+        return code == "playback_node_unavailable" || code == "video_conversion_off" ? code : nil
     }
 
     /// The data-plane refusal's `code` (`above_caps`, `transcode_at_capacity`), nil for any other body.

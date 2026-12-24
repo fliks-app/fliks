@@ -392,6 +392,12 @@ export class RecoveryController {
       if (gen !== this.gen) return;
       this.lastFailure = { thrown: e };
       this.sessionStopped = true;
+      // Refused by a server setting: a retry gets the same answer.
+      const code = e instanceof HttpErrorResponse ? e.error?.code : undefined;
+      if (code === 'video_conversion_off' || code === 'livetv_conversion_off') {
+        this.fail();
+        return;
+      }
       // A request with no answer spends no attempt: `reach` may not have caught up yet.
       const offline = !this.host.isOnline();
       if (offline || (e instanceof HttpErrorResponse && isUnreachable(e))) this.attempts = Math.max(0, this.attempts - 1);

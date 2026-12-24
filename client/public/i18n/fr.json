@@ -271,7 +271,8 @@
       "skipped_cut": "Scène passée",
       "muted": "Son coupé",
       "skip_commercial": "Passer la pub"
-    }
+    },
+    "subtitle_not_shown": "Impossible d'afficher ce sous-titre."
   },
   "sse": {
     "subtitle_synced": "Sous-titre synchronisé avec succès.",
@@ -2915,7 +2916,12 @@
       "nodes_policy_local_help": "Le moteur du serveur lance la session ; un nœud ne la prend que si aucun périphérique local ne peut l'encoder en matériel.",
       "nodes_policy_spill_help": "Le serveur garde les sessions tant qu'il suit ; les nouvelles sessions vont sur un nœud dès que ses périphériques et son CPU sont saturés.",
       "nodes_policy_prefer_help": "Toute session en streaming, remux compris, va sur un nœud. Le serveur ne la lance que si aucun nœud ne le peut.",
-      "nodes_policy_only_help": "Le serveur ne lance aucun ffmpeg de lecture. Sans nœud disponible, la lecture est refusée. Passer à cette politique recharge les lecteurs en cours."
+      "nodes_policy_only_help": "Le serveur ne lance aucun ffmpeg de lecture. Sans nœud disponible, la lecture est refusée. Passer à cette politique recharge les lecteurs en cours.",
+      "video_conversion": "Conversion vidéo",
+      "video_conversion_help": "Les fichiers sans conversion vidéo restent lisibles.",
+      "video_conversion_unlimited": "Illimitée",
+      "video_conversion_up_to": "Jusqu'à {{height}}p",
+      "video_conversion_off": "Désactivée"
     },
     "general": {
       "title": "Paramètres généraux",
@@ -5035,7 +5041,8 @@
     "plugin_timeout": "Le plugin a mis trop de temps à répondre. Sa recherche est peut-être encore en cours : réessaie dans un instant.",
     "plugin_unavailable": "Le plugin n'a pas répondu. Vérifie qu'il est démarré dans Réglages › Plugins.",
     "unknown": "Erreur {{code}}",
-    "playback_node_unavailable": "Aucun nœud de lecture n'est disponible pour le moment. Réessayez dans une minute."
+    "playback_node_unavailable": "Aucun nœud de lecture n'est disponible pour le moment. Réessayez dans une minute.",
+    "video_conversion_off": "Ce fichier nécessite une conversion vidéo, désactivée sur ce serveur."
   },
   "media_card": {
     "type_movie": "Film",
@@ -5588,7 +5595,8 @@
         "never_ok": "Jamais réussi",
         "adult_guard_failed": "Restriction du contenu adulte échouée"
       }
-    }
+    },
+    "error_conversion_off": "Cette chaîne nécessite une conversion vidéo, désactivée sur ce serveur."
   },
   "cleanup": {
     "leaving_today": "Supprimé aujourd'hui",

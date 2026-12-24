@@ -43,12 +43,13 @@ const REQUIRED_FEATURES: [&str; 2] = ["probe", "capabilities"];
 const RUNTIME_FEATURES: [&str; 3] = ["sessions", "serve", "events"];
 
 /// What this build advertises, and the engine feature each needs (`server-features.ts`).
-const SERVER_FEATURES: [(&str, &str); 5] = [
+const SERVER_FEATURES: [(&str, &str); 6] = [
     ("deviceProfileExtensions", "decide"),
     ("hlsSubtitleRequest", "serve"),
     ("muxedAudioRendition", "serve"),
     ("sessionReplaces", "session-replaces"),
     ("subtitleTranscribe", "subtitle-transcribe"),
+    ("videoConversionLimit", "video-conversion-limit"),
 ];
 
 /// Deadlines and intervals; tests shrink them, the real ones are the contract.

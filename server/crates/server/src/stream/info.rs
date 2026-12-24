@@ -501,7 +501,16 @@ async fn run(
         .and_then(parse_source_fps);
     let (open, (markers, chapters, pre_roll, edl)) = tokio::join!(
         async {
-            let open = st.engine.open_session(&request).await?;
+            let mut open = st.engine.open_session(&request).await;
+            // Conversion off: the film plays without the burn-in; refused again, the refusal stands.
+            if request.burn_in.is_some() && open.as_ref().is_err_and(limits::conversion_off) {
+                request.burn_in = None;
+                request.decide.selection.burn_in_subtitle_id = None;
+                request.decide.selection.burn_in_is_text = Some(false);
+                burn_in_dropped = q.burn_in_subtitle_id;
+                open = st.engine.open_session(&request).await;
+            }
+            let open = open?;
             let started = item
                 .as_ref()
                 .and_then(|it| it.spans.iter().rev().find(|(_, off)| *off <= position))
