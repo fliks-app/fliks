@@ -234,6 +234,18 @@ mod tests {
     }
 
     #[test]
+    fn a_flood_of_addresses_does_not_reset_a_spent_total() {
+        let t = LoginThrottle::default();
+        for _ in 0..10 {
+            assert!(t.attempt_key("total", 10));
+        }
+        for i in 0..=MAX_KEYS as u32 {
+            t.fail(Some(IpAddr::V4(i.into())), "bob");
+        }
+        assert!(!t.attempt_key("total", 10));
+    }
+
+    #[test]
     fn the_address_budget_spans_usernames_and_no_success_resets_it() {
         let t = LoginThrottle::default();
         for i in 0..ADDRESS_MAX {
