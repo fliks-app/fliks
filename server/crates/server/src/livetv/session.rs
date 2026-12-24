@@ -552,6 +552,13 @@ async fn open_failed(
             serde_json::to_value(v).expect("verdict"),
         );
     }
+    // A setting, not a fault: the channel and its source are not marked.
+    if code == Some("live_conversion_off") {
+        return PlayError::Object(
+            StatusCode::CONFLICT,
+            json!({"code": "livetv_conversion_off", "channelName": channel}),
+        );
+    }
     tracing::warn!("Live TV open refused: {e}");
     PlayError::App(engine_failure(&e))
 }

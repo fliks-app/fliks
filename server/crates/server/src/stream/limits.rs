@@ -79,7 +79,7 @@ fn transcodes(st: &AppState, user: i32) -> Vec<Value> {
         .collect()
 }
 
-/// A 409 of the open as `stream_user_at_capacity` or `transcode_user_at_capacity`; `None` for any other error.
+/// A 409 of the open as the client's capacity or conversion code; `None` for any other error.
 pub fn refusal(st: &AppState, user: i32, e: &EngineError) -> Option<AppError> {
     let EngineError::Http {
         status: 409,
@@ -102,6 +102,15 @@ pub fn refusal(st: &AppState, user: i32, e: &EngineError) -> Option<AppError> {
             "transcode_user_at_capacity",
             json!({"limit": limit, "sessions": transcodes(st, user)}),
         )),
+        "video_conversion_off" => Some(AppError::coded(
+            StatusCode::CONFLICT,
+            "video_conversion_off",
+            json!({"key": "player.error_unsupported"}),
+        )),
         _ => None,
     }
+}
+
+pub fn conversion_off(e: &EngineError) -> bool {
+    matches!(e, EngineError::Http { status: 409, code: Some(c), .. } if c == "video_conversion_off")
 }
