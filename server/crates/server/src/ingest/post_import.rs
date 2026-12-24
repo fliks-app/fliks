@@ -377,6 +377,7 @@ async fn enrich(st: &AppState, id: i32, bulk: bool, task: i64) -> Result<(), Str
     let p = probed.info.video.first();
     store_crop(&st.db, id, p).await.map_err(|e| e.to_string())?;
     info.video[0].rotation = p.and_then(|v| v.rotation).or(info.video[0].rotation);
+    info.video[0].mirrored = p.and_then(|v| v.mirrored).or(info.video[0].mirrored);
     info.video[0].crop = p.and_then(|v| v.crop.clone());
     info.video[0].crop_stable = p.and_then(|v| v.crop_stable);
     if !bulk {
@@ -441,7 +442,7 @@ pub(crate) async fn keep_crop(st: &AppState, path: &Path, old: &MediaInfo, fresh
 }
 
 /// Writes only `video[0].crop` and `cropStable` (absent when unknown, as serialised): the rest may have
-/// moved. `rotation` goes with them, or the engine would ignore a turned file's new crop.
+/// moved. `rotation` and `mirrored` go with them, or the engine would ignore a turned file's new crop.
 pub(super) async fn store_crop(
     db: &sqlx::PgPool,
     id: i32,
@@ -450,16 +451,19 @@ pub(super) async fn store_crop(
     let crop = serde_json::json!(probed.and_then(|v| v.crop.as_ref()));
     let stable = serde_json::json!(probed.and_then(|v| v.crop_stable));
     let rotation = serde_json::json!(probed.and_then(|v| v.rotation));
+    let mirrored = serde_json::json!(probed.and_then(|v| v.mirrored));
     sqlx::query!(
         r#"UPDATE media_files SET "streamInfo" = jsonb_set("streamInfo", '{video,0}',
              ("streamInfo"->'video'->0) - 'crop' - 'cropStable'
                || jsonb_strip_nulls(jsonb_build_object(
-                    'crop', $2::jsonb, 'cropStable', $3::jsonb, 'rotation', $4::jsonb)))
+                    'crop', $2::jsonb, 'cropStable', $3::jsonb, 'rotation', $4::jsonb,
+                    'mirrored', $5::jsonb)))
            WHERE id = $1 AND jsonb_array_length("streamInfo"->'video') > 0"#,
         id,
         crop,
         stable,
-        rotation
+        rotation,
+        mirrored
     )
     .execute(db)
     .await?;

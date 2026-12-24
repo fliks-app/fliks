@@ -8430,6 +8430,25 @@ async fn a_failed_crop_scan_leaves_the_file_to_be_read_again(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_scanned_crop_is_saved_with_the_turn_it_was_measured_on(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, f, _) = turned_row(&c).await;
+    let scanned = fliks_engine_core::api::VideoStreamInfo {
+        rotation: Some(90),
+        mirrored: Some(true),
+        ..Default::default()
+    };
+    super::post_import::store_crop(&c.st.db, f, Some(&scanned))
+        .await
+        .unwrap();
+    let video = saved_video(&c).await;
+    assert_eq!(
+        (&video["rotation"], &video["mirrored"]),
+        (&json!(90), &json!(true))
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_file_replaced_during_the_crop_scan_keeps_its_saved_info(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, f, path) = turned_row(&c).await;
