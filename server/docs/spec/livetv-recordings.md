@@ -23,7 +23,7 @@ All take `livetv.read`. Writes need a session token. A user sees and changes wha
 
 Errors: 404 programme or channel (absent, disabled, denied group); 409 `{code: "livetv_recording_no_library"}` (the target library is unset), `{code: "livetv_recording_restricted"}` (restricted channel, restricted library unset), `{code: "livetv_recording_no_access"}` (the library is closed to the caller). The same for a rule.
 
-`GET /api/livetv/status` carries `recording: {series, movie, restricted}`, each `ok`, `unset` or `no_access`; channel items carry `restricted`. SSE `livetv.recordings.changed` (no payload) goes to users with `livetv.read`.
+`GET /api/livetv/status` carries `recording: {series, movie, restricted, newFlag}`: the first three `ok`, `unset` or `no_access`, `newFlag` true when a guide programme is marked new; channel items carry `restricted`. SSE `livetv.recordings.changed` (no payload) goes to users with `livetv.read`.
 
 ## Rules
 

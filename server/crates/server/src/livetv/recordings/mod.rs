@@ -209,7 +209,12 @@ pub async fn availability(st: &AppState, a: &Authed) -> sqlx::Result<serde_json:
         Some(l) => Some(l),
         None => library_for(&st.db, true, "movie").await?,
     };
+    let new_flag: bool =
+        sqlx::query_scalar(r#"SELECT EXISTS (SELECT 1 FROM livetv_programs WHERE "isNew")"#)
+            .fetch_one(&st.db)
+            .await?;
     Ok(serde_json::json!({
+        "newFlag": new_flag,
         "series": state(library_for(&st.db, false, "series").await?),
         "movie": state(library_for(&st.db, false, "movie").await?),
         "restricted": state(restricted),
