@@ -15,6 +15,7 @@ use fliks_domain::{
 };
 
 /// Rules 82-87 under the media's lock.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn link_files(
     st: &AppState,
     d: &RelinkDto,
@@ -67,6 +68,7 @@ pub(super) async fn link_files(
     Ok((linked, present, errors))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn relink_moved(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
@@ -319,6 +321,7 @@ async fn drop_unmatched_if_empty(st: &AppState, media_id: i32, key: &str) -> Res
 }
 
 /// `confirmImport` (rule 92); the caller holds the media's lock.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn confirm_import(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
@@ -416,6 +419,7 @@ pub(super) async fn confirm_import(
     Ok((imported, present, errors))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn ingest_files(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
