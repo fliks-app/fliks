@@ -26,7 +26,7 @@ impl<T: Clone> Fresh<T> {
     }
 
     /// The last value, expired or not.
-    fn peek(&self) -> Option<T> {
+    pub(super) fn peek(&self) -> Option<T> {
         self.0.lock_clean().as_ref().map(|(_, v)| v.clone())
     }
 
