@@ -390,7 +390,7 @@ internal sealed class PostgresManager(ushort port = 5433)
         var configFile = Path.Combine(_dataDir, "postgresql.conf");
         // Postgres accepts forward slashes on Windows and requires them here.
         var logDir = AppPaths.LogsDir.Replace('\\', '/');
-        // Shared with the macOS shell: scripts/embedded-postgres.conf, embedded in the assembly.
+        // Shared with the macOS shell and fliks-server db-start: embedded-postgres.conf, embedded in the assembly.
         using var stream = typeof(PostgresManager).Assembly.GetManifestResourceStream("embedded-postgres.conf")
             ?? throw new InvalidOperationException("embedded-postgres.conf is not embedded in the assembly");
         using var reader = new StreamReader(stream);

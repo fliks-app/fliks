@@ -43,6 +43,10 @@ pub struct Config {
     pub push_relay_url: Option<String>,
     /// `FLIKS_PLEX_TV_URL`: where the Plex import asks for users' tokens; `https://plex.tv` when unset.
     pub plex_tv_url: Option<String>,
+    /// `FLIKS_SETUP_CODE`: asked by `POST /api/auth/setup`; anyone may create the first admin when unset.
+    pub setup_code: Option<Secret>,
+    /// `FLIKS_BROWSE_ROOT`: where the folder picker opens; the filesystem's root when unset.
+    pub browse_root: Option<PathBuf>,
     pub jwt_secret: Option<String>,
     /// `JWT_EXPIRATION` in whole seconds (`ms()` grammar, unitless is milliseconds).
     pub jwt_ttl_secs: u64,
@@ -115,6 +119,8 @@ impl Config {
             conf_dir: text("FLIKS_CONF_DIR").map(PathBuf::from),
             push_relay_url: text("FLIKS_PUSH_RELAY_URL"),
             plex_tv_url: text("FLIKS_PLEX_TV_URL"),
+            setup_code: text("FLIKS_SETUP_CODE").map(Secret),
+            browse_root: text("FLIKS_BROWSE_ROOT").map(PathBuf::from),
             jwt_secret: get("JWT_SECRET").filter(|v| !v.is_empty()),
             jwt_ttl_secs: ttl_secs(
                 "JWT_EXPIRATION",

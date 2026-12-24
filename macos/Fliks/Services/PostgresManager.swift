@@ -406,7 +406,7 @@ actor PostgresManager {
         let configFile = dataDir.appendingPathComponent("postgresql.conf")
         var config = try String(contentsOf: configFile, encoding: .utf8)
 
-        // Shared with the Windows shell: scripts/embedded-postgres.conf, bundled as a resource.
+        // Shared with the Windows shell and `fliks-server db-start`: embedded-postgres.conf, bundled as a resource.
         guard let template = Bundle.main.url(forResource: "embedded-postgres", withExtension: "conf"),
               let tweaks = try? String(contentsOf: template, encoding: .utf8) else {
             throw PostgresError.initFailed("embedded-postgres.conf is missing from the app bundle")

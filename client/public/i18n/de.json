@@ -1087,6 +1087,8 @@
     "password_hint": "Mindestens 8 Zeichen.",
     "confirm": "Passwort bestätigen",
     "mismatch": "Die Passwörter stimmen nicht überein.",
+    "code": "Einrichtungscode",
+    "wrong_code": "Falscher Code.",
     "submit": "Konto erstellen"
   },
   "forced_password_change": {

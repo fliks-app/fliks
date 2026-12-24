@@ -27,6 +27,7 @@ use fliks_domain::acl::{Action, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
+use subtle::ConstantTimeEq;
 
 const MAX_USERNAME: usize = 255;
 const SERVER_TYPES: [&str; 4] = ["local", "jellyfin", "emby", "plex"];
@@ -513,11 +514,20 @@ pub(crate) async fn register(
 pub(crate) struct SetupDto {
     username: String,
     password: String,
+    code: Option<String>,
 }
+
+/// No username can hold a NUL, so this bucket of the login limiter is never a user's.
+const SETUP_THROTTLE_KEY: &str = "\0setup";
 
 #[utoipa::path(get, path = "/api/auth/setup", responses((status = 200)))]
 pub(crate) async fn setup_status(State(st): State<AppState>) -> Result<Json<Value>, AppError> {
-    Ok(Json(json!({ "required": users_empty(&st.db).await? })))
+    let required = users_empty(&st.db).await?;
+    let mut out = json!({ "required": required });
+    if required && st.cfg.setup_code.is_some() {
+        out["codeRequired"] = json!(true);
+    }
+    Ok(Json(out))
 }
 
 async fn users_empty(db: impl sqlx::PgExecutor<'_>) -> Result<bool, sqlx::Error> {
@@ -530,6 +540,8 @@ async fn users_empty(db: impl sqlx::PgExecutor<'_>) -> Result<bool, sqlx::Error>
 #[utoipa::path(post, path = "/api/auth/setup", responses((status = 201)))]
 pub(crate) async fn setup(
     State(st): State<AppState>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
     ValidJson(dto): ValidJson<SetupDto>,
 ) -> Result<StatusCode, AppError> {
     let mut errs = vec![];
@@ -540,6 +552,24 @@ pub(crate) async fn setup(
     check(errs)?;
     if !users_empty(&st.db).await? {
         return Err(AppError::conflict("Setup already completed"));
+    }
+    if let Some(code) = &st.cfg.setup_code {
+        let peer = peer.as_ref().map(|Extension(ConnectInfo(a))| a);
+        let ip = client_ip(&st, &headers, peer).await;
+        if !st.login_throttle.attempt(ip, SETUP_THROTTLE_KEY) {
+            return Err(AppError::with_message(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many failed attempts, try again later",
+            )
+            .keyed("login.too_many_attempts", json!({})));
+        }
+        let given = dto.code.as_deref().unwrap_or_default().trim();
+        if !bool::from(given.as_bytes().ct_eq(code.expose().as_bytes())) {
+            return Err(
+                AppError::forbidden("Wrong setup code").keyed("create_admin.wrong_code", json!({}))
+            );
+        }
+        st.login_throttle.clear(ip, SETUP_THROTTLE_KEY);
     }
     let password = dto.password;
     let hash = super::hash_password(password).await?;

@@ -17,8 +17,12 @@ struct Ctx {
 }
 
 async fn ctx(pool: PgPool) -> Ctx {
+    ctx_env(pool, |_| None).await
+}
+
+async fn ctx_env(pool: PgPool, env: impl Fn(&str) -> Option<String>) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
-    let cfg = Config::from_lookup(|_| None);
+    let cfg = Config::from_lookup(env);
     let st = AppState::new(pool.clone(), cfg, SECRET);
     let mut tokens = vec![];
     for (name, admin) in [("admin", true), ("plain", false)] {
@@ -487,6 +491,33 @@ async fn fs_browse_lists_sorted_directories_only(pool: PgPool) {
             .unwrap()
             .contains("ENOENT: no such file or directory, scandir")
     );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Rule 21: `FLIKS_BROWSE_ROOT` is where the picker opens and stops going up; other paths still answer.
+#[cfg(unix)]
+#[sqlx::test(migrations = false)]
+async fn fs_browse_opens_on_the_configured_root(pool: PgPool) {
+    let root = std::env::temp_dir().join(format!("fliks-fs-root-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("usb/films")).unwrap();
+    let dir = root.to_str().unwrap().to_owned();
+    let c = ctx_env(pool, |k| {
+        (k == "FLIKS_BROWSE_ROOT").then(|| format!("{dir}/"))
+    })
+    .await;
+    let get = async |uri: String| call(&c.app, "GET", &uri, Some(&c.admin), json!({})).await.1;
+    for uri in [
+        "/api/fs/browse".to_owned(),
+        format!("/api/fs/browse?path={dir}"),
+    ] {
+        let b = get(uri).await;
+        assert_eq!((&b["current"], &b["parent"]), (&json!(dir), &Value::Null));
+        assert_eq!(b["entries"][0]["name"], "usb");
+    }
+    let b = get(format!("/api/fs/browse?path={dir}/usb")).await;
+    assert_eq!(b["parent"], dir);
+    let b = get("/api/fs/browse?path=/".to_owned()).await;
+    assert_eq!(b["current"], "/");
     std::fs::remove_dir_all(&root).unwrap();
 }
 

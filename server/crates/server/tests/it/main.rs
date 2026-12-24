@@ -15,6 +15,8 @@ mod client_kinds;
 mod comics_api;
 mod comics_pages;
 mod db_role;
+#[cfg(unix)]
+mod db_start;
 mod device_tokens;
 mod email_devices;
 mod events_ticket;

@@ -48,6 +48,10 @@ async fn run() -> ExitCode {
             let print = std::env::args().nth(2).as_deref() == Some("--print");
             fliks_server::db::role::run(&cfg, print).await
         }
+        Some("db-start") => match fliks_server::db::start::Start::from_env(cfg.db.get_port()) {
+            Ok(start) => start.run().await,
+            Err(e) => Err(e),
+        },
         Some("restore") => match std::env::args().nth(2) {
             Some(file) => fliks_server::restore(&cfg, std::path::Path::new(&file)).await,
             None => {
@@ -68,7 +72,7 @@ async fn run() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}; expected migrate, db-role, restore, healthcheck or openapi"
+                "unknown command {other:?}; expected migrate, db-role, db-start, restore, healthcheck or openapi"
             );
             return ExitCode::from(2);
         }

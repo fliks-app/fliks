@@ -14,8 +14,12 @@ struct Ctx {
 }
 
 async fn ctx(pool: PgPool) -> Ctx {
+    ctx_env(pool, |_| None).await
+}
+
+async fn ctx_env(pool: PgPool, env: impl Fn(&str) -> Option<String>) -> Ctx {
     fliks_server::db::migrate(&pool).await.unwrap();
-    let st = AppState::new(pool, Config::from_lookup(|_| None), SECRET);
+    let st = AppState::new(pool, Config::from_lookup(env), SECRET);
     let app = auth::router().with_state(st.clone());
     Ctx { st, app }
 }
@@ -754,6 +758,35 @@ async fn first_admin_setup_refused_with_users(pool: PgPool) {
     let body = json!({"username": "root", "password": "long-enough-pass"});
     let (s, _, _) = call(&c, "POST", "/api/auth/setup", &[], Some(body)).await;
     assert_eq!(s, 409);
+}
+
+#[sqlx::test(migrations = false)]
+async fn first_admin_setup_asks_for_the_code_when_one_is_set(pool: PgPool) {
+    let c = ctx_env(pool, |k| (k == "FLIKS_SETUP_CODE").then(|| "123456".into())).await;
+    let (_, _, s) = call(&c, "GET", "/api/auth/setup", &[], None).await;
+    assert_eq!(s, json!({"required": true, "codeRequired": true}));
+    let try_code = async |code: Option<&str>, ip: &str| {
+        let mut body = json!({"username": "root", "password": "long-enough-pass"});
+        if let Some(code) = code {
+            body["code"] = json!(code);
+        }
+        let from = [("x-forwarded-for", ip)];
+        let (s, _, b) = call(&c, "POST", "/api/auth/setup", &from, Some(body)).await;
+        (s, b["key"].clone())
+    };
+    let wrong = (403, json!("create_admin.wrong_code"));
+    assert_eq!(try_code(None, "9.9.9.9").await, wrong);
+    for code in ["", "12345", "1234567", "654321"] {
+        assert_eq!(try_code(Some(code), "9.9.9.9").await, wrong, "{code:?}");
+    }
+    let blocked = try_code(Some("123456"), "9.9.9.9").await;
+    assert_eq!(
+        blocked.0, 429,
+        "the right code too, once the tries are used"
+    );
+    assert_eq!(try_code(Some("123456"), "8.8.8.8").await.0, 201);
+    let (_, _, s) = call(&c, "GET", "/api/auth/setup", &[], None).await;
+    assert_eq!(s, json!({"required": false}));
 }
 
 #[sqlx::test(migrations = false)]

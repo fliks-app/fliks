@@ -15,7 +15,7 @@
        single-file publish (a side file next to the exe isn't reliable). -->
   <ItemGroup>
     <EmbeddedResource Include="Resources\fliks.ico" Condition="Exists('Resources\fliks.ico')" />
-    <EmbeddedResource Include="..\..\scripts\embedded-postgres.conf" LogicalName="embedded-postgres.conf" />
+    <EmbeddedResource Include="..\..\server\crates\server\src\db\embedded-postgres.conf" LogicalName="embedded-postgres.conf" />
   </ItemGroup>
 
   <!-- The installer's theme and controls, so the update window matches it. -->

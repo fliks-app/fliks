@@ -50,6 +50,20 @@
           }
         </fieldset>
 
+        @if (codeRequired()) {
+          <fieldset class="fieldset">
+            <label class="fieldset-label" for="admin-code">{{ 'create_admin.code' | translate }}</label>
+            <input
+              id="admin-code"
+              type="text"
+              class="input input-bordered w-full"
+              formControlName="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+            />
+          </fieldset>
+        }
+
         <div class="card-actions mt-6">
           <button
             type="submit"

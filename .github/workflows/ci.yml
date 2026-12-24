@@ -85,7 +85,7 @@ jobs:
             echo "mobile=$(hit '^client/(android/|ios/|package(-lock)?\.json$|capacitor\.config\.ts$)')"
             echo "desktop=$(hit '^desktop/')"
             echo "tvos=$(hit '^(appletv/|client/public/i18n/)')"
-            echo "macos=$(hit '^(macos/|scripts/embedded-postgres\.conf$)')"
+            echo "macos=$(hit '^(macos/|server/crates/server/src/db/embedded-postgres\.conf$)')"
             echo "ios_push=$(hit '^client/ios/App/(FliksPush[^/]*/|FliksNotificationService/|Push/|App/(StoredSessions|SessionVaultPlugin|AppDelegate)\.swift)')"
             echo "receiver=$(hit '^(cast-receiver/|server/public/emoji/)')"
             echo "libmpv_mac=$(hit '^desktop/(libmpv\.lock|scripts/(fetch-libmpv|verify-libmpv-mac|verify-minos-mac)\.sh|native/(binding\.gyp|player_mac/))')"

@@ -364,7 +364,42 @@ pub async fn run(cfg: &Config, print: bool) -> Result<(), BoxError> {
     if password == admin_password {
         return Err("DB_PASSWORD must differ from DB_ADMIN_PASSWORD".into());
     }
-    if let Ok(mut c) = cfg.db.connect().await {
+    ensure(&cfg.db, &password, &admin, &admin_password).await
+}
+
+/// Creates the database of `db` when the server does not have it yet.
+pub async fn create_database(
+    db: &PgConnectOptions,
+    admin: &str,
+    admin_password: &str,
+) -> Result<(), BoxError> {
+    let name = db.get_database().unwrap_or_default();
+    let opts = db.clone().username(admin).password(admin_password);
+    let mut c = connect_admin(&opts.database("postgres")).await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)")
+            .bind(name)
+            .fetch_one(&mut c)
+            .await?;
+    if !exists {
+        let ident = name.replace('"', "\"\"");
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE \"{ident}\"")))
+            .execute(&mut c)
+            .await?;
+    }
+    c.close().await?;
+    Ok(())
+}
+
+/// Puts the role of `db` in place as `admin`; does nothing when it already is.
+pub async fn ensure(
+    db: &PgConnectOptions,
+    password: &str,
+    admin: &str,
+    admin_password: &str,
+) -> Result<(), BoxError> {
+    let app = db.get_username();
+    if let Ok(mut c) = db.connect().await {
         let s = status(&mut c).await;
         let _ = c.close().await;
         if s.is_ok_and(|s| s.ready()) {
@@ -372,7 +407,7 @@ pub async fn run(cfg: &Config, print: bool) -> Result<(), BoxError> {
             return Ok(());
         }
     }
-    let mut c = connect_admin(&cfg.db.clone().username(&admin).password(&admin_password)).await?;
+    let mut c = connect_admin(&db.clone().username(admin).password(admin_password)).await?;
     let superuser: bool =
         sqlx::query_scalar("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
             .fetch_one(&mut c)
@@ -383,10 +418,9 @@ pub async fn run(cfg: &Config, print: bool) -> Result<(), BoxError> {
         )
         .into());
     }
-    transfer(&mut c, &app, &password).await?;
+    transfer(&mut c, app, password).await?;
     let _ = c.close().await;
-    let mut c = cfg
-        .db
+    let mut c = db
         .connect()
         .await
         .map_err(|e| format!("{app} cannot log in: {e}"))?;
