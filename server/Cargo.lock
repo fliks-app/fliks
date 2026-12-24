@@ -1632,8 +1632,8 @@ dependencies = [
 
 [[package]]
 name = "fliks-engine-core"
-version = "1.57.1"
-source = "git+https://github.com/fliks-app/engine?tag=v1.57.1#15bad2d6d45063591c88a8fb3305b1575ba1cda6"
+version = "1.57.3"
+source = "git+https://github.com/fliks-app/engine?tag=v1.57.3#227f6d88ed6c98e5554567c553d1ac31cbc4c0ae"
 dependencies = [
  "dolby_vision",
  "serde",

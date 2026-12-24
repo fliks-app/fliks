@@ -5054,7 +5054,7 @@
     "plugin_unavailable": "The plugin did not answer. Check that it is running in Settings › Plugins.",
     "unknown": "Error {{code}}",
     "playback_node_unavailable": "No playback node is available right now. Try again in a minute.",
-    "video_conversion_off": "This file needs video conversion, which is off on this server."
+    "video_conversion_off": "This server can't convert this video."
   },
   "media_card": {
     "type_movie": "Movie",
