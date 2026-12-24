@@ -5054,7 +5054,7 @@
     "plugin_unavailable": "Das Plugin hat nicht geantwortet. Prüfe unter Einstellungen › Plugins, ob es läuft.",
     "unknown": "Fehler {{code}}",
     "playback_node_unavailable": "Im Moment ist kein Wiedergabeknoten verfügbar. Versuche es in einer Minute erneut.",
-    "video_conversion_off": "Diese Datei braucht eine Videoumwandlung, die auf diesem Server aus ist."
+    "video_conversion_off": "Dieser Server kann dieses Video nicht umwandeln."
   },
   "media_card": {
     "type_movie": "Film",

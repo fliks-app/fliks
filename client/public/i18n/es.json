@@ -5054,7 +5054,7 @@
     "plugin_unavailable": "El plugin no respondió. Comprueba que está en marcha en Ajustes › Plugins.",
     "unknown": "Error {{code}}",
     "playback_node_unavailable": "Ningún nodo de reproducción está disponible ahora. Inténtalo de nuevo en un minuto.",
-    "video_conversion_off": "Este archivo necesita una conversión de vídeo, desactivada en este servidor."
+    "video_conversion_off": "Este servidor no puede convertir este vídeo."
   },
   "media_card": {
     "type_movie": "Película",
