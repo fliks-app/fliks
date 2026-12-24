@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.\"parentId\" AS parent_id, t.\"userId\" AS user_id, t.\"sessionId\" AS session_id, t.\"userAgent\" AS user_agent,\n                  t.\"revokedAt\" AS revoked_at, t.\"expiresAt\" AS expires_at,\n                  s.\"revokedAt\" IS NOT NULL AS \"session_revoked!\", s.method, s.\"createdAt\" AS session_created_at\n           FROM refresh_tokens t JOIN sessions s ON s.id = t.\"sessionId\"\n           WHERE t.\"tokenHash\" = $1 ORDER BY t.id LIMIT 1 FOR UPDATE OF t",
+  "query": "SELECT t.id, t.\"parentId\" AS parent_id, t.\"userId\" AS user_id, t.\"sessionId\" AS session_id, t.\"userAgent\" AS user_agent,\n                  t.\"revokedAt\" AS revoked_at, t.\"expiresAt\" AS expires_at, t.\"lastUsedAt\" AS last_used_at,\n                  s.\"revokedAt\" IS NOT NULL AS \"session_revoked!\", s.method, s.\"createdAt\" AS session_created_at\n           FROM refresh_tokens t JOIN sessions s ON s.id = t.\"sessionId\"\n           WHERE t.\"tokenHash\" = $1 ORDER BY t.id LIMIT 1 FOR UPDATE OF t",
   "describe": {
     "columns": [
       {
@@ -82,12 +82,23 @@
       },
       {
         "ordinal": 7,
+        "name": "last_used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "refresh_tokens",
+            "name": "lastUsedAt"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "session_revoked!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "method",
         "type_info": "Text",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "session_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -122,10 +133,11 @@
       true,
       true,
       false,
+      true,
       null,
       true,
       false
     ]
   },
-  "hash": "a94d3c50ade7f840f8efa925a6dbed59c867515362f84d82461df31aec18026a"
+  "hash": "7fb449ab9a7b6b098b416cc470f37baea2cfe3d69a60123743fff16b27eb8341"
 }

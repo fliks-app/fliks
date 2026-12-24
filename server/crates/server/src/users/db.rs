@@ -396,7 +396,15 @@ pub async fn revoke_other_sessions(
     keep: Option<i32>,
 ) -> Result<(), sqlx::Error> {
     let mut tx = db.begin().await?;
-    // Tokens first, as a refresh locks its token before the session.
+    // Waits out the refreshes of these sessions (`auth::db::lock_session`), in id order.
+    sqlx::query(
+        r#"SELECT pg_advisory_xact_lock(hashtext('refresh'), id) FROM sessions
+           WHERE "userId" = $1 AND "revokedAt" IS NULL AND ($2::int IS NULL OR id <> $2) ORDER BY id"#,
+    )
+    .bind(user_id)
+    .bind(keep)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         r#"UPDATE refresh_tokens SET "revokedAt" = now()
            WHERE "userId" = $1 AND "revokedAt" IS NULL AND ($2::int IS NULL OR "sessionId" <> $2)"#,

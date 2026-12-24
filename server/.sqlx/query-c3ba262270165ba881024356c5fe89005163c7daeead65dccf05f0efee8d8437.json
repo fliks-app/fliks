@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE refresh_tokens SET \"revokedAt\" = $1, \"lastUsedAt\" = NULL\n                   WHERE \"parentId\" = $2 AND id <> $3 AND \"revokedAt\" IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3ba262270165ba881024356c5fe89005163c7daeead65dccf05f0efee8d8437"
+}

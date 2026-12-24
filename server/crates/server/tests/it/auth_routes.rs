@@ -157,6 +157,15 @@ async fn login_and_refresh_rotate(pool: PgPool) {
     };
     let (s, _, r2) = again(json!(rt)).await;
     assert_eq!(s, 201);
+    // Once the new access token was used, the answer is known to have arrived.
+    let h = auth_header(&r2);
+    let (s, _, _) = call(&c, "GET", "/api/auth/me", &[("authorization", &h)], None).await;
+    assert_eq!(s, 200);
+    let (s, _, e) = again(json!(rt)).await;
+    assert_eq!(
+        (s, e["message"].clone()),
+        (401, json!("Refresh token already rotated"))
+    );
     assert_eq!(again(r2["refreshToken"].clone()).await.0, 201);
     let (s, _, e) = again(json!(rt)).await;
     assert_eq!(

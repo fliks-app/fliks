@@ -37,6 +37,8 @@ pub struct Issued {
     pub raw: String,
     pub expires_at: DateTime<Utc>,
     pub session: i32,
+    /// The `refresh_tokens` row, carried by the access token signed with it.
+    pub token: i32,
 }
 
 /// Where an issued refresh token comes from.
@@ -102,9 +104,9 @@ pub async fn issue(
         }
         Origin::Rotated { token, session } => (session, Some(token)),
     };
-    sqlx::query!(
+    let token = sqlx::query_scalar!(
         r#"INSERT INTO refresh_tokens ("sessionId", "parentId", "userId", "tokenHash", "expiresAt", "userAgent")
-           VALUES ($1, $2, $3, $4, $5, $6)"#,
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id"#,
         session,
         parent,
         user_id,
@@ -112,12 +114,13 @@ pub async fn issue(
         expires_at,
         ua
     )
-    .execute(conn)
+    .fetch_one(conn)
     .await?;
     Ok(Issued {
         raw,
         expires_at,
         session,
+        token,
     })
 }
 
@@ -137,8 +140,17 @@ pub enum Refreshed {
     Disabled,
 }
 
-/// `POST /auth/refresh` (rules 34-35): a token whose successors were never used is answered again,
-/// a replay after one was used (or of a superseded token, past the grace) revokes the session.
+/// The refreshes and revocations of one session take turns: they read and revoke its tokens.
+pub async fn lock_session(conn: &mut PgConnection, session_id: i32) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('refresh'), $1)")
+        .bind(session_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// `POST /auth/refresh` (rules 34-35): a token whose successors never arrived is answered again,
+/// a replay after one did, or of a cancelled token, revokes the session.
 pub async fn refresh(
     db: &PgPool,
     raw: &str,
@@ -147,17 +159,18 @@ pub async fn refresh(
     now: DateTime<Utc>,
 ) -> Result<Refreshed, sqlx::Error> {
     let mut tx = db.begin().await?;
-    // Refreshes of one session take turns: they read and revoke each other's tokens.
-    sqlx::query(
-        r#"SELECT pg_advisory_xact_lock(hashtext('refresh'), "sessionId")
-           FROM refresh_tokens WHERE "tokenHash" = $1 ORDER BY id LIMIT 1"#,
+    let session: Option<i32> = sqlx::query_scalar(
+        r#"SELECT "sessionId" FROM refresh_tokens WHERE "tokenHash" = $1 ORDER BY id LIMIT 1"#,
     )
     .bind(hash(raw))
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
+    if let Some(id) = session {
+        lock_session(&mut tx, id).await?;
+    }
     let Some(t) = sqlx::query!(
         r#"SELECT t.id, t."parentId" AS parent_id, t."userId" AS user_id, t."sessionId" AS session_id, t."userAgent" AS user_agent,
-                  t."revokedAt" AS revoked_at, t."expiresAt" AS expires_at,
+                  t."revokedAt" AS revoked_at, t."expiresAt" AS expires_at, t."lastUsedAt" AS last_used_at,
                   s."revokedAt" IS NOT NULL AS "session_revoked!", s.method, s."createdAt" AS session_created_at
            FROM refresh_tokens t JOIN sessions s ON s.id = t."sessionId"
            WHERE t."tokenHash" = $1 ORDER BY t.id LIMIT 1 FOR UPDATE OF t"#,
@@ -187,14 +200,16 @@ pub async fn refresh(
     if let Some(revoked) = t.revoked_at {
         let since_rotation_ms = (now - revoked).num_milliseconds();
         let in_grace = since_rotation_ms <= REUSE_GRACE_MS;
-        // NULL without a successor.
-        let successor_used = sqlx::query_scalar!(
-            r#"SELECT bool_or("lastUsedAt" IS NOT NULL) AS used FROM refresh_tokens WHERE "parentId" = $1"#,
+        // Revoked without ever being received: a later answer replaced it, so someone else holds that one.
+        let cancelled = t.last_used_at.is_none();
+        // Locked, so an access token cannot mark one received while it is being cancelled.
+        let successors = sqlx::query_scalar!(
+            r#"SELECT "lastUsedAt" IS NOT NULL AS "used!" FROM refresh_tokens WHERE "parentId" = $1 FOR UPDATE"#,
             t.id
         )
-        .fetch_one(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
-        if successor_used == Some(false) {
+        if !cancelled && !successors.is_empty() && !successors.contains(&true) {
             tracing::info!(
                 user = t.user_id,
                 token = t.id,
@@ -202,10 +217,10 @@ pub async fn refresh(
                 stored_user_agent = t.user_agent.as_deref(),
                 presented_user_agent = user_agent,
                 since_rotation_ms,
-                "refresh token replayed, successor unused: lost response"
+                "refresh token replayed, successor never received: lost response"
             );
             recovery = Some(in_grace);
-        } else if in_grace {
+        } else if in_grace && !cancelled {
             tracing::info!(
                 user = t.user_id,
                 token = t.id,
@@ -251,7 +266,7 @@ pub async fn refresh(
         return Ok(Refreshed::Expired);
     }
     match recovery {
-        // First use: its twins from a replay within the grace are superseded.
+        // First refresh: its twins from a replay within the grace are cancelled.
         None => {
             sqlx::query!(
                 r#"UPDATE refresh_tokens SET "revokedAt" = $1, "lastUsedAt" = $1 WHERE id = $2"#,
@@ -261,7 +276,7 @@ pub async fn refresh(
             .execute(&mut *tx)
             .await?;
             sqlx::query!(
-                r#"UPDATE refresh_tokens SET "revokedAt" = $1
+                r#"UPDATE refresh_tokens SET "revokedAt" = $1, "lastUsedAt" = NULL
                    WHERE "parentId" = $2 AND id <> $3 AND "revokedAt" IS NULL"#,
                 now,
                 t.parent_id,
@@ -337,7 +352,7 @@ pub async fn revoke_session(
     session_id: i32,
     now: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    // Tokens first: a refresh locks its token row before the session, so this order cannot deadlock.
+    lock_session(conn, session_id).await?;
     sqlx::query!(
         r#"UPDATE refresh_tokens SET "revokedAt" = $2 WHERE "sessionId" = $1 AND "revokedAt" IS NULL"#,
         session_id,
@@ -363,6 +378,7 @@ pub async fn revoke_user_session(
     now: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = db.begin().await?;
+    lock_session(&mut tx, session_id).await?;
     sqlx::query!(
         r#"UPDATE refresh_tokens SET "revokedAt" = $3
            WHERE "sessionId" = $1 AND "userId" = $2 AND "revokedAt" IS NULL"#,
@@ -454,10 +470,12 @@ pub async fn list_sessions(
 }
 
 /// Token rows expired or revoked more than 30 days ago, then the sessions left without any token.
+/// A live session keeps its never received rows until they expire: presenting one is the alarm.
 pub async fn prune_refresh_tokens(db: &PgPool, now: DateTime<Utc>) -> Result<u64, sqlx::Error> {
     let cutoff = now - Duration::days(30);
     let r = sqlx::query!(
-        r#"DELETE FROM refresh_tokens WHERE "expiresAt" < $1 OR ("revokedAt" IS NOT NULL AND "revokedAt" < $1)"#,
+        r#"DELETE FROM refresh_tokens t WHERE "expiresAt" < $1 OR ("revokedAt" < $1 AND ("lastUsedAt" IS NOT NULL
+           OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = t."sessionId" AND s."revokedAt" IS NOT NULL)))"#,
         cutoff
     )
     .execute(db)
@@ -977,17 +995,17 @@ mod tests {
         let u = setup(&pool).await;
         let t0 = Utc::now();
         let (t1, t2) = (past_grace(t0), past_grace(past_grace(t0)));
-        // Device first, then thief first: the superseded one comes back with its pair.
-        for _device_or_thief in 0..2 {
+        // Device first, then thief first: the superseded one comes back, inside the grace or past it.
+        for back in [t1, t2] {
             let a = token(&pool, u, t0).await;
             let first = pair(&pool, &a, t0).await;
             let second = pair(&pool, &a, t1).await;
             assert!(matches!(
-                rotate(&pool, &first, t2).await,
+                rotate(&pool, &first, back).await,
                 Refreshed::Reuse { .. }
             ));
             assert!(matches!(
-                rotate(&pool, &second, t2).await,
+                rotate(&pool, &second, back).await,
                 Refreshed::Invalid
             ));
         }
@@ -1002,11 +1020,62 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn an_old_token_is_refused_once_the_new_access_token_was_used(pool: PgPool) {
+        let u = setup(&pool).await;
+        let t0 = Utc::now();
+        let a = token(&pool, u, t0).await;
+        let Refreshed::Ok { issued, .. } = rotate(&pool, &a, t0).await else {
+            panic!("rotation failed")
+        };
+        crate::http::auth::load_session_user(&pool, u, issued.session, Some(issued.token))
+            .await
+            .unwrap();
+        assert!(matches!(
+            rotate(&pool, &a, t0).await,
+            Refreshed::AlreadyRotated
+        ));
+        assert!(matches!(
+            rotate(&pool, &a, past_grace(t0)).await,
+            Refreshed::Reuse { .. }
+        ));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_device_back_after_the_cleaning_job_still_raises_the_alarm(pool: PgPool) {
+        let u = setup(&pool).await;
+        let t0 = Utc::now();
+        let a = token(&pool, u, t0).await;
+        let lost = pair(&pool, &a, t0).await;
+        let c = pair(&pool, &a, past_grace(t0)).await;
+        let back = t0 + Duration::days(32);
+        pair(&pool, &c, back).await;
+        prune_refresh_tokens(&pool, back).await.unwrap();
+        assert!(matches!(
+            rotate(&pool, &lost, back).await,
+            Refreshed::Reuse { .. }
+        ));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn logout_racing_two_live_pairs_leaves_none(pool: PgPool) {
+        let u = setup(&pool).await;
+        let t0 = Utc::now();
+        for _ in 0..20 {
+            let a = token(&pool, u, t0).await;
+            let x = pair(&pool, &a, t0).await;
+            let y = pair(&pool, &a, t0).await;
+            let (out, _) = tokio::join!(revoke(&pool, &x, t0), rotate(&pool, &y, t0));
+            out.unwrap();
+            assert_eq!(live(&pool).await, 0);
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn parallel_refreshes_keep_both_pairs_until_one_is_used(pool: PgPool) {
         let u = setup(&pool).await;
         let t0 = Utc::now();
         // Within the grace of the rotation, then within the grace a lost answer restarts.
-        for (lost, keep) in [(false, 0), (false, 1), (true, 0), (true, 1)] {
+        for (lost, keep) in [(false, 0), (false, 2), (true, 1)] {
             let a = token(&pool, u, t0).await;
             let now = if lost {
                 pair(&pool, &a, t0).await;
@@ -1014,12 +1083,16 @@ mod tests {
             } else {
                 t0
             };
-            let (x, y) = tokio::join!(pair(&pool, &a, now), pair(&pool, &a, now));
-            let both = [x, y];
-            let next = pair(&pool, &both[keep], now).await;
-            pair(&pool, &next, past_grace(now)).await;
+            let (x, y, z) = tokio::join!(
+                pair(&pool, &a, now),
+                pair(&pool, &a, now),
+                pair(&pool, &a, now)
+            );
+            let all = [x, y, z];
+            let next = pair(&pool, &all[keep], now).await;
+            pair(&pool, &next, now).await;
             assert!(matches!(
-                rotate(&pool, &both[1 - keep], past_grace(now)).await,
+                rotate(&pool, &all[(keep + 1) % 3], now).await,
                 Refreshed::Reuse { .. }
             ));
         }
@@ -1114,7 +1187,7 @@ mod tests {
             (10, Some(-1)),
             (10, None),
         ] {
-            sqlx::query(r#"INSERT INTO refresh_tokens ("userId","tokenHash","expiresAt","revokedAt","sessionId") VALUES ($1, md5(random()::text), $2, $3, $4)"#)
+            sqlx::query(r#"INSERT INTO refresh_tokens ("userId","tokenHash","expiresAt","revokedAt","lastUsedAt","sessionId") VALUES ($1, md5(random()::text), $2, $3, $3, $4)"#)
                 .bind(u)
                 .bind(now + Duration::days(exp))
                 .bind(rev.map(|d| now + Duration::days(d)))

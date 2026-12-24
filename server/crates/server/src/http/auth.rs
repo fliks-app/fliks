@@ -138,8 +138,21 @@ pub async fn load_session_user(
     db: &PgPool,
     id: i32,
     sid: i32,
+    rid: Option<i32>,
 ) -> Result<Option<(UserRow, Option<RoleRow>)>, sqlx::Error> {
-    Ok(load_rows(db, Some(id), true, Some(sid)).await?.pop())
+    let user = load_rows(db, Some(id), true, Some(sid)).await?.pop();
+    // The access token came back, so its refresh answer arrived (`auth.md` rule 34a).
+    if let (Some(_), Some(rid)) = (&user, rid) {
+        sqlx::query(
+            r#"UPDATE refresh_tokens SET "lastUsedAt" = now()
+               WHERE id = $1 AND "sessionId" = $2 AND "lastUsedAt" IS NULL AND "revokedAt" IS NULL"#,
+        )
+        .bind(rid)
+        .bind(sid)
+        .execute(db)
+        .await?;
+    }
+    Ok(user)
 }
 
 /// The users (all, or one by id) with their role, optionally only enabled ones, ordered by username.
@@ -644,7 +657,7 @@ async fn session_authed(
         .filter(|c| c.live.is_none() && (!in_query || c.may_travel_in_url(parts.uri.path())))
         .ok_or_else(unauthorized)?;
     let sid = claims.sid.ok_or_else(unauthorized)?;
-    let (user, role) = load_session_user(&state.db, claims.sub, sid)
+    let (user, role) = load_session_user(&state.db, claims.sub, sid, claims.rid)
         .await?
         .ok_or_else(unauthorized)?;
     Ok((

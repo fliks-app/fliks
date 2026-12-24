@@ -293,7 +293,7 @@ pub(crate) async fn sign_in(
     tx.commit().await?;
     let access = st
         .jwt
-        .sign_access(user.id, &user.username, refresh.session)?;
+        .sign_access_for(user.id, &user.username, refresh.session, refresh.token)?;
     let set = cookie(headers, st, &access.token);
     let body = LoginBody {
         pair: pair(access, refresh),
@@ -361,7 +361,9 @@ pub(crate) async fn refresh(
         crate::http::client::from_headers(&headers).as_deref(),
     )
     .await?;
-    let access = st.jwt.sign_access(user_id, &username, issued.session)?;
+    let access = st
+        .jwt
+        .sign_access_for(user_id, &username, issued.session, issued.token)?;
     let set = cookie(&headers, &st, &access.token);
     Ok((StatusCode::CREATED, set, Json(pair(access, issued))).into_response())
 }
@@ -831,7 +833,9 @@ pub(crate) async fn pairing_status(
         } => {
             let client = crate::http::client::from_headers(&headers);
             db::set_client(&st.db, issued.session, client.as_deref()).await?;
-            let access = st.jwt.sign_access(user_id, &username, issued.session)?;
+            let access =
+                st.jwt
+                    .sign_access_for(user_id, &username, issued.session, issued.token)?;
             let set = cookie(&headers, &st, &access.token);
             let mut body = serde_json::to_value(pair(access, issued)).map_err(|_| internal())?;
             body["status"] = "approved".into();
