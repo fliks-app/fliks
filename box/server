@@ -28,5 +28,11 @@ if [ -f /data/restore.dump ]; then
 		mv -f /data/restore.dump /data/restore.failed.dump
 	fi
 fi
+# Too slow to convert a video while it plays. Only the first value: the streaming settings change it.
+case $(cat /proc/device-tree/model 2>/dev/null) in
+"Raspberry Pi 4"*)
+	PGPASSWORD=$DB_PASSWORD psql -qX -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -c "INSERT INTO app_settings (key, value)
+		VALUES ('streaming_video_conversion_max', 'off') ON CONFLICT (key) DO NOTHING" || echo "video conversion left on" >&2 ;;
+esac
 # The box asks the engine on 4850 whether someone is watching.
 exec fliks-engine --supervise --listen 127.0.0.1:4850 --upstream http://127.0.0.1:4849 --public-listen 0.0.0.0:4848 -- fliks-server

@@ -20,6 +20,9 @@ ends with an error and keeps the dump: the box starts it again. If both tries fa
 `/data/restore.failed.dump` and the server starts with the database as it is. Nothing tries that file again by itself:
 renamed to `restore.dump`, it is tried at the next start. The next restore that works deletes it.
 
+On a Raspberry Pi 4, `server` turns video conversion off when nobody has chosen a value yet: it is too slow for it.
+The streaming settings change it.
+
 The other side is "The box's own server" in `os/README.md` of `fliks-app/fliks-os`.
 
 ```bash
