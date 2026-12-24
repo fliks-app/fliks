@@ -31,6 +31,14 @@ export const routes: Routes = [
       import('./features/setup/setup').then((m) => m.SetupComponent),
   },
   {
+    // Also reached signed out: a new device can be the first server.
+    path: 'appliance-setup',
+    data: { rootEntry: true },
+    canActivate: [noTvGuard],
+    loadComponent: () =>
+      import('./features/appliance-setup/appliance-setup').then((m) => m.ApplianceSetupComponent),
+  },
+  {
     path: 'create-admin',
     data: { rootEntry: true },
     canActivate: [serverConfigGuard],

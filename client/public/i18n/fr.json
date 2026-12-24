@@ -1058,6 +1058,7 @@
     "egress_error": "Impossible de charger le trafic média."
   },
   "setup": {
+    "appliance": "Configurer un nouvel appareil",
     "subtitle": "L'adresse de votre serveur",
     "server_url": "Adresse du serveur",
     "server_url_hint": "L'adresse complète de votre serveur, par exemple http://192.168.1.10:4848",
@@ -8015,6 +8016,12 @@
     "verify_title": "Vérifier",
     "name": "Nom",
     "server": "Serveur",
+    "server_own": "Mon serveur",
+    "server_host": "Cet appareil",
+    "host_hint": "Cet appareil sera votre serveur Fliks.",
+    "needs_account": "Connectez-vous d'abord à votre serveur",
+    "create_account": "Créez votre compte",
+    "sign_in_title": "Votre compte",
     "language": "Langue",
     "account": "L'appareil sera connecté à votre compte ({{name}}).",
     "submit": "Configurer l'appareil",
@@ -8026,6 +8033,8 @@
       "network_done": "Réseau connecté",
       "server": "Recherche du serveur…",
       "server_done": "Serveur trouvé",
+      "downloading": "Téléchargement du serveur… {{pct}} %",
+      "starting": "Démarrage du serveur…",
       "account": "Connexion à votre compte…"
     },
     "error": {
@@ -8038,6 +8047,11 @@
       "version": "Mettez l'appareil à jour",
       "version_app": "Mettez Fliks à jour",
       "approve": "Connexion refusée. Réessayez",
+      "no_space": "Pas assez de place sur l'appareil",
+      "download_failed": "Téléchargement échoué. Réessayez",
+      "start_failed": "Le serveur ne démarre pas",
+      "account": "Vérifiez le nom et le mot de passe",
+      "other_network": "Connectez votre téléphone au même réseau que l'appareil",
       "out_of_range": "Appareil hors de portée",
       "bluetooth": "Activez le Bluetooth et autorisez Fliks",
       "pairing": "Association échouée. Déjà configuré ? Oubliez l'appareil dans les réglages Bluetooth"

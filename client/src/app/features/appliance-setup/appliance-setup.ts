@@ -23,13 +23,23 @@ type Page = 'wifi' | 'password' | 'check';
 })
 export class ApplianceSetupComponent implements OnInit, OnDestroy {
   protected readonly session = inject(ApplianceSetupSession);
-  protected readonly user = inject(AuthService).user;
+  private readonly auth = inject(AuthService);
+  protected readonly user = this.auth.user;
   protected readonly icons = icons;
   protected readonly locales = SUPPORTED_LOCALES;
   protected readonly OTHER = OTHER;
 
   private readonly ownServer = inject(ServerConfigService).serverUrl();
   readonly server = signal(this.ownServer);
+  /** Without an account there is no server to give: the appliance becomes one. */
+  private readonly hostPicked = signal(false);
+  readonly canHost = computed(() => !!this.session.state()?.host);
+  readonly host = computed(() => this.canHost() && (this.hostPicked() || !this.user()));
+  readonly username = signal(this.user()?.username ?? '');
+  readonly accountPassword = signal('');
+  readonly accountReady = computed(
+    () => !!this.username().trim() && this.accountPassword().length >= (this.session.state()?.setup ? 8 : 1),
+  );
   readonly name = linkedSignal(() => this.session.chosen()?.name ?? '');
   readonly lang = signal(inject(TranslateService).currentLang() || 'en');
   private readonly picked = signal('');
@@ -64,19 +74,30 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
   });
   /** The app's own server needs no field until the appliance fails to reach it. */
   readonly showServer = computed(
-    () => this.session.error() === 'server_unreachable' || !this.server() || this.server() !== this.ownServer,
+    () =>
+      !!this.user() &&
+      !this.host() &&
+      (this.session.error() === 'server_unreachable' || !this.server() || this.server() !== this.ownServer),
   );
   readonly complete = computed(
-    () => this.checked() && this.networkReady() && !!this.server().trim() && !!this.name().trim(),
+    () =>
+      this.checked() &&
+      this.networkReady() &&
+      (this.host() || (!!this.user() && !!this.server().trim())) &&
+      !!this.name().trim(),
   );
 
   readonly progress = computed(() => {
-    const step = this.session.state()?.step;
-    const at = step === 'checking' ? 1 : step === 'approve' ? 2 : 0;
+    const state = this.session.state();
+    const step = state?.step;
+    const own = step === 'downloading' || step === 'starting';
+    const at = own || step === 'checking' ? 1 : step === 'approve' ? 2 : 0;
     return (['network', 'server', 'account'] as const).map((key, i) => ({
       key,
       done: i < at,
       running: i === at,
+      label: key === 'server' && own ? step : key,
+      pct: state?.pct ?? 0,
     }));
   });
 
@@ -105,7 +126,7 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
     const hidden = this.network() === OTHER;
     void this.session.send({
       cmd: 'setup',
-      server: this.server().trim(),
+      ...(this.host() ? { host: true as const } : { server: this.server().trim() }),
       lang: this.lang(),
       name: this.name().trim(),
       wifi:
@@ -117,6 +138,20 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
               hidden,
             },
     }, this.typed());
+  }
+
+  pickServer(choice: string): void {
+    this.hostPicked.set(choice === 'host');
+  }
+
+  openAccount(event: Event): void {
+    event.preventDefault();
+    if (this.accountReady()) void this.session.openAccount(this.username().trim(), this.accountPassword());
+  }
+
+  /** Signed in nowhere else: the app goes on with the appliance's server. */
+  finish(): void {
+    void this.auth.switchToServer(this.session.hosted()!);
   }
 
   rescan(): void {

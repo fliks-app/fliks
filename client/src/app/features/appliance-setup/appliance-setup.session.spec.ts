@@ -15,6 +15,7 @@ function setup() {
   const auth = {
     pairingLookup: vi.fn(async (_code: string) => ({ pairingId: 'p1' })),
     pairingApprove: vi.fn(async (_code: string, _pairingId: string) => undefined),
+    joinServer: vi.fn(async (_url: string, _account: object, _code: string) => undefined),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -35,7 +36,8 @@ describe('ApplianceSetupSession', () => {
   afterEach(() => vi.useRealTimers());
 
   it('shows every example state of the appliance', async () => {
-    const phases = ['form', 'form', 'working', 'form', 'working', 'confirm', 'done'];
+    const phases = ['form', 'form', 'working', 'form', 'working', 'confirm', 'done',
+      'form', 'working', 'working', 'form', 'confirm'];
     for (const [i, state] of (examples.states as ApplianceState[]).entries()) {
       TestBed.resetTestingModule();
       const { appliance, session } = setup();
@@ -69,6 +71,51 @@ describe('ApplianceSetupSession', () => {
     appliance.state = { ...appliance.state, step: 'done', code: undefined };
     await second();
     expect(session.phase()).toBe('done');
+  });
+
+  it('makes the appliance the server, then opens its first account', async () => {
+    const { appliance, auth, session } = setup();
+    void session.choose('appliance-1');
+    await second();
+    await session.send({ cmd: 'setup', host: true, lang: 'fr', name: 'Salon' }, '4821');
+    appliance.state = { ...appliance.state, step: 'downloading', pct: 45, host: true };
+    await second();
+    expect(session.phase()).toBe('working');
+
+    const url = 'http://192.168.1.20:4848';
+    appliance.state = { ...appliance.state, step: 'approve', pct: undefined, code: '012345', url, setup: '305871' };
+    await second();
+    expect(session.phase()).toBe('account');
+    expect(auth.pairingLookup).not.toHaveBeenCalled();
+
+    // On another network: said, and the form stays for the next try.
+    auth.joinServer.mockRejectedValueOnce({ status: 0 });
+    await session.openAccount('camille', 'a password');
+    await second();
+    expect([session.phase(), session.error()]).toEqual(['account', 'other_network']);
+
+    await session.openAccount('camille', 'a password');
+    expect(auth.joinServer).toHaveBeenLastCalledWith(
+      url,
+      { username: 'camille', password: 'a password', setup: '305871' },
+      '012345',
+    );
+    await second();
+    expect([session.phase(), session.error(), session.hosted()]).toEqual(['working', null, url]);
+  });
+
+  it('asks for the number before an account is opened on a setup it did not start', async () => {
+    const { appliance, auth, session } = setup();
+    appliance.state = { ...appliance.state, id: 9, step: 'approve', code: '012345', url: 'http://10.0.0.5:4848', setup: '305871' };
+    void session.choose('appliance-1');
+    await second();
+    expect(session.phase()).toBe('confirm');
+    await session.openAccount('camille', 'a password');
+    await session.approve('0000');
+    expect(session.phase()).toBe('confirm');
+    expect(auth.joinServer).not.toHaveBeenCalled();
+    await session.approve('4821');
+    expect(session.phase()).toBe('account');
   });
 
   it('comes back to the form with the error, and tries again', async () => {

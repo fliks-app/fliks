@@ -16,7 +16,8 @@
       "wifi": { "ssid": "Livebox-12AB", "password": "example password", "hidden": false }
     },
     { "v": 1, "id": 8, "cmd": "setup", "server": "192.168.1.10:3000", "lang": "en", "name": "Fliks Box" },
-    { "v": 1, "id": 9, "cmd": "scan" }
+    { "v": 1, "id": 9, "cmd": "scan" },
+    { "v": 1, "id": 10, "cmd": "setup", "host": true, "lang": "fr", "name": "Salon" }
   ],
   "states": [
     {
@@ -35,6 +36,22 @@
     { "v": 1, "id": 7, "step": "ready", "check": "4821", "ethernet": false, "nets": [], "error": "wrong_password" },
     { "v": 1, "id": 7, "step": "checking", "check": "4821", "ethernet": false, "wifi": "Livebox-12AB", "nets": [] },
     { "v": 1, "id": 7, "step": "approve", "check": "4821", "ethernet": false, "wifi": "Livebox-12AB", "nets": [], "code": "012345" },
-    { "v": 1, "id": 7, "step": "done", "check": "4821", "ethernet": false, "wifi": "Livebox-12AB", "nets": [] }
+    { "v": 1, "id": 7, "step": "done", "check": "4821", "ethernet": false, "wifi": "Livebox-12AB", "nets": [] },
+    { "v": 1, "id": 0, "step": "ready", "check": "4821", "ethernet": true, "nets": [], "host": true },
+    { "v": 1, "id": 10, "step": "downloading", "check": "4821", "ethernet": true, "nets": [], "host": true, "pct": 45 },
+    { "v": 1, "id": 10, "step": "starting", "check": "4821", "ethernet": true, "nets": [], "host": true },
+    { "v": 1, "id": 10, "step": "ready", "check": "4821", "ethernet": true, "nets": [], "error": "no_space", "host": true },
+    {
+      "v": 1,
+      "id": 10,
+      "step": "approve",
+      "check": "4821",
+      "ethernet": true,
+      "nets": [],
+      "code": "012345",
+      "host": true,
+      "url": "http://192.168.1.20:4848",
+      "setup": "305871"
+    }
   ]
 }

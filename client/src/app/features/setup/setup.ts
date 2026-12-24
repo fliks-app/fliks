@@ -7,6 +7,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { NEVER, Observable, Subject, firstValueFrom, takeUntil, timeout } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -14,6 +15,7 @@ import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
 import { ServerConfigService, KnownServer } from '../../core/services/server-config.service';
 import { AuthService } from '../../core/services/auth.service';
+import { DeviceService } from '../../core/services/device.service';
 import { SessionStoreService } from '../../core/services/session-store.service';
 import { ToastService } from '../../core/services/toast.service';
 import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
@@ -30,13 +32,15 @@ export function withHttpsFallback(base: string): string[] {
 
 @Component({
   selector: 'app-setup',
-  imports: [ModalComponent, FormsModule, TranslatePipe, ModalHeaderComponent, ModalFooterComponent],
+  imports: [ModalComponent, FormsModule, RouterLink, TranslatePipe, ModalHeaderComponent, ModalFooterComponent],
   templateUrl: './setup.html',
 })
 export class SetupComponent {
   private readonly serverConfig = inject(ServerConfigService);
   private readonly auth = inject(AuthService);
   protected readonly brand = inject(BrandingService);
+  /** Bluetooth setup is the phone app's job. */
+  protected readonly canSetUpAppliance = inject(DeviceService).isNativeMobile;
   private readonly sessions = inject(SessionStoreService);
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);

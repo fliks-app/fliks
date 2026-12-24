@@ -638,6 +638,43 @@ export class AuthService {
     await this.login(username, password);
   }
 
+  /** Signs in on a server the app does not use yet, creating its first account with `setup`, and approves `code` there.
+   *  The session in use stays: this one waits among the stored ones. */
+  async joinServer(
+    url: string,
+    account: { username: string; password: string; setup?: string },
+    code: string,
+  ): Promise<void> {
+    const { username, password, setup } = account;
+    const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
+    if (setup) {
+      try {
+        await firstValueFrom(this.http.post(`${url}/api/auth/setup`, { username, password, code: setup }, { context }));
+      } catch (err) {
+        // 409: created by an earlier try whose answer was lost.
+        if (!(err instanceof HttpErrorResponse && err.status === 409)) throw err;
+      }
+    }
+    const res = await firstValueFrom(
+      this.http.post<LoginResponse>(`${url}/api/auth/login`, { username, password }, { context }),
+    );
+    const signedIn = { context, headers: { Authorization: `Bearer ${res.accessToken}` } };
+    const { pairingId } = await firstValueFrom(
+      this.http.post<PairingLookup>(`${url}/api/auth/pairing/lookup`, { code }, signedIn),
+    );
+    await firstValueFrom(this.http.post<void>(`${url}/api/auth/pairing/approve`, { code, pairingId }, signedIn));
+    const { features: _, ...user } = res.user;
+    await this.sessions.save({
+      serverUrl: url,
+      user,
+      accessToken: res.accessToken ?? null,
+      refreshToken: res.refreshToken ?? '',
+      refreshExpiresAt: secondsToMs(res.refreshTokenExpiresAt),
+      lastUsedAt: Date.now(),
+    });
+    await this.serverConfig.addOrTouchKnownServer(url, { username });
+  }
+
   // ── Pairing (quick connect) ──
 
   pairingRequest(

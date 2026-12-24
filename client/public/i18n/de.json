@@ -1058,6 +1058,7 @@
     "egress_error": "Der Medienverkehr konnte nicht geladen werden."
   },
   "setup": {
+    "appliance": "Neues Gerät einrichten",
     "subtitle": "Die Adresse Ihres Servers",
     "server_url": "Serveradresse",
     "server_url_hint": "Die vollständige Adresse Ihres Servers, zum Beispiel http://192.168.1.10:4848",
@@ -8015,6 +8016,12 @@
     "verify_title": "Prüfen",
     "name": "Name",
     "server": "Server",
+    "server_own": "Mein Server",
+    "server_host": "Dieses Gerät",
+    "host_hint": "Dieses Gerät wird Ihr Fliks-Server.",
+    "needs_account": "Melden Sie sich zuerst bei Ihrem Server an",
+    "create_account": "Konto erstellen",
+    "sign_in_title": "Ihr Konto",
     "language": "Sprache",
     "account": "Das Gerät wird mit Ihrem Konto ({{name}}) angemeldet.",
     "submit": "Gerät einrichten",
@@ -8026,6 +8033,8 @@
       "network_done": "Netzwerk verbunden",
       "server": "Suche nach dem Server…",
       "server_done": "Server gefunden",
+      "downloading": "Server wird geladen… {{pct}} %",
+      "starting": "Server wird gestartet…",
       "account": "Anmeldung bei Ihrem Konto…"
     },
     "error": {
@@ -8038,6 +8047,11 @@
       "version": "Gerät aktualisieren",
       "version_app": "Fliks aktualisieren",
       "approve": "Anmeldung abgelehnt. Erneut versuchen",
+      "no_space": "Zu wenig Speicher auf dem Gerät",
+      "download_failed": "Download fehlgeschlagen. Erneut versuchen",
+      "start_failed": "Der Server startet nicht",
+      "account": "Name und Passwort prüfen",
+      "other_network": "Verbinden Sie Ihr Telefon mit dem Netzwerk des Geräts",
       "out_of_range": "Gerät außer Reichweite",
       "bluetooth": "Bluetooth einschalten und Fliks erlauben",
       "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen"

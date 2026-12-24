@@ -90,6 +90,9 @@
         }
         {{ 'setup.connect' | translate }}
       </button>
+      @if (canSetUpAppliance()) {
+        <a routerLink="/appliance-setup" class="btn btn-ghost w-full">{{ 'setup.appliance' | translate }}</a>
+      }
     </div>
   </div>
 </div>

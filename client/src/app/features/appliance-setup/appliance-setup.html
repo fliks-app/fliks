@@ -1,4 +1,5 @@
-<div class="max-w-md mx-auto flex flex-col gap-4">
+<div class="max-w-md mx-auto flex flex-col gap-4"
+     [class]="user() ? '' : 'min-h-screen px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'">
   @let phase = session.phase();
   @let error = session.error();
 
@@ -7,6 +8,13 @@
       <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
       {{ 'common.back' | translate }}
     </button>
+  }
+
+  @if (!user() && phase === 'search') {
+    <a routerLink="/setup" class="btn btn-ghost btn-sm self-start">
+      <svg [lucideIcon]="icons.ChevronLeft" class="h-4 w-4"></svg>
+      {{ 'common.back' | translate }}
+    </a>
   }
 
   @if (phase !== 'done') {
@@ -23,6 +31,8 @@
             {{ 'appliance_setup.verify_title' | translate }}
           }
         }
+      } @else if (phase === 'account') {
+        {{ (session.state()?.setup ? 'appliance_setup.create_account' : 'appliance_setup.sign_in_title') | translate }}
       } @else if (phase === 'working' || phase === 'confirm') {
         {{ 'appliance_setup.progress_title' | translate }}
       } @else {
@@ -147,6 +157,16 @@
                 </span>
               </button>
             }
+            @if (user() && canHost()) {
+              <app-select-field [value]="host() ? 'host' : 'own'" (valueChange)="pickServer($event)" [label]="'appliance_setup.server' | translate">
+                <option value="own">{{ 'appliance_setup.server_own' | translate }}</option>
+                <option value="host">{{ 'appliance_setup.server_host' | translate }}</option>
+              </app-select-field>
+            } @else if (host()) {
+              <p>{{ 'appliance_setup.host_hint' | translate }}</p>
+            } @else if (!user()) {
+              <div class="alert alert-warning" role="alert">{{ 'appliance_setup.needs_account' | translate }}</div>
+            }
             @if (showServer()) {
               <app-input-field type="url" [(value)]="server" [label]="'appliance_setup.server' | translate" />
             }
@@ -155,9 +175,11 @@
                 <option [value]="l.code">{{ l.label }}</option>
               }
             </app-select-field>
-            <p class="text-sm text-base-content/60">
-              {{ 'appliance_setup.account' | translate: { name: user()?.username } }}
-            </p>
+            @if (user() && !host()) {
+              <p class="text-sm text-base-content/60">
+                {{ 'appliance_setup.account' | translate: { name: user()?.username } }}
+              </p>
+            }
             <app-input-field inputmode="numeric" [(value)]="typed" [label]="'appliance_setup.check' | translate" />
             <button type="submit" class="btn btn-primary" [disabled]="!complete()">
               {{ 'appliance_setup.submit' | translate }}
@@ -177,7 +199,7 @@
             } @else {
               <span class="h-5 w-5 rounded-full border border-current"></span>
             }
-            {{ 'appliance_setup.progress.' + row.key + (row.done ? '_done' : '') | translate }}
+            {{ 'appliance_setup.progress.' + row.label + (row.done ? '_done' : '') | translate: { pct: row.pct } }}
           </li>
         }
       </ul>
@@ -192,12 +214,34 @@
         {{ 'appliance_setup.edit' | translate }}
       </button>
     }
+    @case ('account') {
+      <form class="flex flex-col gap-4" (submit)="openAccount($event)">
+        <app-input-field [(value)]="username" [label]="'create_admin.username' | translate" />
+        <div class="flex items-end gap-2">
+          <app-input-field class="grow" [type]="reveal() ? 'text' : 'password'" [(value)]="accountPassword" [label]="'create_admin.password' | translate" />
+          <button type="button" class="btn btn-square btn-ghost" (click)="reveal.set(!reveal())"
+                  [attr.aria-label]="'appliance_setup.show_password' | translate" [attr.aria-pressed]="reveal()">
+            <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
+          </button>
+        </div>
+        @if (session.state()?.setup) {
+          <p class="text-sm text-base-content/60">{{ 'create_admin.password_hint' | translate }}</p>
+        }
+        <button type="submit" class="btn btn-primary" [disabled]="!accountReady()">
+          {{ (session.state()?.setup ? 'create_admin.submit' : 'appliance_setup.sign_in') | translate }}
+        </button>
+      </form>
+    }
     @case ('done') {
       <div class="flex flex-col items-center gap-3 text-center py-12" role="status">
         <svg [lucideIcon]="icons.CircleCheck" class="h-20 w-20 text-success"></svg>
         <h1 class="text-2xl font-bold">{{ 'appliance_setup.done' | translate: { name: name() } }}</h1>
         <p class="text-base-content/60">{{ 'appliance_setup.done_hint' | translate }}</p>
-        <a routerLink="/app-settings" class="btn btn-primary w-full">{{ 'appliance_setup.finish' | translate }}</a>
+        @if (user() || !session.hosted()) {
+          <a routerLink="/app-settings" class="btn btn-primary w-full">{{ 'appliance_setup.finish' | translate }}</a>
+        } @else {
+          <button type="button" class="btn btn-primary w-full" (click)="finish()">{{ 'appliance_setup.finish' | translate }}</button>
+        }
       </div>
     }
   }

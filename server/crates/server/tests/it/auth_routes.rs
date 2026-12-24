@@ -792,14 +792,30 @@ async fn first_admin_setup_asks_for_the_code_when_one_is_set(pool: PgPool) {
     for code in ["", "12345", "1234567", "654321"] {
         assert_eq!(try_code(Some(code), "9.9.9.9").await, wrong, "{code:?}");
     }
-    let blocked = try_code(Some("123456"), "9.9.9.9").await;
-    assert_eq!(
-        blocked.0, 429,
-        "the right code too, once the tries are used"
-    );
     assert_eq!(try_code(Some("123456"), "8.8.8.8").await.0, 201);
     let (_, _, s) = call(&c, "GET", "/api/auth/setup", &[], None).await;
     assert_eq!(s, json!({"required": false}));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_setup_code_has_one_budget_whatever_address_is_claimed(pool: PgPool) {
+    let c = ctx_env(pool, |k| (k == "FLIKS_SETUP_CODE").then(|| "123456".into())).await;
+    let try_code = async |code: &str, ip: &str| {
+        let body = json!({"username": "root", "password": "long-enough-pass", "code": code});
+        let from = [("x-forwarded-for", ip)];
+        call(&c, "POST", "/api/auth/setup", &from, Some(body))
+            .await
+            .0
+    };
+    for i in 1..=10 {
+        assert_eq!(try_code("000000", &format!("9.9.9.{i}")).await, 403, "{i}");
+    }
+    assert_eq!(try_code("000000", "9.9.9.11").await, 429);
+    assert_eq!(
+        try_code("123456", "8.8.8.8").await,
+        429,
+        "the right one too"
+    );
 }
 
 #[sqlx::test(migrations = false)]

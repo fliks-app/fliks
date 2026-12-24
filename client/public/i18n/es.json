@@ -1058,6 +1058,7 @@
     "egress_error": "No se pudo cargar el tráfico multimedia."
   },
   "setup": {
+    "appliance": "Configurar un dispositivo nuevo",
     "subtitle": "La dirección de su servidor",
     "server_url": "Dirección del servidor",
     "server_url_hint": "La dirección completa de su servidor, por ejemplo http://192.168.1.10:4848",
@@ -8015,6 +8016,12 @@
     "verify_title": "Comprobar",
     "name": "Nombre",
     "server": "Servidor",
+    "server_own": "Mi servidor",
+    "server_host": "Este dispositivo",
+    "host_hint": "Este dispositivo será tu servidor Fliks.",
+    "needs_account": "Primero inicia sesión en tu servidor",
+    "create_account": "Crea tu cuenta",
+    "sign_in_title": "Tu cuenta",
     "language": "Idioma",
     "account": "El dispositivo iniciará sesión con tu cuenta ({{name}}).",
     "submit": "Configurar el dispositivo",
@@ -8026,6 +8033,8 @@
       "network_done": "Red conectada",
       "server": "Buscando el servidor…",
       "server_done": "Servidor encontrado",
+      "downloading": "Descargando el servidor… {{pct}} %",
+      "starting": "Iniciando el servidor…",
       "account": "Iniciando sesión en tu cuenta…"
     },
     "error": {
@@ -8038,6 +8047,11 @@
       "version": "Actualiza el dispositivo",
       "version_app": "Actualiza Fliks",
       "approve": "Sesión rechazada. Reintenta",
+      "no_space": "No hay espacio en el dispositivo",
+      "download_failed": "Descarga fallida. Reintenta",
+      "start_failed": "El servidor no arranca",
+      "account": "Revisa el nombre y la contraseña",
+      "other_network": "Conecta el teléfono a la misma red que el dispositivo",
       "out_of_range": "Dispositivo fuera de alcance",
       "bluetooth": "Activa el Bluetooth y autoriza Fliks",
       "pairing": "Emparejamiento fallido. ¿Ya configurado? Olvida el dispositivo en los ajustes Bluetooth"

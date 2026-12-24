@@ -1,9 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
+import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
 import { ApplianceCommand, ApplianceError, ApplianceState, VERSION, encodeCommand } from './protocol';
 import { APPLIANCE_TRANSPORT, NearbyAppliance } from './appliance-transport';
 
-export type SetupPhase = 'search' | 'connecting' | 'form' | 'working' | 'confirm' | 'done' | 'lost';
+export type SetupPhase = 'search' | 'connecting' | 'form' | 'working' | 'confirm' | 'account' | 'done' | 'lost';
 
 export type SetupError =
   | ApplianceError
@@ -11,7 +12,11 @@ export type SetupError =
   | 'pairing'
   | 'out_of_range'
   | 'approve'
+  | 'account'
+  | 'other_network'
   | 'version_app';
+
+const SIGN_IN_ERRORS = new Set<SetupError | null>(['approve', 'account', 'other_network']);
 
 const POLL_MS = 1000;
 const PAIRING_TIMEOUT_MS = 60_000;
@@ -24,12 +29,15 @@ const GIVE_UP_MS = 60_000;
 export class ApplianceSetupSession {
   private readonly transport = inject(APPLIANCE_TRANSPORT);
   private readonly auth = inject(AuthService);
+  private readonly localNetwork = inject(LocalNetworkService);
 
   readonly phase = signal<SetupPhase>('search');
   readonly found = signal<NearbyAppliance[]>([]);
   readonly chosen = signal<NearbyAppliance | null>(null);
   readonly state = signal<ApplianceState | null>(null);
   readonly error = signal<SetupError | null>(null);
+  /** The appliance's own server, once this phone has an account there. */
+  readonly hosted = signal<string | null>(null);
 
   private device: string | null = null;
   /** `check`: the number the user typed from the TV; only an appliance showing it gets the command. */
@@ -38,6 +46,8 @@ export class ApplianceSetupSession {
   /** "Set up" was pressed here: the code it leads to needs no second confirmation. */
   private confirmed = false;
   private approved: string | null = null;
+  /** The account is being created: the loop leaves the screen alone. */
+  private opening = false;
   /** Back on the form while a code still waits for its approval. */
   private editing = false;
   /** Bumped to end the loop that follows the appliance. */
@@ -53,6 +63,7 @@ export class ApplianceSetupSession {
     this.chosen.set(null);
     this.state.set(null);
     this.error.set(null);
+    this.hosted.set(null);
     this.phase.set('search');
     try {
       await this.transport.stopScan().catch(() => undefined);
@@ -130,7 +141,32 @@ export class ApplianceSetupSession {
   /** The "Sign in" button, when the code was not asked for from this screen. */
   async approve(typed: string): Promise<void> {
     const state = this.state();
-    if (state?.code && typed === state.check) await this.signIn(state.code);
+    if (!state?.code || typed !== state.check) return;
+    if (state.url) {
+      this.confirmed = true;
+      this.error.set(null);
+      this.phase.set('account');
+    } else await this.signIn(state.code);
+  }
+
+  /** The appliance is the server: its first account, or one it already has, then the appliance signs in with it. */
+  async openAccount(username: string, password: string): Promise<void> {
+    const { code, url, setup } = this.state() ?? {};
+    if (!code || !url || this.phase() !== 'account') return;
+    this.error.set(null);
+    this.opening = true;
+    this.phase.set('working');
+    try {
+      await this.localNetwork.guard(url, () => this.auth.joinServer(url, { username, password, setup }, code));
+      this.approved = code;
+      this.hosted.set(url);
+    } catch (err) {
+      const unreachable = err instanceof LocalNetworkDeniedError || (err as { status?: number }).status === 0;
+      this.error.set(unreachable ? 'other_network' : 'account');
+      this.phase.set('account');
+    } finally {
+      this.opening = false;
+    }
   }
 
   /** The way out of a refused sign-in: send the settings again. */
@@ -160,8 +196,8 @@ export class ApplianceSetupSession {
       this.command = null;
       this.confirmed = false;
     }
-    // An error is about the attempt before; a refused sign-in waits for its button.
-    if (state.step !== 'ready' && this.error() !== 'approve') this.error.set(null);
+    // An error is about the attempt before; one of the sign-in waits for its button.
+    if (state.step !== 'ready' && !SIGN_IN_ERRORS.has(this.error())) this.error.set(null);
     if (this.command && state.id !== this.command.id) {
       if (!this.command.taken) {
         // The appliance ignores an id it already has.
@@ -181,14 +217,17 @@ export class ApplianceSetupSession {
         this.phase.set('form');
         break;
       case 'joining':
+      case 'downloading':
+      case 'starting':
       case 'checking':
         this.phase.set('working');
         break;
       case 'approve':
         if (!state.code || this.editing) break;
         if (state.code === this.approved) this.phase.set('working');
-        else if (this.confirmed) await this.signIn(state.code);
-        else this.phase.set('confirm');
+        else if (!this.confirmed) this.phase.set('confirm');
+        else if (!state.url) await this.signIn(state.code);
+        else if (!this.opening) this.phase.set('account');
         break;
       case 'done':
         this.error.set(null);
