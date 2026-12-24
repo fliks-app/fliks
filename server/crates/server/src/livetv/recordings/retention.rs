@@ -6,11 +6,12 @@ use crate::{cleanup::retention::delete_files, state::AppState};
 async fn expired(st: &AppState) -> sqlx::Result<Vec<(i32, i32)>> {
     sqlx::query_as(
         r#"WITH asked AS (
-             SELECT r."mediaFileId" AS file, q.kind, q."ruleId",
-               row_number() OVER (PARTITION BY q."ruleId" ORDER BY r."startsAt" DESC, r.id DESC) AS rank
+             SELECT f.file, q.kind, q."ruleId",
+               dense_rank() OVER (PARTITION BY q."ruleId" ORDER BY r."startsAt" DESC, r.id DESC) AS rank
              FROM livetv_recordings r
-             JOIN livetv_recording_requests q ON q."recordingId" = r.id AND NOT q."left"
-             WHERE r.state = 'done' AND r."mediaFileId" IS NOT NULL),
+             CROSS JOIN unnest(r."mediaFileIds") AS f(file)
+             JOIN livetv_recording_requests q ON q."recordingId" = r.id AND (NOT q."left" OR q.kind = 'keep')
+             WHERE r.state = 'done'),
            let_go AS (
              SELECT a.file FROM asked a LEFT JOIN livetv_recording_rules u ON u.id = a."ruleId"
              GROUP BY a.file

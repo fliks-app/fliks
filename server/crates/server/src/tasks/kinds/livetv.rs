@@ -99,7 +99,7 @@ pub fn kinds() -> Vec<Kind> {
         legacy_producer: false,
         stoppable: false,
         exemption: Exemption::Always,
-        retry_delays: &[60, 300, 3600, 21_600, 86_400],
+        retry_delays: livetv::recordings::import::RETRIES,
         ..base("LiveTvRecordingImport")
     };
     vec![source, guide, import]

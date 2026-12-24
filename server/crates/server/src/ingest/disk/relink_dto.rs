@@ -36,6 +36,10 @@ pub struct RelinkDto {
     pub(super) release_name: Option<String>,
     /// `false`: a title this import creates starts no download.
     pub(super) monitored: bool,
+    /// A recording: a metadata provider that does not answer fails it.
+    pub(super) captured: bool,
+    /// The title and date an episode the recording creates is given.
+    pub(super) new_title: Option<(String, chrono::NaiveDate)>,
     /// A recorded episode, numbered once its title is known.
     pub(super) recorded: Option<super::recorded::Episode>,
 }
@@ -158,6 +162,8 @@ pub(super) fn parse_relink(v: Value, prefix: &str) -> Result<RelinkDto, AppError
         uniquify: false,
         release_name: None,
         monitored: true,
+        captured: false,
+        new_title: None,
         recorded: None,
         library_id,
         media_type,

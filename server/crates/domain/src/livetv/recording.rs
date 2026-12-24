@@ -113,15 +113,17 @@ pub struct Known<'a> {
 /// The first `MMDDnn` number: what a recording with no known episode is given.
 const DATED: i32 = 10_100;
 
-/// `(season, number)` of a recorded episode (rule D15): the guide's, else the one titled like the
-/// subtitle, else the one aired that day, else the next free `MMDDnn` of its year.
+/// `(season, number)` of a recorded episode (rule D15): the guide's when the series has it or is
+/// unmatched, else the one titled like the subtitle, else aired that day, else the next free `MMDDnn`.
 pub fn episode_number(
     guide: Option<(i32, i32)>,
+    unmatched: bool,
     subtitle: Option<&str>,
     aired: NaiveDate,
     known: &[Known],
 ) -> (i32, i32) {
-    if let Some(n) = guide {
+    let has = |n: (i32, i32)| known.iter().any(|k| (k.season, k.number) == n);
+    if let Some(n) = guide.filter(|n| unmatched || has(*n)) {
         return n;
     }
     let only = |found: Vec<&Known>| match found[..] {
@@ -246,18 +248,31 @@ mod tests {
             known(2, 4, Some("The Harbour"), None, false),
             known(2, 5, Some("Lights"), Some(day), false),
         ];
-        assert_eq!(episode_number(Some((7, 3)), None, day, &lib), (7, 3));
+        assert_eq!(episode_number(Some((7, 3)), true, None, day, &lib), (7, 3));
+        assert_ne!(episode_number(Some((7, 3)), false, None, day, &lib), (7, 3));
         assert_eq!(
-            episode_number(None, Some("the harbour!"), day, &lib),
+            episode_number(None, false, Some("the harbour!"), day, &lib),
             (2, 4)
         );
-        assert_eq!(episode_number(None, Some("Unheard"), day, &lib), (2, 5));
+        assert_eq!(
+            episode_number(None, false, Some("Unheard"), day, &lib),
+            (2, 5)
+        );
         let other = NaiveDate::from_ymd_opt(2026, 11, 9).unwrap();
-        assert_eq!(episode_number(None, None, other, &lib), (2026, 110_901));
+        assert_eq!(
+            episode_number(None, false, None, other, &lib),
+            (2026, 110_901)
+        );
         // A second airing the same day takes the next slot, an empty one is taken again.
         let dated = [known(2026, 110_901, None, Some(other), true)];
-        assert_eq!(episode_number(None, None, other, &dated), (2026, 110_902));
+        assert_eq!(
+            episode_number(None, false, None, other, &dated),
+            (2026, 110_902)
+        );
         let empty = [known(2026, 110_901, None, Some(other), false)];
-        assert_eq!(episode_number(None, None, other, &empty), (2026, 110_901));
+        assert_eq!(
+            episode_number(None, false, None, other, &empty),
+            (2026, 110_901)
+        );
     }
 }

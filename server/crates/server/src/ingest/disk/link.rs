@@ -101,6 +101,11 @@ async fn relink_moved(
             .collect();
         let (eps, created) = resolve_episodes(st, &mut slots, media.id, &paths).await?;
         *slot |= created;
+        // Before the files are named after their episode.
+        if let Some((title, aired)) = &d.new_title {
+            let ids: Vec<i32> = eps.iter().flatten().filter_map(|e| e.0).collect();
+            super::recorded::name_new(&st.db, &ids, title, *aired).await?;
+        }
         eps
     } else {
         vec![Some((None, None)); kept.len()]
@@ -128,6 +133,7 @@ async fn relink_moved(
             d.transfer.unwrap_or(Method::Move),
             d.transfer.is_none() || d.uniquify,
             d.release_name.as_deref(),
+            d.captured,
         )
         .await?;
         linked = r.0.len() as i64;
@@ -322,6 +328,7 @@ pub(super) async fn confirm_import(
     method: Method,
     uniquify: bool,
     release_name: Option<&str>,
+    captured: bool,
 ) -> Result<(Vec<i32>, i64, Vec<String>), AppError> {
     let (mut imported, mut present, mut errors) = (vec![], 0i64, vec![]);
     let formats = naming_formats(&st.db).await?;
@@ -394,12 +401,16 @@ pub(super) async fn confirm_import(
             quality,
             uniquify,
             release_name,
+            captured,
         )
         .await;
         tally(st, &name, r, &mut imported, &mut present, &mut errors);
     }
     if !book_files.is_empty() {
-        let r = ingest_files(st, guard, media_id, book_files, method, "", uniquify, None).await;
+        let r = ingest_files(
+            st, guard, media_id, book_files, method, "", uniquify, None, false,
+        )
+        .await;
         tally(st, "files", r, &mut imported, &mut present, &mut errors);
     }
     Ok((imported, present, errors))
@@ -414,11 +425,13 @@ async fn ingest_files(
     quality: &str,
     uniquify: bool,
     release_name: Option<&str>,
+    captured: bool,
 ) -> Result<library::Outcome, String> {
     library::ingest(
         st,
         guard,
         library::Request {
+            captured,
             media_id,
             files,
             transfer: method,

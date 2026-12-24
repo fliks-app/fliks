@@ -28,9 +28,8 @@ pub struct Import<'a> {
     pub episode: Option<Episode>,
 }
 
-/// Links one file into the library; `(media, media file)`.
-pub async fn import(st: &AppState, i: Import<'_>) -> Result<(i32, i32), AppError> {
-    let mut d = RelinkDto {
+fn dto(i: &Import<'_>) -> RelinkDto {
+    RelinkDto {
         library_id: i.library_id,
         media_type: i.media_type,
         external_id: None,
@@ -56,8 +55,16 @@ pub async fn import(st: &AppState, i: Import<'_>) -> Result<(i32, i32), AppError
         uniquify: true,
         release_name: Some("HDTV".to_owned()),
         monitored: false,
-        recorded: i.episode,
-    };
+        captured: true,
+        new_title: None,
+        recorded: None,
+    }
+}
+
+/// Links one file into the library; `(media, media file)`.
+pub async fn import(st: &AppState, i: Import<'_>) -> Result<(i32, i32), AppError> {
+    let mut d = dto(&i);
+    d.recorded = i.episode;
     if d.media_id.is_none() {
         auto_pick(st, &mut d).await?;
         placed(st, &mut d, i.restricted, i.visible).await?;
@@ -184,6 +191,33 @@ async fn placed(
     Ok(())
 }
 
+/// Where a recording of the series `tmdb` lands: `(library, joined title, left unmatched)`.
+#[cfg(test)]
+pub async fn placement(
+    st: &AppState,
+    library: i32,
+    tmdb: &str,
+    restricted: bool,
+    visible: &[i32],
+) -> (i32, Option<i32>, bool) {
+    let mut d = dto(&Import {
+        path: "x",
+        library_id: library,
+        media_id: None,
+        media_type: MediaKind::Series,
+        title: "Show",
+        year: None,
+        user: 0,
+        scan_root: "x",
+        restricted,
+        visible,
+        episode: None,
+    });
+    (d.external_id, d.provider) = (Some(tmdb.to_owned()), Some("tmdb".to_owned()));
+    placed(st, &mut d, restricted, visible).await.unwrap();
+    (d.library_id, d.media_id, d.external_id.is_none())
+}
+
 /// Numbers the recorded episode against the title it joins.
 pub(super) async fn number(
     st: &AppState,
@@ -211,27 +245,39 @@ pub(super) async fn number(
         })
         .collect();
     let guide = episode.season.zip(episode.number);
-    let (season, number) =
-        episode_number(guide, episode.subtitle.as_deref(), episode.aired, &known);
+    let unmatched = media.tmdb_id.is_none()
+        && media.tvdb_id.is_none()
+        && media.imdb_id.is_none()
+        && !crate::media::external_ids::has_plugin_id(&st.db, media.id).await?;
+    let (season, number) = episode_number(
+        guide,
+        unmatched,
+        episode.subtitle.as_deref(),
+        episode.aired,
+        &known,
+    );
+    let title = episode.subtitle.clone();
+    d.new_title = Some((
+        title.unwrap_or_else(|| episode.aired.to_string()),
+        episode.aired,
+    ));
     for f in &mut d.files {
         (f.season, f.episode) = (Some(season), Some(number));
     }
     Ok(())
 }
 
-/// An episode the recording created is named after its subtitle, else its date.
-pub async fn name_new(
+/// An episode the recording creates is named after its subtitle, else its date.
+pub(super) async fn name_new(
     db: &sqlx::PgPool,
-    file: i32,
-    subtitle: Option<&str>,
+    episodes: &[i32],
+    title: &str,
     aired: NaiveDate,
 ) -> sqlx::Result<()> {
-    let title = subtitle.map_or_else(|| aired.to_string(), str::to_owned);
     sqlx::query(
-        r#"UPDATE items SET title = $2, "airDate" = COALESCE("airDate", $3) WHERE title IS NULL
-           AND id IN (SELECT "episodeId" FROM media_file_items WHERE "mediaFileId" = $1)"#,
+        r#"UPDATE items SET title = $2, "airDate" = COALESCE("airDate", $3) WHERE title IS NULL AND id = ANY($1)"#,
     )
-    .bind(file)
+    .bind(episodes)
     .bind(title)
     .bind(aired)
     .execute(db)

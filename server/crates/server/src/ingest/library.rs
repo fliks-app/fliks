@@ -41,6 +41,8 @@ pub struct Request {
     pub transfer: Method,
     pub fallback_quality: Option<String>,
     pub release_name: Option<String>,
+    /// A recording: its `release_name` states a quality, nothing was downloaded.
+    pub captured: bool,
     pub force: bool,
     pub uniquify_on_collision: bool,
     pub replace_existing: bool,
@@ -288,7 +290,7 @@ pub async fn ingest(
         season_number: one.and_then(|i| i.season_number).map(i64::from),
         episode_number: one.and_then(|i| i.episode_number).map(i64::from),
         episodes,
-        source: if req.release_name.is_some() {
+        source: if req.release_name.is_some() && !req.captured {
             ImportSource::Download
         } else {
             ImportSource::Disk
@@ -1124,6 +1126,18 @@ impl Ctx<'_> {
         };
         // The row, its items and its follow-ups commit together (D1).
         let mut tx = self.st.db.begin().await.map_err(|e| e.to_string())?;
+        // An overwritten file is no longer the recording's, so retention never deletes it.
+        sqlx::query(
+            r#"UPDATE livetv_recordings r SET "mediaFileId" = NULLIF(r."mediaFileId", f.id),
+                 "mediaFileIds" = array_remove(r."mediaFileIds", f.id)
+               FROM media_files f
+               WHERE f."folderId" = $1 AND f."relativePath" = $2 AND f.id = ANY(r."mediaFileIds")"#,
+        )
+        .bind(self.folder_id)
+        .bind(rel)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
         let id = sqlx::query_scalar!(
             r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo")
                VALUES ($1, $2, $3, $4, $5, $6)

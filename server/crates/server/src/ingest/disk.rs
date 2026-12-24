@@ -1769,11 +1769,23 @@ async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     }
     let named = d.provider.as_deref().and_then(|n| st.namespaces().parse(n));
     let search = crate::metadata::Search::text(d.media_type, &title, d.year.map(i64::from));
-    let hits = crate::metadata::walk(st, named.into_iter(), &search, Priority::Background).await?;
-    match best_hit(&hits, &title, d.year) {
+    let how = crate::metadata::Walk {
+        target: None,
+        cut: None,
+        lang: None,
+        alone: false,
+        on_empty: true,
+    };
+    let found =
+        crate::metadata::walk_with(st, named.into_iter(), &search, Priority::Background, &how)
+            .await?;
+    match best_hit(&found.hits, &title, d.year) {
         Some(h) => {
             d.external_id = h["externalId"].as_str().map(str::to_owned);
             d.provider = h["provider"].as_str().map(str::to_owned);
+        }
+        None if d.captured && found.degraded => {
+            return Err(AppError::bad_request("A metadata provider did not answer"));
         }
         None => d.reorganize = false,
     }

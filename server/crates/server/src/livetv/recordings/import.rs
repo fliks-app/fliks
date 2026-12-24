@@ -21,6 +21,15 @@ use std::path::{Path, PathBuf};
 
 /// The parts grouped by matching streams, written once so a retry names the same outputs.
 const GROUPS: &str = "groups.json";
+/// The task's `retry_delays`: the attempt after the last of them gives up.
+pub const RETRIES: &[u64] = &[60, 300, 3600, 21_600, 86_400];
+
+#[derive(Default, Serialize, Deserialize)]
+struct Groups {
+    groups: Vec<Vec<Part>>,
+    /// Parts probed to hold neither picture nor sound.
+    empty: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Part {
@@ -92,12 +101,13 @@ pub async fn run(ctx: &TaskCtx) -> Result<Option<Value>, TaskError> {
         .as_i64()
         .and_then(|i| i32::try_from(i).ok())
         .ok_or_else(|| TaskError::Failed("payload has no recordingId".into()))?;
-    let linked = import_row(&ctx.st, id).await?;
+    let last = usize::try_from(ctx.row.attempt).is_ok_and(|n| n >= RETRIES.len());
+    let linked = import_row(&ctx.st, id, last).await?;
     Ok(Some(json!({"linked": linked})))
 }
 
 /// The files linked; none when the row waits for nothing or has just failed.
-pub(super) async fn import_row(st: &AppState, id: i32) -> Result<usize, TaskError> {
+pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usize, TaskError> {
     let Some(row) = super::find(&st.db, id)
         .await?
         .filter(|r| r.state == "importing")
@@ -109,11 +119,11 @@ pub(super) async fn import_row(st: &AppState, id: i32) -> Result<usize, TaskErro
         return Ok(0);
     }
     let dir = row.staging_dir.clone().map(PathBuf::from);
-    let groups = match &dir {
+    let found = match &dir {
         Some(d) => groups(st, d).await?,
-        None => vec![],
+        None => Groups::default(),
     };
-    let Some(dir) = dir.filter(|_| !groups.is_empty()) else {
+    let Some(dir) = dir.filter(|_| !found.groups.is_empty()) else {
         fail(st, id, Some("no_signal")).await?;
         return Ok(0);
     };
@@ -121,8 +131,8 @@ pub(super) async fn import_row(st: &AppState, id: i32) -> Result<usize, TaskErro
         return Ok(0);
     };
     let mut ready = vec![];
-    for (n, group) in groups.iter().enumerate() {
-        ready.extend(publish(st, &dir, n, group).await?);
+    for (n, group) in found.groups.iter().enumerate() {
+        ready.extend(publish(st, &dir, n, group, last).await?);
     }
     // The longest file first: it is the one the row names.
     ready.sort_by(|a, b| b.seconds.total_cmp(&a.seconds));
@@ -136,6 +146,21 @@ pub(super) async fn import_row(st: &AppState, id: i32) -> Result<usize, TaskErro
                 return Err(TaskError::Failed(format!("{}: {e}", gone.display())));
             }
         }
+    }
+    // The directory goes with `done`: nothing unaccounted for may be in it.
+    if let Some((_, name)) = part_names(&dir)
+        .await?
+        .into_iter()
+        .find(|(_, name)| !found.empty.contains(name))
+    {
+        return Err(TaskError::Failed(format!("{name}: not imported")));
+    }
+    if linked == 0
+        && super::find(&st.db, id)
+            .await?
+            .is_some_and(|r| r.media_file_id.is_none())
+    {
+        return Err(TaskError::Failed("no file to import".into()));
     }
     let done = sqlx::query(
         "UPDATE livetv_recordings SET state = 'done' WHERE id = $1 AND state = 'importing'",
@@ -161,13 +186,20 @@ async fn target(st: &AppState, row: &Recording) -> Result<Option<(i32, bool)>, T
     let group = group.unwrap_or_else(|| row.group_name.clone());
     let restricted =
         row.restricted || is_restricted(&restricted_groups(&st.db).await?, group.as_deref());
+    // The one stored when it was asked, unless the channel turned restricted since.
+    let library = match row.library_id.filter(|_| restricted == row.restricted) {
+        Some(l) => Some(l),
+        None => library_for(&st.db, restricted, &row.media_type).await?,
+    };
     if restricted && !row.restricted {
-        sqlx::query("UPDATE livetv_recordings SET restricted = true WHERE id = $1")
-            .bind(row.id)
-            .execute(&st.db)
-            .await?;
+        sqlx::query(
+            r#"UPDATE livetv_recordings SET restricted = true, "libraryId" = $2 WHERE id = $1"#,
+        )
+        .bind(row.id)
+        .bind(library)
+        .execute(&st.db)
+        .await?;
     }
-    let library = library_for(&st.db, restricted, &row.media_type).await?;
     if library.is_none() {
         let reason = if restricted {
             "restricted"
@@ -179,25 +211,24 @@ async fn target(st: &AppState, row: &Recording) -> Result<Option<(i32, bool)>, T
     Ok(library.map(|l| (l, restricted)))
 }
 
-/// The groups still to import, from `groups.json` or from a probe of every part.
-async fn groups(st: &AppState, dir: &Path) -> Result<Vec<Vec<Part>>, TaskError> {
-    let file = dir.join(GROUPS);
-    let failed = |e: std::io::Error| TaskError::Failed(format!("{}: {e}", dir.display()));
-    match tokio::fs::read(&file).await {
-        Ok(text) => {
-            return serde_json::from_slice(&text)
-                .map_err(|e| TaskError::Failed(format!("{}: {e}", file.display())));
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(failed(e)),
-    }
+fn io(path: &Path, e: std::io::Error) -> TaskError {
+    TaskError::Failed(format!("{}: {e}", path.display()))
+}
+
+/// `false` only when the file is missing: an unreadable one is tried again.
+fn there(path: &Path) -> Result<bool, TaskError> {
+    path.try_exists().map_err(|e| io(path, e))
+}
+
+/// The parts on disk, in order.
+async fn part_names(dir: &Path) -> Result<Vec<(u32, String)>, TaskError> {
     let mut names = vec![];
     let mut entries = match tokio::fs::read_dir(dir).await {
         Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(failed(e)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(names),
+        Err(e) => return Err(io(dir, e)),
     };
-    while let Some(entry) = entries.next_entry().await.map_err(failed)? {
+    while let Some(entry) = entries.next_entry().await.map_err(|e| io(dir, e))? {
         let name = entry.file_name().to_string_lossy().into_owned();
         let number = name
             .strip_prefix("part-")
@@ -208,20 +239,38 @@ async fn groups(st: &AppState, dir: &Path) -> Result<Vec<Vec<Part>>, TaskError> 
         }
     }
     names.sort();
-    let mut groups: Vec<Vec<Part>> = vec![];
+    Ok(names)
+}
+
+/// The groups still to import, from `groups.json` or from a probe of every part.
+async fn groups(st: &AppState, dir: &Path) -> Result<Groups, TaskError> {
+    let file = dir.join(GROUPS);
+    match tokio::fs::read(&file).await {
+        Ok(text) => {
+            return serde_json::from_slice(&text)
+                .map_err(|e| TaskError::Failed(format!("{}: {e}", file.display())));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(&file, e)),
+    }
+    let mut out = Groups::default();
     let mut last = None;
-    for (_, name) in names {
+    for (_, name) in part_names(dir).await? {
         let path = dir.join(&name).to_string_lossy().into_owned();
         let probe = st
             .engine
             .probe(&path, false, false, false)
             .await
             .map_err(|e| TaskError::Failed(e.to_string()))?;
-        // A part with no picture nor sound holds nothing to keep.
+        // The probe could not tell: the part is kept for another try.
+        if !probe.ok {
+            return Err(TaskError::Failed(format!("{name}: not probed")));
+        }
         let Some(info) = probe
             .info
             .filter(|i| !i.video.is_empty() || !i.audio.is_empty())
         else {
+            out.empty.push(name);
             continue;
         };
         let streams = signature(&info);
@@ -229,22 +278,27 @@ async fn groups(st: &AppState, dir: &Path) -> Result<Vec<Vec<Part>>, TaskError> 
             name,
             seconds: info.duration_seconds.filter(|d| *d > 0.0).unwrap_or(1.0),
         };
-        match groups
+        match out
+            .groups
             .last_mut()
             .filter(|_| last.as_ref() == Some(&streams))
         {
             Some(g) => g.push(part),
-            None => groups.push(vec![part]),
+            None => out.groups.push(vec![part]),
         }
         last = Some(streams);
     }
-    if !groups.is_empty() {
+    if !out.groups.is_empty() {
         let tmp = dir.join(format!("{GROUPS}.tmp"));
-        let text = serde_json::to_vec(&groups).map_err(|e| TaskError::Failed(e.to_string()))?;
-        tokio::fs::write(&tmp, text).await.map_err(failed)?;
-        tokio::fs::rename(&tmp, &file).await.map_err(failed)?;
+        let text = serde_json::to_vec(&out).map_err(|e| TaskError::Failed(e.to_string()))?;
+        tokio::fs::write(&tmp, text)
+            .await
+            .map_err(|e| io(&tmp, e))?;
+        tokio::fs::rename(&tmp, &file)
+            .await
+            .map_err(|e| io(&file, e))?;
     }
-    Ok(groups)
+    Ok(out)
 }
 
 /// What one stream copy can join: the same streams in the same order, as the engine requires.
@@ -275,18 +329,21 @@ fn signature(info: &MediaInfo) -> String {
     format!("{video:?}{audio:?}{subtitles:?}")
 }
 
-/// The group's `.mkv`, or its parts as they are when there is no room for one.
+/// The group's `.mkv`, or its parts as they are when there is no room for one or the last try is refused.
 async fn publish(
     st: &AppState,
     dir: &Path,
     number: usize,
     group: &[Part],
+    last: bool,
 ) -> Result<Vec<Ready>, TaskError> {
-    let left: Vec<(&Part, PathBuf)> = group
-        .iter()
-        .map(|p| (p, dir.join(&p.name)))
-        .filter(|(_, path)| path.exists())
-        .collect();
+    let mut left = vec![];
+    for p in group {
+        let path = dir.join(&p.name);
+        if there(&path)? {
+            left.push((p, path));
+        }
+    }
     if left.is_empty() {
         return Ok(vec![]);
     }
@@ -299,7 +356,7 @@ async fn publish(
         seconds,
         then_remove,
     };
-    if output.exists() {
+    if there(&output)? {
         return Ok(vec![whole]);
     }
     let parts: Vec<RemuxPart> = left
@@ -323,8 +380,10 @@ async fn publish(
     };
     match st.engine.run_job(&job, None).await {
         Ok(_) => Ok(vec![whole]),
-        // No room for a second copy, and the parts need none. Any other failure is tried again.
-        Err(EngineError::Job { state, what }) if state == "failed" && what.contains("nospace") => {
+        // No room for a second copy, and the parts need none. Another refusal is tried again first.
+        Err(EngineError::Job { state, what })
+            if state == "failed" && (last || what.contains("nospace")) =>
+        {
             tracing::warn!(
                 "{} not written, its parts are imported: {what}",
                 output.display()
@@ -437,6 +496,7 @@ async fn link(
     sqlx::query(
         r#"UPDATE livetv_recordings SET
              "mediaFileId" = CASE WHEN "mediaId" IS DISTINCT FROM $2 THEN $3 ELSE COALESCE("mediaFileId", $3) END,
+             "mediaFileIds" = array_remove("mediaFileIds", $3) || $3,
              "mediaId" = $2
            WHERE id = $1"#,
     )
@@ -445,8 +505,5 @@ async fn link(
     .bind(file)
     .execute(&st.db)
     .await?;
-    if media_type == MediaKind::Series {
-        recorded::name_new(&st.db, file, row.subtitle.as_deref(), aired).await?;
-    }
     Ok(())
 }

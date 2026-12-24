@@ -1,5 +1,6 @@
 //! The import of a finished recording, and the retention of what it linked.
 use super::*;
+use crate::ingest::disk::recorded;
 use crate::livetv::recordings::{import, retention};
 
 fn probe(height: u32) -> Value {
@@ -72,7 +73,7 @@ async fn a_published_output_is_taken_as_is_and_a_new_title_downloads_nothing(poo
     let w = world(pool).await;
     let (id, dir) = over(&w, 1, "Show", 2).await;
     published(&dir);
-    assert_eq!(import::import_row(&w.c.st, id).await.unwrap(), 1);
+    assert_eq!(import::import_row(&w.c.st, id, false).await.unwrap(), 1);
     assert!(w.c.fake.seen("POST", "/v1/jobs").is_empty());
     let row = w.row(id).await;
     assert_eq!(row.state, "done");
@@ -95,10 +96,10 @@ async fn two_airings_in_a_day_are_two_episodes_and_a_rescan_keeps_them(pool: PgP
     let w = world(pool).await;
     let (first, dir) = over(&w, 1, "Show", 1).await;
     published(&dir);
-    import::import_row(&w.c.st, first).await.unwrap();
+    import::import_row(&w.c.st, first, false).await.unwrap();
     let (second, dir) = over(&w, 40, "Show", 1).await;
     published(&dir);
-    import::import_row(&w.c.st, second).await.unwrap();
+    import::import_row(&w.c.st, second, false).await.unwrap();
     let (a, b) = (numbers(&w, first).await, numbers(&w, second).await);
     assert_eq!((a.0, a.1 + 1), b);
     let media = w.row(first).await.media_id.unwrap();
@@ -117,7 +118,7 @@ async fn a_crash_after_the_link_registers_the_same_file(pool: PgPool) {
     let w = world(pool).await;
     let (id, dir) = over(&w, 1, "Show", 1).await;
     published(&dir);
-    import::import_row(&w.c.st, id).await.unwrap();
+    import::import_row(&w.c.st, id, false).await.unwrap();
     let file: String = sqlx::query_scalar(r#"SELECT "relativePath" FROM media_files"#)
         .fetch_one(&w.c.pool)
         .await
@@ -134,7 +135,7 @@ async fn a_crash_after_the_link_registers_the_same_file(pool: PgPool) {
         .execute(&w.c.pool)
         .await
         .unwrap();
-    import::import_row(&w.c.st, id).await.unwrap();
+    import::import_row(&w.c.st, id, false).await.unwrap();
     let after: Vec<String> = sqlx::query_scalar(r#"SELECT "relativePath" FROM media_files"#)
         .fetch_all(&w.c.pool)
         .await
@@ -149,7 +150,7 @@ async fn a_full_disk_imports_the_parts_of_both_groups(pool: PgPool) {
     let answers = vec![ok(probe(1080)), ok(probe(720)), ok(probe(1080))];
     w.c.fake.script("POST", "/v1/probe", answers);
     remux_fails(&w, "nospace");
-    assert_eq!(import::import_row(&w.c.st, id).await.unwrap(), 2);
+    assert_eq!(import::import_row(&w.c.st, id, false).await.unwrap(), 2);
     assert_eq!(files(&w).await, 2);
     assert_eq!(w.row(id).await.state, "done");
 }
@@ -159,7 +160,7 @@ async fn an_engine_down_keeps_the_parts_until_retry(pool: PgPool) {
     let w = world(pool).await;
     let (id, dir) = over(&w, 1, "Show", 1).await;
     w.c.fake.script("POST", "/v1/jobs", vec![status(500)]);
-    assert!(import::import_row(&w.c.st, id).await.is_err());
+    assert!(import::import_row(&w.c.st, id, false).await.is_err());
     assert_eq!(w.row(id).await.state, "importing");
     assert!(dir.join("part-000.ts").exists());
     sqlx::query("UPDATE livetv_recordings SET state = 'failed' WHERE id = $1")
@@ -171,7 +172,7 @@ async fn an_engine_down_keeps_the_parts_until_retry(pool: PgPool) {
     let (s, v) = call(&w.c.app, "POST", &url, &w.token, None).await;
     assert_eq!((s, v["state"].as_str()), (200, Some("importing")), "{v}");
     published(&dir);
-    assert_eq!(import::import_row(&w.c.st, id).await.unwrap(), 1);
+    assert_eq!(import::import_row(&w.c.st, id, false).await.unwrap(), 1);
 }
 
 #[sqlx::test(migrations = false)]
@@ -187,7 +188,7 @@ async fn a_taken_name_gets_a_number(pool: PgPool) {
         .await
         .unwrap();
         published(&dir);
-        import::import_row(&w.c.st, id).await.unwrap();
+        import::import_row(&w.c.st, id, false).await.unwrap();
     }
     assert_eq!(files(&w).await, 2);
 }
@@ -198,7 +199,7 @@ async fn a_channel_restricted_after_the_recording_never_reaches_another_library(
     let (id, dir) = over(&w, 1, "Show", 1).await;
     published(&dir);
     set(&w.c.pool, "livetv_restricted_groups", r#"["Live"]"#).await;
-    import::import_row(&w.c.st, id).await.unwrap();
+    import::import_row(&w.c.st, id, false).await.unwrap();
     let row = w.row(id).await;
     assert_eq!(
         (row.state.as_str(), row.reason.as_deref()),
@@ -219,7 +220,7 @@ async fn a_channel_restricted_after_the_recording_never_reaches_another_library(
         .execute(&w.c.pool)
         .await
         .unwrap();
-    import::import_row(&w.c.st, id).await.unwrap();
+    import::import_row(&w.c.st, id, false).await.unwrap();
     let library: i32 = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
         .bind(w.row(id).await.media_id)
         .fetch_one(&w.c.pool)
@@ -235,7 +236,7 @@ async fn retention_takes_only_what_every_request_lets_go(pool: PgPool) {
     for from in [1, 40, 80, 120] {
         let (id, dir) = over(&w, from, "Show", 1).await;
         published(&dir);
-        import::import_row(&w.c.st, id).await.unwrap();
+        import::import_row(&w.c.st, id, false).await.unwrap();
         ids.push(id);
     }
     let rule: i32 = sqlx::query_scalar(
@@ -269,4 +270,152 @@ async fn retention_takes_only_what_every_request_lets_go(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(left, ids[1..]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_title_another_library_holds_is_joined_only_when_a_requester_reads_it(pool: PgPool) {
+    let w = world(pool).await;
+    let folder = w.dir.join("other");
+    std::fs::create_dir_all(&folder).unwrap();
+    let other = library(&w.c.pool, "Other", "series", folder.to_str().unwrap()).await;
+    let media: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", "folderName") VALUES ('Show', 'series', $1, 'Show') RETURNING id"#,
+    )
+    .bind(other)
+    .fetch_one(&w.c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value) VALUES ($1, 'series', 'tmdb', '42')"#)
+        .bind(media)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    let at = async |restricted: bool, visible: &[i32]| {
+        recorded::placement(&w.c.st, w.library, "42", restricted, visible).await
+    };
+    assert_eq!(at(false, &[other]).await, (other, Some(media), false));
+    assert_eq!(at(false, &[w.library]).await, (w.library, None, true));
+    assert_eq!(at(true, &[other]).await, (w.library, None, true));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_second_group_that_fails_to_link_keeps_its_parts(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 2).await;
+    w.c.fake
+        .script("POST", "/v1/probe", vec![ok(probe(1080)), ok(probe(720))]);
+    published(&dir);
+    // Nothing that can be linked.
+    std::fs::create_dir(dir.join("group-1.mkv")).unwrap();
+    assert!(import::import_row(&w.c.st, id, false).await.is_err());
+    assert_eq!(files(&w).await, 1);
+    assert!(!dir.join("part-000.ts").exists() && dir.join("part-001.ts").exists());
+    assert_eq!(w.row(id).await.state, "importing");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_part_the_probe_could_not_read_is_kept(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 1).await;
+    let unread = json!({"ok": false, "info": {"video": [], "audio": [], "subtitles": []}});
+    w.c.fake.script("POST", "/v1/probe", vec![ok(unread)]);
+    assert!(import::import_row(&w.c.st, id, false).await.is_err());
+    assert_eq!(w.row(id).await.state, "importing");
+    assert!(dir.join("part-000.ts").exists() && !dir.join("groups.json").exists());
+}
+
+#[cfg(unix)]
+#[sqlx::test(migrations = false)]
+async fn a_part_that_cannot_be_read_is_tried_again(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 1).await;
+    // A link to itself: every look at it errs, none says it is missing.
+    let part = dir.join("part-001.ts");
+    std::os::unix::fs::symlink(&part, &part).unwrap();
+    assert!(import::import_row(&w.c.st, id, false).await.is_err());
+    assert_eq!(w.row(id).await.state, "importing");
+    assert!(dir.join("part-000.ts").exists());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_a_download_overwrote_is_no_longer_the_recordings(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 1).await;
+    published(&dir);
+    import::import_row(&w.c.st, id, false).await.unwrap();
+    let row = w.row(id).await;
+    let (media, file) = (row.media_id.unwrap(), row.media_file_id.unwrap());
+    let (path, episode): (String, i32) = sqlx::query_as(
+        r#"SELECT f."relativePath", p."itemId" FROM media_files f
+           JOIN item_parts p ON p."mediaFileId" = f.id WHERE f.id = $1"#,
+    )
+    .bind(file)
+    .fetch_one(&w.c.pool)
+    .await
+    .unwrap();
+    let download = w
+        .dir
+        .join("download")
+        .join(std::path::Path::new(&path).file_name().unwrap());
+    std::fs::create_dir_all(download.parent().unwrap()).unwrap();
+    std::fs::write(&download, b"download").unwrap();
+    let guard = w.c.st.ingest.media.lock(media).await;
+    crate::ingest::library::ingest(
+        &w.c.st,
+        &guard,
+        crate::ingest::library::Request {
+            media_id: media,
+            files: vec![crate::ingest::library::File {
+                path: download,
+                episode_id: Some(episode),
+            }],
+            transfer: crate::ingest::transfer::Method::Copy,
+            fallback_quality: None,
+            release_name: None,
+            captured: false,
+            force: true,
+            uniquify_on_collision: false,
+            replace_existing: true,
+            language: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(w.row(id).await.media_file_id, None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hand_request_cleared_from_the_list_still_keeps_the_file(pool: PgPool) {
+    let w = world(pool).await;
+    let (id, dir) = over(&w, 1, "Show", 1).await;
+    published(&dir);
+    import::import_row(&w.c.st, id, false).await.unwrap();
+    let (other, _) = viewer(&w.c, "other", false).await;
+    let rule: i32 = sqlx::query_scalar(
+        r#"INSERT INTO livetv_recording_rules ("userId", "anyChannel", title, "seriesKey", "mediaType", "padBefore", "padAfter", "keepLast", "deleteWatched")
+           VALUES ($1, true, 'Show', 'show', 'series', 0, 0, 1, false) RETURNING id"#,
+    )
+    .bind(other)
+    .fetch_one(&w.c.pool)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO livetv_recording_requests ("recordingId", "userId", "ruleId", kind) VALUES ($1, $2, $3, 'rule')"#)
+        .bind(id)
+        .bind(other)
+        .bind(rule)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    let url = format!("/api/livetv/recordings/{id}");
+    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    let kind: String = sqlx::query_scalar(
+        r#"SELECT kind FROM livetv_recording_requests WHERE "recordingId" = $1 AND "userId" = $2"#,
+    )
+    .bind(id)
+    .bind(w.uid)
+    .fetch_one(&w.c.pool)
+    .await
+    .unwrap();
+    assert_eq!(kind, "keep");
 }

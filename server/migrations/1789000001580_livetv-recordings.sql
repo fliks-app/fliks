@@ -54,6 +54,7 @@ CREATE TABLE "livetv_recordings" (
   "bytes" bigint NOT NULL DEFAULT 0,
   "mediaId" integer,
   "mediaFileId" integer,
+  "mediaFileIds" integer[] NOT NULL DEFAULT '{}',
   CONSTRAINT "PK_livetv_recordings" PRIMARY KEY ("id"),
   CONSTRAINT "FK_livetv_recordings_channel" FOREIGN KEY ("channelId") REFERENCES "livetv_channels"("id") ON DELETE SET NULL,
   CONSTRAINT "FK_livetv_recordings_library" FOREIGN KEY ("libraryId") REFERENCES "libraries"("id") ON DELETE SET NULL,
