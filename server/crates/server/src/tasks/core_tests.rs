@@ -513,3 +513,46 @@ async fn a_paused_leased_task_shows_its_pause_reason(pool: PgPool) {
         "tasks.pause_reason.gpu_playback"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_child_insert_does_not_deadlock_with_the_delete_of_its_file(pool: PgPool) {
+    let st = state(&pool).await;
+    let f = file(&pool).await;
+    let parent = put(&pool, None, "Enrich", "running", None).await;
+    sqlx::query(r#"UPDATE tasks SET "mediaFileId" = $2 WHERE id = $1"#)
+        .bind(parent)
+        .bind(f)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut delete = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM media_files FOR UPDATE")
+        .execute(&mut *delete)
+        .await
+        .unwrap();
+    let child = NewTask::new("SubtitleSearchFile")
+        .media(1, Some(f))
+        .payload(json!({"fileId": f, "mediaId": 1}))
+        .parent(parent);
+    let insert = tokio::spawn(async move { super::enqueue(&st, child).await });
+    let blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock')";
+    while !sqlx::query_scalar::<_, bool>(blocked)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    {
+        tokio::task::yield_now().await;
+    }
+    sqlx::query("DELETE FROM media_files")
+        .execute(&mut *delete)
+        .await
+        .unwrap();
+    delete.commit().await.unwrap();
+    // The file is gone, so the child is refused for that, not killed as a deadlock victim.
+    let Err(TaskError::Db(e)) = insert.await.unwrap() else {
+        panic!("the child of a deleted file was inserted");
+    };
+    let code = e.as_database_error().and_then(|d| d.code());
+    assert_eq!(code.as_deref(), Some("23503"), "{e}");
+}
