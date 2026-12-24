@@ -1,6 +1,6 @@
 //! Recordings against a real database and a fake engine: the drive, the guide, the rules and the routes.
 use super::{Recording, drive, find, schedule};
-use crate::engine::testkit::{ok, slow, status};
+use crate::engine::testkit::{ok, status};
 use crate::livetv::session::{self, Caps, Who};
 use crate::livetv::tests::{Ctx, call, channel, ctx, source, stream, viewer};
 use chrono::{DateTime, Duration, Utc};
@@ -102,6 +102,7 @@ async fn world(pool: PgPool) -> World {
     let t0 = now - Duration::nanoseconds(i64::from(now.timestamp_subsec_nanos()));
     c.fake.script("GET", LIST, vec![ok(json!([]))]);
     c.fake.script("POST", LIST, vec![status(200)]);
+    drive::synced(&c.st);
     World {
         c,
         uid,
@@ -295,6 +296,11 @@ async fn a_recording_and_a_viewer_share_one_tuner(pool: PgPool) {
         "no viewer is ended for a channel it already reads"
     );
     assert_eq!(session::peek(&w.c.st).0, ["s1"]);
+    assert_eq!(
+        w.posted()[0]["upstreams"][0]["atCapacity"],
+        true,
+        "the engine hears that the source is full, and joins the running feed"
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -334,11 +340,99 @@ async fn two_passes_at_once_open_once(pool: PgPool) {
     let w = world(pool).await;
     let starts = w.programme("a", -1, 30, "Show").await;
     let id = w.record(w.a, starts).await;
-    w.c.fake.script("POST", LIST, vec![slow(200, status(200))]);
-    w.pass().await;
-    w.lists(id, "recording", None);
-    tokio::join!(w.pass(), w.pass());
+    let held = w.c.fake.pause("POST", LIST);
+    tokio::join!(w.pass(), w.pass(), async {
+        held.reached().await;
+        w.lists(id, "recording", None);
+        held.release();
+    });
     assert_eq!(w.posted().len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_start_whose_answer_was_lost_gets_its_hold_back(pool: PgPool) {
+    let w = world(pool).await;
+    let starts = w.programme("a", -1, 30, "Show").await;
+    let id = w.record(w.a, starts).await;
+    w.c.fake.script("POST", LIST, vec![status(500)]);
+    w.pass().await;
+    assert!(session::peek(&w.c.st).1.is_empty());
+    w.lists(id, "recording", None);
+    w.pass().await;
+    let holds = session::peek(&w.c.st).1;
+    assert_eq!(holds.len(), 1);
+    assert_eq!(w.posted()[0]["capacityToken"], holds[0].0.as_str());
+    assert_eq!(w.row(id).await.state, "recording");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rule_never_joins_a_row_its_owner_may_not_see(pool: PgPool) {
+    let w = world(pool).await;
+    let (other, other_token) = viewer(&w.c, "other", false).await;
+    grant(&w.c.pool, other, w.library).await;
+    sqlx::query(r#"UPDATE livetv_channels SET "groupName" = 'Sports' WHERE id = $1"#)
+        .bind(w.b)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO livetv_group_access ("userId", "groupName") VALUES ($1, 'Sports')"#)
+        .bind(other)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    set(
+        &w.c.pool,
+        fliks_domain::livetv::access::RESTRICTED_KEY,
+        r#"["Sports"]"#,
+    )
+    .await;
+    let lib = w.library.to_string();
+    set(&w.c.pool, "livetv_recording_restricted_library", &lib).await;
+    let starts = w.programme("a", 60, 30, "Show").await;
+    w.programme("b", 60, 30, "Show").await;
+    let (s, v) = w.ask(&other_token, w.b, starts).await;
+    assert_eq!(s, 201, "{v}");
+    let body = json!({"channelId": w.a, "startsAt": starts.to_rfc3339(), "mediaType": "series",
+                      "anyChannel": true});
+    let (s, v) = call(
+        &w.c.app,
+        "POST",
+        "/api/livetv/recording-rules",
+        &w.token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(s, 201, "{v}");
+    let mut channels: Vec<_> = w.rows().await.into_iter().map(|r| r.channel_id).collect();
+    channels.sort();
+    assert_eq!(channels, [Some(w.a), Some(w.b)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_episodes_that_slip_together_both_move(pool: PgPool) {
+    let w = world(pool).await;
+    let episode = async |from: i64, number: i32| {
+        let starts = w.programme("a", from, 60, "Show").await;
+        sqlx::query(
+            r#"UPDATE livetv_programs SET "seasonNumber" = 1, "episodeNumber" = $2 WHERE "startsAt" = $1"#,
+        )
+        .bind(starts)
+        .bind(number)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+        starts
+    };
+    let first = episode(60, 1).await;
+    let second = episode(120, 2).await;
+    let ids = [w.record(w.a, first).await, w.record(w.a, second).await];
+    w.clear_guide().await;
+    episode(60, 0).await;
+    episode(120, 1).await;
+    let third = episode(180, 2).await;
+    schedule::guide_changed(&w.c.st).await;
+    assert_eq!(w.row(ids[0]).await.starts_at, second);
+    assert_eq!(w.row(ids[1]).await.starts_at, third);
 }
 
 #[sqlx::test(migrations = false)]

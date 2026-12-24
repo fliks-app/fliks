@@ -503,6 +503,16 @@ pub async fn remove(
             if !stake.sole {
                 leave(&st, row.id, Some(w.id)).await?;
             } else {
+                // The row first: a Retry since it was read keeps its parts.
+                let gone =
+                    sqlx::query("DELETE FROM livetv_recordings WHERE id = $1 AND state = $2")
+                        .bind(row.id)
+                        .bind(state)
+                        .execute(&st.db)
+                        .await?;
+                if gone.rows_affected() == 0 {
+                    return Err(conflict("Being imported"));
+                }
                 if let Some(dir) = row.staging_dir.as_deref() {
                     // The engine may still be closing a cancelled one.
                     if let Err(e) = st.engine.delete_live_recording(&row.id.to_string()).await {
@@ -510,10 +520,6 @@ pub async fn remove(
                     }
                     drive::remove_dir(dir).await;
                 }
-                sqlx::query("DELETE FROM livetv_recordings WHERE id = $1")
-                    .bind(row.id)
-                    .execute(&st.db)
-                    .await?;
             }
         }
     }
@@ -737,6 +743,8 @@ pub async fn update_rule(
     let rematch = any_channel.is_some_and(|v| v != was.any_channel)
         || new_only.is_some_and(|v| v != was.new_only)
         || kind.as_ref().is_some_and(|v| *v != was.media_type)
+        || before.is_some_and(|v| v != was.pad_before)
+        || after.is_some_and(|v| v != was.pad_after)
         || enabled.is_some_and(|v| v != was.enabled);
     let (set_keep, keep_last) = (keep_last.present(), keep_last);
     let keep_last = match keep_last {

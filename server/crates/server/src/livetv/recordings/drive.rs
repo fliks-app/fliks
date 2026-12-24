@@ -2,6 +2,7 @@
 //! time; a `poke` during a pass runs another.
 use super::{Recording, changed};
 use crate::{
+    engine::EngineError,
     livetv::session::{self, HStream},
     settings,
     state::AppState,
@@ -15,7 +16,10 @@ use fliks_engine_core::api::{
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::Path,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -31,6 +35,19 @@ pub struct State {
     ends: Mutex<HashMap<i32, DateTime<Utc>>>,
     /// Recordings taking a connection from viewers right now.
     taking: Mutex<HashSet<i32>>,
+    /// How many takes ended: a listing made before one of them is out of date.
+    takes: AtomicU64,
+    /// Set once the holds follow the engine: before, a free tuner cannot be told from a taken one.
+    synced: AtomicBool,
+}
+
+pub fn synced(st: &AppState) {
+    st.livetv
+        .recordings
+        .drive
+        .synced
+        .store(true, Ordering::Release);
+    poke(st);
 }
 
 pub fn poke(st: &AppState) {
@@ -119,6 +136,7 @@ pub async fn pass(st: &AppState) -> Option<Duration> {
         return None;
     }
     // The engine first, the rows after: no answer, no action.
+    let takes = st.livetv.recordings.drive.takes.load(Ordering::Acquire);
     let listed = match st.engine.list_live_recordings().await {
         Ok(l) => l,
         Err(e) => {
@@ -126,7 +144,7 @@ pub async fn pass(st: &AppState) -> Option<Duration> {
             return None;
         }
     };
-    match run(st, &listed).await {
+    match run(st, &listed, takes).await {
         Ok(wait) => wait,
         Err(e) => {
             tracing::warn!("recordings pass failed: {e}");
@@ -135,8 +153,33 @@ pub async fn pass(st: &AppState) -> Option<Duration> {
     }
 }
 
-async fn run(st: &AppState, listed: &[RecordingSnapshot]) -> sqlx::Result<Option<Duration>> {
+/// Puts each running recording's hold on the token the engine records it on: an answer may have been lost.
+async fn align(st: &AppState, rows: &[Recording], listed: &[RecordingSnapshot]) {
+    let running: Vec<RecordingSnapshot> = listed
+        .iter()
+        .filter(|s| {
+            s.state != RecordingState::Ended
+                && rows.iter().any(|r| r.id.to_string() == s.recording_id)
+        })
+        .cloned()
+        .collect();
+    for s in &running {
+        if let Ok(id) = s.recording_id.parse() {
+            st.livetv.live.settle(id, &s.capacity_token);
+        }
+    }
+    session::events::restore_recordings(st, &running).await;
+}
+
+async fn run(
+    st: &AppState,
+    listed: &[RecordingSnapshot],
+    takes: u64,
+) -> sqlx::Result<Option<Duration>> {
     let rows = super::active(&st.db).await?;
+    if st.livetv.recordings.drive.synced.load(Ordering::Acquire) {
+        align(st, &rows, listed).await;
+    }
     let slots = planned(st, &rows).await?;
     let engine: HashMap<i32, &RecordingSnapshot> = listed
         .iter()
@@ -146,7 +189,7 @@ async fn run(st: &AppState, listed: &[RecordingSnapshot]) -> sqlx::Result<Option
         let Some(slot) = slots.get(&row.id) else {
             continue;
         };
-        if let Err(e) = act(st, row, slot, engine.get(&row.id).copied()).await {
+        if let Err(e) = act(st, row, slot, engine.get(&row.id).copied(), takes).await {
             tracing::warn!("recording #{}: {e}", row.id);
         }
     }
@@ -273,10 +316,12 @@ async fn act(
     row: &Recording,
     slot: &Slot,
     engine: Option<&RecordingSnapshot>,
+    takes: u64,
 ) -> sqlx::Result<()> {
     let now = Utc::now();
     let drive = &st.livetv.recordings.drive;
     let taking = drive.taking.lock_clean().contains(&row.id);
+    let synced = drive.synced.load(Ordering::Acquire);
     let Some(channel) = row.channel_id else {
         return Ok(());
     };
@@ -294,7 +339,7 @@ async fn act(
             None if row.ends_at <= now => {
                 finish(st, row, Some("missed")).await?;
             }
-            None if due && playable && !taking => open(st, row, streams).await?,
+            None if due && playable && !taking => open(st, row, streams, slot, takes).await?,
             None => {}
         }
         return Ok(());
@@ -313,22 +358,17 @@ async fn act(
         if now >= slot.ends {
             finish(st, row, None).await?;
         } else if !taking {
-            open(st, row, streams).await?;
+            open(st, row, streams, slot, takes).await?;
         }
         return Ok(());
     };
     if snap.state == RecordingState::Ended {
         match snap.reason.as_deref() {
-            // The engine restarted under it: forgotten here, the next pass opens the next part.
-            Some("shutdown") if now < slot.ends => {
-                if let Err(e) = st.engine.delete_live_recording(&snap.recording_id).await {
-                    tracing::warn!("recording #{} not forgotten: {e}", row.id);
-                }
-                poke(st);
-            }
             Some("disk_full") => {
                 finish(st, row, Some("disk_full")).await?;
             }
+            // Over before its time: the engine restarted, or an extension reached it too late.
+            Some("shutdown" | "completed") if now < slot.ends => reopen(st, row, snap).await,
             _ => {
                 finish(st, row, None).await?;
             }
@@ -345,11 +385,13 @@ async fn act(
     if told != Some(slot.ends) {
         update.ends_at_ms = Some(slot.ends.timestamp_millis() as f64);
     }
-    if snap.state == RecordingState::Retrying {
+    let mut sent = None;
+    if snap.state == RecordingState::Retrying && synced {
         let mut streams = streams;
         session::in_order(&mut streams);
         let vetoes = st.livetv.live.verdicts(row.id, &streams, grace(st).await?);
         update.upstreams = Some(upstreams(&streams, &vetoes));
+        sent = Some(streams);
     }
     if update != UpdateRecordingRequest::default() {
         match st
@@ -359,6 +401,14 @@ async fn act(
         {
             Ok(()) => {
                 drive.ends.lock_clean().insert(row.id, slot.ends);
+                if let Some(streams) = &sent {
+                    st.livetv.live.restream(row.id, streams);
+                }
+            }
+            Err(EngineError::Http { code, .. })
+                if code.as_deref() == Some("recording_ended") && now < slot.ends =>
+            {
+                reopen(st, row, snap).await;
             }
             Err(e) => tracing::warn!("recording #{} not updated: {e}", row.id),
         }
@@ -399,9 +449,45 @@ async fn staging(st: &AppState, row: &Recording) -> sqlx::Result<Option<String>>
     Ok(folder.map(|f| format!("{}/{DIR}/{}", f.trim_end_matches('/'), row.id)))
 }
 
-async fn open(st: &AppState, row: &Recording, mut streams: Vec<HStream>) -> sqlx::Result<()> {
-    let Some(dir) = staging(st, row).await? else {
-        finish(st, row, Some("no_library")).await?;
+/// Forgets an ended run on the engine, so the next pass opens the next part.
+async fn reopen(st: &AppState, row: &Recording, snap: &RecordingSnapshot) {
+    if let Err(e) = st.engine.delete_live_recording(&snap.recording_id).await {
+        tracing::warn!("recording #{} not forgotten: {e}", row.id);
+    }
+    poke(st);
+}
+
+/// One open of a recording on the engine.
+struct Open {
+    row: Recording,
+    streams: Vec<HStream>,
+    dir: String,
+    token: String,
+}
+
+async fn open(
+    st: &AppState,
+    seen: &Recording,
+    mut streams: Vec<HStream>,
+    slot: &Slot,
+    takes: u64,
+) -> sqlx::Result<()> {
+    let drive = &st.livetv.recordings.drive;
+    if !drive.synced.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    // The row and the takes again: both may have moved since the engine was listed.
+    let row = super::find(&st.db, seen.id)
+        .await?
+        .filter(|r| r.active() && r.starts_at == seen.starts_at && r.ends_at == seen.ends_at);
+    let Some(row) = row.filter(|r| {
+        !drive.taking.lock_clean().contains(&r.id) && drive.takes.load(Ordering::Acquire) == takes
+    }) else {
+        poke(st);
+        return Ok(());
+    };
+    let Some(dir) = staging(st, &row).await? else {
+        finish(st, &row, Some("no_library")).await?;
         return Ok(());
     };
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {
@@ -409,117 +495,152 @@ async fn open(st: &AppState, row: &Recording, mut streams: Vec<HStream>) -> sqlx
         return Ok(());
     }
     // Stored before the engine writes, so a cancel finds it.
-    sqlx::query(r#"UPDATE livetv_recordings SET "stagingDir" = $2 WHERE id = $1"#)
-        .bind(row.id)
-        .bind(&dir)
-        .execute(&st.db)
-        .await?;
+    let kept = sqlx::query(
+        r#"UPDATE livetv_recordings SET "stagingDir" = $2 WHERE id = $1 AND state IN ('scheduled', 'recording')"#,
+    )
+    .bind(row.id)
+    .bind(&dir)
+    .execute(&st.db)
+    .await?;
+    if kept.rows_affected() == 0 {
+        return Ok(());
+    }
     session::in_order(&mut streams);
+    // The planned source first, so the recording sits where the planner counted it.
+    streams.sort_by_key(|s| Some(s.source.id) != slot.source);
     let token = crate::events::uuid_v4();
     let grace = grace(st).await?;
     let channel = row.channel_id.unwrap_or_default();
     let live = &st.livetv.live;
     let vetoes = live.reserve(&token, row.id, channel, &streams, grace);
-    if vetoes.iter().all(|v| *v)
-        && !live.joinable(&streams)
-        && let Some(pipes) = live.take_victim(row.id, &streams)
-    {
-        st.livetv
-            .recordings
-            .drive
-            .taking
-            .lock_clean()
-            .insert(row.id);
-        let (st, row, dir) = (st.clone(), row.clone(), dir.clone());
-        tokio::spawn(async move { take(st, row, streams, dir, token, pipes, grace).await });
+    let full = vetoes.iter().all(|v| *v) && !live.joinable(&streams);
+    let open = Open {
+        row,
+        streams,
+        dir,
+        token,
+    };
+    if full && let Some(pipes) = live.take_victim(open.row.id, &open.streams) {
+        spawn_take(st, open, pipes, grace);
         return Ok(());
     }
-    start(st, row, &streams, dir, token, vetoes).await
+    // The engine counted one more than the host did: the same way out as a full source.
+    if start(st, &open, vetoes).await? == Started::Full {
+        match live.take_victim(open.row.id, &open.streams) {
+            Some(pipes) => spawn_take(st, open, pipes, grace),
+            None => live.forget(&open.token),
+        }
+    }
+    Ok(())
 }
 
-/// Ends the viewers of one connection and opens once the provider released it (rule D11).
-async fn take(
-    st: AppState,
-    row: Recording,
-    streams: Vec<HStream>,
-    dir: String,
-    token: String,
-    pipes: Vec<String>,
-    grace: f64,
-) {
-    for pipe in pipes {
-        if let Err(e) = st.engine.delete_live_pipe(&pipe, "recording").await {
-            tracing::warn!("recording #{}: viewers not ended: {e}", row.id);
-        }
-        session::events::release(&st, &pipe, "recording").await;
-    }
-    tokio::time::sleep(Duration::from_secs_f64(grace.max(0.0))).await;
-    let still = super::find(&st.db, row.id)
-        .await
-        .map(|r| r.is_some_and(|r| r.active()));
-    let done = match still {
-        Ok(true) => {
-            let vetoes = st.livetv.live.verdicts(row.id, &streams, grace);
-            start(&st, &row, &streams, dir, token, vetoes).await
-        }
-        Ok(false) => {
-            st.livetv.live.forget(&token);
-            Ok(())
-        }
-        Err(e) => {
-            st.livetv.live.forget(&token);
-            Err(e)
-        }
-    };
-    if let Err(e) = done {
-        tracing::warn!("recording #{}: {e}", row.id);
-    }
+fn spawn_take(st: &AppState, open: Open, pipes: Vec<String>, grace: f64) {
     st.livetv
         .recordings
         .drive
         .taking
         .lock_clean()
-        .remove(&row.id);
+        .insert(open.row.id);
+    let st = st.clone();
+    tokio::spawn(async move { take(st, open, pipes, grace).await });
+}
+
+/// Ends the viewers of one connection and opens once the provider released it (rule D11).
+async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
+    let id = open.row.id;
+    let mut reading = false;
+    for pipe in pipes {
+        match st.engine.delete_live_pipe(&pipe, "recording").await {
+            Ok(()) => session::events::release(&st, &pipe, "recording").await,
+            Err(e) => {
+                tracing::warn!("recording #{id}: viewers not ended: {e}");
+                reading = true;
+            }
+        }
+    }
+    let done = if reading {
+        // Their connection is still read: the next pass tries again.
+        st.livetv.live.forget(&open.token);
+        Ok(())
+    } else {
+        tokio::time::sleep(Duration::from_secs_f64(grace.max(0.0))).await;
+        match super::find(&st.db, id).await {
+            Ok(Some(row)) if row.active() => {
+                open.row = row;
+                let vetoes = st.livetv.live.verdicts(id, &open.streams, grace);
+                match start(&st, &open, vetoes).await {
+                    Ok(started) => {
+                        if started == Started::Full {
+                            st.livetv.live.forget(&open.token);
+                        }
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            other => {
+                st.livetv.live.forget(&open.token);
+                other.map(drop)
+            }
+        }
+    };
+    if let Err(e) = done {
+        tracing::warn!("recording #{id}: {e}");
+    }
+    let drive = &st.livetv.recordings.drive;
+    drive.takes.fetch_add(1, Ordering::AcqRel);
+    drive.taking.lock_clean().remove(&id);
     poke(&st);
 }
 
-async fn start(
-    st: &AppState,
-    row: &Recording,
-    streams: &[HStream],
-    dir: String,
-    token: String,
-    vetoes: Vec<bool>,
-) -> sqlx::Result<()> {
+#[derive(PartialEq)]
+enum Started {
+    Done,
+    /// The engine has no free connection; the hold stays for a take.
+    Full,
+}
+
+async fn start(st: &AppState, open: &Open, vetoes: Vec<bool>) -> sqlx::Result<Started> {
+    let Open {
+        row,
+        streams,
+        dir,
+        token,
+    } = open;
     let slot_end = planned(st, &super::active(&st.db).await?)
         .await?
         .get(&row.id)
         .map_or_else(|| row.padded_end(), |s| s.ends);
-    let feeding = vetoes.iter().position(|v| !v).unwrap_or(0);
+    let feeding = st.livetv.live.picked(streams, &vetoes);
     let request = StartRecordingRequest {
         recording_id: row.id.to_string(),
         channel_id: row.channel_id.unwrap_or_default().to_string(),
         upstreams: upstreams(streams, &vetoes),
         capacity_token: token.clone(),
-        output_dir: dir,
+        output_dir: dir.clone(),
         ends_at_ms: slot_end.timestamp_millis() as f64,
         tags: BTreeMap::from([
             ("channelName".to_owned(), row.channel_name.clone()),
             (
                 "sourceId".to_owned(),
-                streams
-                    .get(feeding)
-                    .map(|s| s.source.id.to_string())
+                feeding
+                    .or_else(|| streams.first().map(|s| s.source.id))
+                    .map(|s| s.to_string())
                     .unwrap_or_default(),
             ),
         ]),
     };
     if let Err(e) = st.engine.start_live_recording(&request).await {
-        st.livetv.live.forget(&token);
         tracing::warn!("recording #{} not started: {e}", row.id);
-        return Ok(());
+        if matches!(&e, EngineError::Http { code, .. } if code.as_deref() == Some("live_at_capacity"))
+        {
+            return Ok(Started::Full);
+        }
+        // The engine may have taken it: the next pass then puts the hold back.
+        st.livetv.live.forget(token);
+        return Ok(Started::Done);
     }
-    st.livetv.live.commit(&token);
+    st.livetv.live.commit(token);
     st.livetv
         .recordings
         .drive
@@ -530,5 +651,5 @@ async fn start(
     if !mark_recording(st, row.id).await? {
         poke(st);
     }
-    Ok(())
+    Ok(Started::Done)
 }

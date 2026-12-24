@@ -30,7 +30,7 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use std::collections::HashSet;
 
-pub(super) use drive::{poke, spawn};
+pub(super) use drive::{poke, spawn, synced};
 pub(super) use schedule::sweep;
 
 pub const PAD_BEFORE_KEY: &str = "livetv_recording_pad_before";

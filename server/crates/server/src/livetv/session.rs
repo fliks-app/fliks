@@ -412,12 +412,9 @@ pub async fn open(
             ));
         }
         let now = Instant::now();
+        // The engine hears the count as it is: only it knows whether a running feed takes another reader.
         let mut per_stream = Vec::with_capacity(streams.len());
         for s in &streams {
-            if g.feeds(s) {
-                per_stream.push(None);
-                continue;
-            }
             let on_source = g.connections(s.source.id);
             per_stream.push(g.releases.verdict(
                 (s.source.id, &s.source.name, Some(s.source.max_streams)),
@@ -428,10 +425,11 @@ pub async fn open(
             ));
         }
         let vetoes: Vec<bool> = per_stream.iter().map(Option::is_some).collect();
-        let feeding = vetoes
+        let feeding = streams
             .iter()
-            .position(|v| !v)
-            .map_or(primary, |i| &streams[i]);
+            .zip(&vetoes)
+            .find(|(s, v)| !**v || g.feeds(s))
+            .map_or(primary, |(s, _)| s);
         g.holds.insert(
             token.clone(),
             Hold {

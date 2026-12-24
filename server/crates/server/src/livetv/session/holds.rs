@@ -28,9 +28,6 @@ impl Inner {
         streams
             .iter()
             .map(|s| {
-                if self.feeds(s) {
-                    return false;
-                }
                 // The recording's own connections never count against it.
                 let on_source = self.connections_without(s.source.id, Some(recording));
                 self.releases
@@ -47,7 +44,39 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// The stream the engine will read: one a running feed serves, else the first with a free place.
+    fn pick<'a>(&self, streams: &'a [HStream], vetoes: &[bool]) -> Option<&'a HStream> {
+        streams
+            .iter()
+            .zip(vetoes)
+            .find(|(s, v)| !**v || self.feeds(s))
+            .map(|(s, _)| s)
+    }
+}
+
 impl Live {
+    /// The stream of `streams` an open with `vetoes` reads.
+    pub fn picked(&self, streams: &[HStream], vetoes: &[bool]) -> Option<i32> {
+        self.lock().pick(streams, vetoes).map(|s| s.source.id)
+    }
+
+    /// The engine records on `token`: any other hold of the recording is a lost answer's.
+    pub fn settle(&self, recording: i32, token: &str) {
+        self.lock()
+            .holds
+            .retain(|t, h| h.recording != Some(recording) || h.pending || t == token);
+    }
+
+    /// The upstreams of a recording were replaced.
+    pub fn restream(&self, recording: i32, streams: &[HStream]) {
+        for h in self.lock().holds.values_mut() {
+            if h.recording == Some(recording) {
+                h.streams = streams.to_vec();
+            }
+        }
+    }
+
     /// The source a recording's hold sits on.
     pub fn source_of(&self, recording: i32) -> Option<i32> {
         let g = self.lock();
@@ -74,11 +103,7 @@ impl Live {
         let mut g = self.lock();
         g.holds.retain(|_, h| h.recording != Some(recording));
         let vetoes = g.verdicts(recording, streams, grace);
-        let Some(feeding) = vetoes
-            .iter()
-            .position(|v| !v)
-            .map_or(streams.first(), |i| streams.get(i))
-        else {
+        let Some(feeding) = g.pick(streams, &vetoes).or(streams.first()) else {
             return vetoes;
         };
         g.holds.insert(
@@ -119,26 +144,24 @@ impl Live {
         streams.iter().any(|s| g.feeds(s))
     }
 
-    /// The connection a recording takes from viewers: on a source of `streams` without a recording, an idle
-    /// one first, else the latest opened. Moves the recording's hold there and returns its pipes.
+    /// The connection a recording takes from viewers: one of `streams`' sources that no recording reads, an
+    /// idle one first, else the latest opened. Moves the recording's hold there and returns its pipes.
     pub fn take_victim(&self, recording: i32, streams: &[HStream]) -> Option<Vec<String>> {
         let mut g = self.lock();
-        let recorded: HashSet<i32> = g
+        let recorded: HashSet<(i32, String)> = g
             .holds
             .values()
             .filter(|h| h.recording.is_some() && h.recording != Some(recording))
-            .map(|h| h.source_id)
+            .filter_map(|h| Some((h.source_id, h.connection.clone()?)))
             .collect();
         // Every hold of one connection is one candidate.
         let mut groups: BTreeMap<(i32, String), Vec<(&String, &Hold)>> = BTreeMap::new();
         for (token, h) in &g.holds {
             let usable = streams.iter().any(|s| s.source.id == h.source_id);
-            if h.recording.is_none() && !h.pending && usable && !recorded.contains(&h.source_id) {
-                let key = h.connection.clone().unwrap_or_else(|| token.clone());
-                groups
-                    .entry((h.source_id, key))
-                    .or_default()
-                    .push((token, h));
+            let key = h.connection.clone().unwrap_or_else(|| token.clone());
+            let key = (h.source_id, key);
+            if h.recording.is_none() && !h.pending && usable && !recorded.contains(&key) {
+                groups.entry(key).or_default().push((token, h));
             }
         }
         let watched = |pipes: &[(&String, &Hold)]| {

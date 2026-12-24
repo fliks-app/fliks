@@ -591,6 +591,7 @@ pub async fn merge(
     if ids.is_empty() {
         return Ok(StatusCode::CREATED);
     }
+    let edit = super::editing(&st).await;
     let mut tx = st.db.begin().await?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM livetv_channels WHERE id = $1)")
@@ -629,6 +630,7 @@ pub async fn merge(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    drop(edit);
     super::session::revoke_lost_access(&st).await;
     super::recordings::schedule::guide_changed(&st).await;
     Ok(StatusCode::CREATED)

@@ -475,6 +475,7 @@ pub async fn remove(
 ) -> Result<(), AppError> {
     a.require(Action::Manage, Subject::User)?;
     let id = int_param(&id)?;
+    let edit = crate::livetv::editing(&st).await;
     let mut tx = st.db.begin().await?;
     let target = db::lock_user(&mut tx, id)
         .await?
@@ -493,6 +494,7 @@ pub async fn remove(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    drop(edit);
     for party in covers {
         upload::remove(crate::party::COVER_DIR, party).await;
     }

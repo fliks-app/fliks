@@ -197,16 +197,7 @@ pub async fn resync(st: &AppState) -> Result<(), EngineError> {
         .into_iter()
         .filter(|r| r.state != RecordingState::Ended)
         .collect();
-    pipes.extend(recordings.iter().map(|r| LivePipe {
-        channel_id: r.channel_id.clone(),
-        capacity_token: r.capacity_token.clone(),
-        connection: r.connection.clone(),
-        mode: LiveMode::Remux,
-        upstream: r.upstream,
-        upstream_url: r.upstream_url.clone(),
-        upstream_priority: r.upstream_priority,
-        viewers: 0,
-    }));
+    pipes.extend(recordings.iter().map(pipe_of));
     let tokens: HashSet<&str> = pipes.iter().map(|p| p.capacity_token.as_str()).collect();
     restore_holds(st, &pipes, &snaps, &recordings).await;
     let stale: Vec<String> = {
@@ -239,7 +230,27 @@ pub async fn resync(st: &AppState) -> Result<(), EngineError> {
         release(st, &token, "shutdown").await;
     }
     sync_transcodes(st);
+    crate::livetv::recordings::synced(st);
     Ok(())
+}
+
+/// The connection a recording reads, as a session's pipe states it.
+fn pipe_of(r: &RecordingSnapshot) -> LivePipe {
+    LivePipe {
+        channel_id: r.channel_id.clone(),
+        capacity_token: r.capacity_token.clone(),
+        connection: r.connection.clone(),
+        mode: LiveMode::Remux,
+        upstream: r.upstream,
+        upstream_url: r.upstream_url.clone(),
+        upstream_priority: r.upstream_priority,
+        viewers: 0,
+    }
+}
+
+pub(in crate::livetv) async fn restore_recordings(st: &AppState, recordings: &[RecordingSnapshot]) {
+    let pipes: Vec<LivePipe> = recordings.iter().map(pipe_of).collect();
+    restore_holds(st, &pipes, &[], recordings).await;
 }
 
 /// Every running session holds its connection, watched or not; `snaps` tell the source of a watched one.
@@ -323,7 +334,6 @@ pub fn spawn(st: &AppState) {
         loop {
             match rx.recv().await {
                 Ok(Feed::Resync(..)) => {
-                    crate::livetv::recordings::poke(&st);
                     if let Err(e) = resync(&st).await {
                         tracing::warn!("live TV resync failed: {e}");
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;

@@ -36,6 +36,11 @@ pub(crate) fn admin(a: &Authed) -> Result<(), AppError> {
 }
 
 /// Before a user is deleted, in its transaction: their recording requests are settled.
+/// Held by every writer of recordings; take it before opening the transaction.
+pub async fn editing(st: &AppState) -> tokio::sync::MutexGuard<'_, ()> {
+    st.livetv.recordings.edit.lock().await
+}
+
 pub async fn forget_user(c: &mut sqlx::PgConnection, user: i32) -> sqlx::Result<()> {
     recordings::schedule::forget_user(c, user).await
 }

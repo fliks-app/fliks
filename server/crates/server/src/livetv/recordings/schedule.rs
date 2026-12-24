@@ -200,8 +200,12 @@ async fn on_disk(db: &PgPool, p: &Program) -> sqlx::Result<bool> {
     .await
 }
 
-/// The channels a rule reads, as its owner sees them.
-async fn rule_channels(db: &PgPool, rule: &Rule, denied: &[String]) -> sqlx::Result<Vec<Channel>> {
+/// Every channel the owner sees, and those of them the rule reads.
+async fn rule_channels(
+    db: &PgPool,
+    rule: &Rule,
+    denied: &[String],
+) -> sqlx::Result<(Vec<i32>, Vec<Channel>)> {
     let visible = Visible::new(rule.user_id, denied);
     let ids: Vec<i32> = visible
         .list(db, None)
@@ -210,6 +214,7 @@ async fn rule_channels(db: &PgPool, rule: &Rule, denied: &[String]) -> sqlx::Res
         .iter()
         .map(|c| c.id)
         .collect();
+    let seen = ids.clone();
     let ids: Vec<i32> = match rule.channel_id {
         _ if rule.any_channel => ids,
         Some(id) => ids.into_iter().filter(|i| *i == id).collect(),
@@ -218,14 +223,14 @@ async fn rule_channels(db: &PgPool, rule: &Rule, denied: &[String]) -> sqlx::Res
     let mut found = channels(db, &ids).await?;
     // The order the owner lists them in, so a repeat airs on their first one.
     found.sort_by_key(|c| ids.iter().position(|i| *i == c.id));
-    Ok(found)
+    Ok((seen, found))
 }
 
 async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
     let Some(who) = owner(&st.db, rule.user_id).await? else {
         return Ok(false);
     };
-    let channels = rule_channels(&st.db, rule, &who.denied).await?;
+    let (seen, channels) = rule_channels(&st.db, rule, &who.denied).await?;
     let now = Utc::now();
     let guide = guide_of(&st.db, &channels, now, now + AHEAD).await?;
     let mut airings: Vec<(&Channel, &Program)> = channels
@@ -245,15 +250,25 @@ async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
             continue;
         }
         let (series, episode) = keys_of(p);
+        // Only what the owner may see counts; a failed airing keeps its requesters from a second try.
         let known: Option<(i32, String)> = sqlx::query_as(
-            r#"SELECT id, state FROM livetv_recordings
+            r#"SELECT id, state FROM livetv_recordings r
                WHERE "seriesKey" = $1 AND CASE WHEN $2::text IS NULL THEN "startsAt" = $3 ELSE "episodeKey" = $2 END
-                 AND state <> 'failed'
+                 AND CASE
+                   WHEN state IN ('scheduled', 'recording') THEN "channelId" = ANY($4) AND "libraryId" = ANY($5)
+                   WHEN state IN ('importing', 'done') THEN "libraryId" = ANY($5)
+                   ELSE EXISTS (SELECT 1 FROM livetv_recording_requests q WHERE q."recordingId" = r.id
+                          AND q."userId" = $6 AND (q."left" OR (state = 'failed' AND "channelId" = $7 AND "startsAt" = $3)))
+                 END
                ORDER BY state IN ('scheduled', 'recording') DESC, id LIMIT 1"#,
         )
         .bind(series)
         .bind(episode)
         .bind(p.starts_at)
+        .bind(&seen)
+        .bind(&who.libraries)
+        .bind(rule.user_id)
+        .bind(ch.id)
         .fetch_optional(&st.db)
         .await?;
         let mut tx = st.db.begin().await?;
@@ -263,9 +278,20 @@ async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
             None if on_disk(&st.db, p).await? => continue,
             None => {
                 let pads = (rule.pad_before, rule.pad_after);
-                upsert(&mut tx, ch, p, &rule.media_type, pads, closed, library)
-                    .await?
-                    .0
+                let (id, new) =
+                    upsert(&mut tx, ch, p, &rule.media_type, pads, closed, library).await?;
+                if !new {
+                    let joined: Option<i32> = sqlx::query_scalar(
+                        r#"SELECT "libraryId" FROM livetv_recordings WHERE id = $1"#,
+                    )
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+                    if !joined.is_some_and(|l| who.libraries.contains(&l)) {
+                        continue;
+                    }
+                }
+                id
             }
         };
         if request_by_rule(&mut tx, id, rule).await? {
@@ -312,6 +338,18 @@ fn entry<'a>(p: &'a Program, key: &'a Option<String>) -> Entry<'a> {
 }
 
 async fn follow(st: &AppState, row: &Recording, p: &Program) -> sqlx::Result<bool> {
+    // On air: only its end may still move.
+    if row.state == "recording" {
+        let done = sqlx::query(
+            r#"UPDATE livetv_recordings SET "endsAt" = $2
+               WHERE id = $1 AND state = 'recording' AND "endsAt" IS DISTINCT FROM $2"#,
+        )
+        .bind(row.id)
+        .bind(p.ends_at)
+        .execute(&st.db)
+        .await?;
+        return Ok(done.rows_affected() > 0);
+    }
     let (_, episode) = keys_of(p);
     let done = sqlx::query(
         r#"UPDATE livetv_recordings SET "startsAt" = $2, "endsAt" = $3, title = $4, subtitle = $5,
@@ -364,57 +402,84 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
         let stays = guide
             .get(&r.channel_id.unwrap_or_default())
             .is_some_and(|g| {
-                g.iter()
-                    .any(|p| p.starts_at == r.starts_at && p.title == r.title)
+                g.iter().any(|p| {
+                    p.starts_at == r.starts_at
+                        && p.title == r.title
+                        && keys_of(p).1 == r.episode_key
+                })
             });
         !stays
     });
     let mut times: HashMap<i32, DateTime<Utc>> = rows.iter().map(|r| (r.id, r.starts_at)).collect();
+    let mut matched: HashSet<i32> = HashSet::new();
     let mut any = false;
-    for row in &rows {
-        let channel = row.channel_id.unwrap_or_default();
-        let Some(programmes) = guide.get(&channel) else {
+    // Until nothing moves: a slot one row leaves may be what another was waiting for.
+    loop {
+        let before = matched.len();
+        for row in &rows {
+            let channel = row.channel_id.unwrap_or_default();
+            let Some(programmes) = guide.get(&channel).filter(|_| !matched.contains(&row.id))
+            else {
+                continue;
+            };
+            let programmes: Vec<&Program> = programmes
+                .iter()
+                .filter(|p| {
+                    row.state != "recording"
+                        || (p.starts_at < row.ends_at && p.ends_at > row.starts_at)
+                })
+                .collect();
+            let keys: Vec<Option<String>> = programmes.iter().map(|p| keys_of(p).1).collect();
+            let entries: Vec<Entry> = programmes
+                .iter()
+                .zip(&keys)
+                .map(|(p, k)| entry(p, k))
+                .collect();
+            let taken: Vec<DateTime<Utc>> = rows
+                .iter()
+                .filter(|o| o.id != row.id && o.channel_id == row.channel_id)
+                .map(|o| times[&o.id])
+                .collect();
+            let me = Entry {
+                starts: row.starts_at,
+                title: &row.title,
+                episode_key: row.episode_key.as_deref(),
+            };
+            let Some(i) = recording::find(me, &entries, &taken) else {
+                continue;
+            };
+            matched.insert(row.id);
+            times.insert(row.id, programmes[i].starts_at);
+            match follow(st, row, programmes[i]).await {
+                Ok(m) => any |= m,
+                Err(e) => tracing::warn!("recording #{} not reconciled: {e}", row.id),
+            }
+        }
+        if matched.len() == before {
+            break;
+        }
+    }
+    // Only rules wanted it and the guide now shows something else there.
+    for row in rows
+        .iter()
+        .filter(|r| r.state == "scheduled" && !matched.contains(&r.id) && !by_hand.contains(&r.id))
+    {
+        let replaced = guide
+            .get(&row.channel_id.unwrap_or_default())
+            .is_some_and(|g| {
+                g.iter()
+                    .any(|p| p.starts_at < row.ends_at && p.ends_at > row.starts_at)
+            });
+        if !replaced {
             continue;
-        };
-        let keys: Vec<Option<String>> = programmes.iter().map(|p| keys_of(p).1).collect();
-        let entries: Vec<Entry> = programmes
-            .iter()
-            .zip(&keys)
-            .map(|(p, k)| entry(p, k))
-            .collect();
-        let taken: Vec<DateTime<Utc>> = rows
-            .iter()
-            .filter(|o| o.id != row.id && o.channel_id == row.channel_id)
-            .map(|o| times[&o.id])
-            .collect();
-        let me = Entry {
-            starts: row.starts_at,
-            title: &row.title,
-            episode_key: row.episode_key.as_deref(),
-        };
-        let moved = match recording::find(me, &entries, &taken) {
-            Some(i) => {
-                let p = &programmes[i];
-                times.insert(row.id, p.starts_at);
-                follow(st, row, p).await
-            }
-            // Only rules wanted it and the guide now shows something else there.
-            None if row.state == "scheduled"
-                && !by_hand.contains(&row.id)
-                && programmes
-                    .iter()
-                    .any(|p| p.starts_at < row.ends_at && p.ends_at > row.starts_at) =>
-            {
-                sqlx::query("DELETE FROM livetv_recordings WHERE id = $1 AND state = 'scheduled'")
-                    .bind(row.id)
-                    .execute(&st.db)
-                    .await
-                    .map(|d| d.rows_affected() > 0)
-            }
-            None => Ok(false),
-        };
-        match moved {
-            Ok(m) => any |= m,
+        }
+        let done =
+            sqlx::query("DELETE FROM livetv_recordings WHERE id = $1 AND state = 'scheduled'")
+                .bind(row.id)
+                .execute(&st.db)
+                .await;
+        match done {
+            Ok(d) => any |= d.rows_affected() > 0,
             Err(e) => tracing::warn!("recording #{} not reconciled: {e}", row.id),
         }
     }
