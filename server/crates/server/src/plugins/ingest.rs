@@ -490,6 +490,7 @@ pub async fn run(
             transfer,
             fallback_quality: r.fallback_quality.clone(),
             release_name: Some(r.source_label.clone()),
+            captured: false,
             force: false,
             uniquify_on_collision: false,
             replace_existing: true,
