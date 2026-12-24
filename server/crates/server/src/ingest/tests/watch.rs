@@ -1353,6 +1353,7 @@ async fn slow_two_part_transfer(
                 transfer: crate::ingest::transfer::Method::Copy,
                 fallback_quality: None,
                 release_name: None,
+                captured: false,
                 force: false,
                 uniquify_on_collision: false,
                 replace_existing: false,

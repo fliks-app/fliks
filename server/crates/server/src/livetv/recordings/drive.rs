@@ -1,8 +1,9 @@
 //! Makes the engine's recordings match the active rows (`livetv-recordings.md`, rule D5). One pass at a
 //! time; a `poke` during a pass runs another.
-use super::{Recording, changed};
+use super::{Recording, changed, import, library_for, notify};
 use crate::{
     engine::EngineError,
+    events::SseEvent,
     livetv::session::{self, HStream},
     settings,
     state::AppState,
@@ -33,6 +34,8 @@ pub struct State {
     poke: tokio::sync::Notify,
     /// The end each running recording was last told.
     ends: Mutex<HashMap<i32, DateTime<Utc>>>,
+    /// Recordings the engine left without a connection, beside a feed they could have joined.
+    shut: Mutex<HashSet<i32>>,
     /// Recordings taking a connection from viewers right now.
     taking: Mutex<HashSet<i32>>,
     /// How many takes ended: a listing made before one of them is out of date.
@@ -204,6 +207,7 @@ async fn run(
             tracing::warn!("recording #{}: {e}", row.id);
         }
     }
+    import::queue(st, listed).await?;
     let kept = stop_unwanted(st, listed).await?;
     remove_dirs(st, &kept).await?;
     let now = Utc::now();
@@ -318,6 +322,9 @@ pub async fn finish(st: &AppState, row: &Recording, reason: Option<&str>) -> sql
     st.livetv.recordings.drive.ends.lock_clean().remove(&row.id);
     if done.rows_affected() > 0 {
         changed(st);
+        if state == "failed" {
+            notify(st, row.id, false).await?;
+        }
     }
     Ok(done.rows_affected() > 0)
 }
@@ -350,7 +357,9 @@ async fn act(
             None if row.ends_at <= now => {
                 finish(st, row, Some("missed")).await?;
             }
-            None if due && playable && !taking => open(st, row, streams, slot, takes).await?,
+            None if due && playable && !taking => {
+                open(st, row, streams, slot, takes, false).await?
+            }
             None => {}
         }
         return Ok(());
@@ -369,7 +378,7 @@ async fn act(
         if now >= slot.ends {
             finish(st, row, None).await?;
         } else if !taking {
-            open(st, row, streams, slot, takes).await?;
+            open(st, row, streams, slot, takes, false).await?;
         }
         return Ok(());
     };
@@ -397,17 +406,23 @@ async fn act(
         update.ends_at_ms = Some(slot.ends.timestamp_millis() as f64);
     }
     let mut sent = None;
+    if snap.state != RecordingState::Retrying || snap.connection.is_some() {
+        drive.shut.lock_clean().remove(&row.id);
+    }
     if snap.state == RecordingState::Retrying && synced {
         let mut streams = streams;
         session::in_order(&mut streams);
         let live = &st.livetv.live;
         let vetoes = live.verdicts(row.id, &streams, grace(st).await?);
         // The engine found no free connection: stop it there and open again, taking one from viewers.
-        let shut_out =
-            snap.connection.is_none() && vetoes.iter().all(|v| *v) && !live.joinable(&streams);
+        // A shared feed may only hiccup: two passes in a row before its viewer is cut.
+        let shut_out = snap.connection.is_none()
+            && live.held_full(row.id, &streams)
+            && (!live.joinable(&streams) || !drive.shut.lock_clean().insert(row.id));
         if shut_out && !taking && live.has_victim(row.id, &streams) {
+            drive.shut.lock_clean().remove(&row.id);
             match st.engine.delete_live_recording(&snap.recording_id).await {
-                Ok(()) => return open(st, row, streams, slot, takes).await,
+                Ok(()) => return open(st, row, streams, slot, takes, true).await,
                 Err(e) => tracing::warn!("recording #{} not stopped: {e}", row.id),
             }
         }
@@ -462,9 +477,19 @@ async fn staging(st: &AppState, row: &Recording) -> sqlx::Result<Option<String>>
     if let Some(dir) = &row.staging_dir {
         return Ok(Some(dir.clone()));
     }
+    // A sweep that restricted the row may have found no restricted library set yet.
+    let mut library = row.library_id;
+    if library.is_none() {
+        library = library_for(&st.db, row.restricted, &row.media_type).await?;
+        sqlx::query(r#"UPDATE livetv_recordings SET "libraryId" = $2 WHERE id = $1"#)
+            .bind(row.id)
+            .bind(library)
+            .execute(&st.db)
+            .await?;
+    }
     let folder: Option<String> =
         sqlx::query_scalar(r#"SELECT path FROM library_default_folders WHERE "libraryId" = $1"#)
-            .bind(row.library_id)
+            .bind(library)
             .fetch_optional(&st.db)
             .await?;
     Ok(folder.map(|f| format!("{}/{DIR}/{}", f.trim_end_matches('/'), row.id)))
@@ -492,6 +517,8 @@ async fn open(
     mut streams: Vec<HStream>,
     slot: &Slot,
     takes: u64,
+    // The engine already failed to get a connection, whatever feed it might have joined.
+    shut_out: bool,
 ) -> sqlx::Result<()> {
     let drive = &st.livetv.recordings.drive;
     if !drive.synced.load(Ordering::Acquire) {
@@ -508,7 +535,12 @@ async fn open(
         return Ok(());
     };
     let Some(dir) = staging(st, &row).await? else {
-        finish(st, &row, Some("no_library")).await?;
+        let reason = if row.restricted {
+            "restricted"
+        } else {
+            "no_library"
+        };
+        finish(st, &row, Some(reason)).await?;
         return Ok(());
     };
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {
@@ -534,7 +566,7 @@ async fn open(
     let channel = row.channel_id.unwrap_or_default();
     let live = &st.livetv.live;
     let vetoes = live.reserve(&token, row.id, channel, &streams, grace);
-    let full = vetoes.iter().all(|v| *v) && !live.joinable(&streams);
+    let full = vetoes.iter().all(|v| *v) && (shut_out || !live.joinable(&streams));
     let open = Open {
         row,
         streams,
@@ -564,8 +596,17 @@ async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
     let id = open.row.id;
     let mut reading = false;
     for pipe in &pipes {
+        // Read first: the engine ends the sessions while it answers.
+        let watching = st.livetv.live.watching(pipe);
         match st.engine.delete_live_pipe(pipe, "recording").await {
-            Ok(()) => session::events::release(&st, pipe, "recording").await,
+            Ok(()) => {
+                for (session_id, user) in watching {
+                    let reason = "recording".to_owned();
+                    st.hub
+                        .emit_to_user(user, SseEvent::LivetvSessionEnded { session_id, reason });
+                }
+                session::events::release(&st, pipe, "recording").await;
+            }
             Err(e) => {
                 tracing::warn!("recording #{id}: viewers not ended: {e}");
                 reading = true;
@@ -597,6 +638,9 @@ async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
     let drive = &st.livetv.recordings.drive;
     drive.takes.fetch_add(1, Ordering::AcqRel);
     drive.taking.lock_clean().remove(&id);
+    poke(&st);
+    // A take ending beside this one may still be in its grace: look again once it is over.
+    tokio::time::sleep(Duration::from_secs_f64(grace.max(0.0))).await;
     poke(&st);
 }
 

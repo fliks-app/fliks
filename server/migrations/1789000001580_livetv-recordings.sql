@@ -54,6 +54,7 @@ CREATE TABLE "livetv_recordings" (
   "bytes" bigint NOT NULL DEFAULT 0,
   "mediaId" integer,
   "mediaFileId" integer,
+  "mediaFileIds" integer[] NOT NULL DEFAULT '{}',
   CONSTRAINT "PK_livetv_recordings" PRIMARY KEY ("id"),
   CONSTRAINT "FK_livetv_recordings_channel" FOREIGN KEY ("channelId") REFERENCES "livetv_channels"("id") ON DELETE SET NULL,
   CONSTRAINT "FK_livetv_recordings_library" FOREIGN KEY ("libraryId") REFERENCES "libraries"("id") ON DELETE SET NULL,
@@ -75,6 +76,7 @@ CREATE TABLE "livetv_recording_requests" (
   "ruleId" integer,
   "kind" text NOT NULL CONSTRAINT "CK_livetv_recording_requests_kind" CHECK ("kind" IN ('hand', 'rule', 'keep')),
   "left" boolean NOT NULL DEFAULT false,
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT "FK_livetv_recording_requests_recording" FOREIGN KEY ("recordingId") REFERENCES "livetv_recordings"("id") ON DELETE CASCADE,
   CONSTRAINT "FK_livetv_recording_requests_user" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL,
   CONSTRAINT "FK_livetv_recording_requests_rule" FOREIGN KEY ("ruleId") REFERENCES "livetv_recording_rules"("id") ON DELETE SET NULL

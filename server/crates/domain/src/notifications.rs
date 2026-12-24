@@ -8,7 +8,7 @@ pub const TYPES: [&str; 6] = ["discord", "slack", "webhook", "gotify", "ntfy", "
 pub const BUILTIN: &str = "fliks-relay";
 
 /// `NOTIFICATION_EVENTS`, in vocabulary order.
-pub const EVENTS: [&str; 25] = [
+pub const EVENTS: [&str; 27] = [
     "request.created",
     "request.approved",
     "request.declined",
@@ -27,6 +27,8 @@ pub const EVENTS: [&str; 25] = [
     "livetv.account_expiring",
     "livetv.account_expired",
     "livetv.adult_guard_failed",
+    "livetv.recording_completed",
+    "livetv.recording_failed",
     "media.leaving_soon",
     "media.cleaned_up",
     "optimize.completed",
@@ -118,6 +120,8 @@ pub fn format_message(event: &str, payload: &Map<String, Value>) -> String {
             "Live TV source \"{}\" adult-group restriction pass failed",
             src()
         ),
+        "livetv.recording_completed" => format!("Recording ready: {title}"),
+        "livetv.recording_failed" => format!("Recording failed: {title}"),
         "media.leaving_soon" => {
             let left = match payload.get("daysLeft").and_then(Value::as_i64) {
                 Some(1) => " (1 day)".to_owned(),

@@ -15,6 +15,7 @@ use fliks_domain::{
 };
 
 /// Rules 82-87 under the media's lock.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn link_files(
     st: &AppState,
     d: &RelinkDto,
@@ -23,6 +24,7 @@ pub(super) async fn link_files(
     folder: &str,
     created: bool,
     unmatched_key: Option<&str>,
+    ids: &mut Vec<i32>,
 ) -> Result<(i64, i64, Vec<String>), AppError> {
     if let Some(l) = media.library_id
         && l != d.library_id
@@ -32,7 +34,7 @@ pub(super) async fn link_files(
     let guard = st.ingest.media.lock(media.id).await;
     let (mut errors, mut slot) = (vec![], false);
     let moved = if d.reorganize || d.transfer.is_some() {
-        relink_moved(st, &guard, d, lib, media, &mut errors, &mut slot).await
+        relink_moved(st, &guard, d, lib, media, &mut errors, &mut slot, ids).await
     } else {
         relink_in_place(st, &guard, d, lib, media, folder, &mut errors, &mut slot)
             .await
@@ -66,6 +68,7 @@ pub(super) async fn link_files(
     Ok((linked, present, errors))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn relink_moved(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
@@ -74,6 +77,7 @@ async fn relink_moved(
     media: &MediaRow,
     errors: &mut Vec<String>,
     slot: &mut bool,
+    ids: &mut Vec<i32>,
 ) -> Result<(i64, i64), AppError> {
     let (mut linked, mut present) = (0i64, 0i64);
     let mut kept = vec![];
@@ -99,6 +103,11 @@ async fn relink_moved(
             .collect();
         let (eps, created) = resolve_episodes(st, &mut slots, media.id, &paths).await?;
         *slot |= created;
+        // Before the files are named after their episode.
+        if let Some((title, aired)) = &d.new_title {
+            let ids: Vec<i32> = eps.iter().flatten().filter_map(|e| e.0).collect();
+            super::recorded::name_new(&st.db, &ids, title, *aired).await?;
+        }
         eps
     } else {
         vec![Some((None, None)); kept.len()]
@@ -124,12 +133,15 @@ async fn relink_moved(
             lib,
             entries,
             d.transfer.unwrap_or(Method::Move),
-            d.transfer.is_none(),
+            d.transfer.is_none() || d.uniquify,
+            d.release_name.as_deref(),
+            d.captured,
         )
         .await?;
-        linked = r.0;
+        linked = r.0.len() as i64;
         present = r.1;
         errors.extend(r.2);
+        ids.extend(r.0);
     }
     Ok((linked, present))
 }
@@ -309,6 +321,7 @@ async fn drop_unmatched_if_empty(st: &AppState, media_id: i32, key: &str) -> Res
 }
 
 /// `confirmImport` (rule 92); the caller holds the media's lock.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn confirm_import(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
@@ -317,8 +330,10 @@ pub(super) async fn confirm_import(
     entries: Vec<(String, Option<i32>, &'static str)>,
     method: Method,
     uniquify: bool,
-) -> Result<(i64, i64, Vec<String>), AppError> {
-    let (mut imported, mut present, mut errors) = (0i64, 0i64, vec![]);
+    release_name: Option<&str>,
+    captured: bool,
+) -> Result<(Vec<i32>, i64, Vec<String>), AppError> {
+    let (mut imported, mut present, mut errors) = (vec![], 0i64, vec![]);
     let formats = naming_formats(&st.db).await?;
     let mut book_files: Vec<library::File> = vec![];
     for (path, episode_id, quality) in entries {
@@ -380,16 +395,31 @@ pub(super) async fn confirm_import(
             book_files.push(file);
             continue;
         }
-        let r = ingest_files(st, guard, media_id, vec![file], method, quality, uniquify).await;
+        let r = ingest_files(
+            st,
+            guard,
+            media_id,
+            vec![file],
+            method,
+            quality,
+            uniquify,
+            release_name,
+            captured,
+        )
+        .await;
         tally(st, &name, r, &mut imported, &mut present, &mut errors);
     }
     if !book_files.is_empty() {
-        let r = ingest_files(st, guard, media_id, book_files, method, "", uniquify).await;
+        let r = ingest_files(
+            st, guard, media_id, book_files, method, "", uniquify, None, false,
+        )
+        .await;
         tally(st, "files", r, &mut imported, &mut present, &mut errors);
     }
     Ok((imported, present, errors))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn ingest_files(
     st: &AppState,
     guard: &tokio::sync::OwnedMutexGuard<()>,
@@ -398,16 +428,19 @@ async fn ingest_files(
     method: Method,
     quality: &str,
     uniquify: bool,
+    release_name: Option<&str>,
+    captured: bool,
 ) -> Result<library::Outcome, String> {
     library::ingest(
         st,
         guard,
         library::Request {
+            captured,
             media_id,
             files,
             transfer: method,
             fallback_quality: Some(quality.to_owned()),
-            release_name: None,
+            release_name: release_name.map(str::to_owned),
             force: false,
             uniquify_on_collision: uniquify,
             replace_existing: false,
@@ -421,13 +454,13 @@ fn tally(
     st: &AppState,
     name: &str,
     r: Result<library::Outcome, String>,
-    imported: &mut i64,
+    imported: &mut Vec<i32>,
     present: &mut i64,
     errors: &mut Vec<String>,
 ) {
     match r {
         Ok(o) => {
-            *imported += o.imported.len() as i64;
+            imported.extend(o.imported.iter().map(|i| i.file_id));
             *present += o.already_present.len() as i64;
             errors.extend(
                 [&o.errors, &o.refused, &o.retry]
@@ -556,7 +589,8 @@ async fn via_imdb(
 /// `findOrImportIdentified` (rule 78): the media of the pick, created when the library has none.
 pub(super) async fn find_or_import(
     st: &AppState,
-    a: &Authed,
+    a: Option<&Authed>,
+    user: i32,
     d: &RelinkDto,
 ) -> Result<(MediaRow, bool), AppError> {
     let raw = d.external_id.clone().unwrap_or_default();
@@ -569,7 +603,12 @@ pub(super) async fn find_or_import(
     let on_edition = |ns: Namespace| {
         d.media_type == MediaKind::Book && matches!(ns, Namespace::Core(_)) && !ns.is_unique()
     };
-    let vis = crate::libraries::visibility(&st.db, a).await?;
+    let vis = match a {
+        Some(a) => crate::libraries::visibility(&st.db, a).await?,
+        None => crate::libraries::Visibility::in_libs(
+            crate::libraries::library_ids_of(&st.db, user, true).await?,
+        ),
+    };
     let lookup = async |ns: Namespace, ext: &str| -> Result<Option<MediaRow>, AppError> {
         let id = if on_edition(ns) {
             match held(&st.db, ns, ext, &[], None).await? {
@@ -619,13 +658,15 @@ pub(super) async fn find_or_import(
     let wants = disk_wants(d);
     let imported = async {
         let target =
-            mw::resolve_target(st, a, d.media_type, Some(d.library_id), d.folder_id).await?;
+            mw::resolve_target_in(st, &vis.libs, d.media_type, Some(d.library_id), d.folder_id)
+                .await?;
         let creation = mw::Creation {
+            monitored: d.monitored,
             kind: d.media_type,
             id: (ns, &ext),
             target: &target,
             profiles: (d.quality_profile_id, d.language_profile_id),
-            user: Some(a.user.id),
+            user: Some(user),
             links: vec![],
             seasons: None,
             follow_new_seasons: None,

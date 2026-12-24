@@ -903,6 +903,7 @@ async fn folder_relocation_and_ingest_exclude_each_other(pool: PgPool) {
             transfer: fliks_server::ingest::transfer::Method::Copy,
             fallback_quality: None,
             release_name: None,
+            captured: false,
             force: false,
             uniquify_on_collision: false,
             replace_existing: false,

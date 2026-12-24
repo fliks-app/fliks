@@ -1,5 +1,7 @@
 //! Recordings against a real database and a fake engine: the drive, the guide, the rules and the routes.
 use super::{Recording, drive, find, schedule};
+
+mod import;
 use crate::engine::testkit::{ok, status};
 use crate::livetv::session::{self, Caps, Who};
 use crate::livetv::tests::{Ctx, call, channel, ctx, source, stream, viewer};
@@ -51,7 +53,7 @@ async fn library(pool: &PgPool, name: &str, kind: &str, folder: &str) -> i32 {
     .fetch_one(pool)
     .await
     .unwrap();
-    sqlx::query(r#"INSERT INTO library_default_folders ("libraryId", path) VALUES ($1, $2)"#)
+    sqlx::query(r#"INSERT INTO library_folders ("libraryId", path) VALUES ($1, $2)"#)
         .bind(id)
         .bind(folder)
         .execute(pool)
@@ -370,6 +372,59 @@ async fn a_recording_the_engine_leaves_without_a_connection_takes_one(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_viewer_on_the_recorded_channel_gives_way_on_the_second_pass(pool: PgPool) {
+    let w = world(pool).await;
+    let id = w.running().await;
+    assert!(w.open(w.a, "s1", SELF).await.is_ok());
+    let recording = w.posted()[0]["capacityToken"].clone();
+    let viewer = session::peek(&w.c.st)
+        .1
+        .into_iter()
+        .find(|h| recording != h.0.as_str())
+        .expect("the viewer's hold")
+        .0;
+    let fed = serde_json::from_value(
+        json!({"type": "LiveAttempt", "capacityToken": viewer, "upstream": 0,
+        "upstreamUrl": "http://h/a.ts", "upstreamPriority": 0, "connection": "c0"}),
+    )
+    .unwrap();
+    session::events::on_event(&w.c.st, &fed).await;
+    let pipe = format!("/v1/live/pipes/{viewer}");
+    w.c.fake.script("DELETE", &pipe, vec![status(200)]);
+    let snap = json!({"recordingId": id.to_string(), "channelId": w.a.to_string(),
+        "capacityToken": recording, "connection": null, "upstream": 0, "upstreamUrl": "http://h/a.ts",
+        "upstreamPriority": 0, "tags": {}, "state": "retrying", "reason": null, "parts": 1, "bytes": 0.0});
+    w.c.fake.script("GET", LIST, vec![ok(json!([snap]))]);
+    w.pass().await;
+    assert!(w.c.fake.seen("DELETE", &pipe).is_empty(), "one hiccup");
+    w.pass().await;
+    for _ in 0..100 {
+        if w.posted().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(w.c.fake.seen("DELETE", &pipe).len(), 1);
+    assert_eq!(w.posted().len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_user_with_cancelled_requests_of_both_kinds_can_be_deleted(pool: PgPool) {
+    let w = world(pool).await;
+    let (_, admin) = viewer(&w.c, "admin", true).await;
+    let starts = w.programme("a", 60, 30, "Show").await;
+    let id = w.record(w.a, starts).await;
+    let (s, v) = w.rule(w.a, starts).await;
+    assert_eq!(s, 201, "{v}");
+    let url = format!("/api/livetv/recordings/{id}");
+    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    let url = format!("/api/users/{}", w.uid);
+    let (s, v) = call(&w.c.app, "DELETE", &url, &admin, None).await;
+    assert_eq!(s, 200, "{v}");
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_recordings_starting_together_take_two_viewers(pool: PgPool) {
     let w = world(pool).await;
     sqlx::query(r#"UPDATE livetv_sources SET "maxStreams" = 2 WHERE id = $1"#)
@@ -575,6 +630,11 @@ async fn an_end_the_event_stream_missed_is_read_from_the_list(pool: PgPool) {
     let w = world(pool).await;
     let id = w.running().await;
     w.part(id).await;
+    sqlx::query(r#"UPDATE livetv_recordings SET "startsAt" = now() - interval '1 hour', "endsAt" = now() - interval '30 minutes' WHERE id = $1"#)
+        .bind(id)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
     w.lists(id, "ended", Some("completed"));
     w.pass().await;
     assert_eq!(w.row(id).await.state, "importing");

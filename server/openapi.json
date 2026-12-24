@@ -2501,6 +2501,110 @@
         }
       }
     },
+    "/api/livetv/recording-rules": {
+      "get": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "list_rules",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "create_rule",
+        "responses": {
+          "200": {},
+          "201": {}
+        }
+      }
+    },
+    "/api/livetv/recording-rules/{id}": {
+      "delete": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "remove_rule",
+        "responses": {
+          "200": {}
+        }
+      },
+      "patch": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "update_rule",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/livetv/recordings": {
+      "get": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "create",
+        "responses": {
+          "200": {},
+          "201": {}
+        }
+      }
+    },
+    "/api/livetv/recordings/{id}": {
+      "delete": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "remove",
+        "responses": {
+          "200": {}
+        }
+      },
+      "patch": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "update",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/livetv/recordings/{id}/retry": {
+      "post": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "retry",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/livetv/recordings/{id}/stop": {
+      "post": {
+        "tags": [
+          "livetv::recordings::routes"
+        ],
+        "operationId": "stop",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/livetv/sessions/{sessionId}": {
       "delete": {
         "tags": [

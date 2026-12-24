@@ -84,5 +84,23 @@ pub fn kinds() -> Vec<Kind> {
         },
         ..base("LiveTvGuideSync")
     };
-    vec![source, guide]
+    let import = Kind {
+        body: Some(|ctx| async move { livetv::recordings::import::run(&ctx).await }.boxed()),
+        on_end: Some(|st, ended| {
+            async move { livetv::recordings::import::ended(&st, ended).await }.boxed()
+        }),
+        dedupe: |p| p["recordingId"].as_i64().map(|i| format!("recording:{i}")),
+        dup: Duplicates {
+            tick: Dup::Ignore,
+            route: Dup::Ignore,
+            running: Dup::Ignore,
+        },
+        priority: band::NORMAL,
+        legacy_producer: false,
+        stoppable: false,
+        exemption: Exemption::Always,
+        retry_delays: livetv::recordings::import::RETRIES,
+        ..base("LiveTvRecordingImport")
+    };
+    vec![source, guide, import]
 }

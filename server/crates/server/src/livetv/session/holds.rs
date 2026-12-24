@@ -131,6 +131,15 @@ impl Live {
         self.lock().verdicts(recording, streams, grace)
     }
 
+    /// Whether open connections alone fill every upstream: a release in its grace frees itself.
+    pub fn held_full(&self, recording: i32, streams: &[HStream]) -> bool {
+        let g = self.lock();
+        streams.iter().all(|s| {
+            let held = g.connections_without(s.source.id, Some(recording));
+            usize::try_from(s.source.max_streams).is_ok_and(|max| max > 0 && held >= max)
+        })
+    }
+
     /// Verdict and pending hold in one critical section, replacing any hold the recording had.
     pub fn reserve(
         &self,
@@ -182,6 +191,16 @@ impl Live {
     pub fn joinable(&self, streams: &[HStream]) -> bool {
         let g = self.lock();
         streams.iter().any(|s| g.feeds(s))
+    }
+
+    /// The sessions watching a pipe, with who watches.
+    pub fn watching(&self, token: &str) -> Vec<(String, i32)> {
+        self.lock()
+            .viewers
+            .iter()
+            .filter(|(_, v)| v.capacity_token == token)
+            .filter_map(|(id, v)| Some((id.to_string(), v.user_id?)))
+            .collect()
     }
 
     /// Whether there is a viewers' connection `take_victim` could give the recording.

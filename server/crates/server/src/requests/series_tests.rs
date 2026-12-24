@@ -1196,6 +1196,7 @@ async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: Pg
     let made = create_book_from(
         &c.st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Book,
             id: (plugin(), "3"),
             target: &target,
@@ -1214,6 +1215,7 @@ async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: Pg
     let again = create_book_from(
         &c.st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Book,
             id: (plugin(), "3"),
             target: &target,

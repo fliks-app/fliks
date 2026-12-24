@@ -107,7 +107,7 @@ The hub and registry are in-memory: no SQL. Audience resolution for media-scoped
 
 ## Events
 
-### Wire events (`SseEvent`, 55 named types + `ping` + `plugin.<id>.<type>`)
+### Wire events (`SseEvent`, 56 named types + `ping` + `plugin.<id>.<type>`)
 
 Audience legend: B = broadcast to every connection; U(x) = connections of user x (+household hook for the three `remote.*` types); Us(list) = connections of those users; C = one connection. Payload types are TypeScript-style; `?` = may be absent on the wire.
 
@@ -178,12 +178,13 @@ Audience legend: B = broadcast to every connection; U(x) = connections of user x
 | 51 | `party.programme` | C (members) | `{partyId, rev, item: PartyItem|null}` (`watch-party.md`) |
 | 52 | `party.proposals` | Us(owner + guests), one payload each | `{partyId, proposals: {id, item: PartyItem, proposedBy, upvoterIds, downvoterIds}[]}` (`watch-party.md`, Proposals) |
 | 53b | `livetv.recordings.changed` | `LiveTv` scope (users with `livetv.read`) | `{}` (`livetv-recordings.md`; clients refetch) |
+| 53c | `livetv.session.ended` | U(the viewer) | `{sessionId: string, reason: 'recording'}` (`livetv-recordings.md` rule 9) |
 | 53a | `task.changed` | settings readers and `Manage Library` holders (`Settings` scope plus the library permission), debounced 250 ms, also when a global pause ends | `{}` (`tasks.md`; clients refetch `/api/tasks`) |
 | 53 | `pairing.cancelled` | U(hinted user, none without `userId`) | `{userId: number, pairingId: string}` |
 | 40c | `request.changed` | Us(the requester, the request's watchers, every user who can manage requests) | `{requestId: number, status: string, kind: 'add'|'delete'}` (`requests.md` rule 54): a request was created or changed status; a hint to refetch, the status read after the write |
 | 40d | `karaoke.request_changed` | Us(the requester, plus the party's owner and guests with `partyId`) | The `KaraokeRequest` of `karaoke.md` rule 44 at the top level: `{id: number, partyId: number|null, itemId: number|null, mediaId: number|null, title: string, artist: string|null, by: {userId, username}, state: 'searching'|'approval'|'downloading'|'preparing'|'ready'|'failed'|'cancelled', progress: number|null, error: string|null, warning: 'no_lyrics'|'no_stems'|null, approvalId: number|null, source: object, createdAt: string}`; on every state change and on progress at most once a second |
 
-Row 37 is two wire types and row 2 (`ping`) and row 40 are not in the `SseEvent` union, so the table lists 56 of the 77 `SseEvent` types (`subtitle.sync_failed` has no row; the union writes the three `social.followed|follow_request|follow_accepted` as one member at); the round-trip test holds one sample of each of the 77. All `*.started/completed/failed/progress` rows are fire-and-forget; none is retried.
+Row 37 is two wire types and row 2 (`ping`) and row 40 are not in the `SseEvent` union, so the table lists 57 of the 78 `SseEvent` types (`subtitle.sync_failed` has no row; the union writes the three `social.followed|follow_request|follow_accepted` as one member at); the round-trip test holds one sample of each of the 78. All `*.started/completed/failed/progress` rows are fire-and-forget; none is retried.
 
 `RemoteCommandAction` = `'load'|'play'|'pause'|'playpause'|'stop'|'seek'|'volume'|'mute'|'next'|'prev'|'shuffle'|'repeat'|'queue'|'enqueue'|'audio'|'subtitle'|'quality'|'browse'`; all absolute except `playpause`, `next` and `prev`.
 

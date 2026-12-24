@@ -630,15 +630,21 @@ async fn sweep_in(st: &AppState) -> sqlx::Result<bool> {
     }
     // Once restricted, a recording stays so.
     let restricted: Vec<String> = restricted_groups(&st.db).await?.into_iter().collect();
-    let marked = sqlx::query(
-        r#"UPDATE livetv_recordings r SET restricted = true FROM livetv_channels c
-           WHERE c.id = r."channelId" AND r.state IN ('scheduled', 'recording') AND NOT r.restricted
-             AND lower(btrim(c."groupName")) = ANY($1)"#,
-    )
-    .bind(restricted)
-    .execute(&st.db)
-    .await?;
-    Ok(!lost.is_empty() || marked.rows_affected() > 0)
+    let mut marked = 0;
+    for media_type in ["movie", "series"] {
+        marked += sqlx::query(
+            r#"UPDATE livetv_recordings r SET restricted = true, "libraryId" = $3 FROM livetv_channels c
+               WHERE c.id = r."channelId" AND r.state IN ('scheduled', 'recording') AND NOT r.restricted
+                 AND r."mediaType" = $2 AND lower(btrim(c."groupName")) = ANY($1)"#,
+        )
+        .bind(&restricted)
+        .bind(media_type)
+        .bind(library_for(&st.db, true, media_type).await?)
+        .execute(&st.db)
+        .await?
+        .rows_affected();
+    }
+    Ok(!lost.is_empty() || marked > 0)
 }
 
 /// Requesters who are gone, disabled, without `livetv.read` or denied the group leave their rows.
@@ -711,7 +717,7 @@ pub async fn forget_user(c: &mut PgConnection, user: i32) -> sqlx::Result<()> {
     .bind(user)
     .fetch_all(&mut *c)
     .await?;
-    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'keep', "userId" = NULL, "ruleId" = NULL WHERE "userId" = $1"#)
+    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = CASE WHEN "left" THEN kind ELSE 'keep' END, "userId" = NULL, "ruleId" = NULL WHERE "userId" = $1"#)
         .bind(user)
         .execute(&mut *c)
         .await?;
@@ -729,7 +735,7 @@ pub async fn forget_rule(c: &mut PgConnection, rule: i32) -> sqlx::Result<()> {
     .bind(rule)
     .execute(&mut *c)
     .await?;
-    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'keep', "ruleId" = NULL WHERE "ruleId" = $1"#)
+    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'keep', "ruleId" = NULL WHERE "ruleId" = $1 AND NOT "left""#)
         .bind(rule)
         .execute(&mut *c)
         .await?;

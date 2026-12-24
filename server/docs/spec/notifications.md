@@ -24,7 +24,7 @@ Scope: connections CRUD (the built-in `fliks-relay` connection included, rules 3
 ### A. Entity, vocabulary, validation
 
 1. Table `notification_connections` (also holds the built-in row of rule 30): `id`, `createdAt`, `updatedAt`, `name` varchar, `type` varchar, `settings` jsonb (default `{}`), `events` jsonb array (default `[]`), `enabled` boolean (default true), `lastSentAt`, `lastError`, `lastErrorAt` (null until a send).
-2. Vocabulary (`NOTIFICATION_EVENTS`, 25, in this order): `request.created`, `request.approved`, `request.declined`, `request.processing`, `request.available`, `request.delete.created`, `request.delete.approved`, `request.delete.declined`, `grab.started`, `download.complete`, `health.issue`, `subtitle.downloaded`, `subtitle.upgraded`, `subtitle.failed`, `subtitle.synced`, `livetv.account_expiring`, `livetv.account_expired`, `livetv.adult_guard_failed`, `media.leaving_soon`, `media.cleaned_up`, `optimize.completed`, `optimize.failed`, `health.corrupt`, `problem.created`, `problem.resolved`. Types (`NOTIFICATION_TYPES`): `discord`, `slack`, `webhook`, `gotify`, `ntfy`, `apprise`; the built-in type `fliks-relay` is stored only (rules 30 to 36) and is not creatable. Validation: `name` string; `type` one of the types; `settings` object + endpoint constraint (rule 4); `events` optional array of vocabulary names; `enabled` optional boolean. An unknown event is a 400 (`each value in events must be one of the following values: <25 values joined ", ">`, free-text validation message).
+2. Vocabulary (`NOTIFICATION_EVENTS`, 27, in this order): `request.created`, `request.approved`, `request.declined`, `request.processing`, `request.available`, `request.delete.created`, `request.delete.approved`, `request.delete.declined`, `grab.started`, `download.complete`, `health.issue`, `subtitle.downloaded`, `subtitle.upgraded`, `subtitle.failed`, `subtitle.synced`, `livetv.account_expiring`, `livetv.account_expired`, `livetv.adult_guard_failed`, `livetv.recording_completed`, `livetv.recording_failed`, `media.leaving_soon`, `media.cleaned_up`, `optimize.completed`, `optimize.failed`, `health.corrupt`, `problem.created`, `problem.resolved`. Types (`NOTIFICATION_TYPES`): `discord`, `slack`, `webhook`, `gotify`, `ntfy`, `apprise`; the built-in type `fliks-relay` is stored only (rules 30 to 36) and is not creatable. Validation: `name` string; `type` one of the types; `settings` object + endpoint constraint (rule 4); `events` optional array of vocabulary names; `enabled` optional boolean. An unknown event is a 400 (`each value in events must be one of the following values: <27 values joined ", ">`, free-text validation message).
 3. `GET /api/notifications/events` = the whole vocabulary, same order. `health.issue` is dispatched by the health job (`system.md` rules 43-50) on each error that opens (`state: 'broken'`) or closes (`state: 'fixed'`) and by the test route.
 4. Endpoint key per type (`ENDPOINT_KEY`): `discord`, `slack` → `settings.webhookUrl`; `webhook`, `gotify`, `ntfy`, `apprise` → `settings.url`. Constraint: the endpoint (for `url` types either `url` or `webhookUrl`, `url` winning when truthy) trimmed must match `/^https?:\/\//i`, else 400 message `<type> requires settings.<url|webhookUrl> to be an http(s) URL` (e.g. `ntfy requires settings.url to be an http(s) URL`); a blank or scheme-less endpoint fails; an unknown `type` is rejected by the type check, not by this constraint.
 
@@ -74,6 +74,8 @@ Scope: connections CRUD (the built-in `fliks-relay` connection included, rules 3
 | `subtitle.synced` | `Subtitle synced [<lang>]` (no title) | `language` |
 | `livetv.account_expiring` | `Live TV source "<src>" account expires soon` | `sourceName` |
 | `livetv.account_expired` | `Live TV source "<src>" account has expired` | `sourceName` |
+| `livetv.recording_completed` | `Recording ready: <title>` | `title` |
+| `livetv.recording_failed` | `Recording failed: <title>` | `title` |
 | `livetv.adult_guard_failed` | `Live TV source "<src>" adult-group restriction pass failed` | `sourceName` |
 | `media.leaving_soon` | `Leaving soon: <title>[ S<ss>[E<ee>]]`, then ` (<n> days)` when `daysLeft` is an integer (`1 day` for 1) | `title`, `seasonNumber`, `episodeNumber`, `daysLeft` |
 | `media.cleaned_up` | `Cleaned up: <title>[ S<ss>[E<ee>]]` | `title`, `seasonNumber`, `episodeNumber` |
@@ -105,6 +107,7 @@ Scope: connections CRUD (the built-in `fliks-relay` connection included, rules 3
 | `subtitle.failed` | `{title, language, error}` |
 | `subtitle.upgraded` | `{title (may be undefined), language, oldScore, newScore, provider}` |
 | `subtitle.synced` | `{language, subtitleId}` |
+| `livetv.recording_completed` / `livetv.recording_failed` | `{title, subtitle: string\|null, channelName, reason: string\|null}` (`livetv-recordings.md`) |
 | `livetv.account_expired` / `livetv.account_expiring` | `{sourceName, expiresAt: ISO\|null}` (only on state transition) |
 | `livetv.adult_guard_failed` | `{sourceName}` |
 | `media.leaving_soon` | `{title, mediaId, deleteAt, daysLeft}` plus `seasonNumber` (and `episodeNumber`) for a season (episode) scope |

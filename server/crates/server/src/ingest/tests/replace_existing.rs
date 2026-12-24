@@ -20,6 +20,7 @@ async fn bring(c: &Ctx, m: i32, src: &Path) -> library::Outcome {
             transfer: Method::Copy,
             fallback_quality: None,
             release_name: Some("Movie.2020.1080p.WEB-DL-GRP".into()),
+            captured: false,
             force: false,
             uniquify_on_collision: false,
             replace_existing: true,

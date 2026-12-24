@@ -45,6 +45,7 @@ pub(crate) async fn import_comic(
     let media = create_comic_from(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Comic,
             id: (ns, &id),
             target: &target,

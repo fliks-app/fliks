@@ -41,6 +41,8 @@ pub struct Request {
     pub transfer: Method,
     pub fallback_quality: Option<String>,
     pub release_name: Option<String>,
+    /// A recording: its `release_name` states a quality, nothing was downloaded.
+    pub captured: bool,
     pub force: bool,
     pub uniquify_on_collision: bool,
     pub replace_existing: bool,
@@ -288,7 +290,7 @@ pub async fn ingest(
         season_number: one.and_then(|i| i.season_number).map(i64::from),
         episode_number: one.and_then(|i| i.episode_number).map(i64::from),
         episodes,
-        source: if req.release_name.is_some() {
+        source: if req.release_name.is_some() && !req.captured {
             ImportSource::Download
         } else {
             ImportSource::Disk
@@ -810,6 +812,16 @@ impl Ctx<'_> {
         })
         .await
         .unwrap_or(false);
+        let mut at_dest = at_dest;
+        // A source already under a numbered name there stays, when the plain name is taken.
+        if !at_dest
+            && self.req.uniquify_on_collision
+            && numbered(&file_name(&src), &base, &ext)
+            && src.parent().is_some_and(|p| fsx::same_dir(p, &dir))
+            && self.collides(&dir, &file).await?
+        {
+            (file, at_dest) = (file_name(&src), true);
+        }
         let src_size = tokio::fs::metadata(&src).await.map_or(0, |m| m.len());
         let mut unchanged_scan = None;
         if !at_dest {
@@ -1114,6 +1126,18 @@ impl Ctx<'_> {
         };
         // The row, its items and its follow-ups commit together (D1).
         let mut tx = self.st.db.begin().await.map_err(|e| e.to_string())?;
+        // An overwritten file is no longer the recording's, so retention never deletes it.
+        sqlx::query(
+            r#"UPDATE livetv_recordings r SET "mediaFileId" = NULLIF(r."mediaFileId", f.id),
+                 "mediaFileIds" = array_remove(r."mediaFileIds", f.id)
+               FROM media_files f
+               WHERE f."folderId" = $1 AND f."relativePath" = $2 AND f.id = ANY(r."mediaFileIds")"#,
+        )
+        .bind(self.folder_id)
+        .bind(rel)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
         let id = sqlx::query_scalar!(
             r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo")
                VALUES ($1, $2, $3, $4, $5, $6)
@@ -1141,6 +1165,14 @@ impl Ctx<'_> {
         super::post_import::woken(self.st).await;
         Ok(id)
     }
+}
+
+/// Whether `name` is `<base> (n)<ext>`.
+fn numbered(name: &str, base: &str, ext: &str) -> bool {
+    name.strip_prefix(base.trim())
+        .and_then(|r| r.strip_suffix(ext))
+        .and_then(|r| r.strip_prefix(" (")?.strip_suffix(')'))
+        .is_some_and(|n| n.parse::<u8>().is_ok())
 }
 
 /// W6: the replaced video's old sidecar, so it is not applied to the new cut.

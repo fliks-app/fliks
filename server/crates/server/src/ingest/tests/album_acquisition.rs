@@ -43,6 +43,7 @@ async fn bring(c: &Ctx, m: i32, files: &[&Path], method: Method) -> library::Out
             transfer: method,
             fallback_quality: None,
             release_name: Some("Cora Vell - Salt Meadows [FLAC]".into()),
+            captured: false,
             force: false,
             uniquify_on_collision: false,
             replace_existing: true,

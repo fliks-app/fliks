@@ -148,6 +148,7 @@ pub(super) async fn ctx(pool: PgPool) -> Ctx {
 async fn ctx_with(pool: PgPool, pre: impl FnOnce(&Fake), consumer: bool) -> Ctx {
     crate::db::migrate(&pool).await.unwrap();
     let fake = Fake::start().await;
+    fake.script("GET", "/v1/live/recordings", vec![ok(json!([]))]);
     pre(&fake);
     fake.hello(Some(json!({"engineVersion": "0.3.1", "protocolVersion": 1, "features": FEATURES, "instanceId": "x"})));
     let env = [

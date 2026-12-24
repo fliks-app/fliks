@@ -101,6 +101,7 @@ pub(crate) async fn import_album(
     let media = create_album_from(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Album,
             id: (ns, &id),
             target: &target,
@@ -491,6 +492,7 @@ pub async fn import_album_for_request(
     let created = create_album_or_held(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Album,
             id: (ns, release),
             target: &target,
@@ -596,6 +598,7 @@ pub(crate) async fn want_recording_item(
         None => {
             let target = resolve_target(st, a, MediaKind::Album, library, folder).await?;
             let c = Creation {
+                monitored: true,
                 kind: MediaKind::Album,
                 id: (ns, &group),
                 target: &target,
