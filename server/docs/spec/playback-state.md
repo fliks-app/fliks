@@ -17,7 +17,7 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 | `DELETE /api/playback/recommendations/dismissed` | `JwtOrApiKeyGuard` (class); policies none | - | `{ removed: number }` | - | deletes all the user's dismissals |
 | `GET /api/playback/watched-ids` | `JwtOrApiKeyGuard` (class); policies none | - | `number[]` | - | none |
 | `GET /api/playback/continue-watching` | `JwtOrApiKeyGuard` (class); policies none | query `libraryId?` | `ContinueWatchingItem[]` (max 20) | - | none |
-| `GET /api/playback/history` | `JwtOrApiKeyGuard` (class); policies none | query `page?`, `limit?` | `{ data: WatchHistoryItem[], total: number }` | - | none |
+| `GET /api/playback/history` | `JwtOrApiKeyGuard` (class); policies none | query `page?`, `limit?`, `libraryId?`, `kinds?` | `{ data: WatchHistoryItem[], total: number }` | - | none |
 | `GET /api/playback/media/:mediaId/watched-episodes` | `JwtOrApiKeyGuard` (class); policies none | path | `number[]` (episode ids) | 400 pipe | none |
 | `GET /api/playback/media/:mediaId/episode-progress` | `JwtOrApiKeyGuard` (class); policies none | path | `{ [episodeId]: number }` (percent 1..99) | 400 pipe | none |
 | `GET /api/playback/media/:mediaId` | `JwtOrApiKeyGuard` (class); policies none | path | `MediaResumeInfo` or empty body | 400 pipe | none |
@@ -37,7 +37,7 @@ Library scoping everywhere: `getAccessibleLibraryIds(user)` (libraries spec) is 
 
 1. `recommendations`: `libraryId = parseInt(libraryIdRaw,10)` when the query value is non-empty; if truthy and finite (`0`/`NaN` are ignored), the scope is `[libraryId]` when it is in the accessible list, else `[]` (silent empty result, not 403); otherwise all accessible ids. `limit` absent -> `undefined` (service default 15); present -> `min(50, max(1, parseInt(limit,10) || 15))` (`0` and non-numeric become 15).
 2. `continue-watching`: same `libraryId` rule as 1.
-3. `history`: `page = max(1, Number(page) || 1)`, `limit = min(100, max(1, Number(limit) || 25))` (`Number`, not `parseInt`: `page=2.5` gives a fractional `OFFSET` that Postgres rejects -> 500; `limit=2.5` likewise is bound as a non-integer). Scope = all accessible ids.
+3. `history`: `page = max(1, Number(page) || 1)`, `limit = min(100, max(1, Number(limit) || 25))` (`Number`, not `parseInt`: `page=2.5` gives a fractional `OFFSET` that Postgres rejects -> 500; `limit=2.5` likewise is bound as a non-integer). Scope = all accessible ids, narrowed by `libraryId` as in rules 1-2.
 4. `watched-ids`: scope = all accessible ids.
 
 ### State reads and deletes

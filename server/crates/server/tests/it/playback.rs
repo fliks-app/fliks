@@ -630,6 +630,14 @@ async fn history_names_the_played_item_of_a_multi_item_media(pool: PgPool) {
         .api("GET", "/api/playback/history?kinds=album,book", None)
         .await;
     assert_eq!(h["total"], 0, "{h}");
+
+    let lib = c.id(r#"SELECT min(id) FROM libraries"#).await;
+    for (q, total) in [(lib, 2), (lib + 1, 0)] {
+        let (_, h) = c
+            .api("GET", &format!("/api/playback/history?libraryId={q}"), None)
+            .await;
+        assert_eq!(h["total"], total, "library {q}: {h}");
+    }
 }
 
 async fn featured_media(

@@ -84,7 +84,7 @@ pub fn library_filter(raw: Option<&str>) -> Option<f64> {
         .filter(|n| n.is_finite() && *n != 0.0)
 }
 
-/// The user's likes as cards, newest first; the limit applies before the ACL and library filters (rule 5).
+/// The user's likes as cards, newest first, among those `vis` and `library` show (rule 5).
 pub async fn list_likes(
     db: &PgPool,
     user: i32,
@@ -93,58 +93,52 @@ pub async fn list_likes(
     kinds: &Kinds,
     limit: Option<i64>,
 ) -> sqlx::Result<Vec<LikedItem>> {
-    if vis.is_empty() {
+    let libs: Vec<i32> = vis
+        .libs
+        .iter()
+        .copied()
+        .filter(|&l| library.is_none_or(|n| f64::from(l) == n))
+        .collect();
+    if libs.is_empty() {
         return Ok(vec![]);
     }
     let rows = sqlx::query!(
         r#"SELECT l."groupId" AS season_id, l."itemId" AS episode_id,
-                  m.id AS "media_id?", m.type AS "media_type?", m.title AS "title?",
+                  m.id AS "media_id!", m.type AS "media_type!", m.title AS "title!",
                   image_url(m."posterUrl") AS poster_url, image_url(m."fanartUrl") AS fanart_url,
-                  m."libraryId" AS library_id,
-                  m."ageRating" AS age_rating,
                   s."number" AS "season_number?", e."number" AS "episode_number?",
                   e.title AS episode_title, image_url(e."stillUrl") AS still_url,
                   es."number" AS "episode_season_number?"
            FROM likes l
-           LEFT JOIN media m ON m.id = l."mediaId"
+           JOIN media m ON m.id = l."mediaId"
            LEFT JOIN item_groups s ON s.id = l."groupId"
            LEFT JOIN items e ON e.id = l."itemId"
            LEFT JOIN item_groups es ON es.id = e."groupId"
-           WHERE l."userId" = $1
+           WHERE l."userId" = $1 AND m.type = ANY($3)
+             AND media_visible(m."libraryId", m.type, m."ageRating", $4, $5, $6)
            ORDER BY l."createdAt" DESC, l.id
            LIMIT $2"#,
         user,
-        limit.unwrap_or(LIKES_LIMIT)
+        limit.unwrap_or(LIKES_LIMIT),
+        &kinds.names(),
+        &libs,
+        vis.max_age,
+        vis.unrated
     )
     .fetch_all(db)
     .await?;
-    let rows = rows
-        .into_iter()
+    rows.into_iter()
         .map(|r| {
-            let kind = r.media_type.as_deref().map(crate::db::kind).transpose()?;
-            Ok((r, kind))
-        })
-        .collect::<sqlx::Result<Vec<_>>>()?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(r, kind)| {
-            let (media_id, library_id) = (r.media_id?, r.library_id?);
-            let in_library = library.is_none_or(|n| f64::from(library_id) == n);
-            let kind = kind.filter(|k| kinds.has(*k))?;
-            if !vis.allows(Some(library_id), kind.as_str(), r.age_rating) || !in_library {
-                return None;
-            }
-            let title = r.title?;
             let label = label(
-                &title,
+                &r.title,
                 r.season_number,
                 r.episode_number.map(|n| (n, r.episode_title.as_deref())),
                 r.episode_season_number,
             );
-            Some(LikedItem {
-                media_id,
-                media_type: kind,
-                title,
+            Ok(LikedItem {
+                media_id: r.media_id,
+                media_type: crate::db::kind(&r.media_type)?,
+                title: r.title,
                 poster_url: r.poster_url,
                 fanart_url: r.fanart_url,
                 season_id: r.season_id,
@@ -153,7 +147,7 @@ pub async fn list_likes(
                 still_url: r.still_url,
             })
         })
-        .collect())
+        .collect()
 }
 
 /// `mediaId:seasonId|'':episodeId|''` keys of the user's likes among `media` (rule 7).

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.\"groupId\" AS season_id, l.\"itemId\" AS episode_id,\n                  m.id AS \"media_id?\", m.type AS \"media_type?\", m.title AS \"title?\",\n                  image_url(m.\"posterUrl\") AS poster_url, image_url(m.\"fanartUrl\") AS fanart_url,\n                  m.\"libraryId\" AS library_id,\n                  m.\"ageRating\" AS age_rating,\n                  s.\"number\" AS \"season_number?\", e.\"number\" AS \"episode_number?\",\n                  e.title AS episode_title, image_url(e.\"stillUrl\") AS still_url,\n                  es.\"number\" AS \"episode_season_number?\"\n           FROM likes l\n           LEFT JOIN media m ON m.id = l.\"mediaId\"\n           LEFT JOIN item_groups s ON s.id = l.\"groupId\"\n           LEFT JOIN items e ON e.id = l.\"itemId\"\n           LEFT JOIN item_groups es ON es.id = e.\"groupId\"\n           WHERE l.\"userId\" = $1\n           ORDER BY l.\"createdAt\" DESC, l.id\n           LIMIT $2",
+  "query": "SELECT l.\"groupId\" AS season_id, l.\"itemId\" AS episode_id,\n                  m.id AS \"media_id!\", m.type AS \"media_type!\", m.title AS \"title!\",\n                  image_url(m.\"posterUrl\") AS poster_url, image_url(m.\"fanartUrl\") AS fanart_url,\n                  s.\"number\" AS \"season_number?\", e.\"number\" AS \"episode_number?\",\n                  e.title AS episode_title, image_url(e.\"stillUrl\") AS still_url,\n                  es.\"number\" AS \"episode_season_number?\"\n           FROM likes l\n           JOIN media m ON m.id = l.\"mediaId\"\n           LEFT JOIN item_groups s ON s.id = l.\"groupId\"\n           LEFT JOIN items e ON e.id = l.\"itemId\"\n           LEFT JOIN item_groups es ON es.id = e.\"groupId\"\n           WHERE l.\"userId\" = $1 AND m.type = ANY($3)\n             AND media_visible(m.\"libraryId\", m.type, m.\"ageRating\", $4, $5, $6)\n           ORDER BY l.\"createdAt\" DESC, l.id\n           LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "media_id?",
+        "name": "media_id!",
         "type_info": "Int4",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "media_type?",
+        "name": "media_type!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +49,7 @@
       },
       {
         "ordinal": 4,
-        "name": "title?",
+        "name": "title!",
         "type_info": "Varchar",
         "origin": {
           "Table": {
@@ -72,28 +72,6 @@
       },
       {
         "ordinal": 7,
-        "name": "library_id",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "media",
-            "name": "libraryId"
-          }
-        }
-      },
-      {
-        "ordinal": 8,
-        "name": "age_rating",
-        "type_info": "Int2",
-        "origin": {
-          "Table": {
-            "table": "media",
-            "name": "ageRating"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
         "name": "season_number?",
         "type_info": "Int4",
         "origin": {
@@ -104,7 +82,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 8,
         "name": "episode_number?",
         "type_info": "Int4",
         "origin": {
@@ -115,7 +93,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 9,
         "name": "episode_title",
         "type_info": "Varchar",
         "origin": {
@@ -126,13 +104,13 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 10,
         "name": "still_url",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 11,
         "name": "episode_season_number?",
         "type_info": "Int4",
         "origin": {
@@ -146,7 +124,11 @@
     "parameters": {
       "Left": [
         "Int4",
-        "Int8"
+        "Int8",
+        "TextArray",
+        "Int4Array",
+        "Int2",
+        "Bool"
       ]
     },
     "nullable": [
@@ -157,8 +139,6 @@
       false,
       null,
       null,
-      true,
-      true,
       false,
       true,
       true,
@@ -166,5 +146,5 @@
       false
     ]
   },
-  "hash": "27bd8596783dfbd2f54d3a005b4057a72b3e3f76b53e9fb39dde9678e183adcb"
+  "hash": "b206d07857e72cddacf709dd3db6138a9ac08415fb4e24855a65c6914788416e"
 }
