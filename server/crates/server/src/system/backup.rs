@@ -244,11 +244,7 @@ async fn dump(cfg: &Config, pool: &PgPool, dir: &Path, filename: String) -> Resu
             skipped.join(", ")
         );
     }
-    let size = tokio::fs::metadata(&tmp)
-        .await
-        .map_err(|e| internal(e.to_string()))?
-        .len();
-    tokio::fs::rename(&tmp, &path)
+    let size = keep(&tmp, &path, dir)
         .await
         .map_err(|e| internal(format!("cannot write the backup: {e}")))?;
     partial.0 = None;
@@ -258,6 +254,19 @@ async fn dump(cfg: &Config, pool: &PgPool, dir: &Path, filename: String) -> Resu
         size,
         plugins_skipped: skipped,
     })
+}
+
+/// On the disk before it has its name, and its name before the migration that follows.
+async fn keep(tmp: &Path, path: &Path, dir: &Path) -> std::io::Result<u64> {
+    let file = tokio::fs::OpenOptions::new().write(true).open(tmp).await?;
+    file.sync_all().await?;
+    let size = file.metadata().await?.len();
+    tokio::fs::rename(tmp, path).await?;
+    // Some network file systems refuse it for a folder.
+    if let Ok(dir) = tokio::fs::File::open(dir).await {
+        let _ = dir.sync_all().await;
+    }
+    Ok(size)
 }
 
 /// Rules 31-35: dump before pending migrations, so a destructive one can be rolled back by a restore.

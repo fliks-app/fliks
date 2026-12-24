@@ -15,7 +15,8 @@ credential `db-password`. It reads four things back: the database's pid in `data
 on `127.0.0.1:4850` with the token of `conf/.engine-token`, the code of `conf/.setup-code` that the first account needs, and the dumps of `data/backups/pre-migration`. After an
 update that does not work, it leaves the dump to put back as `/data/restore.dump`.
 
-`server` puts that dump back before it starts, in two tries, then deletes it. If both fail, the dump becomes
+`server` puts that dump back before it starts, in two tries, then deletes it. While the database does not answer it
+ends with an error and keeps the dump: the box starts it again. If both tries fail with the database up, the dump becomes
 `/data/restore.failed.dump` and the server starts with the database as it is. Nothing tries that file again by itself:
 renamed to `restore.dump`, it is tried at the next start. The next restore that works deletes it.
 
