@@ -417,7 +417,7 @@ async fn act(
         // The engine found no free connection: stop it there and open again, taking one from viewers.
         // A shared feed may only hiccup: two passes in a row before its viewer is cut.
         let shut_out = snap.connection.is_none()
-            && vetoes.iter().all(|v| *v)
+            && live.held_full(row.id, &streams)
             && (!live.joinable(&streams) || !drive.shut.lock_clean().insert(row.id));
         if shut_out && !taking && live.has_victim(row.id, &streams) {
             drive.shut.lock_clean().remove(&row.id);
@@ -596,13 +596,17 @@ async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
     let id = open.row.id;
     let mut reading = false;
     for pipe in &pipes {
-        for (session_id, user) in st.livetv.live.watching(pipe) {
-            let reason = "recording".to_owned();
-            st.hub
-                .emit_to_user(user, SseEvent::LivetvSessionEnded { session_id, reason });
-        }
+        // Read first: the engine ends the sessions while it answers.
+        let watching = st.livetv.live.watching(pipe);
         match st.engine.delete_live_pipe(pipe, "recording").await {
-            Ok(()) => session::events::release(&st, pipe, "recording").await,
+            Ok(()) => {
+                for (session_id, user) in watching {
+                    let reason = "recording".to_owned();
+                    st.hub
+                        .emit_to_user(user, SseEvent::LivetvSessionEnded { session_id, reason });
+                }
+                session::events::release(&st, pipe, "recording").await;
+            }
             Err(e) => {
                 tracing::warn!("recording #{id}: viewers not ended: {e}");
                 reading = true;
@@ -634,6 +638,9 @@ async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
     let drive = &st.livetv.recordings.drive;
     drive.takes.fetch_add(1, Ordering::AcqRel);
     drive.taking.lock_clean().remove(&id);
+    poke(&st);
+    // A take ending beside this one may still be in its grace: look again once it is over.
+    tokio::time::sleep(Duration::from_secs_f64(grace.max(0.0))).await;
     poke(&st);
 }
 

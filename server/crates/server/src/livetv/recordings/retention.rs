@@ -12,7 +12,7 @@ async fn expired(st: &AppState) -> sqlx::Result<Vec<(i32, i32)>> {
              CROSS JOIN unnest(r."mediaFileIds") AS f(file)
              JOIN media_files m ON m.id = f.file
              JOIN livetv_recording_requests q ON q."recordingId" = r.id AND (NOT q."left" OR q.kind = 'keep')
-             WHERE r.state = 'done'),
+             WHERE r.state IN ('done', 'failed')),
            let_go AS (
              SELECT a.file FROM asked a LEFT JOIN livetv_recording_rules u ON u.id = a."ruleId"
              GROUP BY a.file

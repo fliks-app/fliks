@@ -368,10 +368,16 @@ async fn publish(
             left.push((p, path));
         }
     }
+    let output = dir.join(format!("group-{number}.mkv"));
     if left.is_empty() {
+        // Already linked: a regrouped Retry would take a leftover for a later part's output.
+        if let Err(e) = tokio::fs::remove_file(&output).await
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(io(&output, e));
+        }
         return Ok(vec![]);
     }
-    let output = dir.join(format!("group-{number}.mkv"));
     let seconds = group.iter().map(|p| p.seconds).sum();
     let mut then_remove: Vec<PathBuf> = left.iter().map(|(_, path)| path.clone()).collect();
     then_remove.push(output.clone());
