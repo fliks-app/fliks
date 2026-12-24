@@ -8,7 +8,8 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
 import { TvSectionDirective } from '../../../shared/directives/tv-section.directive';
 import { RecordingOptionsComponent } from './recording-options';
-import { episodeLabel } from './episode-label';
+import { episodeLabel } from '../../../shared/utils/episode-label';
+import { mediaDetailLink } from '../../../core/media-kinds';
 import { groupRecordings } from './group-recordings';
 
 /** How much one press adds to the end of a running recording; the server caps a padding at 240. */
@@ -23,6 +24,7 @@ const MAX_PAD = 240;
 export class LiveTvRecordingsComponent implements OnInit {
   protected readonly recordings = inject(LiveTvRecordingsService);
   protected readonly episodeLabel = episodeLabel;
+  protected readonly mediaDetailLink = mediaDetailLink;
 
   protected readonly groups = computed(() => groupRecordings(this.recordings.items()));
   protected readonly firstOver = computed(

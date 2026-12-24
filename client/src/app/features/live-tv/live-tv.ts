@@ -22,6 +22,8 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { programmeProgressPercent } from './programme-progress';
+import { CardActionsDirective } from '../../shared/directives/card-actions.directive';
+import type { CardAction } from '../../core/services/card-actions.service';
 import { LiveTvRecordingsService } from '../../core/services/live-tv-recordings.service';
 import { ProgrammeSheetComponent, ProgrammeSelection } from './recordings/programme-sheet';
 import { LiveTvRecordingsComponent } from './recordings/recordings';
@@ -49,7 +51,7 @@ const QUERY_DEBOUNCE_MS = 350;
     TvSectionDirective,
     TvRowDirective,
     DefaultFocusDirective,
-    LiveTvGuideComponent, LiveTvRecordingsComponent, ProgrammeSheetComponent, LucideDynamicIcon],
+    LiveTvGuideComponent, LiveTvRecordingsComponent, ProgrammeSheetComponent, CardActionsDirective, LucideDynamicIcon],
   templateUrl: './live-tv.html',
 })
 export class LiveTvComponent implements OnInit, OnDestroy {
@@ -118,7 +120,6 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.loadGroups();
     void this.load(true);
-    void this.recordings.load();
     this.clockTimer = setInterval(() => this.onClockTick(), 60_000);
   }
 
@@ -241,8 +242,8 @@ export class LiveTvComponent implements OnInit, OnDestroy {
     this.entries.update((cur) => (reset ? res.entries : [...cur, ...res.entries]));
   }
 
-  async toggleFavorite(entry: OnNowEntry, event: Event): Promise<void> {
-    event.stopPropagation();
+  async toggleFavorite(entry: OnNowEntry, event?: Event): Promise<void> {
+    event?.stopPropagation();
     const next = !entry.channel.favorite;
     this.applyFavorite(entry.channel.id, next);
     try {
@@ -261,13 +262,42 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   /** One press records the current programme with the defaults, or takes it back. */
   toggleRecord(entry: OnNowEntry): void {
     if (!entry.now) return;
-    const found = this.recordings.recordingFor(entry.channel.id, entry.now.startsAt);
-    if (found?.mine) void this.recordings.cancel(found);
-    else void this.recordings.record(entry.channel.id, entry.now.startsAt);
+    const { active, recorded } = this.recordings.buttonFor(entry.channel.id, entry.now.startsAt);
+    if (active) void this.recordings.cancel(active);
+    else if (!recorded) void this.recordings.record(entry.channel.id, entry.now.startsAt);
   }
 
   openDetails(entry: OnNowEntry): void {
     if (entry.now) this.selection.set({ channel: entry.channel, program: entry.now });
+  }
+
+  /** The record button of a card, also its row in the actions panel. */
+  recordButton(entry: OnNowEntry) {
+    if (!entry.now || !this.recordings.supported()) return null;
+    const { active, recorded } = this.recordings.buttonFor(entry.channel.id, entry.now.startsAt);
+    const blocked = !active && !recorded && this.recordings.libraryState(entry.channel) !== 'ok';
+    return {
+      active: !!active,
+      disabled: blocked || recorded,
+      dot: !!active || recorded,
+      label: `liveTv.recordings.${active ? 'cancel' : recorded ? 'recorded' : blocked ? 'unavailable' : 'record'}`,
+    };
+  }
+
+  /** The TV remote's and the long press' way to the card's buttons, which the arrows cannot reach. */
+  cardActions(entry: OnNowEntry): () => CardAction[] {
+    return () => {
+      const actions: CardAction[] = [];
+      const record = this.recordButton(entry);
+      if (record) {
+        actions.push(
+          { labelKey: record.label, icon: 'Circle', disabled: record.disabled, run: () => this.toggleRecord(entry) },
+          { labelKey: 'liveTv.recordings.options', icon: 'EllipsisVertical', run: () => this.openDetails(entry) },
+        );
+      }
+      actions.push({ labelKey: 'liveTv.toggle_favorite', icon: 'Star', run: () => void this.toggleFavorite(entry) });
+      return actions;
+    };
   }
 
   watch(entry: OnNowEntry): void {

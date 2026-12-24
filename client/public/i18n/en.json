@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Account expiring soon",
+            "hint": "A Live TV account is about to expire."
+          },
+          "account_expired": {
+            "label": "Account expired",
+            "hint": "A Live TV account has expired."
+          },
+          "adult_guard_failed": {
+            "label": "Adult filter failed",
+            "hint": "The adult channel filter could not run."
+          },
           "recording_completed": {
             "label": "Recording finished",
             "hint": "A recording is ready to watch."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Channel unavailable",
         "no_library": "No library",
         "restricted": "Restricted channel"
-      }
+      },
+      "other_user": "Someone else's"
     }
   },
   "cleanup": {
@@ -7709,7 +7722,8 @@
       "align": "Karaoke lyrics sync",
       "melody": "Karaoke melody",
       "WatchSync": "Watched folder import",
-      "KaraokeRequest": "Sing request"
+      "KaraokeRequest": "Sing request",
+      "LiveTvRecordingImport": "Live TV recording import"
     },
     "stop": {
       "not_active": "The task already ended.",

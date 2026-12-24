@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Compte bientôt expiré",
+            "hint": "Un compte TV en direct va expirer."
+          },
+          "account_expired": {
+            "label": "Compte expiré",
+            "hint": "Un compte TV en direct a expiré."
+          },
+          "adult_guard_failed": {
+            "label": "Filtre adulte en échec",
+            "hint": "Le filtre des chaînes pour adultes n'a pas pu s'exécuter."
+          },
           "recording_completed": {
             "label": "Enregistrement terminé",
             "hint": "Un enregistrement est prêt."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Chaîne indisponible",
         "no_library": "Aucune bibliothèque",
         "restricted": "Chaîne restreinte"
-      }
+      },
+      "other_user": "D'un autre utilisateur"
     }
   },
   "cleanup": {
@@ -7709,7 +7722,8 @@
       "align": "Synchronisation des paroles karaoké",
       "melody": "Mélodie karaoké",
       "WatchSync": "Import d'un dossier surveillé",
-      "KaraokeRequest": "Demande de chanson"
+      "KaraokeRequest": "Demande de chanson",
+      "LiveTvRecordingImport": "Import d'enregistrement TV"
     },
     "stop": {
       "not_active": "La tâche est déjà terminée.",

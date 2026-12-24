@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Konto läuft bald ab",
+            "hint": "Ein Live-TV-Konto läuft bald ab."
+          },
+          "account_expired": {
+            "label": "Konto abgelaufen",
+            "hint": "Ein Live-TV-Konto ist abgelaufen."
+          },
+          "adult_guard_failed": {
+            "label": "Jugendschutzfilter fehlgeschlagen",
+            "hint": "Der Filter für Erwachsenenkanäle konnte nicht laufen."
+          },
           "recording_completed": {
             "label": "Aufnahme fertig",
             "hint": "Eine Aufnahme ist bereit."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Sender nicht verfügbar",
         "no_library": "Keine Bibliothek",
         "restricted": "Eingeschränkter Sender"
-      }
+      },
+      "other_user": "Von anderem Konto"
     }
   },
   "cleanup": {
@@ -7709,7 +7722,8 @@
       "align": "Karaoke-Textsynchronisierung",
       "melody": "Karaoke-Melodie",
       "WatchSync": "Import eines überwachten Ordners",
-      "KaraokeRequest": "Songwunsch"
+      "KaraokeRequest": "Songwunsch",
+      "LiveTvRecordingImport": "Import einer TV-Aufnahme"
     },
     "stop": {
       "not_active": "Die Aufgabe ist bereits beendet.",

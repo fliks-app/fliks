@@ -3280,6 +3280,18 @@
           }
         },
         "livetv": {
+          "account_expiring": {
+            "label": "Cuenta a punto de caducar",
+            "hint": "Una cuenta de TV en directo está a punto de caducar."
+          },
+          "account_expired": {
+            "label": "Cuenta caducada",
+            "hint": "Una cuenta de TV en directo ha caducado."
+          },
+          "adult_guard_failed": {
+            "label": "Filtro adulto fallido",
+            "hint": "No se pudo ejecutar el filtro de canales para adultos."
+          },
           "recording_completed": {
             "label": "Grabación terminada",
             "hint": "Una grabación está lista."
@@ -5648,7 +5660,8 @@
         "channel_unavailable": "Canal no disponible",
         "no_library": "Sin biblioteca",
         "restricted": "Canal restringido"
-      }
+      },
+      "other_user": "De otro usuario"
     }
   },
   "cleanup": {
@@ -7709,7 +7722,8 @@
       "align": "Sincronización de letras de karaoke",
       "melody": "Melodía de karaoke",
       "WatchSync": "Importación de una carpeta vigilada",
-      "KaraokeRequest": "Petición de canción"
+      "KaraokeRequest": "Petición de canción",
+      "LiveTvRecordingImport": "Importación de grabación de TV"
     },
     "stop": {
       "not_active": "La tarea ya terminó.",

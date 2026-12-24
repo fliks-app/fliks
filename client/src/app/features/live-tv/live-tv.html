@@ -142,6 +142,8 @@
 <ng-template #card let-entry>
   <div
     [attr.data-channel-focus]="entry.channel.id"
+    [appCardActions]="cardActions(entry)"
+    [actionsTitle]="entry.channel.name"
     class="flex items-center gap-3 p-3 rounded-lg border border-panel-edge hover:border-primary/40 text-start bg-panel cursor-pointer"
     role="button"
     tabindex="0"
@@ -179,20 +181,19 @@
         </p>
       }
     </div>
-    @if (recordings.supported() && entry.now) {
-      @let found = recordings.recordingFor(entry.channel.id, entry.now.startsAt);
+    @if (recordButton(entry); as record) {
       <div class="flex shrink-0" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()"
            (keydown.space)="$event.stopPropagation()">
         <button
           type="button"
           class="btn btn-ghost btn-xs btn-circle"
-          [disabled]="!found?.mine && recordings.libraryState(entry.channel) !== 'ok'"
-          [attr.aria-label]="(found?.mine ? 'liveTv.recordings.cancel' : 'liveTv.recordings.record') | translate"
-          [attr.aria-pressed]="!!found?.mine"
-          [title]="(!found?.mine && recordings.libraryState(entry.channel) !== 'ok' ? 'liveTv.recordings.unavailable' : found?.mine ? 'liveTv.recordings.cancel' : 'liveTv.recordings.record') | translate"
+          [disabled]="record.disabled"
+          [attr.aria-label]="record.label | translate"
+          [attr.aria-pressed]="record.active"
+          [title]="record.label | translate"
           (click)="toggleRecord(entry)"
         >
-          <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="found" [attr.fill]="found ? 'currentColor' : 'none'"></svg>
+          <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="record.dot" [attr.fill]="record.dot ? 'currentColor' : 'none'"></svg>
         </button>
         <button
           type="button"

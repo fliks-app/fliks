@@ -6,7 +6,7 @@
         {{ sheet.program.startsAt | localeDate:{ hour: 'numeric', minute: '2-digit' } }}
         -
         {{ sheet.program.endsAt | localeDate:{ hour: 'numeric', minute: '2-digit' } }}
-        @if (episodeLabel(sheet.program); as ep) {
+        @if (episodeLabel({ seasonNumber: sheet.program.seasonNumber, episodeNumber: sheet.program.episodeNumber, episodeTitle: null }); as ep) {
           <span class="ml-2 badge badge-ghost badge-sm">{{ ep }}</span>
         }
       </p>
@@ -22,17 +22,17 @@
           {{ 'liveTv.watch' | translate }} {{ sheet.channel.name }}
         </button>
         @if (recordings.supported() && !sheet.over) {
-          @if (sheet.active) {
-            <button type="button" class="btn btn-sm" (click)="recordings.cancel(sheet.mine!)">
+          @if (sheet.active; as active) {
+            <button type="button" class="btn btn-sm" (click)="recordings.cancel(active)">
               {{ 'liveTv.recordings.cancel' | translate }}
             </button>
-          } @else if (!sheet.mine) {
+          } @else if (!sheet.recorded) {
             <button type="button" class="btn btn-sm" [disabled]="sheet.library !== 'ok'" (click)="record(sheet)">
               <svg [lucideIcon]="icons.Circle" class="h-4 w-4 text-error" fill="currentColor"></svg>
               {{ 'liveTv.recordings.record' | translate }}
             </button>
           }
-          @if (sheet.mine?.ruleId; as ruleId) {
+          @if (sheet.ruleId; as ruleId) {
             <button type="button" class="btn btn-sm" (click)="recordings.deleteRule(ruleId)">
               {{ 'liveTv.recordings.cancel_series' | translate }}
             </button>
@@ -59,7 +59,7 @@
           </p>
         }
         @if (detailsOpen()) {
-          <app-recording-options [(options)]="options" [type]="!editable()" [series]="!sheet.mine?.ruleId" />
+          <app-recording-options [(options)]="options" [type]="!editable()" [series]="!sheet.ruleId" />
           @if (editable(); as r) {
             <button type="button" class="btn btn-primary btn-sm w-fit" (click)="savePadding(r.id)">
               {{ 'common.save' | translate }}
