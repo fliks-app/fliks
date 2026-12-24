@@ -26,6 +26,8 @@ pub struct Import<'a> {
     /// The libraries any requester reads.
     pub visible: &'a [i32],
     pub episode: Option<Episode>,
+    /// The task's last attempt: a title that cannot be identified goes in unmatched.
+    pub last: bool,
 }
 
 fn dto(i: &Import<'_>) -> RelinkDto {
@@ -56,6 +58,7 @@ fn dto(i: &Import<'_>) -> RelinkDto {
         release_name: Some("HDTV".to_owned()),
         monitored: false,
         captured: true,
+        last_try: i.last,
         new_title: None,
         recorded: None,
     }
@@ -212,6 +215,7 @@ pub async fn placement(
         restricted,
         visible,
         episode: None,
+        last: false,
     });
     (d.external_id, d.provider) = (Some(tmdb.to_owned()), Some("tmdb".to_owned()));
     placed(st, &mut d, restricted, visible).await.unwrap();

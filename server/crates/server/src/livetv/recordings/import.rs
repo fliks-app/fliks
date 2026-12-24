@@ -141,7 +141,7 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
     ready.sort_by(|a, b| b.seconds.total_cmp(&a.seconds));
     let linked = ready.len();
     for file in ready {
-        link(st, id, &dir, library, restricted, &file.path).await?;
+        link(st, id, &dir, library, restricted, &file.path, last).await?;
         for gone in file.then_remove {
             if let Err(e) = tokio::fs::remove_file(&gone).await
                 && e.kind() != std::io::ErrorKind::NotFound
@@ -464,6 +464,7 @@ async fn link(
     library: i32,
     restricted: bool,
     path: &Path,
+    last: bool,
 ) -> Result<(), TaskError> {
     let Some(row) = super::find(&st.db, id).await? else {
         return Err(TaskError::Cancelled);
@@ -513,6 +514,7 @@ async fn link(
             restricted,
             visible: &visible,
             episode,
+            last,
         },
     )
     .await

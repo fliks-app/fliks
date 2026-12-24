@@ -1,6 +1,6 @@
 //! Makes the engine's recordings match the active rows (`livetv-recordings.md`, rule D5). One pass at a
 //! time; a `poke` during a pass runs another.
-use super::{Recording, changed, import, notify};
+use super::{Recording, changed, import, library_for, notify};
 use crate::{
     engine::EngineError,
     events::SseEvent,
@@ -467,9 +467,19 @@ async fn staging(st: &AppState, row: &Recording) -> sqlx::Result<Option<String>>
     if let Some(dir) = &row.staging_dir {
         return Ok(Some(dir.clone()));
     }
+    // A sweep that restricted the row may have found no restricted library set yet.
+    let mut library = row.library_id;
+    if library.is_none() {
+        library = library_for(&st.db, row.restricted, &row.media_type).await?;
+        sqlx::query(r#"UPDATE livetv_recordings SET "libraryId" = $2 WHERE id = $1"#)
+            .bind(row.id)
+            .bind(library)
+            .execute(&st.db)
+            .await?;
+    }
     let folder: Option<String> =
         sqlx::query_scalar(r#"SELECT path FROM library_default_folders WHERE "libraryId" = $1"#)
-            .bind(row.library_id)
+            .bind(library)
             .fetch_optional(&st.db)
             .await?;
     Ok(folder.map(|f| format!("{}/{DIR}/{}", f.trim_end_matches('/'), row.id)))
@@ -513,7 +523,12 @@ async fn open(
         return Ok(());
     };
     let Some(dir) = staging(st, &row).await? else {
-        finish(st, &row, Some("no_library")).await?;
+        let reason = if row.restricted {
+            "restricted"
+        } else {
+            "no_library"
+        };
+        finish(st, &row, Some(reason)).await?;
         return Ok(());
     };
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {
