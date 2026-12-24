@@ -521,6 +521,8 @@ pub(crate) struct SetupDto {
 
 /// No username can hold a NUL, so this bucket of the login limiter is never a user's.
 const SETUP_THROTTLE_KEY: &str = "\0setup";
+/// For everyone together: a device on the home network can claim any address.
+const SETUP_TRIES: u32 = 10;
 
 #[utoipa::path(get, path = "/api/auth/setup", responses((status = 200)))]
 pub(crate) async fn setup_status(State(st): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -542,8 +544,6 @@ async fn users_empty(db: impl sqlx::PgExecutor<'_>) -> Result<bool, sqlx::Error>
 #[utoipa::path(post, path = "/api/auth/setup", responses((status = 201)))]
 pub(crate) async fn setup(
     State(st): State<AppState>,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
-    headers: HeaderMap,
     ValidJson(dto): ValidJson<SetupDto>,
 ) -> Result<StatusCode, AppError> {
     let mut errs = vec![];
@@ -556,9 +556,10 @@ pub(crate) async fn setup(
         return Err(AppError::conflict("Setup already completed"));
     }
     if let Some(code) = &st.cfg.setup_code {
-        let peer = peer.as_ref().map(|Extension(ConnectInfo(a))| a);
-        let ip = client_ip(&st, &headers, peer).await;
-        if !st.login_throttle.attempt(ip, SETUP_THROTTLE_KEY) {
+        if !st
+            .login_throttle
+            .attempt_key(SETUP_THROTTLE_KEY, SETUP_TRIES)
+        {
             return Err(AppError::with_message(
                 StatusCode::TOO_MANY_REQUESTS,
                 "Too many failed attempts, try again later",
@@ -571,7 +572,6 @@ pub(crate) async fn setup(
                 AppError::forbidden("Wrong setup code").keyed("create_admin.wrong_code", json!({}))
             );
         }
-        st.login_throttle.clear(ip, SETUP_THROTTLE_KEY);
     }
     let password = dto.password;
     let hash = super::hash_password(password).await?;
