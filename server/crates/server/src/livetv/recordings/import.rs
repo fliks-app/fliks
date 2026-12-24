@@ -11,7 +11,10 @@ use crate::{
 };
 use chrono::{Local, NaiveDate};
 use fliks_domain::media::kind::MediaKind;
-use fliks_engine_core::api::{JobKind, JobPriority, JobRequest, MediaInfo, MediaRef, RemuxPart};
+use fliks_engine_core::api::{
+    JobKind, JobPriority, JobRequest, MediaInfo, MediaRef, RecordingSnapshot, RecordingState,
+    RemuxPart,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -32,14 +35,22 @@ struct Ready {
     then_remove: Vec<PathBuf>,
 }
 
+/// A row turns `importing` before the engine has closed its last part.
+fn writing(listed: &[RecordingSnapshot], id: i32) -> bool {
+    let id = id.to_string();
+    listed
+        .iter()
+        .any(|r| r.recording_id == id && r.state != RecordingState::Ended)
+}
+
 /// One task for each row waiting to be imported; an active one is left as it is.
-pub(super) async fn queue(st: &AppState) -> sqlx::Result<()> {
+pub(super) async fn queue(st: &AppState, listed: &[RecordingSnapshot]) -> sqlx::Result<()> {
     let waiting: Vec<i32> = sqlx::query_scalar(
         "SELECT id FROM livetv_recordings WHERE state = 'importing' ORDER BY id",
     )
     .fetch_all(&st.db)
     .await?;
-    for id in waiting {
+    for id in waiting.into_iter().filter(|id| !writing(listed, *id)) {
         let task = NewTask::new("LiveTvRecordingImport").payload(json!({"recordingId": id}));
         if let Err(e) = tasks::enqueue(st, task).await {
             tracing::warn!("recording #{id} not queued for import: {e}");
@@ -93,6 +104,10 @@ pub(super) async fn import_row(st: &AppState, id: i32) -> Result<usize, TaskErro
     else {
         return Ok(0);
     };
+    let listed = st.engine.list_live_recordings().await;
+    if writing(&listed.map_err(|e| TaskError::Failed(e.to_string()))?, id) {
+        return Ok(0);
+    }
     let dir = row.staging_dir.clone().map(PathBuf::from);
     let groups = match &dir {
         Some(d) => groups(st, d).await?,
@@ -232,27 +247,35 @@ async fn groups(st: &AppState, dir: &Path) -> Result<Vec<Vec<Part>>, TaskError> 
     Ok(groups)
 }
 
-/// What one stream copy can join: the same streams in the same order.
+/// What one stream copy can join: the same streams in the same order, as the engine requires.
 fn signature(info: &MediaInfo) -> String {
     let video: Vec<_> = info
         .video
         .iter()
-        .map(|v| (&v.codec, v.width, v.height, &v.pixel_format))
+        .map(|v| (v.stream_index, &v.codec, v.width, v.height, &v.pixel_format))
         .collect();
     let audio: Vec<_> = info
         .audio
         .iter()
-        .map(|a| (&a.codec, a.channels, a.sample_rate, &a.language))
+        .map(|a| {
+            (
+                a.stream_index,
+                &a.codec,
+                a.channels,
+                a.sample_rate,
+                &a.language,
+            )
+        })
         .collect();
     let subtitles: Vec<_> = info
         .subtitles
         .iter()
-        .map(|s| (&s.codec, &s.language))
+        .map(|s| (s.stream_index, &s.codec, &s.language))
         .collect();
     format!("{video:?}{audio:?}{subtitles:?}")
 }
 
-/// The group's `.mkv`, or its parts as they are when no `.mkv` can be written.
+/// The group's `.mkv`, or its parts as they are when there is no room for one.
 async fn publish(
     st: &AppState,
     dir: &Path,
@@ -300,8 +323,8 @@ async fn publish(
     };
     match st.engine.run_job(&job, None).await {
         Ok(_) => Ok(vec![whole]),
-        // No room for a second copy, or streams ffmpeg refuses: the parts need neither.
-        Err(EngineError::Job { state, what }) if state == "failed" => {
+        // No room for a second copy, and the parts need none. Any other failure is tried again.
+        Err(EngineError::Job { state, what }) if state == "failed" && what.contains("nospace") => {
             tracing::warn!(
                 "{} not written, its parts are imported: {what}",
                 output.display()

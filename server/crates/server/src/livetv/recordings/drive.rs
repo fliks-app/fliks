@@ -205,7 +205,7 @@ async fn run(
             tracing::warn!("recording #{}: {e}", row.id);
         }
     }
-    import::queue(st).await?;
+    import::queue(st, listed).await?;
     let kept = stop_unwanted(st, listed).await?;
     remove_dirs(st, &kept).await?;
     let now = Utc::now();
