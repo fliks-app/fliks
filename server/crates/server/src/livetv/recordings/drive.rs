@@ -357,7 +357,9 @@ async fn act(
             None if row.ends_at <= now => {
                 finish(st, row, Some("missed")).await?;
             }
-            None if due && playable && !taking => open(st, row, streams, slot, takes).await?,
+            None if due && playable && !taking => {
+                open(st, row, streams, slot, takes, false).await?
+            }
             None => {}
         }
         return Ok(());
@@ -376,7 +378,7 @@ async fn act(
         if now >= slot.ends {
             finish(st, row, None).await?;
         } else if !taking {
-            open(st, row, streams, slot, takes).await?;
+            open(st, row, streams, slot, takes, false).await?;
         }
         return Ok(());
     };
@@ -404,17 +406,22 @@ async fn act(
         update.ends_at_ms = Some(slot.ends.timestamp_millis() as f64);
     }
     let mut sent = None;
+    if snap.state != RecordingState::Retrying || snap.connection.is_some() {
+        drive.shut.lock_clean().remove(&row.id);
+    }
     if snap.state == RecordingState::Retrying && synced {
         let mut streams = streams;
         session::in_order(&mut streams);
         let live = &st.livetv.live;
         let vetoes = live.verdicts(row.id, &streams, grace(st).await?);
         // The engine found no free connection: stop it there and open again, taking one from viewers.
-        let shut_out =
-            snap.connection.is_none() && vetoes.iter().all(|v| *v) && !live.joinable(&streams);
+        // A shared feed may only hiccup: two passes in a row before its viewer is cut.
+        let shut_out = snap.connection.is_none()
+            && vetoes.iter().all(|v| *v)
+            && (!live.joinable(&streams) || !drive.shut.lock_clean().insert(row.id));
         if shut_out && !taking && live.has_victim(row.id, &streams) {
             match st.engine.delete_live_recording(&snap.recording_id).await {
-                Ok(()) => return open(st, row, streams, slot, takes).await,
+                Ok(()) => return open(st, row, streams, slot, takes, true).await,
                 Err(e) => tracing::warn!("recording #{} not stopped: {e}", row.id),
             }
         }
@@ -509,6 +516,8 @@ async fn open(
     mut streams: Vec<HStream>,
     slot: &Slot,
     takes: u64,
+    // The engine already failed to get a connection, whatever feed it might have joined.
+    shut_out: bool,
 ) -> sqlx::Result<()> {
     let drive = &st.livetv.recordings.drive;
     if !drive.synced.load(Ordering::Acquire) {
@@ -556,7 +565,7 @@ async fn open(
     let channel = row.channel_id.unwrap_or_default();
     let live = &st.livetv.live;
     let vetoes = live.reserve(&token, row.id, channel, &streams, grace);
-    let full = vetoes.iter().all(|v| *v) && !live.joinable(&streams);
+    let full = vetoes.iter().all(|v| *v) && (shut_out || !live.joinable(&streams));
     let open = Open {
         row,
         streams,

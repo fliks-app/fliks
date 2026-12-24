@@ -717,7 +717,7 @@ pub async fn forget_user(c: &mut PgConnection, user: i32) -> sqlx::Result<()> {
     .bind(user)
     .fetch_all(&mut *c)
     .await?;
-    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'keep', "userId" = NULL, "ruleId" = NULL WHERE "userId" = $1 AND NOT "left""#)
+    sqlx::query(r#"UPDATE livetv_recording_requests SET kind = CASE WHEN "left" THEN kind ELSE 'keep' END, "userId" = NULL, "ruleId" = NULL WHERE "userId" = $1"#)
         .bind(user)
         .execute(&mut *c)
         .await?;
