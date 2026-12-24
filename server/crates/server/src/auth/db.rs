@@ -296,7 +296,10 @@ pub async fn refresh(
             token = t.id,
             "refresh refused: account disabled"
         );
-        tx.commit().await?;
+        // A refused replay changes nothing: the dropped transaction rolls back.
+        if recovery.is_none() {
+            tx.commit().await?;
+        }
         return Ok(Refreshed::Disabled);
     }
     sqlx::query!(
