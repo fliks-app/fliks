@@ -1041,6 +1041,26 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_cancelled_access_token_does_not_mark_its_pair_received(pool: PgPool) {
+        let u = setup(&pool).await;
+        let t0 = Utc::now();
+        let a = token(&pool, u, t0).await;
+        let (Refreshed::Ok { issued: x, .. }, Refreshed::Ok { issued: y, .. }) =
+            (rotate(&pool, &a, t0).await, rotate(&pool, &a, t0).await)
+        else {
+            panic!("rotation failed")
+        };
+        pair(&pool, &x.raw, t0).await;
+        crate::http::auth::load_session_user(&pool, u, y.session, Some(y.token))
+            .await
+            .unwrap();
+        assert!(matches!(
+            rotate(&pool, &y.raw, t0).await,
+            Refreshed::Reuse { .. }
+        ));
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_device_back_after_the_cleaning_job_still_raises_the_alarm(pool: PgPool) {
         let u = setup(&pool).await;
         let t0 = Utc::now();
