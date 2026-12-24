@@ -150,7 +150,16 @@ pub fn is_unique_violation(e: &sqlx::Error) -> bool {
 }
 
 /// The parent of a child being inserted, share-locked: a stop marks it under the same lock order.
-async fn get_in(tx: &mut Tx<'_>, id: i64) -> sqlx::Result<Option<TaskRow>> {
+async fn get_in(tx: &mut Tx<'_>, id: i64, child: &NewTask) -> sqlx::Result<Option<TaskRow>> {
+    // A delete of the media or file locks it before the tasks it clears: same order here.
+    sqlx::query("SELECT 1 FROM media WHERE id = $1 FOR KEY SHARE")
+        .bind(child.media_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("SELECT 1 FROM media_files WHERE id = $1 FOR KEY SHARE")
+        .bind(child.media_file_id)
+        .execute(&mut **tx)
+        .await?;
     sqlx::query_as("SELECT * FROM tasks WHERE id = $1 FOR SHARE")
         .bind(id)
         .fetch_optional(&mut **tx)
@@ -194,7 +203,7 @@ pub async fn insert_in(
     let key = (kind.dedupe)(&new.payload);
     let parent = match new.parent {
         Some(id) => Some(
-            get_in(tx, id)
+            get_in(tx, id, new)
                 .await?
                 .ok_or_else(|| TaskError::Failed(format!("parent task {id} is gone")))?,
         ),
