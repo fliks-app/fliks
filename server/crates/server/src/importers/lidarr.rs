@@ -233,6 +233,7 @@ pub(crate) async fn run_follow_up(st: &AppState, row: &TaskRow) -> Result<Option
         let made = create_album(
             st,
             &Creation {
+                monitored: true,
                 kind: MediaKind::Album,
                 id: (Namespace::MUSICBRAINZ, &id),
                 target: &target,

@@ -184,6 +184,16 @@ impl Live {
         streams.iter().any(|s| g.feeds(s))
     }
 
+    /// The sessions watching a pipe, with who watches.
+    pub fn watching(&self, token: &str) -> Vec<(String, i32)> {
+        self.lock()
+            .viewers
+            .iter()
+            .filter(|(_, v)| v.capacity_token == token)
+            .filter_map(|(id, v)| Some((id.to_string(), v.user_id?)))
+            .collect()
+    }
+
     /// Whether there is a viewers' connection `take_victim` could give the recording.
     pub fn has_victim(&self, recording: i32, streams: &[HStream]) -> bool {
         self.lock().victim(recording, streams).is_some()

@@ -1,8 +1,9 @@
 //! Makes the engine's recordings match the active rows (`livetv-recordings.md`, rule D5). One pass at a
 //! time; a `poke` during a pass runs another.
-use super::{Recording, changed};
+use super::{Recording, changed, import, notify};
 use crate::{
     engine::EngineError,
+    events::SseEvent,
     livetv::session::{self, HStream},
     settings,
     state::AppState,
@@ -204,6 +205,7 @@ async fn run(
             tracing::warn!("recording #{}: {e}", row.id);
         }
     }
+    import::queue(st).await?;
     let kept = stop_unwanted(st, listed).await?;
     remove_dirs(st, &kept).await?;
     let now = Utc::now();
@@ -318,6 +320,9 @@ pub async fn finish(st: &AppState, row: &Recording, reason: Option<&str>) -> sql
     st.livetv.recordings.drive.ends.lock_clean().remove(&row.id);
     if done.rows_affected() > 0 {
         changed(st);
+        if state == "failed" {
+            notify(st, row.id, false).await?;
+        }
     }
     Ok(done.rows_affected() > 0)
 }
@@ -564,6 +569,11 @@ async fn take(st: AppState, mut open: Open, pipes: Vec<String>, grace: f64) {
     let id = open.row.id;
     let mut reading = false;
     for pipe in &pipes {
+        for (session_id, user) in st.livetv.live.watching(pipe) {
+            let reason = "recording".to_owned();
+            st.hub
+                .emit_to_user(user, SseEvent::LivetvSessionEnded { session_id, reason });
+        }
         match st.engine.delete_live_pipe(pipe, "recording").await {
             Ok(()) => session::events::release(&st, pipe, "recording").await,
             Err(e) => {

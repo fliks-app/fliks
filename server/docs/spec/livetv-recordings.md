@@ -29,7 +29,7 @@ Errors: 404 programme or channel (absent, disabled, denied group); 409 `{code: "
 
 1. The row is the truth. `drive` is one idempotent pass that lists the engine's recordings first and reads the active rows after; no answer from the engine, no action. One pass at a time; it runs at boot, at each engine resync, on `RecordingChanged`, on a schedule change, and at the next start or end (60 s at most). Skipped under `FLIKS_DISABLE_CRON`.
 2. An airing is `(channelId, startsAt)` in the times clients see (guide shift applied). One active row per airing; several requesters join it. Padding of a joined row is the longest asked for and never shrinks.
-3. States: `scheduled`, `recording`, `importing`, `done`, `failed`, `cancelled`. Failure reasons: `no_signal` (no part), `missed` (over before it could start), `disk_full`, `channel_gone`, `channel_unavailable`, `no_library`.
+3. States: `scheduled`, `recording`, `importing`, `done`, `failed`, `cancelled`. Failure reasons: `no_signal` (no part), `missed` (over before it could start), `disk_full`, `channel_gone`, `channel_unavailable`, `no_library`, `restricted`.
 4. A scheduled row whose planned start has come is opened; one the engine already runs is adopted. A `recording` row the engine does not list is opened again while its time lasts, else `importing` with parts or `failed` without. An `ended` snapshot: `shutdown` or `completed` with time left is forgotten and opened again, `disk_full` fails or imports with that reason, anything else imports. Nothing is opened before the holds have followed the engine once, and each pass puts a running recording's hold back on the engine's token. A channel disabled or left without an enabled source stops a running one (`channel_unavailable`) and leaves a scheduled one.
 5. The engine's `DELETE` follows the committed state: any recording whose row is not active is stopped. One no row knows is stopped, logged, and its files stay. The directory goes only for `cancelled` and `done` rows.
 6. Parts live in `<library default folder>/.fliks-recordings/<id>/`; the server creates it and scans skip it.
@@ -44,6 +44,19 @@ Errors: 404 programme or channel (absent, disabled, denied group); 409 `{code: "
 15. **Access**: `livetv.read`, a visible channel and access to the target library, checked when asking. A requester loses access only when gone or disabled, without `livetv.read`, or denied the group; a sweep runs with `revoke_lost_access` and when a user is disabled, deleted or changes role. Logout and lost library access stop nothing.
 16. **Channels that go away**: a merge repoints rules and rows; two rows of one airing keep the recording one, else the target's, and cancel the other. A rule whose channel is deleted is disabled, never "any channel"; its recordings fail with `channel_gone`.
 17. Deleting a user or a rule removes their requests on active rows; on finished rows they become a permanent keep.
+
+## Import
+
+18. The drive queues one `LiveTvRecordingImport` task for each `importing` row. Every step is safe to repeat.
+19. The parts are probed and consecutive ones with the same streams grouped, once (`groups.json`); a part with neither picture nor sound is dropped. Each group becomes one `.mkv` (engine job `RecordingRemux`); an output already there is taken as is; when the job fails (no room, a stream ffmpeg refuses) its parts are imported as they are.
+20. Each file is linked into the library, longest first; several are several versions of one title. A group's parts go only once its files are linked. The row keeps `mediaId` and the longest `mediaFileId`; it is `done`, and its directory removed, when nothing is left. A retry finds a file an earlier attempt linked by its inode and registers that one. Retries spent: `failed`, files kept, Retry runs the import again. No part: `failed`, `no_signal`.
+21. The library is chosen again: a channel restricted meanwhile goes to the restricted library, unset: `failed`, `restricted`. The title is identified as a batch library import identifies it, created unmonitored (seasons too) and following no new season. A title another library holds takes the file when a requester reads that library; otherwise, and always for a restricted channel, an unmatched title is made in the target library. Quality from the probe, source `HDTV`; a name already taken gets a number.
+22. Episode: the guide's season and episode; else the one episode titled like the subtitle; else the one aired that day; else season = year, number `MMDDnn` (`nn` the first free from 01), titled after the subtitle or the date. A refresh keeps it because it holds a file.
+
+## Retention and notices
+
+23. A rule's `keepLast` and `deleteWatched` apply to recorded files only, after each import and in `MediaCleanup`. A file goes when every request for it comes from a rule that lets it go; one asked by hand or kept stays, and so does one with no request. Watched: finished by someone, left unfinished by no one. A cleanup exclusion keeps it. The episode is unmonitored before the delete.
+24. `livetv.recording_completed` and `livetv.recording_failed` go to the notification connections. A viewer whose connection is taken gets `livetv.session.ended {sessionId, reason: "recording"}`.
 
 ## Settings keys
 

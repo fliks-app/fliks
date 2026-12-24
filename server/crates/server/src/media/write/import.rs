@@ -85,6 +85,7 @@ pub async fn import_tmdb(
     let id = create_identified(
         &st,
         &Creation {
+            monitored: true,
             kind: c.media_type,
             id: (Namespace::TMDB, &tmdb.to_string()),
             target: &target,
@@ -195,6 +196,7 @@ pub async fn import_media(
     let id = create_identified(
         &st,
         &Creation {
+            monitored: true,
             kind: c.media_type,
             id: (ns, &external),
             target: &target,

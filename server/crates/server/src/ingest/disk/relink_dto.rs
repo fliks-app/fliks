@@ -30,6 +30,14 @@ pub struct RelinkDto {
     pub(super) auto: bool,
     /// Background for a batch item; the single relink route makes it interactive.
     pub(super) priority: Priority,
+    /// A linked file never replaces one of the same name, also under a transfer.
+    pub(super) uniquify: bool,
+    /// What names the source for the quality, in place of the file name.
+    pub(super) release_name: Option<String>,
+    /// `false`: a title this import creates starts no download.
+    pub(super) monitored: bool,
+    /// A recorded episode, numbered once its title is known.
+    pub(super) recorded: Option<super::recorded::Episode>,
 }
 
 pub(super) const RELINK_FIELDS: [&str; 16] = [
@@ -147,6 +155,10 @@ pub(super) fn parse_relink(v: Value, prefix: &str) -> Result<RelinkDto, AppError
         }
     };
     Ok(RelinkDto {
+        uniquify: false,
+        release_name: None,
+        monitored: true,
+        recorded: None,
         library_id,
         media_type,
         external_id: b.str("externalId")?.flatten(),

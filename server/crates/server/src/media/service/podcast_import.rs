@@ -45,6 +45,7 @@ pub(crate) async fn import_podcast(
     let media = create_podcast_from(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Podcast,
             id: (ns, &id),
             target: &target,

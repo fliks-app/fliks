@@ -423,6 +423,9 @@ pub enum SseEvent {
     TaskChanged {},
     #[serde(rename = "livetv.recordings.changed")]
     LivetvRecordingsChanged {},
+    /// Sent to the one user whose live session the server ended.
+    #[serde(rename = "livetv.session.ended")]
+    LivetvSessionEnded { session_id: String, reason: String },
     #[serde(rename = "acquisition.grab-best")]
     AcquisitionGrabBest { payload: GrabBest },
     #[serde(rename = "acquisition.queue")]
@@ -1016,6 +1019,7 @@ mod tests {
             ActivityChanged => json!({"type":"activity.changed"}),
             TaskChanged => json!({"type":"task.changed"}),
             LivetvRecordingsChanged => json!({"type":"livetv.recordings.changed"}),
+            LivetvSessionEnded => json!({"type":"livetv.session.ended","sessionId":"s","reason":"recording"}),
             CommandStarted => json!({"type":"command.started","name":"n"}),
             CommandCompleted => json!({"type":"command.completed","name":"n","status":"failed"}),
             RescanStarted => json!({"type":"rescan.started","mediaId":1,"title":"t"}),

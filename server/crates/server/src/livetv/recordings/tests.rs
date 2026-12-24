@@ -1,5 +1,7 @@
 //! Recordings against a real database and a fake engine: the drive, the guide, the rules and the routes.
 use super::{Recording, drive, find, schedule};
+
+mod import;
 use crate::engine::testkit::{ok, status};
 use crate::livetv::session::{self, Caps, Who};
 use crate::livetv::tests::{Ctx, call, channel, ctx, source, stream, viewer};

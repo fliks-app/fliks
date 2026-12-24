@@ -75,6 +75,7 @@ CREATE TABLE "livetv_recording_requests" (
   "ruleId" integer,
   "kind" text NOT NULL CONSTRAINT "CK_livetv_recording_requests_kind" CHECK ("kind" IN ('hand', 'rule', 'keep')),
   "left" boolean NOT NULL DEFAULT false,
+  "createdAt" timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT "FK_livetv_recording_requests_recording" FOREIGN KEY ("recordingId") REFERENCES "livetv_recordings"("id") ON DELETE CASCADE,
   CONSTRAINT "FK_livetv_recording_requests_user" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL,
   CONSTRAINT "FK_livetv_recording_requests_rule" FOREIGN KEY ("ruleId") REFERENCES "livetv_recording_rules"("id") ON DELETE SET NULL

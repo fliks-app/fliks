@@ -1,6 +1,6 @@
 //! Show identity, guide matching and the movie or series guess of recordings (`livetv-recordings.md`).
 use crate::music::matcher::normalize;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 
 const DD: &str = "dd_progid:";
 
@@ -101,6 +101,63 @@ pub fn is_series(
     !(film || (year.is_some() && minutes >= 70))
 }
 
+/// A library episode a recording may be; `held` when it has a file.
+pub struct Known<'a> {
+    pub season: i32,
+    pub number: i32,
+    pub title: Option<&'a str>,
+    pub aired: Option<NaiveDate>,
+    pub held: bool,
+}
+
+/// The first `MMDDnn` number: what a recording with no known episode is given.
+const DATED: i32 = 10_100;
+
+/// `(season, number)` of a recorded episode (rule D15): the guide's, else the one titled like the
+/// subtitle, else the one aired that day, else the next free `MMDDnn` of its year.
+pub fn episode_number(
+    guide: Option<(i32, i32)>,
+    subtitle: Option<&str>,
+    aired: NaiveDate,
+    known: &[Known],
+) -> (i32, i32) {
+    if let Some(n) = guide {
+        return n;
+    }
+    let only = |found: Vec<&Known>| match found[..] {
+        [k] => Some((k.season, k.number)),
+        _ => None,
+    };
+    let title = subtitle.map(normalize).filter(|t| !t.is_empty());
+    let titled = title.and_then(|t| {
+        only(
+            known
+                .iter()
+                .filter(|k| k.title.is_some_and(|x| normalize(x) == t))
+                .collect(),
+        )
+    });
+    let same_day = || {
+        only(
+            known
+                .iter()
+                .filter(|k| k.aired == Some(aired) && k.number < DATED)
+                .collect(),
+        )
+    };
+    titled.or_else(same_day).unwrap_or_else(|| {
+        let season = aired.year();
+        let day = aired.month() as i32 * 10_000 + aired.day() as i32 * 100;
+        let taken = |n: i32| {
+            known
+                .iter()
+                .any(|k| k.held && (k.season, k.number) == (season, n))
+        };
+        let number = (1..=99).map(|i| day + i).find(|n| !taken(*n));
+        (season, number.unwrap_or(day + 99))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,5 +230,34 @@ mod tests {
         assert!(!is_series(false, false, false, &film, None, 45));
         assert!(!is_series(false, false, false, &none, Some(2001), 70));
         assert!(is_series(true, false, false, &film, Some(2001), 120));
+    }
+
+    #[test]
+    fn a_recorded_episode_takes_numbers_title_date_or_a_dated_slot() {
+        let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        let known = |season, number, title, aired, held| Known {
+            season,
+            number,
+            title,
+            aired,
+            held,
+        };
+        let lib = [
+            known(2, 4, Some("The Harbour"), None, false),
+            known(2, 5, Some("Lights"), Some(day), false),
+        ];
+        assert_eq!(episode_number(Some((7, 3)), None, day, &lib), (7, 3));
+        assert_eq!(
+            episode_number(None, Some("the harbour!"), day, &lib),
+            (2, 4)
+        );
+        assert_eq!(episode_number(None, Some("Unheard"), day, &lib), (2, 5));
+        let other = NaiveDate::from_ymd_opt(2026, 11, 9).unwrap();
+        assert_eq!(episode_number(None, None, other, &lib), (2026, 110_901));
+        // A second airing the same day takes the next slot, an empty one is taken again.
+        let dated = [known(2026, 110_901, None, Some(other), true)];
+        assert_eq!(episode_number(None, None, other, &dated), (2026, 110_902));
+        let empty = [known(2026, 110_901, None, Some(other), false)];
+        assert_eq!(episode_number(None, None, other, &empty), (2026, 110_901));
     }
 }

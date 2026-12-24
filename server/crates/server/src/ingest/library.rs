@@ -810,6 +810,16 @@ impl Ctx<'_> {
         })
         .await
         .unwrap_or(false);
+        let mut at_dest = at_dest;
+        // A source already under a numbered name there stays, when the plain name is taken.
+        if !at_dest
+            && self.req.uniquify_on_collision
+            && numbered(&file_name(&src), &base, &ext)
+            && src.parent().is_some_and(|p| fsx::same_dir(p, &dir))
+            && self.collides(&dir, &file).await?
+        {
+            (file, at_dest) = (file_name(&src), true);
+        }
         let src_size = tokio::fs::metadata(&src).await.map_or(0, |m| m.len());
         let mut unchanged_scan = None;
         if !at_dest {
@@ -1141,6 +1151,14 @@ impl Ctx<'_> {
         super::post_import::woken(self.st).await;
         Ok(id)
     }
+}
+
+/// Whether `name` is `<base> (n)<ext>`.
+fn numbered(name: &str, base: &str, ext: &str) -> bool {
+    name.strip_prefix(base.trim())
+        .and_then(|r| r.strip_suffix(ext))
+        .and_then(|r| r.strip_prefix(" (")?.strip_suffix(')'))
+        .is_some_and(|n| n.parse::<u8>().is_ok())
 }
 
 /// W6: the replaced video's old sidecar, so it is not applied to the new cut.
