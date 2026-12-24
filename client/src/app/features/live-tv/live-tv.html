@@ -23,10 +23,23 @@
     >
       {{ 'liveTv.tab_guide' | translate }}
     </button>
+    @if (recordings.supported()) {
+      <button
+        type="button"
+        role="tab"
+        class="media-tab"
+        [attr.aria-selected]="tab() === 'recordings'"
+        (click)="tab.set('recordings')"
+      >
+        {{ 'liveTv.tab_recordings' | translate }}
+      </button>
+    }
   </nav>
 
   @if (tab() === 'guide') {
     <app-live-tv-guide />
+  } @else if (tab() === 'recordings') {
+    <app-live-tv-recordings />
   } @else if (loading() && entries().length === 0) {
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
       @for (i of [1, 2, 3, 4, 5, 6]; track i) {
@@ -124,9 +137,13 @@
   }
 </div>
 
+<app-programme-sheet [selection]="selection()" (closed)="selection.set(null)" />
+
 <ng-template #card let-entry>
   <div
     [attr.data-channel-focus]="entry.channel.id"
+    [appCardActions]="cardActions(entry)"
+    [actionsTitle]="entry.channel.name"
     class="flex items-center gap-3 p-3 rounded-lg border border-panel-edge hover:border-primary/40 text-start bg-panel cursor-pointer"
     role="button"
     tabindex="0"
@@ -164,14 +181,42 @@
         </p>
       }
     </div>
-    <button
-      type="button"
-      class="btn btn-ghost btn-xs btn-circle shrink-0"
-      [class.text-warning]="entry.channel.favorite"
-      (click)="toggleFavorite(entry, $event)"
-      [attr.aria-label]="'liveTv.toggle_favorite' | translate"
-    >
-      <svg [lucideIcon]="icons.Star" class="h-4 w-4" [attr.fill]="entry.channel.favorite ? 'currentColor' : 'none'"></svg>
-    </button>
+    <div class="flex flex-col items-center shrink-0">
+      @if (recordButton(entry); as record) {
+        <div class="contents" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()"
+             (keydown.space)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs btn-circle"
+            [disabled]="record.disabled"
+            [attr.aria-label]="record.label | translate"
+            [attr.aria-pressed]="record.active"
+            [title]="record.label | translate"
+            (click)="toggleRecord(entry)"
+          >
+            <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="record.dot" [attr.fill]="record.dot ? 'currentColor' : 'none'"></svg>
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs btn-circle"
+            [attr.aria-label]="'liveTv.recordings.options' | translate"
+            (click)="openDetails(entry)"
+          >
+            <svg [lucideIcon]="icons.EllipsisVertical" class="h-4 w-4"></svg>
+          </button>
+        </div>
+      }
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs btn-circle shrink-0"
+        [class.text-warning]="entry.channel.favorite"
+        (click)="toggleFavorite(entry, $event)"
+        (keydown.enter)="$event.stopPropagation()"
+        (keydown.space)="$event.stopPropagation()"
+        [attr.aria-label]="'liveTv.toggle_favorite' | translate"
+      >
+        <svg [lucideIcon]="icons.Star" class="h-4 w-4" [attr.fill]="entry.channel.favorite ? 'currentColor' : 'none'"></svg>
+      </button>
+    </div>
   </div>
 </ng-template>
