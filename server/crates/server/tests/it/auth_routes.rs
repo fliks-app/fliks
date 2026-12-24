@@ -147,14 +147,18 @@ async fn login_and_refresh_rotate(pool: PgPool) {
     assert_eq!(s, 201);
     assert!(h["set-cookie"].to_str().unwrap().contains("Max-Age=3600"));
     assert!(r.get("user").is_none() && r["refreshToken"] != json!(rt));
-    let (s, _, e) = call(
-        &c,
-        "POST",
-        "/api/auth/refresh",
-        &[],
-        Some(json!({"refreshToken": rt})),
-    )
-    .await;
+    // The answer was lost: the same token gets a new pair, until a successor is used.
+    let again = |t: Value| {
+        let c = &c;
+        async move {
+            let body = json!({ "refreshToken": t });
+            call(c, "POST", "/api/auth/refresh", &[], Some(body)).await
+        }
+    };
+    let (s, _, r2) = again(json!(rt)).await;
+    assert_eq!(s, 201);
+    assert_eq!(again(r2["refreshToken"].clone()).await.0, 201);
+    let (s, _, e) = again(json!(rt)).await;
     assert_eq!(
         (s, e["message"].clone()),
         (401, json!("Refresh token already rotated"))

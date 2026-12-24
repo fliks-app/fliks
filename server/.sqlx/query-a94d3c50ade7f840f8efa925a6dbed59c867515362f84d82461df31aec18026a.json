@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.\"userId\" AS user_id, t.\"sessionId\" AS session_id, t.\"userAgent\" AS user_agent,\n                  t.\"revokedAt\" AS revoked_at, t.\"expiresAt\" AS expires_at,\n                  s.\"revokedAt\" IS NOT NULL AS \"session_revoked!\", s.method, s.\"createdAt\" AS session_created_at\n           FROM refresh_tokens t JOIN sessions s ON s.id = t.\"sessionId\"\n           WHERE t.\"tokenHash\" = $1 ORDER BY t.id LIMIT 1 FOR UPDATE OF t",
+  "query": "SELECT t.id, t.\"parentId\" AS parent_id, t.\"userId\" AS user_id, t.\"sessionId\" AS session_id, t.\"userAgent\" AS user_agent,\n                  t.\"revokedAt\" AS revoked_at, t.\"expiresAt\" AS expires_at,\n                  s.\"revokedAt\" IS NOT NULL AS \"session_revoked!\", s.method, s.\"createdAt\" AS session_created_at\n           FROM refresh_tokens t JOIN sessions s ON s.id = t.\"sessionId\"\n           WHERE t.\"tokenHash\" = $1 ORDER BY t.id LIMIT 1 FOR UPDATE OF t",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "refresh_tokens",
+            "name": "parentId"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "user_id",
         "type_info": "Int4",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "session_id",
         "type_info": "Int4",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "user_agent",
         "type_info": "Varchar",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "revoked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,13 +81,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "session_revoked!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "method",
         "type_info": "Text",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "session_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -105,6 +116,7 @@
     },
     "nullable": [
       false,
+      true,
       false,
       false,
       true,
@@ -115,5 +127,5 @@
       false
     ]
   },
-  "hash": "132bbfdc9774f3ff881825480e0c8e943866346f789f19a6faaf00c14928236d"
+  "hash": "a94d3c50ade7f840f8efa925a6dbed59c867515362f84d82461df31aec18026a"
 }

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT \"lastUsedAt\" IS NOT NULL AS \"used!\" FROM refresh_tokens WHERE \"parentId\" = $1",
+  "query": "SELECT bool_or(\"lastUsedAt\" IS NOT NULL) AS used FROM refresh_tokens WHERE \"parentId\" = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "used!",
+        "name": "used",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "589d17fbb637f99dfbd774c86627b183325476a25466ead961d01fad672bea87"
+  "hash": "5c0e45b440e650189e13a0340dac46e57cd669e4dffcbcc87d0d5fd2a2c07c02"
 }
