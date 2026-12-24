@@ -1,7 +1,7 @@
 //! `fliks-server db-start`: the private PostgreSQL of an install without Docker (`system.md` rule 60).
 use super::role;
 use crate::{config::random_hex, jwt_secret::persist};
-use sqlx::postgres::PgConnectOptions;
+use sqlx::postgres::{PgConnectOptions, PgPool};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::Command;
@@ -13,8 +13,8 @@ const DATABASE: &str = "fliks";
 const ADMIN_PASSWORD_FILE: &str = ".db-admin-password";
 const APP_PASSWORD_FILE: &str = ".db-password";
 const SETTINGS: &str = include_str!("embedded-postgres.conf");
-/// Longest crash recovery `pg_ctl` waits for, in seconds.
-const START_WAIT: &str = "300";
+/// Longest crash recovery, or last writes, `pg_ctl` waits for, in seconds.
+const WAIT: &str = "300";
 
 pub struct Start {
     /// Holds the cluster (`data`), its log and the two password files.
@@ -57,23 +57,25 @@ impl Start {
         let admin_password = self.secret(ADMIN_PASSWORD_FILE)?;
         let app_password = self.secret(APP_PASSWORD_FILE)?;
         if !created {
-            self.init(&data).await?;
+            self.init(&data, &admin_password, &app_password).await?;
         }
         if !self.running(&data).await? {
-            self.start(&data).await?;
+            self.start(&data, "").await?;
         }
+        self.prepare(&admin_password, &app_password).await?;
+        Ok(())
+    }
+
+    /// The database and its role, when missing; gives the login of that role.
+    async fn prepare(&self, admin: &str, app: &str) -> Result<PgConnectOptions, BoxError> {
         let db = PgConnectOptions::new_without_pgpass()
             .host("127.0.0.1")
             .port(self.port)
             .database(DATABASE);
-        role::create_database(&db, ADMIN, &admin_password).await?;
-        role::ensure(
-            &db.username(role::DEFAULT_APP_ROLE).password(&app_password),
-            &app_password,
-            ADMIN,
-            &admin_password,
-        )
-        .await
+        role::create_database(&db, ADMIN, admin).await?;
+        let db = db.username(role::DEFAULT_APP_ROLE).password(app);
+        role::ensure(&db, app, ADMIN, admin).await?;
+        Ok(db)
     }
 
     fn secret(&self, name: &str) -> Result<String, BoxError> {
@@ -81,10 +83,14 @@ impl Start {
             .ok_or_else(|| format!("cannot use {}", self.dir.join(name).display()).into())
     }
 
-    /// Made beside its final place and renamed: a power cut never leaves half a cluster behind.
-    async fn init(&self, data: &Path) -> Result<(), BoxError> {
+    /// Made whole beside its final place, written out once, then renamed: a power cut starts it over.
+    /// A slow card takes close to a second for each forced write, and there would be hundreds.
+    async fn init(&self, data: &Path, admin: &str, app: &str) -> Result<(), BoxError> {
         let fresh = self.dir.join("data.new");
         if fresh.exists() {
+            if self.running(&fresh).await? {
+                self.stop(&fresh).await?;
+            }
             std::fs::remove_dir_all(&fresh)?;
         }
         let logs = self.dir.join("log");
@@ -93,7 +99,7 @@ impl Start {
         c.arg("-D")
             .arg(&fresh)
             .args(["-U", ADMIN, "-A", "scram-sha-256", "-E", "UTF8"])
-            .arg("--locale=C")
+            .args(["--locale=C", "--no-sync"])
             .arg("--pwfile")
             .arg(self.dir.join(ADMIN_PASSWORD_FILE));
         run(c, "initdb").await?;
@@ -105,15 +111,45 @@ impl Start {
             .replace('\'', "''");
         let settings = std::fs::read_to_string(&conf)? + &SETTINGS.replace("@LOG_DIR@", &logs);
         std::fs::write(&conf, settings)?;
-        std::fs::File::options()
-            .append(true)
-            .open(&conf)?
-            .sync_all()?;
+        self.start(&fresh, "-c fsync=off").await?;
+        let filled = self.fill(admin, app).await;
+        self.stop(&fresh).await?;
+        filled?;
+        self.write_out(&fresh).await?;
         std::fs::rename(&fresh, data)?;
         #[cfg(unix)]
         std::fs::File::open(&self.dir)?.sync_all()?;
         tracing::info!("database created in {}", data.display());
         Ok(())
+    }
+
+    async fn fill(&self, admin: &str, app: &str) -> Result<(), BoxError> {
+        let pool = PgPool::connect_with(self.prepare(admin, app).await?).await?;
+        let done = super::migrate(&pool).await;
+        pool.close().await;
+        Ok(done?)
+    }
+
+    /// In one go where the system can (Linux, PostgreSQL 17), else file by file.
+    async fn write_out(&self, data: &Path) -> Result<(), BoxError> {
+        let sync = || {
+            let mut c = self.tool("initdb");
+            c.arg("--sync-only").arg("-D").arg(data);
+            c
+        };
+        let mut whole = sync();
+        whole.arg("--sync-method=syncfs").stderr(Stdio::null());
+        match run(whole, "initdb").await {
+            Ok(()) => Ok(()),
+            Err(_) => run(sync(), "initdb --sync-only").await,
+        }
+    }
+
+    async fn stop(&self, data: &Path) -> Result<(), BoxError> {
+        let mut c = self.tool("pg_ctl");
+        c.arg("-D").arg(data);
+        c.args(["-m", "fast", "-w", "-t", WAIT, "stop"]);
+        run(c, "pg_ctl stop").await
     }
 
     async fn running(&self, data: &Path) -> Result<bool, BoxError> {
@@ -123,16 +159,16 @@ impl Start {
         Ok(status.await.map_err(|e| format!("pg_ctl: {e}"))?.success())
     }
 
-    async fn start(&self, data: &Path) -> Result<(), BoxError> {
+    async fn start(&self, data: &Path, last: &str) -> Result<(), BoxError> {
         let mut options = format!("-p {}", self.port);
         // Loopback TCP is the only way in, whatever socket folder the build defaults to.
         #[cfg(unix)]
         options.push_str(" -c unix_socket_directories=''");
-        options = format!("{options} {}", self.options);
+        options = format!("{options} {} {last}", self.options);
         let log = self.dir.join("log").join("postgres.log");
         let mut c = self.tool("pg_ctl");
         c.arg("-D").arg(data).arg("-l").arg(&log);
-        c.args(["-w", "-t", START_WAIT, "-o", options.trim(), "start"]);
+        c.args(["-w", "-t", WAIT, "-o", options.trim(), "start"]);
         run(c, "pg_ctl start")
             .await
             .map_err(|e| format!("{e}, see {}", log.display()).into())

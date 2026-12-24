@@ -3,5 +3,7 @@
 export PATH=/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin
 export FLIKS_PG_DIR=/data FLIKS_PG_BIN_DIR=/usr/lib/postgresql/18/bin DB_PORT=5432
 # A box has 2 GB and a slow card: a power cut may lose the last second, never the database.
-export FLIKS_PG_OPTIONS='-c shared_buffers=64MB -c jit=off -c synchronous_commit=off'
+FLIKS_PG_OPTIONS='-c shared_buffers=64MB -c jit=off -c synchronous_commit=off'
+# After one, all files are written out at once: file by file takes minutes on such a card.
+export FLIKS_PG_OPTIONS="$FLIKS_PG_OPTIONS -c recovery_init_sync_method=syncfs"
 exec fliks-server db-start
