@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts the database, run by the box as its own user; /data is its folder.
+export PATH=/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin
+export FLIKS_PG_DIR=/data FLIKS_PG_BIN_DIR=/usr/lib/postgresql/18/bin DB_PORT=5432
+# A box has 2 GB and a slow card: a power cut may lose the last second, never the database.
+export FLIKS_PG_OPTIONS='-c shared_buffers=64MB -c jit=off -c synchronous_commit=off'
+exec fliks-server db-start

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Starts the server, run by the box as its own user; /data is its folder, /media holds the films.
+set -eu
+export PATH=/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin
+DB_PASSWORD=$(cat "$CREDENTIALS_DIRECTORY/db-password")
+export DB_PASSWORD DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=fliks DB_USERNAME=fliks_app
+export FLIKS_CONF_DIR=/data/conf FLIKS_DATA_DIR=/data/data FLIKS_TRANSCODE_DIR=/data/transcode
+export SERVE_STATIC_PATH=/app/client FLIKS_CAST_DIR=/app/public FLIKS_BROWSE_ROOT=/media
+# The box updates the server, and loopback is the only way to it but through the engine.
+export FLIKS_DISABLE_UPDATE_CHECK=1 FLIKS_BIND=127.0.0.1
+mkdir -p "$FLIKS_CONF_DIR" "$FLIKS_DATA_DIR" "$FLIKS_TRANSCODE_DIR"
+# Shown on the TV, and asked by the server until it has an account.
+FLIKS_SETUP_CODE=$(printf %06d $(($(od -An -N4 -tu4 /dev/urandom) % 1000000)))
+export FLIKS_SETUP_CODE
+(umask 077; echo "$FLIKS_SETUP_CODE" > /data/conf/.setup-code)
+# Left by the box when a newer server did not work: the database as it was before that one.
+if [ -f /data/restore.dump ]; then
+	if fliks-server restore /data/restore.dump || fliks-server restore /data/restore.dump; then
+		rm -f /data/restore.dump /data/restore.failed.dump
+	else
+		# Maybe only a plugin's part, so the server starts all the same. Kept, not tried at each start.
+		mv -f /data/restore.dump /data/restore.failed.dump
+	fi
+fi
+# The box asks the engine on 4850 whether someone is watching.
+exec fliks-engine --supervise --listen 127.0.0.1:4850 --upstream http://127.0.0.1:4849 --public-listen 0.0.0.0:4848 -- fliks-server

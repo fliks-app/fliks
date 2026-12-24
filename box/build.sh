@@ -1,0 +1,38 @@
+#!/bin/sh
+# The server file of a Fliks Box, from a published image: box/build.sh IMAGE OUT.squashfs [ARCH]
+# Runs nothing of the image, so any machine can build for arm64. Needs docker, python3, readelf, dpkg-deb, mksquashfs.
+set -eu
+[ $# -ge 2 ] || { echo "usage: box/build.sh IMAGE OUT.squashfs [ARCH]" >&2; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd)
+image=$1 out=$2 arch=${3:-arm64}
+t=$(mktemp -d)
+trap 'chmod -R u+rwX "$t" || true; rm -rf "$t"' EXIT
+mkdir "$t/image" "$t/packages" "$t/deb" "$t/root"
+
+docker pull -q --platform "linux/$arch" "$image" >/dev/null
+id=$(docker create --platform "linux/$arch" "$image")
+docker export "$id" | tar -x -C "$t/image" --exclude='dev/*' --exclude=usr/share/doc
+docker rm "$id" >/dev/null
+
+# From the two repositories the image is made of, checked by apt with the keys it carries.
+suite=$(sed -n 's/^VERSION_CODENAME=//p' "$t/image/etc/os-release")
+mirror=http://ports.ubuntu.com/ubuntu-ports
+[ "$arch" != amd64 ] || mirror=http://archive.ubuntu.com/ubuntu
+cat > "$t/sources.list" <<S
+deb [arch=$arch signed-by=/etc/apt/keys/pgdg.asc] http://apt.postgresql.org/pub/repos/apt $suite-pgdg main
+deb [arch=$arch signed-by=/etc/apt/keys/ubuntu.gpg] $mirror $suite main
+S
+docker run --rm -v "$t:/t" -v "$t/image/usr/share/keyrings/pgdg.asc:/etc/apt/keys/pgdg.asc:ro" \
+	-v "$t/image/usr/share/keyrings/ubuntu-archive-keyring.gpg:/etc/apt/keys/ubuntu.gpg:ro" debian:trixie-slim sh -ec "
+	dpkg --add-architecture $arch
+	rm -f /etc/apt/sources.list.d/*
+	cp /t/sources.list /etc/apt/sources.list
+	apt-get update -qq
+	cd /tmp && apt-get download -qq postgresql-18:$arch liburing2:$arch
+	cp *.deb /t/deb/ && chown -R $(id -u):$(id -g) /t/deb"
+for deb in "$t"/deb/*.deb; do dpkg-deb -x "$deb" "$t/packages"; done
+
+python3 "$here/root.py" "$t/root" "$t/image" "$t/packages"
+mksquashfs "$t/root" "$t/out.squashfs" -all-root -comp zstd -Xcompression-level 15 -quiet -no-progress
+mv "$t/out.squashfs" "$out"
+ls -l "$out"
