@@ -7709,7 +7709,8 @@
       "align": "Sincronizzazione dei testi karaoke",
       "melody": "Melodia karaoke",
       "WatchSync": "Importazione di una cartella sorvegliata",
-      "KaraokeRequest": "Richiesta di canzone"
+      "KaraokeRequest": "Richiesta di canzone",
+      "LiveTvRecordingImport": "Importazione registrazione TV"
     },
     "stop": {
       "not_active": "L'attività è già terminata.",

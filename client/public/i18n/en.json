@@ -7709,7 +7709,8 @@
       "align": "Karaoke lyrics sync",
       "melody": "Karaoke melody",
       "WatchSync": "Watched folder import",
-      "KaraokeRequest": "Sing request"
+      "KaraokeRequest": "Sing request",
+      "LiveTvRecordingImport": "Live TV recording import"
     },
     "stop": {
       "not_active": "The task already ended.",

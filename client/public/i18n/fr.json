@@ -7709,7 +7709,8 @@
       "align": "Synchronisation des paroles karaoké",
       "melody": "Mélodie karaoké",
       "WatchSync": "Import d'un dossier surveillé",
-      "KaraokeRequest": "Demande de chanson"
+      "KaraokeRequest": "Demande de chanson",
+      "LiveTvRecordingImport": "Import d'enregistrement TV"
     },
     "stop": {
       "not_active": "La tâche est déjà terminée.",
