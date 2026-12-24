@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET \"streamInfo\" = jsonb_set(\"streamInfo\", '{video,0}',\n             (\"streamInfo\"->'video'->0) - 'crop' - 'cropStable'\n               || jsonb_strip_nulls(jsonb_build_object(\n                    'crop', $2::jsonb, 'cropStable', $3::jsonb, 'rotation', $4::jsonb,\n                    'mirrored', $5::jsonb)))\n           WHERE id = $1 AND jsonb_array_length(\"streamInfo\"->'video') > 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Jsonb",
+        "Jsonb",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c681937ac518e4c3f98644f394eefee924ee0dd391750ebf3b8349f71bb7813"
+}
