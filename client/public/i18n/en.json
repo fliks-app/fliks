@@ -3280,17 +3280,13 @@
           }
         },
         "livetv": {
-          "account_expiring": {
-            "label": "Account expiring soon",
-            "hint": "A Live TV account is about to expire."
+          "recording_completed": {
+            "label": "Recording finished",
+            "hint": "A recording is ready to watch."
           },
-          "account_expired": {
-            "label": "Account expired",
-            "hint": "A Live TV account has expired."
-          },
-          "adult_guard_failed": {
-            "label": "Adult filter failed",
-            "hint": "The adult channel filter could not run."
+          "recording_failed": {
+            "label": "Recording failed",
+            "hint": "A recording could not be made."
           }
         },
         "health": {
@@ -5598,7 +5594,62 @@
         "adult_guard_failed": "Adult-content restriction failed"
       }
     },
-    "error_conversion_off": "This channel needs video conversion, which is off on this server."
+    "error_conversion_off": "This channel needs video conversion, which is off on this server.",
+    "tab_recordings": "Recordings",
+    "recordings": {
+      "record": "Record",
+      "record_series": "Record the series",
+      "cancel": "Cancel recording",
+      "cancel_series": "Cancel series",
+      "options": "Options",
+      "recorded": "Recorded",
+      "unavailable": "Not available for this channel",
+      "set_library": "Choose a library",
+      "series_set": "The series will be recorded",
+      "error_record": "Recording failed",
+      "error_no_library": "Not available for this channel",
+      "error_no_access": "You can't access the library",
+      "delete_title": "Delete the recording?",
+      "taken": "A recording took this channel",
+      "type": "Type",
+      "type_auto": "Automatic",
+      "type_series": "Series",
+      "type_movie": "Movie",
+      "pad_before": "Start early (min)",
+      "pad_after": "End late (min)",
+      "series_options": "Whole series",
+      "any_channel": "Any channel",
+      "new_only": "New episodes only",
+      "keep_last": "Episodes kept",
+      "keep_all": "All",
+      "delete_watched": "Delete once watched",
+      "empty": "No recordings",
+      "in_progress": "In progress",
+      "upcoming": "Upcoming",
+      "finished": "Finished",
+      "failed": "Failed",
+      "series": "Series",
+      "conflict": "Conflict: no free connection",
+      "trimmed": "Shortened",
+      "importing": "Adding to the library",
+      "extend": "+15 min",
+      "stop": "Stop",
+      "open": "Open",
+      "upcoming_count": "{{count}} upcoming",
+      "no_library": "None",
+      "series_library": "Series library",
+      "movie_library": "Movie library",
+      "restricted_library": "Library for restricted channels",
+      "reason": {
+        "no_signal": "No signal",
+        "missed": "Missed",
+        "disk_full": "Disk full",
+        "channel_gone": "Channel gone",
+        "channel_unavailable": "Channel unavailable",
+        "no_library": "No library",
+        "restricted": "Restricted channel"
+      }
+    }
   },
   "cleanup": {
     "leaving_today": "Leaving today",

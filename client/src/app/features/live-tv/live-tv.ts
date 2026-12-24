@@ -22,6 +22,9 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { programmeProgressPercent } from './programme-progress';
+import { LiveTvRecordingsService } from '../../core/services/live-tv-recordings.service';
+import { ProgrammeSheetComponent, ProgrammeSelection } from './recordings/programme-sheet';
+import { LiveTvRecordingsComponent } from './recordings/recordings';
 
 interface OnNowGroup {
   groupName: string;
@@ -46,7 +49,7 @@ const QUERY_DEBOUNCE_MS = 350;
     TvSectionDirective,
     TvRowDirective,
     DefaultFocusDirective,
-    LiveTvGuideComponent, LucideDynamicIcon],
+    LiveTvGuideComponent, LiveTvRecordingsComponent, ProgrammeSheetComponent, LucideDynamicIcon],
   templateUrl: './live-tv.html',
 })
 export class LiveTvComponent implements OnInit, OnDestroy {
@@ -55,6 +58,8 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   private readonly api = inject(LiveTvApiService);
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
+  protected readonly recordings = inject(LiveTvRecordingsService);
+  readonly selection = signal<ProgrammeSelection | null>(null);
 
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
   private observer?: IntersectionObserver;
@@ -66,7 +71,7 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   private readonly clock = signal(Date.now());
   private clockTimer: ReturnType<typeof setInterval> | null = null;
 
-  readonly tab = signal<'on-now' | 'guide'>('on-now');
+  readonly tab = signal<'on-now' | 'guide' | 'recordings'>('on-now');
   readonly loading = signal(true);
   readonly loadingMore = signal(false);
   readonly loadError = signal(false);
@@ -113,6 +118,7 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.loadGroups();
     void this.load(true);
+    void this.recordings.load();
     this.clockTimer = setInterval(() => this.onClockTick(), 60_000);
   }
 
@@ -250,6 +256,18 @@ export class LiveTvComponent implements OnInit, OnDestroy {
     this.entries.update((list) =>
       list.map((e) => (e.channel.id === channelId ? { ...e, channel: { ...e.channel, favorite } } : e)),
     );
+  }
+
+  /** One press records the current programme with the defaults, or takes it back. */
+  toggleRecord(entry: OnNowEntry): void {
+    if (!entry.now) return;
+    const found = this.recordings.recordingFor(entry.channel.id, entry.now.startsAt);
+    if (found?.mine) void this.recordings.cancel(found);
+    else void this.recordings.record(entry.channel.id, entry.now.startsAt);
+  }
+
+  openDetails(entry: OnNowEntry): void {
+    if (entry.now) this.selection.set({ channel: entry.channel, program: entry.now });
   }
 
   watch(entry: OnNowEntry): void {

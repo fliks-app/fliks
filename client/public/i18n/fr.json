@@ -3280,17 +3280,13 @@
           }
         },
         "livetv": {
-          "account_expiring": {
-            "label": "Compte bientôt expiré",
-            "hint": "Un compte TV en direct va expirer."
+          "recording_completed": {
+            "label": "Enregistrement terminé",
+            "hint": "Un enregistrement est prêt."
           },
-          "account_expired": {
-            "label": "Compte expiré",
-            "hint": "Un compte TV en direct a expiré."
-          },
-          "adult_guard_failed": {
-            "label": "Filtre adulte en échec",
-            "hint": "Le filtre des chaînes pour adultes n'a pas pu s'exécuter."
+          "recording_failed": {
+            "label": "Enregistrement échoué",
+            "hint": "Un enregistrement n'a pas pu se faire."
           }
         },
         "health": {
@@ -5598,7 +5594,62 @@
         "adult_guard_failed": "Restriction du contenu adulte échouée"
       }
     },
-    "error_conversion_off": "Cette chaîne nécessite une conversion vidéo, désactivée sur ce serveur."
+    "error_conversion_off": "Cette chaîne nécessite une conversion vidéo, désactivée sur ce serveur.",
+    "tab_recordings": "Enregistrements",
+    "recordings": {
+      "record": "Enregistrer",
+      "record_series": "Enregistrer la série",
+      "cancel": "Annuler l'enregistrement",
+      "cancel_series": "Annuler la série",
+      "options": "Options",
+      "recorded": "Enregistré",
+      "unavailable": "Indisponible pour cette chaîne",
+      "set_library": "Choisir une bibliothèque",
+      "series_set": "La série sera enregistrée",
+      "error_record": "Enregistrement impossible",
+      "error_no_library": "Indisponible pour cette chaîne",
+      "error_no_access": "Bibliothèque inaccessible",
+      "delete_title": "Supprimer l'enregistrement ?",
+      "taken": "Un enregistrement a pris cette chaîne",
+      "type": "Type",
+      "type_auto": "Automatique",
+      "type_series": "Série",
+      "type_movie": "Film",
+      "pad_before": "Marge avant (min)",
+      "pad_after": "Marge après (min)",
+      "series_options": "Toute la série",
+      "any_channel": "Toutes les chaînes",
+      "new_only": "Inédits seulement",
+      "keep_last": "Épisodes gardés",
+      "keep_all": "Tous",
+      "delete_watched": "Supprimer après visionnage",
+      "empty": "Aucun enregistrement",
+      "in_progress": "En cours",
+      "upcoming": "À venir",
+      "finished": "Terminés",
+      "failed": "Échoués",
+      "series": "Séries",
+      "conflict": "Conflit : aucune connexion libre",
+      "trimmed": "Raccourci",
+      "importing": "Ajout à la bibliothèque",
+      "extend": "+15 min",
+      "stop": "Arrêter",
+      "open": "Ouvrir",
+      "upcoming_count": "{{count}} à venir",
+      "no_library": "Aucune",
+      "series_library": "Bibliothèque des séries",
+      "movie_library": "Bibliothèque des films",
+      "restricted_library": "Bibliothèque des chaînes restreintes",
+      "reason": {
+        "no_signal": "Aucun signal",
+        "missed": "Manqué",
+        "disk_full": "Disque plein",
+        "channel_gone": "Chaîne disparue",
+        "channel_unavailable": "Chaîne indisponible",
+        "no_library": "Aucune bibliothèque",
+        "restricted": "Chaîne restreinte"
+      }
+    }
   },
   "cleanup": {
     "leaving_today": "Supprimé aujourd'hui",

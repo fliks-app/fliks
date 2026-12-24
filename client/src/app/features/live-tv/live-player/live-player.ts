@@ -63,6 +63,8 @@ import {
   type PlayerStats,
 } from '../../player/overlay/player-stats-overlay';
 import { programmeProgressPercent } from '../programme-progress';
+import { LiveTvRecordingsService } from '../../../core/services/live-tv-recordings.service';
+import { SseService } from '../../../core/services/sse.service';
 import { PlayerScreen } from '../../player/player-screen';
 import { playerKeyAction, type MediaKeyAction } from '../../player/player-keymap';
 import { PlayerSettingsService } from '../../../core/services/player-settings.service';
@@ -106,6 +108,10 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly recordings = inject(LiveTvRecordingsService);
+  private readonly sse = inject(SseService);
+  /** Every session this channel was given: the event may name one a recovery already replaced. */
+  private readonly ownSessions = new Set<string>();
   private readonly sessionSync = inject(SessionSyncService);
   /** Live TV claims no account session but is playing: it keeps the strip and an observed owner off this device. */
   private readonly unregisterSession = this.sessionSync.registerPlayer({
@@ -267,6 +273,19 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   readonly channelTitle = computed(() => this.currentEntry()?.channel.name ?? '');
   readonly channelLogo = computed(() => this.currentEntry()?.channel.logoPath ?? null);
   readonly programTitle = computed(() => this.currentEntry()?.now?.title ?? '');
+  /** The record button's state for the playing programme; null when there is nothing to record. */
+  readonly record = computed(() => {
+    const entry = this.currentEntry();
+    if (!this.recordings.supported() || !entry?.now) return null;
+    const found = this.recordings.recordingFor(entry.channel.id, entry.now.startsAt);
+    const mine = found?.mine ? found : undefined;
+    return {
+      channelId: entry.channel.id,
+      startsAt: entry.now.startsAt,
+      mine,
+      blocked: !mine && this.recordings.libraryState(entry.channel) !== 'ok',
+    };
+  });
 
   private readonly network = inject(NetworkService);
   private readonly injector = inject(Injector);
@@ -288,6 +307,13 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private engineCreation: Promise<PlaybackEngine> | null = null;
 
   ngOnInit(): void {
+    void this.recordings.load();
+    this.sse
+      .on('livetv.session.ended')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((e) => {
+        if (e['reason'] === 'recording' && this.ownSessions.has(String(e['sessionId']))) this.endForRecording();
+      });
     window.addEventListener('keydown', this.onKeydownCapture, true);
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const id = Number(params.get('channelId'));
@@ -477,6 +503,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
     // Read from a field, not `this.session()`: a concurrent call may already
     // have nulled the signal, which would hide the session this one must stop.
     const outgoingSessionId = this.currentSessionId;
+    if (channelId !== this.currentChannelId()) this.ownSessions.clear();
     this.currentChannelId.set(channelId);
     void this.fetchPage(this.currentPage(), true);
     // Released before tuning, not after: a subscription capped at one connection
@@ -498,6 +525,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
       return false;
     }
     this.currentSessionId = session.sessionId;
+    this.ownSessions.add(session.sessionId);
     this.session.set(session);
     this.liveQoe.begin(session.sessionId, () => this.engine);
     await this.loadIntoEngine(session);
@@ -529,6 +557,30 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private async retune(): Promise<'done' | 'superseded'> {
     const seq = ++this.tuneSeq;
     return (await this.startSession(this.currentChannelId(), seq)) ? 'done' : 'superseded';
+  }
+
+  /** A recording took the tuner: say so and stay put. Only the viewer's Retry tunes again. */
+  private endForRecording(): void {
+    this.tuneSeq++;
+    this.recovery.dispose();
+    this.recovering.set(false);
+    this.loading.set(false);
+    void this.engine?.pause();
+    this.currentSessionId = null;
+    this.session.set(null);
+    this.liveQoe.end();
+    this.ownSessions.clear();
+    this.playbackError.set({
+      userMessage: this.translate.instant('liveTv.recordings.taken'),
+      source: 'session',
+    });
+  }
+
+  toggleRecord(): void {
+    const r = this.record();
+    if (!r) return;
+    if (r.mine) void this.recordings.cancel(r.mine);
+    else void this.recordings.record(r.channelId, r.startsAt);
   }
 
   private createRecovery(): RecoveryController {

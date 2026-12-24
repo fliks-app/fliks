@@ -3280,17 +3280,13 @@
           }
         },
         "livetv": {
-          "account_expiring": {
-            "label": "Account in scadenza",
-            "hint": "Un account TV in diretta sta per scadere."
+          "recording_completed": {
+            "label": "Registrazione completata",
+            "hint": "Una registrazione è pronta."
           },
-          "account_expired": {
-            "label": "Account scaduto",
-            "hint": "Un account TV in diretta è scaduto."
-          },
-          "adult_guard_failed": {
-            "label": "Filtro adulti fallito",
-            "hint": "Il filtro dei canali per adulti non ha potuto funzionare."
+          "recording_failed": {
+            "label": "Registrazione non riuscita",
+            "hint": "Una registrazione non è riuscita."
           }
         },
         "health": {
@@ -5598,7 +5594,62 @@
         "adult_guard_failed": "Restrizione contenuti per adulti non riuscita"
       }
     },
-    "error_conversion_off": "Questo canale richiede una conversione video, disattivata su questo server."
+    "error_conversion_off": "Questo canale richiede una conversione video, disattivata su questo server.",
+    "tab_recordings": "Registrazioni",
+    "recordings": {
+      "record": "Registra",
+      "record_series": "Registra la serie",
+      "cancel": "Annulla registrazione",
+      "cancel_series": "Annulla serie",
+      "options": "Opzioni",
+      "recorded": "Registrato",
+      "unavailable": "Non disponibile per questo canale",
+      "set_library": "Scegli una libreria",
+      "series_set": "La serie sarà registrata",
+      "error_record": "Registrazione non riuscita",
+      "error_no_library": "Non disponibile per questo canale",
+      "error_no_access": "Libreria non accessibile",
+      "delete_title": "Eliminare la registrazione?",
+      "taken": "Una registrazione ha occupato questo canale",
+      "type": "Tipo",
+      "type_auto": "Automatico",
+      "type_series": "Serie",
+      "type_movie": "Film",
+      "pad_before": "Anticipo (min)",
+      "pad_after": "Posticipo (min)",
+      "series_options": "Tutta la serie",
+      "any_channel": "Qualsiasi canale",
+      "new_only": "Solo inediti",
+      "keep_last": "Episodi conservati",
+      "keep_all": "Tutti",
+      "delete_watched": "Elimina dopo la visione",
+      "empty": "Nessuna registrazione",
+      "in_progress": "In corso",
+      "upcoming": "In programma",
+      "finished": "Completate",
+      "failed": "Non riuscite",
+      "series": "Serie",
+      "conflict": "Conflitto: nessuna connessione libera",
+      "trimmed": "Accorciata",
+      "importing": "Aggiunta alla libreria",
+      "extend": "+15 min",
+      "stop": "Interrompi",
+      "open": "Apri",
+      "upcoming_count": "{{count}} in programma",
+      "no_library": "Nessuna",
+      "series_library": "Libreria serie",
+      "movie_library": "Libreria film",
+      "restricted_library": "Libreria canali con restrizioni",
+      "reason": {
+        "no_signal": "Nessun segnale",
+        "missed": "Persa",
+        "disk_full": "Disco pieno",
+        "channel_gone": "Canale rimosso",
+        "channel_unavailable": "Canale non disponibile",
+        "no_library": "Nessuna libreria",
+        "restricted": "Canale con restrizioni"
+      }
+    }
   },
   "cleanup": {
     "leaving_today": "Rimosso oggi",
