@@ -1,5 +1,7 @@
 //! Live TV recordings (`livetv-recordings.md`): the row is the truth and `drive` makes the engine match it.
 mod drive;
+pub mod import;
+pub mod retention;
 pub mod routes;
 pub(super) mod schedule;
 #[cfg(test)]
@@ -255,4 +257,26 @@ pub fn router() -> Router<AppState> {
             "/api/livetv/recording-rules/{id}",
             patch(routes::update_rule).delete(routes::remove_rule),
         )
+}
+
+/// Tells the connections subscribed to it how a recording ended (rule D20).
+pub async fn notify(st: &AppState, id: i32, completed: bool) -> sqlx::Result<()> {
+    let Some(row) = find(&st.db, id).await? else {
+        return Ok(());
+    };
+    let event = if completed {
+        "livetv.recording_completed"
+    } else {
+        "livetv.recording_failed"
+    };
+    let payload = serde_json::json!({
+        "title": row.title,
+        "subtitle": row.subtitle,
+        "channelName": row.channel_name,
+        "reason": row.reason,
+    });
+    if let serde_json::Value::Object(payload) = payload {
+        crate::notifications::dispatch(&st.db, event, payload);
+    }
+    Ok(())
 }

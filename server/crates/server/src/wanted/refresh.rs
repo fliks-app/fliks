@@ -501,6 +501,7 @@ async fn add_album(
     let id = create_album_from(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Album,
             id: (Namespace::MUSICBRAINZ, work),
             target: target_library,

@@ -46,10 +46,6 @@ pub async fn apply(st: &AppState, media: i32) -> Result<usize, String> {
         .execute(&st.db)
         .await
         .map_err(|e| e.to_string())?;
-    let row = load_media(&st.db, media)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("media not found")?;
     let files: Vec<i32> = sqlx::query_scalar(
         r#"SELECT DISTINCT p."mediaFileId" FROM item_parts p WHERE p."itemId" = ANY($1)"#,
     )
@@ -57,14 +53,24 @@ pub async fn apply(st: &AppState, media: i32) -> Result<usize, String> {
     .fetch_all(&st.db)
     .await
     .map_err(|e| e.to_string())?;
+    delete_files(st, media, &files).await?;
+    Ok(items.len())
+}
+
+/// Deletes `files` of `media`, whose lock the caller holds; one that fails never stops the others.
+pub async fn delete_files(st: &AppState, media: i32, files: &[i32]) -> Result<(), String> {
+    let row = load_media(&st.db, media)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("media not found")?;
     let mut failed = vec![];
     for f in files {
-        if let Err(e) = delete_media_file(st, &row, f, true).await {
+        if let Err(e) = delete_media_file(st, &row, *f, true).await {
             failed.push(format!("file #{f}: {}", e.text()));
         }
     }
     if failed.is_empty() {
-        Ok(items.len())
+        Ok(())
     } else {
         Err(failed.join("; "))
     }

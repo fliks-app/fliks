@@ -116,6 +116,7 @@ pub(crate) async fn import_book(
     let id = create_identified(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Book,
             id: (ns, &id),
             target: &target,
@@ -492,6 +493,7 @@ async fn volume_in(
     let id = create_plugin_book(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Book,
             id: (ns, &volume.external_id),
             target: &target,
@@ -793,6 +795,7 @@ pub async fn import_book_for_request(
     let created = create_book_from(
         st,
         &Creation {
+            monitored: true,
             kind: MediaKind::Book,
             id: (ns, work),
             target: &target,

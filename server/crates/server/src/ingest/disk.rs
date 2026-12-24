@@ -1595,7 +1595,7 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
         if p["watch"].is_object() {
             // A title removed since the scan is no longer joined: the files resolve as new.
             if let Some(id) = d.media_id
-                && joined_media(st, &a, &d, id).await.is_err()
+                && joined_media(st, Some(&a), &d, id).await.is_err()
             {
                 d.media_id = None;
             }
@@ -1769,11 +1769,30 @@ async fn auto_pick(st: &AppState, d: &mut RelinkDto) -> Result<(), AppError> {
     }
     let named = d.provider.as_deref().and_then(|n| st.namespaces().parse(n));
     let search = crate::metadata::Search::text(d.media_type, &title, d.year.map(i64::from));
-    let hits = crate::metadata::walk(st, named.into_iter(), &search, Priority::Background).await?;
-    match best_hit(&hits, &title, d.year) {
+    let how = crate::metadata::Walk {
+        target: None,
+        cut: None,
+        lang: None,
+        alone: false,
+        on_empty: true,
+    };
+    let found =
+        crate::metadata::walk_with(st, named.into_iter(), &search, Priority::Background, &how)
+            .await;
+    let found = match found {
+        Err(_) if d.captured && d.last_try => {
+            d.reorganize = false;
+            return Ok(());
+        }
+        found => found?,
+    };
+    match best_hit(&found.hits, &title, d.year) {
         Some(h) => {
             d.external_id = h["externalId"].as_str().map(str::to_owned);
             d.provider = h["provider"].as_str().map(str::to_owned);
+        }
+        None if d.captured && !d.last_try && found.degraded => {
+            return Err(AppError::bad_request("A metadata provider did not answer"));
         }
         None => d.reorganize = false,
     }
@@ -1823,7 +1842,7 @@ fn validated_folder(name: &str, media_type: MediaKind) -> Result<String, AppErro
 /// The title a relink joins (`ingest.md` rule 72): a media of the library and kind the caller can see.
 async fn joined_media(
     st: &AppState,
-    a: &Authed,
+    a: Option<&Authed>,
     d: &RelinkDto,
     id: i32,
 ) -> Result<MediaRow, AppError> {
@@ -1838,10 +1857,15 @@ async fn joined_media(
         .bind(id)
         .fetch_one(&st.db)
         .await?;
-    let vis = crate::libraries::visibility(&st.db, a).await?;
-    let ok = media.library_id == Some(d.library_id)
-        && media.media_type == d.media_type
-        && vis.allows(media.library_id, media.media_type.as_str(), age);
+    let visible = match a {
+        Some(a) => crate::libraries::visibility(&st.db, a).await?.allows(
+            media.library_id,
+            media.media_type.as_str(),
+            age,
+        ),
+        None => true,
+    };
+    let ok = media.library_id == Some(d.library_id) && media.media_type == d.media_type && visible;
     ok.then_some(media).ok_or_else(refused)
 }
 
@@ -1856,7 +1880,7 @@ async fn relink_orphans(st: &AppState, a: &Authed, d: RelinkDto) -> Result<Value
             d.library_id
         )));
     }
-    relink_core(st, Some(a), a.user.id, d).await
+    relink_core(st, Some(a), a.user.id, d, &mut vec![]).await
 }
 
 /// `relink_orphans` after the library access check; `a` is only needed to import an identified title.
@@ -1865,6 +1889,7 @@ async fn relink_core(
     a: Option<&Authed>,
     user: i32,
     mut d: RelinkDto,
+    ids: &mut Vec<i32>,
 ) -> Result<Value, AppError> {
     let lib = require_path(st, d.library_id).await?;
     if let Some(f) = d.folder_id {
@@ -1913,13 +1938,9 @@ async fn relink_core(
         Some(_) => String::new(),
     };
     let (media, created, unmatched_key) = match (&d.media_id, &d.external_id) {
-        (Some(id), _) => {
-            let a = a.ok_or_else(|| AppError::bad_request("A joined title needs a caller"))?;
-            (joined_media(st, a, &d, *id).await?, false, None)
-        }
+        (Some(id), _) => (joined_media(st, a, &d, *id).await?, false, None),
         (None, Some(_)) => {
-            let a = a.ok_or_else(|| AppError::bad_request("An identified title needs a caller"))?;
-            let (m, c) = find_or_import(st, a, &d).await?;
+            let (m, c) = find_or_import(st, a, user, &d).await?;
             (m, c, None)
         }
         (None, None) => {
@@ -1927,6 +1948,9 @@ async fn relink_core(
             (m, c, Some(k))
         }
     };
+    if let Some(episode) = d.recorded.take() {
+        recorded::number(st, &media, &episode, &mut d).await?;
+    }
     let r = link_files(
         st,
         &d,
@@ -1935,6 +1959,7 @@ async fn relink_core(
         &folder,
         created,
         unmatched_key.as_deref(),
+        ids,
     )
     .await;
     if unmatched_key.is_some() {
@@ -1967,6 +1992,7 @@ async fn relink_core(
 }
 
 mod link;
+pub mod recorded;
 mod relink_dto;
 use link::*;
 use relink_dto::*;

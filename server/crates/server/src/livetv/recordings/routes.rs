@@ -501,6 +501,15 @@ pub async fn remove(
                 everyone(stake)?;
             }
             if !stake.sole {
+                // Asked by hand stays (rule D19): clearing the line never gives the file up.
+                sqlx::query(
+                    r#"UPDATE livetv_recording_requests SET kind = 'keep'
+                       WHERE "recordingId" = $1 AND "userId" = $2 AND kind = 'hand'"#,
+                )
+                .bind(row.id)
+                .bind(w.id)
+                .execute(&st.db)
+                .await?;
                 leave(&st, row.id, Some(w.id)).await?;
             } else {
                 // The row first: a Retry since it was read keeps its parts.

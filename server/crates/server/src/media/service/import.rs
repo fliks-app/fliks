@@ -134,6 +134,8 @@ pub struct Import {
     pub follow_new_seasons: Option<bool>,
     /// Ids linked to the new media before it is announced.
     pub links: Vec<(Namespace, String)>,
+    /// `false`: nothing of the title is monitored.
+    pub monitored: bool,
 }
 
 /// `importFromTmdb` / `importMedia` after validation (rules 11-17, 21-22), also the request
@@ -191,6 +193,12 @@ pub async fn import_title(
     if !free {
         return Err(AppError::conflict(TAKEN));
     }
+    if !imp.monitored {
+        sqlx::query("UPDATE media SET monitored = false WHERE id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
     let mut stills = vec![];
     if imp.media_type.has_seasons() {
         let scope = imp.monitored_seasons.clone().filter(|s| !s.is_empty());
@@ -200,7 +208,7 @@ pub async fn import_title(
             sqlx::query!(
                 "UPDATE item_groups SET monitored = $2 WHERE id = $1 AND monitored IS DISTINCT FROM $2",
                 sid,
-                scope.as_ref().map_or(n > 0, |s| s.contains(&n))
+                imp.monitored && scope.as_ref().map_or(n > 0, |s| s.contains(&n))
             )
             .execute(&mut *tx)
             .await?;
@@ -371,9 +379,10 @@ async fn insert_media(
     let rating = d.content_rating(&found.region);
     let scope = imp.monitored_seasons.as_ref().filter(|s| !s.is_empty());
     let latest = found.seasons.iter().map(|s| s.season_number).max();
-    let follow = imp
-        .follow_new_seasons
-        .unwrap_or_else(|| scope.is_none_or(|s| latest.is_none_or(|l| s.contains(&l))));
+    let follow = imp.monitored
+        && imp
+            .follow_new_seasons
+            .unwrap_or_else(|| scope.is_none_or(|s| latest.is_none_or(|l| s.contains(&l))));
     let id = sqlx::query_scalar!(
         r#"INSERT INTO media (title, "originalTitle", "alternativeTitles", year, type,
              overview, status, "posterUrl", "fanartUrl", "logoUrl", rating, genres, runtime,
@@ -483,6 +492,7 @@ pub async fn import_in(
     create_identified(
         st,
         &Creation {
+            monitored: true,
             kind: media_type,
             id: (ns, value),
             target: &target,

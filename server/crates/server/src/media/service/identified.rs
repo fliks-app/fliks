@@ -52,6 +52,8 @@ pub struct Creation<'a> {
     /// Book only: the wants, one per family when unset.
     pub wants: Option<&'a [WantSpec]>,
     pub prio: Priority,
+    /// `false`: nothing of the title is monitored, so it starts no download.
+    pub monitored: bool,
 }
 
 /// The id of the media created from the provider id, through the creator of its kind. The caller has
@@ -61,6 +63,7 @@ pub async fn create_identified(st: &AppState, c: &Creation<'_>) -> Result<i32, A
         MediaKind::Movie | MediaKind::Series => {
             let (ns, value) = c.id;
             let imp = Import {
+                monitored: c.monitored,
                 media_type: c.kind,
                 library_id: c.target.id,
                 folder_id: c.target.folder_id,

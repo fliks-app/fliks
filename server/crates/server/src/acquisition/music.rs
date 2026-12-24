@@ -201,6 +201,7 @@ pub async fn want_recording(
                     .await
                     .map_err(|e| host_err("ERR_VALIDATION", e.text()))?;
                 let c = Creation {
+                    monitored: true,
                     kind: MediaKind::Album,
                     id: (Namespace::MUSICBRAINZ, &group.value),
                     target: &target,
