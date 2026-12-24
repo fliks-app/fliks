@@ -91,6 +91,17 @@ async fn creates_starts_and_reopens_a_private_database() {
         .execute(&mut db)
         .await
         .unwrap();
+    let forced: String = sqlx::query_scalar("SHOW fsync")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(forced, "on", "only the making of a database does without");
+    let migrated: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert!(migrated > 0, "a new database comes with its tables");
+    assert!(!c.start.dir.join("data.new").exists());
     db.close().await.unwrap();
 
     c.start.run().await.unwrap();
