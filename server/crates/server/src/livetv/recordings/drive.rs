@@ -420,6 +420,7 @@ async fn act(
             && vetoes.iter().all(|v| *v)
             && (!live.joinable(&streams) || !drive.shut.lock_clean().insert(row.id));
         if shut_out && !taking && live.has_victim(row.id, &streams) {
+            drive.shut.lock_clean().remove(&row.id);
             match st.engine.delete_live_recording(&snap.recording_id).await {
                 Ok(()) => return open(st, row, streams, slot, takes, true).await,
                 Err(e) => tracing::warn!("recording #{} not stopped: {e}", row.id),
