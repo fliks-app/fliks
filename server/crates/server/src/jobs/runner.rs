@@ -66,8 +66,7 @@ async fn enqueue_boot(st: &AppState, name: &str) {
     }
 }
 
-/// Boot: once the engine is up, queues the rescan of the video media a `PROBE_VERSION` bump left behind
-/// (rule 27).
+/// Boot: once the engine is up, queues the rescan of the video media `stale_probes` picks (rule 27).
 pub async fn rescan_stale_probes(st: AppState) {
     if cron::disabled() {
         return;

@@ -656,7 +656,10 @@ async fn refresh_existing(
             }
         }
         let unchanged = !force && r.size == disk_size;
+        let info: Option<MediaInfo> = r.info.clone().and_then(|v| serde_json::from_value(v).ok());
+        let video = info.as_ref().and_then(|i| i.video.first());
         if unchanged
+            && !video.is_some_and(super::post_import::unrotated_crop)
             && mtime.is_some()
             && r.mtime_ms == mtime
             && r.probe_version == Some(PROBE_VERSION)
@@ -668,7 +671,7 @@ async fn refresh_existing(
         }
         let stored = Stored {
             file_id: r.id,
-            info: r.info.clone().and_then(|v| serde_json::from_value(v).ok()),
+            info,
             mtime_ms: r.mtime_ms,
         };
         let change = Change {
@@ -726,13 +729,7 @@ pub async fn refresh_content(
     if let Some(old) = &stored.info
         && !change.content_changed
     {
-        if let (Some(o), Some(v)) = (
-            old.video.first().filter(|v| v.crop.is_some()),
-            info.video.first_mut(),
-        ) {
-            v.crop = o.crop.clone();
-            v.crop_stable = o.crop_stable;
-        }
+        super::post_import::keep_crop(st, abs, old, &mut info).await;
         if old.timestamp_break_seconds.is_some() {
             info.timestamp_break_seconds = old.timestamp_break_seconds;
         }

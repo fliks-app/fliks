@@ -373,12 +373,15 @@ const MISSING_FILES: &str = r#"SELECT m.id, m.title, m."type" FROM media m JOIN 
 type MediaQuery<'q> =
     sqlx::query::QueryAs<'q, sqlx::Postgres, (i32, String, String), sqlx::postgres::PgArguments>;
 
-/// Video media with a file probed before the current `PROBE_VERSION`, or never.
+/// Video media with a file probed before the current `PROBE_VERSION` or never, or whose saved crop
+/// has no rotation.
 pub fn stale_probes() -> MediaQuery<'static> {
     sqlx::query_as(
         r#"SELECT m.id, m.title, m."type" FROM media m WHERE m."type" = ANY($1)
              AND EXISTS (SELECT 1 FROM media_files f WHERE f."mediaId" = m.id
-               AND (f."probeVersion" IS NULL OR f."probeVersion" < $2))
+               AND (f."probeVersion" IS NULL OR f."probeVersion" < $2
+                 OR (f."streamInfo" #>> '{video,0,crop}' IS NOT NULL
+                   AND f."streamInfo" #>> '{video,0,rotation}' IS NULL)))
            ORDER BY m.id"#,
     )
     .bind(MediaKind::video_names())
@@ -507,6 +510,31 @@ mod tests {
             .map(|m| m.0)
             .collect();
         assert_eq!(ids, vec![1, 2]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_saved_crop_without_a_rotation_is_read_again_at_boot(db: PgPool) {
+        crate::db::migrate(&db).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO media (id, title, "type") VALUES (1, 'a', 'movie'), (2, 'b', 'movie'), (3, 'c', 'movie');
+               INSERT INTO libraries (id, name, "mediaTypes") VALUES (1, 'L', '["movie"]');
+               INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m');"#,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "probeVersion", "streamInfo")
+               VALUES (1, 1, 'a', 1, 'x', $1, '{"video": [{"crop": {"height": 800}}]}'),
+                      (2, 1, 'b', 1, 'x', $1, '{"video": [{"crop": {"height": 800}, "rotation": 0}]}'),
+                      (3, 1, 'c', 1, 'x', $1, '{"video": [{}]}')"#,
+        )
+        .bind(PROBE_VERSION)
+        .execute(&db)
+        .await
+        .unwrap();
+        let due = stale_probes().fetch_all(&db).await.unwrap();
+        assert_eq!(due.iter().map(|m| m.0).collect::<Vec<_>>(), vec![1]);
     }
 }
 

@@ -11,7 +11,7 @@ use crate::{
 use fliks_domain::{external_id::Namespace, media::kind::MediaKind};
 use fliks_engine_core::api::{JobPriority, MediaInfo, VideoStreamInfo};
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::Path, sync::Arc, time::Duration};
 
 const KIND: &str = "PostImportEnrich";
 pub const SETTLE: Duration = Duration::from_secs(60);
@@ -376,6 +376,7 @@ async fn enrich(st: &AppState, id: i32, bulk: bool, task: i64) -> Result<(), Str
     };
     let p = probed.info.video.first();
     store_crop(&st.db, id, p).await.map_err(|e| e.to_string())?;
+    info.video[0].rotation = p.and_then(|v| v.rotation).or(info.video[0].rotation);
     info.video[0].crop = p.and_then(|v| v.crop.clone());
     info.video[0].crop_stable = p.and_then(|v| v.crop_stable);
     if !bulk {
@@ -393,7 +394,54 @@ async fn enrich(st: &AppState, id: i32, bulk: bool, task: i64) -> Result<(), Str
     Ok(())
 }
 
-/// Writes only `video[0].crop` and `cropStable` (absent when unknown, as serialised): the rest may have moved.
+/// A crop saved without its rotation may have been measured on the unturned picture.
+pub(crate) fn unrotated_crop(v: &VideoStreamInfo) -> bool {
+    v.crop.is_some() && v.rotation.is_none()
+}
+
+/// Gives `fresh` the crop saved in `old`. False, copying nothing, for a turned file saved without its
+/// rotation: that crop was measured on the unturned picture.
+fn carry_crop(old: &VideoStreamInfo, fresh: &mut VideoStreamInfo) -> bool {
+    if unrotated_crop(old) && fresh.turned() == Some(true) {
+        return false;
+    }
+    fresh.crop = old.crop.clone();
+    fresh.crop_stable = old.crop_stable;
+    true
+}
+
+/// A re-probe without the crop keeps the saved one, or scans again where that one cannot be trusted.
+/// A failed scan leaves the saved crop without rotation, so it is scanned again.
+pub(crate) async fn keep_crop(st: &AppState, path: &Path, old: &MediaInfo, fresh: &mut MediaInfo) {
+    let (Some(old), Some(v)) = (old.video.first(), fresh.video.first_mut()) else {
+        return;
+    };
+    if carry_crop(old, v) {
+        return;
+    }
+    let scanned =
+        super::probe(st, path, true)
+            .await
+            .and_then(|p| match p.info.video.into_iter().next() {
+                Some(s) => Ok(s),
+                None => Err(p.info.error.unwrap_or_default()),
+            });
+    match scanned {
+        Ok(s) => {
+            v.crop = s.crop;
+            v.crop_stable = s.crop_stable;
+        }
+        Err(e) => {
+            tracing::warn!("Crop of \"{}\" failed: {e}", path.display());
+            v.rotation = None;
+            v.crop = old.crop.clone();
+            v.crop_stable = old.crop_stable;
+        }
+    }
+}
+
+/// Writes only `video[0].crop` and `cropStable` (absent when unknown, as serialised): the rest may have
+/// moved. `rotation` goes with them, or the engine would ignore a turned file's new crop.
 pub(super) async fn store_crop(
     db: &sqlx::PgPool,
     id: i32,
@@ -401,14 +449,17 @@ pub(super) async fn store_crop(
 ) -> sqlx::Result<()> {
     let crop = serde_json::json!(probed.and_then(|v| v.crop.as_ref()));
     let stable = serde_json::json!(probed.and_then(|v| v.crop_stable));
+    let rotation = serde_json::json!(probed.and_then(|v| v.rotation));
     sqlx::query!(
         r#"UPDATE media_files SET "streamInfo" = jsonb_set("streamInfo", '{video,0}',
              ("streamInfo"->'video'->0) - 'crop' - 'cropStable'
-               || jsonb_strip_nulls(jsonb_build_object('crop', $2::jsonb, 'cropStable', $3::jsonb)))
+               || jsonb_strip_nulls(jsonb_build_object(
+                    'crop', $2::jsonb, 'cropStable', $3::jsonb, 'rotation', $4::jsonb)))
            WHERE id = $1 AND jsonb_array_length("streamInfo"->'video') > 0"#,
         id,
         crop,
-        stable
+        stable,
+        rotation
     )
     .execute(db)
     .await?;
@@ -794,6 +845,32 @@ pub async fn follow_up(st: &AppState, carried: Vec<i32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crop_scanned_on_the_unturned_picture_is_not_carried() {
+        let video = |rotation, height: Option<u32>| VideoStreamInfo {
+            rotation,
+            crop: height.map(|height| fliks_engine_core::api::CropInfo {
+                width: 1920,
+                height,
+                x: 0,
+                y: 0,
+            }),
+            crop_stable: height.map(|_| true),
+            ..Default::default()
+        };
+        for (saved, fresh, carried) in [
+            (video(None, Some(800)), Some(90), false),
+            (video(None, Some(800)), Some(180), false),
+            (video(None, Some(800)), Some(0), true),
+            (video(Some(90), Some(800)), Some(90), true),
+            (video(None, None), Some(90), true),
+        ] {
+            let mut v = video(fresh, None);
+            assert_eq!(carry_crop(&saved, &mut v), carried, "{fresh:?}");
+            assert_eq!(v.crop, saved.crop.clone().filter(|_| carried));
+        }
+    }
 
     #[tokio::test]
     async fn a_handoff_is_read_then_taken() {
