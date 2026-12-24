@@ -8371,3 +8371,72 @@ mod scene_rescan {
         assert_eq!(slot_of(&c, f).await, (1, 1));
     }
 }
+
+/// A file saved by the older engine: a crop, no rotation, current probe version; the engine says turned.
+async fn turned_row(c: &Ctx) -> (i32, i32, PathBuf) {
+    let lib = c.dir.join("movies");
+    let l = library(c, "M", &lib, r#"["movie"]"#).await;
+    touch(&lib.join("A/A.mkv"), b"a");
+    let a = media(c, l, "A", "movie").await;
+    let f = file_row(c, a, "A.mkv").await;
+    let mut old = probe_ok()["info"].clone();
+    old["video"][0]["crop"] = json!({"width": 1920, "height": 800, "x": 0, "y": 140});
+    let mtime = super::rescan::mtime_ms(&fs::metadata(lib.join("A/A.mkv")).unwrap());
+    sqlx::query(r#"UPDATE media_files SET "streamInfo" = $1, "probeVersion" = $2, "mtimeMs" = $3"#)
+        .bind(old)
+        .bind(super::rescan::PROBE_VERSION)
+        .bind(mtime)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    (a, f, lib.join("A/A.mkv"))
+}
+
+fn probe_turned() -> Value {
+    let mut p = probe_ok();
+    p["info"]["formatName"] = json!("matroska");
+    p["info"]["video"][0]["rotation"] = json!(90);
+    p
+}
+
+async fn saved_video(c: &Ctx) -> Value {
+    sqlx::query_scalar(r#"SELECT "streamInfo"->'video'->0 FROM media_files"#)
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_failed_crop_scan_leaves_the_file_to_be_read_again(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (a, _, _) = turned_row(&c).await;
+    c.fake
+        .script("POST", "/v1/probe", vec![ok(probe_turned()), status(503)]);
+    rescan(&c, a).await.unwrap();
+    let video = saved_video(&c).await;
+    assert_eq!(video["rotation"], Value::Null);
+    assert_eq!(video["crop"]["height"], 800);
+    let due = crate::jobs::bodies::stale_probes()
+        .fetch_all(&c.st.db)
+        .await;
+    assert_eq!(due.unwrap().len(), 1, "still due at the next boot");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_replaced_during_the_crop_scan_keeps_its_saved_info(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, f, path) = turned_row(&c).await;
+    c.fake.script("POST", "/v1/probe", vec![ok(probe_turned())]);
+    let before = saved_video(&c).await;
+    let header = c.fake.pause("POST", "/v1/probe");
+    let (st, p) = (c.st.clone(), path.clone());
+    let run = tokio::spawn(async move { crate::stream::reprobe(&st, f, &p).await });
+    header.reached().await;
+    let crop = c.fake.pause("POST", "/v1/probe");
+    header.release();
+    crop.reached().await;
+    touch(&path, b"replaced");
+    crop.release();
+    run.await.unwrap().unwrap();
+    assert_eq!(saved_video(&c).await, before);
+}

@@ -583,6 +583,8 @@ impl Builder<'_> {
         let crop = src.crop.clone().filter(|c| {
             v.crop_in_file
                 && !carried
+                // Saved without a rotation: maybe measured unturned, not worth converting for.
+                && src.rotation.is_some()
                 && src.crop_stable == Some(true)
                 && src
                     .width
@@ -1133,6 +1135,7 @@ mod tests {
                 codec: video.into(),
                 width: Some(1920),
                 height: Some(1080),
+                rotation: Some(0),
                 has_statistics_tags: Some(true),
                 ..Default::default()
             }],
@@ -1415,6 +1418,16 @@ mod tests {
             let r = reencode(run_profile(&profile, "a.mkv", &i, Some("en")));
             assert_eq!(r, due, "{:?}", profile.video.when.codec);
         }
+    }
+
+    #[test]
+    fn a_crop_saved_without_a_rotation_is_not_converted_for() {
+        let mut profile = Preset::Balanced.document();
+        profile.video.crop_in_file = true;
+        let mut old = hevc_file(true);
+        old.video[0].rotation = None;
+        let o = run_profile(&profile, "a.mkv", &old, Some("en"));
+        assert_eq!(reencode(o), None);
     }
 
     #[test]

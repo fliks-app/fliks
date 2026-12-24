@@ -28,6 +28,8 @@ pub use routes::{
     __path_delete_session, __path_edl, __path_effective_settings, __path_gpus, __path_hw_accel,
     __path_keyframes, __path_qualities, __path_timeline, __path_tonemap_algos,
 };
+#[cfg(test)]
+pub(crate) use scan::reprobe;
 pub(crate) use scan::{
     keep_now as keep_scan, reprobe_task, scan_done, scan_now, schedule_under, spawn_scan,
     version_of,

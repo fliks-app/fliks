@@ -430,7 +430,7 @@ async fn scan_after(st: &AppState, id: i32, path: &Path, info: Option<MediaInfo>
     schedule(st, id, path, info, band::BACKGROUND, Origin::system()).await;
 }
 
-async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
+pub(crate) async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
     let run = async {
         let before = Stat::of(path).await.map_err(|e| e.to_string())?;
         let probed = st
@@ -442,14 +442,6 @@ async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
             Ok(p) => return Err(p.error.unwrap_or_else(|| "probe failed".into())),
             Err(e) => return Err(e.to_string()),
         };
-        let after = Stat::of(path).await.map_err(|e| e.to_string())?;
-        if before.version() != after.version() {
-            tracing::warn!(
-                "\"{}\" changed during re-probe; result dropped",
-                path.display()
-            );
-            return Ok(());
-        }
         let Some(stored) = stored_info(st, id).await.map_err(|e| e.to_string())? else {
             return Ok(());
         };
@@ -463,9 +455,14 @@ async fn reprobe(st: &AppState, id: i32, path: &Path) -> Result<(), String> {
             ));
         }
         let mut fresh = fresh;
-        if let (Some(o), Some(v)) = (stored.video.first(), fresh.video.first_mut()) {
-            v.crop = o.crop.clone();
-            v.crop_stable = o.crop_stable;
+        crate::ingest::post_import::keep_crop(st, path, &stored, &mut fresh).await;
+        let after = Stat::of(path).await.map_err(|e| e.to_string())?;
+        if before.version() != after.version() {
+            tracing::warn!(
+                "\"{}\" changed during re-probe; result dropped",
+                path.display()
+            );
+            return Ok(());
         }
         if let Some(Some(b)) = stored.timestamp_break_seconds {
             fresh.timestamp_break_seconds = Some(Some(b));
