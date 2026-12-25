@@ -36,6 +36,18 @@
         }
         <span class="text-sm text-base-content/60">{{ formatRelative(f.req.requestedAt) }}</span>
       </div>
+      @if (accounts().length) {
+        <app-select-field
+          [value]="forUser()"
+          (valueChange)="forUser.set(+$event)"
+          [label]="'pending_requests.for_account' | translate"
+        >
+          <option [value]="0">{{ 'pending_requests.for_me' | translate }}</option>
+          @for (u of accounts(); track u.id) {
+            <option [value]="u.id">{{ u.username }}</option>
+          }
+        </app-select-field>
+      }
       <div class="flex gap-2">
         <button type="button" class="btn btn-primary" [disabled]="approving()" (click)="approve()">
           {{ 'pending_requests.approve' | translate }}

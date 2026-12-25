@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "Authentification OAuth",
       "last_seen": "Dernière activité : {{date}}",
-      "method_passkey": "Clé d'accès"
+      "method_passkey": "Clé d'accès",
+      "added_by": "Ajouté par {{user}}"
     },
     "sso_title": "Authentification OAuth",
     "sso_manage": "Gérer votre compte",
@@ -1148,7 +1149,9 @@
     "confirm_title": "Autoriser cette connexion ?",
     "from_ip": "Adresse réseau : {{ip}}",
     "too_many": "Trop de codes erronés. Réessayez plus tard.",
-    "update_device": "{{device}} : Cet appareil utilise une ancienne version de l'application et ne peut pas afficher de code. Mettez l'application à jour dessus, puis réessayez."
+    "update_device": "{{device}} : Cet appareil utilise une ancienne version de l'application et ne peut pas afficher de code. Mettez l'application à jour dessus, puis réessayez.",
+    "for_account": "Compte pour cet appareil",
+    "for_me": "Le mien"
   },
   "server_history": {
     "section_title": "Serveurs récents",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "Problème système résolu",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "Nouvel appareil sur votre compte",
+      "body": "{{user}} a connecté {{device}} pour vous"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Association échouée. Déjà configuré ? Oubliez l'appareil dans les réglages Bluetooth"
     },
     "edit": "Modifier les réglages"
+  },
+  "boxes": {
+    "title": "Boîtiers TV",
+    "intro": "L’état de vos boîtiers. Jamais ce qui est regardé.",
+    "load_error": "Impossible de charger les boîtiers",
+    "unnamed": "Boîtier TV",
+    "version": "Version {{version}}",
+    "last_seen": "Vu le {{date}}",
+    "all_good": "Tout va bien",
+    "update_available": "Mise à jour en attente",
+    "update_returned": "Mise à jour annulée",
+    "weak_power": "Alimentation trop faible",
+    "card_worn": "Carte usée",
+    "card_readonly": "La carte n’enregistre plus",
+    "disk_full": "Disque presque plein",
+    "remote_battery": "Pile de télécommande {{percent}} %",
+    "report": "Rapport du {{date}}",
+    "empty": "Aucun boîtier pour l’instant"
   }
 }

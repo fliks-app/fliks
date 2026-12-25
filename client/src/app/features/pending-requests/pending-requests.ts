@@ -11,6 +11,9 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService, PairingLookup, PendingRequest } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { SseService } from '../../core/services/sse.service';
+import { UserRow, UsersApiService } from '../../core/services/api/users-api.service';
+import { BoxesApiService } from '../../core/services/api/boxes-api.service';
+import { SelectFieldComponent } from '../../shared/components/forms/select-field/select-field';
 import { LoadFailedComponent } from '../../shared/components/load-failed/load-failed';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
@@ -19,7 +22,7 @@ import { icons } from '../../shared/icons';
   selector: 'app-pending-requests',
   imports: [
     TranslatePipe,
-    LoadFailedComponent, LucideDynamicIcon],
+    LoadFailedComponent, LucideDynamicIcon, SelectFieldComponent],
   templateUrl: './pending-requests.html',
 })
 export class PendingRequestsComponent implements OnInit {
@@ -30,6 +33,13 @@ export class PendingRequestsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly sse = inject(SseService);
+  private readonly usersApi = inject(UsersApiService);
+  private readonly boxes = inject(BoxesApiService);
+
+  /** The other accounts an administrator may sign the device in for; empty hides the choice. */
+  readonly accounts = signal<UserRow[]>([]);
+  /** 0 is the approver's own account. */
+  readonly forUser = signal(0);
 
   readonly requests = signal<PendingRequest[]>([]);
   readonly loading = signal(true);
@@ -48,6 +58,17 @@ export class PendingRequestsComponent implements OnInit {
 
   ngOnInit(): void {
     void this.refresh();
+    void this.loadAccounts();
+  }
+
+  private async loadAccounts(): Promise<void> {
+    if (!this.auth.hasPermission('manage:all') || !(await this.boxes.supported())) return;
+    try {
+      const me = this.auth.user()?.id;
+      this.accounts.set((await this.usersApi.list()).filter((u) => u.enabled && u.id !== me));
+    } catch {
+      // The approval still works for one's own account.
+    }
   }
 
   async refresh() {
@@ -69,6 +90,7 @@ export class PendingRequestsComponent implements OnInit {
     if (this.approving() || !code) return;
     this.approving.set(true);
     try {
+      this.forUser.set(0);
       this.found.set({ code, req: await this.auth.pairingLookup(code) });
     } catch (err) {
       this.toastFailure(err);
@@ -82,7 +104,7 @@ export class PendingRequestsComponent implements OnInit {
     if (this.approving() || !found) return;
     this.approving.set(true);
     try {
-      await this.auth.pairingApprove(found.code, found.req.pairingId);
+      await this.auth.pairingApprove(found.code, found.req.pairingId, this.forUser() || undefined);
       this.found.set(null);
       this.code.set('');
       this.toast.success(this.translate.instant('pending_requests.approved_toast'));

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u.\"shareDisabled\" AS share_disabled FROM users u\n           WHERE u.enabled = true AND u.\"shareDisabled\" = false AND u.id <> $1\n             AND ($2::text IS NULL OR u.username ILIKE $2)\n             AND (NOT $3 OR u.\"profileVisibility\" = 'public' OR EXISTS (\n                   SELECT 1 FROM user_follows f\n                   WHERE f.\"followerId\" = $1 AND f.\"followingId\" = u.id AND f.status = 'accepted'))\n           ORDER BY lower(u.username) COLLATE \"C\", u.id\n           LIMIT $4",
+  "query": "SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u.\"shareDisabled\" AS share_disabled FROM users u\n           WHERE u.enabled = true AND u.\"shareDisabled\" = false AND u.id <> $1\n             AND ($2::text IS NULL OR u.username ILIKE $2)\n             AND (NOT $3 OR $5 OR u.\"profileVisibility\" = 'public' OR EXISTS (\n                   SELECT 1 FROM user_follows f\n                   WHERE f.\"followerId\" = $1 AND f.\"followingId\" = u.id AND f.status = 'accepted'))\n           ORDER BY lower(u.username) COLLATE \"C\", u.id\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -59,7 +59,8 @@
         "Int4",
         "Text",
         "Bool",
-        "Int8"
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -70,5 +71,5 @@
       false
     ]
   },
-  "hash": "121d9b256db34215838352c6a32c360e8bc79c407b70d2bc5facdf7026c7d562"
+  "hash": "956fe13dbfc7b31fffa5f6fb16c39e986de1516bc4d338ca0c42f0881e0d5063"
 }

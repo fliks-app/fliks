@@ -115,11 +115,11 @@ describe('SettingsSectionsService', () => {
     expect(svc.sections()).toHaveLength(9);
   });
 
-  it('gives an admin the same sections as a non-admin holding the same permissions, plus Single sign-on and API keys', () => {
+  it('gives an admin the same sections as a non-admin holding the same permissions, plus Boxes, Single sign-on and API keys', () => {
     const ids = (s: ReturnType<ReturnType<typeof createService>['sections']>) => s.flatMap((x) => x.items.map((i) => i.id));
     const withAdmin = ids(createService({ isAdmin: true }).sections());
     const withoutAdmin = ids(createService({ isAdmin: false, permissions: ALL_PERMISSIONS }).sections());
-    const adminOnly = ['core.sso', 'core.api_keys'];
+    const adminOnly = ['core.boxes', 'core.sso', 'core.api_keys'];
     expect(withAdmin.filter((id) => !adminOnly.includes(id))).toEqual(withoutAdmin);
     expect(withAdmin).toEqual(expect.arrayContaining(adminOnly));
     expect(withoutAdmin).not.toContain('core.api_keys');

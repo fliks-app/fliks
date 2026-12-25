@@ -5,7 +5,9 @@ import { Router } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { UsersApiService } from '../../core/services/api/users-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { BoxesApiService } from '../../core/services/api/boxes-api.service';
 import { SseService } from '../../core/services/sse.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PendingRequestsComponent } from './pending-requests';
@@ -18,9 +20,10 @@ const found = {
   requestedAt: new Date().toISOString(),
 };
 
-function setup() {
+function setup(admin = false) {
   const auth = {
     user: () => ({ id: 1 }),
+    hasPermission: () => admin,
     pairingPending: vi.fn(async () => []),
     pairingLookup: vi.fn(async () => found),
     pairingApprove: vi.fn(async () => undefined),
@@ -33,6 +36,17 @@ function setup() {
         loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
       }),
       { provide: AuthService, useValue: auth },
+      { provide: BoxesApiService, useValue: { supported: async () => true } },
+      {
+        provide: UsersApiService,
+        useValue: {
+          list: async () => [
+            { id: 1, username: 'me', enabled: true },
+            { id: 2, username: 'other', enabled: true },
+            { id: 3, username: 'off', enabled: false },
+          ],
+        },
+      },
       { provide: SseService, useValue: { pairingEvents: new Subject() } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: Router, useValue: {} },
@@ -51,8 +65,24 @@ describe('PendingRequestsComponent: code confirmation', () => {
     expect(auth.pairingLookup).toHaveBeenCalledWith('123 456');
     expect(auth.pairingApprove).not.toHaveBeenCalled();
     await cmp.approve();
-    expect(auth.pairingApprove).toHaveBeenCalledWith('123 456', 'pid-1');
+    expect(auth.pairingApprove).toHaveBeenCalledWith('123 456', 'pid-1', undefined);
     expect(cmp.found()).toBeNull();
+  });
+
+  it('lets an administrator only sign the device in for another account', async () => {
+    const { auth, cmp } = setup(true);
+    await vi.waitFor(() => expect(cmp.accounts().map((u) => u.id)).toEqual([2]));
+    cmp.code.set('123456');
+    await cmp.lookup(new Event('submit'));
+    cmp.forUser.set(2);
+    await cmp.approve();
+    expect(auth.pairingApprove).toHaveBeenCalledWith('123456', 'pid-1', 2);
+  });
+
+  it('offers no account to anyone else', async () => {
+    const { cmp } = setup();
+    await Promise.resolve();
+    expect(cmp.accounts()).toEqual([]);
   });
 
   it('drops the confirmation when it is cancelled', async () => {

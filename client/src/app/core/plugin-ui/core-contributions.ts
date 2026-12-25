@@ -95,6 +95,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
     items: [
       { id: 'core.users', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.users', when: ['hasPermission:users.manage'], action: { kind: 'route', path: '/admin/settings/users' } },
       { id: 'core.roles', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.roles', when: ['hasPermission:roles.manage'], action: { kind: 'route', path: '/admin/settings/roles' } },
+      { id: 'core.boxes', slot: 'settings.page', weight: 250, labelKey: 'boxes.title', when: ['hasPermission:manage:all', since('boxes')], action: { kind: 'route', path: '/admin/settings/boxes' } },
       { id: 'core.sso', slot: 'settings.page', weight: 300, labelKey: 'settings.nav.sso', when: ['isAdmin'], action: { kind: 'route', path: '/admin/settings/sso' } },
     ],
   },

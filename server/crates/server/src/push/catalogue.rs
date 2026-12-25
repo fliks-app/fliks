@@ -174,6 +174,23 @@ fn from_event(ev: &SseEvent) -> Option<Notification> {
             n.actions = vec![open(url)];
             n
         }
+        SseEvent::DeviceSignedIn {
+            username,
+            device_name,
+            ..
+        } => {
+            let url = "/account";
+            let mut n = Notification::core(
+                "account",
+                "device_signed_in",
+                &params(json!({"device": device_name, "user": username})),
+                url.into(),
+                DAY,
+            );
+            n.urgent = true;
+            n.actions = vec![open(url)];
+            n
+        }
         _ => return None,
     })
 }

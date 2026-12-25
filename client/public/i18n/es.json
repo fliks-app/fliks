@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "Inicio de sesión único",
       "last_seen": "Última actividad: {{date}}",
-      "method_passkey": "Passkey"
+      "method_passkey": "Passkey",
+      "added_by": "Añadido por {{user}}"
     },
     "sso_title": "Inicio de sesión único",
     "sso_manage": "Gestionar tu cuenta",
@@ -1148,7 +1149,9 @@
     "confirm_title": "¿Aprobar este inicio de sesión?",
     "from_ip": "Dirección de red: {{ip}}",
     "too_many": "Demasiados códigos incorrectos. Inténtalo más tarde.",
-    "update_device": "{{device}}: Este dispositivo usa una versión antigua de la aplicación y no puede mostrar un código. Actualiza la aplicación en él e inténtalo de nuevo."
+    "update_device": "{{device}}: Este dispositivo usa una versión antigua de la aplicación y no puede mostrar un código. Actualiza la aplicación en él e inténtalo de nuevo.",
+    "for_account": "Cuenta para este aparato",
+    "for_me": "La mía"
   },
   "server_history": {
     "section_title": "Servidores recientes",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "Problema del sistema resuelto",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "Nuevo aparato en su cuenta",
+      "body": "{{user}} ha conectado {{device}} para usted"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Emparejamiento fallido. ¿Ya configurado? Olvida el dispositivo en los ajustes Bluetooth"
     },
     "edit": "Cambiar ajustes"
+  },
+  "boxes": {
+    "title": "Cajas de TV",
+    "intro": "El estado de sus cajas. Nunca lo que se ve.",
+    "load_error": "No se pueden cargar las cajas",
+    "unnamed": "Caja de TV",
+    "version": "Versión {{version}}",
+    "last_seen": "Vista el {{date}}",
+    "all_good": "Todo bien",
+    "update_available": "Actualización pendiente",
+    "update_returned": "Actualización deshecha",
+    "weak_power": "Alimentación insuficiente",
+    "card_worn": "Tarjeta gastada",
+    "card_readonly": "La tarjeta ya no guarda",
+    "disk_full": "Disco casi lleno",
+    "remote_battery": "Pila del mando {{percent}} %",
+    "report": "Informe del {{date}}",
+    "empty": "Aún no hay ninguna caja"
   }
 }

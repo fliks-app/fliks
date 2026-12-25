@@ -61,6 +61,8 @@ pub fn english(path: &str) -> Option<&'static str> {
         "episodes_series.body" => "{{title}}: {{count}} new episodes",
         "pairing_requested.title" => "Sign-in request",
         "pairing_requested.body" => "{{device}} wants to sign in to your account",
+        "device_signed_in.title" => "New device on your account",
+        "device_signed_in.body" => "{{user}} signed in {{device}} for you",
         "health_broken.title" => "System issue",
         "health_broken.body" => "{{message}}",
         "health_fixed.title" => "System issue resolved",
@@ -207,6 +209,7 @@ mod tests {
             "episodes_many",
             "episodes_series",
             "pairing_requested",
+            "device_signed_in",
             "test",
         ] {
             assert!(english(&format!("{k}.title")).is_some(), "{k}");
