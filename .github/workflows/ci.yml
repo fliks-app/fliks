@@ -43,6 +43,7 @@ jobs:
       tvos: ${{ steps.diff.outputs.tvos }}
       macos: ${{ steps.diff.outputs.macos }}
       ios_push: ${{ steps.diff.outputs.ios_push }}
+      image: ${{ steps.diff.outputs.image }}
     steps:
       # Depth 2: a PR checks out its merge commit, whose first parent is the base branch tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,7 +67,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          out() { for area in server client mobile desktop libmpv_mac receiver tvos macos ios_push; do echo "$area=$1"; done >> "$GITHUB_OUTPUT"; }
+          out() { for area in server client mobile desktop libmpv_mac receiver tvos macos ios_push image; do echo "$area=$1"; done >> "$GITHUB_OUTPUT"; }
           # Release PRs only bump versions (main re-runs everything after the merge); drafts wait for review.
           if [[ "$RELEASE_PR" == true || "$DRAFT" == true ]]; then out false; exit 0; fi
           case "$EVENT" in
@@ -88,6 +89,7 @@ jobs:
             echo "macos=$(hit '^(macos/|server/crates/server/src/db/embedded-postgres\.conf$)')"
             echo "ios_push=$(hit '^client/ios/App/(FliksPush[^/]*/|FliksNotificationService/|Push/|App/(StoredSessions|SessionVaultPlugin|AppDelegate)\.swift)')"
             echo "receiver=$(hit '^(cast-receiver/|server/public/emoji/)')"
+            echo "image=$(hit '^(Dockerfile|\.dockerignore|engine\.lock)$')"
             echo "libmpv_mac=$(hit '^desktop/(libmpv\.lock|scripts/(fetch-libmpv|verify-libmpv-mac|verify-minos-mac)\.sh|native/(binding\.gyp|player_mac/))')"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -831,10 +833,55 @@ jobs:
       # The filterset is the `app-role` profile of .config/nextest.toml.
       - run: ${{ github.workspace }}/.github/scripts/nextest-archives.sh --profile app-role
 
+  # The published image builds and starts on both architectures; its publish only runs after the merge.
+  image:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.image == 'true'
+    name: image ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: fliks
+          POSTGRES_PASSWORD: fliks
+          POSTGRES_DB: fliks
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fliks"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          target: runtime
+          load: true
+          tags: fliks:ci
+          build-args: APT_WEEK=${{ steps.week.outputs.week }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-linux-${{ matrix.arch }}
+      - run: docker image inspect fliks:ci --format 'size {{.Size}} bytes'
+      - run: .github/scripts/image-starts.sh fliks:ci
+        env:
+          DATABASE_URL: postgres://fliks:fliks@127.0.0.1:5432/fliks
+
   # The only required check: a skipped job (area untouched) counts as passed.
   ci-ok:
     if: always()
-    needs: [changes, no-em-dash, lint, sqlx, build, contract, wire, test-shard, restore-pg, test-app-role, plugin-sdk, windows-clippy, client, tizen, cast-receiver, desktop, desktop-win, desktop-mac, android, ios, tvos, macos]
+    needs: [changes, no-em-dash, lint, sqlx, build, contract, wire, test-shard, restore-pg, test-app-role, plugin-sdk, windows-clippy, client, tizen, cast-receiver, desktop, desktop-win, desktop-mac, android, ios, tvos, macos, image]
     runs-on: ubuntu-latest
     steps:
       - env:

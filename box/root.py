@@ -3,7 +3,7 @@
 
 Copies the server, its tools and only the libraries they link. A file comes from the first ROOT that has it:
 the image, then the unpacked packages `postgresql-18` and `liburing2`. Needs `readelf`. Adds the licence text of
-each package taken and `usr/share/doc/SOURCES.txt`, which says what is inside and where its sources are."""
+each package taken, of Fliks and of FFmpeg's own libraries, and `usr/share/doc/SOURCES.txt`, which says what is inside and where its sources are."""
 import os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,7 +12,7 @@ KEEP = """usr/local/bin/fliks-server usr/local/bin/fliks-engine usr/local/bin/ff
  usr/lib/jellyfin-ffmpeg usr/bin/fpcalc usr/bin/mkvmerge usr/bin/mkvpropedit app/client app/public
  usr/lib/postgresql/18 usr/share/postgresql/18 usr/bin/sh usr/bin/cat usr/bin/od usr/bin/mkdir usr/bin/mv usr/bin/rm
  etc/ssl/certs etc/nsswitch.conf etc/ld.so.conf etc/ld.so.conf.d etc/ld.so.cache usr/share/zoneinfo
- usr/share/common-licenses""".split()
+ usr/share/common-licenses usr/share/doc/fliks/LICENSE""".split()
 # Queries are never compiled on a box, and nothing reads XML with XSLT: two big libraries less.
 SKIP = re.compile(r"llvmjit|pgxml|/bitcode(/|$)")
 ARCH = next(d for d in os.listdir(f"{ROOTS[0]}/usr/lib") if d.endswith("-linux-gnu"))
@@ -93,6 +93,20 @@ def sources(source, version, built):
     return f"https://launchpad.net/ubuntu/+source/{source}/{version}"
 
 
+def ffmpeg_notices(package):
+    """Copies the notices of the libraries built into the ffmpeg package; stops on one they do not name."""
+    with open(f"{HERE}/ffmpeg-libraries.txt") as f:
+        text = f.read()
+    named = {n for files in re.findall(r"^== .*\[(.*)\]:", text, re.M) for n in files.split()}
+    inside = {p[len(FFMPEG) + 5:].split(".so")[0] for p in programs if p.startswith(f"{FFMPEG}/lib/")}
+    # FFmpeg's own, which its copyright file covers.
+    unnamed = sorted(n for n in inside - named if not re.match(r"lib(av|sw|postproc)", n))
+    if unnamed:
+        sys.exit(f"in no notice of ffmpeg-libraries.txt: {unnamed}")
+    with open(f"{OUT}/usr/share/doc/{package}/libraries.txt", "w") as f:
+        f.write(text)
+
+
 def inventory(used, info):
     try:
         with open(f"{ROOTS[0]}/usr/share/fliks-versions") as f:
@@ -102,18 +116,31 @@ def inventory(used, info):
     text = [
         "What is in this file, and where its sources are.",
         f"Cut from the image {os.environ.get('FLIKS_IMAGE', 'unknown')}, by box/ of https://github.com/fliks-app/fliks",
-        "Licence texts: /usr/share/doc/<package>/copyright and /usr/share/common-licenses; the web client's:",
-        "/app/client/3rdpartylicenses.txt and /app/client/THIRD-PARTY-NOTICES.md",
+        "Licence texts: /usr/share/doc/<package>/copyright and /usr/share/common-licenses. Notices of what the",
+        "server and the web client hold: /app/client/THIRD-PARTY-NOTICES.md and /app/client/3rdpartylicenses.txt",
         "",
     ]
     for name, what, repo in (("fliks", "fliks-server and the web client", "fliks"), ("engine", "fliks-engine", "engine")):
         version = ours.get(name)
         url = f"https://github.com/fliks-app/{repo}" + (f"/tree/v{version}" if version and "-" not in version else "")
         text.append(f"{what}, version {version or 'not named by the image'}: {url}")
-    text += ["Their Rust and npm dependencies: the versions of the lock files of those sources.", "", "Packages:"]
+    text += [
+        "Both AGPL-3.0: /usr/share/doc/fliks/LICENSE",
+        "Their Rust and npm dependencies: the versions of the lock files of those sources.",
+        "fliks-server also holds libarchive and the provider plugins of https://github.com/fliks-app/plugins,",
+        "at the versions of server/providers.lock in its sources.",
+        "",
+        "Packages:",
+    ]
     for package in used:
         version, source, source_version = info[package]
         text.append(f"{package} {version}: {sources(source, source_version, version)}")
+        if source.startswith("jellyfin-ffmpeg"):
+            release = version.rsplit("-", 1)[0]
+            text += [
+                f"  Its own libraries: licences in /usr/share/doc/{package}/libraries.txt, versions and addresses in",
+                f"  https://github.com/jellyfin/jellyfin-ffmpeg/blob/v{release}/docker-build.sh",
+            ]
     return "\n".join(text) + "\n"
 
 
@@ -126,6 +153,8 @@ if unowned:
 used = sorted({owner[p] for p in done if p in owner and (os.path.islink(f"{OUT}/{p}") or os.path.isfile(f"{OUT}/{p}"))})
 for package in used:
     copy(f"usr/share/doc/{package}/copyright")
+    if info[package][1].startswith("jellyfin-ffmpeg"):
+        ffmpeg_notices(package)
 with open(f"{OUT}/usr/share/doc/SOURCES.txt", "w") as f:
     f.write(inventory(used, info))
 for link, to in {"bin": "usr/bin", "lib": "usr/lib", "sbin": "usr/bin"}.items():
