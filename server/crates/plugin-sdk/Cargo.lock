@@ -1507,6 +1507,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fancy-regex"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1996b6de38a7c9efb92dddfc0f5da1a909aa1bee8a91641da1372caa861157b7"
+dependencies = [
+ "bit-set",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1627,7 +1638,7 @@ dependencies = [
 name = "fliks-plugin-route"
 version = "0.1.0"
 dependencies = [
- "fancy-regex",
+ "fancy-regex 0.21.0",
 ]
 
 [[package]]
@@ -1748,7 +1759,7 @@ version = "7.8.0"
 dependencies = [
  "chrono",
  "encoding_rs",
- "fancy-regex",
+ "fancy-regex 0.22.0",
  "fliks-plugin-route",
  "percent-encoding",
  "quick-xml",
