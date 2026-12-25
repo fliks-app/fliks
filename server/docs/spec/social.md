@@ -66,7 +66,7 @@ Declaration order is irrelevant for routing here (no two routes overlap): `recom
 ### C. Discovery
 
 21. `GET /search?q=`: `me.shareDisabled` -> `[]`. Else users with `enabled = true AND shareDisabled = false AND id <> me.id`, plus `username ILIKE contains_pattern(trim(q))` when the trimmed `q` is non-empty (no `q` = default roster), `ORDER BY lower(username), id LIMIT 30` (rule 52), decorated. `contains_pattern` (`media-query.md` rule 24) makes `%`, `_` and `\` in `q` match literally and an apostrophe match any character. Private-profile users are included (that is how a follow request is made). The order is collation-independent.
-22. `GET /connectable?q=`: `me.shareDisabled` -> `[]`. As rule 21 plus `(profileVisibility = 'public' OR id IN (<ids the caller follows with status accepted>))` (`IN (-1)` when none). Same reach as the playlist-collaborator rule (`playlists.md` rule 25) and `recommend` (rule 40). An administrator (`isAdmin` or `manage:all`) is listed every account not opted out.
+22. `GET /connectable?q=`: `me.shareDisabled` -> `[]`. As rule 21 plus `(profileVisibility = 'public' OR id IN (<ids the caller follows with status accepted>))` (`IN (-1)` when none). Same reach as the playlist-collaborator rule (`playlists.md` rule 25) and `recommend` (rule 40). With `propose=true` (proposing a title), an administrator (`isAdmin` or `manage:all`) is listed every account not opted out.
 
 ### D. Visibility matrix (authz surface)
 

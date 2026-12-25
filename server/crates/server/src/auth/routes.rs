@@ -1011,8 +1011,11 @@ pub(crate) async fn pairing_approve(
         if !a.unlimited() || a.session.is_none() {
             return Err(AppError::bare(StatusCode::FORBIDDEN));
         }
-        if load_enabled(&st.db, id).await?.is_none() {
+        let Some((target, _)) = load_enabled(&st.db, id).await? else {
             return Err(AppError::not_found("User not found"));
+        };
+        if target.is_admin && !a.user.is_admin {
+            return Err(AppError::bare(StatusCode::FORBIDDEN));
         }
     }
     let approval = db::approve(

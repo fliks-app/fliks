@@ -10,7 +10,7 @@ projects and archives linked below.
 ## Server: Docker image
 
 Built `FROM` the **fliks-engine** image (`ghcr.io/fliks-app/engine`, version pinned in
-`engine.lock`), itself built on **Ubuntu 24.04**, whose packages keep their own licenses (see
+`engine.lock`), itself built on **Ubuntu 26.04**, whose packages keep their own licenses (see
 `/usr/share/doc/*/copyright` in the image). The engine starts `fliks-server` and invokes the
 programs below as **separate processes**, so they are aggregated alongside
 Fliks rather than linked into it.

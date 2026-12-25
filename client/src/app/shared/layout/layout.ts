@@ -414,6 +414,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   private readonly pairingToasts = new Map<string, number>();
 
+  /** An administrator signed a device in to this account. */
+  private onSignedIn(event: SseEvent): void {
+    if (event['userId'] !== this.auth.user()?.id) return;
+    this.toast.info(
+      this.translate.instant('push.device_signed_in.body', { user: event['username'], device: event['deviceName'] }),
+      PAIRING_TTL_MS,
+      { label: this.translate.instant('push.action.open'), run: () => void this.router.navigate(['/account']) },
+    );
+  }
+
   private promptPairing(event: SseEvent) {
     const id = event['pairingId'] as string;
     const settle = (call: (id: string) => Promise<void>, doneKey: string) => () => {
@@ -453,6 +463,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     // DownloadManagerService is activated by injection (effect in constructor)
     this.pageScroller.changes().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(this.onScroll);
     this.sse.pairingEvents.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => this.onPairingEvent(e));
+    this.sse.on('device.signed_in').pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => this.onSignedIn(e));
     this.translate.onLangChange.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.langTick.update((n) => n + 1);
       this.syncNavbarTitleFromRoute();

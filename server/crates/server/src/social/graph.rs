@@ -119,7 +119,8 @@ async fn find_users(
         pattern,
         connectable,
         SEARCH_LIMIT,
-        a.unlimited()
+        // Proposing a title only: a playlist still needs a public profile or a follow.
+        a.unlimited() && param(q, "propose") == Some("true")
     )
     .fetch_all(&st.db)
     .await?;

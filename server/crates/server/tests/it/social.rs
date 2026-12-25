@@ -408,3 +408,25 @@ async fn likes_elsewhere_do_not_crowd_a_library_out(pool: PgPool) {
     let (_, all) = c.call(1, "GET", "/api/likes", json!({})).await;
     assert_eq!(ids(all).len(), 60);
 }
+
+#[sqlx::test(migrations = false)]
+async fn an_administrator_sees_every_account_only_to_propose(pool: PgPool) {
+    let c = ctx(pool).await;
+    let names = |v: Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u["username"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let list = async |who: usize, query: &str| {
+        let uri = format!("/api/social/connectable{query}");
+        names(c.call(who, "GET", &uri, json!({})).await.1)
+    };
+    assert_eq!(list(0, "?propose=true").await, ["b", "c", "d"]);
+    assert!(
+        list(0, "").await.is_empty(),
+        "the playlist list is as before"
+    );
+    assert!(list(1, "?propose=true").await.is_empty());
+}

@@ -64,8 +64,9 @@ export class PendingRequestsComponent implements OnInit {
   private async loadAccounts(): Promise<void> {
     if (!this.auth.hasPermission('manage:all') || !(await this.boxes.supported())) return;
     try {
-      const me = this.auth.user()?.id;
-      this.accounts.set((await this.usersApi.list()).filter((u) => u.enabled && u.id !== me));
+      const me = this.auth.user();
+      // An `isAdmin` account is named by another one only: the server answers 403.
+      this.accounts.set((await this.usersApi.list()).filter((u) => u.enabled && u.id !== me?.id && (me?.isAdmin || !u.isAdmin)));
     } catch {
       // The approval still works for one's own account.
     }

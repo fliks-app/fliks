@@ -61,7 +61,7 @@ export class RecommendModalComponent {
     this.query.set(q);
     const query = q.trim();
     try {
-      const found = await this.social.searchConnectable(query);
+      const found = await this.social.searchConnectable(query, true);
       if (this.query().trim() !== query) return; // stale response
       this.results.set(found);
     } catch {

@@ -644,6 +644,19 @@ describe('LayoutComponent pairing requests', () => {
   });
 });
 
+describe('LayoutComponent signed-in device', () => {
+  it('tells the account an administrator signed a device in to', async () => {
+    const sseEvents = new Subject<SseEvent>();
+    await createFixture({ ...NON_ADMIN_NO_LIBRARIES, sseEvents });
+    const info = vi.spyOn(TestBed.inject(ToastService), 'info').mockReturnValue(1);
+    const mine = NON_ADMIN_NO_LIBRARIES.userId;
+
+    sseEvents.next({ type: 'device.signed_in', userId: mine + 1, username: 'a', deviceName: 'TV' });
+    sseEvents.next({ type: 'device.signed_in', userId: mine, username: 'a', deviceName: 'TV' });
+    expect(info).toHaveBeenCalledOnce();
+  });
+});
+
 describe('LayoutComponent update dialog', () => {
   it('opens on every request, not only the first', async () => {
     const fixture = await createFixture(NON_ADMIN_NO_LIBRARIES);

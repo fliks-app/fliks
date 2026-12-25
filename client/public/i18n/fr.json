@@ -8147,6 +8147,14 @@
     "disk_full": "Disque presque plein",
     "remote_battery": "Pile de télécommande {{percent}} %",
     "report": "Rapport du {{date}}",
-    "empty": "Aucun boîtier pour l’instant"
+    "empty": "Aucun boîtier pour l’instant",
+    "reason": {
+      "app": "L’application n’a pas démarré",
+      "storage": "Problème de carte mémoire",
+      "network": "Pas de réseau",
+      "source": "Site de mise à jour injoignable",
+      "server": "Le serveur du boîtier n’a pas démarré",
+      "other": "La mise à jour n’a pas marché"
+    }
   }
 }

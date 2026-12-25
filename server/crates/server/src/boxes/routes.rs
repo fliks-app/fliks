@@ -127,6 +127,7 @@ pub async fn report(
 pub struct ReportItem {
     #[serde(with = "iso_ms")]
     created_at: DateTime<Utc>,
+    account: String,
     text: String,
 }
 
@@ -157,7 +158,10 @@ pub async fn list(
     for s in db::box_sessions(&st.db, now).await? {
         match boxes.iter_mut().find(|b| b.id == s.device) {
             Some(b) => {
-                b.health = b.health.take().or(s.health);
+                // The account shown is the one whose state is shown.
+                if b.health.is_none() && s.health.is_some() {
+                    (b.health, b.account) = (s.health, s.username);
+                }
                 b.name = b.name.take().or(s.name);
             }
             None => boxes.push(BoxItem {
@@ -172,11 +176,10 @@ pub async fn list(
         }
     }
     for r in db::reports(&st.db, now).await? {
-        if let Some(b) = boxes.iter_mut().find(|b| b.id == r.device)
-            && b.reports.len() < db::REPORTS_KEPT as usize
-        {
+        if let Some(b) = boxes.iter_mut().find(|b| b.id == r.device) {
             b.reports.push(ReportItem {
                 created_at: r.created_at,
+                account: r.account,
                 text: r.text,
             });
         }

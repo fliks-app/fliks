@@ -20,9 +20,9 @@ const found = {
   requestedAt: new Date().toISOString(),
 };
 
-function setup(admin = false) {
+function setup(admin = false, isAdmin = false) {
   const auth = {
-    user: () => ({ id: 1 }),
+    user: () => ({ id: 1, isAdmin }),
     hasPermission: () => admin,
     pairingPending: vi.fn(async () => []),
     pairingLookup: vi.fn(async () => found),
@@ -44,6 +44,7 @@ function setup(admin = false) {
             { id: 1, username: 'me', enabled: true },
             { id: 2, username: 'other', enabled: true },
             { id: 3, username: 'off', enabled: false },
+            { id: 4, username: 'root', enabled: true, isAdmin: true },
           ],
         },
       },
@@ -77,6 +78,11 @@ describe('PendingRequestsComponent: code confirmation', () => {
     cmp.forUser.set(2);
     await cmp.approve();
     expect(auth.pairingApprove).toHaveBeenCalledWith('123456', 'pid-1', 2);
+  });
+
+  it('offers an `isAdmin` account to another one only', async () => {
+    const { cmp } = setup(true, true);
+    await vi.waitFor(() => expect(cmp.accounts().map((u) => u.id)).toEqual([2, 4]));
   });
 
   it('offers no account to anyone else', async () => {
