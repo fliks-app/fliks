@@ -32,7 +32,13 @@ ENTRYPOINT []
 # postgres client tools from PGDG, pinned to 18 (system.md rule 18): Ubuntu ships 16 and pg_dump refuses a
 # server newer than itself, which is every supported deployment.
 # The shared libraries libarchive (built into fliks-server) links, whatever the engine image ships.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \
+# Ubuntu's updates too: the engine image is as old as its release. The week, passed by the publish, renews the cache.
+# An update of Mesa puts back the software Vulkan driver, which the engine image removes.
+ARG APT_WEEK=
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+  && rm -f /usr/share/vulkan/icd.d/lvp_icd*.json \
+  && apt-get install -y --no-install-recommends ca-certificates wget \
     zlib1g libbz2-1.0 liblzma5 libzstd1 liblz4-1 libxml2-16 libssl3t64 libacl1 \
   && wget -q -O /usr/share/keyrings/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
   && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
@@ -104,6 +110,9 @@ COPY --from=server-build /usr/local/bin/fliks-server /usr/local/bin/fliks-server
 
 # Copy built client into a static folder served by fliks-server
 COPY --from=client-build /app/dist/client/browser ./client
+
+# The licence of the server and engine, both AGPL-3.0.
+COPY LICENSE /usr/share/doc/fliks/LICENSE
 
 # What box/build.sh names as the versions of the server and engine in the box's file.
 ARG FLIKS_VERSION=
