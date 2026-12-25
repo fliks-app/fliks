@@ -108,11 +108,12 @@ export class SocialApiService {
     );
   }
 
-  /** Members the caller may add as playlist collaborators (public or followed). */
-  searchConnectable(q: string) {
+  /** Members the caller may add as playlist collaborators (public or followed); `propose`: who may
+   *  be sent a title, which for an administrator is everyone. */
+  searchConnectable(q: string, propose = false) {
     return firstValueFrom(
       this.http.get<SocialUser[]>('/api/social/connectable', {
-        params: { q },
+        params: propose ? { q, propose } : { q },
         ...this.headers({ force: true }),
       }),
     );

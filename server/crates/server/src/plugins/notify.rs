@@ -263,6 +263,7 @@ pub async fn send(
                 ttl: DAY,
                 urgent: false,
                 tag: None,
+                always: false,
             },
         );
     }

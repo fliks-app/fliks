@@ -187,6 +187,7 @@ fn from_event(ev: &SseEvent) -> Option<Notification> {
                 url.into(),
                 DAY,
             );
+            n.always = true;
             n.urgent = true;
             n.actions = vec![open(url)];
             n
