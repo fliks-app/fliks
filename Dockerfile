@@ -105,6 +105,14 @@ COPY --from=server-build /usr/local/bin/fliks-server /usr/local/bin/fliks-server
 # Copy built client into a static folder served by fliks-server
 COPY --from=client-build /app/dist/client/browser ./client
 
+# What box/build.sh names as the versions of the server and engine in the box's file.
+ARG FLIKS_VERSION=
+COPY engine.lock server/Cargo.toml /tmp/
+RUN . /tmp/engine.lock \
+ && v=${FLIKS_VERSION:-$(sed -n 's/^version = "\(.*\)"$/\1/p' /tmp/Cargo.toml)} \
+ && printf 'fliks %s\nengine %s\n' "$v" "$version" > /usr/share/fliks-versions \
+ && rm /tmp/engine.lock /tmp/Cargo.toml
+
 ENV SERVE_STATIC_PATH=/app/client
 ENV FLIKS_TRANSCODE_DIR=/app/transcode
 ENV FLIKS_DATA_DIR=/app/data
