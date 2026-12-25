@@ -31,8 +31,9 @@ docker run --rm -v "$t:/t" -v "$t/image/usr/share/keyrings/pgdg.asc:/etc/apt/key
 	rm -f /etc/apt/sources.list.d/*
 	cp /t/sources.list /etc/apt/sources.list
 	apt-get update -qq
+	apt-get -s -o APT::Architecture=$arch -o Dir::State::status=/t/image/var/lib/dpkg/status upgrade > /t/upgrade
 	cd /tmp && apt-get download -qq postgresql-18:$arch liburing2:$arch
-	cp *.deb /t/deb/ && chown -R $(id -u):$(id -g) /t/deb"
+	cp *.deb /t/deb/ && chown -R $(id -u):$(id -g) /t/deb /t/upgrade"
 # Each package is recorded as the image records its own, for root.py to name it.
 dpkg=$t/packages/var/lib/dpkg
 mkdir -p "$dpkg/info"
@@ -43,6 +44,11 @@ for deb in "$t"/deb/*.deb; do
 done
 
 FLIKS_IMAGE=$image python3 "$here/root.py" "$t/root" "$t/image" "$t/packages"
+# The image's packages in the file that the archive has moved past: a newer image brings them.
+sed -n 's/^Inst \([^ :]*\)[^ ]* \[\([^]]*\)\] (\([^ ]*\).*/\1 \2 \3/p' "$t/upgrade" |
+	while read -r package old new; do
+		! grep -q "^$package " "$t/root/usr/share/doc/SOURCES.txt" || echo "behind: $package $old, now $new" >&2
+	done
 mksquashfs "$t/root" "$t/out.squashfs" -all-root -comp zstd -Xcompression-level 15 -quiet -no-progress
 mv "$t/out.squashfs" "$out"
 ls -l "$out"
