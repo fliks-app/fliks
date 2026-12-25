@@ -90,7 +90,7 @@ pub async fn clean(st: &AppState, refs: &Refs) -> sqlx::Result<()> {
         .chain(refs.items.iter().map(|i| Target::episode(*i)))
         .chain(persons.iter().map(|p| Target::person(*p)));
     for t in targets {
-        for size in [Size::Full, Size::Medium, Size::Thumb] {
+        for size in [Size::Full, Size::Large, Size::Medium, Size::Thumb] {
             remove(&t.file(root, size)).await;
         }
         remove(&t.sidecar(root)).await;

@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 use std::{future::Future, pin::Pin};
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{Notify, broadcast, mpsc, watch};
 
 /// A polled target is present only while it keeps polling.
 const POLLED_TARGET_TTL: Duration = Duration::from_secs(30);
@@ -117,6 +117,19 @@ struct Polled {
     seq: u64,
     queue: Vec<SseEvent>,
     last_poll: Instant,
+    /// The held `commands` request; dropping it (newer poll, sign-out, removal) ends that request.
+    waiter: Option<Waiter>,
+}
+
+struct Waiter {
+    session: Option<i32>,
+    notify: Arc<Notify>,
+}
+
+impl Drop for Waiter {
+    fn drop(&mut self) {
+        self.notify.notify_one();
+    }
 }
 
 /// An event a released native face had not drained, and the epoch ms it stops being worth sending.
@@ -448,6 +461,9 @@ impl Hub {
                 return false;
             }
             p.queue.push(ev);
+            if let Some(w) = &p.waiter {
+                w.notify.notify_one();
+            }
             return true;
         }
         if !g.conns.get(connection_id).is_some_and(|c| c.user == owner) {
@@ -596,6 +612,14 @@ impl Hub {
                 .collect();
             for (id, user) in ids {
                 users.push((user, self.close_locked(&mut g, &id) as usize));
+            }
+            for p in g.polled.values_mut() {
+                if p.waiter
+                    .as_ref()
+                    .is_some_and(|w| w.session == Some(session))
+                {
+                    p.waiter = None;
+                }
             }
         }
         for (user, n) in users {
@@ -870,11 +894,11 @@ impl Hub {
             let mut g = self.lock();
             let existing = g.polled.remove(&key);
             let changed = existing.as_ref().is_none_or(|p| p.actions != actions);
-            let (since, seq, queue) = match existing {
-                Some(p) => (p.since, p.seq, p.queue),
+            let (since, seq, queue, waiter) = match existing {
+                Some(p) => (p.since, p.seq, p.queue, p.waiter),
                 None => {
                     g.seq += 1;
-                    (now_ms(), g.seq, vec![])
+                    (now_ms(), g.seq, vec![], None)
                 }
             };
             g.polled.insert(
@@ -885,6 +909,7 @@ impl Hub {
                     since,
                     seq,
                     queue,
+                    waiter,
                     last_poll: Instant::now(),
                 },
             );
@@ -900,15 +925,51 @@ impl Hub {
     pub fn drain_commands(&self, user: i32, target_id: &str) -> Option<Vec<SseEvent>> {
         let mut g = self.lock();
         let p = g.polled.get_mut(&(user, format!("polled:{target_id}")))?;
-        p.last_poll = Instant::now();
-        let now = now_ms();
-        let queue = std::mem::take(&mut p.queue);
-        Some(
-            queue
-                .into_iter()
-                .filter(|ev| !is_expired_command(ev, now))
-                .collect(),
-        )
+        Some(drain(p))
+    }
+
+    /// `drain_commands`, held until there is something or `wait` is up. Nothing is drained across an
+    /// await, so a dropped request loses no command.
+    pub async fn wait_commands(
+        &self,
+        user: i32,
+        session: Option<i32>,
+        target_id: &str,
+        wait: Duration,
+    ) -> Option<Vec<SseEvent>> {
+        let key = (user, format!("polled:{target_id}"));
+        let notify = Arc::new(Notify::new());
+        self.lock().polled.get_mut(&key)?.waiter = Some(Waiter {
+            session,
+            notify: notify.clone(),
+        });
+        let mut down = self.0.down.subscribe();
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            {
+                let mut g = self.lock();
+                let Some(p) = g.polled.get_mut(&key) else {
+                    return Some(vec![]);
+                };
+                if !p
+                    .waiter
+                    .as_ref()
+                    .is_some_and(|w| Arc::ptr_eq(&w.notify, &notify))
+                {
+                    p.last_poll = Instant::now();
+                    return Some(vec![]);
+                }
+                let events = drain(p);
+                if !events.is_empty() || *down.borrow() || tokio::time::Instant::now() >= deadline {
+                    return Some(events);
+                }
+            }
+            tokio::select! {
+                _ = notify.notified() => {}
+                _ = tokio::time::sleep_until(deadline) => {}
+                _ = down.changed() => {}
+            }
+        }
     }
 
     /// `user` started this file on `target_id` from elsewhere; one claim per target.
@@ -1061,6 +1122,15 @@ fn take_parked(inner: &mut Inner, key: &(i32, String)) -> Vec<SseEvent> {
         );
     }
     live.into_iter().map(|p| p.event).collect()
+}
+
+fn drain(p: &mut Polled) -> Vec<SseEvent> {
+    p.last_poll = Instant::now();
+    let now = now_ms();
+    std::mem::take(&mut p.queue)
+        .into_iter()
+        .filter(|ev| !is_expired_command(ev, now))
+        .collect()
 }
 
 fn is_expired_command(ev: &SseEvent, now: i64) -> bool {
@@ -1902,6 +1972,84 @@ mod tests {
         );
         hub.invalidate_scopes();
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    const LONG: Duration = Duration::from_secs(15);
+
+    /// Spawns a held poll and lets it park.
+    async fn held(hub: &Hub, session: i32) -> tokio::task::JoinHandle<Option<Vec<SseEvent>>> {
+        let h = hub.clone();
+        let task =
+            tokio::spawn(async move { h.wait_commands(1, Some(session), "tv#native", LONG).await });
+        tokio::task::yield_now().await;
+        assert!(!task.is_finished());
+        task
+    }
+
+    fn polled_tv() -> (Hub, String) {
+        let hub = Hub::new();
+        hub.register_polled_target(1, at("tv#native"), None);
+        let face = hub.resolve_target(1, "tv#native").unwrap();
+        (hub, face)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_poll_answers_on_a_command_or_when_the_time_is_up() {
+        let (hub, face) = polled_tv();
+        let started = tokio::time::Instant::now();
+        let poll = held(&hub, 7).await;
+        assert!(hub.emit_to_connection(1, &face, SseEvent::QueueUpdated {}));
+        assert_eq!(poll.await.unwrap().unwrap(), [SseEvent::QueueUpdated {}]);
+        assert_eq!(started.elapsed(), Duration::ZERO);
+        assert_eq!(held(&hub, 7).await.await.unwrap().unwrap(), []);
+        assert_eq!(started.elapsed(), LONG);
+        assert_eq!(hub.wait_commands(1, None, "nope", LONG).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_poll_loses_no_command() {
+        let (hub, face) = polled_tv();
+        let poll = held(&hub, 7).await;
+        poll.abort();
+        assert!(poll.await.is_err());
+        assert!(hub.emit_to_connection(1, &face, SseEvent::QueueUpdated {}));
+        assert_eq!(
+            hub.drain_commands(1, "tv#native").unwrap(),
+            [SseEvent::QueueUpdated {}]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_newer_poll_a_sign_out_and_a_shutdown_end_the_held_one() {
+        let (hub, _) = polled_tv();
+        let first = held(&hub, 7).await;
+        let second = held(&hub, 7).await;
+        assert_eq!(first.await.unwrap().unwrap(), []);
+        hub.drop_connections_for_session(8);
+        tokio::task::yield_now().await;
+        assert!(!second.is_finished(), "another session's sign-out");
+        hub.drop_connections_for_session(7);
+        assert_eq!(second.await.unwrap().unwrap(), []);
+        let poll = held(&hub, 7).await;
+        hub.drop_connections_for_target(1, "tv#native");
+        assert_eq!(poll.await.unwrap().unwrap(), []);
+        hub.register_polled_target(1, at("tv#native"), None);
+        let poll = held(&hub, 7).await;
+        hub.shutdown();
+        assert_eq!(poll.await.unwrap().unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn a_held_poll_keeps_the_device_present() {
+        let (hub, face) = polled_tv();
+        hub.lock()
+            .polled
+            .get_mut(&(1, face.clone()))
+            .unwrap()
+            .last_poll -= POLLED_TARGET_TTL - Duration::from_secs(1);
+        let poll = held(&hub, 7).await;
+        assert!(hub.lock().polled[&(1, face)].last_poll.elapsed() < Duration::from_secs(1));
+        poll.abort();
     }
 
     #[test]

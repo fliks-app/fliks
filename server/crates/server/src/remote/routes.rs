@@ -25,9 +25,11 @@ use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, net::SocketAddr};
+use std::{collections::HashMap, net::SocketAddr, time::Duration};
 
 const CODE_TTL_SECS: i64 = 600;
+/// Under the client's 20 s timeout and the 30 s after which a polled target is gone.
+const MAX_WAIT_SECS: u64 = 15;
 const MAX_CODES_PER_DEVICE: i64 = 3;
 const CODE_LEN: usize = 6;
 const CODE_DRAWS: usize = 10;
@@ -315,9 +317,14 @@ pub async fn commands(
 ) -> Result<Json<Vec<SseEvent>>, AppError> {
     let target_id = param(&q, "targetId")
         .ok_or_else(|| AppError::bad_request(vec!["targetId must be a string"]))?;
+    let wait = param(&q, "wait")
+        .and_then(|w| w.parse::<u64>().ok())
+        .unwrap_or(0)
+        .min(MAX_WAIT_SECS);
     authorize_target(&st, &a, &target_id).await?;
     st.hub
-        .drain_commands(a.user.id, &target_id)
+        .wait_commands(a.user.id, a.session, &target_id, Duration::from_secs(wait))
+        .await
         .map(Json)
         .ok_or_else(offline)
 }

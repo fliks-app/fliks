@@ -409,7 +409,18 @@ async fn a_movie_sorts_before_a_series_on_equal_continue_times(pool: PgPool) {
         ))
         .await;
     }
+    c.id(&format!(
+        r#"UPDATE media SET overview = 'o', "logoUrl" = '/api/images/media/{movie}/logo', rating = 7.5
+           WHERE id = {movie} RETURNING id"#
+    ))
+    .await;
     let (s, got) = c.api("GET", "/api/playback/continue-watching", None).await;
+    assert_eq!(
+        (&got[0]["overview"], &got[0]["rating"]),
+        (&json!("o"), &json!(7.5))
+    );
+    assert!(got[0]["logoUrl"].as_str().unwrap().contains("/logo"));
+    assert!(got[1]["overview"].is_null());
     let ids: Vec<i64> = got
         .as_array()
         .unwrap()

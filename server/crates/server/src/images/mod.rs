@@ -57,7 +57,7 @@ pub async fn without_variant(
     req: Request,
 ) -> Result<Response, AppError> {
     keyless(&st, &Caller::of(&req), &kind, &id, None).await?;
-    serve(&kind, &id, None, q.as_deref(), req).await
+    serve(&st, &kind, &id, None, q.as_deref(), req).await
 }
 
 /// `media` and `request` take a variant here; every other kind takes its key (`images.md` rule 5).
@@ -70,7 +70,7 @@ pub async fn with_variant(
 ) -> Result<Response, AppError> {
     if is_variant_kind(&kind) {
         keyless(&st, &Caller::of(&req), &kind, &id, Some(&third)).await?;
-        return serve(&kind, &id, Some(&third), q.as_deref(), req).await;
+        return serve(&st, &kind, &id, Some(&third), q.as_deref(), req).await;
     }
     keyed(&st, &kind, &id, None, &third, q.as_deref(), req).await
 }
@@ -157,7 +157,7 @@ async fn keyed(
     {
         return Err(not_found());
     }
-    serve(kind, id, variant, query, req).await
+    serve(st, kind, id, variant, query, req).await
 }
 
 /// Provider artwork the store has not stored (`images.md` section E).
@@ -219,7 +219,7 @@ async fn remote(st: &AppState, url: &str, query: &str) -> Result<Response, AppEr
     Ok((headers, art.bytes.clone()).into_response())
 }
 
-/// `thumb` / `medium` only when `size` appears exactly once; anything else is `full`.
+/// `thumb` / `medium` / `large` only when `size` appears exactly once; anything else is `full`.
 fn size_of(query: Option<&str>) -> &'static str {
     let mut sizes = query
         .unwrap_or_default()
@@ -228,6 +228,7 @@ fn size_of(query: Option<&str>) -> &'static str {
     match (sizes.next(), sizes.next()) {
         (Some("thumb"), None) => "thumb",
         (Some("medium"), None) => "medium",
+        (Some("large"), None) => "large",
         _ => "full",
     }
 }
@@ -256,13 +257,21 @@ pub async fn read(t: &Target, size: Size) -> Option<Vec<u8>> {
 }
 
 async fn serve(
+    st: &AppState,
     kind: &str,
     id: &str,
     variant: Option<&str>,
     query: Option<&str>,
     req: Request,
 ) -> Result<Response, AppError> {
-    let size = size_of(query);
+    let mut size = size_of(query);
+    // `large` is `full` for anything but a wider backdrop.
+    if size == "large" {
+        size = match Target::backdrop(kind, id, variant) {
+            Some(t) if st.images.large(&t).await != Some(false) => "large",
+            _ => "full",
+        };
+    }
     let mut served = size;
     let mut path = paths::disk_path(data_dir(), kind, id, variant, size)
         .filter(|_| kind != "livetv")
@@ -334,6 +343,7 @@ mod tests {
         assert_eq!(size_of(Some("v=1&size=medium")), "medium");
         assert_eq!(size_of(Some("size=thumb&size=medium")), "full");
         assert_eq!(size_of(Some("size[]=thumb")), "full");
+        assert_eq!(size_of(Some("size=large")), "large");
         assert_eq!(size_of(Some("size=huge")), "full");
         assert_eq!(size_of(Some("size=")), "full");
         assert_eq!(size_of(None), "full");
