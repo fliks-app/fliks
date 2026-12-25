@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET \"deviceId\" = $2, \"deviceName\" = $3, \"approvedByUserId\" = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4b579d27eb506b98bb3a8f313c66b5da3a7834468ddfd028d2bc4b447f7d0e6"
+}

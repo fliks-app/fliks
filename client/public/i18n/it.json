@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "Autenticazione OAuth",
       "last_seen": "Ultima attività: {{date}}",
-      "method_passkey": "Passkey"
+      "method_passkey": "Passkey",
+      "added_by": "Aggiunto da {{user}}"
     },
     "sso_title": "Autenticazione OAuth",
     "sso_manage": "Gestisci il tuo account",
@@ -1148,7 +1149,9 @@
     "confirm_title": "Approvare questo accesso?",
     "from_ip": "Indirizzo di rete: {{ip}}",
     "too_many": "Troppi codici errati. Riprova più tardi.",
-    "update_device": "{{device}}: Questo dispositivo usa una versione precedente dell'app e non può mostrare un codice. Aggiorna l'app sul dispositivo e riprova."
+    "update_device": "{{device}}: Questo dispositivo usa una versione precedente dell'app e non può mostrare un codice. Aggiorna l'app sul dispositivo e riprova.",
+    "for_account": "Account per questo dispositivo",
+    "for_me": "Il mio"
   },
   "server_history": {
     "section_title": "Server recenti",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "Problema di sistema risolto",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "Nuovo dispositivo sul suo account",
+      "body": "{{user}} ha collegato {{device}} per lei"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Associazione non riuscita. Già configurato? Rimuovi il dispositivo nelle impostazioni Bluetooth"
     },
     "edit": "Modifica impostazioni"
+  },
+  "boxes": {
+    "title": "Box TV",
+    "intro": "Lo stato dei suoi box. Mai quello che si guarda.",
+    "load_error": "Impossibile caricare i box",
+    "unnamed": "Box TV",
+    "version": "Versione {{version}}",
+    "last_seen": "Visto il {{date}}",
+    "all_good": "Tutto bene",
+    "update_available": "Aggiornamento in attesa",
+    "update_returned": "Aggiornamento annullato",
+    "weak_power": "Alimentazione troppo debole",
+    "card_worn": "Scheda usurata",
+    "card_readonly": "La scheda non salva più",
+    "disk_full": "Disco quasi pieno",
+    "remote_battery": "Batteria del telecomando {{percent}} %",
+    "report": "Rapporto del {{date}}",
+    "empty": "Ancora nessun box"
   }
 }

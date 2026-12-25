@@ -36,6 +36,7 @@
   {"error":"e","type":"seerr.import.failed"},
   {"deviceId":"d","deviceName":"n","legacyClient":false,"pairingId":"p","type":"pairing.requested","userId":1},
   {"pairingId":"p","type":"pairing.cancelled","userId":1},
+  {"deviceName":"n","type":"device.signed_in","userId":1,"username":"u"},
   {"action":"seek","byTargetId":null,"cmdId":"c","expiresAt":10,"paused":true,"positionSeconds":12.5,"qualityId":"q","subtitleId":null,"type":"remote.command"},
   {"audioTrackIndex":null,"autoplayBlocked":false,"durationSeconds":2,"episodeId":null,"episodeLabel":null,"fanartUrl":null,"hasNext":false,"lastCmdId":null,"lastCmdRefused":null,"mediaFileId":1,"mediaId":null,"mediaTitle":null,"muted":null,"playbackRate":1.5,"positionSeconds":1,"posterUrl":null,"qualities":[{"id":"i","label":"l","lowBandwidth":true}],"quality":null,"sessionId":"s","state":"playing","subtitleId":null,"subtitleTrackIndex":null,"supportsVolume":true,"targetId":"t","type":"remote.state","volume":null},
   {"cmdId":"c","refused":"no_player","targetId":"t","type":"remote.ack"},

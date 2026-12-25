@@ -12,6 +12,8 @@ export interface AuthSession {
   createdAt: string;
   lastSeenAt: string;
   current: boolean;
+  /** The administrator who signed this device in. */
+  approvedBy?: string;
 }
 
 /** The signed-in devices of the current user. */

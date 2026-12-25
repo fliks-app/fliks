@@ -561,6 +561,13 @@ pub enum SseEvent {
     },
     #[serde(rename = "pairing.cancelled")]
     PairingCancelled { user_id: i64, pairing_id: String },
+    /// `username` signed a device in to the account that receives this.
+    #[serde(rename = "device.signed_in")]
+    DeviceSignedIn {
+        user_id: i64,
+        username: String,
+        device_name: String,
+    },
     #[serde(rename = "remote.command")]
     RemoteCommand {
         cmd_id: String,
@@ -1040,6 +1047,7 @@ mod tests {
             SeerrImportFailed => json!({"type":"seerr.import.failed","error":"e"}),
             PairingRequested => json!({"type":"pairing.requested","userId":1,"pairingId":"p","deviceName":"n","deviceId":"d","legacyClient":false}),
             PairingCancelled => json!({"type":"pairing.cancelled","userId":1,"pairingId":"p"}),
+            DeviceSignedIn => json!({"type":"device.signed_in","userId":1,"username":"u","deviceName":"n"}),
             RemoteCommand => json!({"type":"remote.command","cmdId":"c","expiresAt":10,"byTargetId":null,"action":"seek","positionSeconds":12.5,"subtitleId":null,"qualityId":"q","paused":true}),
             RemoteState => json!({"type":"remote.state","targetId":"t","sessionId":"s","mediaId":null,"mediaFileId":1,"episodeId":null,
                 "mediaTitle":null,"episodeLabel":null,"posterUrl":null,"fanartUrl":null,"positionSeconds":1,"durationSeconds":2,

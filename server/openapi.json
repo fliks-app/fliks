@@ -1189,6 +1189,39 @@
         }
       }
     },
+    "/api/devices/boxes": {
+      "get": {
+        "tags": [
+          "crate::boxes"
+        ],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/devices/boxes/health": {
+      "put": {
+        "tags": [
+          "crate::boxes"
+        ],
+        "operationId": "health",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/devices/reports": {
+      "post": {
+        "tags": [
+          "crate::boxes"
+        ],
+        "operationId": "report",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
     "/api/editions/{id}/metadata": {
       "patch": {
         "tags": [

@@ -654,6 +654,7 @@ export const routes: Routes = [
           { path: 'users', canActivate: [permissionGuard('users.manage')], loadComponent: () => import('./features/settings/users/users').then((m) => m.UsersSettingsComponent) },
           { path: 'roles', canActivate: [permissionGuard('roles.manage')], loadComponent: () => import('./features/settings/roles/roles').then((m) => m.RolesSettingsComponent) },
           { path: 'api-keys', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/api-keys/api-keys').then((m) => m.ApiKeysSettingsComponent) },
+          { path: 'boxes', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/boxes/boxes').then((m) => m.BoxesSettingsComponent) },
           { path: 'sso', canActivate: [isAdminGuard], loadComponent: () => import('./features/settings/sso/sso').then((m) => m.SsoSettingsComponent) },
           { path: 'acquisition', loadComponent: () => import('./features/settings/acquisition/acquisition-settings').then((m) => m.AcquisitionSettingsComponent) },
           { path: 'lyrics', redirectTo: 'music', pathMatch: 'full' },
