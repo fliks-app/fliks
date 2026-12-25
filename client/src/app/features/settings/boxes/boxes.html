@@ -28,13 +28,13 @@
               }
             </div>
             @if (h.updateReason) {
-              <p class="text-sm break-words">{{ h.updateReason }}</p>
+              <p class="text-sm break-words">{{ reason(h.updateReason) | translate }}</p>
             }
           }
           @for (r of b.reports; track $index) {
             <details>
               <summary class="cursor-pointer text-sm py-1">
-                {{ 'boxes.report' | translate: { date: (r.createdAt | date: 'short') } }}
+                {{ 'boxes.report' | translate: { date: (r.createdAt | date: 'short') } }} · {{ r.account }}
               </summary>
               <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-box bg-base-200 p-3 text-sm" tabindex="0">{{ r.text }}</pre>
             </details>

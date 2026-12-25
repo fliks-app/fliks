@@ -23,7 +23,7 @@ Scope: the push pipeline (`push::notify`), the relay client, the identity file, 
 ### A. Pipeline
 
 1. `push::notify(recipients, notification)` is the only entry point. The hub hook (rule 33), the request lifecycle, the new-episode grouper (rule 35) and the plugin host call it. `notification` = category (rule 31), a text key with params, `url`, optional `image`, `actions`, `tag`, `ttl`.
-2. Recipients are filtered first: enabled users who have not muted the category (`users.pushMuted` contains the category: dropped). `plugin.<id>` categories are muted the same way.
+2. Recipients are filtered first: enabled users who have not muted the category (`users.pushMuted` contains the category: dropped). `plugin.<id>` categories are muted the same way. `device_signed_in` is a security notice and ignores the mute.
 3. Live clients: the SSE event `notification` (`events-hub.md` rule 49) goes to every open connection of each recipient, rendered in that connection's language (`lang`, rule 40). Web, TV and desktop show it in-app; the desktop app turns it into a system notification while its window is hidden.
 4. Mobile: for each `apns` or `fcm` subscription of a recipient, render in the subscription's `locale`, encrypt (rule 16), then `POST /v1/push {nid, sub, payload, ttl}` to the relay (rule 12). One request per subscription.
 5. Web: for each `web` subscription, render, encrypt, then POST to the browser's endpoint with VAPID (rules 23 to 26).

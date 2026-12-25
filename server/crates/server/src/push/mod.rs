@@ -73,6 +73,8 @@ pub struct Notification {
     pub ttl: u32,
     pub urgent: bool,
     pub tag: Option<String>,
+    /// A security notice: muting its category does not stop it.
+    pub always: bool,
 }
 
 impl Notification {
@@ -94,6 +96,7 @@ impl Notification {
             ttl,
             urgent: false,
             tag: None,
+            always: false,
         }
     }
 }
@@ -646,7 +649,9 @@ impl Push {
         n: Notification,
     ) -> sqlx::Result<Vec<tokio::task::JoinHandle<()>>> {
         let mut sends = vec![];
-        let users = db::recipients(&st.db, &recipients, &n.category).await?;
+        // No user can mute the empty category.
+        let muted = if n.always { "" } else { &n.category };
+        let users = db::recipients(&st.db, &recipients, muted).await?;
         if users.is_empty() {
             return Ok(sends);
         }

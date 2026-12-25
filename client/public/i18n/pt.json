@@ -8147,6 +8147,14 @@
     "disk_full": "Disco quase cheio",
     "remote_battery": "Pilha do comando {{percent}} %",
     "report": "Relatório de {{date}}",
-    "empty": "Ainda não há nenhuma box"
+    "empty": "Ainda não há nenhuma box",
+    "reason": {
+      "app": "A aplicação não arrancou",
+      "storage": "Problema no cartão de memória",
+      "network": "Sem rede",
+      "source": "Site de atualizações inacessível",
+      "server": "O servidor da box não arrancou",
+      "other": "A atualização não funcionou"
+    }
   }
 }

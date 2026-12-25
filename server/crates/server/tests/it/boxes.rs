@@ -142,6 +142,12 @@ async fn only_an_administrator_signs_a_box_in_for_someone(pool: PgPool) {
     assert_eq!(c.approve(&bob, &req, Some(3)).await, 403);
     assert_eq!(c.approve(&bob, &req, Some(1)).await, 403, "never upwards");
     assert_eq!(c.approve(&manager, &req, Some(1)).await, 403);
+    // A role with full access administers, but never takes an `isAdmin` account.
+    c.sql(r#"UPDATE roles SET permissions = '["manage:all"]' WHERE id = 900"#)
+        .await;
+    assert_eq!(c.approve(&manager, &req, Some(1)).await, 403);
+    let other = c.request("other").await;
+    assert_eq!(c.approve(&manager, &other, Some(3)).await, 204);
     assert_eq!(c.approve(&admin, &req, Some(99)).await, 404);
     assert!(c.claim("box", &req.0).await.is_none(), "still pending");
     assert_eq!(c.approve(&admin, &req, Some(2)).await, 204);
@@ -250,19 +256,23 @@ async fn reports_are_bounded(pool: PgPool) {
     assert_eq!(c.report(&tv, &"a".repeat(64 * 1024 + 1)).await, 400);
     assert_eq!(c.report(&tv, &"a".repeat(64 * 1024)).await, 201);
     assert_eq!(c.report(&tv, "too soon").await, 429);
-    let other = c.paired("box", 3).await;
-    assert_eq!(c.report(&other, "same box, other account").await, 429);
     for i in 0..6 {
         c.sql(r#"UPDATE box_reports SET "createdAt" = "createdAt" - interval '2 minutes'"#)
             .await;
         assert_eq!(c.report(&tv, &format!("report {i}")).await, 201);
     }
+    // The limit and the kept reports are the session's: another account neither waits nor pushes out.
+    let other = c.paired("box", 3).await;
+    assert_eq!(c.report(&other, "same box, other account").await, 201);
     let admin = c.bearer(1).await;
     let (_, boxes) = c.get(&admin, "/api/devices/boxes").await;
     assert_eq!(boxes.as_array().unwrap().len(), 1, "one box, two accounts");
     let reports = boxes[0]["reports"].as_array().unwrap();
-    assert_eq!(reports.len(), 5);
-    assert_eq!(reports[0]["text"], "report 5");
+    assert_eq!(reports.len(), 6);
+    assert_eq!(
+        (&reports[0]["account"], &reports[1]["text"]),
+        (&json!("eve"), &json!("report 5"))
+    );
 
     c.sql("DELETE FROM users WHERE id IN (2, 3)").await;
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM box_reports")

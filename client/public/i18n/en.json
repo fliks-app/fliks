@@ -8147,6 +8147,14 @@
     "disk_full": "Disk almost full",
     "remote_battery": "Remote battery {{percent}}%",
     "report": "Report of {{date}}",
-    "empty": "No box yet"
+    "empty": "No box yet",
+    "reason": {
+      "app": "The app did not start",
+      "storage": "Memory card problem",
+      "network": "No network",
+      "source": "Update site unreachable",
+      "server": "The box's server did not start",
+      "other": "The update did not work"
+    }
   }
 }

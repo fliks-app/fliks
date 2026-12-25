@@ -20,7 +20,7 @@ export interface Box {
   clientVersion: string;
   lastSeenAt: string;
   health: BoxHealth | null;
-  reports: { createdAt: string; text: string }[];
+  reports: { createdAt: string; account: string; text: string }[];
 }
 
 @Injectable({ providedIn: 'root' })
