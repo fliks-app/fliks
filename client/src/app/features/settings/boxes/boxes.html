@@ -28,7 +28,7 @@
               }
             </div>
             @if (h.updateReason) {
-              <p class="text-sm break-words">{{ h.updateReason }}</p>
+              <p class="text-sm break-words">{{ reason(h.updateReason) | translate }}</p>
             }
           }
           @for (r of b.reports; track $index) {

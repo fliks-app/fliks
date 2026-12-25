@@ -11,6 +11,13 @@ interface Warning {
 
 const LOW_BATTERY = 20;
 
+const REASONS = ['app', 'storage', 'network', 'source', 'server'];
+
+/** Why an update was undone, as a translation key; a code this server does not know is "other". */
+export function reasonKey(code: string): string {
+  return `boxes.reason.${REASONS.includes(code) ? code : 'other'}`;
+}
+
 /** The problems a box reports, as translation keys; none means all is well. */
 export function boxWarnings(h: BoxHealth): Warning[] {
   const out: Warning[] = [];
@@ -38,6 +45,7 @@ export class BoxesSettingsComponent implements OnInit {
   readonly boxes = signal<Box[] | null>(null);
   readonly failed = signal(false);
   readonly warnings = boxWarnings;
+  readonly reason = reasonKey;
 
   ngOnInit(): void {
     void this.load();
