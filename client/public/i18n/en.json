@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "OAuth authentication",
       "last_seen": "Last active {{date}}",
-      "method_passkey": "Passkey"
+      "method_passkey": "Passkey",
+      "added_by": "Added by {{user}}"
     },
     "sso_title": "OAuth authentication",
     "sso_manage": "Manage your account",
@@ -1148,7 +1149,9 @@
     "confirm_title": "Approve this sign-in?",
     "from_ip": "Network address: {{ip}}",
     "too_many": "Too many wrong codes. Try again later.",
-    "update_device": "{{device}}: This device runs an older version of the app and cannot show a code. Update the app on it, then try again."
+    "update_device": "{{device}}: This device runs an older version of the app and cannot show a code. Update the app on it, then try again.",
+    "for_account": "Account for this device",
+    "for_me": "Mine"
   },
   "server_history": {
     "section_title": "Recent servers",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "System issue resolved",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "New device on your account",
+      "body": "{{user}} signed in {{device}} for you"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Pairing failed. Already set up? Forget the device in Bluetooth settings"
     },
     "edit": "Change settings"
+  },
+  "boxes": {
+    "title": "TV boxes",
+    "intro": "State of your boxes. Never what is watched.",
+    "load_error": "Can't load the boxes",
+    "unnamed": "TV box",
+    "version": "Version {{version}}",
+    "last_seen": "Seen {{date}}",
+    "all_good": "All good",
+    "update_available": "Update waiting",
+    "update_returned": "Update undone",
+    "weak_power": "Weak power supply",
+    "card_worn": "Worn card",
+    "card_readonly": "Card can no longer save",
+    "disk_full": "Disk almost full",
+    "remote_battery": "Remote battery {{percent}}%",
+    "report": "Report of {{date}}",
+    "empty": "No box yet"
   }
 }

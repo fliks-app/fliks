@@ -430,6 +430,8 @@ pub struct SessionRow {
     pub client: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_seen_at: DateTime<Utc>,
+    /// Who signed this device in for the account.
+    pub approved_by: Option<String>,
 }
 
 /// Records the app a session was last seen from; a request without the header keeps the stored one.
@@ -458,8 +460,10 @@ pub async fn list_sessions(
     sqlx::query_as!(
         SessionRow,
         r#"SELECT s.id, s.method, p.name AS "provider_name?", s."userAgent" AS user_agent,
-                  s.client, s."createdAt" AS created_at, s."lastSeenAt" AS last_seen_at
+                  s.client, s."createdAt" AS created_at, s."lastSeenAt" AS last_seen_at,
+                  ab.username AS "approved_by?"
            FROM sessions s LEFT JOIN oidc_providers p ON p.id = s."providerId"
+           LEFT JOIN users ab ON ab.id = s."approvedByUserId"
            WHERE s."userId" = $1 AND session_is_live(s.id, $2)
            ORDER BY s."lastSeenAt" DESC, s.id DESC"#,
         user_id,
@@ -641,6 +645,8 @@ pub enum PairingStatus {
         user_id: i32,
         username: String,
         issued: Issued,
+        /// Who approved it and the device's name, when that is not the account itself.
+        approved_for: Option<(String, String)>,
     },
 }
 
@@ -655,8 +661,8 @@ pub async fn pairing_status(
 ) -> Result<Option<PairingStatus>, sqlx::Error> {
     let mut tx = db.begin().await?;
     let Some(mut p) = sqlx::query!(
-        r#"SELECT id, "deviceId" AS device_id, status, "approvedByUserId" AS approved_by,
-                  "accessToken" AS access_token, "expiresAt" AS expires_at
+        r#"SELECT id, "deviceId" AS device_id, "deviceName" AS device_name, status,
+                  "approvedByUserId" AS approved_by, "forUserId" AS for_user, "accessToken" AS access_token, "expiresAt" AS expires_at
            FROM pairing_requests WHERE "publicId" = $1 FOR UPDATE"#,
         public_id
     )
@@ -681,9 +687,16 @@ pub async fn pairing_status(
         tx.commit().await?;
         return Ok(Some(PairingStatus::Status(p.status)));
     };
-    let Some(user) = sqlx::query_scalar!(r#"SELECT username FROM users WHERE id = $1"#, approver)
-        .fetch_optional(&mut *tx)
-        .await?
+    let owner = p.for_user.unwrap_or(approver);
+    let approved_by = (owner != approver).then_some(approver);
+    // A named account disabled since the approval gets nothing.
+    let Some(user) = sqlx::query_scalar!(
+        r#"SELECT username FROM users WHERE id = $1 AND (enabled OR $2::int IS NULL)"#,
+        owner,
+        approved_by
+    )
+    .fetch_optional(&mut *tx)
+    .await?
     else {
         return Ok(Some(PairingStatus::Status(p.status)));
     };
@@ -695,18 +708,36 @@ pub async fn pairing_status(
     .await?;
     let issued = issue(
         &mut tx,
-        approver,
+        owner,
         Origin::New("pairing"),
         user_agent,
         ttl_days,
         now,
     )
     .await?;
+    sqlx::query!(
+        r#"UPDATE sessions SET "deviceId" = $2, "deviceName" = $3, "approvedByUserId" = $4 WHERE id = $1"#,
+        issued.session,
+        p.device_id,
+        p.device_name,
+        approved_by
+    )
+    .execute(&mut *tx)
+    .await?;
+    let approver_name = match approved_by {
+        Some(id) => {
+            sqlx::query_scalar!(r#"SELECT username FROM users WHERE id = $1"#, id)
+                .fetch_optional(&mut *tx)
+                .await?
+        }
+        None => None,
+    };
     tx.commit().await?;
     Ok(Some(PairingStatus::Claimed {
-        user_id: approver,
+        user_id: owner,
         username: user,
         issued,
+        approved_for: approver_name.map(|by| (by, p.device_name)),
     }))
 }
 
@@ -753,6 +784,7 @@ pub async fn approve(
     code: &str,
     pairing_id: Option<&str>,
     user_id: i32,
+    for_user: Option<i32>,
     now: DateTime<Utc>,
 ) -> Result<Approval, sqlx::Error> {
     let mut tx = db.begin().await?;
@@ -781,10 +813,11 @@ pub async fn approve(
         return Ok(Approval::Expired);
     }
     sqlx::query!(
-        r#"UPDATE pairing_requests SET status = 'approved', "approvedByUserId" = $2, "accessToken" = $3 WHERE id = $1"#,
+        r#"UPDATE pairing_requests SET status = 'approved', "approvedByUserId" = $2, "accessToken" = $3, "forUserId" = $4 WHERE id = $1"#,
         p.id,
         user_id,
-        APPROVED
+        APPROVED,
+        for_user
     )
     .execute(&mut *tx)
     .await?;
@@ -1410,7 +1443,7 @@ mod tests {
         assert!(lookup(&pool, &hinted, v, now).await.unwrap().is_none());
         assert!(lookup(&pool, &hinted, u, now).await.unwrap().is_some());
         assert!(matches!(
-            approve(&pool, &hinted, None, v, now).await.unwrap(),
+            approve(&pool, &hinted, None, v, None, now).await.unwrap(),
             Approval::NotFound
         ));
         assert_eq!(
@@ -1422,21 +1455,25 @@ mod tests {
             id
         );
         assert!(matches!(
-            approve(&pool, &free, None, v, now).await.unwrap(),
+            approve(&pool, &free, None, v, None, now).await.unwrap(),
             Approval::NotFound
         ));
         assert!(matches!(
-            approve(&pool, &free, Some("wrong"), v, now).await.unwrap(),
-            Approval::NotFound
-        ));
-        assert!(matches!(
-            approve(&pool, &hinted, Some("wrong"), u, now)
+            approve(&pool, &free, Some("wrong"), v, None, now)
                 .await
                 .unwrap(),
             Approval::NotFound
         ));
         assert!(matches!(
-            approve(&pool, &free, Some(&id), v, now).await.unwrap(),
+            approve(&pool, &hinted, Some("wrong"), u, None, now)
+                .await
+                .unwrap(),
+            Approval::NotFound
+        ));
+        assert!(matches!(
+            approve(&pool, &free, Some(&id), v, None, now)
+                .await
+                .unwrap(),
             Approval::Approved
         ));
         let claimed = pairing_status(&pool, &id, "e", None, 60, now)
@@ -1462,15 +1499,15 @@ mod tests {
         };
         assert!(matches!(st("d", now).await, PairingStatus::Status(s) if s == "pending"));
         assert!(matches!(
-            approve(&pool, &code, None, u + 1, now).await.unwrap(),
+            approve(&pool, &code, None, u + 1, None, now).await.unwrap(),
             Approval::NotFound
         ));
         assert!(matches!(
-            approve(&pool, &code, None, u, now).await.unwrap(),
+            approve(&pool, &code, None, u, None, now).await.unwrap(),
             Approval::Approved
         ));
         assert!(matches!(
-            approve(&pool, &code, None, u, now).await.unwrap(),
+            approve(&pool, &code, None, u, None, now).await.unwrap(),
             Approval::NotFound
         ));
         assert!(matches!(st("other", now).await, PairingStatus::Status(s) if s == "approved"));
@@ -1483,7 +1520,7 @@ mod tests {
         let u = setup(&pool).await;
         let now = Utc::now();
         let (id, code) = created(open(&pool, u, "d", now).await);
-        approve(&pool, &code, None, u, now).await.unwrap();
+        approve(&pool, &code, None, u, None, now).await.unwrap();
         let late = now + Duration::seconds(PAIRING_TTL_SECS + 1);
         let s = pairing_status(&pool, &id, "d", None, 60, late)
             .await
@@ -1502,7 +1539,7 @@ mod tests {
         let u = setup(&pool).await;
         let now = Utc::now();
         let (id, code) = created(open(&pool, u, "d", now).await);
-        approve(&pool, &code, None, u, now).await.unwrap();
+        approve(&pool, &code, None, u, None, now).await.unwrap();
         let claim = |pool: PgPool, id: String| {
             tokio::spawn(async move {
                 pairing_status(&pool, &id, "d", None, 60, now)
@@ -1526,11 +1563,11 @@ mod tests {
         let (_, code) = created(open(&pool, u, "d", t0).await);
         let late = t0 + Duration::seconds(PAIRING_TTL_SECS + 1);
         assert!(matches!(
-            approve(&pool, &code, None, u, late).await.unwrap(),
+            approve(&pool, &code, None, u, None, late).await.unwrap(),
             Approval::Expired
         ));
         assert!(matches!(
-            approve(&pool, &code, None, u, late).await.unwrap(),
+            approve(&pool, &code, None, u, None, late).await.unwrap(),
             Approval::NotFound
         ));
         let (id2, _) = created(open(&pool, u, "e", t0).await);

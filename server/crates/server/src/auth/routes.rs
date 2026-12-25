@@ -421,6 +421,8 @@ pub(crate) struct SessionItem {
     #[serde(with = "iso_ms")]
     last_seen_at: DateTime<Utc>,
     current: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approved_by: Option<String>,
 }
 
 #[utoipa::path(get, path = "/api/auth/sessions", responses((status = 200)))]
@@ -440,6 +442,7 @@ pub(crate) async fn sessions(
                 client: r.client,
                 created_at: r.created_at,
                 last_seen_at: r.last_seen_at,
+                approved_by: r.approved_by,
             })
             .collect(),
     ))
@@ -860,7 +863,18 @@ pub(crate) async fn pairing_status(
             user_id,
             username,
             issued,
+            approved_for,
         } => {
+            if let Some((by, device_name)) = approved_for {
+                st.hub.emit_to_user(
+                    user_id,
+                    SseEvent::DeviceSignedIn {
+                        user_id: user_id.into(),
+                        username: by,
+                        device_name,
+                    },
+                );
+            }
             let client = crate::http::client::from_headers(&headers);
             db::set_client(&st.db, issued.session, client.as_deref()).await?;
             let access =
@@ -921,6 +935,8 @@ pub(crate) struct PairingApproveDto {
     code: String,
     /// The `pairingId` `lookup` returned: required for an unhinted request.
     pairing_id: Option<String>,
+    /// Sign the device in for this account instead of the approver's; administrators only.
+    user_id: Option<i32>,
 }
 
 /// Digits of the typed code; every attempt counts, a hit is refunded by the caller.
@@ -989,11 +1005,22 @@ pub(crate) async fn pairing_approve(
     ValidJson(dto): ValidJson<PairingApproveDto>,
 ) -> Result<StatusCode, AppError> {
     let (ip, key, code) = throttled_code(&st, &peer, &headers, a.user.id, &dto.code).await?;
+    let for_user = dto.user_id.filter(|id| *id != a.user.id);
+    if let Some(id) = for_user {
+        // A session only: an API key must not open an account.
+        if !a.unlimited() || a.session.is_none() {
+            return Err(AppError::bare(StatusCode::FORBIDDEN));
+        }
+        if load_enabled(&st.db, id).await?.is_none() {
+            return Err(AppError::not_found("User not found"));
+        }
+    }
     let approval = db::approve(
         &st.db,
         &code,
         dto.pairing_id.as_deref(),
         a.user.id,
+        for_user,
         Utc::now(),
     )
     .await?;

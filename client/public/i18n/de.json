@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "OAuth-Authentifizierung",
       "last_seen": "Zuletzt aktiv: {{date}}",
-      "method_passkey": "Passkey"
+      "method_passkey": "Passkey",
+      "added_by": "Hinzugefügt von {{user}}"
     },
     "sso_title": "OAuth-Authentifizierung",
     "sso_manage": "Dein Konto verwalten",
@@ -1148,7 +1149,9 @@
     "confirm_title": "Diese Anmeldung genehmigen?",
     "from_ip": "Netzwerkadresse: {{ip}}",
     "too_many": "Zu viele falsche Codes. Versuchen Sie es später erneut.",
-    "update_device": "{{device}}: Dieses Gerät nutzt eine ältere Version der App und kann keinen Code anzeigen. Aktualisiere die App darauf und versuche es erneut."
+    "update_device": "{{device}}: Dieses Gerät nutzt eine ältere Version der App und kann keinen Code anzeigen. Aktualisiere die App darauf und versuche es erneut.",
+    "for_account": "Konto für dieses Gerät",
+    "for_me": "Meines"
   },
   "server_history": {
     "section_title": "Zuletzt verwendete Server",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "Systemproblem behoben",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "Neues Gerät in Ihrem Konto",
+      "body": "{{user}} hat {{device}} für Sie angemeldet"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen"
     },
     "edit": "Einstellungen ändern"
+  },
+  "boxes": {
+    "title": "TV-Boxen",
+    "intro": "Der Zustand Ihrer Boxen. Nie, was angesehen wird.",
+    "load_error": "Boxen konnten nicht geladen werden",
+    "unnamed": "TV-Box",
+    "version": "Version {{version}}",
+    "last_seen": "Gesehen am {{date}}",
+    "all_good": "Alles in Ordnung",
+    "update_available": "Update wartet",
+    "update_returned": "Update rückgängig gemacht",
+    "weak_power": "Netzteil zu schwach",
+    "card_worn": "Karte abgenutzt",
+    "card_readonly": "Karte speichert nicht mehr",
+    "disk_full": "Festplatte fast voll",
+    "remote_battery": "Fernbedienung Batterie {{percent}} %",
+    "report": "Bericht vom {{date}}",
+    "empty": "Noch keine Box"
   }
 }

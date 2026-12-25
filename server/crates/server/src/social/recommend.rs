@@ -182,7 +182,9 @@ pub async fn recommend(
         return Err(AppError::bad_request("Sharing features are disabled"));
     }
     let to = require_user(&st.db, dto.recipient_id).await?;
-    if to.share_disabled || !(to.public || super::follows(&st.db, me.id, to.id).await?) {
+    if to.share_disabled
+        || !(a.unlimited() || to.public || super::follows(&st.db, me.id, to.id).await?)
+    {
         return Err(user_not_found(to.id));
     }
     let (season, episode) = (
