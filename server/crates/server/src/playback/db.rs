@@ -88,6 +88,10 @@ pub struct ContinueItem {
     episode_label: Option<String>,
     release_date: Option<String>,
     progress_percent: f64,
+    /// The movie's or series', so a home hero needs no second call.
+    overview: Option<String>,
+    logo_url: Option<String>,
+    rating: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -463,14 +467,14 @@ pub async fn continue_watching(
                   x.dur AS duration_seconds, x."lastPlayedAt" AS last_played_at,
                   x.title AS media_title, x.poster AS poster_url, x.fanart AS fanart_url,
                   x.kind AS media_type, x.still AS still_url, x.label AS episode_label,
-                  x.rdate AS release_date,
+                  x.rdate AS release_date, x.overview, x.logo AS logo_url, x.rating,
                   CASE WHEN COALESCE(x.dur, 0) > 0 THEN ROUND((x.pos / x.dur) * 100)
                        ELSE 0 END AS progress_percent
            FROM (
              SELECT c.id, c."mediaId", e.id AS item, f.id AS file, c.pos, c.dur, c."lastPlayedAt",
                     CASE WHEN e."groupId" IS NOT NULL THEN e.id END AS "episodeId",
                     m.title, image_url(m."posterUrl") AS poster, image_url(m."fanartUrl") AS fanart,
-                    m.type AS kind,
+                    m.type AS kind, m.overview, image_url(m."logoUrl") AS logo, m.rating,
                     image_url(e."stillUrl") AS still,
                     to_char(CASE WHEN e."groupId" IS NOT NULL THEN e."airDate"
                                  ELSE (SELECT d.date FROM media_release_dates d
