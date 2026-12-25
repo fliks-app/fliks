@@ -29,6 +29,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15);
 const NETWORK_SLOTS: usize = 3;
 const MAX_REDIRECTS: usize = 3;
 const JPEG_QUALITY: u8 = 90;
+const LARGE_WIDTH: u32 = 1280;
 /// Largest source decoded: 160 MB as RGBA, far above any artwork.
 const MAX_PIXELS: u64 = 40_000_000;
 
@@ -489,6 +490,7 @@ impl ImageStore {
         for (_, p) in &targets {
             let _ = tokio::fs::remove_file(p).await;
         }
+        let _ = tokio::fs::remove_file(t.file(self.root(), Size::Large)).await;
         write_atomic(&full, &bytes).await.ok()?;
         let (png, card) = (is_png(t), in_card(t));
         let bytes = Arc::new(bytes);
@@ -699,6 +701,35 @@ impl ImageStore {
         let shown = t.api_path();
         self.serialized(t, self.run(t, &key, async { Ok(bytes) }, &shown))
             .await
+    }
+
+    /// Makes a backdrop's `large` file from `full` on first ask: `Some(false)` when `full` is no
+    /// wider, `None` when it could not be made.
+    pub async fn large(&self, t: &Target) -> Option<bool> {
+        let dest = t.file(self.root(), Size::Large);
+        if tokio::fs::try_exists(&dest).await.ok()? {
+            return Some(true);
+        }
+        self.serialized(t, async {
+            if tokio::fs::try_exists(&dest).await.ok()? {
+                return Some(true);
+            }
+            let bytes = tokio::fs::read(t.file(self.root(), Size::Full))
+                .await
+                .ok()?;
+            if probe(&bytes)?.1 <= LARGE_WIDTH {
+                return Some(false);
+            }
+            let _cpu = self.cpu.acquire().await.ok()?;
+            let out = tokio::task::spawn_blocking(move || {
+                resized_all(&bytes, &[LARGE_WIDTH], false, false).pop()?
+            })
+            .await
+            .ok()??;
+            write_atomic(&dest, &out).await.ok()?;
+            Some(true)
+        })
+        .await
     }
 
     pub fn has_image(&self, t: &Target) -> bool {
@@ -1289,6 +1320,27 @@ mod tests {
         let dir = f.root.join("media/1");
         assert!(dir.join("poster.jpg").exists());
         assert!(!dir.join("poster-thumb.jpg").exists() && !dir.join("poster-medium.jpg").exists());
+    }
+
+    #[tokio::test]
+    async fn large_is_made_from_a_wider_backdrop_and_dropped_when_it_changes() {
+        let f = fx().await;
+        let t = Target::media(1, Variant::Fanart);
+        let url = f.serve("big.jpg", jpeg(1920, 1080));
+        f.store.download_and_store(&url, &t).await.unwrap();
+        let large = f.root.join("media/1/fanart-large.jpg");
+        assert!(!large.exists());
+        assert_eq!(f.store.large(&t).await, Some(true));
+        assert_eq!(size_of(&large).0, 1280);
+        let url = f.serve("small.jpg", jpeg(1280, 720));
+        f.store.download_and_store(&url, &t).await.unwrap();
+        assert!(!large.exists());
+        assert_eq!(f.store.large(&t).await, Some(false));
+        assert!(!large.exists());
+        assert_eq!(
+            f.store.large(&Target::media(2, Variant::Fanart)).await,
+            None
+        );
     }
 
     #[tokio::test]

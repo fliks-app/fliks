@@ -138,7 +138,14 @@ pub async fn write_png(dir: &str, name: impl Display, bytes: &[u8]) -> Result<()
 
 /// Every file of the image, whichever variants exist.
 pub async fn remove(dir: &str, name: impl Display) {
-    for suffix in [".jpg", ".png", "-thumb.jpg", "-medium.jpg", ".src.json"] {
+    for suffix in [
+        ".jpg",
+        ".png",
+        "-thumb.jpg",
+        "-medium.jpg",
+        "-large.jpg",
+        ".src.json",
+    ] {
         let Some(file) = path(dir, &name, suffix) else {
             return;
         };

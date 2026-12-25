@@ -212,6 +212,8 @@ impl fmt::Display for Variant {
 pub enum Size {
     Thumb,
     Medium,
+    /// Backdrops only, made on first ask.
+    Large,
     Full,
 }
 
@@ -220,6 +222,7 @@ impl Size {
         match self {
             Self::Thumb => "thumb",
             Self::Medium => "medium",
+            Self::Large => "large",
             Self::Full => "full",
         }
     }
@@ -265,6 +268,23 @@ impl Target {
                 Some(variant),
             )
         })
+    }
+
+    /// The `media` or `request` backdrop a validated route names.
+    pub fn backdrop(kind: &str, id: &str, variant: Option<&str>) -> Option<Self> {
+        let variant = variant?;
+        let kind = match kind {
+            "media" => Kind::Media,
+            "request" => Kind::Request,
+            _ => return None,
+        };
+        let v = match variant.strip_prefix("fanart-") {
+            Some(n) => Variant::FanartN(n.parse().ok()?),
+            None if variant == "fanart" => Variant::Fanart,
+            None => return None,
+        };
+        let t = Self::new(kind, id, Some(v));
+        t.is_valid().then_some(t)
     }
 
     pub fn person(id: i32) -> Self {

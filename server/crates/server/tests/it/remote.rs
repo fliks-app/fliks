@@ -541,3 +541,46 @@ async fn a_target_answers_a_command_with_no_session_and_only_its_owner_may(pool:
     reached(&seen, guest).await;
     assert!(seen.lock_clean().contains(&owner));
 }
+
+/// A held poll keeps no database connection, and a command ends it.
+#[sqlx::test(migrations = false)]
+async fn a_held_poll_answers_as_soon_as_a_command_comes(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, a) = c.user("a", false).await;
+    c.register(&a, "d1").await;
+    let url = "/api/remote/commands?targetId=d1%23native&wait=600";
+    let poll = tokio::spawn({
+        let (app, req) = (c.app.clone(), request("GET", url, &a));
+        async move { app.oneshot(req).await.unwrap() }
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!poll.is_finished());
+    assert_eq!(c.pool.num_idle(), c.pool.size() as usize);
+    let (s, _) = c
+        .call(
+            "POST",
+            "/api/remote/d1%23native/command",
+            &a,
+            Some(json!({"action": "play"})),
+        )
+        .await;
+    assert_eq!(s, 202);
+    let res = tokio::time::timeout(Duration::from_secs(5), poll)
+        .await
+        .unwrap()
+        .unwrap();
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let q: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(q.as_array().map(Vec::len), Some(1));
+}
+
+fn request(method: &str, uri: &str, token: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap()
+}
