@@ -611,3 +611,18 @@ async fn the_hub_guard_counts_a_keyless_image_and_ignores_a_keyed_one(pool: PgPo
     fliks_server::images::guard::deny_json("a test event", &json!({"image": keyless}));
     assert!(fliks_server::images::guard::violations() > before);
 }
+
+#[sqlx::test(migrations = false)]
+async fn size_large_makes_a_1280_backdrop_on_first_ask(pool: PgPool) {
+    let c = ctx(pool).await;
+    grace(&c, &tomorrow()).await;
+    let t = Target::media(990_000_102, Variant::Fanart);
+    let full = t.file(data_dir(), Size::Full);
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    image::RgbImage::new(1920, 1080).save(&full).unwrap();
+    let uri = "/api/images/media/990000102/fanart?size=large";
+    assert_eq!(get(&c.app, uri, &[]).await, 200);
+    let large = t.file(data_dir(), Size::Large);
+    assert_eq!(image::image_dimensions(&large).unwrap(), (1280, 720));
+    std::fs::remove_dir_all(full.parent().unwrap()).ok();
+}

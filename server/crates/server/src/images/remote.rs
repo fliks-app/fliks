@@ -64,7 +64,7 @@ pub fn tmdb_sized(url: &str, size: Size) -> Option<String> {
     let s = match size {
         Size::Thumb => "w342",
         Size::Medium => "w780",
-        Size::Full => "original",
+        Size::Large | Size::Full => "original",
     };
     let path = format!("/t/p/{s}/{file}");
     u.set_path(&path);
@@ -75,7 +75,7 @@ pub fn width(size: Size) -> Option<u32> {
     match size {
         Size::Thumb => Some(342),
         Size::Medium => Some(780),
-        Size::Full => None,
+        Size::Large | Size::Full => None,
     }
 }
 
