@@ -5090,6 +5090,21 @@
       "next_hint": "Nächste Folge über dein Gerät starten"
     }
   },
+  "tv_remote": {
+    "title": "Fernbedienung",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "left": "Links",
+    "right": "Rechts",
+    "keyboard": "Tastatur",
+    "volume_down": "Leiser",
+    "volume_up": "Lauter",
+    "field_search": "Suche",
+    "field_address": "Adresse",
+    "field_name": "Name",
+    "field_password": "Passwort",
+    "field_text": "Text"
+  },
   "remote": {
     "picker_title": "Auf einem anderen Gerät abspielen",
     "empty_state": "Keine Geräte im Netzwerk gefunden.",
@@ -5152,6 +5167,7 @@
     "error_unknown_action": "Nicht unterstützter Befehl.",
     "error_unsupported_action": "Dieses Gerät kann das nicht, solange die App im Hintergrund läuft.",
     "error_device_not_granted": "Dieses Gerät hat Ihr Konto nicht autorisiert.",
+    "error_own_account_only": "Nur eigene Geräte.",
     "error_target_disabled": "Dieses Konto ist deaktiviert.",
     "error_no_device_id": "Dieses Gerät kann nicht identifiziert werden.",
     "error_ownerless_target_requires_admin": "Nur ein Administrator kann ein Gerät ohne Konto steuern.",

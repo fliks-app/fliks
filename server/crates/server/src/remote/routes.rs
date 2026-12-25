@@ -1,11 +1,15 @@
 use super::{
     db::{self, Grant},
-    dto::{Ack, Claim, Command, CreateCode, Register},
+    dto::{Ack, Claim, Command, CreateCode, Register, ScreenReport},
     fanout::device_id_of,
 };
 use crate::presence::{Live, NowPlaying, live_sessions};
 use crate::{
-    events::{COMMAND_TTL_MS, Identity, SseEvent, event::RemoteAction, uuid_v4},
+    events::{
+        COMMAND_TTL_MS, Identity, SseEvent, TargetScreen,
+        event::{RemoteAction, Screen},
+        uuid_v4,
+    },
     http::{
         AppError,
         auth::{Authed, SessionAuthed},
@@ -19,17 +23,26 @@ use axum::{
     Json, Router,
     extract::{ConnectInfo, Extension, Query, State},
     http::{HeaderMap, StatusCode},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
-use fliks_domain::acl::{Action, Subject};
+use fliks_domain::{
+    acl::{Action, Subject},
+    net::same_network,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{collections::HashMap, net::SocketAddr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 const CODE_TTL_SECS: i64 = 600;
 /// Under the client's 20 s timeout and the 30 s after which a polled target is gone.
 const MAX_WAIT_SECS: u64 = 15;
+/// A press that comes late would move the TV under someone's eyes.
+const KEY_TTL_MS: i64 = 2_000;
 const MAX_CODES_PER_DEVICE: i64 = 3;
 const CODE_LEN: usize = 6;
 const CODE_DRAWS: usize = 10;
@@ -43,6 +56,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/remote/register", post(register).delete(unregister))
         .route("/api/remote/commands", get(commands))
         .route("/api/remote/ack", post(ack))
+        .route("/api/remote/screen", put(screen))
         .route("/api/remote/grants/code", post(grant_code))
         .route("/api/remote/grants/claim", post(grant_claim))
         .route("/api/remote/grants", get(grants))
@@ -64,6 +78,17 @@ pub struct TargetDto {
     /// What a polled target applies; absent means everything.
     #[serde(skip_serializing_if = "Option::is_none")]
     actions: Option<Vec<String>>,
+    /// Own rows only, once the target said it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen: Option<ScreenDto>,
+}
+
+#[derive(Serialize)]
+struct ScreenDto {
+    #[serde(flatten)]
+    screen: Screen,
+    /// On the caller's network.
+    nearby: bool,
 }
 
 #[derive(Serialize)]
@@ -88,6 +113,15 @@ fn is_admin(a: &Authed) -> bool {
 
 fn offline() -> AppError {
     AppError::not_found(OFFLINE)
+}
+
+async fn ip_of(
+    st: &AppState,
+    headers: &HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+) -> Option<IpAddr> {
+    let peer = peer.map(|Extension(ConnectInfo(a))| a);
+    client_ip(st, headers, peer.as_ref()).await
 }
 
 async fn usernames(st: &AppState, ids: &[i32]) -> Result<HashMap<i32, String>, AppError> {
@@ -120,16 +154,20 @@ fn to_dto(
         owner_username,
         now_playing: live.and_then(|l| l.now_playing),
         actions: t.actions,
+        screen: None,
     }
 }
 
 #[utoipa::path(get, path = "/api/remote/targets", responses((status = 200)))]
 pub async fn targets(
     State(st): State<AppState>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
     SessionAuthed(a): SessionAuthed,
     Query(q): Query<Vec<(String, String)>>,
 ) -> Result<Json<Vec<TargetDto>>, AppError> {
     let me = a.user.id;
+    let ip = ip_of(&st, &headers, peer).await;
     let slf = param(&q, "self");
     let keep = |t: &crate::events::Target| t.is_remote() && t.identity.target_id != slf;
     let mut live = live_sessions(&st).await;
@@ -138,7 +176,16 @@ pub async fn targets(
         .list_for_user(me)
         .into_iter()
         .filter(keep)
-        .map(|t| to_dto(t, &mut live, None))
+        .map(|mut t| {
+            let screen = t.screen.take().map(|s| ScreenDto {
+                nearby: ip.zip(s.ip).is_some_and(|(a, b)| same_network(a, b)),
+                screen: s.screen,
+            });
+            TargetDto {
+                screen,
+                ..to_dto(t, &mut live, None)
+            }
+        })
         .collect();
     if is_admin(&a) {
         let others: Vec<_> = st
@@ -351,6 +398,29 @@ pub async fn ack(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// What a polled target of the caller shows (`remote.md` rule 21f).
+#[utoipa::path(put, path = "/api/remote/screen", responses((status = 204)))]
+pub async fn screen(
+    State(st): State<AppState>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
+    SessionAuthed(a): SessionAuthed,
+    ValidJson(dto): ValidJson<ScreenReport>,
+) -> Result<StatusCode, AppError> {
+    dto.validate()?;
+    let said = TargetScreen {
+        screen: Screen {
+            active: dto.active,
+            field: dto.field,
+        },
+        ip: ip_of(&st, &headers, peer).await,
+    };
+    if !st.hub.set_screen(a.user.id, &dto.target_id, said) {
+        return Err(offline());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(post, path = "/api/remote/{targetId}/command", responses((status = 202)))]
 pub async fn command(
     State(st): State<AppState>,
@@ -366,8 +436,16 @@ pub async fn command(
     if dto.by_target_id.as_deref() == Some(&target_id) {
         return Err(AppError::bad_request("remote.error_self_target"));
     }
+    if by_hand(dto.action) && owner != a.user.id {
+        return Err(AppError::forbidden("remote.error_own_account_only"));
+    }
     ensure_supported(&st, a.user.id, owner, &conn, &dto).await?;
     send(&st, &a, &target_id, owner, &conn, dto)
+}
+
+/// What acts on the TV like its own remote: only for its owner, and only where it is declared.
+fn by_hand(action: RemoteAction) -> bool {
+    matches!(action, RemoteAction::Key | RemoteAction::Text)
 }
 
 /// A polled target that declared its `actions` is sent nothing else (`remote.md` rule 21d); `resume`
@@ -387,7 +465,7 @@ pub(crate) async fn ensure_supported(
     else {
         return Ok(());
     };
-    let Some(actions) = target.actions else {
+    let Some(actions) = target.actions.or(by_hand(dto.action).then(Vec::new)) else {
         return Ok(());
     };
     let has = |name: &str| actions.iter().any(|a| a == name);
@@ -423,9 +501,13 @@ pub(crate) fn send(
         .then_some(dto.media_file_id)
         .flatten()
         .filter(|f| *f != 0);
+    let ttl = match dto.action {
+        RemoteAction::Key => KEY_TTL_MS,
+        _ => COMMAND_TTL_MS,
+    };
     let ev = SseEvent::RemoteCommand {
         cmd_id: cmd_id.clone(),
-        expires_at: Utc::now().timestamp_millis() + COMMAND_TTL_MS,
+        expires_at: Utc::now().timestamp_millis() + ttl,
         by_target_id: dto.by_target_id,
         action: dto.action,
         media_id: dto.media_id,
@@ -449,6 +531,10 @@ pub(crate) fn send(
         stem_mode: dto.stem_mode,
         pitch: dto.pitch,
         stage: dto.stage,
+        key: dto.key,
+        field_id: dto.field_id,
+        text: dto.text,
+        submit: dto.submit,
     };
     // Never `emit_to_user`: a broadcast would let one phone drive every device of the account.
     // A polled target released between the resolution and now: its device's web stream takes over.
@@ -550,12 +636,7 @@ pub async fn grant_claim(
 ) -> Result<(StatusCode, Json<GrantDto>), AppError> {
     dto.validate()?;
     let me = a.user.id;
-    let ip = client_ip(
-        &st,
-        &headers,
-        peer.as_ref().map(|Extension(ConnectInfo(a))| a),
-    )
-    .await;
+    let ip = ip_of(&st, &headers, peer).await;
     let key = format!("remote-claim:{me}");
     if !st.pairing_throttle.attempt(ip, &key) {
         return Err(AppError::with_message(
@@ -678,6 +759,7 @@ mod tests {
             identity: Identity::default(),
             since: 0,
             actions: None,
+            screen: None,
         };
         let mut all = vec![live("c", false, 1), live("c", true, 2), live("d", true, 3)];
         let dto = to_dto(target, &mut all, None);

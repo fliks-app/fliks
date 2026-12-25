@@ -83,6 +83,10 @@ import { CachedSrcDirective } from '../directives/cached-src.directive';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { RemotePickerComponent } from '../remote-picker/remote-picker';
 import { PlaybackDevice } from '../../core/services/playback-device.service';
+import { TvRemoteService } from '../../core/services/tv-remote.service';
+import { TvRemoteButtonComponent } from '../tv-remote/tv-remote-button';
+import { TvRemoteSheetComponent } from '../tv-remote/tv-remote-sheet';
+import { TvTextSheetComponent } from '../tv-remote/tv-text-sheet';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../icons';
 import { viewTransitionRunning } from '../utils/view-transition';
@@ -100,6 +104,9 @@ const PAIRING_TTL_MS = 600_000;
     SeasonBadgeComponent,
     RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe,
     RemotePickerComponent,
+    TvRemoteButtonComponent,
+    TvRemoteSheetComponent,
+    TvTextSheetComponent,
     CastOverlayComponent,
     AudioPlayerComponent,
     CardActionsPanelComponent,
@@ -169,6 +176,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private readonly network = inject(NetworkService);
   protected readonly offline = inject(OfflineViewService);
   readonly remote = inject(RemoteService);
+  protected readonly tvRemote = inject(TvRemoteService);
   readonly navbar = inject(NavbarService);
   readonly background = inject(BackgroundService);
   private readonly searchState = inject(SearchStateService);

@@ -5090,6 +5090,21 @@
       "next_hint": "Episodio successivo dal tuo dispositivo"
     }
   },
+  "tv_remote": {
+    "title": "Telecomando",
+    "up": "Su",
+    "down": "Giù",
+    "left": "Sinistra",
+    "right": "Destra",
+    "keyboard": "Tastiera",
+    "volume_down": "Abbassa volume",
+    "volume_up": "Alza volume",
+    "field_search": "Ricerca",
+    "field_address": "Indirizzo",
+    "field_name": "Nome",
+    "field_password": "Password",
+    "field_text": "Testo"
+  },
   "remote": {
     "picker_title": "Riproduci su un altro dispositivo",
     "empty_state": "Nessun dispositivo trovato sulla rete.",
@@ -5152,6 +5167,7 @@
     "error_unknown_action": "Comando non supportato.",
     "error_unsupported_action": "Quel dispositivo non può farlo mentre l'app è in background.",
     "error_device_not_granted": "Questo dispositivo non ha autorizzato il tuo account.",
+    "error_own_account_only": "Solo i tuoi dispositivi.",
     "error_target_disabled": "Questo account è disattivato.",
     "error_no_device_id": "Questo dispositivo non può essere identificato.",
     "error_ownerless_target_requires_admin": "Solo un amministratore può controllare un dispositivo senza account.",

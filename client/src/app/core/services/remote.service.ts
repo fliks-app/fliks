@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { NavigationEnd, Router } from '@angular/router';
 import type { MediaType } from '../enums/media-type.enum';
@@ -7,7 +7,8 @@ import { Subject, filter, firstValueFrom } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { RemoteCommand, RemoteState, SseService, type ReportedQueue, type WireQueue } from './sse.service';
 import { whenIdle } from '../utils/when-idle';
-import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
+import { API_TIMEOUT_MS, SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
+import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
 import { CastSettingsService } from './cast-settings.service';
 import { CastService } from './cast.service';
@@ -20,7 +21,30 @@ import { projectPosition } from '../utils/position-anchor';
 import type { PlaybackSnapshot } from './playback/playback-output';
 import { DETAIL_SEGMENTS_PATTERN, KIND_REGISTRY, isMediaKind, kindFromSegment, kindOf, type MediaFamily } from '../media-kinds';
 
-export type RemoteAction = RemoteCommand['action'];
+/** `key` and `text` are only ever sent: a web target declares neither. */
+export type RemoteAction = RemoteCommand['action'] | 'key' | 'text';
+
+/** A press older than this would move the TV under someone's eyes. */
+export const KEY_LIFE_MS = 2_000;
+
+export type RemoteKey = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'home' | 'playpause' | 'volume_up' | 'volume_down' | 'mute';
+
+/** A text field open on a TV; `id` is new for each one shown, `text` is null when `secret`. */
+export interface RemoteField {
+  id: string;
+  kind: 'search' | 'address' | 'name' | 'password' | 'text';
+  secret: boolean;
+  text: string | null;
+}
+
+export interface RemoteScreen {
+  active: boolean;
+  /** Only the listing knows it: the caller and the TV share a network. */
+  nearby: boolean;
+  field: RemoteField | null;
+}
+
+type ScreenEvent = { targetId: string } & Omit<RemoteScreen, 'nearby'>;
 
 /** What a target reports it is playing: the heartbeat minus its routing fields and its queue, held apart (`targetQueue`). */
 export type RemoteNowPlaying = Omit<RemoteState, 'type' | 'targetId' | 'lastCmdId' | 'queue'>;
@@ -38,6 +62,8 @@ export interface RemoteTarget {
   nowPlaying: (RemoteNowPlaying & { queue?: ReportedQueue | null }) | null;
   /** What a polled target applies; absent means everything. `resume` is a `load` of the file it already plays. */
   actions?: string[];
+  /** What the device says its screen is doing; own devices only. */
+  screen?: RemoteScreen;
 }
 
 /** Whether a target takes `action`: one that declared no `actions` takes everything. */
@@ -88,6 +114,10 @@ export type RemoteCommandInput = {
   stemMode?: StemMode;
   stage?: boolean;
   pitch?: number;
+  key?: RemoteKey;
+  fieldId?: string;
+  text?: string;
+  submit?: boolean;
 };
 
 /** A `load`'s track picks ride the `trackId` / `subtitleId` fields: absent means no pick, a
@@ -162,6 +192,7 @@ export class RemoteService {
   private readonly translate = inject(TranslateService);
   private readonly sessionSync = inject(SessionSyncService);
   private readonly fullPlayer = inject(FullPlayerState);
+  private readonly auth = inject(AuthService);
 
   // ── Controllee ──
 
@@ -176,7 +207,12 @@ export class RemoteService {
 
   // ── Controller ──
 
-  readonly targets = signal<RemoteTarget[]>([]);
+  /** The account's: another one starts from an empty list. */
+  readonly targets = linkedSignal<number | null, RemoteTarget[]>({
+    source: () => this.auth.user()?.id ?? null,
+    computation: () => [],
+  });
+  private screenEvents = 0;
   readonly selectedTargetId = signal<string | null>(null);
   /** Read back from storage; becomes the selection only once a listing confirms the device is online. */
   private restoredTargetId: string | null = this.readSelectedTarget();
@@ -419,6 +455,7 @@ export class RemoteService {
     this.sse.commands.subscribe((cmd) => this.onCommand(cmd));
 
     this.sse.on('remote.targets_changed').subscribe(() => void this.refreshTargets());
+    this.sse.on('remote.screen').subscribe((e) => this.ingestScreen(e as unknown as ScreenEvent));
 
     // The server says which target stopped, so there is nothing to infer from
     // silence and nothing a trailing heartbeat can put back.
@@ -630,8 +667,7 @@ export class RemoteService {
     await this.router.navigate(path);
   }
 
-  /** Controller side of `applyBrowse`: fire-and-forget, so a failed browse doesn't flip `targetOffline` or toast.
-   * A stale connection id on SSE reconnect gets one re-resolve. */
+  /** Controller side of `applyBrowse`. */
   async browse(input: Omit<RemoteCommandInput, 'action'>, retry = true): Promise<void> {
     const targetId = this.selectedTargetId();
     if (!targetId) return;
@@ -640,23 +676,39 @@ export class RemoteService {
       this.appliedBrowseKey = null;
       return;
     }
+    await this.post(targetId, { ...input, action: 'browse' }, retry);
+  }
+
+  /** Fire-and-forget, never rejects: no ack to await, and a failure neither flips `targetOffline` nor toasts. */
+  async post(targetId: string, input: RemoteCommandInput, retry = true): Promise<void> {
     try {
       await firstValueFrom(
         this.http.post<{ cmdId: string }>(
           `/api/remote/${encodeURIComponent(targetId)}/command`,
-          { ...input, action: 'browse', byTargetId: this.sse.targetId() },
-          { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
+          { ...input, byTargetId: this.sse.targetId() },
+          { context: new HttpContext().set(SKIP_ERROR_TOAST, true).set(API_TIMEOUT_MS, input.action === 'key' ? KEY_LIFE_MS : 15_000) },
         ),
       );
     } catch (err) {
       if (retry && err instanceof HttpErrorResponse && err.status === 404) {
         await this.refreshTargets();
         if (this.targets().some((t) => t.targetId === targetId)) {
-          return this.browse(input, false);
+          return this.post(targetId, input, false);
         }
       }
-      console.warn('[remote] browse failed', targetId, err);
+      console.warn('[remote] command failed', input.action, targetId, err);
     }
+  }
+
+  /** The row is the only copy of a screen's state; a new or newly active one is listed again for `nearby`. */
+  private ingestScreen({ targetId, active, field }: ScreenEvent): void {
+    this.screenEvents++;
+    const row = this.targets().find((t) => t.targetId === targetId);
+    if (row) {
+      const screen = { active, field, nearby: row.screen?.nearby ?? false };
+      this.targets.update((rows) => rows.map((t) => (t === row ? { ...t, screen } : t)));
+    }
+    if (!row || (active && !row.screen?.active)) void this.refreshTargets();
   }
 
   /** Called by the player once it has handled a command; a refusal is acknowledged too, with its reason. */
@@ -670,12 +722,21 @@ export class RemoteService {
   /** `replaceReport` takes the listing as the truth over the held report, as after a resume. */
   async refreshTargets(replaceReport = false): Promise<void> {
     const self = this.sse.targetId();
+    const account = this.auth.user()?.id;
+    const seen = this.screenEvents;
     try {
-      const rows = await firstValueFrom(
+      const listing = await firstValueFrom(
         this.http.get<RemoteTarget[]>('/api/remote/targets', {
           params: self ? { self } : {},
         }),
       );
+      if (account !== this.auth.user()?.id) return;
+      // A screen event that came meanwhile is newer than the listing, which alone knows `nearby`.
+      const told = seen === this.screenEvents ? [] : this.targets();
+      const rows = listing.map((r) => {
+        const screen = told.find((t) => t.targetId === r.targetId)?.screen;
+        return r.screen && screen ? { ...r, screen: { ...screen, nearby: r.screen.nearby } } : r;
+      });
       const restored = this.restoredTargetId;
       if (restored !== null) {
         this.restoredTargetId = null;

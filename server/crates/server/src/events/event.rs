@@ -1,4 +1,4 @@
-//! Wire events (`docs/spec/events-hub.md`, Events): the 76 `SseEvent` types, the 12 `DomainEvent`
+//! Wire events (`docs/spec/events-hub.md`, Events): the 77 `SseEvent` types, the 12 `DomainEvent`
 //! types and the plugin envelope. Field names and omission rules follow `JSON.stringify` of the 4.x objects.
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -164,6 +164,54 @@ pub enum RemoteAction {
     Quality,
     Karaoke,
     Browse,
+    Key,
+    Text,
+}
+
+/// A press of a phone's remote (`remote.md` rule 35c).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    Ok,
+    Back,
+    Home,
+    Playpause,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+}
+
+/// What a TV's screen is doing (`remote.md` rule 21f).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Screen {
+    /// Someone is using it.
+    pub active: bool,
+    pub field: Option<ScreenField>,
+}
+
+/// The text field open on a TV.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenField {
+    pub id: String,
+    pub kind: FieldKind,
+    pub secret: bool,
+    /// Never set for a secret field.
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    Search,
+    Address,
+    Name,
+    Password,
+    Text,
 }
 
 /// The stem mix of a `karaoke` command and report (`remote.md` rule 35b).
@@ -620,6 +668,14 @@ pub enum SseEvent {
         pitch: Option<i64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stage: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<RemoteKey>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit: Option<bool>,
     },
     #[serde(rename = "remote.state")]
     RemoteState {
@@ -682,6 +738,13 @@ pub enum SseEvent {
         target_id: String,
         cmd_id: String,
         refused: Option<String>,
+    },
+    /// Its owner's connections only: a field's text is not the household's.
+    #[serde(rename = "remote.screen")]
+    RemoteScreen {
+        target_id: String,
+        #[serde(flatten)]
+        screen: Screen,
     },
     #[serde(rename = "remote.targets_changed")]
     RemoteTargetsChanged {},
@@ -1055,6 +1118,7 @@ mod tests {
                 "qualities":[{"id":"i","label":"l","lowBandwidth":true}],"autoplayBlocked":false,"hasNext":false,
                 "audioTrackIndex":null,"subtitleTrackIndex":null,"lastCmdId":null,"lastCmdRefused":null}),
             RemoteAck => json!({"type":"remote.ack","targetId":"t","cmdId":"c","refused":"no_player"}),
+            RemoteScreen => json!({"type":"remote.screen","targetId":"t","active":true,"field":{"id":"f","kind":"search","secret":false,"text":"x"}}),
             LikesChanged => json!({"type":"likes.changed","mediaId":1,"seasonId":2,"itemId":3,"liked":true}),
             RemoteTargetsChanged => json!({"type":"remote.targets_changed"}),
             RemoteStopped => json!({"type":"remote.stopped","targetId":"t","sessionId":"s"}),

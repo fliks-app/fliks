@@ -1,0 +1,10 @@
+@if (tvRemote.tv()) {
+  <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'tv_remote.title' | translate" (click)="tvRemote.openRemote()">
+    <!-- Lucide has no remote control. -->
+    <svg class="h-5 w-5 md:h-6 md:w-6 text-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <rect x="7" y="2" width="10" height="20" rx="3" />
+      <circle cx="12" cy="8" r="2" />
+      <path d="M10.5 14h.01M13.5 14h.01M10.5 17.5h.01M13.5 17.5h.01" />
+    </svg>
+  </button>
+}

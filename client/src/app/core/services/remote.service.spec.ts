@@ -8,10 +8,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
 import { RemoteService, snapshotFromWire, snapshotToWire, targetCanLoad, targetSupports, type RemoteTarget } from './remote.service';
 import { SseService, type RemoteCommand, type RemoteState } from './sse.service';
+import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
 import { SessionSyncService } from './session-sync.service';
 import { FullPlayerState } from './playback/full-player-state';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
+
+const account = signal<{ id: number } | null>({ id: 1 });
 
 function frame(over: Partial<RemoteState> = {}): RemoteState {
   return {
@@ -56,13 +59,15 @@ function setup(opts: { selected?: string | null; held?: { targetId: string; medi
   const remoteState = signal<RemoteState | null>(null);
   const connectionId = signal<string | null>(null);
   const acks = new Subject<Record<string, unknown>>();
+  const screens = new Subject<Record<string, unknown>>();
   const sse = {
     acks,
+    screens,
     commands: new Subject<RemoteCommand>(),
     stopped: new Subject<{ targetId: string; sessionId: string | null }>(),
     remoteState,
     remoteStates: new Subject<RemoteState>(),
-    on: (type: string) => (type === 'remote.ack' ? acks : EMPTY),
+    on: (type: string) => (type === 'remote.ack' ? acks : type === 'remote.screen' ? screens : EMPTY),
     connectionId,
     connected: computed(() => connectionId() !== null),
     targetId: signal<string | null>('phone#1'),
@@ -74,6 +79,7 @@ function setup(opts: { selected?: string | null; held?: { targetId: string; medi
       provideHttpClientTesting(),
       provideRouter([]),
       { provide: SseService, useValue: sse },
+      { provide: AuthService, useValue: { user: account } },
       { provide: SessionSyncService, useValue: { observedOwnerTargetId: watched, observableOwner: owner, session, isReading: (s: { item: { family: string } }) => s.item.family === 'text', setLiveSource: vi.fn(), ownerReportAt: () => 0, covers: (k: string) => !kinds() || kinds()!.includes(k), claim: async (start: () => unknown) => void (await start()) } },
       { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
@@ -951,6 +957,7 @@ describe('RemoteService mirrors navigation to a target', () => {
           { path: 'settings', children: [] },
         ]),
         { provide: SseService, useValue: sse },
+        { provide: AuthService, useValue: { user: account } },
         { provide: SessionSyncService, useValue: { observedOwnerTargetId: signal(null), observableOwner: signal(null), session: () => null, setLiveSource: vi.fn(), ownerReportAt: () => 0, covers: () => true, claim: async (start: () => unknown) => void (await start()) } },
         { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
@@ -1195,6 +1202,38 @@ describe('RemoteService offline target', () => {
     expect(req.request.context.get(SKIP_ERROR_TOAST)).toBe(true);
     req.flush({ message: 'remote.error_device_offline' }, { status: 404, statusText: 'Not Found' });
     await done;
+  });
+});
+
+describe('RemoteService screen', () => {
+  const idle = { active: false, nearby: true, field: null };
+
+  it('keeps a screen event newer than the listing in flight, and forgets the list of another account', async () => {
+    const { service, sse } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const idle = { active: true, nearby: false, field: null };
+    const field = { id: '1', kind: 'search', secret: false, text: '' };
+    service.targets.set([{ targetId: 'tv#1', screen: idle } as RemoteTarget]);
+    void service.refreshTargets();
+    sse.screens.next({ targetId: 'tv#1', active: true, field });
+    http.expectOne((r) => r.url === '/api/remote/targets').flush([{ targetId: 'tv#1', nowPlaying: null, screen: { ...idle, nearby: true } }]);
+    await vi.waitFor(() => expect(service.targets()[0].screen).toEqual({ active: true, nearby: true, field }));
+    account.set({ id: 2 });
+    expect(service.targets()).toEqual([]);
+    account.set({ id: 1 });
+  });
+
+  it('writes remote.screen on the row and lists again when the TV wakes', () => {
+    const { service, sse } = setup({ selected: null });
+    const http = TestBed.inject(HttpTestingController);
+    service.targets.set([{ targetId: 'tv#1', screen: idle } as RemoteTarget]);
+    const field = { id: 'f1', kind: 'search', secret: false, text: 'a' };
+    sse.screens.next({ targetId: 'tv#1', active: true, field });
+    expect(service.targets()[0].screen).toEqual({ active: true, nearby: true, field });
+    expect(http.match((r) => r.url === '/api/remote/targets')).toHaveLength(1);
+    sse.screens.next({ targetId: 'tv#1', active: true, field: null });
+    expect(service.targets()[0].screen?.field).toBeNull();
+    http.expectNone((r) => r.url === '/api/remote/targets');
   });
 });
 

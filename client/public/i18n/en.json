@@ -5090,6 +5090,21 @@
       "next_hint": "Play the next episode from your device"
     }
   },
+  "tv_remote": {
+    "title": "Remote",
+    "up": "Up",
+    "down": "Down",
+    "left": "Left",
+    "right": "Right",
+    "keyboard": "Keyboard",
+    "volume_down": "Volume down",
+    "volume_up": "Volume up",
+    "field_search": "Search",
+    "field_address": "Address",
+    "field_name": "Name",
+    "field_password": "Password",
+    "field_text": "Text"
+  },
   "remote": {
     "picker_title": "Play on another device",
     "empty_state": "No devices found on your network.",
@@ -5152,6 +5167,7 @@
     "error_unknown_action": "Unsupported command.",
     "error_unsupported_action": "That device cannot do this while the app is in the background.",
     "error_device_not_granted": "This device has not authorized your account.",
+    "error_own_account_only": "Your own devices only.",
     "error_target_disabled": "That account is disabled.",
     "error_no_device_id": "That device cannot be identified.",
     "error_ownerless_target_requires_admin": "Only an administrator can control a device with no account.",
