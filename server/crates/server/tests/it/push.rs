@@ -649,6 +649,27 @@ async fn notify_renders_per_language_and_honours_mutes(pool: PgPool) {
     })
     .await;
     assert!(got.is_err(), "muted");
+    // Being signed in by an administrator is told all the same.
+    push::init(&c.st);
+    c.st.hub.emit_to_user(
+        c.user_id,
+        SseEvent::DeviceSignedIn {
+            user_id: c.user_id.into(),
+            username: "a".into(),
+            device_name: "TV".into(),
+        },
+    );
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Ok(ev) = bus.recv().await
+                && matches!(&*ev, Bus::Sse(SseEvent::Notification { .. }))
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("told although muted");
     let (s, bad) = call(
         &c,
         "PUT",

@@ -8147,6 +8147,14 @@
     "disk_full": "Disco quasi pieno",
     "remote_battery": "Batteria del telecomando {{percent}} %",
     "report": "Rapporto del {{date}}",
-    "empty": "Ancora nessun box"
+    "empty": "Ancora nessun box",
+    "reason": {
+      "app": "L’app non si è avviata",
+      "storage": "Problema con la scheda di memoria",
+      "network": "Nessuna rete",
+      "source": "Sito degli aggiornamenti irraggiungibile",
+      "server": "Il server del box non si è avviato",
+      "other": "L’aggiornamento non è riuscito"
+    }
   }
 }

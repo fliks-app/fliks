@@ -8147,6 +8147,14 @@
     "disk_full": "Disco casi lleno",
     "remote_battery": "Pila del mando {{percent}} %",
     "report": "Informe del {{date}}",
-    "empty": "Aún no hay ninguna caja"
+    "empty": "Aún no hay ninguna caja",
+    "reason": {
+      "app": "La aplicación no arrancó",
+      "storage": "Problema con la tarjeta de memoria",
+      "network": "Sin red",
+      "source": "Sitio de actualizaciones inaccesible",
+      "server": "El servidor de la box no arrancó",
+      "other": "La actualización no funcionó"
+    }
   }
 }

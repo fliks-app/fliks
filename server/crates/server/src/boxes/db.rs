@@ -20,6 +20,7 @@ pub struct BoxSession {
 #[derive(sqlx::FromRow)]
 pub struct Report {
     pub device: String,
+    pub account: String,
     pub text: String,
     pub created_at: DateTime<Utc>,
 }
@@ -42,8 +43,9 @@ pub async fn box_sessions(db: &PgPool, now: DateTime<Utc>) -> sqlx::Result<Vec<B
 /// Newest first, only from live sessions.
 pub async fn reports(db: &PgPool, now: DateTime<Utc>) -> sqlx::Result<Vec<Report>> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"SELECT {DEVICE} AS device, r.text, r."createdAt" AS created_at
+        r#"SELECT {DEVICE} AS device, u.username AS account, r.text, r."createdAt" AS created_at
            FROM box_reports r JOIN sessions s ON s.id = r."sessionId"
+           JOIN users u ON u.id = s."userId" AND u.enabled
            WHERE session_is_live(s.id, $1)
            ORDER BY r."createdAt" DESC, r.id DESC"#
     )))
@@ -71,8 +73,8 @@ pub async fn set_health(
     Ok(())
 }
 
-/// Stores a report and keeps the last `REPORTS_KEPT` of the box; `false` when its last one is
-/// younger than `min_gap`.
+/// Stores a report and keeps the last `REPORTS_KEPT` of the session; `false` when its last one is
+/// younger than `min_gap`. Per session, not per box: any account can send another box's id.
 pub async fn add_report(
     db: &PgPool,
     session: i32,
@@ -81,23 +83,14 @@ pub async fn add_report(
     min_gap: chrono::Duration,
 ) -> sqlx::Result<bool> {
     let mut tx = db.begin().await?;
-    let device: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT {DEVICE} FROM sessions s WHERE s.id = $1"
-    )))
-    .bind(session)
-    .fetch_one(&mut *tx)
-    .await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('box-report'), hashtext($1))")
-        .bind(&device)
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('box-report'), $1)")
+        .bind(session)
         .execute(&mut *tx)
         .await?;
-    let same_box = format!(
-        r#"FROM box_reports r JOIN sessions s ON s.id = r."sessionId" WHERE {DEVICE} = $1"#
-    );
-    let recent: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        r#"SELECT EXISTS (SELECT 1 {same_box} AND r."createdAt" > $2)"#
-    )))
-    .bind(&device)
+    let recent: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM box_reports WHERE "sessionId" = $1 AND "createdAt" > $2)"#,
+    )
+    .bind(session)
     .bind(now - min_gap)
     .fetch_one(&mut *tx)
     .await?;
@@ -112,11 +105,12 @@ pub async fn add_report(
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
+    sqlx::query(
         r#"DELETE FROM box_reports WHERE id IN
-             (SELECT r.id {same_box} ORDER BY r."createdAt" DESC, r.id DESC OFFSET $2)"#
-    )))
-    .bind(&device)
+             (SELECT id FROM box_reports WHERE "sessionId" = $1
+              ORDER BY "createdAt" DESC, id DESC OFFSET $2)"#,
+    )
+    .bind(session)
     .bind(REPORTS_KEPT)
     .execute(&mut *tx)
     .await?;

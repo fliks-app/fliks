@@ -8147,6 +8147,14 @@
     "disk_full": "Festplatte fast voll",
     "remote_battery": "Fernbedienung Batterie {{percent}} %",
     "report": "Bericht vom {{date}}",
-    "empty": "Noch keine Box"
+    "empty": "Noch keine Box",
+    "reason": {
+      "app": "Die App ist nicht gestartet",
+      "storage": "Problem mit der Speicherkarte",
+      "network": "Kein Netzwerk",
+      "source": "Update-Seite nicht erreichbar",
+      "server": "Der Server der Box ist nicht gestartet",
+      "other": "Das Update hat nicht geklappt"
+    }
   }
 }
