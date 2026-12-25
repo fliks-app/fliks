@@ -55,7 +55,7 @@ updates:
 
   # ENGINE_IMAGE is owned by scripts/bump-engine.sh, which pins the engine release, digest and checksums together.
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /box]
     schedule:
       interval: weekly
     ignore:

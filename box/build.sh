@@ -11,28 +11,38 @@ mkdir "$t/image" "$t/packages" "$t/deb" "$t/root"
 
 docker pull -q --platform "linux/$arch" "$image" >/dev/null
 id=$(docker create --platform "linux/$arch" "$image")
-docker export "$id" | tar -x -C "$t/image" --exclude='dev/*' --exclude=usr/share/doc
+docker export "$id" | tar -x -C "$t/image" --exclude='dev/*'
 docker rm "$id" >/dev/null
 
 # From the two repositories the image is made of, checked by apt with the keys it carries.
 suite=$(sed -n 's/^VERSION_CODENAME=//p' "$t/image/etc/os-release")
 mirror=http://ports.ubuntu.com/ubuntu-ports
 [ "$arch" != amd64 ] || mirror=http://archive.ubuntu.com/ubuntu
-cat > "$t/sources.list" <<S
-deb [arch=$arch signed-by=/etc/apt/keys/pgdg.asc] http://apt.postgresql.org/pub/repos/apt $suite-pgdg main
-deb [arch=$arch signed-by=/etc/apt/keys/ubuntu.gpg] $mirror $suite main
-S
+{
+	echo "deb [arch=$arch signed-by=/etc/apt/keys/pgdg.asc] http://apt.postgresql.org/pub/repos/apt $suite-pgdg main"
+	for pocket in "$suite" "$suite-updates" "$suite-security"; do
+		echo "deb [arch=$arch signed-by=/etc/apt/keys/ubuntu.gpg] $mirror $pocket main"
+	done
+} > "$t/sources.list"
+tools=$(sed -n 's/^FROM //p' "$here/Dockerfile")
 docker run --rm -v "$t:/t" -v "$t/image/usr/share/keyrings/pgdg.asc:/etc/apt/keys/pgdg.asc:ro" \
-	-v "$t/image/usr/share/keyrings/ubuntu-archive-keyring.gpg:/etc/apt/keys/ubuntu.gpg:ro" debian:trixie-slim sh -ec "
+	-v "$t/image/usr/share/keyrings/ubuntu-archive-keyring.gpg:/etc/apt/keys/ubuntu.gpg:ro" "$tools" sh -ec "
 	dpkg --add-architecture $arch
 	rm -f /etc/apt/sources.list.d/*
 	cp /t/sources.list /etc/apt/sources.list
 	apt-get update -qq
 	cd /tmp && apt-get download -qq postgresql-18:$arch liburing2:$arch
 	cp *.deb /t/deb/ && chown -R $(id -u):$(id -g) /t/deb"
-for deb in "$t"/deb/*.deb; do dpkg-deb -x "$deb" "$t/packages"; done
+# Each package is recorded as the image records its own, for root.py to name it.
+dpkg=$t/packages/var/lib/dpkg
+mkdir -p "$dpkg/info"
+for deb in "$t"/deb/*.deb; do
+	dpkg-deb -x "$deb" "$t/packages"
+	{ dpkg-deb -f "$deb" Package Version Source; echo; } >> "$dpkg/status"
+	dpkg-deb --fsys-tarfile "$deb" | tar -t | sed 's|^\.||' > "$dpkg/info/$(dpkg-deb -f "$deb" Package).list"
+done
 
-python3 "$here/root.py" "$t/root" "$t/image" "$t/packages"
+FLIKS_IMAGE=$image python3 "$here/root.py" "$t/root" "$t/image" "$t/packages"
 mksquashfs "$t/root" "$t/out.squashfs" -all-root -comp zstd -Xcompression-level 15 -quiet -no-progress
 mv "$t/out.squashfs" "$out"
 ls -l "$out"

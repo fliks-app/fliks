@@ -6,9 +6,13 @@ production image: server, engine, web client, PostgreSQL 18, ffmpeg and the few 
 | File | |
 |---|---|
 | `build.sh` | makes the file from a published image and two packages |
+| `Dockerfile` | the tool image `build.sh` fetches those packages with, fixed by its digest |
 | `root.py` | cuts the root out of an unpacked image and the unpacked packages `postgresql-18` and `liburing2` |
 | `db` | first command the box runs, as its own user: `fliks-server db-start` with the settings of a small machine |
 | `server` | second one, as another user: the engine, which runs `fliks-server` |
+
+The file holds the licence text of each package in it, and `/usr/share/doc/SOURCES.txt`: each part, its exact
+version and where its sources are.
 
 The box gives each command its folder as `/data`, the films in `/media` and the database's password as the systemd
 credential `db-password`. It reads four things back: the database's pid in `data/postmaster.pid`, the engine's sessions
