@@ -27,7 +27,8 @@ export function mpvSubtitleProps(s: DesktopSubtitleStyle): Array<[string, string
     ['sub-font-size', String(Math.round(MPV_BASE_SUB_FONT_SIZE * (s.fontScale || 1)))],
     ['sub-color', s.foregroundColor || '#FFFFFF'],
     ['sub-border-style', hasBox ? 'background-box' : 'outline-and-shadow'],
-    ['sub-back-color', hasBox ? s.backgroundColor : '#00000000'],
+    // `sub-shadow-color` is an alias of this property: the box, else the raised shadow.
+    ['sub-back-color', hasBox ? s.backgroundColor : s.edgeType === 'raised' ? '#FF000000' : '#00000000'],
     // sub-margin-y (720p-scaled pixels) insets both edges, sub-pos only the
     // bottom: margin-y carries the top margin, sub-pos makes up the difference.
     ['sub-pos', String(Math.max(0, Math.min(150, 100 - bottom + top)))],
@@ -49,7 +50,7 @@ export function mpvSubtitleProps(s: DesktopSubtitleStyle): Array<[string, string
     case 'raised':
       props.push(
         ['sub-outline-size', '1'], ['sub-outline-color', '#FF000000'],
-        ['sub-shadow-offset', '1'], ['sub-shadow-color', '#FF000000'], ['sub-blur', '0'],
+        ['sub-shadow-offset', '1'], ['sub-blur', '0'],
       );
       break;
     case 'drop_shadow':
@@ -61,7 +62,7 @@ export function mpvSubtitleProps(s: DesktopSubtitleStyle): Array<[string, string
       // text off bright backdrops without becoming a hard band around it.
       props.push(
         ['sub-outline-size', '0.5'], ['sub-outline-color', '#AA000000'],
-        ['sub-shadow-offset', '0'], ['sub-shadow-color', '#00000000'], ['sub-blur', '1'],
+        ['sub-shadow-offset', '0'], ['sub-blur', '1'],
       );
       break;
   }
