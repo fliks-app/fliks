@@ -83,7 +83,7 @@ anyhow = "1"
 http = "1"
 http-body = "1"
 ed25519-dalek = "3"
-p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "std"] }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "std"] }
 hkdf = "0.13"
 aes-gcm = "0.11"
 nodejs-semver = "8"

@@ -1712,7 +1712,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "nodejs-semver",
  "notify",
- "p256 0.13.2",
+ "p256 0.14.0",
  "percent-encoding",
  "postgres-protocol",
  "quick-xml",
