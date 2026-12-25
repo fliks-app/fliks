@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pairing_requests SET status = 'approved', \"approvedByUserId\" = $2, \"accessToken\" = $3, \"forUserId\" = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0e6004b55af0c8bf4e81af4055e143f168f43929e351341bad36b4623bf266f"
+}

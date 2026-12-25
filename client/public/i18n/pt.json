@@ -337,7 +337,8 @@
       "method_pairing": "Quick Connect",
       "method_oidc": "Início de sessão único",
       "last_seen": "Última atividade: {{date}}",
-      "method_passkey": "Passkey"
+      "method_passkey": "Passkey",
+      "added_by": "Adicionado por {{user}}"
     },
     "sso_title": "Início de sessão único",
     "sso_manage": "Gerir a sua conta",
@@ -1148,7 +1149,9 @@
     "confirm_title": "Aprovar este início de sessão?",
     "from_ip": "Endereço de rede: {{ip}}",
     "too_many": "Demasiados códigos errados. Tente novamente mais tarde.",
-    "update_device": "{{device}}: Este dispositivo usa uma versão antiga da aplicação e não consegue mostrar um código. Atualize a aplicação nele e tente novamente."
+    "update_device": "{{device}}: Este dispositivo usa uma versão antiga da aplicação e não consegue mostrar um código. Atualize a aplicação nele e tente novamente.",
+    "for_account": "Conta para este aparelho",
+    "for_me": "A minha"
   },
   "server_history": {
     "section_title": "Servidores recentes",
@@ -7201,6 +7204,10 @@
     "health_fixed": {
       "title": "Problema do sistema resolvido",
       "body": "{{message}}"
+    },
+    "device_signed_in": {
+      "title": "Novo aparelho na sua conta",
+      "body": "{{user}} ligou {{device}} para si"
     }
   },
   "problems": {
@@ -8123,5 +8130,23 @@
       "pairing": "Emparelhamento falhado. Já configurado? Esqueça o dispositivo nas definições Bluetooth"
     },
     "edit": "Alterar definições"
+  },
+  "boxes": {
+    "title": "Boxes de TV",
+    "intro": "O estado das suas boxes. Nunca o que é visto.",
+    "load_error": "Não foi possível carregar as boxes",
+    "unnamed": "Box de TV",
+    "version": "Versão {{version}}",
+    "last_seen": "Vista em {{date}}",
+    "all_good": "Tudo bem",
+    "update_available": "Atualização à espera",
+    "update_returned": "Atualização anulada",
+    "weak_power": "Alimentação insuficiente",
+    "card_worn": "Cartão gasto",
+    "card_readonly": "O cartão já não grava",
+    "disk_full": "Disco quase cheio",
+    "remote_battery": "Pilha do comando {{percent}} %",
+    "report": "Relatório de {{date}}",
+    "empty": "Ainda não há nenhuma box"
   }
 }

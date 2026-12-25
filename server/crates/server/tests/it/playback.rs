@@ -410,7 +410,8 @@ async fn a_movie_sorts_before_a_series_on_equal_continue_times(pool: PgPool) {
         .await;
     }
     c.id(&format!(
-        r#"UPDATE media SET overview = 'o', "logoUrl" = '/api/images/media/{movie}/logo', rating = 7.5
+        r#"UPDATE media SET overview = 'o', "logoUrl" = '/api/images/media/{movie}/logo', rating = 7.5,
+               genres = '["g1","g2"]', year = 1999, runtime = 90
            WHERE id = {movie} RETURNING id"#
     ))
     .await;
@@ -420,6 +421,11 @@ async fn a_movie_sorts_before_a_series_on_equal_continue_times(pool: PgPool) {
         (&json!("o"), &json!(7.5))
     );
     assert!(got[0]["logoUrl"].as_str().unwrap().contains("/logo"));
+    assert_eq!(
+        (&got[0]["genres"], &got[0]["year"], &got[0]["runtime"]),
+        (&json!(["g1", "g2"]), &json!(1999), &json!(90))
+    );
+    assert_eq!(got[1]["genres"], json!([]), "always present");
     assert!(got[1]["overview"].is_null());
     let ids: Vec<i64> = got
         .as_array()

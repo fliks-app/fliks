@@ -217,6 +217,9 @@
                   {{ 'account.sessions.method_' + s.method | translate }} ·
                 }
                 {{ 'account.sessions.last_seen' | translate: { date: (s.lastSeenAt | date: 'short') } }}
+                @if (s.approvedBy) {
+                  · {{ 'account.sessions.added_by' | translate: { user: s.approvedBy } }}
+                }
               </p>
             </div>
             @if (!s.current) {

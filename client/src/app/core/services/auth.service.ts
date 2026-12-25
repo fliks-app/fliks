@@ -722,9 +722,10 @@ export class AuthService {
     );
   }
 
-  pairingApprove(code: string, pairingId?: string): Promise<void> {
+  /** `userId` signs the device in for that account (administrators only). */
+  pairingApprove(code: string, pairingId?: string, userId?: number): Promise<void> {
     return firstValueFrom(
-      this.http.post<void>('/api/auth/pairing/approve', { code, pairingId }, {
+      this.http.post<void>('/api/auth/pairing/approve', { code, pairingId, userId }, {
         context: new HttpContext().set(SKIP_ERROR_TOAST, true),
       }),
     );

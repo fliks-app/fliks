@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO box_reports (\"sessionId\", text, \"createdAt\") VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0155d47931ae6ac95446f0c2f8abcdf8758dda0df0b78aead716bc606bce1e3"
+}

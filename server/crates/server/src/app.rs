@@ -547,6 +547,9 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         requests::comment_create,
         requests::comments_list,
         requests::comment_remove,
+        crate::boxes::health,
+        crate::boxes::report,
+        crate::boxes::list,
         crate::problems::create,
         crate::problems::list,
         crate::problems::get_one,
@@ -727,6 +730,7 @@ fn api() -> Router<AppState> {
         .merge(crate::tasks::router())
         .merge(crate::queue::router())
         .merge(requests::router())
+        .merge(crate::boxes::router())
         .merge(crate::problems::router())
         .merge(cleanup::router())
         .merge(subtitles::router())

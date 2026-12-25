@@ -110,7 +110,7 @@ async fn find_users(
         r#"SELECT u.id, u.username, image_url(u.avatar) AS avatar, u.enabled, u."shareDisabled" AS share_disabled FROM users u
            WHERE u.enabled = true AND u."shareDisabled" = false AND u.id <> $1
              AND ($2::text IS NULL OR u.username ILIKE $2)
-             AND (NOT $3 OR u."profileVisibility" = 'public' OR EXISTS (
+             AND (NOT $3 OR $5 OR u."profileVisibility" = 'public' OR EXISTS (
                    SELECT 1 FROM user_follows f
                    WHERE f."followerId" = $1 AND f."followingId" = u.id AND f.status = 'accepted'))
            ORDER BY lower(u.username) COLLATE "C", u.id
@@ -118,7 +118,8 @@ async fn find_users(
         a.user.id,
         pattern,
         connectable,
-        SEARCH_LIMIT
+        SEARCH_LIMIT,
+        a.unlimited()
     )
     .fetch_all(&st.db)
     .await?;

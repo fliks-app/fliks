@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.method, p.name AS \"provider_name?\", s.\"userAgent\" AS user_agent,\n                  s.client, s.\"createdAt\" AS created_at, s.\"lastSeenAt\" AS last_seen_at\n           FROM sessions s LEFT JOIN oidc_providers p ON p.id = s.\"providerId\"\n           WHERE s.\"userId\" = $1 AND session_is_live(s.id, $2)\n           ORDER BY s.\"lastSeenAt\" DESC, s.id DESC",
+  "query": "SELECT s.id, s.method, p.name AS \"provider_name?\", s.\"userAgent\" AS user_agent,\n                  s.client, s.\"createdAt\" AS created_at, s.\"lastSeenAt\" AS last_seen_at,\n                  ab.username AS \"approved_by?\"\n           FROM sessions s LEFT JOIN oidc_providers p ON p.id = s.\"providerId\"\n           LEFT JOIN users ab ON ab.id = s.\"approvedByUserId\"\n           WHERE s.\"userId\" = $1 AND session_is_live(s.id, $2)\n           ORDER BY s.\"lastSeenAt\" DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,17 @@
             "name": "lastSeenAt"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "approved_by?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
       }
     ],
     "parameters": {
@@ -94,8 +105,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "20c51feb5e4769d2cd9026d68ef6ebdcfea6f6def476a0bd4b836df83f3b2b47"
+  "hash": "cb5383be33cdf8ae8cce890b05a26babca3a92ea25206431bdc64b7d70c400a0"
 }
