@@ -58,7 +58,7 @@ base64 = "0.23"
 subtle = "2"
 tower = { version = "0.5", features = ["util"] }
 percent-encoding = "2"
-quick-xml = "0.42"
+quick-xml = "0.43"
 if-addrs = "0.16"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 md-5 = "0.11"
