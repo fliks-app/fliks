@@ -316,6 +316,13 @@ describe('DownloadManagerService queued without the server', () => {
     expect(states()).toEqual([]);
   });
 
+  it('keeps the row of a retry the server refuses, with the reason', async () => {
+    const { prepare, service } = await setup([task(1, 'failed')]);
+    prepare.mockRejectedValueOnce(refusal);
+    await expect(service.retryDownload(service.tasks()[0])).rejects.toBe(refusal);
+    expect(service.tasks()).toMatchObject([{ id: 1, status: 'failed', failure: 'quota' }]);
+  });
+
   it('marks a queued download refused on return as failed, with the reason', async () => {
     const { prepare, service, create } = await setup();
     prepare.mockRejectedValueOnce(noAnswer);

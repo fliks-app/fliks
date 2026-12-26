@@ -39,6 +39,9 @@ function entryKey(mediaId: number, episodeId?: number, itemId?: number): string 
   return `${mediaId}:${episodeId ?? ''}${itemId != null ? `:${itemId}` : ''}`;
 }
 
+const byEntry = (entries: PendingUpdate[]) =>
+  new Map(entries.map((p) => [entryKey(p.mediaId, p.episodeId, p.itemId), p] as const));
+
 /** A write younger than this is sent as it is made: the server stamps it, whatever this device's clock says. */
 const LIVE_WRITE_MS = 5_000;
 
@@ -69,18 +72,17 @@ export class OfflinePlaybackSyncService {
   /** Queued positions not yet accepted by the server. */
   readonly pending = this._pending.asReadonly();
 
-  private readonly byKey = computed(() => {
-    const map = new Map<string, PendingUpdate>();
-    for (const p of this._pending()) map.set(entryKey(p.mediaId, p.episodeId, p.itemId), p);
-    return map;
-  });
+  private readonly byKey = computed(() => byEntry(this._pending()));
 
   private readonly _sentCount = signal(0);
   /** Positions the server has accepted from the queue since start. */
   readonly sentCount = this._sentCount.asReadonly();
 
-  /** Bumped on each write of the last positions, which live in storage only. */
-  private readonly lastKnownWrites = signal(0);
+  /** The last positions by entry, read from storage once per account: rows ask on every progress tick. */
+  private readonly lastKnown = linkedSignal({
+    source: () => this.scope.scope(),
+    computation: () => byEntry(this.read(LAST_KNOWN_KEY)),
+  });
 
   private flushing: Promise<void> | null = null;
   private rerun = false;
@@ -142,7 +144,7 @@ export class OfflinePlaybackSyncService {
       updatedAt: update.updatedAt ?? Date.now(),
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
-    const kept = this.loadLastKnown().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
+    const kept = [...untracked(this.lastKnown).values()].filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     kept.push(entry);
     // Oldest first, so the cap drops the least recently played.
     kept.sort((a, b) => a.updatedAt - b.updatedAt);
@@ -194,13 +196,12 @@ export class OfflinePlaybackSyncService {
   resumePositionFor(mediaId: number, episodeId?: number, itemId?: number): PendingUpdate | null {
     const queued = this.queuedPositionFor(mediaId, episodeId, itemId);
     const key = entryKey(mediaId, episodeId ?? undefined, itemId);
-    const known = this.loadLastKnown().find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key) ?? null;
+    const known = this.lastKnown().get(key) ?? null;
     return queued && (!known || queued.updatedAt >= known.updatedAt) ? queued : known;
   }
 
   /** Where this device left a download, for the list and its cards; reads signals. */
   progressFor(task: DownloadTask): { positionS: number; percent: number; watched: boolean; openedAt?: number; watchedSince?: number } {
-    this.lastKnownWrites();
     const known = this.resumePositionFor(task.mediaId, task.episodeId, task.book?.itemId);
     if (!known) return { positionS: 0, percent: 0, watched: false };
     const { positionSeconds: positionS, watchedAt, updatedAt } = known;
@@ -330,12 +331,8 @@ export class OfflinePlaybackSyncService {
     this.write(STORAGE_KEY, pending);
   }
 
-  private loadLastKnown(): PendingUpdate[] {
-    return this.read(LAST_KNOWN_KEY);
-  }
-
   private saveLastKnown(entries: PendingUpdate[]) {
     this.write(LAST_KNOWN_KEY, entries);
-    this.lastKnownWrites.update((n) => n + 1);
+    this.lastKnown.set(byEntry(entries));
   }
 }

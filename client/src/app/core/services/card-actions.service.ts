@@ -58,6 +58,9 @@ export class CardActionsService {
   readonly open = signal(false);
   readonly hasActions = computed(() => (this.actions()?.length ?? 0) > 0);
 
+  /** Reads the card's actions again as the panel opens: they can change after the card took focus. */
+  private refresh: (() => CardAction[]) | null = null;
+
   constructor() {
     if (typeof window === 'undefined') return;
     // Gate on tv.isTv() inside the handler: the TvService signal can flip after this service is constructed.
@@ -75,7 +78,9 @@ export class CardActionsService {
     imageAspect?: 'portrait' | 'landscape' | 'square';
     subtitle?: string;
     placement?: CardActionsPlacement;
+    refresh?: () => CardAction[];
   }) {
+    this.refresh = payload.refresh ?? null;
     this.actions.set(payload.actions);
     this.anchor.set(payload.anchor);
     this.title.set(payload.title ?? '');
@@ -88,6 +93,7 @@ export class CardActionsService {
   /** Clear only if the caller still owns the anchor: on a focus move the new card registers before the old one clears. */
   clear(anchor: HTMLElement) {
     if (this.anchor() === anchor && !this.open()) {
+      this.refresh = null;
       this.actions.set(null);
       this.anchor.set(null);
       this.title.set('');
@@ -98,6 +104,7 @@ export class CardActionsService {
   }
 
   show() {
+    if (this.refresh) this.actions.set(this.refresh());
     if (this.hasActions()) this.open.set(true);
   }
 

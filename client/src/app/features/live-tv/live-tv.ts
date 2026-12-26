@@ -262,7 +262,7 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   /** One press records the current programme with the defaults, or takes it back. */
   toggleRecord(entry: OnNowEntry): void {
     if (!entry.now) return;
-    const { active, recorded } = this.recordings.buttonFor(entry.channel.id, entry.now.startsAt);
+    const { active, recorded } = this.recordings.buttonFor(entry.channel, entry.now.startsAt);
     if (active) void this.recordings.cancel(active);
     else if (!recorded) void this.recordings.record(entry.channel.id, entry.now.startsAt);
   }
@@ -274,14 +274,8 @@ export class LiveTvComponent implements OnInit, OnDestroy {
   /** The record button of a card, also its row in the actions panel. */
   recordButton(entry: OnNowEntry) {
     if (!entry.now || !this.recordings.supported()) return null;
-    const { active, recorded } = this.recordings.buttonFor(entry.channel.id, entry.now.startsAt);
-    const blocked = !active && !recorded && this.recordings.libraryState(entry.channel) !== 'ok';
-    return {
-      active: !!active,
-      disabled: blocked || recorded,
-      dot: !!active || recorded,
-      label: `liveTv.recordings.${active ? 'cancel' : recorded ? 'recorded' : blocked ? 'unavailable' : 'record'}`,
-    };
+    const { active, recorded, disabled, label } = this.recordings.buttonFor(entry.channel, entry.now.startsAt);
+    return { active: !!active, disabled, dot: !!active || recorded, label };
   }
 
   /** The TV remote's and the long press' way to the card's buttons, which the arrows cannot reach. */

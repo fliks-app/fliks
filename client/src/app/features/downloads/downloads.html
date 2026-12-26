@@ -81,7 +81,7 @@
              let-tasks="tasks" let-sizeBytes="sizeBytes" let-countKey="countKey" let-autoKeep="autoKeep">
   <div class="flex items-center gap-3 px-3 pt-3 pb-1.5 cursor-pointer"
        role="button" tabindex="0" [attr.aria-expanded]="open"
-       (click)="toggleOpen(key)" (keydown.enter)="toggleOpen(key)">
+       (click)="toggleOpen(key)" (keydown.enter)="headerKey($event, key)" (keydown.space)="headerKey($event, key)">
     <div class="shrink-0 rounded overflow-hidden bg-base-300" [class]="posterClass">
       @if (posterUrl) {
         <img [cachedSrc]="posterUrl | resolveUrl:'thumb'" [alt]="title" class="w-full h-full object-cover" />
@@ -198,7 +198,7 @@
                 @let seasonOpen = selectMode() || (show.seasons.length === 1) !== openKeys().has(seasonKey);
                 <div>
                   <div class="flex items-center gap-2 py-2 cursor-pointer" role="button" tabindex="0" [attr.aria-expanded]="seasonOpen"
-                       (click)="toggleOpen(seasonKey)" (keydown.enter)="toggleOpen(seasonKey)">
+                       (click)="toggleOpen(seasonKey)" (keydown.enter)="headerKey($event, seasonKey)" (keydown.space)="headerKey($event, seasonKey)">
                     <svg [lucideIcon]="icons.ChevronRight" [class]="seasonOpen ? 'h-3 w-3 shrink-0 transition-transform duration-200 rotate-90' : 'h-3 w-3 shrink-0 transition-transform duration-200'"></svg>
                     <span class="flex-1 min-w-0 text-sm font-medium">
                       @if (season.seasonNumber === null) {

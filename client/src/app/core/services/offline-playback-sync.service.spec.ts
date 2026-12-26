@@ -112,6 +112,15 @@ describe('OfflinePlaybackSyncService', () => {
     expect(svc.resumePositionFor(7)).toBeNull();
   });
 
+  it('reads the last positions from storage once, however many rows ask', () => {
+    const { svc } = setup();
+    svc.record(update(100));
+    const read = vi.spyOn(Storage.prototype, 'getItem');
+    for (let i = 0; i < 50; i++) svc.progressFor({ mediaId: 7 } as DownloadTask);
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+  });
+
   it('serves the queued position while it is still unsynced', () => {
     const { svc } = setup();
     svc.queue(update(120));

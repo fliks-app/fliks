@@ -70,6 +70,23 @@ function setup(initial: DownloadTask[], isTv = false) {
 }
 
 describe('DownloadsComponent', () => {
+  it('folds a show from its header, not from the delete button inside it', async () => {
+    const { fixture } = setup([{ ...task(1, 'ready', 100), episodeId: 11, seasonNumber: 1, episodeNumber: 1, media: { id: 1, title: 'Show', posterUrl: null, type: 'series' } }]);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector<HTMLElement>('[role="button"][aria-expanded]')!;
+    const press = async (target: Element, key: string) => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      await fixture.whenStable();
+      return header.getAttribute('aria-expanded');
+    };
+    const closed = header.getAttribute('aria-expanded');
+    expect(await press(header.querySelector('button')!, 'Enter')).toBe(closed);
+    const open = await press(header, 'Enter');
+    expect(open).not.toBe(closed);
+    expect(await press(header, ' ')).toBe(closed);
+  });
+
   it('derives its rows from the manager tasks, paused ones included', () => {
     const { component } = setup([task(1, 'paused', 30), task(2, 'downloading', 5), task(3, 'ready', 100)]);
     expect(component.items().map((t) => t.id)).toEqual([1, 2, 3]);

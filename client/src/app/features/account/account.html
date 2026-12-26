@@ -65,6 +65,7 @@
             @if (renaming(); as r) {
               @if (r.id === p.id) {
                 <input
+                  #renameInput
                   type="text"
                   class="input input-bordered input-sm flex-1 min-w-0"
                   data-testid="passkey-rename-input"

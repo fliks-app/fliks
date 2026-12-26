@@ -48,6 +48,7 @@ function setup(confirmed = true) {
           passwordLogin: () => 'everyone',
           passkeyMode: () => null,
           passkeysEnabled: () => false,
+          passkeyRegister: vi.fn(async () => ({ id: 'k' })),
         },
       },
       { provide: PasskeysApiService, useValue: { list: vi.fn(async () => []) } },
@@ -88,6 +89,13 @@ describe('AccountComponent', () => {
     await cmp.save();
     expect(toast.error).toHaveBeenCalledWith('account.current_password_wrong');
     expect(cmp.formPassword()).toBe('new-password');
+  });
+
+  it('forgets the password once the passkey is added', async () => {
+    const { cmp } = setup();
+    cmp.passkeyPassword.set('old-pass');
+    await cmp.addPasskey();
+    expect(cmp.passkeyPassword()).toBe('');
   });
 
   it('signs a device out after a confirmation and drops it from the list', async () => {

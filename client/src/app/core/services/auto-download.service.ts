@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AuthService } from './auth.service';
 import { TvService } from './tv.service';
@@ -63,7 +63,11 @@ export class AutoDownloadService {
     effect(() => {
       if (this.downloads.recoveredAt() > 0) void this.reconcile('recovered');
     });
-    effect(() => this.rules.set(this.loadRules(this.scope.scope())));
+    effect(() => {
+      const scope = this.scope.scope();
+      untracked(() => this.adoptUnscopedPrefs(scope));
+      this.rules.set(this.loadRules(scope));
+    });
     this.appResume.resume$.subscribe(() => void this.reconcile('resume'));
   }
 
@@ -71,13 +75,24 @@ export class AutoDownloadService {
     console.info(`[auto-dl] ${msg}`);
   }
 
-  // Auto-download is a per-device choice, so the flag lives in the app
-  // (device storage), keyed by playlist id, never on the server.
+  // Auto-download is a per-device choice, kept here by server, user and playlist id, never on the server.
   private static readonly PREF_KEY = 'fliks.playlists.autoDownload';
+
+  private prefsKey(scope = this.scope.suffix()): string {
+    return `${AutoDownloadService.PREF_KEY}.${scope}`;
+  }
+
+  /** The switches older versions kept unscoped go to the first account that reads them. */
+  private adoptUnscopedPrefs(scope: string): void {
+    const unscoped = readDurable(AutoDownloadService.PREF_KEY);
+    if (!unscoped || !this.scope.canPersist()) return;
+    writeDurable(this.prefsKey(scope), unscoped);
+    writeDurable(AutoDownloadService.PREF_KEY, '');
+  }
 
   private prefs(): Record<string, boolean> {
     try {
-      return JSON.parse(readDurable(AutoDownloadService.PREF_KEY) ?? '{}');
+      return JSON.parse(readDurable(this.prefsKey()) ?? '{}');
     } catch {
       return {};
     }
@@ -91,7 +106,7 @@ export class AutoDownloadService {
     const prefs = this.prefs();
     if (enabled) prefs[playlistId] = true;
     else delete prefs[playlistId];
-    writeDurable(AutoDownloadService.PREF_KEY, JSON.stringify(prefs));
+    if (this.scope.canPersist()) writeDurable(this.prefsKey(), JSON.stringify(prefs));
   }
 
   /** Per-device "keep the next N episodes" rules, scoped to the server and user. */

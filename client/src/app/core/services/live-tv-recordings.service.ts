@@ -46,6 +46,8 @@ export class LiveTvRecordingsService {
   readonly items = linkedSignal<number | undefined, Recording[]>({ source: this.userId, computation: () => [] });
   readonly rules = linkedSignal<number | undefined, RecordingRule[]>({ source: this.userId, computation: () => [] });
   readonly loaded = linkedSignal({ source: this.userId, computation: () => false });
+  /** The last read failed: empty lists then say nothing. */
+  readonly failed = linkedSignal({ source: this.userId, computation: () => false });
   private seq = 0;
 
   /** Failed and cancelled ones leave the airing free to record again. */
@@ -75,11 +77,14 @@ export class LiveTvRecordingsService {
   }
 
   /** What a record button shows: the caller's running or planned recording, else whether they already have it. */
-  buttonFor(channelId: number, startsAt: string): { active?: Recording; recorded: boolean } {
-    const found = this.recordingFor(channelId, startsAt);
-    if (!found?.mine) return { recorded: false };
-    const active = found.state === 'scheduled' || found.state === 'recording';
-    return active ? { active: found, recorded: false } : { recorded: true };
+  buttonFor(channel: LiveChannel, startsAt: string): { active?: Recording; recorded: boolean; disabled: boolean; label: string } {
+    const found = this.recordingFor(channel.id, startsAt);
+    const mine = found?.mine ? found : undefined;
+    const active = mine && (mine.state === 'scheduled' || mine.state === 'recording') ? mine : undefined;
+    const recorded = !!mine && !active;
+    const blocked = !mine && this.libraryState(channel) !== 'ok';
+    const state = active ? 'cancel' : recorded ? 'recorded' : blocked ? 'unavailable' : 'record';
+    return { active, recorded, disabled: blocked || recorded, label: `liveTv.recordings.${state}` };
   }
 
   /** The caller's rule for this show, as far as the client can tell without the server's series key. */
@@ -105,8 +110,10 @@ export class LiveTvRecordingsService {
       if (seq !== this.seq) return;
       this.items.set(recordings.items);
       this.rules.set(rules.items);
+      this.failed.set(false);
     } catch {
       // the interceptor toasted; the lists stay as they were
+      if (seq === this.seq) this.failed.set(true);
     } finally {
       if (seq === this.seq) this.loaded.set(true);
     }

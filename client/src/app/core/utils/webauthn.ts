@@ -68,5 +68,5 @@ export const isPasskeyCancel = (e: unknown): boolean =>
   e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'AbortError');
 
 /** A short device label for a new passkey; the user renames it later. */
-export const passkeyDeviceName = (): string =>
-  (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || 'Passkey';
+export const passkeyDeviceName = (fallback: string): string =>
+  (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || fallback;

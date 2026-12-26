@@ -152,7 +152,7 @@ describe('SseService: dial credential', () => {
   const urls: string[] = [];
   const sources: { onmessage: (e: { data: string }) => void }[] = [];
 
-  async function dial(ticket: string | null | Error | HttpErrorResponse, deviceName = '', isNative = true, signedIn = false): Promise<string> {
+  async function dial(ticket: string | null | Error | HttpErrorResponse, deviceName = '', isNative = true): Promise<string> {
     vi.restoreAllMocks();
     urls.length = 0;
     vi.stubGlobal(
@@ -186,7 +186,7 @@ describe('SseService: dial credential', () => {
           useValue: {
             accessToken: 'at',
             refreshToken: null,
-            isAuthenticated: () => signedIn,
+            isAuthenticated: () => true,
             sessionEpoch: () => 0,
             mintEventTicket: async () => {
               if (ticket !== null && typeof ticket === 'object') throw ticket;
@@ -198,10 +198,11 @@ describe('SseService: dial credential', () => {
         { provide: SystemInfoService, useValue: { ready: async () => {}, deviceName: () => deviceName, systemName: () => 'Linux' } },
       ],
     });
-    const auto = signedIn ? vi.spyOn(SseService.prototype, 'connect').mockResolvedValue() : null;
+    // The session effect would dial on its own: each case dials by hand.
+    const auto = vi.spyOn(SseService.prototype, 'connect').mockResolvedValue();
     const sse = TestBed.inject(SseService);
     TestBed.tick();
-    auto?.mockRestore();
+    auto.mockRestore();
     Object.assign(sse, { deviceIdPromise: Promise.resolve('dev'), tabNoncePromise: Promise.resolve('tab') });
     await sse.connect();
     sse.close();
@@ -256,7 +257,7 @@ describe('SseService: dial credential', () => {
     ['a ticket call with no answer', new HttpErrorResponse({ status: 0 }), 'server_down'],
   ])('after the grace: %s', async (_, ticket, reach) => {
     vi.useFakeTimers();
-    await dial(ticket, '', true, true);
+    await dial(ticket);
     const network = TestBed.inject(NetworkService);
     vi.advanceTimersByTime(REACH_GRACE_MS);
     expect(network.reach()).toBe(reach);
@@ -269,7 +270,7 @@ describe('SseService: dial credential', () => {
     ['a server that answers without a stream', 'visible', 429, 2, 3],
   ] as const)('keeps dialling %s at its own pace', async (_, visibility, status, atLeast, atMost) => {
     vi.useFakeTimers();
-    await dial(new HttpErrorResponse({ status }), '', true, true);
+    await dial(new HttpErrorResponse({ status }));
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
     const sse = TestBed.inject(SseService);
     const auth = TestBed.inject(AuthService);
@@ -373,6 +374,22 @@ describe('SseService: resume refresh', () => {
   };
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('rereads nothing when the stream was healthy', () => {
+    const h = dialled();
+    h.sse.activeProgress.set(new Map([['1', {}]]) as never);
+    redial(h, { readyState: OPEN }, Date.now());
+    expect(h.refresh).not.toHaveBeenCalled();
+    expect(h.sse.activeProgress().size).toBe(1);
+  });
+
+  it('dials nothing while signed out', async () => {
+    const h = dialled();
+    const mint = vi.fn();
+    Object.assign(TestBed.inject(AuthService), { mintEventTicket: mint });
+    await h.sse.connect();
+    expect(mint).not.toHaveBeenCalled();
+  });
 
   it('refreshes when the stream died while the app was away', () => {
     const h = dialled();

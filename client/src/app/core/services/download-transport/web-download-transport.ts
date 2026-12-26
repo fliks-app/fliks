@@ -48,9 +48,13 @@ export class WebDownloadTransport implements VideoTransport {
     playerUrl: (key) => this.fileUrl(key),
     pageUrl: (key) => this.fileUrl(key),
     remove: async (key) => {
+      this.releaseUrl(this.scoped(key));
       await (await caches.open(CACHE_NAME)).delete(this.scoped(key));
     },
   };
+
+  /** One blob URL per stored file, released with it. */
+  private readonly fileUrls = new Map<string, string>();
 
   /** Ids queued or storing in this page. */
   private readonly running = new Set<number>();
@@ -65,7 +69,9 @@ export class WebDownloadTransport implements VideoTransport {
 
   async start(task: DownloadTask): Promise<void> {
     this.running.add(task.id);
-    this.queue.add(() => this.store(task));
+    // The account that asked: a store can end after another signed in.
+    const uris = this.urisKey();
+    this.queue.add(() => this.store(task, uris));
   }
 
   async pause(task: DownloadTask): Promise<void> {
@@ -120,16 +126,16 @@ export class WebDownloadTransport implements VideoTransport {
     this.gates.delete(id);
   }
 
-  private async store(task: DownloadTask): Promise<void> {
+  private async store(task: DownloadTask, uris: string): Promise<void> {
     const id = task.id;
     // Removed while queued.
     if (!this.running.has(id)) return;
     const progress = (fraction: number) =>
       this.events.next({ id, type: 'progress', progress: Math.round(fraction * 100), state: this.gates.has(id) ? 'paused' : 'downloading' });
     try {
-      if (!this.storedUri(task.mediaFileId)) {
+      if (!this.storedUri(task.mediaFileId, uris)) {
         progress(0);
-        if (!(await this.shakaStore(task, progress))) throw new Error('Shaka offline store returned null');
+        if (!(await this.shakaStore(task, progress, uris))) throw new Error('Shaka offline store returned null');
       }
       this.events.next({ id, type: 'done' });
     } catch (err) {
@@ -147,7 +153,7 @@ export class WebDownloadTransport implements VideoTransport {
   }
 
   /** Stores the HLS stream of a task; returns the `offline:` URI, or null. */
-  async shakaStore(task: DownloadTask, onProgress: (fraction: number) => void): Promise<string | null> {
+  async shakaStore(task: DownloadTask, onProgress: (fraction: number) => void, uris = this.urisKey()): Promise<string | null> {
     // A temporary player for the storage API.
     const shaka = await getShaka();
     const video = document.createElement('video');
@@ -219,7 +225,7 @@ export class WebDownloadTransport implements VideoTransport {
           // storage.store() returns an AbortableOperation: await its .promise
           const stored = await (op.promise ?? op);
           const offlineUri: string | undefined = stored?.offlineUri;
-          if (offlineUri) this.writeUris((map) => (map[String(task.mediaFileId)] = offlineUri));
+          if (offlineUri) this.writeUris((map) => (map[String(task.mediaFileId)] = offlineUri), uris);
           return offlineUri ?? null;
         } catch (e) {
           if (!restart || restarts >= DOWNLOAD_RESTART_TRIES) throw e;
@@ -255,19 +261,19 @@ export class WebDownloadTransport implements VideoTransport {
     return `${SHAKA_OFFLINE_KEY}.${this.cache.scopeSuffix()}`;
   }
 
-  private storedUri(mediaFileId: number): string | null {
+  private storedUri(mediaFileId: number, key = this.urisKey()): string | null {
     try {
-      return JSON.parse(localStorage.getItem(this.urisKey()) ?? '{}')[String(mediaFileId)] ?? null;
+      return JSON.parse(localStorage.getItem(key) ?? '{}')[String(mediaFileId)] ?? null;
     } catch {
       return null;
     }
   }
 
-  private writeUris(change: (map: Record<string, string>) => void): void {
+  private writeUris(change: (map: Record<string, string>) => void, key = this.urisKey()): void {
     try {
-      const map = JSON.parse(localStorage.getItem(this.urisKey()) ?? '{}');
+      const map = JSON.parse(localStorage.getItem(key) ?? '{}');
       change(map);
-      localStorage.setItem(this.urisKey(), JSON.stringify(map));
+      localStorage.setItem(key, JSON.stringify(map));
     } catch {
       /* quota */
     }
@@ -287,18 +293,31 @@ export class WebDownloadTransport implements VideoTransport {
       if (!body.size) return false;
       const type = key.startsWith('sub-') ? 'text/vtt' : body.type;
       await (await caches.open(CACHE_NAME)).put(this.scoped(key), new Response(body, { headers: { 'Content-Type': type } }));
+      this.releaseUrl(this.scoped(key));
       return true;
     } catch {
       return false;
     }
   }
 
+  private releaseUrl(name: string): void {
+    const url = this.fileUrls.get(name);
+    if (url) URL.revokeObjectURL(url);
+    this.fileUrls.delete(name);
+  }
+
   private async fileUrl(key: string): Promise<string | null> {
+    const held = this.fileUrls.get(this.scoped(key));
+    if (held) return held;
     try {
+      const name = this.scoped(key);
       const cache = await caches.open(CACHE_NAME);
       // Unscoped name: files written before names carried the scope.
-      const hit = (await cache.match(this.scoped(key))) ?? (await cache.match(key));
-      return hit ? URL.createObjectURL(await hit.blob()) : null;
+      const hit = (await cache.match(name)) ?? (await cache.match(key));
+      if (!hit) return null;
+      const url = URL.createObjectURL(await hit.blob());
+      this.fileUrls.set(name, url);
+      return url;
     } catch {
       return null;
     }
