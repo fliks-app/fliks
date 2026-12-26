@@ -544,6 +544,38 @@ async fn a_rule_never_joins_a_row_its_owner_may_not_see(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_rule_on_a_numbered_guide_skips_what_is_already_on_disk(pool: PgPool) {
+    let w = world(pool).await;
+    let lib = w.library;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        r#"INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (900, 'Show', 'series', {lib}, 'Show');
+           INSERT INTO editions (id, "mediaId", family) VALUES (900, 900, 'video');
+           INSERT INTO item_groups (id, "mediaId", number) VALUES (900, 900, 1);
+           INSERT INTO items (id, "mediaId", "editionId", "groupId", number) VALUES (900, 900, 900, 900, 2);
+           INSERT INTO media_files (id, "mediaId", "relativePath", size, quality, "folderId")
+             VALUES (900, 900, 'e.mkv', 1, 'x', (SELECT id FROM library_folders WHERE "libraryId" = {lib}));
+           INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version) VALUES (900, 900, 900, 0);"#
+    )))
+    .execute(&w.c.pool)
+    .await
+    .unwrap();
+    let held = w.programme("a", 60, 30, "Show").await;
+    let missing = w.programme("a", 120, 30, "Show").await;
+    sqlx::query(
+        r#"UPDATE livetv_programs SET "seasonNumber" = 1,
+           "episodeNumber" = CASE WHEN "startsAt" = $1 THEN 2 ELSE 3 END"#,
+    )
+    .bind(held)
+    .execute(&w.c.pool)
+    .await
+    .unwrap();
+    let (s, v) = w.rule(w.a, held).await;
+    assert_eq!(s, 201, "{v}");
+    let starts: Vec<_> = w.rows().await.iter().map(|r| r.starts_at).collect();
+    assert_eq!(starts, [missing]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_episodes_that_slip_together_both_move(pool: PgPool) {
     let w = world(pool).await;
     let episode = async |from: i64, number: i32| {

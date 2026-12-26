@@ -188,10 +188,11 @@ async fn on_disk(db: &PgPool, p: &Program, libraries: &[i32]) -> sqlx::Result<bo
         return Ok(false);
     };
     sqlx::query_scalar(
-        r#"SELECT EXISTS (SELECT 1 FROM media m JOIN seasons s ON s."mediaId" = m.id
-             JOIN episodes e ON e."seasonId" = s.id
+        r#"SELECT EXISTS (SELECT 1 FROM media m JOIN item_groups g ON g."mediaId" = m.id
+             JOIN items e ON e."groupId" = g.id
              WHERE m.type = 'series' AND lower(m.title) = lower($1) AND m."libraryId" = ANY($4)
-               AND s."seasonNumber" = $2 AND e."episodeNumber" = $3 AND e."hasFile")"#,
+               AND g."number" = $2 AND e."number" = $3
+               AND EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = e.id))"#,
     )
     .bind(&p.title)
     .bind(season)
