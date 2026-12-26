@@ -5,7 +5,7 @@ import { LatestWins } from '../utils/latest-wins';
 
 type Info = { sessionId: string; qualities: never[] };
 
-function harness(infos: Promise<Info>[]) {
+function harness(infos: Promise<Info>[], paused = false) {
   const svc = Object.create(CastPlayerService.prototype) as Record<string, unknown>;
   let live = 'old';
   const order: string[] = [];
@@ -19,17 +19,18 @@ function harness(infos: Promise<Info>[]) {
     activeAudioStreamIndex: () => undefined,
     activeQualityId: () => '1080p',
     activeBurnInId: null,
-    cast: { currentTime: () => 10 },
+    landed: true,
+    cast: { currentTime: () => 10, isPaused: () => paused },
     getCastPlaybackInfo: vi.fn(() => next.shift()),
     authService: { getCastInfo: async () => ({ token: 't', streamBaseUrl: 'b' }) },
     streamingApi: {
       stopSession: vi.fn(async (sid: string) => void order.push(`stop:${sid}`)),
       retireSession: vi.fn(async (sid?: string) => ({ replaces: sid })),
     },
-    dispatchLoad: vi.fn(async (_m: number, pi: Info) => {
+    dispatchLoad: vi.fn(async (_t: number, _m: number, pi: Info) => {
       live = pi.sessionId;
       order.push(`load:${pi.sessionId}`);
-      return true;
+      return 'done';
     }),
   });
   return { svc: svc as unknown as CastPlayerService, order, info: svc['getCastPlaybackInfo'] as ReturnType<typeof vi.fn> };
@@ -53,6 +54,19 @@ describe('cast reload single-flight', () => {
     await first;
     expect(order).toEqual(['load:b', 'stop:a']);
     expect(svc.reloading()).toBe(false);
+  });
+
+  it('keeps a paused receiver paused, unless its first LOAD never landed', async () => {
+    const info = () => Promise.resolve({ sessionId: 'n', qualities: [] as never[] });
+    const { svc } = harness([info(), info()], true);
+    const autoplay = () => (svc as unknown as { dispatchLoad: ReturnType<typeof vi.fn> }).dispatchLoad.mock.calls.at(-1)!.at(-1);
+    await svc.reloadCastStream();
+    expect(autoplay()).toBe(false);
+
+    svc.landed = false;
+    (svc as unknown as { startsPlaying: boolean }).startsPlaying = true;
+    await svc.reloadCastStream();
+    expect(autoplay()).toBe(true);
   });
 
   it('skips the heartbeat recovery while a reload runs', async () => {

@@ -661,13 +661,46 @@ describe('PlayerComponent startup pause', () => {
     expect(h.state.uiPaused()).toBe(false);
   });
 
-  it('a stale EDL end flag does not rewind a later episode on play', async () => {
+  it('plays on from where the viewer seeks back to after a natural end', async () => {
     const h = await createHarness();
-    h.component.edlEnded = true;
-    h.state.ended.set(false);
+    h.state.duration.set(1000);
+    h.engine.duration = 1000;
+    h.engine.currentTime = 1000;
+    h.state.ended.set(true);
+    h.state.paused.set(true);
+    h.state.startingPlayback.set(false);
+    const seek = vi.spyOn(h.component, 'seekInternal');
+    h.component.onSeek(600);
+    h.component.onTogglePlay();
+    expect(seek.mock.calls).toEqual([[600]]);
+    expect(h.engine.play).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [100.4, true],
+    [99.6, true],
+    [60, false],
+  ])('a party idling at %s s of a finished 100 s film leaves it ended: %s', async (at, ended) => {
+    const h = await createHarness();
+    h.state.duration.set(100);
+    h.engine.currentTime = 100;
+    h.state.ended.set(true);
+    h.component.localOutput.seek(at);
+    expect(h.state.ended()).toBe(ended);
+  });
+
+  it('replays from the start on play after a natural end', async () => {
+    const h = await createHarness();
+    h.state.duration.set(1000);
+    h.engine.currentTime = 1000;
+    h.state.ended.set(true);
+    h.state.paused.set(true);
+    h.state.startingPlayback.set(false);
     const seek = vi.spyOn(h.component, 'seekInternal');
     h.component.onTogglePlay();
-    expect(seek).not.toHaveBeenCalled();
+    expect(seek).toHaveBeenCalledWith(0);
+    expect(h.engine.play).toHaveBeenCalledTimes(1);
+    expect(h.state.ended()).toBe(false);
   });
 
   it('keeps an item the EDL ended watched until the viewer seeks back', async () => {
@@ -4200,6 +4233,44 @@ describe('PlayerComponent review fixes', () => {
     await h.component.savePosition(true);
 
     expect(h.streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+    h.component.loader.abort();
+  });
+
+  it.each(['onBack', 'ngOnDestroy'])('saves nothing under the new ids when %s leaves during a switch', async (leave) => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    h.heartbeat.lastSaveAt = 0;
+
+    h.component[leave]();
+    await flush();
+
+    expect(h.streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+  });
+
+  it('hands off where the new item starts, not the old clock, while a switch runs', async () => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    h.component.pendingStartTime = 40;
+
+    expect(h.component.snapshot().position).toBe(40);
+    h.component.loader.abort();
+  });
+
+  it('hands off the old item at its own position while its native stream unloads', async () => {
+    const h = await createHarness();
+    h.component.isNativeEngine.set(true);
+    h.engine.currentTime = 95;
+    h.engine.unload.mockImplementation(() => {
+      h.engine.currentTime = 0;
+      return new Promise<void>(() => {});
+    });
+    void h.component.reloadForEpisode(2, MEDIA_ID, undefined);
+    await vi.waitFor(() => expect(h.engine.unload).toHaveBeenCalled());
+
+    const { item, position } = h.component.snapshot();
+    expect([item.fileId, position]).toEqual([MAIN_FILE_ID, 95]);
     h.component.loader.abort();
   });
 

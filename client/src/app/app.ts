@@ -46,6 +46,7 @@ import { vegaShell } from './core/utils/vega-shell';
 import { detectDevice } from './core/services/device.service';
 import { ReportProblemDialogComponent } from './shared/components/report-problem-dialog/report-problem-dialog';
 import { ReportProblemService } from './core/services/report-problem.service';
+import { FolderPickerService } from './core/services/folder-picker.service';
 
 @Component({
   selector: 'app-root',
@@ -58,6 +59,7 @@ import { ReportProblemService } from './core/services/report-problem.service';
 export class App implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   protected readonly reportProblem = inject(ReportProblemService);
+  protected readonly folderPicker = inject(FolderPickerService);
   private readonly tvKeyboard = inject(TvKeyboardDeferralService);
   private readonly sse = inject(SseService);
   private readonly surface = inject(PlaybackSurface);

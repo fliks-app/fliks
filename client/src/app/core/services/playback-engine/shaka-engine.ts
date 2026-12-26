@@ -199,9 +199,11 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.sideloadedTextTracks.clear();
     // CMCD reports to the origin: a stored copy has none, and its query would break the offline: URI.
     this.player.configure({ cmcd: { enabled: !url.startsWith('offline:') } });
+    this.holdStart(startTime);
     this.loading = this.player.load(url, startTime, mimeType);
     try {
       await this.loading;
+      this.startLanded();
     } catch (e) {
       throw loadFailure(e);
     }
@@ -223,6 +225,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
   private loading: Promise<void> | null = null;
 
   async unload(): Promise<void> {
+    this.holdStart(undefined);
     if (this.player) {
       await this.player.unload();
     }
@@ -239,13 +242,14 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
 
   async seek(position: number): Promise<void> {
+    this.holdStart(undefined);
     if (this.video) await seekVideo(this.video, position);
   }
 
   // ─── State (sync getters / setters) ────────────────────────────────
 
   get currentTime(): number {
-    return this.video?.currentTime ?? 0;
+    return this.clock(this.video?.currentTime ?? 0);
   }
 
   get duration(): number {
@@ -485,27 +489,10 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
   private bridgeVideoEvents(): void {
     const video = this.video!;
 
-    // Time updates
-    this.addVideoListener('timeupdate', () => {
-      const buf = video.buffered;
-      const buffered = buf.length > 0 ? buf.end(buf.length - 1) : 0;
-      this.emit('timeUpdate', {
-        position: video.currentTime,
-        duration: isFinite(video.duration) ? video.duration : 0,
-        buffered,
-      });
-    });
-
-    // Buffered progress
-    this.addVideoListener('progress', () => {
-      const buf = video.buffered;
-      const buffered = buf.length > 0 ? buf.end(buf.length - 1) : 0;
-      this.emit('timeUpdate', {
-        position: video.currentTime,
-        duration: isFinite(video.duration) ? video.duration : 0,
-        buffered,
-      });
-    });
+    const emitTime = () =>
+      this.emit('timeUpdate', { position: this.currentTime, duration: this.duration, buffered: this.buffered });
+    this.addVideoListener('timeupdate', emitTime);
+    this.addVideoListener('progress', emitTime);
 
     // State transitions
     this.addVideoListener('play', () => {

@@ -51,7 +51,6 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
     preRollActive: () => false,
     hasEngine: () => false,
     served: () => true,
-    clearEdlEnded: () => {},
     ...host,
   } as never);
   const queue = TestBed.inject(PlaybackQueueService);

@@ -86,6 +86,8 @@ export class PlayerLoader {
   /** Handed to another output: nothing loads here until a launch or resume brings the player back. */
   private released = false;
   private left = false;
+  /** A switch named its item and no load has landed since: the engine still holds the old one. */
+  private unlandedSwitch = false;
   private kill: (() => void) | undefined;
 
   readonly info = this.committed.asReadonly();
@@ -98,6 +100,11 @@ export class PlayerLoader {
 
   kind(): LoadKind | null {
     return this.running?.kind ?? null;
+  }
+
+  /** The clock is not the item's yet, the view being left or the switch having failed included. */
+  switching(): boolean {
+    return this.unlandedSwitch;
   }
 
   /** The one session id this player holds. */
@@ -209,6 +216,7 @@ export class PlayerLoader {
     const token = this.gen.begin();
     this.running = { token, kind };
     this.takesSeeks = takesSeeks;
+    if (kind === 'switch') this.unlandedSwitch = true;
     this.landed = false;
     this.target = undefined;
     this.afterWork = [];
@@ -313,6 +321,7 @@ export class PlayerLoader {
       load: async (engine, ...args) => {
         try {
           await wait(engine.load(...args));
+          this.unlandedSwitch = false;
         } catch (e) {
           if (stale()) void engine.unload().catch(() => {});
           throw e;

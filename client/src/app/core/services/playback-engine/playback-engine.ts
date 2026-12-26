@@ -268,6 +268,24 @@ export abstract class AbstractPlaybackEngine {
     this.recoveryAttempted = false;
   }
 
+  /** Where the last load() started, until its stream has a clock of its own. */
+  private heldStart: { at: number; landed: boolean } | null = null;
+
+  protected holdStart(at: number | undefined): void {
+    this.heldStart = at && at > 0 ? { at, landed: false } : null;
+  }
+
+  /** The load is done: the first non-zero reading takes over from the held start. */
+  protected startLanded(): void {
+    if (this.heldStart) this.heldStart.landed = true;
+  }
+
+  /** The position to report for what the pipeline reads: 0, or the old stream's, while a load is in flight. */
+  protected clock(real: number): number {
+    if (this.heldStart?.landed && real > 0) this.heldStart = null;
+    return this.heldStart?.at ?? real;
+  }
+
   /** Clear the first-frame latch at the start of a load() so the next stream
    *  re-emits `firstFrame`. */
   protected resetFirstFrame(): void {

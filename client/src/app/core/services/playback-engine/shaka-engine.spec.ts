@@ -350,3 +350,54 @@ describe('ShakaEngine load and element errors', () => {
     expect(errors).toEqual([expect.objectContaining({ source: 'shaka', code: 4032 })]);
   });
 });
+
+describe('ShakaEngine clock around a load', () => {
+  async function reloading() {
+    const video = document.createElement('video');
+    let raw = 0;
+    Object.defineProperty(video, 'currentTime', { get: () => raw, set: (t: number) => (raw = t), configurable: true });
+    document.createElement('div').appendChild(video);
+    const engine = new ShakaEngine();
+    await engine.init(video);
+    const positions: number[] = [];
+    engine.on('timeUpdate', (e) => positions.push(e.position));
+    return { engine, positions, tick: (t: number) => ((raw = t), video.dispatchEvent(new Event('timeupdate'))) };
+  }
+
+  it('reads the start position until the stream has a clock of its own, then follows it', async () => {
+    const { engine, positions, tick } = await reloading();
+    let land!: () => void;
+    player.load.mockReturnValue(new Promise<void>((r) => (land = r)));
+    const loading = engine.load('master.m3u8', 2700);
+    tick(0);
+    expect(engine.currentTime).toBe(2700);
+
+    land();
+    await loading;
+    tick(0);
+    tick(2700.4);
+    tick(2701);
+    expect(positions).toEqual([2700, 2700, 2700.4, 2701]);
+  });
+
+  it('follows a stream that ignored the start position instead of freezing on it', async () => {
+    const { engine, tick } = await reloading();
+    await engine.load('master.m3u8', 2700);
+    tick(0.5);
+    expect(engine.currentTime).toBe(0.5);
+  });
+
+  it('keeps the start position of a load that failed, for the retry', async () => {
+    const { engine } = await reloading();
+    player.load.mockRejectedValue(new Error('x'));
+    await engine.load('master.m3u8', 2700).catch(() => {});
+    expect(engine.currentTime).toBe(2700);
+  });
+
+  it('forgets it on a seek to 0', async () => {
+    const { engine } = await reloading();
+    await engine.load('master.m3u8', 2700);
+    void engine.seek(0);
+    expect(engine.currentTime).toBe(0);
+  });
+});

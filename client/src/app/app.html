@@ -2,7 +2,9 @@
 <app-toast-container />
 <app-page-scrollbar />
 <app-confirmation-modal />
-<app-folder-picker-modal />
+@defer (when folderPicker.state(); prefetch on idle) {
+  <app-folder-picker-modal />
+}
 <app-select-picker />
 <!-- At the root, so the player (outside the layout) can open it too. -->
 @defer (when reportProblem.request(); prefetch on idle) {

@@ -181,19 +181,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     }
     add('error', () => {
       if (this.loadingPhase) return; // recovered via the load() fallback
-      const err = v.error;
-      // A mid-playback network/unsupported-source error is the signature of a segment 410 (LiveSession gone): the first one goes to `sessionExpired`.
-      const networkShaped =
-        err?.code === MediaError.MEDIA_ERR_NETWORK ||
-        err?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
-      if (networkShaped && this.maybeEmitSessionExpired()) return;
-      this.emit('error', {
-        source: 'media',
-        code: err?.code ?? -1,
-        message: mediaErrorMessage(err),
-        errorKey: mediaErrorKey(err),
-      });
-      this.emit('stateChanged', { state: 'error' });
+      this.failPlayback(v.error?.code ?? -1, mediaErrorMessage(v.error));
     });
 
     // The pipeline fills AudioTrackList after `loadedmetadata` and refills it on every reload-seek, so don't read it once.
@@ -215,6 +203,15 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
         this.emitFirstFrameOnce();
       });
     }
+  }
+
+  private failPlayback(code: number, message: string): void {
+    // A mid-playback network/unsupported-source error is the signature of a segment 410 (LiveSession gone): the first one goes to `sessionExpired`.
+    const networkShaped =
+      code === MediaError.MEDIA_ERR_NETWORK || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
+    if (networkShaped && this.maybeEmitSessionExpired()) return;
+    this.emit('error', { source: 'media', code, message, errorKey: mediaErrorKey(code) });
+    this.emit('stateChanged', { state: 'error' });
   }
 
   // ── Loading ─────────────────────────────────────────────────────────
@@ -379,10 +376,13 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     if (target == null) return;
     this.pendingReloadTarget = null;
     this.reloadInFlight = true;
-    this.loadInternal(setStartAt(this.loadedUrl, target), target)
-      .catch(() => {
-        // loadInternal doesn't emit while loading: clear seekIntent so a failed reload-seek doesn't pin the seekbar.
-        this.seekIntent = null;
+    const reload = this.loadInternal(setStartAt(this.loadedUrl, target), target);
+    const seq = this.loadSeq;
+    reload
+      .catch((e: Error & { code?: number }) => {
+        // A newer load or seek owns the position. Otherwise the clock keeps the target, where the recovery reloads.
+        if (seq !== this.loadSeq || this.pendingReloadTarget != null || e.name === 'WebOsLoadCancelled') return;
+        this.failPlayback(e.code ?? -1, e.message);
       })
       .finally(() => {
         this.reloadInFlight = false;
@@ -601,12 +601,12 @@ function mediaErrorMessage(err: MediaError | null): string {
 }
 
 /** Map a numeric MediaError code to a translated i18n key for the overlay. */
-function mediaErrorKey(err: MediaError | null): string {
+function mediaErrorKey(code: number): string {
   const keys: Record<number, string> = {
     1: 'player.error_aborted',
     2: 'player.error_network',
     3: 'player.error_decode',
     4: 'player.error_unsupported',
   };
-  return (err && keys[err.code]) || 'player.playback_error';
+  return keys[code] ?? 'player.playback_error';
 }
