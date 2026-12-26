@@ -205,4 +205,42 @@ describe('OfflineBookStoreService', () => {
     expect(await svc.fileUrl({ family: 'audio' }, '9-0')).toBe('blob:local/file');
     expect(await (created.mock.calls[0][0] as Blob).text()).toBe('hello world');
   });
+
+  const manifestOnly = { family: 'text', format: 'epub', itemId: 7, files: [] } as never;
+
+  it('reports an unreadable store instead of a missing book', async () => {
+    (svc as unknown as Priv).get = async () => {
+      throw new Error('closed');
+    };
+    await expect(svc.has(manifestOnly)).rejects.toThrow('closed');
+  });
+
+  it('fails a write the transaction gives up on after its request succeeded', async () => {
+    const request: { onsuccess?: () => void } = {};
+    const transaction: { error: Error; onabort?: () => void; objectStore: () => unknown } = {
+      error: new Error('full'),
+      objectStore: () => ({ put: () => request }),
+    };
+    const db = { transaction: () => (setTimeout(() => (request.onsuccess?.(), transaction.onabort?.())), transaction) };
+    (svc as unknown as { db: unknown }).db = Promise.resolve(db);
+    await expect((svc as unknown as Priv).put('k', new Blob(['x']))).rejects.toThrow('full');
+  });
+
+  it('stores the manifest of an EPUB last', async () => {
+    const puts: string[] = [];
+    (svc as unknown as Priv).put = async (key) => void puts.push(key);
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(u.endsWith('manifest.json') ? '{"readingOrder":[{"href":"ch1.xhtml"}]}' : 'x')));
+    await svc.storeEpub(7, () => undefined);
+    expect(puts.at(-1)).toBe(`s|${BASE}manifest.json`);
+  });
+
+  const audio = { family: 'audio', format: 'm4b', itemId: 7, files: [{ key: '7-0' }] } as never;
+  const desktop = (fileUrl: () => Promise<string | null>) => ((svc as unknown as { desktop: unknown }).desktop = { fileUrl });
+
+  it('tells a missing audio file from one it cannot look for', async () => {
+    desktop(async () => null);
+    expect(await svc.has(audio)).toBe(false);
+    desktop(async () => Promise.reject(new Error('ipc')));
+    await expect(svc.has(audio)).rejects.toThrow('ipc');
+  });
 });

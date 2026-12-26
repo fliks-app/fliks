@@ -171,8 +171,8 @@ export class FilesDownloadTransport implements DownloadTransport {
       this.bytes.set(id, bytes);
       this.events.next({ id, type: 'done' });
     } catch (err) {
-      // A removed run leaves an EPUB's files to a newer task of the same item.
-      await this.drop(task, signal.aborted ? this.cache.load() : []);
+      // Another task of the same EPUB keeps its files.
+      await this.drop(task, this.cache.load());
       if (signal.aborted) return;
       console.error('[DL] book download failed:', err);
       this.events.next({ id, type: 'failed', failure: failureOfError(err) });

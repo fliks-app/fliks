@@ -423,6 +423,7 @@ export class DownloadManagerService {
   /** Puts a book edition on the device, in the background: no HLS, the files are kept as they are on the server. */
   async createBookDownload(t: BookDownloadTarget, opts?: { auto?: boolean }): Promise<DownloadTask> {
     const id = this.nextLocalId++;
+    const owner = this.cache.scopeSuffix();
     const { book, mediaFileId } = await this.files.describe(t, id);
     const task: DownloadTask = {
       id,
@@ -437,6 +438,11 @@ export class DownloadManagerService {
       episodeLabel: t.track?.title,
       media: { id: t.mediaId, title: t.title, posterUrl: t.posterUrl, type: t.track ? 'album' : 'book' },
     };
+    // Another account by now: the row stays with the one that asked, to retry.
+    if (this.cache.scopeSuffix() !== owner) {
+      this.cache.restore(owner, { ...task, status: 'failed', failure: 'unknown' });
+      return task;
+    }
     this.persistTask(task);
     this.assets.pinArtwork(id, t.posterUrl);
     await this.files.start(task);
@@ -707,7 +713,9 @@ export class DownloadManagerService {
         if (task.status === 'preparing' && !this.beginning.has(id)) this.update(id, 'waiting_network', 0);
         continue;
       }
-      const held = await (task.book ? files : video)(task);
+      // An unreadable store judges nothing: the next pass reads it again.
+      const held = await (task.book ? files : video)(task).catch(() => null);
+      if (!held) continue;
       if (held.kind === 'done') this.complete(task);
       else if (held.kind === 'running') this.applyProgress(task, { id: task.id, type: 'progress', state: held.status, progress: held.progress });
       else if (held.kind === 'session_lost') await this.restartSession(task, held.progress);
@@ -728,6 +736,8 @@ export class DownloadManagerService {
   /** The platform no longer has a task. */
   private async lose(task: DownloadTask, onStartup: boolean): Promise<void> {
     if (task.status === 'ready') {
+      // Some of a book's files can outlive the one that went missing.
+      if (task.book) await this.transportOf(task).remove(task, this.cache.load().filter((t) => t.id !== task.id));
       this.cache.remove(task.id);
       return;
     }

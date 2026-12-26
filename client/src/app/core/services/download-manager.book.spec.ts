@@ -5,7 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MusicTrackRequest } from './audio-player/music-queue';
 import { DownloadManagerService } from './download-manager.service';
-import type { BookDownloadTarget } from './download-transport/files-download-transport';
+import { FilesDownloadTransport, type BookDownloadTarget } from './download-transport/files-download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { PushService } from './push.service';
 import { StreamingApiService } from './api/streaming-api.service';
@@ -259,5 +259,61 @@ describe('DownloadManagerService, book downloads', () => {
     books.remove.mockClear();
     await service.deleteDownload(failed);
     expect(books.remove).not.toHaveBeenCalled();
+  });
+
+  const ready: DownloadTask = {
+    id: 1, mediaId: 3, mediaFileId: 300, quality: 'epub', status: 'ready', progress: 100, createdAt: '',
+    book: { itemId: 30, family: 'text', format: 'epub', files: [] } as unknown as DownloadTask['book'],
+  };
+
+  it('keeps a ready book when the device store cannot be read', async () => {
+    const { service, books, saved } = setup([ready]);
+    books.has.mockRejectedValue(new Error('closed'));
+    await (service as unknown as { recover(): Promise<void> }).recover();
+    expect(saved().map((t) => t.status)).toEqual(['ready']);
+    expect(books.remove).not.toHaveBeenCalled();
+  });
+
+  it('a failed run keeps the EPUB a ready task of the same item uses', async () => {
+    const { service, books, saved, settled } = setup([ready]);
+    books.storeEpub.mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await service.retryDownload({ ...ready, id: 2, status: 'failed' });
+    await settled();
+    expect(saved().find((t) => t.id === 1)?.status).toBe('ready');
+    expect(books.storeEpub).toHaveBeenCalled();
+    expect(books.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps a downloaded audiobook whose files cannot be looked for', async () => {
+    const audio: DownloadTask = { ...ready, book: { itemId: 30, family: 'audio', format: 'm4b', files: [{ key: '30-0' }] } as unknown as DownloadTask['book'] };
+    const { service, books, saved } = setup([audio]);
+    const store = Object.assign(Object.create(OfflineBookStoreService.prototype), {
+      desktop: { fileUrl: () => Promise.reject(new Error('ipc')) },
+      cache: { scopeSuffix: () => 's' },
+    }) as OfflineBookStoreService;
+    books.has.mockImplementation((...args) => store.has(args[0] as never));
+    await (service as unknown as { recover(): Promise<void> }).recover();
+    expect(saved().map((t) => t.status)).toEqual(['ready']);
+    expect(books.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps a book asked for before a switch out of the next account list', async () => {
+    const { service, books, saved } = setup();
+    const cache = TestBed.inject(DownloadCacheService);
+    const restore = vi.fn();
+    cache.restore = restore;
+    let account = 'a';
+    cache.scopeSuffix = () => account;
+    const describe_ = vi.spyOn(TestBed.inject(FilesDownloadTransport), 'describe');
+    let answer!: (v: never) => void;
+    describe_.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const asked = service.createBookDownload({ mediaId: 3, itemId: 30, title: 'T', posterUrl: null } as never);
+    account = 'b';
+    answer({ book: { itemId: 30, files: [] }, mediaFileId: 300 } as never);
+    await asked;
+    expect(saved()).toEqual([]);
+    expect(restore).toHaveBeenCalledWith('a', expect.objectContaining({ mediaFileId: 300, status: 'failed' }));
+    expect(books.storeEpub).not.toHaveBeenCalled();
   });
 });

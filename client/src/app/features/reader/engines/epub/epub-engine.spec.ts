@@ -37,7 +37,7 @@ async function open(saved: unknown) {
       { provide: AudioPlayerService, useValue: {} },
       {
         provide: ReaderApiService,
-        useValue: { open: async () => ({ publication, positions }), release: () => undefined, loadProgress: async () => saved, saveProgress: vi.fn(), saveProgressOnExit },
+        useValue: { open: async () => ({ publication, positions }), release: () => undefined, loadProgress: async () => saved, stamp: (target: unknown, progress: unknown) => ({ target, progress }), queueProgress: () => undefined, saveProgress: vi.fn(), saveProgressOnExit },
       },
     ],
   });
@@ -83,6 +83,6 @@ describe('the reader on an epub', () => {
     nav.inst.listeners.positionChanged(positions[3]);
     fixture.componentInstance['s'].flushProgress();
     expect(saveProgressOnExit).toHaveBeenCalledTimes(1);
-    expect(saveProgressOnExit.mock.calls[0][1].progression).toBe(0.75);
+    expect(saveProgressOnExit.mock.calls[0][0].progress.progression).toBe(0.75);
   });
 });

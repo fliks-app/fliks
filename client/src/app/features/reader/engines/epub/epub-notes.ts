@@ -88,13 +88,14 @@ export class EpubNotes implements ReaderNotes {
       });
       this.list.update((list) => [...list, created]);
     } catch {
-      // The error interceptor has already told the reader.
+      // The reader has already been told.
     } finally {
       this.marking = false;
     }
   }
 
-  async highlight(colour: AnnotationColour, note: string, locator: Record<string, unknown>, excerpt: string): Promise<void> {
+  /** False when not saved: the caller keeps what was typed. */
+  async highlight(colour: AnnotationColour, note: string, locator: Record<string, unknown>, excerpt: string): Promise<boolean> {
     try {
       const created = await this.api.create(this.session.target().itemId, {
         kind: 'highlight',
@@ -104,8 +105,9 @@ export class EpubNotes implements ReaderNotes {
         excerpt,
       });
       this.list.update((list) => [...list, created]);
+      return true;
     } catch {
-      // The error interceptor has already told the reader.
+      return false;
     }
   }
 
@@ -118,7 +120,7 @@ export class EpubNotes implements ReaderNotes {
       const updated = await this.api.update(change.annotation.id, { note: change.note });
       this.list.update((list) => list.map((a) => (a.id === updated.id ? updated : a)));
     } catch {
-      // The error interceptor has already told the reader.
+      // The reader has already been told.
     }
   }
 
@@ -127,7 +129,7 @@ export class EpubNotes implements ReaderNotes {
       await this.api.remove(a.id);
       this.list.update((list) => list.filter((x) => x.id !== a.id));
     } catch {
-      // The error interceptor has already told the reader.
+      // The reader has already been told.
     }
   }
 

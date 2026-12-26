@@ -241,6 +241,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
   private sessionId: string | undefined;
   private hls: { destroy(): Promise<void> } | null = null;
+  private destroying: Promise<unknown> = Promise.resolve();
+  /** The element or Shaka gave up on the source: play reopens it. */
+  private broken = false;
+  private startAbort: AbortController | null = null;
   private beatTimer: ReturnType<typeof setInterval> | undefined;
   /** Sessions of earlier items, stopped once the next one's beat is taken. */
   private retiring: string[] = [];
@@ -379,7 +383,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   /** Starts the item, or resumes it when it is the one loaded; false when nothing was loaded (party, overtaken, failed). */
-  async play(req: AudioRequest, opts: { startAt?: number; paused?: boolean } = {}): Promise<boolean> {
+  async play(req: AudioRequest, opts: { startAt?: number; paused?: boolean; keepOnFailure?: boolean } = {}): Promise<boolean> {
     if (this.blockedByParty()) return false;
     if (this._track()?.itemId === req.itemId && this.info) {
       if (this.nativeOn ? !this._playing() : this.el()?.paused) this.toggle();
@@ -388,10 +392,11 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const generation = ++this.generation;
     this.endStage();
     await this.teardown(true);
+    if (generation !== this.generation) return false;
     this.leaveMusic();
     this._track.set(req);
     this._loading.set(true);
-    this._position.set(0);
+    this._position.set(opts.startAt ?? 0);
     this._duration.set(0);
     this._chapters.set([]);
     this._bookmarks.set(this.readBookmarks(req.itemId));
@@ -423,21 +428,26 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         : opened!;
       if (queued) info.startAtSeconds = queued.positionSeconds;
       if (opts.startAt !== undefined) info.startAtSeconds = opts.startAt;
+      const start = info.startAtSeconds ?? 0;
+      // Ahead of the info: from then on a beat publishes the position.
+      this._position.set(start);
       this.info = info;
       this.sessionId = info.sessionId;
       this.parts = local ? local.parts : this.partsOf(info);
       this._duration.set(info.durationSeconds ?? this.parts.reduce((s, p) => s + p.duration, 0));
       this._chapters.set(this.chaptersOf(info));
       this.setupMediaSession(req);
-      const start = info.startAtSeconds ?? 0;
       await this.load(start, opts.paused !== true);
       return true;
     } catch {
-      if (generation === this.generation) await this.close();
+      if (generation === this.generation) {
+        if (opts.keepOnFailure) this.markBroken();
+        else await this.close();
+      }
       return false;
     } finally {
       if (generation === this.generation) {
-        this.markStarting(opts.paused !== true);
+        this.markStarting(opts.paused !== true && !this.broken);
         this._loading.set(false);
       }
     }
@@ -632,6 +642,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** Plays the loaded track without going through the party. */
   playLoaded(): void {
     this.userPlays();
+    if (this.broken) return void this.reopen();
     if (this.castOut.active()) return this.castOut.play();
     if (this.nativeOn) return void this.nativeAudio!.play();
     void this.el()?.play().catch(() => undefined);
@@ -739,6 +750,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private async startMusic(req: MusicTrackRequest, autoplay = true, startAt = 0, toCast = autoplay, karaoke?: MusicSnapshot['karaoke']): Promise<boolean> {
     const generation = ++this.generation;
     await this.teardown(true);
+    if (generation !== this.generation) return false;
     this.dropHold();
     this._pitch.set(0);
     if (karaoke) {
@@ -787,11 +799,12 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       void this.refreshStems();
       return true;
     } catch {
-      if (generation === this.generation) await this.close();
+      // The queue stays: play retries, next moves on.
+      if (generation === this.generation) this.markBroken();
       return false;
     } finally {
       if (generation === this.generation) {
-        this.markStarting(autoplay);
+        this.markStarting(autoplay && !this.broken);
         this._loading.set(false);
       }
     }
@@ -834,7 +847,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const info = await this.castOut.load(req, play, startAt, () => generation === this.generation);
     if (info) this.outputItem = req.itemId;
     if (generation !== this.generation) return;
-    if (!info) return void (await this.close());
+    // The queue stays, as for a track that does not open here.
+    if (!info) throw new Error('cast load failed');
     this.info = info;
     this.sessionId = info.sessionId;
     this._duration.set(info.durationSeconds ?? req.durationSeconds ?? 0);
@@ -995,6 +1009,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private takeTrack(req: MusicTrackRequest, info: PlaybackInfoResponse): void {
     this.dropHold();
     this._pitch.set(0);
+    this.broken = false;
     this.info = info;
     this.sessionId = info.sessionId;
     this._track.set(this.audioOf(req));
@@ -1257,7 +1272,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.restoreStageMix();
     this.applyGains();
     await this.swapInfo(info);
-    await this.load(position, autoplay);
+    await this.loadSwapped(position, autoplay, generation);
     if (n === 0) void this.refreshStems();
   }
 
@@ -1266,6 +1281,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     await this.hls?.destroy().catch(() => undefined);
     this.hls = null;
     if (this.sessionId) void this.streaming.stopSession(this.sessionId).catch(() => undefined);
+    this.broken = false;
     this.info = info;
     this.sessionId = info.sessionId;
     this.parts = this.partsOf(info);
@@ -1279,12 +1295,20 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const position = this._position();
     const info = await this.openInfo(req.itemId, { startAt: position }, { rejectCopy: true }).catch(() => null);
     if (!info || generation !== this.generation || info.playMethod === 'DirectPlay') {
+      if (generation === this.generation) this.broken = true;
       if (info?.sessionId) void this.streaming.stopSession(info.sessionId).catch(() => undefined);
       return;
     }
     this.dropPreload();
     await this.swapInfo(info);
-    await this.load(position, true);
+    await this.loadSwapped(position, true, generation);
+  }
+
+  /** A stream that does not load leaves the track for play to open again. */
+  private async loadSwapped(position: number, autoplay: boolean, generation: number): Promise<void> {
+    await this.load(position, autoplay).catch(() => {
+      if (generation === this.generation) this.markBroken();
+    });
   }
 
   /** The file whose stems are ready for the playing track; they load only in a stem mode. */
@@ -1335,6 +1359,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   toggle(): void {
     if (this.routed({ type: 'toggle' })) return;
     this.userPlays();
+    if (this.broken) return void this.reopen();
     if (this.nativeOn) return void (this._playing() ? this.nativeAudio!.pause() : this.nativeAudio!.play());
     if (this.castOut.active()) return this.castOut.toggle();
     const el = this.el();
@@ -1360,6 +1385,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   async seekLocal(target: number): Promise<void> {
     this.endFade();
     this._ended.set(false);
+    // Nothing is loaded to move in: play reopens at this position, unknown without a duration.
+    if (this.broken) return void (this._duration() && (this._position.set(target), this.beat()));
     if (this.castOut.active()) {
       this._position.set(target);
       this.castOut.seek(target);
@@ -1500,7 +1527,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         this.onPlayState(false);
       }));
       el.addEventListener('ended', mine(() => void this.onEnded()));
-      el.addEventListener('error', mine(() => this.onError()));
+      el.addEventListener('error', () => (this.el() === el ? this.onError() : this.onStandbyError(el)));
       el.addEventListener('waiting', mine(() => this._buffering.set(true)));
       for (const e of ['play', 'pause', 'playing', 'waiting', 'seeking', 'seeked', 'ratechange', 'timeupdate'] as const) {
         el.addEventListener(e, mine(() => this.stems?.sync(el)));
@@ -1546,6 +1573,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** Puts the part holding `position` on the active element and starts it there. */
   private async load(position: number, autoplay: boolean): Promise<void> {
+    const generation = this.generation;
     const { index, local } = locate(this.parts, position);
     if (this.nativeAudio) {
       await this.loadNativeParts(index, local, this.autoplays(autoplay));
@@ -1565,6 +1593,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         this.startAt(el, position, autoplay);
       } else {
         await this.attachHls(el, part.url, position);
+        if (generation !== this.generation) return;
         if (this.autoplays(autoplay)) void el.play().catch(() => undefined);
       }
     }
@@ -1591,22 +1620,33 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   private startAt(el: HTMLAudioElement, seconds: number, autoplay: boolean): void {
     this.resumeSeek = true;
+    this.startAbort?.abort();
+    this.startAbort = new AbortController();
     el.addEventListener(
       'loadedmetadata',
       () => {
         if (seconds > 0 && this.resumeSeek) el.currentTime = seconds;
         if (this.autoplays(autoplay)) void el.play().catch(() => undefined);
       },
-      { once: true },
+      { once: true, signal: this.startAbort.signal },
     );
   }
 
   private async attachHls(el: HTMLAudioElement, url: string, position: number): Promise<void> {
+    const generation = this.generation;
     const shaka = (await import('shaka-player')).default;
     shaka.polyfill.installAll();
+    if (generation !== this.generation) return;
     const player = new shaka.Player();
-    await player.attach(el);
+    // Held before attaching, so a newer start destroys it.
     this.hls = player;
+    await player.attach(el);
+    player.addEventListener('error', (e) => {
+      const { detail } = e as unknown as { detail: { severity: number } };
+      if (this.hls !== player || detail.severity !== shaka.util.Error.Severity.CRITICAL) return;
+      el.pause();
+      this.onError();
+    });
     await player.load(url, position > 0 ? position : undefined);
   }
 
@@ -1883,6 +1923,35 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._loading.set(false);
     this.markStarting(false);
     if (this.info?.playMethod === 'DirectPlay' && this._musicMode()) void this.reopenTranscoded();
+    else this.broken = true;
+  }
+
+  private markBroken(): void {
+    this.broken = true;
+    this._playing.set(false);
+  }
+
+  /** A new session at the same position. */
+  private async reopen(): Promise<void> {
+    const position = this._position();
+    if (this._musicMode()) {
+      const req = this.mq.current;
+      if (req) await this.startMusic(req, true, position);
+      return;
+    }
+    const req = this._track();
+    if (!req) return;
+    // play() only toggles an item that still has its info.
+    this.info = null;
+    await this.play(req, { startAt: position, keepOnFailure: true });
+  }
+
+  /** The buffered source failed: the end of the current one opens it afresh. */
+  private onStandbyError(el: HTMLAudioElement): void {
+    if (!this.pre) return void el.removeAttribute('src');
+    const tried = this.preTried;
+    this.dropPreload();
+    this.preTried = tried;
   }
 
   /** A play or pause key: a party hears it as a toggle, and only when it changes something. */
@@ -2020,8 +2089,13 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     }
     this.dropPreload();
     this.dropStems();
-    await this.hls?.destroy().catch(() => undefined);
+    this.startAbort?.abort();
+    this.broken = false;
+    const hls = this.hls;
     this.hls = null;
+    // Chained: a second start waits for the player still detaching from the element.
+    this.destroying = this.destroying.then(() => hls?.destroy()).catch(() => undefined);
+    await this.destroying;
     for (const e of this.els) {
       e.pause();
       e.removeAttribute('src');

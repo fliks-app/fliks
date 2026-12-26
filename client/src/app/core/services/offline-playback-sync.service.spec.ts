@@ -117,6 +117,13 @@ describe('OfflinePlaybackSyncService', () => {
     expect(svc.resumePositionFor(7)?.positionSeconds).toBe(30);
   });
 
+  it('keeps the newer resume point when an earlier save is accepted late', () => {
+    const { svc } = setup();
+    svc.record({ ...update(50), updatedAt: 2000 });
+    svc.record({ ...update(10), updatedAt: 1000 });
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(50);
+  });
+
   it('drops resume points read for the account that was left', async () => {
     const { svc, account, getContinueWatching } = setup({ downloads });
     let answer!: (items: object[]) => void;

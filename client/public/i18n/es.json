@@ -5899,6 +5899,7 @@
     "image": "Imagen"
   },
   "reader": {
+    "not_saved_offline": "Sin conexión: no guardado",
     "back": "Volver",
     "contents": "Índice",
     "contents_short": "Índice",

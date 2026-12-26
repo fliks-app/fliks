@@ -10,6 +10,7 @@ import {
   input,
   model,
   output,
+  untracked,
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -104,7 +105,18 @@ export class ReaderSidebarComponent implements OnDestroy {
     groupByChapter(this.bookmarks(), this.tocRows()),
   );
 
+  /** The note handed over for saving. */
+  private sent: { id: number; note: string } | null = null;
+
   constructor() {
+    // The field closes once the list shows the note: one not saved stays typed.
+    effect(() => {
+      const list = this.annotations();
+      const sent = this.sent;
+      if (!sent || !list.some((a) => a.id === sent.id && a.note === sent.note)) return;
+      this.sent = null;
+      if (untracked(this.editing) === sent.id) this.editing.set(null);
+    });
     // The panel opens with a control focused: the search field on its tab, else the selected tab.
     effect(() => {
       const search = this.tab() === 'search';
@@ -148,9 +160,10 @@ export class ReaderSidebarComponent implements OnDestroy {
   }
 
   protected commit(a: Annotation, value: string): void {
-    this.editing.set(null);
     const note = value.trim();
-    if (note !== a.note) this.saveNote.emit({ annotation: a, note });
+    if (note === a.note) return this.editing.set(null);
+    this.sent = { id: a.id, note };
+    this.saveNote.emit({ annotation: a, note });
   }
 
   /** Saves a note still being typed; the owner calls it before the panel goes, as no blur follows a removal. */
@@ -166,7 +179,7 @@ export class ReaderSidebarComponent implements OnDestroy {
     const a = this.annotations().find((x) => x.id === this.editing());
     const field = this.host.nativeElement.querySelector('textarea');
     const note = field?.value.trim();
-    if (a && note != null && note !== a.note) {
+    if (a && note != null && note !== a.note && !(this.sent?.id === a.id && this.sent.note === note)) {
       this.editing.set(null);
       void this.session?.engine()?.notes?.save({ annotation: a, note });
     }
