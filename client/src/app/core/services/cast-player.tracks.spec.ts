@@ -560,6 +560,37 @@ describe('cast start before its first LOAD lands', () => {
       expect(svc.hasMedia()).toBe(false);
     });
 
+    it.each([
+      ['lands', () => Promise.resolve()],
+      ['fails', () => Promise.reject(new Error('LOAD_FAILED'))],
+    ])('stops the first of two LOADs in flight when it lands and the second %s', async (_name, second) => {
+      const { svc, cast, streamingApi } = setup();
+      const settle: ((p: Promise<void>) => void)[] = [];
+      cast.loadMedia.mockImplementation(() => new Promise<void>((r) => settle.push(r)));
+      svc.startCast({ ...base, subtitles: [], activeSubtitleId: null });
+      const loads: Promise<string>[] = [];
+      for (const sessionId of ['a', 'b']) {
+        streamingApi.getPlaybackInfo.mockResolvedValueOnce({ playMethod: 'Transcode', playUrl: '', sessionId, qualities: [] });
+        loads.push(svc.reloadCastStream(0, true, '1080p'));
+        await vi.waitFor(() => expect(settle).toHaveLength(loads.length));
+      }
+      svc.stop();
+      cast.stop.mockClear();
+
+      cast.loadPending.mockReturnValue(true);
+      cast.receiverMedia.set({ mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, sid: 'a', userId: 1 });
+      TestBed.tick();
+      settle[0](Promise.resolve());
+      await loads[0];
+      expect(cast.stop).not.toHaveBeenCalled();
+      expect(svc.hasMedia()).toBe(false);
+
+      cast.loadPending.mockReturnValue(false);
+      settle[1](second());
+      expect(await loads[1]).toBe('superseded');
+      expect(cast.stop).toHaveBeenCalledTimes(1);
+    });
+
     it('leaves the receiver to a newer load, and to another sender', async () => {
       const newer = await stopped();
       newer.svc.startCast({ ...base, subtitles: [], activeSubtitleId: null });

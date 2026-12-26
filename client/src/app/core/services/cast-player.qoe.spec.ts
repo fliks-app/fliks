@@ -85,6 +85,7 @@ describe('CastPlayerService reporting without the player page', () => {
     const order: string[] = [];
     const self = {
       reloads: { begin: vi.fn() },
+      loadingSids: new Set(),
       reloading: { set: vi.fn() },
       disconnectGrace: null,
       liveSessionId: () => 's',

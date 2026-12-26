@@ -676,6 +676,19 @@ describe('PlayerComponent startup pause', () => {
     expect(h.engine.play).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [100.4, true],
+    [99.6, true],
+    [60, false],
+  ])('a party idling at %s s of a finished 100 s film leaves it ended: %s', async (at, ended) => {
+    const h = await createHarness();
+    h.state.duration.set(100);
+    h.engine.currentTime = 100;
+    h.state.ended.set(true);
+    h.component.localOutput.seek(at);
+    expect(h.state.ended()).toBe(ended);
+  });
+
   it('replays from the start on play after a natural end', async () => {
     const h = await createHarness();
     h.state.duration.set(1000);

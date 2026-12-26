@@ -2139,7 +2139,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private seekInternal(t: number) {
     if (this.engine) {
       this.heartbeat.releaseWatched();
-      this.state.ended.set(false);
+      // A party idles at its estimate of the end: seeking there is no way back into the item.
+      if (t < this.duration() - 1) this.state.ended.set(false);
       // Lock before seeking so `timeUpdate` events still reporting the OLD position can't bounce the bar back;
       // `state.currentTime.set(t)` pins it at the target until `awaitSeekUnlock` releases.
       this.state.seekLocked.set(true);

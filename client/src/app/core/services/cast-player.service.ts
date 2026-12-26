@@ -508,7 +508,7 @@ export class CastPlayerService {
 
   private followReceiver(data: Record<string, unknown> | null): void {
     if (!data || !this.cast.isConnected() || this.reloading()) return;
-    if (this.strandedSid && data['sid'] === this.strandedSid) return this.stopStranded();
+    if (this.strandedSids.has(data['sid'] as string)) return this.stopStranded();
     // A music track (its LOAD carries an `itemId`) belongs to the audio player.
     if (typeof data['mediaFileId'] !== 'number' || typeof data['mediaId'] !== 'number' || typeof data['itemId'] === 'number') {
       if (this.hasMedia()) this.clear();
@@ -520,7 +520,7 @@ export class CastPlayerService {
   /** Never while another LOAD is on its way, a music one included: it replaces the stranded media by itself. */
   private stopStranded(): void {
     if (!this.reloads.isCurrent(this.clearedAt) || this.cast.loadPending()) return;
-    if (this.cast.receiverPlaysSession(this.strandedSid)) this.cast.stop();
+    if ([...this.strandedSids].some((sid) => this.cast.receiverPlaysSession(sid))) this.cast.stop();
   }
 
   private restore(s: VideoCastState): void {
@@ -567,7 +567,7 @@ export class CastPlayerService {
     this.clearedAt = this.reloads.begin();
     this.reloading.set(false);
     this.currentLoad = null;
-    this.strandedSid = this.loadingSid ?? this.strandedSid;
+    for (const sid of this.loadingSids) this.strandedSids.add(sid);
     if (this.disconnectGrace) {
       clearTimeout(this.disconnectGrace);
       this.disconnectGrace = null;
@@ -666,10 +666,10 @@ export class CastPlayerService {
   private startsPlaying = true;
   /** The newest reload, whose outcome also stands for the ones it superseded; null once media is cleared. */
   currentLoad: Promise<LoadResult> | null = null;
-  /** The session of a LOAD sent and not answered yet. */
-  private loadingSid: string | null = null;
-  /** A session ended while its LOAD was in flight: the receiver may still start it, and must not keep it. */
-  private strandedSid: string | null = null;
+  /** The sessions of the LOADs sent and not answered yet. */
+  private readonly loadingSids = new Set<string>();
+  /** Sessions ended while their LOAD was in flight: the receiver may still start them, and must not keep them. */
+  private readonly strandedSids = new Set<string>();
   /** The token of the last {@link clear}: current while nothing was loaded since. */
   private clearedAt = 0;
 
@@ -852,7 +852,8 @@ export class CastPlayerService {
       }),
     });
 
-    const sid = (this.loadingSid = pi.sessionId ?? null);
+    const sid = pi.sessionId;
+    if (sid) this.loadingSids.add(sid);
     // One retry: a rejoined receiver may still hold a dead sender's media session and refuse
     // the first LOAD. Skipped when disconnected.
     try {
@@ -866,10 +867,7 @@ export class CastPlayerService {
         if (!this.reloads.isCurrent(token)) return 'superseded';
         await load();
       }
-      if (!this.reloads.isCurrent(token)) {
-        this.stopStranded();
-        return 'superseded';
-      }
+      if (!this.reloads.isCurrent(token)) return 'superseded';
       this.landed = true;
       return 'done';
     } catch (err) {
@@ -879,7 +877,8 @@ export class CastPlayerService {
       this.toast.error(this.translate.instant('cast.error.load_failed'));
       return 'refused';
     } finally {
-      if (this.loadingSid === sid) this.loadingSid = null;
+      if (sid) this.loadingSids.delete(sid);
+      this.stopStranded();
     }
   }
 
