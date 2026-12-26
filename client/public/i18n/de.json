@@ -5899,6 +5899,7 @@
     "image": "Bild"
   },
   "reader": {
+    "not_saved_offline": "Offline: nicht gespeichert",
     "back": "Zurück",
     "contents": "Inhaltsverzeichnis",
     "contents_short": "Inhalt",

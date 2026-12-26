@@ -85,7 +85,6 @@ export class OfflineBookStoreService {
     const urls = [...new Set([...(json['readingOrder'] ?? []), ...(json['resources'] ?? []), ...(json['links'] ?? [])]
       .filter((l) => l.href && !l.templated)
       .map((l) => new URL(l.href!, manifestUrl).href.split('#')[0]))].filter((u) => u !== manifestUrl);
-    await this.put(this.key(manifestUrl), manifest, signal);
     let bytes = manifest.size;
     bytes += await this.storeAnnotations(itemId, signal);
     let done = 0;
@@ -99,6 +98,8 @@ export class OfflineBookStoreService {
         }),
       );
     }
+    // Written last: it alone says the book is on the device.
+    await this.put(this.key(manifestUrl), manifest, signal);
     return bytes;
   }
 
@@ -219,12 +220,26 @@ export class OfflineBookStoreService {
     }
   }
 
+  /** Rejects when the store cannot be read, which says nothing about the book. */
   async has(book: OfflineBook): Promise<boolean> {
-    if (book.family === 'text' && book.format === 'epub') return !!(await this.get(this.key(this.manifestUrl(book.itemId))).catch(() => null));
+    if (book.family === 'text' && book.format === 'epub') return !!(await this.get(this.key(this.manifestUrl(book.itemId))));
     for (const f of book.files) {
-      if (this.onDisk(book) ? !(await this.fileUrl(book, f.key)) : !(await this.get(this.fileKey(f.key)).catch(() => null))) return false;
+      if (this.onDisk(book) ? !(await this.hasOnDisk(f.key)) : !(await this.get(this.fileKey(f.key)))) return false;
     }
     return true;
+  }
+
+  private async hasOnDisk(key: string): Promise<boolean> {
+    if (this.desktop) return !!(await this.desktop.fileUrl(this.diskName(key)));
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    try {
+      await Filesystem.stat({ path: this.path(key), directory: Directory.Data });
+      return true;
+    } catch (e) {
+      // The plugin's "does not exist"; any other error says nothing about the file.
+      if ((e as { code?: string }).code === 'OS-PLUG-FILE-0008') return false;
+      throw e;
+    }
   }
 
   async remove(book: OfflineBook): Promise<void> {
@@ -305,21 +320,36 @@ export class OfflineBookStoreService {
     }
   }
 
+  /** A failed or dropped connection is forgotten, so the next call reopens. */
   private open(): Promise<IDBDatabase> {
     return (this.db ??= new Promise((resolve, reject) => {
       const r = indexedDB.open(DB, 1);
       r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      r.onsuccess = () => {
+        r.result.onclose = () => (this.db = null);
+        resolve(r.result);
+      };
+      r.onerror = () => {
+        this.db = null;
+        reject(r.error);
+      };
     }));
   }
 
   private async tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await this.open();
+    let transaction: IDBTransaction;
+    try {
+      transaction = db.transaction(STORE, mode);
+    } catch (e) {
+      this.db = null;
+      throw e;
+    }
     return new Promise((resolve, reject) => {
-      const r = run(db.transaction(STORE, mode).objectStore(STORE));
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
+      const r = run(transaction.objectStore(STORE));
+      // A write can still fail at commit, after its request succeeded.
+      transaction.oncomplete = () => resolve(r.result);
+      transaction.onabort = () => reject(transaction.error ?? r.error);
     });
   }
 

@@ -55,6 +55,20 @@ describe('ReaderSidebarComponent', () => {
     expect(saved).toEqual([{ annotation: note, note: 'typed' }]);
   });
 
+  it('keeps the field and the typed text until the list shows the note saved', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[aria-label="reader.edit_note"]')!.click();
+    await fixture.whenStable();
+    el.querySelector('textarea')!.value = 'typed';
+    fixture.componentInstance.flushNote();
+    await fixture.whenStable();
+    expect(el.querySelector('textarea')?.value).toBe('typed');
+    fixture.componentRef.setInput('annotations', [{ ...note, note: 'typed' }]);
+    await fixture.whenStable();
+    expect(el.querySelector('textarea')).toBeNull();
+  });
+
   it('has nothing to flush when no note is open', async () => {
     const fixture = await open();
     const saved: unknown[] = [];

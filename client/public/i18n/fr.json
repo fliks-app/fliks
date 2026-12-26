@@ -5899,6 +5899,7 @@
     "image": "Image"
   },
   "reader": {
+    "not_saved_offline": "Hors ligne : non enregistré",
     "back": "Retour",
     "contents": "Table des matières",
     "contents_short": "Sommaire",

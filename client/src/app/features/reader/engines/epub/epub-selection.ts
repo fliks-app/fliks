@@ -108,16 +108,21 @@ export class EpubSelectionComponent {
     this.writing.set(false);
   }
 
-  protected highlight(colour: AnnotationColour, note = ''): void {
+  private saving = false;
+
+  protected async highlight(colour: AnnotationColour, note = ''): Promise<void> {
     const sel = this.selection();
-    if (!sel) return;
-    this.dismiss(true);
-    void this.notes.highlight(colour, note, sel.locator, sel.text);
+    if (!sel || this.saving) return;
+    this.saving = true;
+    const saved = await this.notes.highlight(colour, note, sel.locator, sel.text);
+    this.saving = false;
+    // Not saved: the toolbar and the typed note stay.
+    if (saved && this.selection() === sel) this.dismiss(true);
   }
 
   protected saveDraft(e: Event): void {
     const note = (e.target as HTMLFormElement).querySelector('textarea')?.value.trim() ?? '';
-    this.highlight('yellow', note);
+    void this.highlight('yellow', note);
   }
 
   protected async copy(): Promise<void> {

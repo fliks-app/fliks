@@ -24,6 +24,13 @@ export interface ReaderProgress {
   locator: Record<string, unknown>;
 }
 
+export interface ProgressSave {
+  target: ReaderTarget;
+  progress: ReaderProgress;
+  at: number;
+  owner: string;
+}
+
 export interface OpenedPublication {
   publication: Publication;
   positions: Locator[];
@@ -86,30 +93,41 @@ export class ReaderApiService {
     ).catch(local);
   }
 
-  /** A text beat names the item and carries no time; the server finishes the item at 0.99. One the server does not take is replayed once it answers. */
-  async saveProgress(t: ReaderTarget, p: ReaderProgress): Promise<void> {
-    const saved = { mediaId: t.mediaId, mediaFileId: t.fileId, itemId: t.itemId, positionSeconds: 0, durationSeconds: 0, extra: { ...p } };
-    if (!this.network.isOnline()) return void this.sync.queue(saved);
-    const owner = this.sync.owner();
-    try {
-      await firstValueFrom(
-        this.http.put<void>(`/api/playback/media/${t.mediaId}/state`, { positionSeconds: 0, durationSeconds: 0, mediaFileId: t.fileId, itemId: t.itemId, sseConnectionId: this.sse.connectionId(), ...p }, { context: silent() }),
-      );
-      this.sync.record(saved, owner);
-    } catch {
-      this.sync.queue(saved, owner);
-    }
+  /** A report dated, and given to its account, when the page was read. */
+  stamp(target: ReaderTarget, progress: ReaderProgress): ProgressSave {
+    return { target, progress, at: Date.now(), owner: this.sync.owner() };
+  }
+
+  /** Queued on the device before anything is sent: a hung or killed request loses nothing. */
+  queueProgress(s: ProgressSave): void {
+    this.sync.queue(this.entry(s), s.owner, false);
+  }
+
+  /** A text beat names the item and carries no time; the server finishes the item at 0.99. A queued one it does not take is replayed later. */
+  async saveProgress(s: ProgressSave): Promise<void> {
+    if (!this.network.isOnline() || s.owner !== this.sync.owner()) return;
+    await firstValueFrom(this.http.put<void>(`/api/playback/media/${s.target.mediaId}/state`, this.beat(s), { context: silent() }));
+    this.sync.record(this.entry(s), s.owner);
   }
 
   /** A save for a page going away: a keepalive request outlives the unload, which an HttpClient call does not. */
-  saveProgressOnExit(t: ReaderTarget, p: ReaderProgress): void {
-    const saved = { mediaId: t.mediaId, mediaFileId: t.fileId, itemId: t.itemId, positionSeconds: 0, durationSeconds: 0, extra: { ...p } };
-    if (!this.network.isOnline()) return void this.sync.queue(saved);
-    const owner = this.sync.owner();
-    const { url, init } = this.streaming.positionRequest(t.mediaId);
-    fetch(url, { ...init, body: JSON.stringify({ positionSeconds: 0, durationSeconds: 0, mediaFileId: t.fileId, itemId: t.itemId, sseConnectionId: this.sse.connectionId(), ...p }) })
-      .then((r) => (r.ok ? this.sync.record(saved, owner) : this.sync.queue(saved, owner)))
-      .catch(() => this.sync.queue(saved, owner));
+  saveProgressOnExit(s: ProgressSave): void {
+    this.queueProgress(s);
+    if (!this.network.isOnline() || s.owner !== this.sync.owner()) return;
+    const { url, init } = this.streaming.positionRequest(s.target.mediaId);
+    fetch(url, { ...init, body: JSON.stringify(this.beat(s)) })
+      .then((r) => {
+        if (r.ok) this.sync.record(this.entry(s), s.owner);
+      })
+      .catch(() => undefined);
+  }
+
+  private entry({ target, progress, at }: ProgressSave) {
+    return { mediaId: target.mediaId, mediaFileId: target.fileId, itemId: target.itemId, positionSeconds: 0, durationSeconds: 0, extra: { ...progress }, updatedAt: at };
+  }
+
+  private beat({ target, progress }: ProgressSave) {
+    return { positionSeconds: 0, durationSeconds: 0, mediaFileId: target.fileId, itemId: target.itemId, sseConnectionId: this.sse.connectionId(), ...progress };
   }
 
   /** The toolkit's own fetches: a stored resource of a downloaded book, else the network with the app's credentials. */

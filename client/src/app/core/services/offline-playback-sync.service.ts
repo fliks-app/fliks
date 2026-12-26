@@ -125,8 +125,8 @@ export class OfflinePlaybackSyncService {
     return this.scope.suffix();
   }
 
-  /** Record a position the server hasn't got, and try to hand it over. */
-  queue(update: Omit<PendingUpdate, 'updatedAt'>, owner = this.owner()) {
+  /** Record a position the server hasn't got; `send` is false when the caller makes the request itself. */
+  queue(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }, owner = this.owner(), send = true) {
     const key = entryKey(update.mediaId, update.episodeId ?? undefined, update.itemId);
     const prev = this.pendingOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
     const entry = this.record(update, owner);
@@ -138,7 +138,8 @@ export class OfflinePlaybackSyncService {
     next.push(entry);
     this.setPending(next, owner);
 
-    if (this.network.isOnline()) void this.flush();
+    // Not for another account: the current one's queue could go out before its cookie is in place.
+    if (send && owner === this.owner() && this.network.isOnline()) void this.flush();
   }
 
   /** Note a position the server already accepted: not a sync candidate, only keeps resume points usable offline. */
@@ -150,11 +151,15 @@ export class OfflinePlaybackSyncService {
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
     const known = owner === this.owner() ? [...untracked(this.lastKnown).values()] : this.read(LAST_KNOWN_KEY, owner);
-    const kept = known.filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
-    kept.push(entry);
-    // Oldest first, so the cap drops the least recently played.
-    kept.sort((a, b) => a.updatedAt - b.updatedAt);
-    this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX), owner);
+    const same = (p: PendingUpdate) => entryKey(p.mediaId, p.episodeId, p.itemId) === key;
+    // An answer can come back after a later page was saved: it does not take the resume point back.
+    if (!known.some((p) => same(p) && p.updatedAt > entry.updatedAt)) {
+      const kept = known.filter((p) => !same(p));
+      kept.push(entry);
+      // Oldest first, so the cap drops the least recently played.
+      kept.sort((a, b) => a.updatedAt - b.updatedAt);
+      this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX), owner);
+    }
     // The server has this position: an older queued one would overwrite it on reopen.
     const pending = this.pendingOf(owner);
     const rest = pending.filter(

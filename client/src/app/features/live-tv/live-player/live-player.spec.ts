@@ -16,6 +16,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { SseService } from '../../../core/services/sse.service';
 import { SessionSyncService } from '../../../core/services/session-sync.service';
 import { ControlsVisibilityService } from '../../player/controls/controls-visibility';
+import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 
 function makeSession(id: string, channelId: number): PlaySession {
   return {
@@ -97,6 +98,7 @@ function createComponent(overrides: Record<string, unknown> = {}) {
       { provide: SseService, useFactory: () => { const events = new Subject(); return { events, on: (type: string) => events.pipe(filter((e) => (e as { type: string }).type === type)) }; } },
       { provide: LiveTvRecordingsService, useValue: { supported: () => false, buttonFor: () => ({ recorded: false }) } },
       ControlsVisibilityService,
+      { provide: AudioPlayerService, useValue: { close: vi.fn(async () => {}) } },
     ],
   });
 
@@ -175,6 +177,16 @@ describe('LivePlayerComponent — concurrent tune()', () => {
     expect(stopCalls).toEqual(['s5', 's30']);
     expect(component.loadIntoEngine).not.toHaveBeenCalled();
     expect(component.session()).toBeNull();
+  });
+});
+
+describe('LivePlayerComponent, other playback', () => {
+  it('stops the music when a channel opens', () => {
+    const { component } = createComponent();
+    component.bootstrap = vi.fn(async () => {});
+    component.ngOnInit();
+    expect(TestBed.inject(AudioPlayerService).close).toHaveBeenCalled();
+    component.ngOnDestroy();
   });
 });
 

@@ -70,7 +70,7 @@ describe('AudioPlayerService', () => {
         { provide: MusicCastOutput, useValue: { attach: () => () => {}, active: signal(false), isConnected: signal(false), hasNext: () => false, dropNext: () => {}, clearStems: () => {}, stop: () => {}, release: () => {} } },
         { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}), engineTraits: () => traits } },
         { provide: MediaService, useValue: {} },
-        { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u } },
+        { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u, serverUrl: () => '' } },
         { provide: StorageScopeService, useValue: { scope: () => 's', suffix: () => 's', canPersist: () => true } },
       ],
     });
@@ -185,5 +185,45 @@ describe('AudioPlayerService', () => {
     await audio.close();
     expect(stopSession).toHaveBeenCalledWith('sid');
     expect(audio.track()).toBeNull();
+  });
+
+  const element = (a: AudioPlayerService) => (a as unknown as { els: HTMLAudioElement[] }).els[0];
+
+  it('publishes the resume point from the first beat', async () => {
+    updatePlaybackState.mockClear();
+    getItemPlaybackInfo.mockResolvedValue({ ...info, startAtSeconds: 8 });
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.play(req);
+    TestBed.tick();
+    await audio.close();
+    expect(updatePlaybackState).toHaveBeenCalled();
+    expect(updatePlaybackState.mock.calls.filter((c) => c[1].positionSeconds !== 8)).toEqual([]);
+  });
+
+  it('never applies the resume point of an unfinished load to the next item', async () => {
+    getItemPlaybackInfo.mockResolvedValueOnce({ ...info, startAtSeconds: 8 });
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.play(req);
+    await audio.play({ ...req, itemId: 6 });
+    element(audio).dispatchEvent(new Event('loadedmetadata'));
+    expect(element(audio).currentTime).toBe(0);
+  });
+
+  it('reopens a failed source on play, and keeps the place while that fails too', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.play(req);
+    await audio.seek(15);
+    element(audio).dispatchEvent(new Event('error'));
+    getItemPlaybackInfo.mockClear();
+    getItemPlaybackInfo.mockRejectedValueOnce(new Error('down'));
+    for (const calls of [1, 2]) {
+      audio.toggle();
+      await new Promise((r) => setTimeout(r));
+      expect(getItemPlaybackInfo).toHaveBeenCalledTimes(calls);
+      expect(audio.track()?.itemId).toBe(5);
+      // Nothing to seek in while the reopen failed.
+      if (calls === 1) await audio.seek(20);
+      expect(audio.position()).toBe(15);
+    }
   });
 });

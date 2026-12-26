@@ -65,6 +65,7 @@ import {
 import { programmeProgressPercent } from '../programme-progress';
 import { LiveTvRecordingsService } from '../../../core/services/live-tv-recordings.service';
 import { SseService } from '../../../core/services/sse.service';
+import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { PlayerScreen } from '../../player/player-screen';
 import { playerKeyAction, type MediaKeyAction } from '../../player/player-keymap';
 import { PlayerSettingsService } from '../../../core/services/player-settings.service';
@@ -110,6 +111,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly recordings = inject(LiveTvRecordingsService);
   private readonly sse = inject(SseService);
+  private readonly audioPlayer = inject(AudioPlayerService);
   /** Every session this channel was given: the event may name one a recovery already replaced. */
   private readonly ownSessions = new Set<string>();
   /** Only the viewer tunes again after a recording took the channel. */
@@ -305,6 +307,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   private engineCreation: Promise<PlaybackEngine> | null = null;
 
   ngOnInit(): void {
+    void this.audioPlayer.close();
     this.sse
       .on('livetv.session.ended')
       .pipe(takeUntilDestroyed(this.destroyRef))

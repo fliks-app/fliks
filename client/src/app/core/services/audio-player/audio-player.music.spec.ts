@@ -37,6 +37,20 @@ const track = (id: number, extra: Partial<MusicTrackRequest> = {}): MusicTrackRe
 
 const partyRouter = signal<((c: never, p: string) => boolean) | null>(null);
 
+const shaka = vi.hoisted(() => ({ attach: vi.fn(async () => {}), load: vi.fn(async () => {}) }));
+vi.mock('shaka-player', () => ({
+  default: {
+    polyfill: { installAll: () => undefined },
+    util: { Error: { Severity: { CRITICAL: 2 } } },
+    Player: class {
+      attach = shaka.attach;
+      load = shaka.load;
+      addEventListener = () => undefined;
+      destroy = async () => undefined;
+    },
+  },
+}));
+
 describe('AudioPlayerService music mode', () => {
   const getItemPlaybackInfo = vi.fn();
   const updatePlaybackState = vi.fn();
@@ -296,6 +310,66 @@ describe('AudioPlayerService music mode', () => {
     expect(audio.uiTrack()?.itemId).toBe(2);
     await vi.waitFor(() => expect(audio.track()?.itemId).toBe(2));
     expect(audio.uiTrack()).toBe(audio.track());
+  });
+
+  const hlsInfo = (itemId: number) => ({
+    playMethod: 'Transcode',
+    playUrl: `/h/${itemId}`,
+    mediaFileId: itemId * 10,
+    sessionId: `hls${itemId}`,
+    durationSeconds: 100,
+    parts: [{ index: 0, playUrl: `/h/${itemId}`, offsetS: 0, durationS: 100, contentType: 'application/vnd.apple.mpegurl' }],
+  });
+
+  it('plays nothing for a start overtaken while its stream attaches', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    let attached!: () => void;
+    shaka.attach.mockClear();
+    shaka.attach.mockImplementationOnce(() => new Promise<void>((r) => (attached = r)));
+    getItemPlaybackInfo.mockResolvedValueOnce(hlsInfo(1));
+    const first = audio.playTracks([track(1)]);
+    await vi.waitFor(() => expect(shaka.attach).toHaveBeenCalled());
+    await audio.playTracks([track(2)]);
+    attached();
+    await first;
+    expect(els(audio)[0].getAttribute('src')).toBe('/s/2');
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it('opens the track again when its new key does not load', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.playTracks([track(1)]);
+    getItemPlaybackInfo.mockResolvedValueOnce(hlsInfo(1));
+    shaka.load.mockRejectedValueOnce(new Error('unreadable'));
+    await audio.setPitch(2);
+    getItemPlaybackInfo.mockClear();
+    audio.toggle();
+    await vi.waitFor(() => expect(getItemPlaybackInfo).toHaveBeenCalled());
+  });
+
+  it('plays a preloaded track normally after the one before it broke', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.playTracks([track(1), track(2)]);
+    const [a, b] = els(audio);
+    a.dispatchEvent(new Event('play'));
+    a.currentTime = 90;
+    a.dispatchEvent(new Event('timeupdate'));
+    await vi.waitFor(() => expect(b.getAttribute('src')).toBe('/s/2'));
+    (audio as unknown as { broken: boolean }).broken = true;
+    await audio.next();
+    await vi.waitFor(() => expect(audio.track()?.itemId).toBe(2));
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    audio.toggle();
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the queue when the receiver cannot open a track', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    castOut.isConnected.set(true);
+    castLoad.mockResolvedValue(null);
+    await audio.playTracks([track(1), track(2)]);
+    expect(audio.track()?.itemId).toBe(1);
+    expect(audio.queue().length).toBe(2);
   });
 
   it('preloads the next track near the end and starts it on the standby element at ended', async () => {
@@ -1311,5 +1385,51 @@ describe('AudioPlayerService music mode', () => {
       expect(audio.queueIndex()).toBe(1);
       expect(getItemPlaybackInfo).not.toHaveBeenCalled();
     });
+  });
+
+  it('keeps the queue when a track cannot open, and play retries it', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.playTracks([track(1), track(2), track(3)]);
+    getItemPlaybackInfo.mockClear();
+    getItemPlaybackInfo.mockRejectedValueOnce(new Error('gone'));
+    for (const calls of [1, 2]) {
+      if (calls === 1) audio.next();
+      else audio.toggle();
+      await new Promise((r) => setTimeout(r));
+      expect(getItemPlaybackInfo).toHaveBeenCalledTimes(calls);
+      expect(audio.queue().length).toBe(3);
+      expect(audio.track()?.itemId).toBe(2);
+    }
+  });
+
+  it('opens a preloaded track again when its source failed to load', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.playTracks([track(1), track(2)]);
+    const [a, b] = els(audio);
+    a.currentTime = 90;
+    a.dispatchEvent(new Event('timeupdate'));
+    await vi.waitFor(() => expect(b.getAttribute('src')).toBe('/s/2'));
+    getItemPlaybackInfo.mockClear();
+    b.dispatchEvent(new Event('error'));
+    a.dispatchEvent(new Event('ended'));
+    await vi.waitFor(() => expect(getItemPlaybackInfo).toHaveBeenCalledWith(2, {}, { startAt: 0 }));
+  });
+
+  it('plays the last of two starts that overtake a player still detaching', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.playTracks([track(1), track(2), track(3)]);
+    let release!: () => void;
+    const destroy = vi.fn(() => new Promise<void>((r) => (release = r)));
+    (audio as unknown as { hls: unknown }).hls = { destroy };
+    getItemPlaybackInfo.mockClear();
+    audio.next();
+    audio.next();
+    await new Promise((r) => setTimeout(r));
+    expect(getItemPlaybackInfo).not.toHaveBeenCalled();
+    release();
+    await new Promise((r) => setTimeout(r));
+    expect(getItemPlaybackInfo.mock.calls.map((c) => c[0])).toEqual([3]);
+    expect([audio.track()?.itemId, (audio as unknown as { info: { sessionId: string } }).info.sessionId]).toEqual([3, 'sid3']);
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });
