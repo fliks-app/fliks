@@ -17,6 +17,7 @@ import { SelectFieldComponent } from '../../shared/components/forms/select-field
 import { LoadFailedComponent } from '../../shared/components/load-failed/load-failed';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
+import { formatRelativeTime } from '../../core/utils/relative-time';
 
 @Component({
   selector: 'app-pending-requests',
@@ -155,14 +156,7 @@ export class PendingRequestsComponent implements OnInit {
   }
 
   formatRelative(iso: string): string {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const min = Math.round(diffMs / 60000);
-    if (min < 1) return this.translate.instant('server_history.relative.just_now');
-    if (min < 60) return this.translate.instant('server_history.relative.minutes', { n: min });
-    const hours = Math.round(min / 60);
-    if (hours < 24) return this.translate.instant('server_history.relative.hours', { n: hours });
-    const days = Math.round(hours / 24);
-    return this.translate.instant('server_history.relative.days', { n: days });
+    return formatRelativeTime(iso, this.translate.currentLang() ?? 'fr');
   }
 
   back() {

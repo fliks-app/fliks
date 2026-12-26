@@ -145,14 +145,9 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
   readonly seasonsLabel = computed(() => {
     const m = this.media();
     if (!kindOf(this.type()).hasSeasons || !m?.seasonCount) return '';
-    const plural = (key: string, count: number) =>
-      this.translate.instant(
-        `media_detail.${key}_${count <= 1 ? 'one' : 'other'}`,
-        { count },
-      );
-    const seasons = plural('season_count', m.seasonCount);
+    const seasons = translatePlural(this.translate, 'media_detail.season_count', m.seasonCount);
     return m.episodeCount
-      ? `${seasons} · ${plural('episode_count', m.episodeCount)}`
+      ? `${seasons} · ${translatePlural(this.translate, 'media_detail.episode_count', m.episodeCount)}`
       : seasons;
   });
 

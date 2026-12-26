@@ -51,13 +51,11 @@ import { ModalHeaderComponent } from '../modal-header';
 import { PopoverMenuComponent } from '../popover-menu';
 import { ErrorBadgeComponent } from '../error-badge';
 import { ModalComponent } from '../modal';
+import { toggled } from '../../../core/utils/toggled';
+import { TABLE_REFRESH_MIN_MS } from '@fliks/plugin-ui';
 
 /** Keystroke-to-request debounce for a `search` filter — see `onSearchInput`. */
 const SEARCH_DEBOUNCE_MS = 300;
-
-/** Mirrors the contract's `TABLE_REFRESH_MIN_MS`: one refetch per viewer per this window,
- *  whatever the declared interval or the rate of the events driving it. */
-const REFRESH_MIN_MS = 2000;
 
 /** The only classes a declared badge can resolve to. A `badges` entry is JSON from a
  *  manifest, so it is looked up here and never interpolated into the rendered `class`. */
@@ -223,7 +221,7 @@ export class DataTableComponent implements OnInit {
     if (declared > 0) {
       this.refreshTimer = setInterval(
         () => this.requestRefresh(),
-        Math.max(declared, REFRESH_MIN_MS),
+        Math.max(declared, TABLE_REFRESH_MIN_MS),
       );
     }
   }
@@ -245,7 +243,7 @@ export class DataTableComponent implements OnInit {
       this.refreshPendingOnVisible = true;
       return;
     }
-    const waitMs = REFRESH_MIN_MS - (Date.now() - this.lastRefreshAt);
+    const waitMs = TABLE_REFRESH_MIN_MS - (Date.now() - this.lastRefreshAt);
     if (waitMs > 0) {
       if (!this.trailingRefresh) {
         this.trailingRefresh = setTimeout(() => {
@@ -704,11 +702,7 @@ export class DataTableComponent implements OnInit {
   }
 
   toggleSelected(id: TableRow['id']): void {
-    this.selectedIds.update((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    this.selectedIds.update((ids) => toggled(ids, id));
   }
 
   /** The header box: ticks or unticks the rows currently loaded, the one page of a paged list,

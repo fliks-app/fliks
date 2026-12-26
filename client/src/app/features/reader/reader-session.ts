@@ -138,10 +138,6 @@ export class ReaderSession {
     this.chrome.toggle();
   }
 
-  showChrome(): void {
-    this.chrome.show();
-  }
-
   hideChrome(): void {
     this.chrome.hide();
   }

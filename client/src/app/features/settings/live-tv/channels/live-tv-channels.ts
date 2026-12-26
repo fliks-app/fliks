@@ -17,6 +17,7 @@ import { TvSelectDirective } from '../../../../shared/directives/tv-select.direc
 import { EnabledSwitchComponent } from '../../../../shared/components/enabled-switch';
 import { LiveTvGroupLabelPipe } from '../../../../core/pipes/live-tv-group-label.pipe';
 import { ModalComponent } from '../../../../shared/components/modal';
+import { toggled } from '../../../../core/utils/toggled';
 
 const PAGE_SIZE = 25;
 /** Same debounce as the on-now search field (live-tv.ts). */
@@ -183,11 +184,7 @@ export class LiveTvChannelsComponent implements OnInit, OnDestroy {
   }
 
   toggleSelected(id: number): void {
-    this.selectedIds.update((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    this.selectedIds.update((ids) => toggled(ids, id));
   }
 
   toggleAllSelected(): void {

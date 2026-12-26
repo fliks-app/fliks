@@ -46,12 +46,23 @@ for (const l of LANGS.slice(1)) {
 }
 
 let text = '';
-for (const dir of SOURCE_DIRS) for (const f of walk(join(root, dir))) text += readFileSync(f, 'utf8') + '\n';
+let rust = '';
+for (const dir of SOURCE_DIRS) {
+  for (const f of walk(join(root, dir))) {
+    const source = readFileSync(f, 'utf8') + '\n';
+    if (f.endsWith('.rs')) rust += source;
+    else text += source;
+  }
+}
 
 // A key built at run time shows as `'prefix.'`, `'prefix_'`, `` `prefix.${``, Rust `format!("prefix.{` or Swift `"prefix.\(`.
-const prefixes = new Set();
-for (const m of text.matchAll(/['"`]([a-zA-Z][a-zA-Z0-9_.]*[._])(?:['"`]|\$\{|\{|\\\()/g)) prefixes.add(m[1]);
-const prefixList = [...prefixes];
+// Rust counts only with `{` or as a const: a quoted `table.` there is SQL, not a key.
+const prefixList = [
+  ...text.matchAll(/['"`]([a-zA-Z][a-zA-Z0-9_.]*[._])(?:['"`]|\$\{|\{|\\\()/g),
+  ...rust.matchAll(/"([a-zA-Z][a-zA-Z0-9_.]*[._])\{/g),
+  ...rust.matchAll(/&str = "([a-zA-Z][a-zA-Z0-9_.]*[._])";/g),
+].map((m) => m[1]);
+text += rust;
 
 // `x + '.suffix'` with no literal before it hides the key from this sweep: spell the full key.
 // Only a suffix that ends a locale key can hide one.
@@ -61,9 +72,21 @@ const concatenated = [...text.matchAll(/(?<![\w'"`.)\]]|\+\s*)[a-zA-Z_][\w.]*(?:
 for (const m of concatenated) console.error(`concatenated key: ${m[0]}`);
 if (concatenated.length) failed = true;
 
+// `${key}_confirm` uses the suffixed key of every literal `key`.
+const suffixes = [...text.matchAll(/`\$\{[\w.]+\}([._]\w+)`/g)].map((m) => m[1]);
+
+// Whole dotted words: `x.delete` is not used by `x.delete_file`.
+const words = new Set(text.match(/[\w-]+(?:\.[\w-]+)+/g));
+const written = (k) => (k.includes('.') ? words.has(k) : text.includes(k));
+
 const unused = [...locales.en.keys()].filter((key) => {
   const base = key.replace(/_(one|other)$/, '');
-  return !text.includes(base) && !prefixList.some((p) => base.startsWith(p));
+  return (
+    !written(base) &&
+    !written(key) &&
+    !prefixList.some((p) => key.startsWith(p)) &&
+    !suffixes.some((s) => base.endsWith(s) && written(base.slice(0, -s.length)))
+  );
 });
 for (const k of unused) console.error(`unused: ${k}`);
 if (unused.length) failed = true;

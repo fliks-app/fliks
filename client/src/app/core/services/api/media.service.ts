@@ -430,16 +430,6 @@ export class MediaService {
   private readonly http = inject(HttpClient);
   private readonly serverVersion = inject(ServerVersionService);
 
-  getCounts() {
-    return firstValueFrom(this.http.get<{ movies: number; series: number }>('/api/media/counts'));
-  }
-
-  getCountsByLibrary() {
-    return firstValueFrom(
-      this.http.get<Record<number, number>>('/api/media/counts-by-library'),
-    );
-  }
-
   getGenres(libraryId?: number, opts: CacheRead = {}) {
     const reqOpts: { params?: { libraryId: string }; headers?: { [k: string]: string } } = {};
     if (libraryId) reqOpts.params = { libraryId: String(libraryId) };

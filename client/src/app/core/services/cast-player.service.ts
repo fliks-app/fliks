@@ -391,7 +391,6 @@ export class CastPlayerService {
   private activeBurnInId: number | null = null;
   /** File the active picks were made on; survives {@link clear} so a player that
    *  outlives the session can adopt them. */
-  private selectionFileId = 0;
   private unregisterHeartbeat: (() => void) | null = null;
 
   /** Whether a Cast session is actively playing media (not just connected). */
@@ -422,7 +421,6 @@ export class CastPlayerService {
     this.mediaId.set(opts.mediaId);
     this.episodeId.set(opts.episodeId);
     this.playbackMode.set(opts.playbackMode);
-    this.selectionFileId = opts.mediaFileId;
     this.activeQualityId.set(opts.activeQualityId);
     this.activeSubtitleId.set(opts.activeSubtitleId);
     this.activeAudioTrackId.set(
@@ -525,7 +523,6 @@ export class CastPlayerService {
     this.playbackMode.set(s.playbackMode);
     this.setLiveSession(s.liveSessionId);
     this.playbackId = s.playbackId ?? null;
-    this.selectionFileId = s.mediaFileId;
     this.availableSubtitles.set(s.availableSubtitles);
     this.availableQualities.set(s.availableQualities);
     this.availableAudioTracks.set(s.availableAudioTracks);
@@ -1046,13 +1043,6 @@ export class CastPlayerService {
       opt?.hearingImpaired,
       opt?.languageTag,
     );
-  }
-
-  /** What was picked on the receiver for `mediaFileId`, for a player that outlives the
-   *  session; null when the picks belong to another file. */
-  selectionFor(mediaFileId: number): { subtitleId: string | null; audioStreamIndex: number | undefined } | null {
-    if (!mediaFileId || mediaFileId !== this.selectionFileId) return null;
-    return { subtitleId: this.activeSubtitleId(), audioStreamIndex: this.activeAudioStreamIndex() };
   }
 
   /** The subtitle the player's own rules start `subtitles` on, automatic like its

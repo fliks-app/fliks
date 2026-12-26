@@ -211,12 +211,6 @@ export class SubtitlesApiService {
     );
   }
 
-  upgrade(mediaId: number, subtitleId: number, searchResult: SubtitleSearchResult) {
-    return firstValueFrom(
-      this.http.post<SubtitleFileRow>(`/api/media/${mediaId}/subtitles/${subtitleId}/upgrade`, { searchResult }),
-    );
-  }
-
   getHistory(params?: { page?: number; limit?: number; status?: string; language?: string; providerType?: string }) {
     return firstValueFrom(
       this.http.get<SubtitleHistoryResponse>('/api/subtitles/history', { params: params as any }),
@@ -227,31 +221,10 @@ export class SubtitlesApiService {
     return firstValueFrom(this.http.get<SubtitleStats>('/api/subtitles/stats'));
   }
 
-  getHealth() {
-    return firstValueFrom(
-      this.http.get<SubtitleHealthEntry[]>('/api/subtitles/health'),
-    );
-  }
-
-  // Blacklist
-  getBlacklist(params?: { page?: number; limit?: number }) {
-    return firstValueFrom(
-      this.http.get<{ data: SubtitleBlacklistEntry[]; total: number }>('/api/subtitles/blacklist', { params: params as any }),
-    );
-  }
-
   addToBlacklist(dto: { providerType: string; providerFileId: string; mediaId?: number; language?: string; sourceTitle?: string; reason?: string }) {
     return firstValueFrom(
       this.http.post<SubtitleBlacklistEntry>('/api/subtitles/blacklist', dto),
     );
-  }
-
-  removeFromBlacklist(id: number) {
-    return firstValueFrom(this.http.delete<void>(`/api/subtitles/blacklist/${id}`));
-  }
-
-  clearBlacklist() {
-    return firstValueFrom(this.http.delete<{ deleted: number }>('/api/subtitles/blacklist'));
   }
 
   /** Server-paged: the full list is one row per (file, profile language) and
@@ -350,14 +323,6 @@ export interface SubtitleBlacklistEntry {
   sourceTitle: string | null;
   reason: string | null;
   createdAt: string;
-}
-
-export interface SubtitleHealthEntry {
-  id: number;
-  name: string;
-  type: string;
-  ok: boolean;
-  error: string | null;
 }
 
 export interface MissingSubtitleEntry {

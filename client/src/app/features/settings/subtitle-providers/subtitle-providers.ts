@@ -481,10 +481,6 @@ export class SubtitleProvidersSettingsComponent implements OnInit {
     }
   }
 
-  closeStats() {
-    this.statsDialog()?.nativeElement.close();
-  }
-
   formatDelay(seconds: number): string {
     if (seconds >= 3600) {
       const h = Math.floor(seconds / 3600);

@@ -245,12 +245,6 @@ export class LibrariesApiService {
     );
   }
 
-  getAccess(id: number) {
-    return firstValueFrom(
-      this.http.get<number[]>(`/api/libraries/${id}/access`),
-    );
-  }
-
   setAccess(id: number, userIds: number[]) {
     return firstValueFrom(
       this.http.put<void>(`/api/libraries/${id}/access`, { userIds }),

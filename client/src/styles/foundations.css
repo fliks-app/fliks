@@ -208,9 +208,7 @@ html.native * {
 html.native input,
 html.native textarea,
 html.native [contenteditable='true'],
-html.native [contenteditable=''],
-html.native .select-text,
-html.native .select-text * {
+html.native [contenteditable=''] {
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
@@ -405,24 +403,6 @@ router-outlet {
   .loading-lg {
     height: calc(var(--size-selector, 0.25rem) * 7);
   }
-  .loading-xl {
-    height: calc(var(--size-selector, 0.25rem) * 8);
-  }
-}
-
-@keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.animate-slide-in {
-  animation: slide-in-right 0.3s ease-out;
 }
 
 @keyframes slide-up {

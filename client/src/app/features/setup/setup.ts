@@ -20,6 +20,7 @@ import { SessionStoreService } from '../../core/services/session-store.service';
 import { ToastService } from '../../core/services/toast.service';
 import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
 import { ModalComponent } from '../../shared/components/modal';
+import { formatRelativeTime } from '../../core/utils/relative-time';
 
 /** Probe https directly: an http host that 301s to https is unreachable from the native app, as the redirect lacks CORS headers. */
 const PROBE_TIMEOUT_MS = 10_000;
@@ -186,15 +187,7 @@ export class SetupComponent {
     if (server.url === this.serverConfig.serverUrl() && url !== server.url) await this.switchTo(url);
   }
 
-  /** Coarse human-readable freshness. */
   formatRelative(ts: number): string {
-    const diffMs = Date.now() - ts;
-    const min = Math.round(diffMs / 60000);
-    if (min < 1) return this.translate.instant('server_history.relative.just_now');
-    if (min < 60) return this.translate.instant('server_history.relative.minutes', { n: min });
-    const hours = Math.round(min / 60);
-    if (hours < 24) return this.translate.instant('server_history.relative.hours', { n: hours });
-    const days = Math.round(hours / 24);
-    return this.translate.instant('server_history.relative.days', { n: days });
+    return formatRelativeTime(new Date(ts), this.translate.currentLang() ?? 'fr');
   }
 }

@@ -75,12 +75,6 @@ export class TranslationProvidersApiService {
     return firstValueFrom(this.http.post<{ models: string[] }>(`${BASE}/models`, body));
   }
 
-  testProvider(id: number) {
-    return firstValueFrom(
-      this.http.post<TranslationTestResult>(`${BASE}/${id}/test`, {}),
-    );
-  }
-
   /** Enabled providers (no secrets) for the translate picker. */
   getAvailable() {
     return firstValueFrom(

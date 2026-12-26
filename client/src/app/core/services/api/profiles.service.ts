@@ -74,10 +74,6 @@ export class ProfilesService {
     );
   }
 
-  getQualityProfile(id: number) {
-    return firstValueFrom(this.http.get<QualityProfile>(`/api/profiles/quality/${id}`));
-  }
-
   createQualityProfile(body: CreateQualityProfilePayload) {
     return firstValueFrom(this.http.post<QualityProfile>('/api/profiles/quality', body));
   }

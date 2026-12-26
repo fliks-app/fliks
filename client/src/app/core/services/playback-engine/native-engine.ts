@@ -229,7 +229,6 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
    *  caller sets them before each one. */
   setPreloadedSubtitles(subs: NativeSidecarSubtitle[]): void {
     this._preloadedSubtitles = subs;
-    this._subtitleUrls = subs.map((s) => s.url);
   }
 
   async unload(): Promise<void> {
@@ -321,13 +320,6 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
 
   // ── Subtitles ──
   // Preloaded at load(); addTextTrack matches by URL and returns the ExoPlayer text track index.
-
-  private _subtitleUrls: string[] = [];
-
-  /** Store subtitle URLs passed at load() for matching later. */
-  setSubtitleUrls(urls: string[]): void {
-    this._subtitleUrls = urls;
-  }
 
   async addTextTrack(
     _url: string,

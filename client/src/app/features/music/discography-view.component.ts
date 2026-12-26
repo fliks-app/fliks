@@ -4,13 +4,12 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import type { CatalogAlbum, PopularTrack } from '../../core/services/api/music.models';
 import { RequestsService } from '../../core/services/api/requests.service';
-import { translatePlural } from '../../core/pipes/translate-plural.pipe';
 import { AddDialogComponent } from '../../shared/components/add-dialog/add-dialog';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
 import { PopularTracksComponent } from './popular-tracks.component';
 import { rowState, type RowState } from '../search/music-rows';
-import { albumSubtitle, discographyPicker, discographyTabs } from './music-utils';
+import { discographyPicker, discographyTabs, releaseGroupSubtitle } from './music-utils';
 import { DiscographyTabsComponent } from './discography-tabs.component';
 
 type Group = CatalogAlbum & { versions: number };
@@ -38,7 +37,7 @@ export class DiscographyViewComponent {
   protected readonly discography = discographyPicker(() => discographyTabs(this.albums(), this.popular()));
 
   protected albumLabel(a: Group): string | undefined {
-    return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);
+    return releaseGroupSubtitle(this.translate, a);
   }
 
   protected link(a: Group): string[] | null {

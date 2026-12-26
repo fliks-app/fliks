@@ -306,8 +306,4 @@ export class PlayerStateService {
     this.seekLocked.set(false);
     this.lastBufferingPos = -1;
   }
-
-  getEngine(): PlaybackEngine | null {
-    return this.engine;
-  }
 }
