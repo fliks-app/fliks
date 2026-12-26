@@ -4213,6 +4213,30 @@
         }
       }
     },
+    "/api/music/resolve": {
+      "post": {
+        "tags": [
+          "metadata::music::lookup"
+        ],
+        "summary": "`POST /api/music/resolve`: the album, artist or recording of a search-only hit in the namespace that serves\nalbum pages; 404 when that namespace does not know it.",
+        "operationId": "resolve",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/music/search": {
+      "get": {
+        "tags": [
+          "metadata::music::lookup"
+        ],
+        "summary": "`GET /api/music/search`: the library's albums, tracks and artists and the catalog's albums, artists and\nrecordings matching `q`, marked like the separate searches. `library=0` leaves the library part empty.",
+        "operationId": "search",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/music/want-recording": {
       "post": {
         "tags": [
@@ -4477,6 +4501,44 @@
         "operationId": "series_one",
         "responses": {
           "200": {}
+        }
+      }
+    },
+    "/api/optimize/encodes": {
+      "get": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "summary": "The finished encodes, newest first.",
+        "operationId": "list_encodes",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/optimize/encodes/{id}": {
+      "get": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "operationId": "encode_detail",
+        "responses": {
+          "200": {},
+          "404": {}
+        }
+      }
+    },
+    "/api/optimize/encodes/{id}/restore": {
+      "post": {
+        "tags": [
+          "crate::queue::api"
+        ],
+        "summary": "Brings the original back; the optimized file takes its place in the trash or `.orig`.",
+        "operationId": "restore_encode",
+        "responses": {
+          "200": {},
+          "404": {},
+          "409": {}
         }
       }
     },

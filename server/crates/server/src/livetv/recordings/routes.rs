@@ -29,12 +29,15 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use fliks_domain::{
     acl::{Action, Subject},
-    livetv::recording::{is_series, series_key},
+    livetv::{
+        recording::{is_series, series_key},
+        recording_plan::Slot,
+    },
 };
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::FromRow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const STATES: [&str; 6] = [
     "scheduled",
@@ -143,10 +146,19 @@ async fn views(st: &AppState, w: &Who, rows: &[Recording]) -> Result<Vec<Value>,
     let slots = drive::planned(st, &active).await?;
     let ids: Vec<i32> = rows.iter().chain(&active).map(|r| r.id).collect();
     let stakes = stakes(st, w, &ids).await?;
+    Ok(render(w, rows.iter(), &active, &slots, &stakes))
+}
+
+/// `views` from what is already read: `active` is every planned row, `stakes` covers it and `rows`.
+fn render<'a>(
+    w: &Who,
+    rows: impl Iterator<Item = &'a Recording>,
+    active: &[Recording],
+    slots: &HashMap<i32, Slot>,
+    stakes: &HashMap<i32, Stake>,
+) -> Vec<Value> {
     let stake = |id: i32| stakes.get(&id).copied().unwrap_or_default();
-    Ok(rows
-        .iter()
-        .filter(|r| w.admin || stake(r.id).mine)
+    rows.filter(|r| w.admin || stake(r.id).mine)
         .map(|row| {
             let s = stake(row.id);
             let plan = slots.get(&row.id).map(|slot| Plan {
@@ -182,7 +194,7 @@ async fn views(st: &AppState, w: &Who, rows: &[Recording]) -> Result<Vec<Value>,
             };
             serde_json::to_value(view).expect("recording")
         })
-        .collect())
+        .collect()
 }
 
 async fn view(st: &AppState, w: &Who, id: i32) -> Result<Value, AppError> {
@@ -563,24 +575,29 @@ struct RuleView {
 }
 
 async fn rule_views(st: &AppState, w: &Who, rules: Vec<Rule>) -> Result<Vec<Value>, AppError> {
+    let active = super::active(&st.db).await?;
+    let slots = drive::planned(st, &active).await?;
+    let ids: Vec<i32> = active.iter().map(|r| r.id).collect();
+    let stakes = stakes(st, w, &ids).await?;
+    let asked: HashSet<(i32, i32)> = sqlx::query_as(
+        r#"SELECT "ruleId", "recordingId" FROM livetv_recording_requests
+           WHERE "ruleId" = ANY($1) AND NOT "left""#,
+    )
+    .bind(rules.iter().map(|r| r.id).collect::<Vec<_>>())
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .collect();
+    let channel_ids: Vec<i32> = rules.iter().filter_map(|r| r.channel_id).collect();
+    let channels = schedule::channels(&st.db, &channel_ids).await?;
     let mut out = vec![];
     for r in rules {
-        let rows: Vec<Recording> = sqlx::query_as(
-            r#"SELECT * FROM livetv_recordings r WHERE r.state IN ('scheduled', 'recording') AND EXISTS
-                 (SELECT 1 FROM livetv_recording_requests q
-                  WHERE q."recordingId" = r.id AND q."ruleId" = $1 AND NOT q."left")
-               ORDER BY r."startsAt", r.id"#,
-        )
-        .bind(r.id)
-        .fetch_all(&st.db)
-        .await?;
-        let channel_name = match r.channel_id {
-            Some(c) => schedule::channels(&st.db, &[c])
-                .await?
-                .pop()
-                .map(|c| c.name),
-            None => None,
-        };
+        let rows = active.iter().filter(|x| asked.contains(&(r.id, x.id)));
+        let upcoming = render(w, rows, &active, &slots, &stakes);
+        let channel_name = r
+            .channel_id
+            .and_then(|id| channels.iter().find(|c| c.id == id))
+            .map(|c| c.name.clone());
         let view = RuleView {
             id: r.id,
             created_at: r.created_at,
@@ -598,7 +615,7 @@ async fn rule_views(st: &AppState, w: &Who, rules: Vec<Rule>) -> Result<Vec<Valu
             delete_watched: r.delete_watched,
             enabled: r.enabled,
             mine: r.user_id == w.id,
-            upcoming: views(st, w, &rows).await?,
+            upcoming,
         };
         out.push(serde_json::to_value(view).expect("rule"));
     }

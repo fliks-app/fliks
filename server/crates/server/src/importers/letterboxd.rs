@@ -34,7 +34,7 @@ use zip::ZipArchive;
 const SOURCE: &str = "import:letterboxd";
 const PLAYLIST: &str = "Letterboxd watchlist";
 const MAX_ZIP: usize = 32 * 1024 * 1024;
-const MAX_CSV: u64 = 32 * 1024 * 1024;
+const MAX_CSV: u64 = 4 * 1024 * 1024;
 const INVALID: &str = "errors.letterboxd_invalid";
 /// New requests of one import: an admin's are approved at once, and a long watchlist would start as many downloads.
 const MAX_REQUESTS: usize = 10;
@@ -133,10 +133,10 @@ impl Library {
     }
 }
 
-/// A day without a time is its noon, and never later than now.
-fn noon(day: NaiveDate) -> DateTime<Utc> {
-    let noon = NaiveTime::from_hms_opt(12, 0, 0).expect("noon");
-    day.and_time(noon).and_utc().min(Utc::now())
+/// A day without a time is taken at `hour`, and never later than now.
+fn at(day: NaiveDate, hour: u32) -> DateTime<Utc> {
+    let time = NaiveTime::from_hms_opt(hour, 0, 0).expect("hour");
+    day.and_time(time).and_utc().min(Utc::now())
 }
 
 #[derive(Serialize)]
@@ -206,7 +206,7 @@ pub async fn letterboxd_import(
     for (film, day) in &export.plays {
         if let Some(item) = un.movie(&lib, film).and_then(|m| m.item) {
             let logged =
-                crate::playback::complete_synced(&st.db, user, item, noon(*day), SOURCE).await?;
+                crate::playback::complete_synced(&st.db, user, item, at(*day, 12), SOURCE).await?;
             out.plays += usize::from(logged);
         }
     }
@@ -217,8 +217,9 @@ pub async fn letterboxd_import(
                 group: None,
                 item: None,
             };
+            // The day's start: a rating given in Fliks that day stays the newer one.
             let rated =
-                ratings::set(&st.db, user, to, Some(*points), noon(*day), Some(SOURCE)).await?;
+                ratings::set(&st.db, user, to, Some(*points), at(*day, 0), Some(SOURCE)).await?;
             out.ratings += usize::from(rated);
         }
     }

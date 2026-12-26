@@ -2,6 +2,9 @@
 use chrono::NaiveDate;
 use std::collections::HashSet;
 
+/// Far above a real export; bounds what one upload can make the server hold.
+const MAX_ROWS: usize = 100_000;
+
 /// Letterboxd names a film by its title and release year only.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Film {
@@ -74,9 +77,10 @@ fn date(s: &str) -> Option<NaiveDate> {
     s.trim().parse().ok()
 }
 
-/// The named columns of each row that has a title; no row for a missing file, `None` for a missing column.
+/// The named columns of each row that has a title; no row for a missing file, `None` for a missing column
+/// or too many rows.
 fn rows<const N: usize>(text: Option<&str>, columns: [&str; N]) -> Option<Vec<[String; N]>> {
-    let mut table = csv(text.unwrap_or_default()).into_iter();
+    let mut table = csv(text.unwrap_or_default())?.into_iter();
     let Some(head) = table.next() else {
         return Some(vec![]);
     };
@@ -93,7 +97,7 @@ fn rows<const N: usize>(text: Option<&str>, columns: [&str; N]) -> Option<Vec<[S
 }
 
 /// RFC 4180: a quoted field may hold commas, line breaks and doubled quotes. Blank lines are dropped.
-fn csv(text: &str) -> Vec<Vec<String>> {
+fn csv(text: &str) -> Option<Vec<Vec<String>>> {
     let (mut rows, mut row, mut field, mut quoted) = (vec![], vec![], String::new(), false);
     let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
     while let Some(c) = chars.next() {
@@ -107,17 +111,24 @@ fn csv(text: &str) -> Vec<Vec<String>> {
             '\r' if !quoted => {}
             '\n' if !quoted => {
                 row.push(std::mem::take(&mut field));
-                rows.push(std::mem::take(&mut row));
+                keep(&mut rows, std::mem::take(&mut row))?;
             }
             c => field.push(c),
         }
     }
     if !field.is_empty() || !row.is_empty() {
         row.push(field);
+        keep(&mut rows, row)?;
+    }
+    Some(rows)
+}
+
+fn keep(rows: &mut Vec<Vec<String>>, row: Vec<String>) -> Option<()> {
+    if row.len() > 1 || !row[0].is_empty() {
         rows.push(row);
     }
-    rows.retain(|r| r.len() > 1 || !r[0].is_empty());
-    rows
+    // The header is a row too.
+    (rows.len() <= MAX_ROWS + 1).then_some(())
 }
 
 #[cfg(test)]
@@ -171,6 +182,15 @@ mod tests {
         assert_eq!(parse(WATCHED, None, None, None).unwrap().plays.len(), 2);
         assert_eq!(parse("Title,Year\nAlpha,2001\n", None, None, None), None);
         assert_eq!(parse(WATCHED, None, Some("Name,Year\nA,1\n"), None), None);
+    }
+
+    #[test]
+    fn blank_lines_are_skipped_and_too_many_rows_refused() {
+        let file = |row: &str, n| format!("Date,Name,Year\n{}", row.repeat(n));
+        let parsed = |text: String| parse(&text, None, None, None);
+        assert_eq!(parsed(file("\n", MAX_ROWS * 2)), Some(Export::default()));
+        assert!(parsed(file("2024-01-01,A,1\n", MAX_ROWS)).is_some());
+        assert_eq!(parsed(file("2024-01-01,A,1\n", MAX_ROWS + 1)), None);
     }
 
     #[test]
