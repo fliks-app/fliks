@@ -131,7 +131,10 @@ fn shared_users(xml: &str) -> Result<Vec<(i64, String, String)>, String> {
     let mut reader = Reader::from_str(xml);
     let (mut out, mut container) = (vec![], false);
     loop {
-        let e = match reader.read_event().map_err(|e| bad(&e))? {
+        let e = match reader
+            .read_event()
+            .map_err(|e| bad(&fliks_domain::xml::reason(e)))?
+        {
             Event::Start(e) | Event::Empty(e) => e,
             Event::Eof if container => return Ok(out),
             Event::Eof => return Err("Response is not a MediaContainer".into()),

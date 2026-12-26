@@ -49,7 +49,7 @@ pub fn origin(url: &Url) -> String {
 }
 
 pub fn public_key(key: &SigningKey) -> String {
-    B64.encode(key.verifying_key().to_encoded_point(false).as_bytes())
+    B64.encode(key.verifying_key().to_sec1_point(false).as_bytes())
 }
 
 pub fn jwt(key: &SigningKey, aud: &str, sub: &str, now: i64) -> String {
@@ -156,6 +156,11 @@ mod tests {
     fn vapid_jwt_verifies() {
         use p256::ecdsa::signature::Verifier;
         let key = SigningKey::from_slice(&[7u8; 32]).unwrap();
+        // As OpenSSL derives it: browsers hold this key in their subscription.
+        assert_eq!(
+            public_key(&key),
+            "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM"
+        );
         let t = jwt(
             &key,
             "https://fcm.googleapis.com",

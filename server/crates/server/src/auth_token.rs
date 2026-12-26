@@ -139,8 +139,9 @@ impl Jwt {
         validation.validate_aud = false;
         validation.required_spec_claims = HashSet::from(["exp".to_owned()]);
         Self {
-            enc: EncodingKey::from_secret(secret.as_bytes()),
-            dec: DecodingKey::from_secret(secret.as_bytes()),
+            // Both refuse only an empty key, which `jwt_secret::resolve` never returns.
+            enc: EncodingKey::from_secret(secret.as_bytes()).expect("non-empty JWT secret"),
+            dec: DecodingKey::from_secret(secret.as_bytes()).expect("non-empty JWT secret"),
             validation,
             access_ttl_secs,
             stream_ttl_secs,
@@ -427,7 +428,7 @@ mod tests {
         jsonwebtoken::encode(
             &Header::new(alg),
             &claims,
-            &EncodingKey::from_secret(key.as_bytes()),
+            &EncodingKey::from_secret(key.as_bytes()).unwrap(),
         )
         .unwrap()
     }
@@ -644,6 +645,14 @@ mod tests {
             json!({"sub": 1, "exp": Utc::now().timestamp() + 60, "scope": null}),
         );
         assert_eq!(j.verify(&t).unwrap().scope, None);
+    }
+
+    /// HS256 built with Python's `hmac`: a token already issued stays valid across library bumps.
+    #[test]
+    fn verifies_a_token_signed_outside_the_library() {
+        let t = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOjcsInVzZXJuYW1lIjoiYSIsInNpZCI6MywiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.FHSNkn9G_3RfDsS-FciDrDfAsC2frjJe7fmQD6qjbX4";
+        let claims = Jwt::new("pinned-secret", 60, 60).verify(t).unwrap();
+        assert_eq!((claims.sub, claims.sid), (7, Some(3)));
     }
 
     #[test]

@@ -28,7 +28,7 @@ dunce = "1"
 cap-std = "4"
 emojis = "0.9"
 lofty = "0.26"
-jsonwebtoken = { version = "11", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "gzip", "deflate", "brotli"] }
 serde_path_to_error = "0.1"
 fliks_domain = { path = "../domain" }
@@ -58,7 +58,7 @@ base64 = "0.23"
 subtle = "2"
 tower = { version = "0.5", features = ["util"] }
 percent-encoding = "2"
-quick-xml = "0.42"
+quick-xml = "0.43"
 if-addrs = "0.16"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 md-5 = "0.11"
@@ -83,7 +83,7 @@ anyhow = "1"
 http = "1"
 http-body = "1"
 ed25519-dalek = "3"
-p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "std"] }
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "std"] }
 hkdf = "0.13"
 aes-gcm = "0.11"
 nodejs-semver = "8"

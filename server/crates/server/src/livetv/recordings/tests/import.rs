@@ -106,6 +106,15 @@ async fn two_airings_in_a_day_are_two_episodes_and_a_rescan_keeps_them(pool: PgP
     import::import_row(&w.c.st, first, false).await.unwrap();
     let (second, dir) = over(&w, 40, "Show", 1).await;
     published(&dir);
+    // One day whatever the clock: 40 minutes from now may be tomorrow.
+    sqlx::query(
+        r#"UPDATE livetv_recordings SET "startsAt" = (SELECT "startsAt" FROM livetv_recordings WHERE id = $1) WHERE id = $2"#,
+    )
+    .bind(first)
+    .bind(second)
+    .execute(&w.c.pool)
+    .await
+    .unwrap();
     import::import_row(&w.c.st, second, false).await.unwrap();
     let (a, b) = (numbers(&w, first).await, numbers(&w, second).await);
     assert_eq!((a.0, a.1 + 1), b);

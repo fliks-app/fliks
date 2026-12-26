@@ -39,3 +39,4 @@ pub mod subtitle_post;
 pub mod subtitle_score;
 pub mod track_markers;
 pub mod translation;
+pub mod xml;

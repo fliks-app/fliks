@@ -1,7 +1,7 @@
 //! RFC 8291 message encryption (`aes128gcm`, one record) for Web Push and the mobile relay payload.
 use aes_gcm::{Aes128Gcm, KeyInit, aead::Aead};
 use hkdf::Hkdf;
-use p256::{PublicKey, SecretKey, ecdh::diffie_hellman, elliptic_curve::sec1::ToEncodedPoint};
+use p256::{PublicKey, SecretKey, ecdh::diffie_hellman, elliptic_curve::sec1::ToSec1Point};
 use sha2::Sha256;
 
 pub const AUTH_LEN: usize = 16;
@@ -42,7 +42,7 @@ pub fn encrypt_with(
     salt: [u8; 16],
 ) -> Result<Vec<u8>, String> {
     let ua = PublicKey::from_sec1_bytes(&to.p256dh).map_err(|_| "bad subscription key")?;
-    let as_public = secret.public_key().to_encoded_point(false);
+    let as_public = secret.public_key().to_sec1_point(false);
     let shared = diffie_hellman(secret.to_nonzero_scalar(), ua.as_affine());
     let mut key_info = b"WebPush: info\0".to_vec();
     key_info.extend_from_slice(&to.p256dh);
@@ -110,7 +110,7 @@ mod tests {
     fn overhead_is_103_bytes() {
         let sk = SecretKey::from_slice(&super::super::identity::random::<32>()).unwrap();
         let to = Recipient {
-            p256dh: sk.public_key().to_encoded_point(false).as_bytes().to_vec(),
+            p256dh: sk.public_key().to_sec1_point(false).as_bytes().to_vec(),
             auth: vec![1; 16],
         };
         assert_eq!(encrypt(&[0; 100], &to).unwrap().len(), 203);

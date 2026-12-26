@@ -22,7 +22,7 @@ use fliks_server::{
     roles,
     state::AppState,
 };
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -236,7 +236,7 @@ async fn call(
 fn keys(seed: u8) -> (String, String) {
     let sk = p256::SecretKey::from_slice(&[seed; 32]).unwrap();
     (
-        B64.encode(sk.public_key().to_encoded_point(false).as_bytes()),
+        B64.encode(sk.public_key().to_sec1_point(false).as_bytes()),
         B64.encode([seed; 16]),
     )
 }

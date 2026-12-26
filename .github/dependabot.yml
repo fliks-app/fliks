@@ -46,6 +46,9 @@ updates:
     ignore:
       # Pinned with the engine image and checksums by scripts/bump-engine.sh.
       - dependency-name: fliks-engine-core
+      # 0.13 renames our TLS features: it is a migration by hand, and the failed bump fails the whole run.
+      - dependency-name: reqwest
+        versions: [">=0.13"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
