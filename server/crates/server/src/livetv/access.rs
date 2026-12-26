@@ -15,7 +15,7 @@ use fliks_domain::livetv::access::{
     EXEMPT_KEY, RESTRICTED_KEY, State as Groups, VANISHED_KEY, read_group_set, read_vanished,
     restricted_view, write_vanished,
 };
-use fliks_domain::livetv::names::deny_group_key;
+use fliks_domain::livetv::names::fold_group_key;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashSet;
@@ -147,7 +147,7 @@ pub async fn denied_groups(
     let denied: HashSet<_> =
         fliks_domain::livetv::access::denied_groups(&restricted, &granted, permissions)
             .iter()
-            .map(|g| deny_group_key(g))
+            .map(|g| fold_group_key(g))
             .collect();
     if denied.is_empty() {
         return Ok(vec![]);
@@ -158,7 +158,7 @@ pub async fn denied_groups(
     )
     .fetch_all(db)
     .await?;
-    names.retain(|n| denied.contains(&deny_group_key(n)));
+    names.retain(|n| denied.contains(&fold_group_key(n)));
     Ok(names)
 }
 

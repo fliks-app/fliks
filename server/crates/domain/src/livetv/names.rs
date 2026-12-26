@@ -11,14 +11,11 @@ pub fn normalize_group_name(raw: Option<&str>) -> String {
     if t.is_empty() { UNGROUPED } else { t }.to_owned()
 }
 
-/// Comparison key of a restriction: JS trim then lower case, accents kept.
+/// Comparison key of a restriction: JS trim then lower case, accents kept. `\u{130}` and final sigma
+/// lower one to one, as a database `lower` does, so a name it denied stays denied.
 pub fn fold_group_key(name: &str) -> String {
-    js::trim(name).to_lowercase()
-}
-
-/// [`fold_group_key`] made as loose as a database's one-to-one `lower` (`\u{130}`, final sigma): to deny only.
-pub fn deny_group_key(name: &str) -> String {
-    fold_group_key(name)
+    js::trim(name)
+        .to_lowercase()
         .replace("i\u{307}", "i")
         .replace('\u{3c2}', "\u{3c3}")
 }
@@ -71,12 +68,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_deny_key_also_matches_one_to_one_lower_casing() {
-        assert_eq!(deny_group_key("C\u{130}NE"), deny_group_key("cine"));
+    fn a_group_key_also_matches_one_to_one_lower_casing() {
+        assert_eq!(fold_group_key("C\u{130}NE"), fold_group_key("cine"));
         let upper = "\u{39d}\u{395}\u{391}\u{3a3}";
         assert_eq!(
-            deny_group_key(upper),
-            deny_group_key("\u{3bd}\u{3b5}\u{3b1}\u{3c3}")
+            fold_group_key(upper),
+            fold_group_key("\u{3bd}\u{3b5}\u{3b1}\u{3c3}")
         );
     }
 
