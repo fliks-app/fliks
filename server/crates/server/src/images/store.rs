@@ -57,8 +57,8 @@ pub struct ImageStore {
     keys: KeyedLocks<String>,
     remote_cache: remote::Cache,
     remote_net: Semaphore,
-    /// One decode at a time for the anonymous proxy, apart from `cpu` (`images.md` rule 23).
-    remote_cpu: Semaphore,
+    /// One decode at a time for what a viewer waits on, apart from `cpu` (`images.md` rule 27).
+    viewer_cpu: Semaphore,
 }
 
 #[derive(Deserialize)]
@@ -334,7 +334,7 @@ impl ImageStore {
             keys: KeyedLocks::default(),
             remote_cache: remote::Cache::default(),
             remote_net: Semaphore::new(remote::NETWORK_SLOTS),
-            remote_cpu: Semaphore::new(1),
+            viewer_cpu: Semaphore::new(1),
         }
     }
 
@@ -603,7 +603,7 @@ impl ImageStore {
         let (bytes, made) = if wider.is_empty() {
             (bytes, vec![])
         } else {
-            let _cpu = self.remote_cpu.acquire().await.ok()?;
+            let _cpu = self.viewer_cpu.acquire().await.ok()?;
             drop(slot);
             tokio::task::spawn_blocking(move || {
                 let made = resized_all(&bytes, &wider, png, false);
@@ -720,7 +720,7 @@ impl ImageStore {
             if probe(&bytes)?.1 <= LARGE_WIDTH {
                 return Some(false);
             }
-            let _cpu = self.cpu.acquire().await.ok()?;
+            let _cpu = self.viewer_cpu.acquire().await.ok()?;
             let out = tokio::task::spawn_blocking(move || {
                 resized_all(&bytes, &[LARGE_WIDTH], false, false).pop()?
             })
@@ -1437,10 +1437,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_large_backdrop_does_not_wait_on_library_resizes() {
+        let f = fx().await;
+        let t = Target::media(1, Variant::Fanart);
+        let url = f.serve("big.jpg", jpeg(1920, 1080));
+        f.store.download_and_store(&url, &t).await.unwrap();
+        let _library = f.store.cpu.acquire().await.unwrap();
+        let made = tokio::time::timeout(Duration::from_secs(20), f.store.large(&t)).await;
+        assert_eq!(made.ok(), Some(Some(true)));
+    }
+
+    #[tokio::test]
     async fn remote_resizes_decode_one_at_a_time() {
         let f = fx().await;
         let big = f.serve("big.jpg", jpeg(1000, 1500));
-        let held = f.store.remote_cpu.acquire().await.unwrap();
+        let held = f.store.viewer_cpu.acquire().await.unwrap();
         let job = f.store.remote(&big, Size::Thumb);
         tokio::pin!(job);
         let wait = Duration::from_millis(300);

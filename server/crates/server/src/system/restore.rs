@@ -72,10 +72,14 @@ struct Scan {
     plugin_data: bool,
     /// The file sets `transaction_timeout`, which servers before 17 reject (every `pg_dump` 17+ writes it).
     transaction_timeout: bool,
+    /// The dump ends as `pg_dump` ends one and holds applied migrations: `psql` would commit a cut file.
+    whole: bool,
 }
 
 enum Copy {
     Other,
+    /// `COPY public.migrations`: the ledger of a 4.x database.
+    Legacy,
     /// `COPY public._sqlx_migrations`: the indexes of its `version` and `checksum` columns.
     Ledger {
         version: usize,
@@ -104,6 +108,7 @@ async fn screen(path: &Path) -> Result<Scan, AppError> {
         .map_err(|e| internal(e.to_string()))?;
     let mut lines = BufReader::new(file).split(b'\n');
     let (mut scan, mut copy) = (Scan::default(), None);
+    let (mut ended, mut ledger) = (false, false);
     while let Some(raw) = lines
         .next_segment()
         .await
@@ -114,7 +119,10 @@ async fn screen(path: &Path) -> Result<Scan, AppError> {
         if let Some(c) = &copy {
             if line == "\\." {
                 copy = None;
-            } else if let Copy::Ledger { version, checksum } = c {
+                continue;
+            }
+            ledger |= !matches!(c, Copy::Other);
+            if let Copy::Ledger { version, checksum } = c {
                 let cells: Vec<&str> = line.split('\t').collect();
                 let v = cells.get(*version).and_then(|v| v.parse::<i64>().ok());
                 let sum = checksum.and_then(|i| cells.get(i).copied());
@@ -142,8 +150,13 @@ async fn screen(path: &Path) -> Result<Scan, AppError> {
                 return Err(AppError::bad_request("Backup contains psql meta-commands"));
             }
         } else if line.starts_with("COPY ") && line.ends_with(" FROM stdin;") {
+            let other = if line.starts_with("COPY public.migrations ") {
+                Copy::Legacy
+            } else {
+                Copy::Other
+            };
             copy = Some(
-                ledger_columns(line).map_or(Copy::Other, |(version, checksum)| Copy::Ledger {
+                ledger_columns(line).map_or(other, |(version, checksum)| Copy::Ledger {
                     version,
                     checksum,
                 }),
@@ -152,9 +165,18 @@ async fn screen(path: &Path) -> Result<Scan, AppError> {
             scan.transaction_timeout = true;
         } else if line.starts_with("CREATE SCHEMA plugin_") || plugin_role(line).is_some() {
             scan.plugin_data = true;
+        } else if line == "-- PostgreSQL database dump complete" {
+            ended = true;
         }
     }
+    scan.whole = copy.is_none() && ended && ledger;
     Ok(scan)
+}
+
+fn require_whole(scan: &Scan) -> Result<(), AppError> {
+    scan.whole
+        .then_some(())
+        .ok_or_else(|| AppError::bad_request("This backup is incomplete or is not a Fliks backup"))
 }
 
 /// Rule 24: in the replay's transaction, drops `public` and every plugin schema so a dump older
@@ -397,15 +419,21 @@ async fn fail(
     schema: String,
     message: String,
     code: Option<&'static str>,
-) -> Result<NotRestored, AppError> {
-    packages::set_enabled(db, id, false).await?;
-    packages::set_status(db, id, Some(&format!("restore-failed: {message}"))).await?;
+) -> NotRestored {
+    let disabled = async {
+        packages::set_enabled(db, id, false).await?;
+        packages::set_status(db, id, Some(&format!("restore-failed: {message}"))).await
+    };
+    // The core is committed by now: report the plugin rather than fail the restore.
+    if let Err(e) = disabled.await {
+        tracing::error!("restore: {id} could not be marked as not restored: {e}");
+    }
     tracing::warn!("restore: {schema} not restored: {message}");
-    Ok(NotRestored {
+    NotRestored {
         schema,
         message,
         code,
-    })
+    }
 }
 
 /// A registered package with a schema the archive does not hold (the dump left it out): the replay
@@ -440,7 +468,7 @@ async fn missing_schemas(
             None => None,
         };
         let message = "the backup does not hold its schema (the server could not read it when the backup was made)";
-        out.push(fail(db, &id, schema, message.to_owned(), Some("schema_missing")).await?);
+        out.push(fail(db, &id, schema, message.to_owned(), Some("schema_missing")).await);
     }
     Ok(out)
 }
@@ -451,7 +479,7 @@ async fn plugin_passes(
     plugins: Option<&Plugins>,
     schemas: &[String],
     scratch: &mut Scratch,
-) -> Result<Vec<NotRestored>, AppError> {
+) -> Vec<NotRestored> {
     let db = a.db;
     let mut failed = vec![];
     for schema in schemas {
@@ -462,21 +490,31 @@ async fn plugin_passes(
             Some(p) => Some(p.lock(&id).await),
             None => None,
         };
-        let manifest = packages::manifest(db, &id).await?;
-        let refs = manifest
-            .as_ref()
-            .map(packages::core_refs)
-            .unwrap_or_default();
-        let done = plugin_pass(a, schema, &id, &refs, scratch).await;
-        if manifest.is_none() {
-            plugin_db::keep_orphaned(db, &id).await?;
-        }
-        if let Err(m) = done {
-            failed.push(fail(db, &id, schema.clone(), m, None).await?);
+        let done = async {
+            let manifest = packages::manifest(db, &id)
+                .await
+                .map_err(|e| e.to_string())?;
+            let refs = manifest
+                .as_ref()
+                .map(packages::core_refs)
+                .unwrap_or_default();
+            let done = plugin_pass(a, schema, &id, &refs, scratch).await;
+            if manifest.is_none() {
+                plugin_db::keep_orphaned(db, &id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            done
+        };
+        if let Err(m) = done.await {
+            failed.push(fail(db, &id, schema.clone(), m, None).await);
         }
     }
-    failed.extend(missing_schemas(db, plugins, schemas).await?);
-    Ok(failed)
+    match missing_schemas(db, plugins, schemas).await {
+        Ok(missing) => failed.extend(missing),
+        Err(e) => tracing::error!("restore: plugins missing from the backup not looked up: {e}"),
+    }
+    failed
 }
 
 /// The shipped tools are 18's and write or send `SET transaction_timeout`, which servers before 17 reject.
@@ -525,6 +563,7 @@ async fn prepare(cfg: &Config, db: &PgPool, path: &Path) -> Result<Prepared, App
         if scan.transaction_timeout {
             require_restorable_server(db).await?;
         }
+        require_whole(&scan)?;
         return Ok(Prepared {
             plan: Plan::Plain,
             scratch,
@@ -547,7 +586,7 @@ async fn prepare(cfg: &Config, db: &PgPool, path: &Path) -> Result<Prepared, App
     }
     args.push(s(path));
     run_tool(cfg, "pg_restore", &args, Stdio::null()).await?;
-    screen(&script).await?;
+    require_whole(&screen(&script).await?)?;
     Ok(Prepared {
         plan: Plan::Archive {
             script,
@@ -578,7 +617,7 @@ async fn apply(
             list,
         } => {
             replay(cfg, &script).await?;
-            plugin_passes(
+            Ok(plugin_passes(
                 Archive {
                     cfg,
                     db,
@@ -589,7 +628,7 @@ async fn apply(
                 &schemas,
                 &mut scratch,
             )
-            .await
+            .await)
         }
     }
 }
@@ -682,8 +721,8 @@ pub async fn restore(
     let busy = || AppError::conflict("A command is running");
     // The claim closes the task gate for as long as it lives.
     let _claim = st.jobs.claim(RESTORE).ok_or_else(busy)?;
-    quiesce(st, &st.tasks.gate(), confirm_stop).await?;
     let prepared = prepare(cfg, db, path).await?;
+    quiesce(st, &st.tasks.gate(), confirm_stop).await?;
     tracing::warn!("Restoring backup: {name}");
     plugins.stop_all().await;
     st.watch.stop_all().await;
@@ -815,6 +854,68 @@ mod tests {
         .await;
         assert!(other.is_ok());
         let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[tokio::test]
+    async fn screening_tells_a_whole_dump_from_a_cut_or_foreign_one() {
+        let dir = std::env::temp_dir().join(format!("fliks-screen-w-{}", std::process::id()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let first = sqlx::migrate!("../../migrations").migrations[0].version;
+        let ledger = format!("COPY public._sqlx_migrations (version) FROM stdin;\n{first}\n\\.\n");
+        let legacy = "COPY public.migrations (id, \"timestamp\", name) FROM stdin;\n1\t2\tx\n\\.\n";
+        let end = "\n--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict abc\n\n";
+        let whole = [
+            format!("{ledger}{end}"),
+            format!("{legacy}{end}"),
+            format!("{ledger}{end}").replace('\n', "\r\n"),
+        ];
+        for (i, body) in whole.iter().enumerate() {
+            assert!(screened(&dir, i, body).await.unwrap().whole, "{body:?}");
+        }
+        let cut = [
+            String::new(),
+            "-- a comment\n".to_owned(),
+            ledger.clone(),
+            format!("{ledger}COPY public.t (a) FROM stdin;\n1\n"),
+            format!("COPY public._sqlx_migrations (version) FROM stdin;\n{first}\n{end}"),
+            format!("COPY public._sqlx_migrations (version) FROM stdin;\n\\.\n{end}"),
+            end.to_owned(),
+        ];
+        for (i, body) in cut.iter().enumerate() {
+            assert!(
+                !screened(&dir, 10 + i, body).await.unwrap().whole,
+                "{body:?}"
+            );
+        }
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_refused_file_stops_no_task(pool: PgPool) {
+        db::migrate(&pool).await.unwrap();
+        let st = AppState::new(
+            pool.clone(),
+            Config::from_lookup(|_| None),
+            "0123456789abcdef0123456789abcdef",
+        );
+        sqlx::query(
+            r#"INSERT INTO tasks (id, "rootId", kind, lane, state, phase, position, "originKind")
+               VALUES (1, 1, 'Backup', 'Backup', 'running', 'body', 1, 'manual')"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let file = std::env::temp_dir().join(format!("fliks-refused-{}.sql", std::process::id()));
+        tokio::fs::write(&file, "").await.unwrap();
+        let cfg = Config::from_lookup(|_| None);
+        let refused = restore(&st, &cfg, &pool, &file, "empty.sql", false, true).await;
+        assert_eq!(refused.unwrap_err().status(), 400);
+        let state: String = sqlx::query_scalar("SELECT state FROM tasks WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(state, "running");
+        let _ = tokio::fs::remove_file(file).await;
     }
 
     #[test]

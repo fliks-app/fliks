@@ -489,9 +489,25 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
         403
     );
 
+    // a dump cut short, as earlier builds could leave one: refused before anything is replaced
+    let cut = c.dir.join("cut.sql");
+    let whole = plain_dump(db.0, db.1);
+    let half: Vec<&str> = whole.lines().take(whole.lines().count() / 2).collect();
+    std::fs::write(&cut, half.join("\n")).unwrap();
+    let (s, _, b) = call(
+        c,
+        "POST",
+        "/api/system/restore",
+        &c.admin,
+        json!({"filename": "cut.sql"}),
+    )
+    .await;
+    assert_eq!(s, 400, "{}", json_of(&b));
     // corrupt dump: 500 with the tool's last line, database unchanged (single transaction)
     let corrupt = c.dir.join("corrupt.sql");
-    std::fs::write(&corrupt, "SELECT 1/0;\n").unwrap();
+    let shell = "COPY public._sqlx_migrations (version) FROM stdin;\n1789000001590\n\\.\n\
+                 -- PostgreSQL database dump complete\n";
+    std::fs::write(&corrupt, format!("SELECT 1/0;\n{shell}")).unwrap();
     let (s, _, b) = call(
         c,
         "POST",
