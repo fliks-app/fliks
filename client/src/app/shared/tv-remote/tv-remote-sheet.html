@@ -1,0 +1,63 @@
+<app-bottom-sheet [open]="tvRemote.sheet() === 'remote'" [heading]="tvRemote.name()" (closed)="onClosed()">
+  <div class="px-5 pb-5">
+    @if (playing(); as now) {
+      <div class="mb-3 flex items-center gap-3">
+        @if (now.posterUrl) {
+          <img [src]="now.posterUrl | resolveUrl: 'thumb'" alt="" class="h-11 w-8 shrink-0 rounded object-cover" />
+        }
+        <div class="min-w-0">
+          <div class="truncate text-sm font-semibold">{{ now.mediaTitle }}</div>
+          @if (now.episodeLabel) {
+            <div class="truncate text-sm text-base-content/60">{{ now.episodeLabel }}</div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Touches stay here: a finger held on an arrow must not drag the sheet. -->
+    <div class="relative mx-auto mb-4 h-54 w-54 touch-none select-none rounded-full bg-base-content/5"
+         (touchstart)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()">
+      @for (arrow of arrows; track arrow.key) {
+        <button type="button" [class]="'btn btn-ghost btn-circle absolute h-18 w-18 active:bg-primary ' + arrow.place"
+                [attr.aria-label]="'tv_remote.' + arrow.key | translate"
+                (pointerdown)="hold(arrow.key, $event)" (pointerup)="release()" (pointercancel)="release()" (pointerleave)="release()"
+                (click)="onArrowClick(arrow.key, $event)">
+          <svg [lucideIcon]="arrow.icon" class="h-7 w-7"></svg>
+        </button>
+      }
+      <button type="button" class="btn btn-circle absolute left-16.5 top-16.5 h-21 w-21 bg-base-content text-xl text-base-100" (click)="press('ok')">
+        {{ 'common.ok' | translate }}
+      </button>
+    </div>
+
+    <div class="grid grid-cols-4 gap-1.5">
+      <button type="button" class="btn btn-ghost h-auto flex-col gap-1 px-0 py-1 text-sm font-normal" (click)="press('back')">
+        <span class="flex h-12 w-14 items-center justify-center rounded-2xl bg-base-content/5"><svg [lucideIcon]="icons.Undo2" class="h-5 w-5"></svg></span>
+        {{ 'common.back' | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost h-auto flex-col gap-1 px-0 py-1 text-sm font-normal" (click)="press('home')">
+        <span class="flex h-12 w-14 items-center justify-center rounded-2xl bg-base-content/5"><svg [lucideIcon]="icons.House" class="h-5 w-5"></svg></span>
+        {{ 'nav.home' | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost h-auto flex-col gap-1 px-0 py-1 text-sm font-normal" (click)="press('playpause')">
+        <span class="flex h-12 w-14 items-center justify-center rounded-2xl bg-base-content/5"><svg [lucideIcon]="playing()?.state === 'playing' ? icons.Pause : icons.Play" class="h-5 w-5"></svg></span>
+        {{ (playing()?.state === 'playing' ? 'player.pause' : 'player.play') | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost h-auto flex-col gap-1 px-0 py-1 text-sm font-normal disabled:bg-transparent" [disabled]="!tvRemote.field()" (click)="tvRemote.openText()">
+        <span class="flex h-12 w-14 items-center justify-center rounded-2xl bg-base-content/5"><svg [lucideIcon]="icons.Keyboard" class="h-5 w-5"></svg></span>
+        {{ 'tv_remote.keyboard' | translate }}
+      </button>
+    </div>
+
+    @if (playing()?.supportsVolume !== false) {
+      <div class="join mt-3 flex">
+        <button type="button" class="btn join-item h-12 flex-1" [attr.aria-label]="'tv_remote.volume_down' | translate" (click)="press('volume_down')">
+          <svg [lucideIcon]="icons.Volume1" class="h-5 w-5"></svg>
+        </button>
+        <button type="button" class="btn join-item h-12 flex-1" [attr.aria-label]="'tv_remote.volume_up' | translate" (click)="press('volume_up')">
+          <svg [lucideIcon]="icons.Volume2" class="h-5 w-5"></svg>
+        </button>
+      </div>
+    }
+  </div>
+</app-bottom-sheet>

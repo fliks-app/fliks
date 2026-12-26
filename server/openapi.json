@@ -6459,6 +6459,18 @@
         }
       }
     },
+    "/api/remote/screen": {
+      "put": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "What a polled target of the caller shows (`remote.md` rule 21f).",
+        "operationId": "screen",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/api/remote/targets": {
       "get": {
         "tags": [

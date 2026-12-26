@@ -584,3 +584,72 @@ fn request(method: &str, uri: &str, token: &str) -> Request<Body> {
         .body(Body::empty())
         .unwrap()
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_tv_says_its_screen_and_takes_keys_and_text_from_its_owner_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, owner) = c.user("owner", false).await;
+    let (_, admin) = c.user("admin", true).await;
+    let field = |secret: bool, text: Value| json!({"targetId": "tv#native", "active": true, "field": {"id": "f1", "kind": "password", "secret": secret, "text": text}});
+    let put = |token: String, body: Value| {
+        let c = &c;
+        async move {
+            c.call("PUT", "/api/remote/screen", &token, Some(body))
+                .await
+        }
+    };
+    let (s, body) = put(owner.clone(), field(true, Value::Null)).await;
+    assert_eq!(
+        (s, &body["message"]),
+        (404, &json!("remote.error_device_offline"))
+    );
+    let actions = json!({"deviceId": "tv", "actions": ["key", "text"]});
+    c.call("POST", "/api/remote/register", &owner, Some(actions))
+        .await;
+    c.register(&owner, "old").await;
+    assert_eq!(put(admin.clone(), field(true, Value::Null)).await.0, 404);
+    assert_eq!(
+        put(owner.clone(), field(true, json!("hunter"))).await.0,
+        400
+    );
+    assert_eq!(put(owner.clone(), field(true, Value::Null)).await.0, 204);
+
+    let screen = |rows: Value| {
+        let rows = rows.as_array().unwrap().clone();
+        let tv = rows.iter().find(|r| r["targetId"] == "tv#native").unwrap();
+        tv.get("screen").cloned()
+    };
+    let (_, rows) = c.call("GET", "/api/remote/targets", &owner, None).await;
+    let want = json!({"active": true, "nearby": false, "field": {"id": "f1", "kind": "password", "secret": true, "text": null}});
+    assert_eq!(screen(rows), Some(want));
+    let (_, rows) = c.call("GET", "/api/remote/targets", &admin, None).await;
+    assert_eq!(screen(rows), None);
+
+    let send = |token: String, target: &'static str, body: Value| {
+        let c = &c;
+        async move {
+            let uri = format!("/api/remote/{target}%23native/command");
+            let (s, b) = c.call("POST", &uri, &token, Some(body)).await;
+            (s, b["message"].clone())
+        }
+    };
+    let key = json!({"action": "key", "key": "volume_up"});
+    let text = json!({"action": "text", "fieldId": "f1", "text": "abc", "submit": true});
+    for body in [&key, &text] {
+        assert_eq!(
+            send(admin.clone(), "tv", body.clone()).await,
+            (403, json!("remote.error_own_account_only"))
+        );
+        assert_eq!(send(owner.clone(), "old", body.clone()).await.0, 409);
+        assert_eq!(send(owner.clone(), "tv", body.clone()).await.0, 202);
+    }
+    let url = "/api/remote/commands?targetId=tv%23native";
+    let (_, got) = c.call("GET", url, &owner, None).await;
+    assert_eq!(got[0]["key"], "volume_up");
+    let life = got[0]["expiresAt"].as_i64().unwrap() - chrono::Utc::now().timestamp_millis();
+    assert!(life <= 2_000, "{life}");
+    assert_eq!(
+        (&got[1]["fieldId"], &got[1]["text"], &got[1]["submit"]),
+        (&json!("f1"), &json!("abc"), &json!(true))
+    );
+}

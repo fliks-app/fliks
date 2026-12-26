@@ -5090,6 +5090,21 @@
       "next_hint": "Épisode suivant depuis votre appareil"
     }
   },
+  "tv_remote": {
+    "title": "Télécommande",
+    "up": "Haut",
+    "down": "Bas",
+    "left": "Gauche",
+    "right": "Droite",
+    "keyboard": "Clavier",
+    "volume_down": "Baisser le volume",
+    "volume_up": "Monter le volume",
+    "field_search": "Recherche",
+    "field_address": "Adresse",
+    "field_name": "Nom",
+    "field_password": "Mot de passe",
+    "field_text": "Texte"
+  },
   "remote": {
     "picker_title": "Lire sur un autre appareil",
     "empty_state": "Aucun appareil trouvé sur votre réseau.",
@@ -5152,6 +5167,7 @@
     "error_unknown_action": "Commande non prise en charge.",
     "error_unsupported_action": "Cet appareil ne peut pas faire cela tant que l'app est en arrière-plan.",
     "error_device_not_granted": "Cet appareil n’a pas autorisé votre compte.",
+    "error_own_account_only": "Vos appareils uniquement.",
     "error_target_disabled": "Ce compte est désactivé.",
     "error_no_device_id": "Cet appareil ne peut pas être identifié.",
     "error_ownerless_target_requires_admin": "Seul un administrateur peut piloter un appareil sans compte.",

@@ -195,6 +195,7 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         remote::unregister,
         remote::commands,
         remote::ack,
+        remote::screen,
         remote::command,
         remote::grant_code,
         remote::grant_claim,

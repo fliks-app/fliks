@@ -1,0 +1,25 @@
+<app-bottom-sheet [open]="tvRemote.sheet() === 'text'" (closed)="onClosed()">
+  @if (field(); as field) {
+    <div class="px-5 pb-5">
+      <h2 class="text-lg font-bold">{{ 'tv_remote.field_' + field.kind | translate }}</h2>
+      <p class="mb-3 truncate text-sm text-base-content/60">{{ tvRemote.name() }}</p>
+      <form (submit)="submit($event, input.value)">
+        <label class="input input-lg flex w-full items-center gap-1 pr-1">
+          <!-- Not `type=password`: phones would offer to save it. -->
+          <input #input type="text" class="min-w-0 grow" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"
+                 data-1p-ignore data-lpignore="true" maxlength="512"
+                 [style.-webkit-text-security]="field.secret && !reveal() ? 'disc' : null"
+                 [attr.aria-label]="'tv_remote.field_' + field.kind | translate"
+                 (input)="tvRemote.type(input.value)" />
+          @if (field.secret) {
+            <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'appliance_setup.show_password' | translate"
+                    [attr.aria-pressed]="reveal()" (click)="reveal.set(!reveal())">
+              <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
+            </button>
+          }
+        </label>
+        <button type="submit" class="btn btn-primary mt-3 h-12 w-full">{{ 'common.ok' | translate }}</button>
+      </form>
+    </div>
+  }
+</app-bottom-sheet>

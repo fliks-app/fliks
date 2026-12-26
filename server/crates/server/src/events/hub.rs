@@ -2,12 +2,13 @@
 //! targets and attribution. Every method locks briefly and never awaits; the household hook runs unlocked.
 use super::{
     Bus, DomainEvent, SseEvent,
-    event::{RawEvent, RemoteAction},
+    event::{RawEvent, RemoteAction, Screen},
 };
 use crate::sync::MutexExt;
 use fliks_domain::js::now_ms;
 use std::{
     collections::HashMap,
+    net::IpAddr,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -67,6 +68,14 @@ pub struct Target {
     pub since: i64,
     /// What a polled target declared it applies (`remote.md` rule 21d); `None` means everything.
     pub actions: Option<Vec<String>>,
+    pub screen: Option<TargetScreen>,
+}
+
+/// What a polled target said its screen is doing, and the address it said it from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetScreen {
+    pub screen: Screen,
+    pub ip: Option<IpAddr>,
 }
 
 impl Target {
@@ -113,6 +122,7 @@ impl Conn {
 struct Polled {
     identity: Identity,
     actions: Option<Vec<String>>,
+    screen: Option<TargetScreen>,
     since: i64,
     seq: u64,
     queue: Vec<SseEvent>,
@@ -777,6 +787,7 @@ impl Hub {
                         identity,
                         since,
                         actions: None,
+                        screen: None,
                     }),
             );
             let mut keys: Vec<_> = g.polled.iter().map(|(k, p)| (p.seq, k.clone())).collect();
@@ -805,6 +816,7 @@ impl Hub {
                         identity: p.identity.clone(),
                         since: p.since,
                         actions: p.actions.clone(),
+                        screen: p.screen.clone(),
                     });
                 }
             }
@@ -894,11 +906,11 @@ impl Hub {
             let mut g = self.lock();
             let existing = g.polled.remove(&key);
             let changed = existing.as_ref().is_none_or(|p| p.actions != actions);
-            let (since, seq, queue, waiter) = match existing {
-                Some(p) => (p.since, p.seq, p.queue, p.waiter),
+            let (since, seq, queue, waiter, screen) = match existing {
+                Some(p) => (p.since, p.seq, p.queue, p.waiter, p.screen),
                 None => {
                     g.seq += 1;
-                    (now_ms(), g.seq, vec![], None)
+                    (now_ms(), g.seq, vec![], None, None)
                 }
             };
             g.polled.insert(
@@ -906,6 +918,7 @@ impl Hub {
                 Polled {
                     identity,
                     actions,
+                    screen,
                     since,
                     seq,
                     queue,
@@ -918,6 +931,30 @@ impl Hub {
         if changed {
             self.emit_to_user(user, SseEvent::RemoteTargetsChanged {});
         }
+    }
+
+    /// What the owner's polled target shows, announced to its owner when it changed; false for an
+    /// unknown target or another owner.
+    pub fn set_screen(&self, user: i32, target_id: &str, said: TargetScreen) -> bool {
+        let screen = said.screen.clone();
+        let changed = {
+            let mut g = self.lock();
+            let Some(p) = g.polled.get_mut(&(user, format!("polled:{target_id}"))) else {
+                return false;
+            };
+            let before = p.screen.replace(said);
+            before.is_none_or(|b| b.screen != screen)
+        };
+        if changed {
+            self.emit_to_user(
+                user,
+                SseEvent::RemoteScreen {
+                    target_id: target_id.to_owned(),
+                    screen,
+                },
+            );
+        }
+        true
     }
 
     /// The pending events minus the commands past their `expires_at` on the server clock, each at
@@ -1593,33 +1630,7 @@ mod tests {
         let hub = Hub::new();
         hub.register_polled_target(1, at("dev#native"), None);
         let face = hub.resolve_target(1, "dev#native").unwrap();
-        let cmd = |expires_at| SseEvent::RemoteCommand {
-            cmd_id: "c".into(),
-            expires_at,
-            by_target_id: None,
-            action: RemoteAction::Play,
-            media_id: None,
-            media_type: None,
-            media_file_id: None,
-            episode_id: None,
-            item_id: None,
-            position_seconds: None,
-            level: None,
-            muted: None,
-            track_id: None,
-            subtitle_id: None,
-            quality_id: None,
-            paused: None,
-            queue: None,
-            shuffle: None,
-            repeat: None,
-            kind: None,
-            item_ids: None,
-            position: None,
-            stem_mode: None,
-            pitch: None,
-            stage: None,
-        };
+        let cmd = |expires_at| command(RemoteAction::Play, expires_at);
         assert!(hub.emit_to_connection(1, &face, cmd(now_ms() + 60_000)));
         assert!(hub.emit_to_connection(1, &face, cmd(now_ms() - 1)));
         hub.release_polled_target(1, "dev#native");
@@ -1630,33 +1641,7 @@ mod tests {
     #[test]
     fn only_a_parked_load_outlives_the_ack_budget() {
         let at = now_ms();
-        let cmd = |action| SseEvent::RemoteCommand {
-            cmd_id: "c".into(),
-            expires_at: at + COMMAND_TTL_MS,
-            by_target_id: None,
-            action,
-            media_id: None,
-            media_type: None,
-            media_file_id: None,
-            episode_id: None,
-            item_id: None,
-            position_seconds: None,
-            level: None,
-            muted: None,
-            track_id: None,
-            subtitle_id: None,
-            quality_id: None,
-            paused: None,
-            queue: None,
-            shuffle: None,
-            repeat: None,
-            kind: None,
-            item_ids: None,
-            position: None,
-            stem_mode: None,
-            pitch: None,
-            stage: None,
-        };
+        let cmd = |action| command(action, at + COMMAND_TTL_MS);
         assert_eq!(
             park_deadline(&cmd(RemoteAction::Load), at),
             at + COMMAND_TTL_MS
@@ -1807,7 +1792,41 @@ mod tests {
             stem_mode: None,
             pitch: None,
             stage: None,
+            key: None,
+            field_id: None,
+            text: None,
+            submit: None,
         }
+    }
+
+    #[test]
+    fn a_screen_is_told_to_its_owner_only_and_only_when_it_changed() {
+        let hub = Hub::new();
+        hub.register_household_fan_out({
+            let hub = hub.clone();
+            move |ev, _| hub.emit_to_users(&[2], ev.clone())
+        });
+        let mut owner = hub.connect(1, at("phone#tab"));
+        let mut admin = hub.connect(2, at("other#tab"));
+        let said = |active| TargetScreen {
+            screen: Screen {
+                active,
+                field: None,
+            },
+            ip: None,
+        };
+        assert!(!hub.set_screen(1, "tv#native", said(true)));
+        hub.register_polled_target(1, at("tv#native"), None);
+        got(&mut owner);
+        got(&mut admin);
+        assert!(!hub.set_screen(2, "tv#native", said(true)));
+        assert!(hub.set_screen(1, "tv#native", said(true)));
+        assert!(hub.set_screen(1, "tv#native", said(true)));
+        hub.register_polled_target(1, at("tv#native"), None);
+        assert_eq!(got(&mut owner), ["remote.screen"]);
+        assert!(got(&mut admin).is_empty());
+        let row = hub.native_face(1, "tv").unwrap();
+        assert_eq!(row.screen, Some(said(true)), "a new registration keeps it");
     }
 
     #[test]

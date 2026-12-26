@@ -82,6 +82,7 @@
             </div>
           </button>
         }
+        <app-tv-remote-button />
         @if (chip(); as title) {
           <button class="btn btn-ghost btn-sm gap-1" (click)="openCastPlayer()">
             <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
@@ -141,6 +142,7 @@
             </div>
           </button>
         }
+        <app-tv-remote-button />
         @if (chip(); as title) {
           <button class="btn btn-ghost btn-sm gap-2" (click)="openCastPlayer()">
             <svg [lucideIcon]="icons.Cast" class="h-5 w-5 text-info"></svg>
@@ -324,6 +326,12 @@
   }
 
   <app-cast-overlay />
+
+  <!-- Phone as the TV's keyboard and remote -->
+  @defer (when tvRemote.sheet(); prefetch when tvRemote.tv()) {
+    <app-tv-remote-sheet />
+    <app-tv-text-sheet />
+  }
 
   <!-- Audio mini-player and full-screen player, outliving every route of the layout -->
   <app-audio-player />

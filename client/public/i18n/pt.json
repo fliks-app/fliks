@@ -5090,6 +5090,21 @@
       "next_hint": "Próximo episódio a partir do seu dispositivo"
     }
   },
+  "tv_remote": {
+    "title": "Comando",
+    "up": "Cima",
+    "down": "Baixo",
+    "left": "Esquerda",
+    "right": "Direita",
+    "keyboard": "Teclado",
+    "volume_down": "Baixar volume",
+    "volume_up": "Subir volume",
+    "field_search": "Pesquisa",
+    "field_address": "Endereço",
+    "field_name": "Nome",
+    "field_password": "Palavra-passe",
+    "field_text": "Texto"
+  },
   "remote": {
     "picker_title": "Reproduzir noutro dispositivo",
     "empty_state": "Nenhum dispositivo encontrado na rede.",
@@ -5152,6 +5167,7 @@
     "error_unknown_action": "Comando não suportado.",
     "error_unsupported_action": "Esse dispositivo não pode fazer isso enquanto a app está em segundo plano.",
     "error_device_not_granted": "Este dispositivo não autorizou a sua conta.",
+    "error_own_account_only": "Apenas os seus dispositivos.",
     "error_target_disabled": "Essa conta está desativada.",
     "error_no_device_id": "Esse dispositivo não pode ser identificado.",
     "error_ownerless_target_requires_admin": "Só um administrador pode controlar um dispositivo sem conta.",

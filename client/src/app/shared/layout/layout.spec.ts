@@ -22,6 +22,7 @@ import { PushService } from '../../core/services/push.service';
 import { SseService, type SseEvent } from '../../core/services/sse.service';
 import { CastService } from '../../core/services/cast.service';
 import { RemoteService } from '../../core/services/remote.service';
+import { TvRemoteService } from '../../core/services/tv-remote.service';
 import { PlaybackSurface } from '../../core/services/playback/playback-surface';
 import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
@@ -179,6 +180,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
         provide: RemoteService,
         useValue: { selectedTarget: () => null, targets: () => [] },
       },
+      { provide: TvRemoteService, useValue: { tv: () => null, sheet: () => null } },
       {
         provide: NavbarService,
         useValue: {

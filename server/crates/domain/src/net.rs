@@ -109,6 +109,18 @@ pub fn is_loopback_or_metadata(ip: IpAddr) -> bool {
     unmapped(ip).is_loopback() || is_metadata(ip)
 }
 
+/// Whether two client addresses look like one home: both private, or behind one public address
+/// (IPv6: one /64).
+pub fn same_network(a: IpAddr, b: IpAddr) -> bool {
+    let (a, b) = (unmapped(a), unmapped(b));
+    let private = |ip| classify(ip) == Class::Private;
+    match (a, b) {
+        _ if private(a) && private(b) => true,
+        (IpAddr::V6(a), IpAddr::V6(b)) => a.octets()[..8] == b.octets()[..8],
+        _ => a == b,
+    }
+}
+
 /// Whether `host` is the listed `name`, or one of its subdomains when `subdomains`.
 pub fn host_listed(host: &str, name: &str, subdomains: bool) -> bool {
     host == name || (subdomains && host.strip_suffix(name).is_some_and(|p| p.ends_with('.')))
@@ -319,5 +331,16 @@ mod never_tests {
         ] {
             assert!(!internal(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[test]
+    fn one_home_is_private_addresses_or_one_public_one() {
+        let same = |a: &str, b: &str| same_network(a.parse().unwrap(), b.parse().unwrap());
+        assert!(same("192.168.1.4", "192.168.1.9"));
+        assert!(same("8.8.8.8", "::ffff:8.8.8.8"));
+        assert!(same("2a01:e0a:1:2::5", "2a01:e0a:1:2:aa::6"));
+        assert!(!same("2a01:e0a:1:2::5", "2a01:e0a:1:3::5"));
+        assert!(!same("8.8.8.8", "8.8.4.4"));
+        assert!(!same("192.168.1.4", "8.8.8.8"));
     }
 }

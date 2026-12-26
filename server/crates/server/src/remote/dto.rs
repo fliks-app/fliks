@@ -2,7 +2,7 @@
 use crate::{
     events::{
         Num,
-        event::{EnqueueAt, Queue, RemoteAction, Repeat, StemMode},
+        event::{EnqueueAt, Queue, RemoteAction, RemoteKey, Repeat, ScreenField, StemMode},
     },
     http::AppError,
 };
@@ -14,6 +14,10 @@ const ACTIONS_MAX: usize = 32;
 
 /// Longest reason a target gives for refusing a command (`lastCmdRefused`, `refused`).
 pub const REFUSAL_MAX: usize = 64;
+
+/// Longest id and text of a TV's field (`remote.md` rule 21f).
+const FIELD_ID_MAX: usize = 64;
+const FIELD_TEXT_MAX: usize = 512;
 
 /// Most items a queue carries (`remote.md` rule 35).
 pub const QUEUE_MAX: usize = 500;
@@ -96,6 +100,30 @@ impl Ack {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ScreenReport {
+    pub target_id: String,
+    pub active: bool,
+    pub field: Option<ScreenField>,
+}
+
+impl ScreenReport {
+    pub fn validate(&self) -> Result<(), AppError> {
+        let mut e = Vec::from_iter(too_long("targetId", &self.target_id, 160));
+        if let Some(f) = &self.field {
+            e.extend(too_long("field.id", &f.id, FIELD_ID_MAX));
+            if let Some(text) = &f.text {
+                e.extend(too_long("field.text", text, FIELD_TEXT_MAX));
+                if f.secret {
+                    e.push("field.text must be null when the field is secret".into());
+                }
+            }
+        }
+        fail(e)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CreateCode {
     pub device_id: String,
     pub device_name: String,
@@ -160,6 +188,10 @@ pub struct Command {
     pub stem_mode: Option<StemMode>,
     pub pitch: Option<i64>,
     pub stage: Option<bool>,
+    pub key: Option<RemoteKey>,
+    pub field_id: Option<String>,
+    pub text: Option<String>,
+    pub submit: Option<bool>,
 }
 
 impl Command {
@@ -210,6 +242,16 @@ impl Command {
         {
             e.push("karaoke needs stemMode, level, pitch or stage".into());
         }
+        if self.action == RemoteAction::Key && self.key.is_none() {
+            e.push("key must be a button of the remote".into());
+        }
+        if self.action == RemoteAction::Text && (self.field_id.is_none() || self.text.is_none()) {
+            e.push("text needs fieldId and text".into());
+        }
+        let field_id = self.field_id.as_deref().unwrap_or_default();
+        e.extend(too_long("fieldId", field_id, FIELD_ID_MAX));
+        let text = self.text.as_deref().unwrap_or_default();
+        e.extend(too_long("text", text, FIELD_TEXT_MAX));
         fail(e)
     }
 }
@@ -239,6 +281,17 @@ mod tests {
         assert!(bad(json!({"action":"karaoke","stemMode":"vocals"})));
         assert!(bad(json!({"action":"karaoke","pitch":1.5})));
         assert!(bad(json!({"action":"karaoke","stage":"y"})));
+    }
+
+    #[test]
+    fn a_key_and_a_text_need_their_fields() {
+        assert!(check(json!({"action":"key","key":"volume_up"})));
+        assert!(!check(json!({"action":"key"})));
+        assert!(serde_json::from_value::<Command>(json!({"action":"key","key":"power"})).is_err());
+        let text = |t: &str| json!({"action":"text","fieldId":"f","text":t,"submit":true});
+        assert!(check(text("")));
+        assert!(!check(text(&"x".repeat(FIELD_TEXT_MAX + 1))));
+        assert!(!check(json!({"action":"text","text":"a"})));
     }
 
     #[test]
