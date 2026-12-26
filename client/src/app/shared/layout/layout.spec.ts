@@ -730,9 +730,10 @@ describe('LayoutComponent — chrome clearance', () => {
   });
 });
 
-describe('LayoutComponent: TV offline bar', () => {
-  it('names the cause', async () => {
-    const fixture = await createFixture({ ...TV_FORM_FACTOR, reach: 'no_network' });
-    expect(fixture.nativeElement.querySelector('main [role=status]').textContent.trim()).toBe('connectivity.no_network');
+describe('LayoutComponent: connection signal', () => {
+  it('has the strip on TV, and leaves the chip to the rail', async () => {
+    const root: HTMLElement = (await createFixture(TV_FORM_FACTOR)).nativeElement;
+    expect(root.querySelector('app-connection-signal')).not.toBeNull();
+    expect(root.querySelector('app-connection-chip')).toBeNull();
   });
 });

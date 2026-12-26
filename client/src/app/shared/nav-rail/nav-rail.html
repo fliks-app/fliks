@@ -104,6 +104,13 @@
     <div class="flex flex-col gap-1" data-morph-shift="rail-foot">
       <div role="separator" class="rail-sep"></div>
     </div>
+    <!-- TV scrolls its top bar away, so the chip's place is here; nothing to open: the reconnect is automatic. -->
+    @if (tv.isTv() && connection.copy(); as copy) {
+      <div class="rail-item pointer-events-none" style="color: var(--color-warning)" data-testid="rail-offline">
+        <span class="rail-icon"><svg [lucideIcon]="icons.CloudOff" class="h-5 w-5"></svg></span>
+        <span class="rail-label line-clamp-2 whitespace-normal text-sm leading-tight">{{ copy.title | translate }}</span>
+      </div>
+    }
     @for (bar of navbar.dockedBars(); track bar) {
       <ng-container [ngTemplateOutlet]="bar" />
     }

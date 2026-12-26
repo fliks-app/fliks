@@ -40,10 +40,8 @@ import { DownloadManagerService } from '../../core/services/download-manager.ser
 import { isActive } from '../../core/services/download-status';
 import { OfflineViewService } from '../../core/services/offline-view.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
-import { NetworkService } from '../../core/services/network.service';
 import { ConnectionChipComponent } from '../connection-signal/connection-chip';
 import { ConnectionSignalComponent } from '../connection-signal/connection-signal';
-import { CAUSES } from '../connection-signal/connection-signal.service';
 import { PageScrollerService } from '../../core/services/page-scroller.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { CardActionsPanelComponent } from '../components/card-actions-panel/card-actions-panel';
@@ -173,7 +171,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
   });
   private readonly pageScroller = inject(PageScrollerService);
-  private readonly network = inject(NetworkService);
   protected readonly offline = inject(OfflineViewService);
   readonly remote = inject(RemoteService);
   protected readonly tvRemote = inject(TvRemoteService);
@@ -246,18 +243,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** Without the dock nothing else clears the bottom system bar (a tablet's gesture pill, a foldable's taskbar). */
   readonly chromeBottom = computed(() => `calc(${this.dockShown() ? this.dockHeight() : 'env(safe-area-inset-bottom, 0px)'} + 1rem)`);
   /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page. Bars docked in the rail count for nothing. */
-  readonly barsBottom = computed(() => {
+  readonly chromeBottomTotal = computed(() => {
     // The bar of another device's session and the audio mini-player share one slot.
     const bars = this.navbar.railDocked() ? 0 : (this.surface.outputBar() ? 1 : 0) + (this.surface.bar() || this.surface.aboveAudio() ? 1 : 0);
     return bars ? `calc(${this.chromeBottom()} + ${bars * 4.25}rem)` : this.chromeBottom();
   });
-  /** TV keeps a plain bar; elsewhere the connection strip and chip say it. */
-  readonly offlineBar = computed(() => {
-    const reach = this.network.reach();
-    return this.device.isTv() && reach !== 'online' ? CAUSES[reach].title : null;
-  });
-  /** What content, sticky bars and toasts clear: the mini-bars, then the offline bar and its gap. */
-  readonly chromeBottomTotal = computed(() => (this.offlineBar() ? `calc(${this.barsBottom()} + 3.25rem)` : this.barsBottom()));
 
   /** On the root so the toasts and other top-level overlays outside the layout clear the same chrome. */
   private readonly chromeVars = {

@@ -6,7 +6,7 @@ export const STRIP_MS = 4000;
 
 type Cause = Exclude<Reach, 'online'>;
 
-/** What each cause says: strip, chip, sheet and the TV bar. */
+/** What each cause says: strip, chip, sheet and the TV rail. */
 export const CAUSES: Record<Cause, { title: string; hint: string; retry: boolean }> = {
   no_network: { title: 'connectivity.no_network', hint: 'connectivity.hint.no_network', retry: true },
   server_down: { title: 'connectivity.server_unreachable', hint: 'connectivity.hint.server_down', retry: true },

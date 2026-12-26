@@ -817,7 +817,7 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   .filter-row-out { animation-duration: 1ms; }
 }
 
-/* The mini player and the offline bar rise from the bottom edge when shown and sink back when closed. */
+/* The mini player rises from the bottom edge when shown and sinks back when closed; `--bar-from` moves the start for a bar elsewhere. */
 .bottom-bar-in {
   animation: bottom-bar-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -825,7 +825,7 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   animation: bottom-bar-in 200ms ease-in reverse forwards;
 }
 @keyframes bottom-bar-in {
-  from { opacity: 0; transform: translateY(calc(100% + 1rem)); }
+  from { opacity: 0; transform: var(--bar-from, translateY(calc(100% + 1rem))); }
 }
 @media (prefers-reduced-motion: reduce) {
   .bottom-bar-in,

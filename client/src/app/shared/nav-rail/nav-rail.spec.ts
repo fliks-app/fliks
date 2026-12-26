@@ -15,6 +15,7 @@ import { BackgroundService } from '../../core/services/background.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
+import { CAUSES, ConnectionSignalService } from '../connection-signal/connection-signal.service';
 import { LucideIconComponent } from '../components/lucide-icon';
 import { PopoverMenuComponent } from '../components/popover-menu';
 import { NavIconComponent } from '../layout/nav-icon';
@@ -41,6 +42,7 @@ interface Setup {
   registry?: Partial<Record<SlotId, UiContribution[]>>;
   url?: string;
   backdrop?: string;
+  offline?: boolean;
 }
 
 async function setup(o: Setup = {}): Promise<{ fixture: ComponentFixture<NavRailComponent>; el: HTMLElement }> {
@@ -53,6 +55,7 @@ async function setup(o: Setup = {}): Promise<{ fixture: ComponentFixture<NavRail
       { provide: AuthService, useValue: { user: () => ({ id: 1, isAdmin: !!o.isAdmin }), hasPermission: () => true } },
       { provide: TvService, useValue: { isTv: () => !!o.tv } },
       { provide: DeviceService, useValue: { isTouch: () => false } },
+      { provide: ConnectionSignalService, useValue: { copy: () => (o.offline ? CAUSES.server_down : null) } },
       { provide: LiveTvAvailabilityService, useValue: { available: () => true } },
       { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
       { provide: BackgroundService, useValue: { url: () => o.backdrop ?? null } },
@@ -220,5 +223,16 @@ describe('NavRailComponent', () => {
     fixture.componentInstance.overlaying.subscribe((v) => seen.push(v));
     fixture.detectChanges();
     expect(seen.every((v) => v === false)).toBe(true);
+  });
+
+  it('keeps the cause of a lost server in view on TV only, with nothing to focus', async () => {
+    const mark = '[data-testid=rail-offline]';
+    const { el } = await setup({ tv: true, offline: true });
+    expect(el.querySelector(mark)!.textContent!.trim()).toBe('connectivity.server_unreachable');
+    expect(el.querySelector(`${mark} a, ${mark} button, ${mark}[tabindex]`)).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await setup({ offline: true })).el.querySelector(mark)).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await setup({ tv: true })).el.querySelector(mark)).toBeNull();
   });
 });
