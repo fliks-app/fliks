@@ -15,6 +15,7 @@ use fliks_domain::livetv::access::{
     EXEMPT_KEY, RESTRICTED_KEY, State as Groups, VANISHED_KEY, read_group_set, read_vanished,
     restricted_view, write_vanished,
 };
+use fliks_domain::livetv::names::fold_group_key;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::collections::HashSet;
@@ -128,7 +129,7 @@ pub async fn expire_vanished_groups(st: &AppState, live: &[String]) -> Result<Ve
     Ok(expired)
 }
 
-/// The groups a user must not see: every restricted group they were not granted. One settings read when none is.
+/// The channel group names, as stored, a user must not see. One settings read when nothing is restricted.
 pub async fn denied_groups(
     db: &PgPool,
     user_id: i32,
@@ -143,11 +144,22 @@ pub async fn denied_groups(
             .bind(user_id)
             .fetch_all(db)
             .await?;
-    Ok(fliks_domain::livetv::access::denied_groups(
-        &restricted,
-        &granted,
-        permissions,
-    ))
+    let denied: HashSet<_> =
+        fliks_domain::livetv::access::denied_groups(&restricted, &granted, permissions)
+            .iter()
+            .map(|g| fold_group_key(g))
+            .collect();
+    if denied.is_empty() {
+        return Ok(vec![]);
+    }
+    // Folded here, not in SQL: the bundled database's `lower` only folds ASCII.
+    let mut names: Vec<String> = sqlx::query_scalar(
+        r#"SELECT DISTINCT "groupName" FROM livetv_channels WHERE "groupName" IS NOT NULL"#,
+    )
+    .fetch_all(db)
+    .await?;
+    names.retain(|n| denied.contains(&fold_group_key(n)));
+    Ok(names)
 }
 
 #[utoipa::path(get, path = "/api/livetv/admin/access/restricted-groups", responses((status = 200)))]
