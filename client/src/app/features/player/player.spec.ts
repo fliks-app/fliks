@@ -670,6 +670,20 @@ describe('PlayerComponent startup pause', () => {
     expect(seek).not.toHaveBeenCalled();
   });
 
+  it('replays from the start on play after a natural end', async () => {
+    const h = await createHarness();
+    h.state.duration.set(1000);
+    h.engine.currentTime = 1000;
+    h.state.ended.set(true);
+    h.state.paused.set(true);
+    h.state.startingPlayback.set(false);
+    const seek = vi.spyOn(h.component, 'seekInternal');
+    h.component.onTogglePlay();
+    expect(seek).toHaveBeenCalledWith(0);
+    expect(h.engine.play).toHaveBeenCalledTimes(1);
+    expect(h.state.ended()).toBe(false);
+  });
+
   it('keeps an item the EDL ended watched until the viewer seeks back', async () => {
     const h = await createHarness();
     h.engine.duration = 1000;
@@ -4200,6 +4214,28 @@ describe('PlayerComponent review fixes', () => {
     await h.component.savePosition(true);
 
     expect(h.streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+    h.component.loader.abort();
+  });
+
+  it.each(['onBack', 'ngOnDestroy'])('saves nothing under the new ids when %s leaves during a switch', async (leave) => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    h.heartbeat.lastSaveAt = 0;
+
+    h.component[leave]();
+    await flush();
+
+    expect(h.streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+  });
+
+  it('hands off where the new item starts, not the old clock, while a switch runs', async () => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    h.component.pendingStartTime = 40;
+
+    expect(h.component.snapshot().position).toBe(40);
     h.component.loader.abort();
   });
 

@@ -179,6 +179,8 @@ const RECEIVER_CAPS_LATEST = 3;
 /** A receiver sample older than this is dropped (receiver gone or not pushing). */
 const QOE_STALE_MS = 30_000;
 
+type LoadResult = 'done' | 'superseded' | 'refused';
+
 type ReceiverSample = NonNullable<ReturnType<CastService['receiverQoe']>>;
 
 /** A sample of the previous load, still in flight when a reload minted a new sid. */
@@ -415,6 +417,7 @@ export class CastPlayerService {
   }) {
     this.failed.set(false);
     this.errorPosition = 0;
+    this.landed = false;
     this.recovery?.clearEpisode();
     this.playbackId = opts.playbackId ?? newPlaybackId();
     this.mediaFileId.set(opts.mediaFileId);
@@ -510,12 +513,13 @@ export class CastPlayerService {
       if (this.hasMedia()) this.clear();
     } else if (!this.hasMedia() || data['mediaFileId'] !== this.mediaFileId()) {
       this.restore(this.stateFromReceiver(data));
-    }
+    } else this.landed = true;
   }
 
   private restore(s: VideoCastState): void {
     this.failed.set(false);
     this.errorPosition = 0;
+    this.landed = true;
     this.recovery?.clearEpisode();
     this.mediaFileId.set(s.mediaFileId);
     this.mediaId.set(s.mediaId);
@@ -553,12 +557,15 @@ export class CastPlayerService {
   }
 
   clear() {
+    this.reloads.cancel();
+    this.reloading.set(false);
     if (this.disconnectGrace) {
       clearTimeout(this.disconnectGrace);
       this.disconnectGrace = null;
     }
     const castSid = this.liveSessionId();
     void this.heartbeat?.bank();
+    this.landed = false;
     this.heartbeatWanted = false;
     this.unregisterHeartbeat?.();
     this.unregisterHeartbeat = null;
@@ -644,6 +651,10 @@ export class CastPlayerService {
   destroyed = false;
   /** The position the receiver reported with its error, kept until a cast load lands or the media changes. */
   errorPosition = 0;
+  /** The receiver holds the current item: until its first LOAD lands, its clock and pause are another media's. */
+  landed = false;
+  /** Whether the last LOAD asked for was to play. */
+  private startsPlaying = true;
 
   private recovery: RecoveryController | null = null;
   private recoveryLoad: Promise<RecoveryController | null> | null = null;
@@ -656,8 +667,13 @@ export class CastPlayerService {
   }
 
   /** Opens the new session as the replacement of the old one; the receiver plays its buffered segments until the LOAD lands. */
-  async reloadCastStream(positionOverride?: number, autoplay = true, snapQualityId?: string) {
+  async reloadCastStream(
+    positionOverride?: number,
+    autoplay = this.landed ? !this.cast.isPaused() : this.startsPlaying,
+    snapQualityId?: string,
+  ) {
     const token = this.reloads.begin();
+    this.startsPlaying = autoplay;
     this.failed.set(false);
     this.reloading.set(true);
     try {
@@ -674,7 +690,7 @@ export class CastPlayerService {
     positionOverride: number | undefined,
     autoplay: boolean,
     snapQualityId?: string,
-  ): Promise<'done' | 'superseded' | 'refused'> {
+  ): Promise<LoadResult> {
     const mfId = this.mediaFileId();
     if (!mfId) return 'done';
 
@@ -703,10 +719,7 @@ export class CastPlayerService {
       this.authService.getCastInfo(mfId),
     ]);
 
-    if (!this.reloads.isCurrent(token)) {
-      if (pi.sessionId && pi.sessionId !== this.liveSessionId()) this.streamingApi.stopSession(pi.sessionId).catch(() => {});
-      return 'superseded';
-    }
+    if (this.outdated(token, pi.sessionId)) return 'superseded';
 
     await this.settleDroppedBurnIn(pi.burnInDropped);
 
@@ -717,11 +730,19 @@ export class CastPlayerService {
       this.activeQualityId.set(transcodeQuality);
     }
 
-    return (await this.dispatchLoad(mfId, pi, currentPos, transcodeQuality, castInfo, autoplay)) ? 'done' : 'refused';
+    return this.dispatchLoad(token, mfId, pi, currentPos, transcodeQuality, castInfo, autoplay);
   }
 
-  /** Shared by quickStart and reloadCastStream; a refused LOAD is reported here and returns false. */
+  /** A newer load or a stop outdated this one: the session it opened goes with it. */
+  private outdated(token: number, sid: string | undefined): boolean {
+    if (this.reloads.isCurrent(token)) return false;
+    if (sid && sid !== this.liveSessionId()) this.streamingApi.stopSession(sid).catch(() => {});
+    return true;
+  }
+
+  /** Shared by quickStart and reloadCastStream; a refused LOAD is reported here. */
   private async dispatchLoad(
+    token: number,
     mfId: number,
     pi: {
       playMethod: PlayMethod; playUrl: string; sessionId?: string; edl?: EdlRange[];
@@ -731,7 +752,8 @@ export class CastPlayerService {
     transcodeQuality: string | undefined,
     castInfo: { token: string; streamBaseUrl: string },
     autoplay: boolean,
-  ): Promise<boolean> {
+  ): Promise<LoadResult> {
+    if (this.outdated(token, pi.sessionId)) return 'superseded';
     // The profile lists only the hls container: DirectPlay is unexpected here.
     if (pi.playMethod === 'DirectPlay') {
       console.warn('[cast] unexpected DirectPlay decision for a Cast session', pi);
@@ -777,6 +799,7 @@ export class CastPlayerService {
     this.cast.buffering.set(true);
 
     const meta = await this.nowPlaying.load({ mediaId: this.mediaId(), episodeId: this.episodeId() }).catch(() => NO_NOW_PLAYING);
+    if (!this.reloads.isCurrent(token)) return 'superseded';
     const art = meta.fanartUrl ?? meta.posterUrl;
     const posterUrl = art ? this.streamingApi.absoluteUrl(this.images.resolve(art, 'full')) : undefined;
     const load = () => this.cast.loadMedia({
@@ -814,17 +837,22 @@ export class CastPlayerService {
       try {
         await load();
       } catch (err) {
+        if (!this.reloads.isCurrent(token)) return 'superseded';
         if (!this.cast.isConnected()) throw err;
         console.warn('[cast] LOAD rejected, retrying once', err);
         await new Promise((r) => setTimeout(r, CastPlayerService.LOAD_RETRY_DELAY_MS));
+        if (!this.reloads.isCurrent(token)) return 'superseded';
         await load();
       }
-      return true;
+      if (!this.reloads.isCurrent(token)) return 'superseded';
+      this.landed = true;
+      return 'done';
     } catch (err) {
+      if (!this.reloads.isCurrent(token)) return 'superseded';
       console.error('[cast] LOAD failed', err);
       this.cast.buffering.set(false);
       this.toast.error(this.translate.instant('cast.error.load_failed'));
-      return false;
+      return 'refused';
     }
   }
 
@@ -978,11 +1006,11 @@ export class CastPlayerService {
     onLostSession: (position) => this.recoverLostSession(position),
   };
 
-  /** The backend lost the session: reload with a fresh sid, preserving the receiver's pause state. */
+  /** The backend lost the session: reload with a fresh sid. */
   async recoverLostSession(position: number): Promise<void> {
     if (this.reloading()) return;
     try {
-      await this.reloadCastStream(position, !this.cast.isPaused());
+      await this.reloadCastStream(position);
       this.recordRecovery(position, 'session_lost');
     } catch { /* ignore */ }
   }
@@ -1087,12 +1115,16 @@ export class CastPlayerService {
     /** Already loaded by the caller: skips the fetch. */
     media?: Media;
   }) {
+    const token = this.reloads.begin();
+    this.reloading.set(false);
+    this.startsPlaying = opts.autoplay ?? true;
     // Phase 1: fetches independent of streamInfo run in parallel; `original` audio needs the media payload's language.
     const [mediaResult, subsResult, castInfo] = await Promise.all([
       this.nowPlaying.media(opts.mediaId, opts.media).catch(() => null),
       this.subtitlesApi.getForMedia(opts.mediaId).catch(() => [] as SubtitleFileRow[]),
       this.authService.getCastInfo(opts.mediaFileId),
     ]);
+    if (!this.reloads.isCurrent(token)) return;
 
     let streamInfo = opts.streamInfo;
     if (mediaResult) {
@@ -1144,6 +1176,7 @@ export class CastPlayerService {
       opts.mediaFileId, castBurnInId(subtitleInfos, startSubtitle?.id ?? null) ?? undefined,
       audioIndex, startQuality, opts.startTime == null ? undefined : Math.floor(opts.startTime),
     );
+    if (this.outdated(token, pi.sessionId)) return;
     // Explicit start, else the server's resume point.
     const startTime = opts.startTime ?? pi.startAtSeconds;
 
@@ -1165,7 +1198,8 @@ export class CastPlayerService {
 
     await this.settleDroppedBurnIn(pi.burnInDropped);
 
-    if (!(await this.dispatchLoad(opts.mediaFileId, pi, startTime, activeQualityId, castInfo, opts.autoplay ?? true))) {
+    const outcome = await this.dispatchLoad(token, opts.mediaFileId, pi, startTime, activeQualityId, castInfo, this.startsPlaying);
+    if (outcome === 'refused') {
       // Nothing is playing: drop the dead overlay (and its transcode) so a new cast starts clean.
       this.clear();
     }

@@ -156,7 +156,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
         useFactory: () => {
           const cp = inject(CastPlayerService);
           return heartbeatOutput({
-            reportsHere: () => !cp.controlOnly() && cast.receiverPlays(cp.mediaFileId()),
+            reportsHere: () => cp.landed && !cp.controlOnly() && cast.receiverPlays(cp.mediaFileId()),
             sessionId: () => cp.liveSessionId() ?? undefined,
             position: () => cast.currentTime(),
             duration: () => cast.duration(),
@@ -378,6 +378,7 @@ describe('another sender loads on the receiver', () => {
     await heartbeat.beat();
     expect(save).not.toHaveBeenCalled();
     cast.receiverMedia.set(ours);
+    TestBed.tick();
     await beat(heartbeat);
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -477,7 +478,7 @@ describe('cast heartbeat without the player page', () => {
     await beat(heartbeat);
     await vi.waitFor(() => expect(record).toHaveBeenCalledWith(30, 'session_lost'));
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(reload).toHaveBeenCalledWith(30, true);
+    expect(reload).toHaveBeenCalledWith(30);
   });
 
   it('stops for a takeover instead of reloading the session another device took', async () => {
@@ -495,6 +496,36 @@ describe('cast heartbeat without the player page', () => {
     svc.clear();
     await vi.waitFor(() => expect(streamingApi.updatePlaybackState).toHaveBeenCalledTimes(1));
     expect(streamingApi.updatePlaybackState).toHaveBeenCalledWith(6, expect.objectContaining({ positionSeconds: 30, sessionId: 'b' }));
+  });
+});
+
+describe('cast start before its first LOAD lands', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('reports no position until the receiver holds the item', async () => {
+    const { svc, heartbeat, streamingApi } = setup();
+    svc.startCast({ ...base, subtitles: [], activeSubtitleId: null });
+    await beat(heartbeat);
+    expect(streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+
+    await svc.reloadCastStream(120, true, '1080p');
+    await beat(heartbeat);
+    expect(streamingApi.updatePlaybackState).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads nothing after a stop, and ends the session it opened meanwhile', async () => {
+    const { svc, cast, streamingApi } = setup();
+    let answer!: (pi: unknown) => void;
+    streamingApi.getPlaybackInfo.mockReturnValueOnce(new Promise((r) => (answer = r)) as never);
+    const starting = svc.quickStart({ mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, streamInfo: { audio: [] }, startTime: 0 });
+    await vi.waitFor(() => expect(streamingApi.getPlaybackInfo).toHaveBeenCalled());
+    svc.stop();
+    answer({ playMethod: 'Transcode', playUrl: '', sessionId: 'late', qualities: [] });
+    await starting;
+
+    expect(cast.loadMedia).not.toHaveBeenCalled();
+    expect(streamingApi.stopSession).toHaveBeenCalledWith('late');
+    expect(svc.hasMedia()).toBe(false);
   });
 });
 

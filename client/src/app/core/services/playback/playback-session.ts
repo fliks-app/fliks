@@ -440,7 +440,8 @@ export class PlaybackSession {
       if (sync.canPlayHere() && sync.canTransfer() && !this.receiverBusy()) await sync.playHere();
       return true;
     }
-    await (handoff.kind === 'music' ? this.musicCast().start(handoff) : this.castVideo(handoff));
+    if (handoff.kind !== 'music') return this.castVideo(handoff);
+    await this.musicCast().start(handoff);
     return true;
   }
 
@@ -460,7 +461,8 @@ export class PlaybackSession {
     this.leave(target);
   }
 
-  private async castVideo(handoff: VideoHandoff): Promise<void> {
+  /** False when the receiver never took the video: playback is back on this device. */
+  private async castVideo(handoff: VideoHandoff): Promise<boolean> {
     const cp = this.castPlayer();
     if (handoff.resolveSubtitle) {
       const sub = await cp.resolveStartSubtitle(
@@ -471,9 +473,16 @@ export class PlaybackSession {
     cp.startCast(handoff.cast);
     // The cast ladder comes from the cast profile's own playback-info, not the browser one.
     const { position, paused } = handoff.snapshot;
-    await cp.reloadCastStream(position, !paused, handoff.cast.activeQualityId);
+    const outcome = await cp.reloadCastStream(position, !paused, handoff.cast.activeQualityId).catch((err) => {
+      console.error('[playback-session] cast load failed', err);
+      return 'refused' as const;
+    });
     const sid = handoff.localSessionId;
-    if (sid && sid !== cp.liveSessionId()) void this.injector.get(StreamingApiService).stopSession(sid).catch(() => {});
+    if (sid && sid !== cp.liveSessionId()) this.stopStream(sid);
+    if (outcome !== 'refused') return true;
+    this.leave(this.injector.get(CastPlaybackTarget));
+    await this.local()?.resume(handoff.snapshot);
+    return false;
   }
 
   private async transfer(deviceId: string): Promise<boolean> {

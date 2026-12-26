@@ -105,7 +105,7 @@ function setup() {
     reloading: vi.fn(() => false),
     mediaFileId: signal(0),
     startCast: vi.fn(),
-    reloadCastStream: vi.fn(async () => {}),
+    reloadCastStream: vi.fn(async (): Promise<string> => 'done'),
     resolveStartSubtitle: vi.fn(async () => ({ id: 'auto' })),
     liveSessionId: vi.fn(() => 'sid-cast'),
     clear: vi.fn(),
@@ -356,6 +356,21 @@ describe('PlaybackSession', () => {
       cast.isConnected.set(true);
       await session.moveTo('cast');
       expect(castPlayer.reloadCastStream).toHaveBeenCalledWith(120, false, '1080p');
+    });
+
+    it.each([
+      ['refuses the LOAD', async () => 'refused'],
+      ['cannot get a stream', async () => Promise.reject(new Error('503'))],
+    ])('gives playback back to this device when the receiver %s', async (_name, load) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { session, cast, local, castPlayer, streaming } = setup();
+      castPlayer.reloadCastStream.mockImplementation(load);
+      session.attachLocal(local);
+      cast.isConnected.set(true);
+      expect(await session.moveTo('cast')).toBe(false);
+      expect(cast.disconnect).toHaveBeenCalledTimes(1);
+      expect(local.resume).toHaveBeenCalledWith(handoff().snapshot);
+      expect(streaming.stopSession).toHaveBeenCalledWith('sid-local');
     });
 
     it('sends the pause to a remote device when the local player was paused', async () => {

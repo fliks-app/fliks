@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebOsEngine, WebOsLoadError, webOsSourceType } from './webos-engine';
 import { classifyPlaybackError, isUndecodableError } from './playback-error';
 
@@ -200,5 +200,73 @@ describe('WebOsEngine reload-seek', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('WebOsEngine failed reload-seek', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('MediaError', { MEDIA_ERR_NETWORK: 2, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function seekable() {
+    const listeners: Record<string, () => void> = {};
+    const engine = new WebOsEngine();
+    const video = {
+      currentTime: 100,
+      buffered: { length: 0 },
+      error: { code: 2, message: 'gone' },
+      firstChild: null,
+      appendChild: () => undefined,
+      removeAttribute: () => undefined,
+      addEventListener: (e: string, fn: () => void) => (listeners[e] = fn),
+      removeEventListener: () => undefined,
+      load: () => undefined,
+    };
+    Object.assign(engine as object, { video, loadedUrl: '/api/stream/1/master.m3u8' });
+    const events: string[] = [];
+    engine.on('error', (e) => events.push(`error ${e.code}`));
+    engine.on('stateChanged', (e) => events.push(e.state));
+    engine.on('sessionExpired', () => events.push('expired'));
+    /** The open with mediaOption fails, then its plain-src retry. */
+    const fail = async () => {
+      for (let i = 0; i < 2; i++) {
+        listeners['error']();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    };
+    return { engine, events, fail };
+  }
+
+  it('reports the failure and keeps the target as the position to recover from', async () => {
+    const { engine, events, fail } = seekable();
+    void engine.seek(900);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await fail();
+    expect(events).toEqual(['error 2', 'error']);
+    expect(engine.currentTime).toBe(900);
+  });
+
+  it('asks for a new session first when the stream had been playing', async () => {
+    const { engine, events, fail } = seekable();
+    (engine as unknown as { firstFrameEmitted: boolean }).firstFrameEmitted = true;
+    void engine.seek(900);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await fail();
+    expect(events).toEqual(['expired']);
+  });
+
+  it('leaves the position to a load that replaces it', async () => {
+    const { engine, events } = seekable();
+    void engine.seek(900);
+    await vi.advanceTimersByTimeAsync(1_000);
+    void engine.load('/api/stream/2/master.m3u8', 100).catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.currentTime).toBe(100);
+    expect(events).toEqual([]);
   });
 });

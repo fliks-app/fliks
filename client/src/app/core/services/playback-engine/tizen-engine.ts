@@ -114,6 +114,10 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   private latestLoad = 0;
   /** Settles the load in flight as cancelled; set while one is pending. */
   private settlePending: (() => void) | null = null;
+  /** Bumped by a new seek and by whatever ends the stream it runs on: an older seek then settles without effect. */
+  private seekSeq = 0;
+  /** Settles the seek in flight; set while one is pending. */
+  private endSeek: (() => void) | null = null;
   /** A failed seek is retried once through a reload; a second failure there must not reload again. */
   private _reloadingForSeek = false;
 
@@ -123,7 +127,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   private readonly muteGate = new MuteGate({
     position: () => {
       this.dropTvMuteIfUserUnmuted();
-      try { return webapis.avplay.getCurrentTime() / 1000; } catch { return this._currentTime; }
+      return this.currentTime;
     },
     rate: () => this._playbackRate,
     paused: () => this._paused,
@@ -173,6 +177,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   async destroy(): Promise<void> {
     this.loadSeq++;
     this.settlePending?.();
+    this.dropSeeks();
     this.muteGate.dispose();
     this.applyTvMute(false);
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -258,12 +263,18 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     _mimeType?: string,
     _headers?: Record<string, string>,
   ): Promise<void> {
+    this.dropSeeks();
+    return this.open(url, startTime);
+  }
+
+  private async open(url: string, startTime?: number): Promise<void> {
     const seq = (this.latestLoad = ++this.loadSeq);
     this.settlePending?.();
     this._lastLoadedUrl = url;
     this._preparing = true;
     this.resetFirstFrame();
     this._currentTime = 0;
+    this.holdStart(startTime);
     this._duration = 0;
     // open() restarts AVPlay at 1x; keeping the old value here would make the
     // getter report a speed nothing is playing.
@@ -355,7 +366,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
             }
             // After play(): an AUDIO setSelectTrack made in READY is dropped, so the player's start pick lands here.
             try { this.populateAudioTracks(); } catch { /* tracks not ready */ }
-            if (startTime && startTime > 0) this._currentTime = startTime;
+            this.startLanded();
             this.muteGate.sync();
             this._preparing = false;
             resolve();
@@ -387,6 +398,10 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   async unload(): Promise<void> {
     this.loadSeq++;
     this.settlePending?.();
+    this.dropSeeks();
+    this.holdStart(undefined);
+    // A pause belongs to the stream it was asked on: the next load() plays.
+    this._paused = false;
     try {
       const s = webapis.avplay.getState();
       if (s !== 'NONE' && s !== 'IDLE') webapis.avplay.stop();
@@ -414,7 +429,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.emit('stateChanged', { state: this._paused ? 'paused' : 'playing' });
   }
   private handleCurrentPlayTime(ms: number): void {
-    this._currentTime = ms / 1000;
+    this._currentTime = this.clock(ms / 1000);
     this._buffered = this._currentTime;
     this.emit('timeUpdate', {
       position: this._currentTime,
@@ -506,8 +521,19 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     return this.runSeek(position);
   }
 
+  /** The stream goes: neither the seek in flight nor the queued one may reach the next. */
+  private dropSeeks(): void {
+    this.seekSeq++;
+    this._seekInFlight = false;
+    this._pendingSeek = null;
+    this.endSeek?.();
+    for (const settle of this._seekWaiters.splice(0)) settle();
+  }
+
   private async runSeek(position: number): Promise<void> {
+    const seq = ++this.seekSeq;
     this._seekInFlight = true;
+    this.holdStart(undefined);
     try {
       await new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -521,6 +547,10 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
           settled = true;
           clearTimeout(timer);
           fn();
+        };
+        this.endSeek = () => {
+          done(() => {});
+          resolve();
         };
 
         try {
@@ -545,7 +575,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
               this._pendingSeek = null;
               this._reloadingForSeek = true;
               try {
-                await this.load(this._lastLoadedUrl, position);
+                await this.open(this._lastLoadedUrl, position);
                 resolve();
               } catch (e) {
                 reject(e);
@@ -559,25 +589,28 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
         }
       });
     } finally {
-      this._seekInFlight = false;
-      if (this._pendingSeek !== null) {
-        const next = this._pendingSeek;
-        this._pendingSeek = null;
-        void this.runSeek(next);
-      } else {
-        for (const settle of this._seekWaiters.splice(0)) settle();
-      }
+      if (seq === this.seekSeq) this.settleSeek();
+    }
+  }
+
+  private settleSeek(): void {
+    this._seekInFlight = false;
+    this.endSeek = null;
+    if (this._pendingSeek !== null) {
+      const next = this._pendingSeek;
+      this._pendingSeek = null;
+      void this.runSeek(next);
+    } else {
+      for (const settle of this._seekWaiters.splice(0)) settle();
     }
   }
 
   // ── State getters ───────────────────────────────────────────────────
 
   get currentTime(): number {
-    try {
-      return webapis.avplay.getCurrentTime() / 1000;
-    } catch {
-      return this._currentTime;
-    }
+    let real = this._currentTime;
+    try { real = webapis.avplay.getCurrentTime() / 1000; } catch { /* no stream */ }
+    return this.clock(real);
   }
   get duration(): number { return this._duration; }
   get paused(): boolean { return this._paused; }

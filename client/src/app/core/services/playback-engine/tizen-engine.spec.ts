@@ -257,6 +257,22 @@ describe('TizenEngine start position', () => {
     await Promise.resolve();
     expect(av.seekTo).toHaveBeenCalledWith(50_000, expect.any(Function), expect.any(Function));
   });
+
+  it('reads the start position until AVPlay has a clock of its own, then follows it', async () => {
+    const av = avplay(0);
+    const engine = new TizenEngine();
+    const tick = (ms: number) => (engine as unknown as { handleCurrentPlayTime(ms: number): void }).handleCurrentPlayTime(ms);
+    const positions: number[] = [];
+    engine.on('timeUpdate', (e) => positions.push(e.position));
+    const loading = engine.load('http://x/file.mkv', 2700);
+    expect(engine.currentTime).toBe(2700);
+    av.prepare();
+    await loading;
+    tick(0);
+    tick(2_700_500);
+    expect(positions).toEqual([2700, 2700.5]);
+    expect(engine.currentTime).toBe(0);
+  });
 });
 
 describe('TizenEngine cancelled loads', () => {
@@ -318,5 +334,91 @@ describe('TizenEngine cancelled loads', () => {
     av.prepare(1);
     await second;
     expect(av.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TizenEngine seeks and pauses across loads', () => {
+  afterEach(() => {
+    delete (window as unknown as { webapis?: unknown }).webapis;
+    delete (globalThis as unknown as { webapis?: unknown }).webapis;
+  });
+
+  function avplay() {
+    const prepared: (() => void)[] = [];
+    const seeks: { ms: number; fail: (e: string) => void }[] = [];
+    const open = vi.fn();
+    const play = vi.fn();
+    const known: Record<string, unknown> = {
+      getState: () => 'READY',
+      getCurrentTime: () => 0,
+      getDuration: () => 600_000,
+      getTotalTrackInfo: () => [],
+      getCurrentStreamInfo: () => [],
+      open,
+      play,
+      seekTo: (ms: number, _ok?: () => void, fail?: (e: string) => void) => {
+        if (fail) seeks.push({ ms, fail });
+      },
+      prepareAsync: (ok: () => void) => prepared.push(ok),
+    };
+    stubAvplay(new Proxy(known, { get: (t, k: string) => t[k] ?? (() => undefined) }));
+    return { open, play, seeks, prepare: (i: number) => prepared[i]() };
+  }
+
+  async function loaded() {
+    const av = avplay();
+    const engine = new TizenEngine();
+    const loading = engine.load('http://x/a.mkv');
+    av.prepare(0);
+    await loading;
+    av.open.mockClear();
+    av.play.mockClear();
+    return { av, engine };
+  }
+
+  it('plays the item loaded after an unload, even when the previous one was paused', async () => {
+    const { av, engine } = await loaded();
+    await engine.pause();
+    await engine.unload();
+    const next = engine.load('http://x/b.mkv');
+    av.prepare(1);
+    await next;
+    expect(av.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused through the reload of a failed seek', async () => {
+    const { av, engine } = await loaded();
+    await engine.pause();
+    const seeking = engine.seek(50);
+    av.seeks[0].fail('SEEK_FAILED');
+    av.prepare(1);
+    await seeking;
+    expect(av.open).toHaveBeenCalledTimes(1);
+    expect(av.play).not.toHaveBeenCalled();
+  });
+
+  it('drops the seek in flight and the queued one when another item loads', async () => {
+    const { av, engine } = await loaded();
+    const seeks = Promise.all([engine.seek(50), engine.seek(60)]);
+    const next = engine.load('http://x/b.mkv', 100);
+    await seeks;
+    av.seeks[0].fail('SEEK_FAILED');
+    av.prepare(1);
+    await next;
+    expect(av.open).toHaveBeenCalledTimes(1);
+    expect(av.seeks).toHaveLength(1);
+    expect(engine.currentTime).toBe(100);
+
+    void engine.seek(120);
+    expect(av.seeks[1].ms).toBe(120_000);
+  });
+
+  it('opens nothing for a seek that fails after destroy', async () => {
+    const { av, engine } = await loaded();
+    const seeking = engine.seek(50);
+    await engine.destroy();
+    await seeking;
+    av.seeks[0].fail('SEEK_FAILED');
+    expect(av.open).not.toHaveBeenCalled();
   });
 });

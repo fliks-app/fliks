@@ -2023,8 +2023,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastTogglePlayAt < this.togglePlayCoalesceMs) return;
     this.lastTogglePlayAt = now;
-    // Like a natural end, play after an EDL end replays from the start.
-    if (this.edlEnded && this.state.ended()) {
+    // Play after an end replays from the start: only a `<video>` does it by itself.
+    if (this.state.ended()) {
       this.edlEnded = false;
       this.state.ended.set(false);
       const t = this.edl.resolveSeek(0);
@@ -2540,6 +2540,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       if (this.isNativeEngine()) await op.wait(engine.unload().catch(() => {}));
 
       this.setItem({ fileId: mediaFileId, episodeId });
+      this.pendingStartTime = 0;
       // Same series → media is unchanged; reload it only if the id differs
       // (a queue can cross media). Refresh the title/logo when it does.
       if (mediaId && mediaId !== this.mediaId) {
@@ -2875,7 +2876,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.engine || !this.mediaId) return null;
     return {
       item: { fileId: this.mediaFileId, mediaId: this.mediaId, episodeId: this.episodeId },
-      position: this.engine.currentTime,
+      position: this.loader.switching() ? this.pendingStartTime : this.engine.currentTime,
       paused: this.pauseIntent(),
       tracks: { fileId: this.mediaFileId, audioStreamIndex: this.activeAudioStreamIndex, subtitleId: this.subs.activeSubtitleId() },
     };
@@ -3596,7 +3597,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     output: () => this.currentOutput(),
     item: () => ({ mediaId: this.mediaId, fileId: this.mediaFileId, episodeId: this.episodeId }),
     reportable: () => {
-      if (this.loader.kind() === 'switch' || this.state.error()) return false;
+      if (this.loader.switching() || this.state.error()) return false;
       // mediaFileId is the pre-roll's while mediaId still names the film: an escaped beat would stamp the film's row with the trailer's position.
       if (!this.mediaId || this.preRollActive()) {
         console.warn('[player] heartbeat: no active media or pre-roll in progress, skipping');
@@ -4166,7 +4167,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The 10 s cadence loses up to 10 s of resume point when the window closes; HttpClient requests die with the page. */
   private keepalivePositionSave(): void {
     const pos = this.state.seekLocked() ? this.state.currentTime() : (this.engine?.currentTime ?? 0);
-    if (!this.mediaId || !this.mediaFileId || this.preRollActive() || !this.session.isLocal() || this.loader.kind() === 'switch') return;
+    if (!this.mediaId || !this.mediaFileId || this.preRollActive() || !this.session.isLocal() || this.loader.switching()) return;
     if (!Number.isFinite(pos) || pos <= 0) return;
     const { url, init } = this.streamingApi.positionRequest(this.mediaId);
     const body = JSON.stringify({

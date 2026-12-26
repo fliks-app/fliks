@@ -29,7 +29,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
   readonly duration = this.cast.duration;
   readonly isConnected = this.cast.isConnected;
   readonly sessionId = () => this.cp.liveSessionId() ?? undefined;
-  readonly reportsHere = () => !this.cp.controlOnly() && this.cast.receiverPlays(this.cp.mediaFileId());
+  readonly reportsHere = () => this.cp.landed && !this.cp.controlOnly() && this.cast.receiverPlays(this.cp.mediaFileId());
   readonly audioStreamIndex = () => this.cp.activeAudioStreamIndex() ?? null;
   readonly paused = this.cast.isPaused;
   readonly uiPaused = this.cast.isPaused;
