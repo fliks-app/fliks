@@ -71,7 +71,7 @@ describe('AudioPlayerService', () => {
         { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({}), engineTraits: () => traits } },
         { provide: MediaService, useValue: {} },
         { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u } },
-        { provide: StorageScopeService, useValue: { suffix: () => 's', canPersist: () => true } },
+        { provide: StorageScopeService, useValue: { scope: () => 's', suffix: () => 's', canPersist: () => true } },
       ],
     });
   });
