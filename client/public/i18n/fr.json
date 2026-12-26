@@ -5900,6 +5900,7 @@
   },
   "reader": {
     "not_saved_offline": "Hors ligne : non enregistré",
+    "position_not_saved": "Position de lecture non enregistrée",
     "back": "Retour",
     "contents": "Table des matières",
     "contents_short": "Sommaire",

@@ -24,7 +24,8 @@ export class DesktopDownloadTransport implements VideoTransport {
   readonly sidecars: SidecarStore = {
     save: (url, key) => this.shell.saveFile(this.scoped(key), url),
     playerUrl: async (key) => (await this.shell.filePlayerUrl(this.scoped(key))) ?? this.shell.filePlayerUrl(key),
-    pageUrl: async (key) => (await this.shell.fileUrl(this.scoped(key))) ?? this.shell.fileUrl(key),
+    // The shell rejects when it cannot look: for a sidecar that is no file.
+    pageUrl: async (key) => (await this.shell.fileUrl(this.scoped(key)).catch(() => null)) ?? this.shell.fileUrl(key).catch(() => null),
     remove: (key) => this.shell.deleteFile(this.scoped(key)),
   };
 

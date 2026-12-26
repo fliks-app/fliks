@@ -1,12 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpFetcher, Link, Manifest, Publication, type FetchImplementation, type Locator } from '@readium/shared';
 import { NetworkService } from '../../core/services/network.service';
 import { OfflineBookStoreService } from '../../core/services/offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { SseService } from '../../core/services/sse.service';
 import { StreamingApiService } from '../../core/services/api/streaming-api.service';
+import { ToastService } from '../../core/services/toast.service';
 import { SKIP_ERROR_TOAST } from '../../core/interceptors/error.interceptor';
 
 /** The item being read: its media, its id and the file whose beat carries the progress. */
@@ -38,7 +40,7 @@ export interface OpenedPublication {
 
 /** Every server call of the reader:
  *  - `/api/books/{itemId}/pub/*`: Readium manifest, positions and sanitised resources (EPUB);
- *  - `GET|PUT /api/playback/media/{mediaId}/state`: the progression and locator of the item. */
+ *  - `PUT /api/playback/media/{mediaId}/state`: the progression and locator of the item. */
 @Injectable({ providedIn: 'root' })
 export class ReaderApiService {
   private readonly http = inject(HttpClient);
@@ -47,6 +49,10 @@ export class ReaderApiService {
   private readonly sync = inject(OfflinePlaybackSyncService);
   private readonly streaming = inject(StreamingApiService);
   private readonly sse = inject(SseService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  /** Items whose saved place could not be read: nothing read now may replace it. */
+  private readonly unknown = new Set<number>();
 
   manifestUrl(itemId: number): string {
     return this.store.manifestUrl(itemId);
@@ -79,18 +85,24 @@ export class ReaderApiService {
 
   /** Null when the user has not started the item. Without the server, the last position this device saved. */
   async loadProgress(t: ReaderTarget): Promise<Partial<ReaderProgress> | null> {
+    this.unknown.delete(t.itemId);
     const local = () => (this.sync.resumePositionFor(t.mediaId, undefined, t.itemId)?.extra as Partial<ReaderProgress> | undefined) ?? null;
     if (!this.network.isOnline()) return local();
     // Replayed first: the server's playedAt guard orders it against progress from another device. An entry still queued is the newest this device has.
     await this.sync.flush();
     const queued = this.sync.queuedPositionFor(t.mediaId, undefined, t.itemId)?.extra as Partial<ReaderProgress> | undefined;
     if (queued) return queued;
-    return firstValueFrom(
-      this.http.get<Partial<ReaderProgress> | null>(`/api/playback/media/${t.mediaId}/state`, {
-        params: { itemId: t.itemId },
-        context: silent(),
-      }),
-    ).catch(local);
+    try {
+      return await this.sync.pullItem(t.mediaId, t.itemId, t.fileId);
+    } catch {
+      const kept = local();
+      // Unknown is not "not started".
+      if (!kept) {
+        this.unknown.add(t.itemId);
+        this.toast.error(this.translate.instant('reader.position_not_saved'));
+      }
+      return kept;
+    }
   }
 
   /** A report dated, and given to its account, when the page was read. */
@@ -100,12 +112,20 @@ export class ReaderApiService {
 
   /** Queued on the device before anything is sent: a hung or killed request loses nothing. */
   queueProgress(s: ProgressSave): void {
+    if (this.unknown.has(s.target.itemId)) return;
     this.sync.queue(this.entry(s), s.owner, false);
   }
 
   /** A text beat names the item and carries no time; the server finishes the item at 0.99. A queued one it does not take is replayed later. */
   async saveProgress(s: ProgressSave): Promise<void> {
-    if (!this.network.isOnline() || s.owner !== this.sync.owner()) return;
+    const { mediaId, itemId, fileId } = s.target;
+    // Ask again: saving starts once the server says there is no place to lose.
+    if (this.unknown.has(itemId) && this.network.isOnline() && s.owner === this.sync.owner()) {
+      if (await this.sync.pullItem(mediaId, itemId, fileId)) return;
+      this.unknown.delete(itemId);
+      this.queueProgress(s);
+    }
+    if (!this.sendable(s)) return;
     await firstValueFrom(this.http.put<void>(`/api/playback/media/${s.target.mediaId}/state`, this.beat(s), { context: silent() }));
     this.sync.record(this.entry(s), s.owner);
   }
@@ -113,13 +133,17 @@ export class ReaderApiService {
   /** A save for a page going away: a keepalive request outlives the unload, which an HttpClient call does not. */
   saveProgressOnExit(s: ProgressSave): void {
     this.queueProgress(s);
-    if (!this.network.isOnline() || s.owner !== this.sync.owner()) return;
+    if (!this.sendable(s)) return;
     const { url, init } = this.streaming.positionRequest(s.target.mediaId);
     fetch(url, { ...init, body: JSON.stringify(this.beat(s)) })
       .then((r) => {
         if (r.ok) this.sync.record(this.entry(s), s.owner);
       })
       .catch(() => undefined);
+  }
+
+  private sendable(s: ProgressSave): boolean {
+    return this.network.isOnline() && s.owner === this.sync.owner() && !this.unknown.has(s.target.itemId);
   }
 
   private entry({ target, progress, at }: ProgressSave) {

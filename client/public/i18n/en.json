@@ -5900,6 +5900,7 @@
   },
   "reader": {
     "not_saved_offline": "Offline: not saved",
+    "position_not_saved": "Reading position won't be saved",
     "back": "Back",
     "contents": "Contents",
     "contents_short": "Contents",

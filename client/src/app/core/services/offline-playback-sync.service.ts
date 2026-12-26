@@ -27,6 +27,8 @@ export interface PendingUpdate {
   updatedAt: number;
   /** When the item was watched to the end, if a later position replaced that write before it was sent. */
   watchedAt?: number;
+  /** The server's word on a book item; unset for what was read here. */
+  completed?: boolean;
 }
 
 const STORAGE_KEY = 'fliks.offline.pendingPlayback';
@@ -44,6 +46,8 @@ const byEntry = (entries: PendingUpdate[]) =>
 
 /** A write younger than this is sent as it is made: the server stamps it, whatever this device's clock says. */
 const LIVE_WRITE_MS = 5_000;
+
+const BOOK_PULL_MS = 10 * 60_000;
 
 /** The entry carries a "watched" the server has not had. */
 function owesWatched(p: PendingUpdate): boolean {
@@ -84,6 +88,9 @@ export class OfflinePlaybackSyncService {
     computation: () => byEntry(this.read(LAST_KNOWN_KEY)),
   });
 
+  /** When each downloaded book was last asked for, by account and item. */
+  private readonly askedAt = new Map<string, number>();
+
   private flushing: Promise<void> | null = null;
   private rerun = false;
 
@@ -105,6 +112,51 @@ export class OfflinePlaybackSyncService {
 
   /** Takes where downloaded titles were left elsewhere, so that they resume there offline. */
   async pullResumePoints(): Promise<void> {
+    await Promise.all([this.pullVideoResumePoints(), this.pullBookResumePoints()]);
+  }
+
+  /** Where the server has a book item, kept for offline; null: not started. A rejection says nothing about it. */
+  async pullItem(mediaId: number, itemId: number, fileId: number) {
+    const owner = this.owner();
+    const state = await this.streamingApi.getPlaybackState(mediaId, undefined, itemId, { silent: true });
+    // A queued position stands.
+    if (state && this.owner() === owner && !this.queuedPositionFor(mediaId, undefined, itemId)) {
+      const { mediaFileId, positionSeconds, durationSeconds, progression, locator, completed, lastPlayedAt } = state;
+      this.record({
+        mediaId,
+        itemId,
+        mediaFileId: mediaFileId ?? fileId,
+        positionSeconds,
+        durationSeconds: durationSeconds ?? 0,
+        completed: completed || undefined,
+        extra: progression != null || locator ? { progression, locator } : undefined,
+        updatedAt: Date.parse(lastPlayedAt),
+      });
+    }
+    return state;
+  }
+
+  /** One at a time and not again for a while: a reconnect must not send a request per book at once. */
+  private async pullBookResumePoints(): Promise<void> {
+    const owner = this.owner();
+    for (const t of this.cache.load()) {
+      if (!t.book || t.status === 'failed' || t.media?.type === 'album') continue;
+      const key = `${owner}|${t.book.itemId}`;
+      if (Date.now() - (this.askedAt.get(key) ?? -BOOK_PULL_MS) < BOOK_PULL_MS) continue;
+      if (this.owner() !== owner) return;
+      this.askedAt.set(key, Date.now());
+      try {
+        await this.pullItem(t.mediaId, t.book.itemId, t.mediaFileId);
+      } catch (e) {
+        // Only an answer keeps the mark. A 500 is one too: it must not hold back the books after it.
+        if (refused(e) || (e as { status?: number }).status === 500) continue;
+        this.askedAt.delete(key);
+        return;
+      }
+    }
+  }
+
+  private async pullVideoResumePoints(): Promise<void> {
     const titles = this.cache.load().filter((t) => !t.book && t.status !== 'failed');
     if (!titles.length) return;
     const owner = this.scope.suffix();

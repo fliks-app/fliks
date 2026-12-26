@@ -316,4 +316,12 @@ describe('DownloadManagerService, book downloads', () => {
     expect(restore).toHaveBeenCalledWith('a', expect.objectContaining({ mediaFileId: 300, status: 'failed' }));
     expect(books.storeEpub).not.toHaveBeenCalled();
   });
+
+  it('asks where a book was left as it is downloaded', async () => {
+    const { service } = setup();
+    const pull = vi.mocked(TestBed.inject(OfflinePlaybackSyncService).pullResumePoints);
+    pull.mockClear();
+    await service.createBookDownload(text);
+    expect(pull).toHaveBeenCalled();
+  });
 });
