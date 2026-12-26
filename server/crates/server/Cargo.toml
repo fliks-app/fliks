@@ -112,5 +112,5 @@ libc = "0.2"
 windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-mimalloc = "0.1"
+mimalloc = "3.7"
 libarchive2-sys = { version = "0.2", optional = true }
