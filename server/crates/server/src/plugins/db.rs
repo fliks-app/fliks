@@ -433,10 +433,7 @@ fn text_params(params: &[Param]) -> Vec<TextParam> {
                 Param::Int(i) => Some(i.to_string()),
                 Param::Float(f) => Some(float_text(*f)),
                 Param::Text(t) | Param::Json(t) => Some(t.clone()),
-                Param::Bytes(b) => Some(format!(
-                    "\\x{}",
-                    b.iter().map(|x| format!("{x:02x}")).collect::<String>()
-                )),
+                Param::Bytes(b) => Some(format!("\\x{}", crate::hex(b))),
                 Param::TextList(l) => Some(array_text(l.iter())),
                 Param::IntList(l) => Some(array_text(l.iter().map(|i| i.to_string()))),
             })
@@ -506,7 +503,7 @@ pub(crate) fn value(ty: &Type, b: &[u8]) -> Option<Value> {
         "text" | "varchar" | "bpchar" | "name" | "citext" => text()?,
         "void" => Value::Null,
         "uuid" => {
-            let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+            let h = crate::hex(b);
             Value::Text(format!(
                 "{}-{}-{}-{}-{}",
                 &h[..8],

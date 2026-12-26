@@ -1,11 +1,8 @@
 //! Catalog entity pages keyed by provider id, no database row needed (`docs/spec/persons.md` Catalog).
 use super::{
     ArtistRef, Credits, MetaError, Metadata, PersonDetails, Upstream, mark_artists, mark_existing,
-    music::{
-        discovery::{self, Walked},
-        meta_fail,
-    },
-    routes::{Ids, Res, keyed, lang, target},
+    music::discovery::{self, Walked},
+    routes::{Ids, Res, keyed, lang, meta_fail, target},
     search::DEGRADED_HEADER,
 };
 use crate::{

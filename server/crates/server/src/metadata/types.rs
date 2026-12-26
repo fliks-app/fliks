@@ -39,18 +39,9 @@ impl Upstream {
         self.status == Some(404)
     }
 
-    pub fn is_unauthorized(&self) -> bool {
-        self.status == Some(401)
-    }
-
     /// The provider's daily quota is spent: no request was made.
     pub fn quota(name: &str) -> Self {
         Self::new(Some(429), format!("{name} daily quota spent"))
-    }
-
-    /// The provider (or the limiter) asks for fewer calls: 429 or 503.
-    pub fn is_throttled(&self) -> bool {
-        matches!(self.status, Some(429 | 503))
     }
 }
 

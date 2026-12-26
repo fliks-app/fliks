@@ -28,7 +28,7 @@ fn mac(key: &[u8], g: &Grant) -> String {
         )
         .as_bytes(),
     );
-    super::identity::hex(&m.finalize().into_bytes())
+    crate::hex(&m.finalize().into_bytes())
 }
 
 pub fn mint(key: &[u8], g: &Grant) -> String {

@@ -364,8 +364,7 @@ async fn insert(
         Ok(q) => q,
         Err(TaskError::Db(d))
             if d.as_database_error()
-                .and_then(|x| x.code())
-                .is_some_and(|c| c == "23505") =>
+                .is_some_and(|x| x.is_unique_violation()) =>
         {
             return Ok(Inserted::Other);
         }

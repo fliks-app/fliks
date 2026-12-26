@@ -62,7 +62,7 @@ impl Hasher for Feed {
 pub fn fingerprint(engine: &Engine) -> String {
     let mut f = Feed(Sha256::new());
     engine.precompile_compatibility_hash().hash(&mut f);
-    f.0.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    crate::hex(&f.0.finalize())
 }
 
 #[derive(Debug)]

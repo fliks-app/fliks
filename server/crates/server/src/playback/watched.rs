@@ -559,7 +559,7 @@ pub async fn record_watch(
             .await
             .map(Some)
     };
-    let is_fk = |r: &sqlx::Result<Option<DateTime<Utc>>>| matches!(r, Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23503"));
+    let is_fk = |r: &sqlx::Result<Option<DateTime<Utc>>>| matches!(r, Err(sqlx::Error::Database(d)) if d.is_foreign_key_violation());
     let mut saved = write(Some(w.file)).await;
     // A merge replaced the item's files meanwhile: keep the progress, name no file.
     if is_fk(&saved) && replaced(db, w.item).await? {

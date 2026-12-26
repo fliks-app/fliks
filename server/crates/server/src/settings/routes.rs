@@ -2,6 +2,7 @@ use super::{
     db::{self, Setting},
     secrets::{Incoming, Secrets, Write, endpoint_changed, secret_of_endpoint},
 };
+use crate::http::json::present;
 use crate::{
     http::{
         AppError,
@@ -16,7 +17,7 @@ use axum::{
     http::StatusCode,
 };
 use fliks_domain::acl::{Action, Subject};
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 
@@ -55,11 +56,6 @@ const PROTECTED: [(&str, &str); 11] = [
 struct SetSetting {
     #[serde(default, deserialize_with = "present")]
     value: Option<Option<String>>,
-}
-
-/// Distinguishes an absent `value` (`None`) from an explicit `null` (`Some(None)`).
-fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]

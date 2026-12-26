@@ -1,19 +1,8 @@
 //! Request bodies. `null` on a non-nullable field is a 400.
+use crate::http::json::present;
 use crate::{access::LimitsPatch, http::AppError};
 use fliks_domain::media::kind::MediaKind;
 use serde::{Deserialize, Deserializer};
-
-/// `Some(v)` for a present non-null value; `null` is a type error.
-fn non_null<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
-}
-
-/// Distinguishes absent (`None`) from `null` (`Some(None)`).
-fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
 
 /// Absent and `null` are both `None`.
 fn nullable_flat<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -29,96 +18,96 @@ pub struct CreateUser {
     /// Absent or null: the user has no password and signs in with SSO.
     #[serde(default, deserialize_with = "nullable_flat")]
     pub password: Option<String>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     pub email: Option<Option<String>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     pub role_id: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub is_admin: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub enabled: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub library_ids: Option<Vec<i32>>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct UpdateUser {
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub username: Option<String>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     pub email: Option<Option<String>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub password: Option<String>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub current_password: Option<String>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     pub role_id: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub is_admin: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub enabled: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub require_password_change: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub movie_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub series_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub book_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub comic_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub album_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub podcast_quota_limit: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub quota_period_days: Option<i32>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub library_ids: Option<Vec<i32>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub library_order: Option<Vec<i32>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub hidden_library_ids: Option<Vec<i32>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub profile_visibility: Option<String>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_tastes: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_recommendations: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_watch_history: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_likes: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_stats: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub share_disabled: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub hide_spoilers: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub edl_enabled: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub edl_auto_skip_commercials: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub spoiler_hide_stills: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub spoiler_hide_overviews: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub spoiler_hide_titles: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub session_sync: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub whats_new_enabled: Option<bool>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub whats_new_seen: Option<String>,
     /// `null` is every kind.
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     pub session_kinds: Option<Option<Vec<MediaKind>>>,
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub push_muted: Option<Vec<String>>,
     /// The user's overrides of the role's limits; `null` on a key inherits again.
-    #[serde(default, deserialize_with = "non_null")]
+    #[serde(default, deserialize_with = "present")]
     pub limits: Option<LimitsPatch>,
 }
 

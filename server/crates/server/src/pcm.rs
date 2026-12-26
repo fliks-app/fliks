@@ -40,7 +40,7 @@ pub async fn rendition(
         source.display(),
         meta.len()
     ));
-    let out = dir().join(format!("{}.s16le", hex(&key[..12])));
+    let out = dir().join(format!("{}.s16le", crate::hex(&key[..12])));
     if tokio::fs::try_exists(&out).await.unwrap_or(false) {
         touch(&out).await;
         return Ok(out);
@@ -144,10 +144,6 @@ async fn prune(dir: &Path, budget: u64) {
             total -= len;
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

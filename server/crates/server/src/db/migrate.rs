@@ -18,10 +18,6 @@ pub enum Ledger {
     Same,
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// The checksum a build whose checkout turned the file into CRLF (a Windows runner) embedded.
 fn crlf_checksum(m: &sqlx::migrate::Migration) -> Vec<u8> {
     let crlf = m.sql.as_str().replace("\r\n", "\n").replace('\n', "\r\n");
@@ -36,8 +32,8 @@ pub fn ledger_row(version: i64, checksum: Option<&str>) -> Ledger {
     };
     match checksum.map(|c| c.strip_prefix("\\\\x")) {
         Some(c)
-            if c != Some(hex(&m.checksum).as_str())
-                && c != Some(hex(&crlf_checksum(m)).as_str()) =>
+            if c != Some(crate::hex(&m.checksum).as_str())
+                && c != Some(crate::hex(&crlf_checksum(m)).as_str()) =>
         {
             Ledger::Edited
         }
@@ -391,7 +387,7 @@ mod tests {
     #[test]
     fn a_backup_ledger_with_the_crlf_checksum_is_the_same_file() {
         let m = MIGRATOR.iter().next().unwrap();
-        let dump = |sum: &[u8]| format!("\\\\x{}", hex(sum));
+        let dump = |sum: &[u8]| format!("\\\\x{}", crate::hex(sum));
         assert_eq!(
             ledger_row(m.version, Some(&dump(&crlf_checksum(m)))),
             Ledger::Same

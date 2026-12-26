@@ -403,7 +403,7 @@ async fn group_by(
             tracing::warn!("{} {id}: no release group: {u}", source.as_str());
             Ok(None)
         }
-        Err(e) => Err(crate::metadata::music::meta_fail(NS, e)),
+        Err(e) => Err(crate::metadata::meta_fail(NS, e)),
     }
 }
 

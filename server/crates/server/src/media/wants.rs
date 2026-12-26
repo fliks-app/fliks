@@ -142,11 +142,9 @@ pub async fn drop_unknown_profiles(
 /// The HTTP error of a failed `replace`: a profile deleted meanwhile is a 400, a vanished media a 404.
 pub fn write_error(e: sqlx::Error, media: i32) -> AppError {
     match e {
-        sqlx::Error::Database(d) if d.code().as_deref() == Some("23503") => {
-            AppError::bad_request(vec![
-                "qualityProfileId is not a profile of the want's family",
-            ])
-        }
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => AppError::bad_request(vec![
+            "qualityProfileId is not a profile of the want's family",
+        ]),
         sqlx::Error::RowNotFound => crate::libraries::media_not_found(media),
         e => e.into(),
     }

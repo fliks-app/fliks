@@ -36,7 +36,7 @@ fn ends(path: &Path, size: u64) -> io::Result<String> {
         f.read_to_end(&mut buf)?;
         h.update(&buf);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::hex(&h.finalize()))
 }
 
 fn stat(m: &fs::Metadata) -> (u64, u64, i64) {

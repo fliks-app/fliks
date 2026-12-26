@@ -58,8 +58,7 @@ pub async fn upsert(db: &PgPool, r: &Row) -> Result<(), sqlx::Error> {
 
 pub fn is_fk_violation(e: &sqlx::Error) -> bool {
     e.as_database_error()
-        .and_then(|d| d.code())
-        .is_some_and(|c| c == "23503")
+        .is_some_and(|d| d.is_foreign_key_violation())
 }
 
 pub async fn file_exists(db: &PgPool, file: i32) -> Result<bool, sqlx::Error> {

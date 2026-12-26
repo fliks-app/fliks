@@ -18,16 +18,6 @@ pub fn format_not_found(id: i32) -> AppError {
     AppError::not_found(format!("Custom format #{id} not found"))
 }
 
-pub async fn find_quality_profile(db: &PgPool, id: i32) -> Res<db::QualityProfile> {
-    let p = db::quality_find(db, id).await?;
-    p.ok_or_else(|| quality_not_found(id))
-}
-
-pub async fn find_language_profile(db: &PgPool, id: i32) -> Res<db::LanguageProfile> {
-    let p = db::language_find(db, id).await?;
-    p.ok_or_else(|| language_not_found(id))
-}
-
 /// Requested must exist (400); else the library default when it still exists; else the lowest id.
 pub async fn resolve_quality_profile_id_for_import(
     db: &PgPool,

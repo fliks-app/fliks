@@ -395,7 +395,6 @@ async fn a_recording_releases_answer_is_checked() {
         return;
     };
     let p = h.st.metadata.of(Ns::TMDB);
-    assert!(p.has_recording_releases());
     let got = p.recording_releases(Ns::MUSICBRAINZ, "good", GO).await;
     let id = "9bd4a9bd-0000-4000-8000-000000000001";
     assert_eq!(got.unwrap(), [id, id]);
@@ -469,7 +468,6 @@ async fn an_undeclared_recording_releases_answers_404() {
         return;
     };
     let p = h.st.metadata.of(Ns::TMDB);
-    assert!(!p.has_recording_releases());
     let e = p
         .recording_releases(Ns::MUSICBRAINZ, "good", GO)
         .await

@@ -165,9 +165,6 @@ impl MetadataProvider for MusicFake {
         self.calls.lock_clean().push(format!("trending {target}"));
         self.discovered(self.trends.lock_clean().clone())
     }
-    fn has_recording_releases(&self) -> bool {
-        true
-    }
     fn recording_releases<'a>(
         &'a self,
         _: Namespace,

@@ -43,7 +43,7 @@ const SESSION_TTL_SECS: i64 = 36 * 3600;
 fn mac(st: &AppState, payload: &str) -> String {
     let mut m = Hmac::<Sha256>::new_from_slice(&st.abs_key).expect("hmac takes any key length");
     m.update(payload.as_bytes());
-    device_tokens::hex(&m.finalize().into_bytes()[..16])
+    crate::hex(&m.finalize().into_bytes()[..16])
 }
 
 fn sign(st: &AppState, s: &Sid) -> String {

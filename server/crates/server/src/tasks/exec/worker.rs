@@ -22,14 +22,6 @@ pub const FROM: &str = r#"tasks t JOIN worker_jobs w ON w."taskId" = t.id"#;
 /// The wire state (`queued`, `leased`, `staged`, `committing`, or the task's final state) of a row of [`FROM`].
 pub const LEGACY_STATE: &str = "CASE WHEN t.state = 'running' THEN t.phase ELSE t.state END";
 
-/// The task behind a wire job id.
-pub async fn task_id_of(db: &PgPool, job_id: i64) -> sqlx::Result<Option<i64>> {
-    sqlx::query_scalar(r#"SELECT "taskId" FROM worker_jobs WHERE "jobId" = $1"#)
-        .bind(job_id)
-        .fetch_optional(db)
-        .await
-}
-
 #[derive(Debug, Clone)]
 pub struct NewWorkerJob {
     pub kind: String,

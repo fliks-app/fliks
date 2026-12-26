@@ -1,5 +1,6 @@
 //! `/api/metadata/*` except the search (`docs/spec/metadata.md` rules 1-16, 38-39).
-use super::{Upstream, mark_existing, search_hits, trending_album};
+use super::{MetaError, Upstream, mark_existing, search_hits, trending_album};
+pub(crate) use crate::http::bare;
 use crate::{
     http::{
         AppError,
@@ -65,16 +66,6 @@ pub fn router() -> Router<AppState> {
     )
 }
 
-/// A bare `@Query` string; a repeated key is an array to the pipe, joined here (only `q` rejects it).
-pub(crate) fn bare(pairs: &[(String, String)], key: &str) -> Option<String> {
-    let v: Vec<&str> = pairs
-        .iter()
-        .filter(|(k, _)| k == key)
-        .map(|(_, v)| v.as_str())
-        .collect();
-    (!v.is_empty()).then(|| v.join(","))
-}
-
 pub(crate) fn unavailable(what: &str, provider: Namespace, e: &Upstream) -> AppError {
     let err = AppError::with_message(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -93,6 +84,13 @@ pub(crate) fn fail(provider: Namespace, e: &Upstream, detail: bool) -> AppError 
         return AppError::not_found("not_found");
     }
     unavailable("request", provider, e)
+}
+
+pub(crate) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
+    match e {
+        MetaError::Upstream(e) => fail(p, &e, true),
+        MetaError::Db(e) => e.into(),
+    }
 }
 
 /// `year ? +year : undefined`, dropped unless truthy (NaN and 0).

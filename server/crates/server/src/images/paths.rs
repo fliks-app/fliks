@@ -22,10 +22,6 @@ fn plugin_token(provider: &str) -> bool {
     })
 }
 
-fn hex(s: &str) -> String {
-    s.bytes().map(|b| format!("{b:02x}")).collect()
-}
-
 pub fn request_key(id: &str) -> bool {
     let Some((kind, rest)) = id.split_once('-') else {
         return false;
@@ -259,7 +255,7 @@ impl Target {
     ) -> Option<Self> {
         let provider = match provider.core() {
             Some(p) => p.to_string(),
-            None => format!("x{}", hex(provider.as_str())),
+            None => format!("x{}", crate::hex(provider.as_str().as_bytes())),
         };
         art_id(value).then(|| {
             Self::new(

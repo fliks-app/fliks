@@ -287,7 +287,7 @@ pub async fn audio_sha256(
     };
     let _ = tokio::fs::remove_file(&out).await;
     let digest = hashed?.1.finalize();
-    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::hex(&digest))
 }
 
 /// Where [`audio_sha256`] decodes, inside the stems folder; the sweep removes what a crash left.

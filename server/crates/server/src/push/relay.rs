@@ -1,11 +1,10 @@
 //! The signed client of the Fliks relay (`PROTOCOL.md` of the relay repo): requests, tickets, clock offset.
-use super::identity::hex;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signer, SigningKey};
+use fliks_plugin_manifest::archive::sha256_hex;
 use reqwest::{Method, Url, header};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     fmt,
     sync::atomic::{AtomicBool, AtomicI64, Ordering},
@@ -74,7 +73,7 @@ pub fn canonical_host(url: &Url) -> String {
 pub fn signed_string(method: &str, host: &str, path: &str, time: i64, body: &[u8]) -> String {
     format!(
         "fliks-relay-v1\n{method}\n{host}\n{path}\n{time}\n{}",
-        hex(&Sha256::digest(body))
+        sha256_hex(body)
     )
 }
 

@@ -10,7 +10,7 @@ use super::{
 use crate::sync::MutexExt;
 use fliks_engine_core::api::{
     BgJobState, EngineEvent, FingerprintWindow, HeartbeatRequest, JobKind, JobPriority, JobRequest,
-    JobResult, MediaRef, SessionAction,
+    JobResult, MediaRef,
 };
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -784,22 +784,6 @@ mod session_calls {
         );
         f.script("GET", "/v1/sessions/zz", vec![status(404)]);
         assert!(e.get_session("zz").await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn answers_the_status_of_a_command() {
-        let (f, e) = connected().await;
-        f.script("POST", "/v1/sessions/a/command", vec![status(409)]);
-        assert_eq!(
-            e.session_command("a", SessionAction::PauseJob)
-                .await
-                .unwrap(),
-            409
-        );
-        assert_eq!(
-            f.seen("POST", "/v1/sessions/a/command")[0].body,
-            json!({"action": "pauseJob"})
-        );
     }
 
     #[tokio::test]

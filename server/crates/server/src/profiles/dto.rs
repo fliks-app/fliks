@@ -1,22 +1,11 @@
 //! Request bodies (`profiles.md` rules 7, 15, 19, 22, 29): serde types with the global pipe's strictness.
 use crate::http::AppError;
+use crate::http::json::{Patch, present};
 use fliks_domain::{media::family::Family, profiles::table};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value, json};
 
 type Res<T> = Result<T, AppError>;
-
-/// `None` = key absent, `Some(None)` = explicit `null`; both survive a round trip into jsonb.
-type Patch<T> = Option<Option<T>>;
-
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Patch<T>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
-
-/// Rejects `null` where 4.x let it through to Postgres.
-fn not_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
-}
 
 /// `IsNumber` accepts `1.0`; Postgres integer columns need an `int4`.
 fn int4(field: &str, n: &Number) -> Res<i32> {
@@ -264,7 +253,7 @@ impl TestFormat {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DefinitionItem {
     quality_id: Number,
-    #[serde(default, deserialize_with = "not_null")]
+    #[serde(default, deserialize_with = "present")]
     title: Option<String>,
     min_size: f64,
     preferred_size: f64,

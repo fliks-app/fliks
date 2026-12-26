@@ -243,13 +243,11 @@ impl Drop for Settle<'_> {
 pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
     let p = &ctx.row.payload;
-    let id = |k: &str| {
-        p[k].as_i64()
-            .and_then(|v| i32::try_from(v).ok())
-            .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
-    };
-    let (placeholder, subtitle, provider_id) =
-        (id("placeholderId")?, id("subtitleId")?, id("providerId")?);
+    let (placeholder, subtitle, provider_id) = (
+        ctx.int("placeholderId")?,
+        ctx.int("subtitleId")?,
+        ctx.int("providerId")?,
+    );
     let target = p["target"].as_str().unwrap_or_default().to_owned();
     let remove_hi = p["removeHi"].as_bool().unwrap_or(false);
     let mut settle = Settle {

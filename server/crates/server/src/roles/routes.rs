@@ -1,4 +1,5 @@
 use super::{db, grants};
+use crate::http::json::present;
 use crate::{
     access::LimitsPatch,
     http::{
@@ -30,10 +31,6 @@ struct RawDto {
     default_library_ids: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     limits: Option<Value>,
-}
-
-fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(d).map(Some)
 }
 
 #[derive(Default)]

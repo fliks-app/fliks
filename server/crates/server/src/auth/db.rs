@@ -2,7 +2,7 @@
 //! rotation and the pairing claim run in one transaction over `SELECT ... FOR UPDATE`.
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
-use sha2::{Digest, Sha256};
+use fliks_plugin_manifest::archive::sha256_hex;
 use sqlx::{PgConnection, PgPool};
 
 /// A rotated token is answered "already rotated" this long, then it counts as theft (`auth.md` rule 34).
@@ -20,10 +20,7 @@ const MAX_PENDING_PER_NET: i64 = 5;
 const MAX_PENDING: i64 = 1000;
 
 pub fn hash(raw: &str) -> String {
-    Sha256::digest(raw.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256_hex(raw.as_bytes())
 }
 
 fn new_raw() -> String {

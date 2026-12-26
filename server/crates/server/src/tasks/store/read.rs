@@ -245,15 +245,6 @@ pub async fn last_roots(db: &PgPool, kinds: &[String]) -> sqlx::Result<HashMap<S
     Ok(rows.into_iter().map(|r| (r.kind.clone(), r)).collect())
 }
 
-pub async fn any_active_of(db: &PgPool, kinds: &[String]) -> sqlx::Result<bool> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM tasks WHERE kind = ANY($1) AND state IN ('queued', 'running', 'paused'))",
-    )
-    .bind(kinds)
-    .fetch_one(db)
-    .await
-}
-
 /// The rows running now, or only those of `kinds`.
 pub async fn running_of(db: &PgPool, kinds: Option<&[String]>) -> sqlx::Result<Vec<TaskRow>> {
     sqlx::query_as(

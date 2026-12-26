@@ -6072,14 +6072,12 @@ mod music_ingest {
             .unwrap();
         let asked = |f: &MusicFake| f.calls().iter().filter(|c| c.starts_with("lyrics")).count();
         crate::tasks::spawn(&c.st);
-        let fetches = ["LyricsFetch".to_owned()];
+        let active = "SELECT count(*) FROM tasks WHERE kind = 'LyricsFetch' \
+                      AND state IN ('queued', 'running', 'paused')";
         let sweep = async || {
             crate::lyrics::providers::enqueue_missing(&c.st, None).await;
             for _ in 0..100 {
-                if !crate::tasks::store::any_active_of(&c.st.db, &fetches)
-                    .await
-                    .unwrap()
-                {
+                if count(&c, active).await == 0 {
                     return;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;

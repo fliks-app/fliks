@@ -206,7 +206,7 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
                 .metadata
                 .work(p, MediaKind::Book, &id, lang, Priority::Interactive)
                 .await
-                .map_err(|e| super::routes::meta_fail(p, e))?;
+                .map_err(|e| crate::metadata::meta_fail(p, e))?;
             Ok::<_, AppError>((record, Some((p, id))))
         }
     };
@@ -225,7 +225,7 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
                 .ok_or_else(|| AppError::bad_request("externalId is not a work or edition id"))?;
             let found = super::identify::edition_work(&st, (ns, v), &lang, Priority::Interactive)
                 .await
-                .map_err(|e| super::routes::meta_fail(ns, e))?;
+                .map_err(|e| crate::metadata::meta_fail(ns, e))?;
             let editions: Vec<Value> = found
                 .records
                 .into_iter()
@@ -233,7 +233,7 @@ pub async fn series_of(State(st): State<AppState>, a: Authed, ids: Ids) -> Res {
                 .collect();
             match found
                 .work
-                .map_err(|e| super::routes::meta_fail(super::ANCHOR, e))?
+                .map_err(|e| crate::metadata::meta_fail(super::ANCHOR, e))?
             {
                 Some(w) => {
                     let (record, work) = read(super::ANCHOR, w).await?;
@@ -292,7 +292,7 @@ async fn series_work_by_isbns(
             Ok(found) => found,
             Err(MetaError::Upstream(u)) if !u.is_outage() => continue,
             Err(MetaError::Upstream(u)) => return Err(fail(plugin, &u, false)),
-            Err(e) => return Err(super::routes::meta_fail(plugin, e)),
+            Err(e) => return Err(crate::metadata::meta_fail(plugin, e)),
         }) else {
             continue;
         };
@@ -303,7 +303,7 @@ async fn series_work_by_isbns(
         {
             Ok(rec) => Ok(Some(rec)),
             Err(MetaError::Upstream(u)) if !u.is_outage() => Ok(None),
-            Err(e) => Err(super::routes::meta_fail(plugin, e)),
+            Err(e) => Err(crate::metadata::meta_fail(plugin, e)),
         };
     }
     Ok(None)

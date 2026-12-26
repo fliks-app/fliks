@@ -306,7 +306,7 @@ impl Probed {
 
 /// `path.extname` lowercased, `""` when none.
 pub fn ext_lower(name: &str) -> String {
-    crate::stream::extname(name).to_lowercase()
+    crate::stream::extname(name)
 }
 
 pub fn is_video(name: &str) -> bool {

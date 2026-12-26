@@ -139,8 +139,6 @@ impl Options {
     }
 }
 
-/// `new` (under the data dir), after moving over the plugin files the temp dir held before.
-/// Left in place when the move fails (another filesystem), so no plugin loses its `/data`.
 /// Old runtime layouts and the staged copies of an ingest a crash or a cancelled call cut short.
 fn clear_leftovers(dir: &Path) {
     for old in ["installed", "fliks-rt", "ingest-staging"] {
@@ -148,6 +146,8 @@ fn clear_leftovers(dir: &Path) {
     }
 }
 
+/// `new` (under the data dir), after moving over the plugin files the temp dir held before.
+/// Left in place when the move fails (another filesystem), so no plugin loses its `/data`.
 fn default_runtime_dir(legacy: &Path, new: PathBuf) -> PathBuf {
     let (old_data, new_data) = (legacy.join("data"), new.join("data"));
     if old_data.is_dir() && !new_data.exists() {

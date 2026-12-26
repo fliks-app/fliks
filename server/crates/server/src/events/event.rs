@@ -1,7 +1,8 @@
 //! Wire events (`docs/spec/events-hub.md`, Events): the 77 `SseEvent` types, the 12 `DomainEvent`
 //! types and the plugin envelope. Field names and omission rules follow `JSON.stringify` of the 4.x objects.
+use crate::http::json::present;
 use fliks_domain::media::{family::Family, kind::MediaKind};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 /// A JS number: whole values serialize as integers (`5`, never `5.0`), like `JSON.stringify`.
@@ -28,13 +29,6 @@ impl From<f64> for Num {
     fn from(v: f64) -> Self {
         Self(v)
     }
-}
-
-/// `x?: T | null`: absent stays `None`, an explicit `null` is `Some(None)`.
-fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
 }
 
 /// `MediaProgressSubject`.
@@ -642,7 +636,7 @@ pub enum SseEvent {
         track_id: Option<String>,
         #[serde(
             default,
-            deserialize_with = "nullable",
+            deserialize_with = "present",
             skip_serializing_if = "Option::is_none"
         )]
         subtitle_id: Option<Option<String>>,

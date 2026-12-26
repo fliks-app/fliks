@@ -155,14 +155,6 @@ pub fn can(
     }
 }
 
-/// `can` with the two facts it reads from the table.
-pub async fn can_of(st: &AppState, row: &TaskRow) -> sqlx::Result<Can> {
-    let ahead = row.state == TaskState::Queued && store::queued_ahead(&st.db, row).await?;
-    let below = row.is_root() && store::has_queued_descendants(&st.db, row.id).await?;
-    let paused = pause::status(&st.db).await?;
-    Ok(can(row, kinds::lookup(&row.kind), &paused, ahead, below))
-}
-
 async fn load(st: &AppState, id: i64) -> Result<(TaskRow, Option<&'static Kind>), ControlError> {
     let row = store::get(&st.db, id)
         .await?
@@ -307,8 +299,7 @@ pub async fn retry(st: &AppState, id: i64, user: Option<i32>) -> Result<i64, Con
             Ok(_) => {}
             Err(e)
                 if e.as_database_error()
-                    .and_then(|d| d.code())
-                    .is_some_and(|c| c == "23505") =>
+                    .is_some_and(|d| d.is_unique_violation()) =>
             {
                 return Err(ControlError::Conflict("tasks.error.cannot_retry"));
             }

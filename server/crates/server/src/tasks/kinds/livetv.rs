@@ -7,13 +7,6 @@ use crate::{
 use futures_util::FutureExt;
 use serde_json::Value;
 
-fn id_of(payload: &Value, field: &str) -> Result<i32, TaskError> {
-    payload[field]
-        .as_i64()
-        .and_then(|i| i32::try_from(i).ok())
-        .ok_or_else(|| TaskError::Failed(format!("payload has no {field}")))
-}
-
 fn flight(kind: &str, id: &Value) -> (String, String) {
     (kind.to_owned(), format!("{kind}:{id}"))
 }
@@ -48,7 +41,7 @@ pub fn kinds() -> Vec<Kind> {
     let source = Kind {
         body: Some(|ctx| {
             async move {
-                let id = id_of(&ctx.row.payload, "sourceId")?;
+                let id = ctx.int("sourceId")?;
                 let manual = ctx.row.origin_kind == OriginKind::Manual;
                 livetv::sync::task_body(&ctx.st, id, manual)
                     .await
@@ -68,7 +61,7 @@ pub fn kinds() -> Vec<Kind> {
     let guide = Kind {
         body: Some(|ctx| {
             async move {
-                let id = id_of(&ctx.row.payload, "guideSourceId")?;
+                let id = ctx.int("guideSourceId")?;
                 livetv::guide::task_body(&ctx.st, id)
                     .await
                     .map_err(TaskError::Failed)

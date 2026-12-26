@@ -1,4 +1,5 @@
 //! System API keys of external services (`docs/spec/api-keys.md`): owned by no user, managed by admins.
+use crate::http::json::present;
 use crate::{
     device_tokens::{hash, name_errors, shaped},
     http::{
@@ -18,7 +19,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json as Jsonb};
 
 pub const PREFIX: &str = "fka_";
@@ -110,20 +111,13 @@ pub struct CreateDto {
     expires_at: Option<DateTime<Utc>>,
 }
 
-/// `Some(None)` is an explicit `null`, `None` an absent key.
-pub(crate) fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PatchDto {
     name: Option<String>,
     scopes: Option<Vec<String>>,
     library_ids: Option<Vec<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     expires_at: Option<Option<DateTime<Utc>>>,
 }
 

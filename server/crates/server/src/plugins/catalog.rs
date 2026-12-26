@@ -1,6 +1,8 @@
 //! The signed catalog document (`plugins.md` rules 21, 27): parse, filter, denylist.
-use super::manifest::{SUPPORTED_PLUGIN_API_VERSIONS, range_version};
-use fliks_plugin_manifest::manifest::{capabilities, names_entry, requests_network};
+use super::manifest::SUPPORTED_PLUGIN_API_VERSIONS;
+use fliks_plugin_manifest::manifest::{
+    capabilities, fliks_satisfied, names_entry, requests_network,
+};
 use nodejs_semver::{Range, Version};
 use serde_json::{Map, Value, json};
 
@@ -66,13 +68,6 @@ pub fn older_than_cached(doc: &Value, cached: Option<&Value>) -> Option<String> 
     }
 }
 
-fn satisfies(range: &str, running: &str) -> bool {
-    match (Range::parse(range), Version::parse(range_version(running))) {
-        (Ok(r), Ok(v)) => r.satisfies(&v),
-        _ => false,
-    }
-}
-
 fn verifiable(v: &Value) -> bool {
     let sha = v["sha256"].as_str().unwrap_or_default();
     v["zipUrl"].as_str().is_some_and(|u| !u.is_empty())
@@ -88,7 +83,7 @@ fn installable(v: &Value, running: &str, skip_range: bool) -> bool {
         SUPPORTED_PLUGIN_API_VERSIONS
             .iter()
             .any(|s| f64::from(*s) == a)
-    }) && (skip_range || satisfies(v["fliks"].as_str().unwrap_or_default(), running))
+    }) && (skip_range || fliks_satisfied(v["fliks"].as_str().unwrap_or_default(), running))
         && verifiable(v)
 }
 
@@ -99,7 +94,7 @@ fn hidden(hidden: &[&Value], running: &str) -> Value {
     let current = Version::parse(running.trim()).ok();
     let lowest = hidden
         .iter()
-        .filter(|v| !satisfies(v["fliks"].as_str().unwrap_or_default(), running))
+        .filter(|v| !fliks_satisfied(v["fliks"].as_str().unwrap_or_default(), running))
         .filter_map(|v| Range::parse(v["fliks"].as_str()?).ok()?.min_version())
         .filter(|m| current.as_ref().is_some_and(|c| m > c))
         .min();

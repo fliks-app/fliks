@@ -73,7 +73,7 @@ fn grant_token(key: &[u8], g: &Grant) -> String {
     mac.update(body.as_bytes());
     format!(
         "{GRANT_PREFIX}{body}.{}",
-        crate::device_tokens::hex(&mac.finalize().into_bytes())
+        crate::hex(&mac.finalize().into_bytes())
     )
 }
 
@@ -375,7 +375,7 @@ pub async fn output_error(
         return Some(net(format!("{path}: {e}")));
     }
     let on_disk = tokio::fs::metadata(path).await.map(|m| m.len()).ok();
-    let got = crate::device_tokens::hex(&up.hasher.clone().finalize());
+    let got = crate::hex(&up.hasher.clone().finalize());
     (on_disk != Some(up.len) || up.len as i64 != size || !got.eq_ignore_ascii_case(sha)).then(
         || {
             net(format!(

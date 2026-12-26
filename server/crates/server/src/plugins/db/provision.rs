@@ -13,11 +13,7 @@ pub fn password(role: &str) -> String {
     let mut mac =
         Hmac::<Sha256>::new_from_slice(PASSWORD_KEY.as_bytes()).expect("hmac takes any key length");
     mac.update(role.as_bytes());
-    mac.finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hex(&mac.finalize().into_bytes())
 }
 
 /// `ALTER ROLE`/`CREATE ROLE` clause carrying the SCRAM verifier, so no plaintext reaches the server logs.

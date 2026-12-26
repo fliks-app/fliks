@@ -20,7 +20,7 @@ pub use apply::{Create, Written, refresh, write_album};
 pub use release::{Asked, Source, classify, resolve, tracklist};
 pub use versions::versions;
 
-use super::{MetaError, Upstream, fail, unavailable};
+use super::{Upstream, meta_fail, unavailable};
 use crate::{http::AppError, state::AppState};
 use fliks_domain::{
     external_id::Namespace,
@@ -33,13 +33,6 @@ use fliks_domain::{
 pub struct Fetched {
     pub album: Album,
     pub releases: Vec<Release>,
-}
-
-pub(crate) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
-    match e {
-        MetaError::Upstream(e) => fail(p, &e, true),
-        MetaError::Db(e) => e.into(),
-    }
 }
 
 pub(super) fn malformed(ns: Namespace, why: &str) -> AppError {

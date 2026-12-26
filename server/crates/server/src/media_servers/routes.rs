@@ -3,6 +3,7 @@ use super::{
     db::{self, Server, Write, not_found},
     emby, has_provider, import, plex,
 };
+use crate::http::json::present;
 use crate::{
     events::SseEvent,
     http::{
@@ -43,10 +44,6 @@ struct RawDto {
     events: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     enabled: Option<Value>,
-}
-
-fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(d).map(Some)
 }
 
 /// `CreateMediaServerDto`, also the body of PUT; `None` is absent, `Some(None)` an explicit `null`.

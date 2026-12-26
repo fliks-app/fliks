@@ -1,5 +1,6 @@
 //! Follow graph and discovery (`docs/spec/social.md` rules 8-22).
 use super::{follows, require_user, user_not_found};
+use crate::http::param;
 use crate::{
     events::SseEvent,
     http::{AppError, auth::Authed, validate::PathParams},
@@ -85,10 +86,6 @@ pub async fn decorate(
             avatar: u.avatar,
         })
         .collect())
-}
-
-fn param<'a>(q: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    q.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
 /// Enabled, opted-in members other than the caller, `ILIKE` on the trimmed `q`, 30 by `lower(username), id` (rules 21-22).

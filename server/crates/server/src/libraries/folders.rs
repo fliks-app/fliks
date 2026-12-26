@@ -1,4 +1,5 @@
 //! Folder routes and the checks every folder write shares (`libraries.md` rules 48-54).
+use super::path::touch;
 use super::{
     db::{self, FolderOut, FolderRow, not_found},
     path::{ensure_dir, normalize, sanitize},
@@ -106,7 +107,9 @@ async fn checked(
 }
 
 fn lost_race(e: sqlx::Error) -> AppError {
-    if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23505") {
+    if e.as_database_error()
+        .is_some_and(|d| d.is_unique_violation())
+    {
         AppError::conflict(OVERLAP)
     } else {
         e.into()
@@ -115,7 +118,9 @@ fn lost_race(e: sqlx::Error) -> AppError {
 
 /// Like [`lost_race`], and a library deleted since the check is a 404 (rule 50).
 fn insert_failed(e: sqlx::Error, library: i32) -> AppError {
-    if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23503") {
+    if e.as_database_error()
+        .is_some_and(|d| d.is_foreign_key_violation())
+    {
         not_found(library)
     } else {
         lost_race(e)
@@ -176,16 +181,6 @@ async fn folder_of(c: &mut PgConnection, library: i32, id: i32) -> Result<Folder
     .fetch_optional(c)
     .await?
     .ok_or_else(|| folder_not_found(id))
-}
-
-async fn touch(c: &mut PgConnection, library: i32) -> Result<(), AppError> {
-    sqlx::query!(
-        r#"UPDATE libraries SET "updatedAt" = now() WHERE id = $1"#,
-        library
-    )
-    .execute(c)
-    .await?;
-    Ok(())
 }
 
 /// Positions `0..n-1` in the order of `ids`.
@@ -416,7 +411,9 @@ pub async fn remove(
         .execute(&mut *tx)
         .await
         .map_err(|e| {
-            if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23503") {
+            if e.as_database_error()
+                .is_some_and(|d| d.is_foreign_key_violation())
+            {
                 AppError::conflict(IN_USE)
             } else {
                 e.into()

@@ -1,5 +1,5 @@
 //! The import follow-ups as tasks (`ingest.md` rules 34-37): `Enrich` per file, `Settle` per media, and the
-//! detached work an import used to spawn. They are children of the task that is running when they are enqueued.
+//! rest, all children of the task running when they are enqueued.
 use super::fsx;
 use crate::{
     events::{Num, SseEvent, Subject},

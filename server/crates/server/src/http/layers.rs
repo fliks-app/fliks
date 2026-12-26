@@ -90,10 +90,7 @@ async fn json_etag(req: Request, next: Next) -> Response {
         return AppError::plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
             .into_response();
     };
-    let hex: String = Sha1::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hex = crate::hex(&Sha1::digest(&bytes));
     let etag = format!("W/\"{hex}\"");
     parts
         .headers

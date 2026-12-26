@@ -3,7 +3,7 @@ use crate::language::normalize_language_code;
 use serde::{Deserialize, Serialize};
 
 /// `path.extname` lower-cased: from the last dot of the basename, none for a leading dot.
-fn extname(path: &str) -> String {
+pub fn extname(path: &str) -> String {
     let base = path.rsplit('/').next().unwrap_or(path);
     match base.rfind('.') {
         Some(i) if i > 0 && base != ".." => base[i..].to_lowercase(),

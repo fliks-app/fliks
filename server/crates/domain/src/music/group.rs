@@ -144,7 +144,7 @@ pub fn disc_title_of_folder(rel: &str) -> Option<String> {
 }
 
 /// Digit runs compare as numbers, so `2` sorts before `10`.
-fn natural(s: &str) -> Vec<(u64, String)> {
+pub fn natural(s: &str) -> Vec<(u64, String)> {
     let mut out = vec![];
     let lower = s.to_lowercase();
     let mut rest = lower.as_str();

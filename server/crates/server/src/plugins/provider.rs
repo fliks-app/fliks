@@ -989,10 +989,6 @@ impl MetadataProvider for PluginProvider {
         .boxed()
     }
 
-    fn has_recording_releases(&self) -> bool {
-        self.declares(Some(MediaKind::Album), "recordingReleases")
-    }
-
     fn recording_releases<'a>(
         &'a self,
         source: Namespace,

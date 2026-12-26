@@ -19,7 +19,7 @@ use crate::{
     },
     metadata::{
         MetaError,
-        routes::{Ids, Pairs, Res, fail, lang, unavailable},
+        routes::{Ids, Pairs, Res, lang, meta_fail, unavailable},
         {hit_core, mark_existing},
     },
     state::AppState,
@@ -65,13 +65,6 @@ pub fn routes(r: Router<AppState>) -> Router<AppState> {
         "/api/media/{id}/series/reset",
         axum::routing::post(series_reset),
     )
-}
-
-pub(super) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
-    match e {
-        MetaError::Upstream(e) => fail(p, &e, true),
-        MetaError::Db(e) => e.into(),
-    }
 }
 
 pub(crate) fn unknown_provider(name: &str) -> AppError {

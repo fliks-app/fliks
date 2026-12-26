@@ -184,7 +184,9 @@ pub async fn import_title(
     let (id, free) = insert_media(&mut tx, &st.namespaces(), &imp, &found, &lookup, &folder)
         .await
         .map_err(|e| {
-            if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23505") {
+            if e.as_database_error()
+                .is_some_and(|d| d.is_unique_violation())
+            {
                 AppError::conflict(TAKEN)
             } else {
                 e.into()

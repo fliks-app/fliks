@@ -221,11 +221,11 @@ pub struct Patch {
     pub path_mappings: Option<Vec<PathMapping>>,
     pub role: Option<String>,
     /// `null` clears it.
-    #[serde(default, deserialize_with = "crate::api_keys::nullable")]
+    #[serde(default, deserialize_with = "crate::http::json::present")]
     pub playback_url: Option<Option<String>>,
-    #[serde(default, deserialize_with = "crate::api_keys::nullable")]
+    #[serde(default, deserialize_with = "crate::http::json::present")]
     pub max_sessions: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "crate::api_keys::nullable")]
+    #[serde(default, deserialize_with = "crate::http::json::present")]
     pub max_transcodes: Option<Option<i32>>,
     /// Replaces the whole object.
     pub node_settings: Option<Value>,

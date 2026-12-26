@@ -128,8 +128,8 @@ pub async fn start(st: &AppState, a: &Authed, id: i32, folder: i32) -> Result<()
 
 /// Body of `MediaMove`: the move under the media's lock, its outcome sent to the requesting user.
 pub async fn move_body(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskError> {
-    let id = payload_i32(&ctx, "mediaId")?;
-    let folder = payload_i32(&ctx, "folderId")?;
+    let id = ctx.int("mediaId")?;
+    let folder = ctx.int("folderId")?;
     let st = &ctx.st;
     let title = load_media(&st.db, id)
         .await?
@@ -167,13 +167,6 @@ pub async fn move_body(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskEr
             Err(TaskError::Failed(error))
         }
     }
-}
-
-fn payload_i32(ctx: &TaskCtx, key: &str) -> Result<i32, TaskError> {
-    ctx.row.payload[key]
-        .as_i64()
-        .and_then(|v| i32::try_from(v).ok())
-        .ok_or_else(|| TaskError::Failed(format!("task {} has no {key}", ctx.row.id)))
 }
 
 async fn blocking<T: Send + 'static>(

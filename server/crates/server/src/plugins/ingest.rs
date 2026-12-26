@@ -102,10 +102,7 @@ pub(crate) fn paths_hash(paths: &[String]) -> String {
         h.update(p.as_bytes());
         h.update([0]);
     }
-    h.finalize()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hex(&h.finalize()[..8])
 }
 
 /// A plugin's import call as an `Import` task, answered from its stored result at the end of its body (D17);

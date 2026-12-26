@@ -145,8 +145,7 @@ fn summary_of(state: TaskState, stopped: bool, counts: &HashMap<String, i64>) ->
 
 pub fn is_unique_violation(e: &sqlx::Error) -> bool {
     e.as_database_error()
-        .and_then(|d| d.code())
-        .is_some_and(|c| c == "23505")
+        .is_some_and(|d| d.is_unique_violation())
 }
 
 /// The parent of a child being inserted, share-locked: a stop marks it under the same lock order.
