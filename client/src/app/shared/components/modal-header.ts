@@ -1,7 +1,7 @@
 import { Component, ElementRef, afterNextRender, booleanAttribute, inject, input, output } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../icons';
+import { shellIcons } from '../shell-icons';
 
 /** Standard dialog header: the close button submits the enclosing native <dialog>; a CSS-shown modal (no showModal()) must close on `(closed)`.
  *  The default variant bleeds out of `.modal-box` padding; `flush` is for a `p-0` box laid out as a flex column. */
@@ -16,7 +16,7 @@ import { icons } from '../icons';
   },
 })
 export class ModalHeaderComponent {
-  protected readonly icons = icons;
+  protected readonly icons = shellIcons;
 
   readonly title = input('');
   readonly subtitle = input('');

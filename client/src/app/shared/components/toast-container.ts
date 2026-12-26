@@ -8,7 +8,7 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 import { ToastService } from '../../core/services/toast.service';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../icons';
+import { shellIcons } from '../shell-icons';
 
 @Component({
   selector: 'app-toast-container',
@@ -89,7 +89,7 @@ import { icons } from '../icons';
   ],
 })
 export class ToastContainerComponent {
-  protected readonly icons = icons;
+  protected readonly icons = shellIcons;
 
   readonly toastService = inject(ToastService);
   private readonly popover = viewChild<ElementRef<HTMLElement>>('popover');
