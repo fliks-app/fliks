@@ -752,8 +752,6 @@ struct SupersededGate {
 
 struct RemoteCommand: Decodable {
     let cmdId: String
-    /// Unix epoch milliseconds: matches the rest of this codebase's JS-origin timestamps.
-    let expiresAt: Double
     /// "load" | "play" | "pause" | "playpause" | "stop" | "seek" | "volume" |
     /// "mute" | "next" | "audio" | "subtitle" | "quality"
     let action: String
@@ -786,7 +784,7 @@ struct RemoteCommand: Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case cmdId, expiresAt, action, positionSeconds, level, muted, trackId, subtitleId, qualityId
+        case cmdId, action, positionSeconds, level, muted, trackId, subtitleId, qualityId
         case mediaFileId, mediaId, episodeId, paused, kind, itemId, queue, itemIds, shuffle
         case repeatMode = "repeat"
         case enqueueAt = "where"
@@ -795,7 +793,6 @@ struct RemoteCommand: Decodable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cmdId = try c.decode(String.self, forKey: .cmdId)
-        expiresAt = try c.decode(Double.self, forKey: .expiresAt)
         action = try c.decode(String.self, forKey: .action)
         positionSeconds = try c.decodeIfPresent(Double.self, forKey: .positionSeconds)
         level = try c.decodeIfPresent(Double.self, forKey: .level)

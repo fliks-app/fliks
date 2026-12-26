@@ -28,7 +28,7 @@ export class TvRemoteSheetComponent {
     { key: 'right', icon: icons.ChevronRight, place: 'right-0 top-18' },
   ] as const;
 
-  /** The live report while this device follows the TV, else the listing's. */
+  /** With what was just asked of the TV while this device follows it, else its row. */
   protected readonly playing = computed(() => {
     const tv = this.tvRemote.tv();
     if (!tv) return null;
