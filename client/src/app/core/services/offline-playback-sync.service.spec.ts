@@ -1,4 +1,4 @@
-import { computed, provideZonelessChangeDetection, signal } from '@angular/core';
+import { computed, provideZonelessChangeDetection, signal, untracked } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
@@ -18,6 +18,7 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
   const getContinueWatching = vi.fn(async () => opts.watching ?? []);
   const resume$ = new Subject<void>();
   const reconcile = vi.fn(async () => {});
+  const account = signal('srv::1');
   localStorage.clear();
 
   TestBed.resetTestingModule();
@@ -27,13 +28,13 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
       { provide: StreamingApiService, useValue: { updatePlaybackState, getContinueWatching } },
       { provide: DownloadCacheService, useValue: { load: () => opts.downloads ?? [] } },
       { provide: NetworkService, useValue: { isOnline: online } },
-      { provide: StorageScopeService, useValue: { scope: () => 'srv::1', suffix: () => 'srv::1', canPersist: () => true } },
+      { provide: StorageScopeService, useValue: { scope: account, suffix: () => untracked(account), canPersist: () => true } },
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: AutoDownloadService, useValue: { reconcile } },
     ],
   });
   const svc = TestBed.inject(OfflinePlaybackSyncService);
-  return { svc, online, updatePlaybackState, getContinueWatching, reconcile };
+  return { svc, online, account, updatePlaybackState, getContinueWatching, reconcile };
 }
 
 const update = (positionSeconds: number) => ({
@@ -81,6 +82,34 @@ describe('OfflinePlaybackSyncService', () => {
     await settle();
     expect(getContinueWatching).toHaveBeenCalledTimes(1);
     expect(updatePlaybackState.mock.invocationCallOrder[0]).toBeLessThan(getContinueWatching.mock.invocationCallOrder[0]);
+  });
+
+  it('stops sending once the account changes, and keeps each queue its own', async () => {
+    const { svc, account, updatePlaybackState } = setup();
+    svc.queue(update(10));
+    svc.queue({ ...update(20), mediaId: 8 });
+    let answer!: () => void;
+    updatePlaybackState.mockImplementationOnce(() => new Promise((r) => (answer = () => r({}))));
+    const flushed = svc.flush();
+    account.set('srv::2');
+    expect(svc.pending()).toEqual([]);
+    answer();
+    await flushed;
+    expect(updatePlaybackState).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('fliks.offline.pendingPlayback.srv::2')).toBeNull();
+    account.set('srv::1');
+    expect(svc.pending().map((p) => p.mediaId)).toEqual([8]);
+  });
+
+  it('drops resume points read for the account that was left', async () => {
+    const { svc, account, getContinueWatching } = setup({ downloads });
+    let answer!: (items: object[]) => void;
+    getContinueWatching.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const pulled = svc.pullResumePoints();
+    account.set('srv::2');
+    answer([elsewhere(600, '2026-01-02')]);
+    await pulled;
+    expect(svc.resumePositionFor(7)).toBeNull();
   });
 
   it('serves the queued position while it is still unsynced', () => {

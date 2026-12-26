@@ -396,6 +396,7 @@ describe('DownloadManagerService.createMany', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   function setup(onDevice: DownloadTask[]) {
+    let session = 0;
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
@@ -403,7 +404,7 @@ describe('DownloadManagerService.createMany', () => {
         { provide: OfflinePlaybackSyncService, useValue: {} },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: { load: () => onDevice } },
-        { provide: AuthService, useValue: {} },
+        { provide: AuthService, useValue: { sessionEpoch: () => session } },
         { provide: TranslateService, useValue: {} },
         { provide: ImageCacheService, useValue: { pin: vi.fn(), unpin: vi.fn() } },
         { provide: DownloadSettingsService, useValue: {} },
@@ -413,7 +414,7 @@ describe('DownloadManagerService.createMany', () => {
     });
     const service = TestBed.inject(DownloadManagerService);
     const create = vi.spyOn(service, 'createDownload').mockResolvedValue({} as DownloadTask);
-    return { service, create };
+    return { service, create, switchAccount: () => session++ };
   }
 
   const target = (mediaFileId: number) => ({ mediaId: 1, mediaFileId, title: 'T', posterUrl: null, type: 'series' });
@@ -436,6 +437,13 @@ describe('DownloadManagerService.createMany', () => {
     create.mockRejectedValueOnce(new Error('x'));
     const res = await service.createMany([target(1), target(2)], '720p');
     expect(res).toEqual({ started: 1, failed: 1, skipped: 0 });
+  });
+
+  it('stops once another account signs in', async () => {
+    const { service, create, switchAccount } = setup([]);
+    create.mockImplementationOnce(async () => (switchAccount(), {} as DownloadTask));
+    const res = await service.createMany([target(1), target(2)], '720p');
+    expect(res).toEqual({ started: 1, failed: 0, skipped: 0 });
   });
 
   it('stops before the next target once stop() turns true', async () => {

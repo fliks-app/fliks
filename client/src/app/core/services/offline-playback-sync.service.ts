@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { DownloadCacheService } from './download-cache.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
@@ -64,7 +64,8 @@ export class OfflinePlaybackSyncService {
   private readonly appResume = inject(AppResumeService);
   private readonly injector = inject(Injector);
 
-  private readonly _pending = signal<PendingUpdate[]>([]);
+  /** Re-read the moment the account changes: an effect would leave the last one's queue readable for a tick. */
+  private readonly _pending = linkedSignal({ source: () => this.scope.scope(), computation: () => this.loadPending() });
   /** Queued positions not yet accepted by the server. */
   readonly pending = this._pending.asReadonly();
 
@@ -85,13 +86,6 @@ export class OfflinePlaybackSyncService {
   private rerun = false;
 
   constructor() {
-    // Re-hydrate on login / logout / server switch — the queue is scoped like
-    // the rest of the device-local state.
-    effect(() => {
-      this.scope.scope();
-      this._pending.set(this.loadPending());
-    });
-
     // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
     effect(() => {
       if (this.network.isOnline()) untracked(() => void this.reconnected());
@@ -111,7 +105,9 @@ export class OfflinePlaybackSyncService {
   async pullResumePoints(): Promise<void> {
     const titles = this.cache.load().filter((t) => !t.book && t.status !== 'failed');
     if (!titles.length) return;
+    const owner = this.scope.suffix();
     const items = await this.streamingApi.getContinueWatching(undefined, { force: true }).catch(() => []);
+    if (this.scope.suffix() !== owner) return;
     for (const { mediaId, mediaFileId, positionSeconds, durationSeconds, lastPlayedAt, ...item } of items) {
       const episodeId = item.episodeId ?? undefined;
       // A queued position stands: for a series `lastPlayedAt` is its latest, not this episode's.
@@ -245,11 +241,15 @@ export class OfflinePlaybackSyncService {
   }
 
   private async runFlush() {
+    const owner = this.scope.suffix();
     const pending = this._pending();
     if (!pending.length) return;
+    // A switch mid-pass would send the rest with the next account's credentials.
+    const left = () => this.scope.suffix() !== owner;
 
     const sent: PendingUpdate[] = [];
     for (const update of pending) {
+      if (left()) break;
       try {
         if (update.watchedAt) {
           await this.streamingApi.updatePlaybackState(update.mediaId, {
@@ -259,6 +259,7 @@ export class OfflinePlaybackSyncService {
             episodeId: update.episodeId,
             playedAt: update.watchedAt,
           });
+          if (left()) break;
         }
         await this.streamingApi.updatePlaybackState(update.mediaId, {
           ...update.extra,
@@ -286,12 +287,13 @@ export class OfflinePlaybackSyncService {
 
     // Filter the live queue, not the snapshot: queue() may have replaced an entry mid-PUT and the newer position must survive.
     const sentByKey = new Map(sent.map((u) => [entryKey(u.mediaId, u.episodeId, u.itemId), u] as const));
-    this.setPending(
-      this._pending().filter((p) => {
+    const unsent = (queue: PendingUpdate[]) =>
+      queue.filter((p) => {
         const s = sentByKey.get(entryKey(p.mediaId, p.episodeId, p.itemId));
         return !s || p.updatedAt > s.updatedAt;
-      }),
-    );
+      });
+    if (left()) writeDurable(`${STORAGE_KEY}.${owner}`, JSON.stringify(unsent(this.read(STORAGE_KEY, owner))));
+    else this.setPending(unsent(this._pending()));
 
     // Continue-watching and the resume points come out of the SWR cache, which
     // still holds the positions we just superseded.
@@ -306,9 +308,9 @@ export class OfflinePlaybackSyncService {
     return live ? undefined : update.updatedAt || undefined;
   }
 
-  private read(key: string): PendingUpdate[] {
+  private read(key: string, owner = this.scope.suffix()): PendingUpdate[] {
     try {
-      const raw: PendingUpdate[] = JSON.parse(readDurable(`${key}.${this.scope.suffix()}`) ?? '[]');
+      const raw: PendingUpdate[] = JSON.parse(readDurable(`${key}.${owner}`) ?? '[]');
       return raw.map((p) => ({ ...p, updatedAt: p.updatedAt ?? 0 }));
     } catch {
       return [];
