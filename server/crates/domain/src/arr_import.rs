@@ -174,8 +174,6 @@ pub fn suggest_local_library_id(remote: &str, libs: &[(i32, Option<String>)]) ->
     })
 }
 
-pub const SUBTITLE_EXTENSIONS: [&str; 5] = [".srt", ".ass", ".ssa", ".sub", ".vtt"];
-
 const LANG_CODES: [&str; 38] = [
     "en", "fr", "de", "es", "it", "pt", "nl", "ja", "ko", "zh", "ru", "ar", "pl", "sv", "da", "no",
     "fi", "eng", "fra", "fre", "deu", "ger", "spa", "ita", "por", "nld", "dut", "jpn", "kor",

@@ -16,7 +16,7 @@ pub fn partial_md5<E>(
         }
         md5.update(&chunk);
     }
-    Ok(md5.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::hex(&md5.finalize()))
 }
 
 #[cfg(test)]

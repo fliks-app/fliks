@@ -1,9 +1,5 @@
 //! Request authentication (`docs/spec/auth.md` section B): `Authed` and its variants.
-//!
-//! Every extractor reads the token from cookie `fliks_access`, else `Authorization: Bearer`, else `?token=`
-//! (first non-empty wins, no fall-through on a bad one; a query token must be scoped), then loads the user,
-//! role and live session on every request. A system API key (`fka_`) comes as Bearer or `X-Api-Key` and only
-//! `ApiAuthed` takes it; every other extractor refuses it through its `KeyPolicy`.
+//! Cookie, else Bearer, else a scoped `?token=`; `fka_` API keys only pass `ApiAuthed`.
 use super::{
     AppError, client_ip,
     cookies::{ACCESS_COOKIE, cookie_value},

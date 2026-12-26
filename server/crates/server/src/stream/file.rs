@@ -5,6 +5,7 @@ use crate::{
     ingest::fsx::locate,
     state::AppState,
 };
+pub use fliks_domain::burn_in::extname;
 use fliks_domain::media::kind::MediaKind;
 use fliks_engine_core::api::MediaInfo;
 use std::path::{Path, PathBuf};
@@ -28,15 +29,6 @@ pub struct ResolvedFile {
     pub fanart_url: Option<String>,
     /// The folder root the file lives under, the base of its sidecars.
     pub root: PathBuf,
-}
-
-/// `path.extname`, lower-cased: from the last dot of the basename, none for a leading dot.
-pub fn extname(path: &str) -> String {
-    let base = path.rsplit('/').next().unwrap_or(path);
-    match base.rfind('.') {
-        Some(i) if i > 0 && base != ".." => base[i..].to_lowercase(),
-        _ => String::new(),
-    }
 }
 
 /// MIME type of an audio or text file by extension (with the dot); video carries none.

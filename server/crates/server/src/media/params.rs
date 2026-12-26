@@ -1,6 +1,7 @@
 //! Query-string DTOs of the media routes (`media-query.md` rules 4-9): JS-style number coercion, a 400 for what Postgres rejects.
 use super::facets::{self, HdrFormat, country_code};
 use crate::http::AppError;
+pub use crate::http::bare;
 use fliks_domain::{
     language::parse_language_code,
     media::{
@@ -500,14 +501,4 @@ impl Calendar {
         r.finish()?;
         Ok(s)
     }
-}
-
-/// A bare string query (`@Query('libraryId')`): a repeated key reaches the handler joined with `,`.
-pub fn bare(pairs: &Pairs, key: &str) -> Option<String> {
-    let v: Vec<&str> = pairs
-        .iter()
-        .filter(|(k, _)| k == key)
-        .map(|(_, v)| v.as_str())
-        .collect();
-    (!v.is_empty()).then(|| v.join(","))
 }

@@ -15,9 +15,9 @@ use fliks_domain::{
     metadata::limiter::Priority, plugins::image_ref::is_reference,
 };
 use fliks_engine_core::api::JobPriority;
+use fliks_plugin_manifest::archive::sha256_hex;
 use futures_util::future::join_all;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 /// Where the picture of a candidate comes from.
@@ -64,10 +64,7 @@ impl Cand {
 }
 
 fn url_id(url: &str) -> String {
-    Sha256::digest(url.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256_hex(url.as_bytes())
 }
 
 /// The ids the providers hold for the slot's media or person.

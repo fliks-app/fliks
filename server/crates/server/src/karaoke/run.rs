@@ -591,10 +591,7 @@ fn text_digest(request: &[kd::Request]) -> String {
         h.update(r.text.as_bytes());
         h.update(b"\n");
     }
-    h.finalize()[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hex(&h.finalize()[..8])
 }
 
 /// An unreviewed generated row, which a new `Align` replaces.

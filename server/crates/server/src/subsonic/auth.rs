@@ -1,7 +1,7 @@
 //! Credentials of a call (`docs/spec/opensubsonic.md` rules 7-12): `apiKey`, `u` + `p`, `u` + `t` + `s`.
 use super::{Params, render::SubError};
 use crate::{
-    device_tokens::{self, hex},
+    device_tokens::{self},
     http::auth::Authed,
     state::AppState,
 };
@@ -125,7 +125,7 @@ async fn by_password(
             .as_deref()
             .and_then(|blob| device_tokens::open(&st.subsonic_key, row.owner, blob));
         let Some(secret) = secret else { continue };
-        let expected = hex(&Md5::digest(format!("{secret}{salt}")));
+        let expected = crate::hex(&Md5::digest(format!("{secret}{salt}")));
         if bool::from(expected.as_bytes().ct_eq(t.as_bytes())) {
             found = Some(row);
         }

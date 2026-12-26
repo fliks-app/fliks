@@ -414,10 +414,7 @@ async fn stored_info(st: &AppState, id: i32) -> sqlx::Result<Option<MediaInfo>> 
 pub(crate) async fn reprobe_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let p = &ctx.row.payload;
     let missing = |what: &str| TaskError::Failed(format!("payload has no {what}"));
-    let id = p["fileId"]
-        .as_i64()
-        .and_then(|i| i32::try_from(i).ok())
-        .ok_or_else(|| missing("fileId"))?;
+    let id = ctx.int("fileId")?;
     let path = PathBuf::from(p["path"].as_str().ok_or_else(|| missing("path"))?);
     reprobe(&ctx.st, id, &path)
         .await

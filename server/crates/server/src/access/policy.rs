@@ -1,6 +1,7 @@
 //! One resolver for what a user may do: `user ?? role ?? unlimited`, admins unlimited (`roles.md` rule 18).
 use crate::http::AppError;
-use serde::{Deserialize, Deserializer, Serialize};
+use crate::http::json::present;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 
 /// The policy columns of a role (`NULL` = unlimited; the two flags are never `NULL`) or of a user (`NULL` = inherit).
@@ -165,39 +166,32 @@ pub async fn policy(db: &PgPool, user: i32, admin: bool) -> Result<Policy, sqlx:
     Ok(Policy::resolve(&own, role.as_ref(), admin))
 }
 
-/// Absent (`None`) is kept, `null` (`Some(None)`) clears.
-fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
-
 /// The `limits` of a role or user request: each key present is written, `null` clears it (a role's flags take no
 /// `null`).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LimitsPatch {
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     max_streams: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     max_transcodes: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     max_bitrate_kbps: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     max_height: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     max_age: Option<Option<i16>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     downloads_concurrent: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     downloads_per_period: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     download_period_days: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     download_rate_kbps: Option<Option<i32>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     unrated_visible: Option<Option<bool>>,
-    #[serde(default, deserialize_with = "nullable")]
+    #[serde(default, deserialize_with = "present")]
     downloads_allowed: Option<Option<bool>>,
 }
 

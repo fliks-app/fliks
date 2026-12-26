@@ -222,10 +222,7 @@ pub async fn enqueue(
 
 /// The `SubtitleSync` body: one engine job, its progress and its cancellation owned by the task.
 pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    let id = ctx.row.payload["subtitleId"]
-        .as_i64()
-        .and_then(|i| i32::try_from(i).ok())
-        .ok_or_else(|| TaskError::Failed("payload has no subtitleId".into()))?;
+    let id = ctx.int("subtitleId")?;
     let options: Options = serde_json::from_value(ctx.row.payload["options"].clone())
         .map_err(|e| TaskError::Failed(e.to_string()))?;
     let res = run(&ctx.st, id, &options, Some(&ctx)).await;

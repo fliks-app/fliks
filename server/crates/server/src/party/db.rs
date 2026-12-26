@@ -673,15 +673,6 @@ pub async fn load_chat(db: &PgPool, party: i32) -> sqlx::Result<Vec<Message>> {
         .collect())
 }
 
-pub async fn usernames(db: &PgPool, ids: &[i32]) -> sqlx::Result<HashMap<i32, String>> {
-    let rows: Vec<(i32, String)> =
-        sqlx::query_as("SELECT id, username FROM users WHERE id = ANY($1)")
-            .bind(ids)
-            .fetch_all(db)
-            .await?;
-    Ok(rows.into_iter().collect())
-}
-
 /// The subset of `users` the owner follows with an accepted follow.
 pub async fn followed(db: &PgPool, owner: i32, users: &[i32]) -> sqlx::Result<Vec<i32>> {
     sqlx::query_scalar(

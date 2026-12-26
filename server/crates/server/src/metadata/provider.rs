@@ -300,10 +300,6 @@ pub trait MetadataProvider: Send + Sync {
     ) -> Call<'a, Vec<Value>> {
         Box::pin(async { Err(Upstream::new(Some(404), "the provider has no such search")) })
     }
-    /// Whether `recording_releases` is answered (the `recordingReleases` capability under `album`).
-    fn has_recording_releases(&self) -> bool {
-        false
-    }
     /// The releases holding the recording `id` of `source` (`musicbrainz` or `isrc`), in this provider's namespace.
     fn recording_releases<'a>(
         &'a self,

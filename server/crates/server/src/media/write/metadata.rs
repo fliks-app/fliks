@@ -130,13 +130,6 @@ async fn enqueue_manual(
     }
 }
 
-fn payload_id(ctx: &TaskCtx, key: &str) -> Result<i32, TaskError> {
-    ctx.row.payload[key]
-        .as_i64()
-        .and_then(|v| i32::try_from(v).ok())
-        .ok_or_else(|| TaskError::Failed(format!("task {} has no {key}", ctx.row.id)))
-}
-
 async fn media_of(ctx: &TaskCtx, id: i32) -> Result<MediaRow, TaskError> {
     load_media(&ctx.st.db, id)
         .await?
@@ -145,7 +138,7 @@ async fn media_of(ctx: &TaskCtx, id: i32) -> Result<MediaRow, TaskError> {
 
 /// Body of `Identify`: the route applied the identity, the provider read and the rescan run here.
 pub async fn identify_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    let id = payload_id(&ctx, "mediaId")?;
+    let id = ctx.int("mediaId")?;
     let media = media_of(&ctx, id).await?;
     let changed = ctx.row.payload["changed"].as_bool().unwrap_or(false);
     let group = ctx.row.payload["group"].as_str().map(str::to_owned);
@@ -155,7 +148,7 @@ pub async fn identify_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
 
 /// Body of `RefreshMediaMetadata`.
 pub async fn refresh_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    let id = payload_id(&ctx, "mediaId")?;
+    let id = ctx.int("mediaId")?;
     let media = media_of(&ctx, id).await?;
     let title = media.title.clone();
     let r = refresh_any(
@@ -175,8 +168,8 @@ pub async fn refresh_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
 
 /// Body of `RefreshEpisodeMetadata`.
 pub async fn refresh_episode_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
-    let id = payload_id(&ctx, "mediaId")?;
-    let episode = payload_id(&ctx, "episodeId")?;
+    let id = ctx.int("mediaId")?;
+    let episode = ctx.int("episodeId")?;
     let media = media_of(&ctx, id).await?;
     let r = refresh_one_episode(&ctx.st, episode)
         .await

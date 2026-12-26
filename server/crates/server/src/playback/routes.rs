@@ -1,4 +1,5 @@
 use super::{db, featured::featured as pick_featured, recommend, watched};
+use crate::http::param;
 use crate::{
     http::{
         AppError,
@@ -70,10 +71,6 @@ pub fn router() -> Router<AppState> {
             "/api/playback/media/{mediaId}/seasons/{seasonId}/toggle-watched",
             post(toggle_season_watched),
         )
-}
-
-fn param<'a>(q: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    q.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
 /// JS `Number(s) || default`, then `clamp`; a fractional result is a 400.

@@ -1,4 +1,5 @@
 //! Files into works, editions and versions (`docs/spec/book-ingest.md` rules 1-4). Pure.
+use fliks_domain::music::group::natural;
 use fliks_domain::{
     books::filename::parse_path,
     media::{AUDIO_EXTS, TEXT_EXTS, family::Family},
@@ -110,29 +111,6 @@ fn stem_key(path: &str) -> String {
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-/// Digit runs compare as numbers, so `2` sorts before `10`.
-fn natural(s: &str) -> Vec<(u64, String)> {
-    let mut out = vec![];
-    let mut rest = s.to_lowercase();
-    while !rest.is_empty() {
-        let digits = rest
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(rest.len());
-        if digits > 0 {
-            let n = rest[..digits].parse().unwrap_or(u64::MAX);
-            out.push((n, String::new()));
-            rest = rest[digits..].to_owned();
-        } else {
-            let text = rest
-                .find(|c: char| c.is_ascii_digit())
-                .unwrap_or(rest.len());
-            out.push((0, rest[..text].to_owned()));
-            rest = rest[text..].to_owned();
-        }
-    }
-    out
 }
 
 fn alnum(s: &str) -> String {

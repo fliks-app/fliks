@@ -515,11 +515,7 @@ pub(crate) async fn exchange(
 
 /// A subject as logs carry it: a hash prefix, not the identifier.
 fn hex_prefix(sub: &str) -> String {
-    Sha256::digest(sub.as_bytes())
-        .iter()
-        .take(6)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::hex(&Sha256::digest(sub.as_bytes())[..6])
 }
 
 #[utoipa::path(post, path = "/api/auth/oidc/end-session", responses((status = 200)))]

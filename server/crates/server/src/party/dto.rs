@@ -1,5 +1,6 @@
 //! Request bodies and response shapes (`docs/spec/watch-party.md`, DTOs): every key present.
 use super::cover::{Cover, CoverDto};
+use crate::http::json::present;
 use crate::http::{AppError, json::iso_ms};
 use chrono::{DateTime, Utc};
 use fliks_domain::party::{
@@ -11,13 +12,6 @@ pub const MAX_PROGRAMME: usize = 500;
 const MAX_INVITEES: usize = 50;
 const MAX_TEXT: usize = 500;
 const MAX_SIGNAL_BYTES: usize = 16 * 1024;
-
-/// For `Option<Option<T>>` fields: absent is `None`, an explicit null is `Some(None)`.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<Option<T>>, D::Error> {
-    Option::<T>::deserialize(d).map(Some)
-}
 
 fn invalid(what: &str) -> AppError {
     AppError::bad_request(format!("party.error_invalid_{what}"))

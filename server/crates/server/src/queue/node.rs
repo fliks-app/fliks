@@ -41,12 +41,7 @@ pub fn key(jwt_secret: &str) -> Arc<[u8]> {
 pub fn token(key: &[u8], token_id: i32) -> String {
     let mut m = Hmac::<Sha256>::new_from_slice(key).expect("hmac takes any key length");
     m.update(format!("node:{token_id}").as_bytes());
-    let mac: String = m
-        .finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let mac = crate::hex(&m.finalize().into_bytes());
     format!("{TOKEN_PREFIX}{mac}")
 }
 

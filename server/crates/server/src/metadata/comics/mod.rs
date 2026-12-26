@@ -8,7 +8,7 @@ pub(crate) mod tests;
 pub(crate) use apply::set_details;
 pub use apply::{refresh, write};
 
-use super::{MetaError, Upstream, fail, unavailable};
+use super::{Upstream, meta_fail, unavailable};
 use crate::{http::AppError, state::AppState};
 use fliks_domain::{
     comics::provider::{self, Issue, Work},
@@ -23,13 +23,6 @@ use sqlx::PgPool;
 pub struct Fetched {
     pub work: Work,
     pub issues: Vec<Issue>,
-}
-
-pub(crate) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
-    match e {
-        MetaError::Upstream(e) => fail(p, &e, true),
-        MetaError::Db(e) => e.into(),
-    }
 }
 
 /// The work and the children of `id`, through their snapshots; a work that breaks rule 60 fails

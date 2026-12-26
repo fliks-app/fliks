@@ -36,10 +36,11 @@ pub mod iso_ms {
 /// `None` = key absent, `Some(None)` = explicit `null`.
 pub type Patch<T> = Option<Option<T>>;
 
+/// Only runs for a key that is there: with `#[serde(default)]`, absent stays `None`.
 pub fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
     d: D,
-) -> Result<Patch<T>, D::Error> {
-    <Option<T> as serde::Deserialize>::deserialize(d).map(Some)
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 #[cfg(test)]

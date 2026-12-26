@@ -42,7 +42,7 @@ fn db(e: sqlx::Error) -> AppError {
 }
 
 /// The media the caller reads, `None` for everyone (admin).
-pub(super) async fn scope(st: &AppState, a: &Authed) -> Result<Option<Visibility>, AppError> {
+pub(crate) async fn scope(st: &AppState, a: &Authed) -> Result<Option<Visibility>, AppError> {
     if a.user.is_admin || a.perms.can(Action::Manage, &Subject::All) {
         return Ok(None);
     }

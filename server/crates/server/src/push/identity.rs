@@ -36,10 +36,6 @@ pub fn random<const N: usize>() -> [u8; N] {
     b
 }
 
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 pub fn unhex(s: &str) -> Option<Vec<u8>> {
     (s.len().is_multiple_of(2) && s.is_ascii()).then_some(())?;
     (0..s.len())
@@ -52,7 +48,7 @@ pub fn new_vapid() -> String {
     loop {
         let b = random::<32>();
         if VapidKey::from_slice(&b).is_ok() {
-            return hex(&b);
+            return crate::hex(&b);
         }
     }
 }

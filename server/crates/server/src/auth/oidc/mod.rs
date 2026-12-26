@@ -635,11 +635,7 @@ pub fn username_base(claim: Option<&str>, email: Option<&str>, sub: &str) -> Str
     let name = pick(claim)
         .or_else(|| pick(email.and_then(|e| e.split('@').next())))
         .unwrap_or_else(|| {
-            let h: String = Sha256::digest(sub.as_bytes())
-                .iter()
-                .take(4)
-                .map(|b| format!("{b:02x}"))
-                .collect();
+            let h = crate::hex(&Sha256::digest(sub.as_bytes())[..4]);
             format!("user-{h}")
         });
     name.chars().take(255).collect()

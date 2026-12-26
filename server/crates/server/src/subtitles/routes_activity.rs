@@ -1,5 +1,6 @@
 //! `/api/subtitles/{history,stats,health,missing,blacklist}` (`subtitles.md` routes 1-8, rules 20-29).
 use super::{providers::Provider, routes_media::policy, service};
+use crate::queue::control::scope;
 use crate::{
     http::{
         AppError,
@@ -7,7 +8,7 @@ use crate::{
         json::iso_ms,
         validate::{PathParams, ValidJson, from_value},
     },
-    libraries::{Visibility, parts, visibility},
+    libraries::parts,
     state::AppState,
 };
 use axum::{
@@ -58,14 +59,6 @@ fn page_limit(
         ),
         None => Ok((page as i64, limit as i64)),
     }
-}
-
-/// What the caller may see: `None` means every media.
-async fn visible_media(st: &AppState, a: &Authed) -> Res<Option<Visibility>> {
-    if a.user.is_admin || a.perms.can(Action::Manage, &Subject::All) {
-        return Ok(None);
-    }
-    Ok(Some(visibility(&st.db, a).await?))
 }
 
 #[derive(FromRow)]
@@ -175,7 +168,7 @@ pub async fn history(
             "providerType must be a valid enum value",
         ));
     }
-    let visible = visible_media(&st, &a).await?;
+    let visible = scope(&st, &a).await?;
     let (libs, max_age, unrated) = parts(visible.as_ref());
     let filter = r#" WHERE ($1::bool IS NOT TRUE OR sf."providerType"::text <> 'embedded')
       AND ($2::text IS NULL OR sf.status::text = $2) AND ($3::text IS NULL OR sf.language = $3)
@@ -216,7 +209,7 @@ pub async fn history(
 #[utoipa::path(get, path = "/api/subtitles/stats", responses((status = 200)))]
 pub async fn stats(State(st): State<AppState>, a: Authed) -> Res<Json<Value>> {
     policy(&a, Action::Read)?;
-    let visible = visible_media(&st, &a).await?;
+    let visible = scope(&st, &a).await?;
     let (libs, max_age, unrated) = parts(visible.as_ref());
     let scope = r#" FROM subtitle_files sf LEFT JOIN media m ON m.id = sf."mediaId"
       WHERE sf."providerType"::text <> 'embedded' AND ($1::int[] IS NULL OR media_visible(m."libraryId", m.type, m."ageRating", $1, $2, $3))"#;
@@ -298,7 +291,7 @@ pub async fn missing(
     } else {
         IMAGE_BASED_CODECS.iter().map(|c| (*c).to_owned()).collect()
     };
-    let visible = visible_media(&st, &a).await?;
+    let visible = scope(&st, &a).await?;
     let (libs, max_age, unrated) = parts(visible.as_ref());
     #[derive(FromRow)]
     struct M {

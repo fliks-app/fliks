@@ -220,7 +220,7 @@ pub fn tmp_name() -> String {
     getrandom::fill(&mut b).expect("os rng");
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
-    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    let h = crate::hex(&b);
     format!(
         ".fliks-tmp-{}-{}-{}-{}-{}",
         &h[..8],

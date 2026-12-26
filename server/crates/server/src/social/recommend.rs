@@ -4,6 +4,7 @@ use super::{
     likes::{label, like_key, liked_keys},
     require_user, user_not_found,
 };
+use crate::http::param;
 use crate::{
     events::SseEvent,
     http::{
@@ -35,10 +36,6 @@ const CARDS_LIMIT: i64 = 60;
 const MESSAGE_MAX: usize = 500;
 
 type Q = Query<Vec<(String, String)>>;
-
-fn param<'a>(q: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    q.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
-}
 
 /// `limit ? Math.min(+limit, 50) : 20`; anything but a non-negative integer is a 400 (rule 38).
 fn limit(q: &[(String, String)]) -> Result<i64, AppError> {

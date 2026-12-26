@@ -150,7 +150,7 @@ pub async fn assert_targets(
 /// A target deleted between the check and the write is the same 404.
 pub fn fk_missing(e: sqlx::Error) -> AppError {
     match &e {
-        sqlx::Error::Database(d) if d.code().as_deref() == Some("23503") => {
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
             AppError::not_found("Not Found")
         }
         _ => e.into(),

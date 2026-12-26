@@ -5,8 +5,8 @@ mod sealed;
 
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use fliks_engine_core::api::{ResolveCredentialSource as Source, ResolvePurpose as Purpose};
+use fliks_plugin_manifest::archive::sha256_hex;
 use md5::{Digest as _, Md5};
-use sha2::Sha256;
 use sqlx::PgPool;
 
 pub use reject::Reject;
@@ -95,18 +95,14 @@ impl Kind {
     /// What is hashed: a kosync client sends MD5(password), the password being the token.
     fn secret(self, token: &str) -> String {
         match self {
-            Self::Kosync => hex(&Md5::digest(token)),
+            Self::Kosync => crate::hex(&Md5::digest(token)),
             Self::Opds | Self::Kobo | Self::Subsonic | Self::Abs => token.to_owned(),
         }
     }
 }
 
-pub(crate) fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 pub fn hash(secret: &str) -> String {
-    hex(&Sha256::digest(secret))
+    sha256_hex(secret.as_bytes())
 }
 
 /// A new token for `kind` and the hash to store.
@@ -358,7 +354,7 @@ mod tests {
         assert!(!stored.contains(&token));
         assert_eq!(stored, hash(&token));
         let (token, stored) = issue(Kind::Kosync);
-        let md5 = hex(&Md5::digest(&token));
+        let md5 = crate::hex(&Md5::digest(&token));
         assert_eq!(stored, hash(&md5));
         assert_ne!(stored, hash(&token));
         assert!(!well_formed(&md5), "the x-auth-key is no token");

@@ -82,6 +82,11 @@ use std::{net::SocketAddr, time::Duration};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
+/// Lowercase hex.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The 4.x pool size (`bootstrap.md` rule 14).
 pub(crate) const POOL_MAX: u32 = 30;
 

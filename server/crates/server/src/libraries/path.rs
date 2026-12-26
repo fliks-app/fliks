@@ -306,7 +306,7 @@ async fn media_count(c: &mut PgConnection, id: i32) -> Result<i64, sqlx::Error> 
     .await
 }
 
-async fn touch(c: &mut PgConnection, id: i32) -> Result<(), AppError> {
+pub(super) async fn touch(c: &mut PgConnection, id: i32) -> Result<(), AppError> {
     sqlx::query!(
         r#"UPDATE libraries SET "updatedAt" = now() WHERE id = $1"#,
         id
@@ -318,7 +318,9 @@ async fn touch(c: &mut PgConnection, id: i32) -> Result<(), AppError> {
 
 async fn save(c: &mut PgConnection, id: i32, path: &str) -> Result<(), AppError> {
     let lost = |e: sqlx::Error| {
-        if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23505") {
+        if e.as_database_error()
+            .is_some_and(|d| d.is_unique_violation())
+        {
             taken(path)
         } else {
             e.into()

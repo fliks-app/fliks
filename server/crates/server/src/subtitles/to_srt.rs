@@ -98,13 +98,7 @@ pub async fn start(st: &AppState, subtitle_id: i32, user: Option<i32>) -> Result
 /// The `SubtitleToSrt` body: adopts the placeholder (a requeued run finds it failed or still processing).
 pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
-    let id_of = |k: &str| {
-        ctx.row.payload[k]
-            .as_i64()
-            .and_then(|i| i32::try_from(i).ok())
-            .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
-    };
-    let (placeholder, source_id) = (id_of("placeholder")?, id_of("subtitleId")?);
+    let (placeholder, source_id) = (ctx.int("placeholder")?, ctx.int("subtitleId")?);
     let (media_id, file_id) = (ctx.row.media_id.unwrap_or_default(), ctx.row.media_file_id);
     let guard = Placeholder::new(st, placeholder, media_id);
     ocr::adopt(st, placeholder).await?;

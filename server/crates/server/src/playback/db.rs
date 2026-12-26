@@ -128,7 +128,7 @@ pub struct History {
 /// An unknown media, episode or file is a 404, never a foreign-key 500.
 pub(super) fn fk(e: sqlx::Error) -> AppError {
     match &e {
-        sqlx::Error::Database(d) if d.code().as_deref() == Some("23503") => {
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
             AppError::not_found("not_found")
         }
         _ => e.into(),

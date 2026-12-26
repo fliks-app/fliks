@@ -9,7 +9,7 @@ use fliks_engine_core::api::{
     JobRequest, JobSnapshot, LivePipe, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
     ModelsResponse, NodeStatus, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest,
     OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, RecordingSnapshot,
-    SessionAction, SessionCommand, SessionSnapshot, StartRecordingRequest, UpdateRecordingRequest,
+    SessionSnapshot, StartRecordingRequest, UpdateRecordingRequest,
 };
 use reqwest::Method;
 use serde::Serialize;
@@ -432,18 +432,6 @@ impl Engine {
         } else {
             Err(EngineError::http("DELETE session", &reply))
         }
-    }
-
-    /// The HTTP status of the command: 204 done, 404 unknown sid, 409 nothing to pause or stop.
-    pub async fn session_command(
-        &self,
-        sid: &str,
-        action: SessionAction,
-    ) -> Result<u16, EngineError> {
-        let path = format!("/v1/sessions/{}/command", enc(sid));
-        let body = SessionCommand { action };
-        let reply = self.need()?.send(Method::POST, &path, &body).await?;
-        Ok(reply.status.as_u16())
     }
 
     pub async fn list_sessions(

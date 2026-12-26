@@ -711,13 +711,3 @@ pub async fn update_channel(
     super::recordings::schedule::guide_changed(&st).await;
     Ok(Json(row))
 }
-
-pub async fn find_playable_row(
-    db: &PgPool,
-    id: i32,
-) -> sqlx::Result<Option<(String, Option<String>)>> {
-    sqlx::query_as(r#"SELECT name, "groupName" FROM livetv_channels WHERE id = $1 AND enabled"#)
-        .bind(id)
-        .fetch_optional(db)
-        .await
-}

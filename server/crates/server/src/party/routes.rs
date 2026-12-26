@@ -327,7 +327,7 @@ async fn summaries_with(
         .iter()
         .map(|(r, b)| b.as_ref().map_or(r.host(), |b| b.host_id))
         .collect();
-    let names = db::usernames(&st.db, &hosts).await?;
+    let names = crate::tasks::store::user_names(&st.db, &hosts).await?;
     let playlist_ids: Vec<i32> = rows.iter().filter_map(|(r, _)| r.playlist_id).collect();
     let playlists = if playlist_ids.is_empty() {
         HashMap::new()
@@ -1771,7 +1771,10 @@ pub async fn invite(
     let added = db::add_invitees(&st.db, id, &users).await?;
     announce_invited(&st, &row, &added).await?;
     if !added.is_empty() {
-        let mut names: Vec<_> = db::usernames(&st.db, &added).await?.into_values().collect();
+        let mut names: Vec<_> = crate::tasks::store::user_names(&st.db, &added)
+            .await?
+            .into_values()
+            .collect();
         names.sort();
         let args = json!({ "usernames": names });
         registry::note(&st, &row, "people_added", &a.user.username, args).await?;

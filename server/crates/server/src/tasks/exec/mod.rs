@@ -23,6 +23,14 @@ pub struct TaskCtx {
 }
 
 impl TaskCtx {
+    /// An `i32` of the task's payload.
+    pub fn int(&self, key: &str) -> Result<i32, TaskError> {
+        self.row.payload[key]
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .ok_or_else(|| TaskError::Failed(format!("payload has no {key}")))
+    }
+
     pub fn report(&self, current: u64, total: Option<u64>) {
         let kept = self
             .st

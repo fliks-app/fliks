@@ -6,7 +6,7 @@ pub mod routes;
 
 pub use apply::{refresh as refresh_show, write};
 
-use super::{MetaError, Upstream, fail, unavailable};
+use super::{Upstream, meta_fail, unavailable};
 use crate::{http::AppError, state::AppState};
 use fliks_domain::{
     external_id::Namespace,
@@ -19,13 +19,6 @@ use fliks_domain::{
 pub struct Fetched {
     pub show: Show,
     pub episodes: Vec<Episode>,
-}
-
-pub(crate) fn meta_fail(p: Namespace, e: MetaError) -> AppError {
-    match e {
-        MetaError::Upstream(e) => fail(p, &e, true),
-        MetaError::Db(e) => e.into(),
-    }
 }
 
 /// The show and the episodes of `id`; a show that breaks the record rules fails the read, an

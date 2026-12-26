@@ -208,16 +208,12 @@ fn push_value(q: &mut QueryBuilder<Postgres>, c: &Col) {
     };
 }
 
-fn is_unique_violation(e: &sqlx::Error) -> bool {
-    e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23505")
-}
-
 fn clash() -> AppError {
     AppError::conflict("This title is already in the library")
 }
 
 fn clash_or(e: sqlx::Error) -> AppError {
-    if is_unique_violation(&e) {
+    if crate::tasks::store::is_unique_violation(&e) {
         clash()
     } else {
         e.into()

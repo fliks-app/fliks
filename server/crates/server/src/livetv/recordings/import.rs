@@ -100,10 +100,7 @@ async fn fail(st: &AppState, id: i32, reason: Option<&str>) -> sqlx::Result<()> 
 }
 
 pub async fn run(ctx: &TaskCtx) -> Result<Option<Value>, TaskError> {
-    let id = ctx.row.payload["recordingId"]
-        .as_i64()
-        .and_then(|i| i32::try_from(i).ok())
-        .ok_or_else(|| TaskError::Failed("payload has no recordingId".into()))?;
+    let id = ctx.int("recordingId")?;
     let last = usize::try_from(ctx.row.attempt).is_ok_and(|n| n >= RETRIES.len());
     let linked = import_row(&ctx.st, id, last).await?;
     Ok(Some(json!({"linked": linked})))

@@ -151,13 +151,7 @@ pub(super) async fn insert_placeholder(
 /// The `SubtitleOcr` body: adopts the placeholder (a requeued run finds it failed or still processing).
 pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let st = &ctx.st;
-    let id_of = |k: &str| {
-        ctx.row.payload[k]
-            .as_i64()
-            .and_then(|i| i32::try_from(i).ok())
-            .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
-    };
-    let (placeholder, source_id) = (id_of("placeholder")?, id_of("subtitleId")?);
+    let (placeholder, source_id) = (ctx.int("placeholder")?, ctx.int("subtitleId")?);
     let language = ctx.row.payload["language"]
         .as_str()
         .unwrap_or_default()

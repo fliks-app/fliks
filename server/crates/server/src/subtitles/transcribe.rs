@@ -130,16 +130,11 @@ struct Run {
 impl Run {
     fn of(ctx: &TaskCtx) -> Result<Self, TaskError> {
         let p = &ctx.row.payload;
-        let id = |k: &str| {
-            p[k].as_i64()
-                .and_then(|i| i32::try_from(i).ok())
-                .ok_or_else(|| TaskError::Failed(format!("payload has no {k}")))
-        };
         Ok(Self {
-            placeholder: id("placeholder")?,
+            placeholder: ctx.int("placeholder")?,
             media_id: ctx.row.media_id.unwrap_or_default(),
-            file_id: id("fileId")?,
-            audio_index: id("audioIndex")?,
+            file_id: ctx.int("fileId")?,
+            audio_index: ctx.int("audioIndex")?,
             language: p["language"].as_str().unwrap_or_default().to_owned(),
             requested: p["requested"].as_bool().unwrap_or(false),
         })

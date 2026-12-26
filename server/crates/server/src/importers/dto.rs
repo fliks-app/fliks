@@ -1,15 +1,11 @@
 //! Request DTOs of the importer routes (`importers.md` rules 2-3), with class-validator style messages.
+use crate::http::json::present;
 use crate::http::{AppError, validate::from_value};
 use fliks_domain::arr_import::PathMapping;
 use serde::Deserialize;
 use serde_json::Value;
 
 type Res<T> = Result<T, AppError>;
-
-/// Raw JSON per field (`null` kept as `Some(Null)`) so each validator can word its own message.
-fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(d).map(Some)
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

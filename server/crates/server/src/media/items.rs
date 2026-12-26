@@ -415,7 +415,7 @@ pub(crate) async fn move_user_rows(c: &mut PgConnection, from: i32, to: i32) -> 
         .await;
         match bulk {
             Ok(_) => {}
-            Err(e) if is_duplicate(&e) => {
+            Err(e) if crate::tasks::store::is_unique_violation(&e) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT move_rows")
                     .execute(&mut *c)
                     .await?;
@@ -428,12 +428,6 @@ pub(crate) async fn move_user_rows(c: &mut PgConnection, from: i32, to: i32) -> 
             .await?;
     }
     Ok(())
-}
-
-fn is_duplicate(e: &sqlx::Error) -> bool {
-    e.as_database_error()
-        .and_then(|d| d.code())
-        .is_some_and(|c| c == "23505")
 }
 
 /// The rows of `table` on `from`, one by one: a row `to` holds a twin of stays on `from`.
@@ -461,7 +455,7 @@ async fn move_rows_apart(
         .await;
         match moved {
             Ok(_) => {}
-            Err(e) if is_duplicate(&e) => {
+            Err(e) if crate::tasks::store::is_unique_violation(&e) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT move_row")
                     .execute(&mut *c)
                     .await?;

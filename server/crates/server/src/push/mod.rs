@@ -287,7 +287,7 @@ impl Push {
             _ => {
                 let fresh = identity::Server {
                     url,
-                    seed: identity::hex(&identity::random::<32>()),
+                    seed: crate::hex(&identity::random::<32>()),
                 };
                 let kept = fresh.clone();
                 let saved = id.update(|d| {
