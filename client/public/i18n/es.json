@@ -5900,6 +5900,7 @@
   },
   "reader": {
     "not_saved_offline": "Sin conexión: no guardado",
+    "position_not_saved": "La posición de lectura no se guardará",
     "back": "Volver",
     "contents": "Índice",
     "contents_short": "Índice",

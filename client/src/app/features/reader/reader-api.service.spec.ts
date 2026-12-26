@@ -1,12 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { NetworkService } from '../../core/services/network.service';
 import { OfflineBookStoreService } from '../../core/services/offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { SseService } from '../../core/services/sse.service';
 import { StreamingApiService } from '../../core/services/api/streaming-api.service';
+import { ToastService } from '../../core/services/toast.service';
 import { ReaderApiService } from './reader-api.service';
 
 const target = { mediaId: 3, itemId: 7, fileId: 9 };
@@ -16,7 +18,8 @@ describe('ReaderApiService, progress', () => {
   const setup = () => {
     const sent = new Subject<void>();
     const scope = signal('a');
-    const sync = { owner: () => scope(), queue: vi.fn(), record: vi.fn() };
+    const sync = { owner: () => scope(), queue: vi.fn(), record: vi.fn(), flush: vi.fn(async () => {}), queuedPositionFor: () => null, resumePositionFor: vi.fn((): object | null => null), pullItem: vi.fn(async (): Promise<object | null> => null) };
+    const toast = { error: vi.fn() };
     const http = { put: vi.fn(() => sent) };
     TestBed.configureTestingModule({
       providers: [
@@ -25,10 +28,12 @@ describe('ReaderApiService, progress', () => {
         { provide: NetworkService, useValue: { isOnline: () => true } },
         { provide: OfflinePlaybackSyncService, useValue: sync },
         { provide: SseService, useValue: { connectionId: () => 'c' } },
-        { provide: StreamingApiService, useValue: {} },
+        { provide: StreamingApiService, useValue: { positionRequest: () => ({ url: '/x', init: {} }) } },
+        { provide: ToastService, useValue: toast },
+        { provide: TranslateService, useValue: { instant: (k: string) => k } },
       ],
     });
-    return { api: TestBed.inject(ReaderApiService), sent, scope, sync, http };
+    return { api: TestBed.inject(ReaderApiService), sent, scope, sync, http, toast };
   };
 
   it('keeps the date of the page read, however late the request fails', async () => {
@@ -53,5 +58,32 @@ describe('ReaderApiService, progress', () => {
     await api.saveProgress(save);
     expect(sync.queue).toHaveBeenCalledWith(expect.objectContaining({ itemId: 7 }), 'a', false);
     expect(http.put).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing over a place it could not read', async () => {
+    const { api, sync, http, toast } = setup();
+    sync.pullItem.mockRejectedValueOnce(new Error('lost'));
+    expect(await api.loadProgress(target)).toBeNull();
+    const save = api.stamp(target, progress);
+    api.queueProgress(save);
+    await api.saveProgress(save);
+    api.saveProgressOnExit(save);
+    expect(sync.queue).not.toHaveBeenCalled();
+    expect(http.put).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('reader.position_not_saved');
+
+    await api.loadProgress(target);
+    api.queueProgress(save);
+    expect(sync.queue).toHaveBeenCalled();
+  });
+
+  it('goes on from the place kept on the device when the server does not answer', async () => {
+    const { api, sync, toast } = setup();
+    sync.pullItem.mockRejectedValueOnce(new Error('lost'));
+    sync.resumePositionFor.mockReturnValue({ extra: progress });
+    expect(await api.loadProgress(target)).toEqual(progress);
+    api.queueProgress(api.stamp(target, progress));
+    expect(sync.queue).toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

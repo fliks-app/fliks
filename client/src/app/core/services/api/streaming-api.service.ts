@@ -201,6 +201,9 @@ export interface PlaybackState {
   durationSeconds: number;
   completed: boolean;
   lastPlayedAt: string;
+  /** Of a text item. */
+  progression?: number;
+  locator?: Record<string, unknown>;
 }
 
 /** Heartbeat response; `sessionLost: true` means the `sid` is unknown to the backend, so re-issue `playback-info` and reload.

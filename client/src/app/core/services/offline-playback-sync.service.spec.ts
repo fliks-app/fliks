@@ -16,6 +16,7 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
   const online = signal(opts.online ?? false);
   const updatePlaybackState = vi.fn(async () => ({}));
   const getContinueWatching = vi.fn(async () => opts.watching ?? []);
+  const getPlaybackState = vi.fn(async (..._a: unknown[]): Promise<object | null> => null);
   const resume$ = new Subject<void>();
   const reconcile = vi.fn(async () => {});
   const account = signal('srv::1');
@@ -25,7 +26,7 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      { provide: StreamingApiService, useValue: { updatePlaybackState, getContinueWatching } },
+      { provide: StreamingApiService, useValue: { updatePlaybackState, getContinueWatching, getPlaybackState } },
       { provide: DownloadCacheService, useValue: { load: () => opts.downloads ?? [] } },
       { provide: NetworkService, useValue: { isOnline: online } },
       { provide: StorageScopeService, useValue: { scope: account, suffix: () => untracked(account), canPersist: () => true } },
@@ -34,7 +35,7 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
     ],
   });
   const svc = TestBed.inject(OfflinePlaybackSyncService);
-  return { svc, online, account, updatePlaybackState, getContinueWatching, reconcile };
+  return { svc, online, account, updatePlaybackState, getContinueWatching, getPlaybackState, reconcile };
 }
 
 const update = (positionSeconds: number) => ({
@@ -327,5 +328,57 @@ describe('OfflinePlaybackSyncService, an entry the server answers with an error'
     await svc.flush();
     expect(svc.owesWatched(7)).toBe(false);
     expect(svc.pending().map((p) => p.mediaId)).toEqual([1]);
+  });
+
+  describe('downloaded books', () => {
+    const book = (itemId: number) => ({ mediaId: 3, mediaFileId: 300, status: 'ready' as const, book: { itemId } as never });
+    const at = (progression: number, lastPlayedAt: string) =>
+      ({ mediaFileId: 300, positionSeconds: 0, durationSeconds: null, progression, locator: { p: progression }, lastPlayedAt });
+    const extra = (svc: OfflinePlaybackSyncService) => svc.resumePositionFor(3, undefined, 30)?.extra;
+
+    it('takes where each one was left, with the date of the server', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30)] });
+      getPlaybackState.mockResolvedValue(at(0.6, '2026-01-02'));
+      await svc.pullResumePoints();
+      expect(getPlaybackState).toHaveBeenCalledWith(3, undefined, 30, { silent: true });
+      expect(svc.resumePositionFor(3, undefined, 30)?.updatedAt).toBe(Date.parse('2026-01-02'));
+      expect(extra(svc)).toEqual({ progression: 0.6, locator: { p: 0.6 } });
+      expect(svc.pending()).toEqual([]);
+    });
+
+    it('leaves a page read on this device since', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30)] });
+      svc.record({ mediaId: 3, mediaFileId: 300, itemId: 30, positionSeconds: 0, durationSeconds: 0, extra: { progression: 0.8 }, updatedAt: Date.parse('2026-01-03') });
+      getPlaybackState.mockResolvedValue(at(0.6, '2026-01-02'));
+      await svc.pullResumePoints();
+      expect(extra(svc)).toEqual({ progression: 0.8 });
+    });
+
+    it('asks one book at a time, and not again at the next reconnection', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30), book(31)] });
+      let answer!: () => void;
+      getPlaybackState.mockImplementationOnce(() => new Promise((r) => (answer = () => r(null))));
+      const pulled = svc.pullResumePoints();
+      await settle();
+      expect(getPlaybackState).toHaveBeenCalledTimes(1);
+      answer();
+      await pulled;
+      await svc.pullResumePoints();
+      expect(getPlaybackState).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops at the first one the server does not answer', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30), book(31)] });
+      getPlaybackState.mockRejectedValue({ status: 0 });
+      await svc.pullResumePoints();
+      expect(getPlaybackState).toHaveBeenCalledTimes(1);
+    });
+
+    it('records nothing answered after an account switch', async () => {
+      const { svc, account, getPlaybackState } = setup({ downloads: [book(30)] });
+      getPlaybackState.mockImplementationOnce(async () => (account.set('srv::2'), at(0.6, '2026-01-02')));
+      await svc.pullResumePoints();
+      expect(extra(svc)).toBeUndefined();
+    });
   });
 });

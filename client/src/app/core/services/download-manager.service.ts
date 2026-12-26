@@ -445,6 +445,7 @@ export class DownloadManagerService {
     }
     this.persistTask(task);
     this.assets.pinArtwork(id, t.posterUrl);
+    void this.playbackSync.pullResumePoints();
     await this.files.start(task);
     return task;
   }
