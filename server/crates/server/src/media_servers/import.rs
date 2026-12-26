@@ -405,9 +405,10 @@ pub async fn write(db: &PgPool, user: i32, item: i32, p: &Plan) -> sqlx::Result<
                "durationSeconds" = CASE WHEN EXCLUDED."durationSeconds" > 0
                    THEN EXCLUDED."durationSeconds" ELSE playback_states."durationSeconds" END,
                completed = EXCLUDED.completed,
-               -- The same play again must not undo a "hide" made in Fliks.
-               "hiddenFromContinueWatching" = CASE WHEN playback_states."lastPlayedAt" = EXCLUDED."lastPlayedAt"
-                   THEN playback_states."hiddenFromContinueWatching" ELSE EXCLUDED."hiddenFromContinueWatching" END,
+               -- The same play can hide an item, never undo a "hide" made in Fliks.
+               "hiddenFromContinueWatching" = EXCLUDED."hiddenFromContinueWatching"
+                   OR (playback_states."lastPlayedAt" = EXCLUDED."lastPlayedAt"
+                       AND playback_states."hiddenFromContinueWatching"),
                "lastPlayedAt" = EXCLUDED."lastPlayedAt", "playedAt" = EXCLUDED."playedAt"
            WHERE playback_states."lastPlayedAt" <= EXCLUDED."lastPlayedAt"
            RETURNING id"#,
