@@ -2478,6 +2478,39 @@ mod sessions {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_restriction_matches_accented_and_no_break_space_group_names(pool: PgPool) {
+        let w = world(pool).await;
+        let c = &w.c;
+        // The bundled database's `C` locale: its `lower` leaves accented capitals alone.
+        sqlx::query(
+            r#"ALTER TABLE livetv_channels ALTER COLUMN "groupName" TYPE text COLLATE "C""#,
+        )
+        .execute(&c.pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO app_settings (key, value) VALUES ('livetv_restricted_groups', '[\"érotique\", \"Adult\"]')")
+            .execute(&c.pool)
+            .await
+            .unwrap();
+        let accented = channel(&c.pool, "R1", "\u{c9}ROTIQUE", true).await;
+        let spaced = channel(&c.pool, "R2", "Adult\u{a0}", true).await;
+        stream(&c.pool, accented, w.src1, "http://h/r1.ts", 0).await;
+        stream(&c.pool, spaced, w.src1, "http://h/r2.ts", 0).await;
+        let (_, user) = viewer(c, "plain", false).await;
+
+        let (s, b) = call(&c.app, "GET", "/api/livetv/channels", &user, None).await;
+        let names: Vec<_> = b.as_array().unwrap().iter().map(|c| &c["name"]).collect();
+        assert_eq!((s, names), (200, vec![&json!("A"), &json!("B")]));
+        let (_, b) = call(&c.app, "GET", "/api/livetv/channels/groups", &user, None).await;
+        assert_eq!(b, json!(["Live"]));
+        for id in [accented, spaced] {
+            let uri = format!("/api/livetv/channels/{id}/play");
+            let (s, _) = call(&c.app, "POST", &uri, &user, Some(json!({}))).await;
+            assert_eq!(s, 404, "channel {id}");
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_failed_listing_leaves_the_state_alone(pool: PgPool) {
         let w = world(pool).await;
         let c = &w.c;
