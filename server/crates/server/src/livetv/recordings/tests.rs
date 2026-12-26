@@ -435,18 +435,24 @@ async fn two_recordings_starting_together_take_two_viewers(pool: PgPool) {
     assert!(w.open(w.b, "s1", SELF).await.is_ok());
     assert!(w.open(w.b, "s2", SELF).await.is_ok());
     let viewers: Vec<String> = session::peek(&w.c.st).1.into_iter().map(|h| h.0).collect();
-    for token in &viewers {
-        w.c.fake.script(
-            "DELETE",
-            &format!("/v1/live/pipes/{token}"),
-            vec![status(200)],
-        );
-    }
+    // Held, so neither take ends during the pass: one that does defers the other to the next pass.
+    let takes: Vec<_> = viewers
+        .iter()
+        .map(|token| {
+            let pipe = format!("/v1/live/pipes/{token}");
+            w.c.fake.script("DELETE", &pipe, vec![status(200)]);
+            w.c.fake.pause("DELETE", &pipe)
+        })
+        .collect();
     for (channel, key) in [(w.a, "a"), (w.b, "b")] {
         let starts = w.programme(key, -1, 30, "Show").await;
         w.record(channel, starts).await;
     }
     w.pass().await;
+    for take in takes {
+        take.reached().await;
+        take.release();
+    }
     for _ in 0..100 {
         if w.posted().len() == 2 {
             break;
