@@ -196,7 +196,7 @@ body.native {
 body.native.immersive {
   padding: 0 !important;
 }
-/* Disables selection on Capacitor builds (long-press opens the system Copy/Save Image menu); inputs and `.select-text` opt back in.
+/* Disables selection on Capacitor builds (long-press opens the system Copy/Save Image menu); inputs opt back in.
  * Scoped to <html> since overlays are reparented there, out of reach of a body-scoped rule. */
 html.native,
 html.native * {

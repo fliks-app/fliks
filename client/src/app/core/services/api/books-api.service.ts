@@ -3,7 +3,6 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { abortable } from '../../utils/abortable';
-import type { Media } from './media.service';
 import type {
   BookChapter, BookSeriesOf, SeriesListing, BookSeriesPut, BookPreview, BookSearchResult, BookSourceDelete, BookSourcePut,
   BookSources, CollectionDetail, CollectionSummary, PersonListItem, PersonWorks,

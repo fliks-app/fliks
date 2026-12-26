@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Übersetzungsanbieter bearbeiten",
       "translation_set_default": "Als Standard verwenden"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Untertitel",
       "subtitle": "Konfiguration der Suche und des automatischen Downloads von Untertiteln.",

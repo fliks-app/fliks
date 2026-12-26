@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Modifica il fornitore di traduzione",
       "translation_set_default": "Usa come predefinito"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Sottotitoli",
       "subtitle": "Configurazione della ricerca e del download automatico di sottotitoli.",

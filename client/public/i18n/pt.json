@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Editar o fornecedor de tradução",
       "translation_set_default": "Usar como predefinição"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Legendas",
       "subtitle": "Configuração da pesquisa e da transferência automática de legendas.",

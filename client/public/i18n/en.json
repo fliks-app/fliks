@@ -3767,8 +3767,6 @@
       "translation_editor_edit": "Edit translation provider",
       "translation_set_default": "Use as default"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Subtitles",
       "subtitle": "Configuration of automatic subtitle search and download.",
