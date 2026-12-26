@@ -14,6 +14,7 @@ import type { LibrarySummary } from '../../core/services/api/libraries-api.servi
 import { BackgroundService } from '../../core/services/background.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
+import { ConnectionSignalService } from '../connection-signal/connection-signal.service';
 import { icons } from '../icons';
 import { LucideIconComponent } from '../components/lucide-icon';
 import { PopoverMenuComponent } from '../components/popover-menu';
@@ -56,6 +57,7 @@ export class NavRailComponent {
   protected readonly seasonal = inject(SeasonalService);
   protected readonly navbar = inject(NavbarService);
   protected readonly tv = inject(TvService);
+  protected readonly connection = inject(ConnectionSignalService);
   private readonly router = inject(Router);
   private readonly contrib = inject(NavContributionsService);
 
