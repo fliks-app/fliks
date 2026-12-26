@@ -10,6 +10,7 @@ import type { TransportEvent } from './download-transport';
 
 const shell = {
   status: (_: unknown) => {},
+  fileUrl: vi.fn(async (_: string): Promise<string | null> => null),
   start: vi.fn(async (_: { url: string }) => {}),
   onStatus: (cb: (s: unknown) => void) => (shell.status = cb),
 };
@@ -24,7 +25,7 @@ function setup() {
       { provide: StreamingApiService, useValue: {} },
       { provide: AuthService, useValue: { ensureStreamToken: async () => 'fresh' } },
       { provide: BrowserDeviceProfileService, useValue: {} },
-      { provide: DownloadCacheService, useValue: {} },
+      { provide: DownloadCacheService, useValue: { scopeSuffix: () => 's' } },
     ],
   });
   return TestBed.inject(DesktopDownloadTransport);
@@ -44,5 +45,15 @@ describe('DesktopDownloadTransport, a URL past its token', () => {
     await transport.start(task);
     shell.status({ id: '1', state: 'error', message: 'HTTP 401', failure: 'refused' } satisfies DesktopDownloadStatus);
     expect(events.at(-1)).toEqual({ id: 1, type: 'failed', failure: 'network' });
+  });
+});
+
+describe('DesktopDownloadTransport, sidecars', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has no page URL for a sidecar the shell cannot look for', async () => {
+    const transport = setup();
+    shell.fileUrl.mockRejectedValue(new Error('unreadable'));
+    expect(await transport.sidecars.pageUrl('9-en')).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import {
 import { copyAt, type Copy } from './copy';
 import { httpUrl, parseDownloadRequest, parseManifest } from './download-parse';
 import { failureOf, fetchFile } from './fetch-file';
+import { fileExists } from './file-exists';
 import { handle, none, str } from './ipc-handle';
 import { appendLog, redactUrls } from './log-file';
 import { localFileUrl } from './protocol';
@@ -235,7 +236,7 @@ export function localFilePath(key: string): string | null {
 }
 
 async function fileUrl(key: string): Promise<string | null> {
-  return localFilePath(key) ? localFileUrl(key) : null;
+  return (await fileExists(path.join(filesDir(), safe(key)))) ? localFileUrl(key) : null;
 }
 
 async function filePlayerUrl(key: string): Promise<string | null> {

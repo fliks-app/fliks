@@ -397,7 +397,7 @@ export interface FliksDownloaderApi {
   getPartialCopy(id: string): Promise<DesktopPartialCopy | null>;
   /** Fetch a small sidecar file (e.g. a subtitle) to disk under `key`. */
   saveFile(key: string, url: string): Promise<boolean>;
-  /** The URL the page loads a saved sidecar file from, or null. */
+  /** The URL the page loads a saved sidecar file from, or null. Rejects when the disk cannot tell. */
   fileUrl(key: string): Promise<string | null>;
   /** The file:// URL the player opens a saved sidecar file from, or null. */
   filePlayerUrl(key: string): Promise<string | null>;
