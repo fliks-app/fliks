@@ -18,6 +18,7 @@ import { ModalHeaderComponent } from '../../../shared/components/modal-header';
 import { formatBitrate } from '../../../core/utils/format-bytes';
 import { hwLabel } from '../../../core/utils/hw-accel';
 import { ModalComponent } from '../../../shared/components/modal';
+import { formatTime } from '../../../core/utils/player.utils';
 
 @Component({
   selector: 'app-system-streams',
@@ -36,6 +37,7 @@ import { ModalComponent } from '../../../shared/components/modal';
 })
 export class SystemStreamsComponent implements OnInit {
   protected readonly icons = icons;
+  readonly formatTime = formatTime;
 
   private readonly streamsApi = inject(StreamsApiService);
   private readonly destroyRef = inject(DestroyRef);
@@ -123,15 +125,6 @@ export class SystemStreamsComponent implements OnInit {
     }
   }
 
-  formatTime(seconds: number): string {
-    if (!seconds || !isFinite(seconds)) return '0:00';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    return `${m}:${String(s).padStart(2, '0')}`;
-  }
-
   /** Resolution and codec, whichever of the two the server actually knows. */
   videoLabel(s: ActiveStream): string {
     const parts = [s.videoResolution, s.videoCodec].filter(Boolean);
@@ -141,7 +134,7 @@ export class SystemStreamsComponent implements OnInit {
   watchedFor(s: ActiveStream): string {
     const started = new Date(s.startedAt).getTime();
     if (!Number.isFinite(started)) return '';
-    return this.formatTime(Math.max(0, (Date.now() - started) / 1000));
+    return formatTime(Math.max(0, (Date.now() - started) / 1000));
   }
 
   mediaLink(s: ActiveStream): string | null {

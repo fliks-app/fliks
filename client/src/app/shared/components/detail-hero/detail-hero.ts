@@ -674,7 +674,7 @@ export class DetailHeroComponent {
     // French agrees with the noun: a series is feminine.
     const fem = kindOf(this.mediaType()).hasSeasons && !this.episodeId() ? '_f' : '';
     if (this.monitoring() === 'partial') {
-      chips.push({ label: `media_detail.monitored_partial${fem}`, cls: 'badge badge-ghost', icon: icons.Bookmark });
+      chips.push({ label: fem ? 'media_detail.monitored_partial_f' : 'media_detail.monitored_partial', cls: 'badge badge-ghost', icon: icons.Bookmark });
     } else if (!this.monitored()) {
       chips.push({ label: `media_detail.unmonitored${fem}`, cls: 'badge badge-ghost', icon: icons.BookmarkOff });
     }
@@ -875,12 +875,6 @@ export class DetailHeroComponent {
       icon: this.displayIcon(item),
       disabled: this.isItemDisabled(item),
     };
-  }
-
-  /** Mid-request spinner, per actionId - the ids not listed never show one. */
-  isItemBusy(item: ResolvedMediaAction): boolean {
-    if (item.actionId === 'media.delete') return this.deleteLoading();
-    return this.actionsMenu.isBusy(item.actionId);
   }
 
   /** Disabled state, per actionId - the ids not listed are never disabled. */

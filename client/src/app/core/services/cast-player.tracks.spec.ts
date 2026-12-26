@@ -596,18 +596,6 @@ describe('cast subtitle pick', () => {
   });
 });
 
-describe('cast picks handed back to a player that outlives the session', () => {
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('reports the picks for the file they were made on, even after the session cleared', async () => {
-    const { svc } = setup();
-    svc.startCast({ ...base, subtitles: [TEXT_FR], activeSubtitleId: 'ext-11', activeAudioStreamIndex: 1 });
-    svc.clear();
-    expect(svc.selectionFor(MEDIA_FILE_ID)).toEqual({ subtitleId: 'ext-11', audioStreamIndex: 1 });
-    expect(svc.selectionFor(MEDIA_FILE_ID + 1)).toBeNull();
-  });
-});
-
 describe('cast stop', () => {
   afterEach(() => TestBed.resetTestingModule());
 

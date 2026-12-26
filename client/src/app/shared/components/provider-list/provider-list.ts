@@ -40,6 +40,7 @@ import { ModalFooterComponent } from '../modal-footer';
 import { EnabledSwitchComponent } from '../enabled-switch';
 import { ModalComponent } from '../modal';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
+import { toggled } from '../../../core/utils/toggled';
 
 interface RowActionResultView {
   url: string;
@@ -551,11 +552,7 @@ export class ProviderListComponent implements OnInit {
   }
 
   toggleSelected(id: number): void {
-    this.selectedIds.update((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    this.selectedIds.update((ids) => toggled(ids, id));
   }
 
   /** The header box: ticks or unticks the rows on screen, leaving any selection the filter hides
@@ -754,10 +751,5 @@ export class ProviderListComponent implements OnInit {
     } finally {
       this.rowActionBusy.set(null);
     }
-  }
-
-  closeResult(): void {
-    this.resultDialog()?.nativeElement.close();
-    this.resultView.set(null);
   }
 }

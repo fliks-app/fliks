@@ -386,10 +386,6 @@ export class CleanupSettingsComponent implements OnInit {
     }
   }
 
-  closePreview() {
-    this.previewDialog()?.nativeElement.close();
-  }
-
   async keep(c: CleanupCandidate) {
     try {
       await this.api.keep(c);

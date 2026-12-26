@@ -4,8 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 export type ChecklistItemSeverity = 'required' | 'recommended';
 
-/** Core's own keys join whatever a bundle registers (mirrors the backend's
- *  `ChecklistItemRegistry`) — not a fixed union anymore. */
+/** Open set: plugin bundles register keys beside core's (backend `ChecklistItemRegistry`). */
 export type ChecklistItemKey = string;
 
 export interface ChecklistItem {

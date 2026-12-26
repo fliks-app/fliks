@@ -497,11 +497,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     return this.subtitles.load(url);
   }
   selectTextTrack(track: unknown): void {
-    if (!track || typeof track !== 'object') {
-      this.subtitles.clear();
-      return;
-    }
-    this.subtitles.select(track as SubtitleHandle);
+    this.subtitles.select(track);
   }
   setTextVisibility(visible: boolean): void {
     this.subtitles.setVisible(visible);

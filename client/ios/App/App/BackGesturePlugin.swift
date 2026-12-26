@@ -3,25 +3,8 @@ import Capacitor
 import UIKit
 import WebKit
 
-/// Left-edge back gesture for the WebView shell.
-///
-/// A Capacitor app is a single view controller, so iOS never offers its
-/// interactive pop. The recognizer here runs at UIKit priority — the WebView's
-/// scroll pan is made to wait on it, so a horizontal carousel sitting on the
-/// edge can't steal the swipe — slides a snapshot of the current page off to
-/// the right under the finger, and hands the commit to JS, which runs the
-/// app's own back (same path as the Android hardware button).
-///
-/// The page underneath is a snapshot too: JS captures every page it leaves,
-/// and this keeps them in a stack that mirrors the router's own back stack, so
-/// the swipe reveals the page it is returning to rather than a flat colour.
-///
-/// Usage from JS:
-///   BackGesture.setEnabled({ enabled: true })
-///   BackGesture.captureCandidate()          // on NavigationStart
-///   BackGesture.settle({ delta })           // on NavigationEnd
-///   BackGesture.settled()                   // page done rebuilding
-///   BackGesture.addListener('end', …)       // carries { commit }
+/// Left-edge swipe back (iOS has no interactive pop for one view controller); JS supplies snapshots and runs the back.
+/// The WebView's scroll pan waits on it, so an edge carousel can't steal the swipe.
 @objc(BackGesturePlugin)
 public class BackGesturePlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerDelegate {
     public let identifier = "BackGesturePlugin"

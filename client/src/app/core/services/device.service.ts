@@ -188,7 +188,6 @@ export class DeviceService {
   /** Running inside the native desktop shell (Electron + embedded mpv). */
   readonly isDesktopNative = computed(() => this.desktopPlatform() !== null);
   readonly isTv = computed(() => this.formFactor() === 'tv');
-  readonly isTablet = computed(() => this.formFactor() === 'tablet');
   readonly isPhone = computed(() => this.formFactor() === 'phone');
   readonly isDesktop = computed(() => this.formFactor() === 'desktop');
   readonly isTouch = computed(() => this.input() === 'touch');

@@ -29,10 +29,10 @@ const lib = (id: number, types: string[], folders: number[] = [10], q: number | 
     folders: folders.map((f) => ({ id: f, name: `f${f}` })),
   }) as unknown as LibrarySummary;
 
-type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; oldServer?: boolean; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean; albumTracks?: number };
+type Opts = { allowance?: RequestAllowance | null; auto?: string[]; status?: string; seasons?: number[]; series?: boolean; held?: number[]; requested?: number[]; nullTitle?: number[]; listingFails?: number; skipped?: number; empty?: boolean; albumTracks?: number };
 
 function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], o: Opts = {}) {
-  const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], import: [], podcast: [], book: [], album: [], want: [] };
+  const calls: Record<string, unknown[]> = { request: [], series: [], listing: [], podcast: [] };
   const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
   const ask = vi.fn();
   const show = vi.fn();
@@ -56,13 +56,11 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
         provide: MetadataService,
         useValue: {
           getSeasonStubs: async () => (o.seasons ?? [0, 1]).map((n) => ({ seasonNumber: n, episodeCount: 8 })),
-          importMedia: async (b: unknown) => (calls['import']!.push(b), { id: 41 }),
         },
       },
       {
         provide: BooksApiService,
         useValue: {
-          import: async (b: unknown) => (calls['book']!.push(b), { id: 42 }),
           seriesOf: async () => ({ series: o.series ? { namespace: 'hardcover', id: 's1', name: 'Saga' } : null }),
           seriesListing: async (_ns: string, _id: string, libraryId: number | null) => {
             calls['listing']!.push(libraryId);
@@ -81,16 +79,12 @@ function setup(libraries: LibrarySummary[], perms: string[] = ['media.create'], 
             if (!o.albumTracks) throw new Error('tracks');
             return Array.from({ length: o.albumTracks }, (_, i) => ({ recordingId: `rec${i + 1}`, discNumber: 1, position: i + 1, number: i + 1, title: `T${i + 1}`, durationMs: 61000 }));
           },
-          importAlbum: async (b: unknown) => (calls['album']!.push(b), { id: 43 }),
-          wantRecording: async (b: unknown) => (calls['want']!.push(b), { mediaId: 44, itemId: 5 }),
         },
       },
       {
         provide: RequestsService,
         useValue: {
           autoKinds: signal(auto),
-          addsByImport: signal(!!o.oldServer && perms.includes('media.create')),
-          requestsFollowNewSeasons: signal(!o.oldServer),
           seriesRequests: signal(!!o.series),
           createSeries: async (b: unknown) => (calls['series']!.push(b), { mediaId: null, status: 'approved', absorbed: [], collectionId: 5, skipped: Array.from({ length: o.skipped ?? 0 }, (_, i) => ({ externalId: `x${i}`, reason: 'held' })) }),
           reloadAutoKinds: reload,
@@ -340,16 +334,6 @@ describe('AddDialogComponent', () => {
     expect(done[0]!.recordings).toBeUndefined();
   });
 
-  it('asks which tracks of an imported album stay monitored, all ticked', async () => {
-    const { cmp, calls, show } = setup([lib(1, ['album'])], ['media.create'], { oldServer: true, albumTracks: 3 });
-    await cmp.add(album);
-    await new Promise((r) => setTimeout(r));
-    expect(show).toHaveBeenCalledOnce();
-    (cmp as unknown as { toggleSeason(n: number): void }).toggleSeason(2);
-    await inner(cmp).submit();
-    expect(calls['album']).toEqual([expect.objectContaining({ monitoredRecordings: ['rec1', 'rec3'] })]);
-  });
-
   it('adds an album whole when its tracklist does not load', async () => {
     const { cmp, calls } = setup([lib(1, ['album'])]);
     await cmp.add(album);
@@ -393,31 +377,6 @@ describe('AddDialogComponent', () => {
     await new Promise((r) => setTimeout(r));
     await inner(cmp).submit();
     expect((calls['request']![1] as { wants: unknown[] }).wants).toEqual([{ family: 'audio', language: null, qualityProfileId: 9 }]);
-  });
-
-  it('imports directly for an adder on a server older than auto-approval', async () => {
-    const { cmp, calls, done, toast } = setup([lib(1, ['movie', 'book', 'album'], [10], 5)], ['media.create'], { oldServer: true });
-    await cmp.add(movie);
-    await cmp.add({ kind: 'book', provider: 'p', externalId: 'b1', title: 'B' });
-    await cmp.add(album);
-    await new Promise((r) => setTimeout(r));
-    await inner(cmp).submit();
-    await cmp.add(track);
-    expect(calls['request']).toEqual([]);
-    expect(calls['import']).toEqual([{ type: 'movie', provider: 'tmdb', externalId: '603', qualityProfileId: 5, languageProfileId: 3, libraryId: 1 }]);
-    expect(calls['book']).toHaveLength(1);
-    expect(calls['album']).toHaveLength(1);
-    expect(calls['want']).toHaveLength(1);
-    expect(toast.success).toHaveBeenCalledWith('discover.import_success');
-    expect(done[0]).toEqual({ status: 'approved', mediaId: 41 });
-  });
-
-  it('requests without follow-new-seasons on a server older than auto-approval', async () => {
-    const { cmp, calls } = setup([lib(1, ['series'])], ['requests.create'], { oldServer: true });
-    await cmp.add({ ...movie, kind: 'series', preselectedSeasons: [1] });
-    await new Promise((r) => setTimeout(r));
-    await inner(cmp).submit();
-    expect(calls['request']![0]).not.toHaveProperty('monitorNewSeasons');
   });
 
   it('ignores an add while another one loads', async () => {

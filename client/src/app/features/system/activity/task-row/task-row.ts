@@ -8,6 +8,7 @@ import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
 import { subjectEpisodeLine, subjectEpisodeLink, subjectMediaLink } from '../../../../shared/utils/media-subject';
 import { ENDED_STATES, type TaskAction, type TaskRow } from '../../../../core/models/task';
 import { TaskTextPipe } from '../task-text.pipe';
+import { isToday } from '../../../../core/utils/relative-time';
 
 export interface TaskActionEvent {
   task: TaskRow;
@@ -78,9 +79,7 @@ export class TaskRowComponent {
     return t.startedAt && live ? { at: t.startedAt, created: false } : { at: t.createdAt, created: true };
   });
 
-  protected isToday(iso: string): boolean {
-    return new Date(iso).toDateString() === new Date().toDateString();
-  }
+  protected readonly isToday = isToday;
 
   protected unitLabel(unit: string): string {
     const key = `activity_page.unit.${unit}`;

@@ -69,7 +69,6 @@ export class StreamingSettingsComponent implements OnInit {
   readonly throttleAvailable = signal(true);
   /** 'directplay' tries Direct Play first, 'abr' always uses the HLS ladder; explicit quality picks are unaffected. */
   readonly autoQualityMode = signal<'directplay' | 'abr'>('directplay');
-  readonly autoQualityModes = ['directplay', 'abr'] as const;
   /** Where playback sessions run: the server's engine, or the playback nodes of the Workers page. */
   readonly nodesPolicy = signal<'local' | 'spill' | 'prefer' | 'only'>('local');
   readonly nodesPolicies = ['local', 'spill', 'prefer', 'only'] as const;

@@ -1,17 +1,5 @@
-# electron-builder config. Produces one installer per OS from the same Electron
-# app: macOS .dmg, Windows NSIS .exe, Linux .deb (+ AppImage).
-#
-# What gets shipped (see desktop/src/main/index.ts for the runtime lookups this
-# layout has to satisfy):
-#   - the esbuild main/preload bundle   → dist/**            (app.getAppPath()/dist)
-#   - the native compositor addon       → native/build/**    (app.getAppPath()/native/build/Release/fliks_compositor.node)
-#   - the vendored self-contained mpv   → native/vendor/**    (FLIKS_MPV_PATH defaults to app.getAppPath()/native/vendor/libmpv.so.2)
-#   - the built Angular client          → resources/web      (process.resourcesPath/web when app.isPackaged)
-#
-# The native .node addon and the libmpv shared library must NOT be packed into
-# the asar (they are dlopen'd at runtime), hence the asarUnpack globs. node-gyp
-# rebuild against the Electron ABI and the per-OS mpv vendoring both happen in CI
-# *before* electron-builder runs (see .github/workflows/desktop-release.yml).
+# One installer per OS. The .node addon and libmpv are dlopen'd, so they stay out of the asar.
+# src/main/index.ts looks them up by this layout; CI builds addon and mpv before electron-builder.
 appId: media.fliks.desktop
 productName: Fliks
 # Bake the version into every installer filename (the CI injects the resolved
@@ -20,18 +8,8 @@ productName: Fliks
 # Fliks-Server-<ver>-<arch>.dmg); both attach to the same release-please v*
 # release, so a shared filename would overwrite. e.g. Fliks-Client-1.2.3-x64.dmg.
 artifactName: ${productName}-Client-${version}-${arch}.${ext}
-# In-app auto-update source. `--publish always` (tag builds, see
-# desktop-release.yml) generates the update metadata (latest.yml /
-# latest-mac.yml / latest-linux.yml) and uploads it + the installers to the
-# GitHub Release; electron-updater reads it from here. The repo is public, so
-# clients need no token.
-#
-# releaseType: release is REQUIRED here. release-please publishes the v* release
-# (as a full, non-draft release) before this workflow runs, and electron-builder
-# defaults to publishingType=draft — which it considers incompatible with an
-# already-published release, so it SKIPS every asset ("existing type not
-# compatible with publishing type"). Matching releaseType=release lets it upload
-# onto release-please's published release instead.
+# releaseType must be `release`: release-please already published it, and the default `draft`
+# makes electron-builder skip every asset. Tag builds feed the auto-updater from that release.
 publish:
   provider: github
   owner: fliks-app

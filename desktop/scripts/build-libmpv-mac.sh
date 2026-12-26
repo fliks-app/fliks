@@ -1,21 +1,6 @@
 #!/usr/bin/env bash
-#
-# Build desktop/native/vendor/libmpv.dylib — the runtime libmpv for the macOS
-# desktop client. Counterpart of build-libmpv-linux.sh.
-#
-# Everything is built from source into one prefix and linked statically into a
-# single dylib that depends on system libraries and frameworks only:
-#   • LGPL: FFmpeg without --enable-gpl / --enable-version3, mpv with -Dgpl=false,
-#     TLS through OpenSSL 3 (Apache-2.0; accepted by FFmpeg in a non-GPL build, keeps TLS 1.3).
-#   • FFmpeg's symbols stay hidden (only mpv_* is exported): Electron ships its
-#     own libffmpeg.dylib and a libmpv exporting av_* would clash with it.
-#   • -mmacosx-version-min follows MACOSX_DEPLOYMENT_TARGET (verify-minos-mac.sh holds the result to it).
-#
-# Needs Xcode command line tools, meson, ninja, pkg-config (or pkgconf), git, curl.
-# Homebrew is never consulted: pkg-config only sees $PREFIX.
-#
-# Usage:  desktop/scripts/build-libmpv-mac.sh
-# Env:    FLIKS_LIBMPV_WORK (default ~/.cache/fliks-libmpv-mac), JOBS
+# Builds vendor/libmpv.dylib: LGPL, only mpv_* exported (Electron's libffmpeg clashes), no Homebrew.
+# Needs Xcode CLT, meson, ninja, pkg-config, git, curl. Env: FLIKS_LIBMPV_WORK, JOBS.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

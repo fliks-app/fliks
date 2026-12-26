@@ -5,7 +5,7 @@ import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { abortable } from '../../utils/abortable';
 import type { Media } from './media.service';
 import type {
-  BookChapter, BookImportBody, BookSeriesOf, SeriesListing, BookSeriesPut, BookPreview, BookSearchResult, BookSourceDelete, BookSourcePut,
+  BookChapter, BookSeriesOf, SeriesListing, BookSeriesPut, BookPreview, BookSearchResult, BookSourceDelete, BookSourcePut,
   BookSources, CollectionDetail, CollectionSummary, PersonListItem, PersonWorks,
 } from './books.models';
 
@@ -50,10 +50,6 @@ export class BooksApiService {
   seriesListing(namespace: string, id: string, libraryId: number | null) {
     const params: Params = libraryId == null ? {} : { libraryId };
     return firstValueFrom(this.http.get<SeriesListing>(`/api/metadata/${namespace}/series/${encodeURIComponent(id)}`, { params, context: QUIET }));
-  }
-
-  import(body: BookImportBody) {
-    return firstValueFrom(this.http.post<Media>('/api/media/import', body));
   }
 
   putSeries(mediaId: number, body: BookSeriesPut) {

@@ -566,10 +566,6 @@ export class PlaylistDetailComponent implements HeroPage {
     void this.onMemberQuery('');
   }
 
-  closeMembers() {
-    this.membersDialog()?.nativeElement.close();
-  }
-
   /** Search connectable members; an empty query returns default suggestions,
    *  so results appear as soon as the field is focused. */
   async onMemberQuery(q: string): Promise<void> {

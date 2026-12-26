@@ -35,7 +35,6 @@ import {
   Season,
 } from '../../../../core/services/api/media.service';
 import {
-  displayMediaFilePath,
   episodeBadgeLabel,
   episodeUnreleased,
   filesForEpisode,
@@ -438,10 +437,6 @@ export class MediaDetailSeasonsComponent {
 
   trackedFilesForEpisode(episodeId: number) {
     return filesForEpisode(this.media().files, episodeId);
-  }
-
-  fileDiskPath(relativePath: string): string {
-    return displayMediaFilePath(this.media().library?.path, relativePath);
   }
 
   episodeBadgeLabel = episodeBadgeLabel;

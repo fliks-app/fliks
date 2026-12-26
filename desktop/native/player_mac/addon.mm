@@ -1,22 +1,5 @@
-// fliks_player_mac — in-process libmpv embed for macOS.
-//
-// Unlike Linux (a self-compositing SDL/GLES window) and Windows (an mpv
-// SUBPROCESS embedded via --wid), macOS embeds libmpv IN-PROCESS: mpv's
-// subprocess --wid crashes there ("--wid works only with libmpv").
-//
-// A view right above the player window's vibrancy view, under the page, hosts a
-// CAMetalLayer; mpv still renders through the OpenGL render API (the only GPU
-// backend in vendored libmpv) into an offscreen FBO backed by an IOSurface. A
-// dedicated render thread owns a headless CGL context end to end: it renders
-// each frame into the IOSurface-backed FBO, then Metal blit-copies that
-// IOSurface into the layer's next drawable. This indirection is what buys
-// CAEDRMetadata (HDR10/HLG tonemapping hints), which CAOpenGLLayer can't carry.
-// Chromium's compositor view above it draws the page, transparent where the video shows.
-//
-// libmpv is dlopen'd (self-contained build: FFmpeg static + symbols hidden, so
-// no clash with Electron's bundled libffmpeg.dylib) — mirrors the Linux addon.
-// Control plane (commands/properties/observe/events) is lifted from
-// native/compositor/addon.cc; the SDL/GLES compositor + OSR-UI upload are not.
+// In-process libmpv for macOS (`--wid` needs it there), rendered via GL into an IOSurface that Metal blits
+// to a CAMetalLayer under the page: CAOpenGLLayer can't carry CAEDRMetadata.
 
 #define GL_SILENCE_DEPRECATION 1
 
@@ -541,13 +524,8 @@ void UpdateLayerGeometry() {
   RequestRedraw();
 }
 
-// Boot the layer into a safe SDR (BT.709 / sRGB) state that matches mpv's default
-// gamma-encoded FBO output. The per-content colorspace + EDR decision is deferred
-// to ApplyLayerColorConfig, taken once the stream's video-params are decoded (see
-// ReconfigureColorForCurrentVideo). Tagging a fixed HDR colorspace here — before
-// any file loads, and independent of the content — washed out SDR: an
-// extended-linear tag on mpv's gamma-encoded pixels made the compositor skip the
-// gamma decode and blow out the midtones.
+// Boot as SDR sRGB, matching mpv's gamma-encoded FBO; an HDR tag before the content is known washes out SDR.
+// ApplyLayerColorConfig decides colorspace and EDR once video-params are decoded.
 void BootLayerColorDefaults(CAMetalLayer* layer) {
   if (@available(macOS 10.15, *)) layer.wantsExtendedDynamicRangeContent = NO;
   CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -557,16 +535,8 @@ void BootLayerColorDefaults(CAMetalLayer* layer) {
   }
 }
 
-// Apply the color configuration for a classified content class. MUST run on the
-// main queue: it reads NSScreen, AppKit-main-thread only, and hands the layer state
-// (colorspace / wantsEDR / EDRMetadata) to the render thread. The mpv target properties are set
-// here as well (thread-safe from any thread) so the FBO encoding and the layer
-// tag — which must describe the SAME transfer + primaries — always change together.
-//
-// Invariant: CALayer.colorspace declares what the framebuffer pixels ALREADY are;
-// it does not convert them. So each class pairs an mpv target-trc/-prim with the
-// CGColorSpace of that exact encoding. HDR (PQ/HLG) engages EDR only when the
-// display has headroom; otherwise mpv tone-maps down to the SDR pair.
+// Main queue only (reads NSScreen). CALayer.colorspace declares the pixels' encoding, it converts nothing,
+// so mpv's target-trc/prim and the CGColorSpace always change together.
 void ApplyLayerColorConfig(int clsInt, HdrMeta meta) {
   if (!g_state.run.load() || !g_layer) return;  // torn down (Stop clears g_layer)
   g_lastColorClass.store(clsInt);

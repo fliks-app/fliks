@@ -94,7 +94,6 @@ export class AlbumPreviewComponent implements OnInit {
   /** An add approves the title's pending rows, so only an approved or processing one leaves nothing to add. */
   protected readonly showAdd = computed(() => {
     if (!this.auto()) return false;
-    if (this.requests.addsByImport()) return this.pending.rows().length === 0;
     const s = this.titleState();
     return !s?.requested || (s.pendingRequestIds?.length ?? 0) > 0;
   });

@@ -8,8 +8,6 @@ describe('permissions', () => {
     expect(holdsPermission(['parties.create'], 'parties.manage')).toBe(false);
     expect(holdsPermission(['requests.manage'], 'requests.create')).toBe(false);
     expect(holdsPermission(['media.create'], 'requests.create')).toBe(true);
-    expect(holdsPermission(['media.create'], 'requests.create', false)).toBe(false);
-    expect(holdsPermission(['parties.manage'], 'parties.create', false)).toBe(true);
   });
 
   it('names who includes a permission', () => {

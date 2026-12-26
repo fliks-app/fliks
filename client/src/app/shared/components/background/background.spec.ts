@@ -17,7 +17,7 @@ describe('BackgroundComponent', () => {
     const hero = signal(false);
     TestBed.configureTestingModule({
       providers: [
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true } },
         provideZonelessChangeDetection(),
         { provide: BackgroundService, useValue: { url, blur, hero } },
         { provide: DeviceService, useValue: { isTv: () => false, reducedEffects: () => false } },
@@ -44,7 +44,7 @@ describe('BackgroundComponent', () => {
     const url = signal<string | null>('/a.jpg');
     TestBed.configureTestingModule({
       providers: [
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true } },
         provideZonelessChangeDetection(),
         { provide: BackgroundService, useValue: { url, blur: signal(false), hero: signal(false) } },
         { provide: DeviceService, useValue: { isTv: () => false, reducedEffects: () => false } },
@@ -95,7 +95,7 @@ function hero$() {
   const hero = signal(true);
   TestBed.configureTestingModule({
     providers: [
-      { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+      { provide: ServerVersionService, useValue: { supports: () => true } },
       provideZonelessChangeDetection(),
       { provide: BackgroundService, useValue: { url: signal('/f.jpg'), blur: signal(false), hero } },
       { provide: DeviceService, useValue: { isTv: () => false, reducedEffects: () => true } },

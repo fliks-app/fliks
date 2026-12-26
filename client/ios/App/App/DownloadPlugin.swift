@@ -25,28 +25,8 @@ enum BackgroundDownloadCompletion {
     }
 }
 
-/**
- * Capacitor plugin for offline HLS downloads on iOS — the AVFoundation
- * counterpart of the Android `DownloadNotificationPlugin` (ExoPlayer).
- *
- * Downloads run through a single background `AVAssetDownloadURLSession`, so the
- * OS keeps them alive while the app is suspended, the screen is locked, or the
- * app is terminated — no foreground service or idle-timer juggling is needed
- * (that is the iOS-idiomatic equivalent of Android's foreground download
- * service that also blocks device sleep). Each finished download is a local
- * `.movpkg` bundle that `AVURLAsset` plays natively offline.
- *
- * Contract shared with the WebView / Android (see download-notification.service.ts):
- * Transfers are capped at `maxConcurrentDownloads`; the rest wait in `pending`
- * and report as `queued`. An auto-download playlist can enqueue a dozen items
- * in one pass, and a dozen concurrent HLS transfers just thrash the network and
- * the disk without finishing any of them sooner.
- *
- *   methods  startDownload / removeDownload / getDownloads / isDownloaded
- *            / getOfflineUrl / setActivityCopy / getFreeSpace / consumeOpenDownloads / allowMobileData
- *   events   downloadProgress | downloadComplete | downloadFailed
- *            each carrying what `describe` gives
- */
+/// Offline HLS downloads on a background session; JS contract in download-notification.service.ts.
+/// Capped at `maxConcurrentDownloads` (the rest report `queued`): more only thrash network and disk.
 @objc(DownloadNotification)
 public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegate {
     public let identifier = "DownloadNotification"
@@ -1230,17 +1210,8 @@ public class DownloadPlugin: CAPPlugin, CAPBridgedPlugin, AVAssetDownloadDelegat
 
     // MARK: - Live Activity
 
-    /// Deal with a Live Activity left over from a previous run.
-    ///
-    /// The system owns a running activity, not us: it outlives the process, and
-    /// nothing runs at force-quit to retire it (`applicationWillTerminate` is
-    /// not called when the app is swiped away). So the card can still be on the
-    /// Lock Screen at launch, and without this the next download would publish a
-    /// second one beside it.
-    ///
-    /// A transfer the session still holds means the card is legitimate and gets
-    /// adopted, batch counters included. Otherwise the queue it described is
-    /// gone — force-quit cancels background transfers — and it is retired.
+    /// A Live Activity outlives the process and force-quit runs no code, so leftovers are handled at launch:
+    /// adopted with its batch counters if the session still holds a transfer, else retired.
     private func reclaimOrphanActivities() {
         let orphans = Activity<DownloadActivityAttributes>.activities
         guard !orphans.isEmpty else { return }

@@ -59,11 +59,6 @@ export class MusicDownloadsService {
     return album.tracks.filter((t) => t.hasFile).map((t) => toTrackRequest(t, facts));
   }
 
-  /** The tracks of several albums, in the order given. */
-  async albumsTracks(mediaIds: readonly number[]): Promise<MusicTrackRequest[]> {
-    return (await Promise.all(mediaIds.map((id) => this.albumTracks(id)))).flat();
-  }
-
   /** Starts the tracks not yet on the device; the icons show the progress, a toast only what went wrong. */
   async download(tracks: readonly MusicTrackRequest[]): Promise<void> {
     if (!tracks.length) return;

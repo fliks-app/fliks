@@ -35,7 +35,6 @@ export const SERVER_SINCE = {
   featured: '7.2.0',
   remoteImages: '7.2.0',
   ocrRerun: '7.4.0',
-  autoApproval: '7.4.0',
   acquisitionStatus: '7.4.0',
   metadataEditor: '7.4.0',
   apiKeys: '7.4.0',
@@ -47,7 +46,6 @@ export const SERVER_SINCE = {
   absApi: '7.4.0',
   libraryFacets: '7.4.0',
   pluginJobs: '7.5.0',
-  optimizeEncodes: '7.5.0',
   // Release that carries the engine keyframes-route fix.
   keyframes: '7.1.1',
   // First release serving /api/tasks.
@@ -144,9 +142,6 @@ export class ServerVersionService {
   supports(since: string): boolean {
     return this.web || serverSupports(this.version(), since);
   }
-
-  /** Adds go through requests, auto-approved for `media.create`; an older server takes them as imports. Drop with #3103. */
-  readonly requestAdds = computed(() => this.supports(SERVER_SINCE.autoApproval));
 
   /** `supports` for a call that can run before the first version request has answered. */
   async supportsWhenKnown(since: string): Promise<boolean> {

@@ -25,16 +25,8 @@
   <!-- The native surface follows this box; the layers that belong to the picture share its class. -->
   <div #stage class="player-stage absolute inset-0 pointer-events-none"></div>
 
-  <!-- Backdrop until video renders its first frame. Rendered for both
-       web (Shaka) and native (ExoPlayer) — on native the WebView is
-       transparent so the HTML backdrop covers the ExoPlayer surface
-       behind it during the loading phase.
-
-       Progressive load: thumb variant (e.g. `?size=thumb`, ~10 KB)
-       paints first thanks to its smaller payload, then the full-res
-       version stacked on top fades in once it has decoded. Falls
-       back to the same image at both layers for remote / non-`/api/
-       images/...` URLs. -->
+  <!-- Backdrop until the first frame; on native the WebView is transparent, so it covers ExoPlayer's surface.
+       The small thumb paints first, the full-res image fades in over it. -->
   @if (!videoStarted()) {
     <div class="player-stage absolute inset-0 z-1 bg-black">
       @if (fanartThumbUrl()) {

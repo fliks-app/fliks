@@ -695,11 +695,6 @@ export class StreamingApiService {
     return {};
   }
 
-  /** An open that failed before it could retire `replaces` leaves the old session to its TTL: stop it. */
-  stopUnreplaced(r: { replaces?: string }): void {
-    if (r.replaces) void this.stopSession(r.replaces).catch(() => {});
-  }
-
   /** Playback reads a card's touch started, handed once to the page it opens: a later reload reads afresh. */
   private readonly warmed = new Map<string, { read: Promise<unknown>; landed?: { value: unknown } }>();
 

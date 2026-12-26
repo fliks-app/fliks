@@ -1,16 +1,5 @@
-# Builds the Tizen `.wgt` of the Fliks client on every release tag (`v*`
-# produced by release-please) and on manual `workflow_dispatch`:
-#
-#   Fliks-<v>.wgt        unsigned — attached to the GitHub Release; sideloaders
-#                        re-sign it with their own Samsung certs (a distributor
-#                        cert is bound to a TV DUID)
-#   Fliks-<v>-store.wgt  signed — the file to upload to TV Seller Office, kept
-#                        as a build artifact only, never a public release asset
-#
-# Only the author certificate is secret: it is the app's identity, and every
-# update has to carry the same one. The distributor certificate ships with
-# Tizen Studio (its password is a public constant) and Samsung replaces that
-# signature when the app is published.
+# Tizen .wgt on `v*` tags and dispatch: unsigned one on the release, store-signed one as a build artifact only
+# (its signature names a person). Secrets (author cert only): client/tizen/README.md.
 name: Publish Samsung Tizen widget
 
 on:

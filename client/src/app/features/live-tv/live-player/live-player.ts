@@ -126,7 +126,6 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
 
   private readonly videoEl = viewChild<ElementRef<HTMLVideoElement>>('video');
   private readonly containerEl = viewChild<ElementRef<HTMLElement>>('container');
-  private readonly miniGuideEl = viewChild<ElementRef<HTMLElement>>('miniGuide');
   private readonly controlsCmp = viewChild(PlayerControlsComponent);
   private readonly guideBtn = viewChild<ElementRef<HTMLButtonElement>>('guideBtn');
 

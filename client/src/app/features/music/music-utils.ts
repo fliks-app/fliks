@@ -1,4 +1,6 @@
 import { type Signal, computed, signal } from '@angular/core';
+import type { TranslateService } from '@ngx-translate/core';
+import { translatePlural } from '../../core/pipes/translate-plural.pipe';
 import type { MusicTrackRequest } from '../../core/services/audio-player/music-queue';
 import { weightedProgress } from '../../core/services/karaoke/karaoke-prep';
 import type { CardAction } from '../../core/services/card-actions.service';
@@ -106,6 +108,14 @@ export function trackRowRequest(t: TrackRow): MusicTrackRequest {
 /** The year and the release's own label ("2005 · Deluxe") under an album card. */
 export function albumSubtitle(year: number | null | undefined, disambiguation: string | null | undefined): string | undefined {
   return [year, disambiguation].filter(Boolean).join(' · ') || undefined;
+}
+
+/** The card line of a release group: its version count replaces the label when it has several. */
+export function releaseGroupSubtitle(
+  translate: TranslateService,
+  a: { year?: number | null; versions: number; disambiguation?: string | null },
+): string | undefined {
+  return albumSubtitle(a.year, a.versions > 1 ? translatePlural(translate, 'music.version_count', a.versions) : a.disambiguation);
 }
 
 export type DiscographyKind = 'albums' | 'singles' | 'compilations' | 'other';

@@ -26,6 +26,7 @@ import { bestTrailerKey } from '../../../../shared/utils/trailer.util';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
 import { KIND_REGISTRY, mediaDetailLink, kindOf } from '../../../../core/media-kinds';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
+import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
 
 /** The add preview of a movie or a series: its facts, seasons and cast, and Add, Request or the manager's pending requests. */
 @Component({
@@ -107,7 +108,6 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
    *  an import would bypass a pending request, so approving it is the way in there. */
   readonly showAdd = computed(() => {
     if (!this.auto()) return false;
-    if (this.requestsApi.addsByImport()) return this.pending.rows().length === 0;
     const s = this.titleState();
     return !s?.requested || (s.pendingRequestIds?.length ?? 0) > 0;
   });
@@ -145,14 +145,9 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
   readonly seasonsLabel = computed(() => {
     const m = this.media();
     if (!kindOf(this.type()).hasSeasons || !m?.seasonCount) return '';
-    const plural = (key: string, count: number) =>
-      this.translate.instant(
-        `media_detail.${key}_${count <= 1 ? 'one' : 'other'}`,
-        { count },
-      );
-    const seasons = plural('season_count', m.seasonCount);
+    const seasons = translatePlural(this.translate, 'media_detail.season_count', m.seasonCount);
     return m.episodeCount
-      ? `${seasons} · ${plural('episode_count', m.episodeCount)}`
+      ? `${seasons} · ${translatePlural(this.translate, 'media_detail.episode_count', m.episodeCount)}`
       : seasons;
   });
 

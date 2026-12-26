@@ -27,19 +27,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Reports the audio codecs the device's MediaCodec stack actually has a
- * decoder for. This is the only signal ExoPlayer reliably acts on — the
- * AudioCapabilities passthrough list can falsely include E-AC-3 on
- * devices without a decoder, and ExoPlayer then fails MediaCodec init.
- *
- * `passthrough` lists what the HDMI sink takes as a bitstream (the same
- * capabilities ExoPlayer's audio sink uses) and `audioRouteChanged` fires on
- * hot-plug; the client only advertises it on Android TV.
- *
- * Output channel max is left to the playback stack to decide; we just
- * report whether there's a decoder, not the route topology.
- */
+/** Real MediaCodec decoders: AudioCapabilities can list E-AC-3 without one, and init then fails.
+ *  `passthrough` is what the HDMI sink takes as bitstream (advertised on Android TV only). */
 @CapacitorPlugin(name = "AudioCapabilities")
 @OptIn(markerClass = UnstableApi.class)
 public class AudioCapabilitiesPlugin extends Plugin {

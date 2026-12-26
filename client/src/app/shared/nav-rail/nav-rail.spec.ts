@@ -57,7 +57,7 @@ async function setup(o: Setup = {}): Promise<{ fixture: ComponentFixture<NavRail
       { provide: DeviceService, useValue: { isTouch: () => false } },
       { provide: ConnectionSignalService, useValue: { copy: () => (o.offline ? CAUSES.server_down : null) } },
       { provide: LiveTvAvailabilityService, useValue: { available: () => true } },
-      { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+      { provide: ServerVersionService, useValue: { supports: () => true } },
       { provide: BackgroundService, useValue: { url: () => o.backdrop ?? null } },
       { provide: PluginUiRegistryService, useValue: { contributionsFor: (slot: SlotId) => o.registry?.[slot] ?? [] } },
       {

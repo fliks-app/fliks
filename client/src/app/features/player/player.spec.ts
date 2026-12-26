@@ -332,7 +332,6 @@ async function createHarness(opts: {
           reloadCastStream: vi.fn(),
           startCast: vi.fn(),
           clear: vi.fn(),
-          selectionFor: vi.fn(() => null),
           activeAudioStreamIndex: () => undefined,
           activeSubtitleId: () => null,
           resolveStartSubtitle: vi.fn(async () => null),
@@ -367,7 +366,6 @@ async function createHarness(opts: {
           autoSelectSubtitle: vi.fn(async () => {}),
           saveSubtitleSelection: vi.fn(),
           saveAudioSelection: vi.fn(),
-          autoSelectAudioTrack: vi.fn(),
           describeSubtitle: vi.fn((s: { language: string; forced?: boolean }) => ({
             label: s.language, menuHead: s.language, menuSub: s.forced ? 'forced' : '',
           })),

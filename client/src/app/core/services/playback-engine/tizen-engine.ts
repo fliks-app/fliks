@@ -735,11 +735,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
 
   selectTextTrack(track: unknown): void {
-    if (!track || typeof track !== 'object') {
-      this.subtitles.clear();
-      return;
-    }
-    this.subtitles.select(track as SubtitleHandle);
+    this.subtitles.select(track);
   }
 
   setTextVisibility(visible: boolean): void {

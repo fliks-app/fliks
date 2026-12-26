@@ -17,7 +17,6 @@ import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/transl
 import { LibrariesApiService, Library } from '../../../core/services/api/libraries-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
-import { ServerVersionService, SERVER_SINCE } from '../../../core/services/server-version.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ToastService } from '../../../core/services/toast.service';
 import {
@@ -44,15 +43,10 @@ import { formatEta } from '../../../shared/utils/download-format';
 import { ModalComponent } from '../../../shared/components/modal';
 import { OptimizeJobInfoComponent } from './job-info/job-info';
 
-export type QueueTab = 'active' | 'failures' | 'finished' | 'encodes';
+export type QueueTab = 'active' | 'encodes';
 
-/** Job states each tab lists; the API filters one state per call. */
-const TAB_STATES: Record<QueueTab, JobState[]> = {
-  active: ['leased', 'staged', 'committing', 'queued'],
-  failures: ['failed', 'skipped'],
-  finished: ['done'],
-  encodes: [],
-};
+/** The job states of the active tab; the API filters one state per call. */
+const ACTIVE_STATES: JobState[] = ['leased', 'staged', 'committing', 'queued'];
 const ENCODES_PAGE = 50;
 const RUNNING: JobState[] = ['leased', 'staged', 'committing'];
 const RELOAD_DEBOUNCE_MS = 400;
@@ -109,10 +103,7 @@ export class OptimizeQueueComponent implements OnInit {
   private readonly confirmation = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** An older server has no encodes routes: its finished and failures tabs read the jobs. */
-  readonly tabs: QueueTab[] = inject(ServerVersionService).supports(SERVER_SINCE.optimizeEncodes)
-    ? ['active', 'encodes']
-    : ['active', 'failures', 'finished'];
+  readonly tabs: QueueTab[] = ['active', 'encodes'];
   readonly levels = LEVELS;
   readonly formatBytes = formatBytes;
   readonly jobDevice = jobDevice;
@@ -349,7 +340,7 @@ export class OptimizeQueueComponent implements OnInit {
         return;
       }
       const lists = await Promise.all(
-        TAB_STATES[this.tab()].map((state) => this.api.jobs({ state, libraryId, limit: 200 })),
+        ACTIVE_STATES.map((state) => this.api.jobs({ state, libraryId, limit: 200 })),
       );
       if (seq !== this.seq) return;
       this.jobs.set(lists.flat());
@@ -466,17 +457,6 @@ export class OptimizeQueueComponent implements OnInit {
   retry(j: OptimizeJob | EncodeRow) {
     const id = 'outcome' in j ? j.jobId : j.id;
     return id == null ? undefined : this.act(() => this.api.retry(id), 'optimize.queue.retried');
-  }
-
-  async restore(j: OptimizeJob) {
-    const ok = await this.confirmation.confirm({
-      title: this.translate.instant('common.confirm'),
-      message: this.translate.instant('optimize.queue.confirm_restore', { title: jobTitle(j) }),
-      confirmLabel: this.translate.instant('optimize.queue.restore'),
-      cancelLabel: this.translate.instant('common.cancel'),
-      variant: 'danger',
-    });
-    if (ok) await this.act(() => this.api.restore(j.id), 'optimize.queue.restored');
   }
 
   mediaLink(j: Pick<OptimizeJob, 'mediaId' | 'mediaType'>): string[] | null {

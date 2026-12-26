@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
-#
-# Build + launch the Fliks Linux desktop client (Electron + embedded mpv).
-#
-# Rebuilds the Angular client and the desktop main/preload bundle, kills any
-# running instance, then relaunches Electron. See
-# desktop/CLAUDE.md for the architecture and first-time prerequisites
-# (vendored libmpv, native compositor addon, system build deps).
-#
-# Usage (run from anywhere — paths resolve from the script location):
-#   desktop/scripts/dev-linux.sh              # rebuild client + desktop, relaunch
-#   desktop/scripts/dev-linux.sh --no-client  # skip the Angular build (desktop-only edits)
-#   desktop/scripts/dev-linux.sh --addon      # also rebuild the native C++ compositor addon
-#
-# Background it (keep the terminal + accumulate logs):
-#   desktop/scripts/dev-linux.sh &
-#
+# Rebuild and relaunch the Linux desktop client (--no-client, --addon: see --help).
+# First-time prerequisites: desktop/CLAUDE.md.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

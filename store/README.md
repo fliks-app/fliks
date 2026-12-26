@@ -85,6 +85,40 @@ Developer Console, on the Vega OS track of the same listing. Texts and images ar
 
 ---
 
+## Publishing secrets
+
+Repo secrets the release workflows need. Tizen: `client/tizen/README.md`; Windows signing: `windows/README.md`.
+
+### Android (`android-publish.yml`)
+
+- `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`,
+  `ANDROID_UPLOAD_KEY_PASSWORD`
+- `ANDROID_GOOGLE_SERVICES_JSON_BASE64` (optional: without it the build has no push)
+- `PLAY_STORE_SERVICE_ACCOUNT_JSON`
+- `AMAZON_APPSTORE_CLIENT_ID`, `AMAZON_APPSTORE_CLIENT_SECRET`, `AMAZON_APPSTORE_APP_ID`
+
+The release also gets `android-version.json` (AGP's output metadata), which F-Droid's update check reads.
+A tag that lands while Amazon still reviews the previous release is skipped with a warning (the next tag
+ships); an `amazon_tag` dispatch then fails.
+
+### Apple (`appstore-publish.yml`, `tvos-publish.yml`)
+
+Both use the same secrets (an Apple Distribution certificate covers every platform of the team):
+
+- `APPSTORE_API_KEY_ID` (10 characters, shown next to the key)
+- `APPSTORE_API_ISSUER_ID` (UUID at the top of the Keys page)
+- `APPSTORE_API_KEY_P8_BASE64` (the `.p8` file, base64-encoded: `base64 -i AuthKey_XXX.p8 | pbcopy`)
+- `IOS_DIST_CERT_P12_BASE64`, `IOS_DIST_CERT_PASSWORD`
+- `APPLE_TEAM_ID`
+
+Mint the API key in App Store Connect → Users and Access → Keys → App Store Connect API → "+", with role
+"App Manager" or "Admin" (submitting for review needs one of them). The `.p8` downloads only once.
+
+One-time tvOS setup: add the tvOS platform to the existing `media.fliks.app` record in App Store Connect
+(same bundle id as iOS, which keeps both under one listing).
+
+---
+
 ## samsung/ — Samsung Apps TV Seller Office
 
 | Slot | File | Requirement |

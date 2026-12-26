@@ -254,7 +254,6 @@ export interface TitleRequestState {
   /** When the active request was sent, null without one. */
   requestedAt: string | null;
   /** The title's pending add rows, any requester, ascending. */
-  /** Absent before `SERVER_SINCE.autoApproval`. */
   pendingRequestIds?: number[];
   /** Seasons of those pending rows. */
   pendingSeasons?: number[];
@@ -300,8 +299,6 @@ export function requestMediaLink(r: FliksRequestRow): (string | number)[] | null
   return r.progress ? null : requestAddLink(r);
 }
 
-const IMPORT_KINDS: ReadonlySet<MediaType> = new Set(['movie', 'series', 'book', 'album']);
-
 @Injectable({ providedIn: 'root' })
 export class RequestsService {
   private readonly http = inject(HttpClient);
@@ -309,15 +306,12 @@ export class RequestsService {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly auth = inject(AuthService);
   private readonly fetchedKinds = signal<ReadonlySet<MediaType>>(new Set());
-  /** An adder on an older server adds through the import routes. */
-  readonly addsByImport = computed(() => !this.serverVersion.requestAdds() && this.auth.hasPermission('media.create'));
-  /** Add or Request is offered: a request, or an import on an older server. */
-  readonly canAdd = computed(() => this.auth.hasPermission('requests.create') || this.addsByImport());
-  readonly requestsFollowNewSeasons = this.serverVersion.requestAdds;
+  /** Add or Request is offered. */
+  readonly canAdd = computed(() => this.auth.hasPermission('requests.create'));
   /** A book is added or requested as a whole series: the server knows series requests. */
-  readonly seriesRequests = computed(() => this.serverVersion.supports(SERVER_SINCE.bookSeries) && !this.addsByImport());
+  readonly seriesRequests = computed(() => this.serverVersion.supports(SERVER_SINCE.bookSeries));
   /** The kinds whose add is certain to land at once for the caller: the one source of "Add" over "Request". */
-  readonly autoKinds = computed<ReadonlySet<MediaType>>(() => (this.addsByImport() ? IMPORT_KINDS : this.fetchedKinds()));
+  readonly autoKinds = this.fetchedKinds.asReadonly();
 
   constructor() {
     effect(() => {
@@ -332,7 +326,6 @@ export class RequestsService {
   }
 
   private async fetchAutoKinds(): Promise<MediaType[]> {
-    if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.autoApproval))) return [];
     const context = new HttpContext().set(SKIP_ERROR_TOAST, true);
     try {
       return (await firstValueFrom(this.http.get<{ kinds: MediaType[] }>('/api/requests/auto-approval', { context }))).kinds;

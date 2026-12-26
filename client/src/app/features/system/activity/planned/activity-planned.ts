@@ -9,6 +9,7 @@ import { ConfirmationService } from '../../../../core/services/confirmation.serv
 import { TasksApiService } from '../../../../core/services/api/tasks-api.service';
 import type { TaskSchedule } from '../../../../core/models/task';
 import { TaskTextPipe } from '../task-text.pipe';
+import { isToday } from '../../../../core/utils/relative-time';
 
 @Component({
   selector: 'app-activity-planned',
@@ -45,9 +46,7 @@ export class ActivityPlannedComponent {
     return s < 90 ? { key: 'activity_page.planned.duration_s', n: s } : { key: 'activity_page.planned.duration_min', n: Math.round(s / 60) };
   }
 
-  protected isToday(iso: string): boolean {
-    return new Date(iso).toDateString() === new Date().toDateString();
-  }
+  protected readonly isToday = isToday;
 
   protected backupOff(s: TaskSchedule): boolean {
     return s.name === 'Backup' && !s.enabled;

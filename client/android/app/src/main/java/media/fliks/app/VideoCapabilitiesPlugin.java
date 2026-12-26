@@ -15,16 +15,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Reports the video codecs the device's MediaCodec stack actually decodes, plus
- * the containers ExoPlayer demuxes. Playback on Android goes through ExoPlayer,
- * not the WebView, but the device profile's video codec list is otherwise built
- * from {@code MediaSource.isTypeSupported()} — which under-reports HEVC/AV1 on
- * the Android System WebView even when MediaCodec can decode them. That makes
- * HEVC sources fall back to a full H.264 transcode. Sourcing the codec list
- * from MediaCodecList instead lets HEVC (and MKV via the container list below)
- * Direct Play / remux with no re-encode.
- */
+/** MediaCodecList, not MediaSource.isTypeSupported(): the WebView under-reports HEVC/AV1 that
+ *  ExoPlayer can play, which would transcode them for nothing. */
 @CapacitorPlugin(name = "VideoCapabilities")
 public class VideoCapabilitiesPlugin extends Plugin {
 

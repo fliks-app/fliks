@@ -201,22 +201,9 @@ export class AlbumPageComponent {
   protected requestAlbum(): void {
     const key = this.titleKey();
     if (!key) return;
-    // An import of an album already held is a 409 on an older server: monitor its tracks instead.
-    if (this.requestsApi.addsByImport()) return void this.wantAll();
     const [provider, externalId] = titleRef(key);
     this.pendingRecording = null;
     void this.addDialog()?.add({ kind: 'album', provider, externalId, title: this.media().title });
-  }
-
-  /** Monitors every track of the release in one call. */
-  private async wantAll(): Promise<void> {
-    try {
-      await this.mediaApi.update(this.media().id, { monitored: true });
-      this.applyMonitored(null, true, { monitored: true, monitoring: 'all' });
-      this.askedAll.set(true);
-    } catch {
-      // The global interceptor toasts the failure.
-    }
   }
 
   protected readonly wantsOpen = signal(false);

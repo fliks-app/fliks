@@ -2,9 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import {
   PlayerSettingsService,
-  matchRememberedAudio,
   parseRememberedSubtitle,
-  pickAudioStreamForLanguage,
   rememberedAudioKey,
   rememberedSubtitleValue,
   type AudioStreamChoice,
@@ -12,7 +10,6 @@ import {
 } from './player-settings.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { StreamingApiService } from './api/streaming-api.service';
-import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
 import { isImageBasedSubtitleCodec, isSingleFileImageSubtitle } from '../utils/subtitle-codecs';
@@ -69,48 +66,9 @@ export class TrackManagerService {
   private readonly playerSettings = inject(PlayerSettingsService);
   private readonly subtitlesApi = inject(SubtitlesApiService);
   private readonly appSettings = inject(AppSettingsService);
-  private readonly deviceProfile = inject(BrowserDeviceProfileService);
   private readonly translate = inject(TranslateService);
 
   // ── Audio track methods ──
-
-  /** Auto-select the audio track from user preferences; `originalLanguage` serves `original` mode. */
-  autoSelectAudioTrack(
-    tracks: { id: string; language: string }[],
-    mediaId: number,
-    mediaFileId: number,
-    activeAudioTrackId: string | null,
-    onSelect: (trackId: string) => void,
-    originalLanguage?: string | null,
-    streams?: AudioStreamChoice[],
-  ): void {
-    const settings = this.playerSettings.get();
-    const key = mediaId;
-
-    // Priority 1: the remembered selection, matched on `streams` (the tracks'
-    // stream info) when given, else on the tracks' languages alone.
-    if (settings.rememberAudioSelections) {
-      const saved = this.playerSettings.getRememberedAudioTrack(key);
-      const source = streams?.length ? streams : tracks;
-      const idx = saved ? matchRememberedAudio(saved, source) : undefined;
-      const match = idx != null ? trackForStreamIndex(idx, source, tracks) : undefined;
-      if (match) {
-        if (match.id !== activeAudioTrackId) onSelect(match.id);
-        return;
-      }
-    }
-
-    // Priority 2: the mode's target language, picked by the rule
-    // resolveAudioStreamIndex applies before load.
-    const lang = this.playerSettings.audioLanguage(originalLanguage);
-    const source = streams?.length ? streams : tracks;
-    const idx = lang ? pickAudioStreamForLanguage(
-      source, lang, settings.audioSelectionMode === 'original', this.deviceProfile.playableAudioCodecs(),
-      this.deviceProfile.maxAudioChannels(),
-    ) : undefined;
-    const match = idx != null ? trackForStreamIndex(idx, source, tracks) : undefined;
-    if (match && match.id !== activeAudioTrackId) onSelect(match.id);
-  }
 
   /** Remember a track by language, role and channel count (from `streams`, in track
    *  order, when the tracks lack them): episodes order their tracks differently. */

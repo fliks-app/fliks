@@ -18,7 +18,7 @@ import type { Media } from '../../core/services/api/media.service';
 import type { ArtistAlbum, ArtistAlbumGroup, Discography, TrackRow } from '../../core/services/api/music.models';
 import { ServerVersionService, SERVER_SINCE } from '../../core/services/server-version.service';
 import { catalogLink, musicbrainzId } from '../../core/utils/catalog-link';
-import { TranslatePluralPipe, translatePlural } from '../../core/pipes/translate-plural.pipe';
+import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { FollowToggleComponent } from '../../shared/components/follow-toggle/follow-toggle';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
@@ -30,7 +30,7 @@ import { PersonHeaderComponent } from '../../shared/components/person-header/per
 import { PopularTracksComponent } from './popular-tracks.component';
 import { SimilarArtistsComponent } from './similar-artists.component';
 import { MusicTracksComponent } from './music-tracks.component';
-import { albumSubtitle, discographyPicker, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest } from './music-utils';
+import { discographyPicker, discographyTabs, formatHoursMinutes, groupReleases, trackRowRequest, releaseGroupSubtitle } from './music-utils';
 
 type ArtistTab = 'overview' | 'tracks' | 'albums' | 'appears';
 const TRACK_PAGE = 200;
@@ -106,7 +106,7 @@ export class ArtistPageComponent {
   private readonly translate = inject(TranslateService);
   /** The year, then the version count of a grouped card, else the release's own label. */
   protected albumLabel(a: ArtistAlbumGroup): string | undefined {
-    return albumSubtitle(a.year, a.versions > 1 ? translatePlural(this.translate, 'music.version_count', a.versions) : a.disambiguation);
+    return releaseGroupSubtitle(this.translate, a);
   }
   /** The one link to the full discography of the catalog, on a server that has it. */
   protected readonly catalog = computed(() => {

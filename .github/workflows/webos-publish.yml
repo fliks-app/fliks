@@ -1,15 +1,5 @@
-# Builds the unsigned LG webOS `.ipk`s of the Fliks client on every
-# release tag (`v*` produced by release-please) and on manual
-# `workflow_dispatch`. The artifacts are uploaded to the matching GitHub
-# Release.
-#
-# Two packages, one bundle: LG only serves a 1920x1080 package to UHD
-# models and refuses it for FHD ones, so each resolution ships its own
-# `.ipk` differing only by `appinfo.json`.
-#
-# Production signing happens at LG Content Manager submission time;
-# `ares-package` is enough to produce a sideloadable `.ipk` for TVs in
-# developer mode and for the LG Content Manager dropbox.
+# Unsigned LG webOS .ipk on `v*` tags and dispatch; LG signs at Content Manager submission.
+# One package per resolution: LG refuses a 1920x1080 package on FHD models.
 name: Publish LG webOS package
 
 on:

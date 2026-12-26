@@ -194,8 +194,4 @@ export class SchemaFormComponent {
     }
     return errors;
   }
-
-  protected isInvalid(field: FieldDef): boolean {
-    return this.fieldErrors(field).length > 0;
-  }
 }

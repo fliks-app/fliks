@@ -160,11 +160,6 @@ export function withStoredProvider(list: ServingProvider[], stored: string | nul
     : [...list, { provider: stored, label: stored }];
 }
 
-/** The order a refresh reads `list` in: `preferred` first when it serves the kind. */
-export function readOrder(list: ServingProvider[], preferred: string | null): ServingProvider[] {
-  return [...list.filter((p) => p.provider === preferred), ...list.filter((p) => p.provider !== preferred)];
-}
-
 /** The ids worth sending to the API — the 0 above is not an id. */
 export function searchResultIds(r: SearchHit): {
   tmdbId?: number;
@@ -306,10 +301,8 @@ export class MetadataService {
 
   getTrendingMovies(window: 'day' | 'week' = 'week') { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/trending/movie', { params: { window } })); }
   getPopularMovies() { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/popular/movie')); }
-  getUpcomingMovies() { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/upcoming/movie')); }
   getTrendingTv(window: 'day' | 'week' = 'week') { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/trending/tv', { params: { window } })); }
   getPopularTv() { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/popular/tv')); }
-  getUpcomingTv() { return firstValueFrom(this.http.get<MetadataSearchResult[]>('/api/metadata/upcoming/tv')); }
 
   getMovieGenres() { return firstValueFrom(this.http.get<TmdbGenre[]>('/api/metadata/genres/movie')); }
   getTvGenres() { return firstValueFrom(this.http.get<TmdbGenre[]>('/api/metadata/genres/tv')); }
@@ -436,41 +429,5 @@ export class MetadataService {
     return firstValueFrom(
       this.http.get<MetadataDetails>(`/api/metadata/${provider}/${segment}/${encodeURIComponent(externalId)}`, { context }),
     );
-  }
-
-  importFromTmdb(
-    type: MediaType,
-    tmdbId: number,
-    qualityProfileId: number,
-    languageProfileId?: number,
-    libraryId?: number,
-  ) {
-    const body: { type: string; tmdbId: number; qualityProfileId: number; languageProfileId?: number; libraryId?: number } = {
-      type,
-      tmdbId,
-      qualityProfileId,
-    };
-    if (languageProfileId != null) body.languageProfileId = languageProfileId;
-    if (libraryId != null) body.libraryId = libraryId;
-    return firstValueFrom(this.http.post<Media>('/api/media/import/tmdb', body));
-  }
-
-  /** Provider-aware import */
-  importMedia(opts: {
-    type: MediaType;
-    externalId: string;
-    provider: string;
-    qualityProfileId: number;
-    languageProfileId?: number;
-    libraryId?: number;
-    /** One of the library's folders; omitted means its default one. */
-    folderId?: number;
-    /** Series only: seasons to monitor. Omitted monitors every season but the
-     *  specials. */
-    monitoredSeasons?: number[];
-    /** Series only: whether a season announced later starts monitored. */
-    monitorNewSeasons?: boolean;
-  }) {
-    return firstValueFrom(this.http.post<Media>('/api/media/import', opts));
   }
 }

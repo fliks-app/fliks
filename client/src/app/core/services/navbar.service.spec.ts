@@ -62,7 +62,6 @@ describe('NavbarService', () => {
             useValue: {
               isTv: () => form === 'tv',
               isPhone: () => form === 'phone',
-              isTablet: () => form === 'tablet',
               isDesktop: () => form === 'desktop',
             } as unknown as DeviceService,
           },
@@ -108,7 +107,7 @@ describe('NavbarService', () => {
       TestBed.configureTestingModule({
         providers: [
           provideRouter([{ path: '**', component: PageStub }]),
-          { provide: DeviceService, useValue: { isTv: () => isTv, isPhone: () => false, isTablet: () => false, isDesktop: () => false } as unknown as DeviceService },
+          { provide: DeviceService, useValue: { isTv: () => isTv, isPhone: () => false, isDesktop: () => false } as unknown as DeviceService },
         ],
       });
       const navbar = TestBed.inject(NavbarService);
@@ -170,7 +169,7 @@ describe('NavbarService', () => {
           { path: 'b', component: PageStub },
         ]),
         { provide: RouteReuseStrategy, useClass: CachingReuseStrategy },
-        { provide: DeviceService, useValue: { isTv: () => false, isPhone: () => false, isTablet: () => false, isDesktop: () => true, reducedEffects: () => false } as unknown as DeviceService },
+        { provide: DeviceService, useValue: { isTv: () => false, isPhone: () => false, isDesktop: () => true, reducedEffects: () => false } as unknown as DeviceService },
       ],
     });
     const fixture = TestBed.createComponent(OutletHost);

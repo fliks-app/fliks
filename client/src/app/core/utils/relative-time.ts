@@ -16,3 +16,7 @@ export function formatRelativeTime(value: string | Date | null | undefined, loca
   if (Math.abs(months) < 12) return fmt.format(-months, 'month');
   return fmt.format(-Math.round(months / 12), 'year');
 }
+
+export function isToday(iso: string): boolean {
+  return new Date(iso).toDateString() === new Date().toDateString();
+}

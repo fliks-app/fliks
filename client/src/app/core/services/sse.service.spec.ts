@@ -30,7 +30,7 @@ function handle(event: Record<string, unknown>): DownloadProgressService {
       }),
       { provide: ToastService, useValue: { info: () => {}, success: () => {}, error: () => {}, warning: () => {} } },
       { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
-      { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+      { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
       { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false } },
     ],
   });
@@ -95,7 +95,7 @@ function setupStream(authenticated: boolean): SseService {
       }),
       { provide: ToastService, useValue: { info: () => {}, success: () => {}, error: () => {}, warning: () => {} } },
       { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
-      { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+      { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
       { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => authenticated, sessionEpoch: () => 0 } },
     ],
   });
@@ -132,7 +132,7 @@ describe('SseService: session change', () => {
         }),
         { provide: ToastService, useValue: { info: () => {}, success: () => {}, error: () => {}, warning: () => {} } },
         { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => true, sessionEpoch: epoch } },
       ],
     });
@@ -180,7 +180,7 @@ describe('SseService: dial credential', () => {
         }),
         { provide: ToastService, useValue: {} },
         { provide: ServerConfigService, useValue: { isNative, resolveUrl: (p: string) => `https://srv${p}` } },
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
         {
           provide: AuthService,
           useValue: {
@@ -312,7 +312,7 @@ describe('SseService: tab nonce', () => {
         }),
         { provide: ToastService, useValue: {} },
         { provide: ServerConfigService, useValue: { apiUrl: () => '', isNative: false } },
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false } },
       ],
     });
@@ -352,7 +352,7 @@ describe('SseService: resume refresh', () => {
         }),
         { provide: ToastService, useValue: {} },
         { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true, supportsWhenKnown: async () => true } },
+        { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false, sessionEpoch: () => 0 } },
         { provide: AppResumeService, useValue: { refresh } },
       ],
