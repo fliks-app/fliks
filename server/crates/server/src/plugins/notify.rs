@@ -94,12 +94,12 @@ async fn split_by_image(st: &AppState, to: Vec<i32>, image: &str) -> (Vec<i32>, 
     let sql = match c.kind {
         "media" => r#"SELECT "libraryId", type, "ageRating" FROM media WHERE id = $1"#,
         "season" => {
-            r#"SELECT m."libraryId", m.type, m."ageRating" FROM seasons s
-               JOIN media m ON m.id = s."mediaId" WHERE s.id = $1"#
+            r#"SELECT m."libraryId", m.type, m."ageRating" FROM item_groups g
+               JOIN media m ON m.id = g."mediaId" WHERE g.id = $1"#
         }
         "episode" => {
-            r#"SELECT m."libraryId", m.type, m."ageRating" FROM episodes e
-               JOIN seasons s ON s.id = e."seasonId" JOIN media m ON m.id = s."mediaId" WHERE e.id = $1"#
+            r#"SELECT m."libraryId", m.type, m."ageRating" FROM items i
+               JOIN media m ON m.id = i."mediaId" WHERE i.id = $1"#
         }
         _ => return (to, vec![]),
     };
@@ -108,8 +108,10 @@ async fn split_by_image(st: &AppState, to: Vec<i32>, image: &str) -> (Vec<i32>, 
             .bind(id)
             .fetch_optional(&st.db)
             .await
-            .ok()
-            .flatten(),
+            .unwrap_or_else(|e| {
+                tracing::warn!("notify.users: image owner not read: {e}");
+                None
+            }),
         Err(_) => None,
     };
     let mut seen = (vec![], vec![]);
@@ -274,6 +276,31 @@ pub async fn send(
 mod tests {
     use super::*;
     use serde_json::json;
+    use sqlx::PgPool;
+
+    #[sqlx::test(migrations = false)]
+    async fn a_season_or_episode_image_follows_its_media(pool: PgPool) {
+        crate::db::migrate(&pool).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO users (id, username, "isAdmin", enabled) VALUES (900, 'in', false, true), (901, 'out', false, true);
+               INSERT INTO libraries (id, name, "mediaTypes") VALUES (900, 'l', '["series"]');
+               INSERT INTO library_user_access ("userId", "libraryId") VALUES (900, 900);
+               INSERT INTO media (id, title, type, "libraryId", "folderName") VALUES (900, 'Show', 'series', 900, 'Show');
+               INSERT INTO editions (id, "mediaId", family) VALUES (900, 900, 'video');
+               INSERT INTO item_groups (id, "mediaId", number) VALUES (900, 900, 1);
+               INSERT INTO items (id, "mediaId", "editionId", "groupId", number) VALUES (900, 900, 900, 900, 1);"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let cfg = crate::config::Config::from_lookup(|_| None);
+        let st = AppState::new(pool, cfg, "0123456789abcdef0123456789abcdef");
+        for kind in ["season", "episode"] {
+            let image = format!("/api/images/{kind}/900");
+            let got = split_by_image(&st, vec![900, 901], &image).await;
+            assert_eq!(got, (vec![900], vec![901]), "{kind}");
+        }
+    }
 
     #[test]
     fn ten_an_hour_per_plugin() {
