@@ -832,6 +832,12 @@ export function videoFinished(position: number, duration: number): boolean {
   return duration > 0 && (position >= duration - 30 || position >= duration * 0.9);
 }
 
+/** Mirrors the audio rule of `server/crates/domain/src/media/finish.rs`: 98 %, or into the last of two chapters. */
+export function audiobookFinished(position: number, duration: number, chapters: { startSeconds: number }[] = []): boolean {
+  const last = chapters.length > 1 ? chapters[chapters.length - 1].startSeconds : 0;
+  return (duration > 0 && position >= duration * 0.98) || (last > 0 && position >= last);
+}
+
 /** Where a saved point starts again: a finished title starts over, and the first seconds are not worth a seek. */
 export function resumeAt(position: number, duration: number, completed = videoFinished(position, duration)): number {
   return completed || position <= 10 ? 0 : position;
