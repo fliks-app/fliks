@@ -236,14 +236,14 @@ async fn token_and_user_validation(pool: PgPool) {
     let expired = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": id, "exp": chrono::Utc::now().timestamp() - 5}),
-        &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()).unwrap(),
     )
     .unwrap();
     assert_eq!(get(expired).await, 401);
     let sidless = jsonwebtoken::encode(
         &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
         &json!({"sub": id, "exp": chrono::Utc::now().timestamp() + 60}),
-        &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()),
+        &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()).unwrap(),
     )
     .unwrap();
     assert_eq!(get(sidless).await, 401, "a token without a session");

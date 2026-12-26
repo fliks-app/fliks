@@ -1027,7 +1027,7 @@ mod resolve {
             jsonwebtoken::encode(
                 &jsonwebtoken::Header::default(),
                 &claims,
-                &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()),
+                &jsonwebtoken::EncodingKey::from_secret(SECRET.as_bytes()).unwrap(),
             )
             .unwrap()
         };

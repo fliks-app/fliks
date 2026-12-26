@@ -271,7 +271,7 @@ impl Idp {
             Signing::Hs256 => jwt(
                 Algorithm::HS256,
                 Some("k1"),
-                &EncodingKey::from_secret(b"fliks"),
+                &EncodingKey::from_secret(b"fliks").unwrap(),
             ),
             Signing::None => format!(
                 "{}.{}.",

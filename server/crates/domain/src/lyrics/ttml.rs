@@ -53,7 +53,7 @@ pub(super) fn parse(xml: &str) -> Result<Parsed, String> {
     let mut span: Option<(Option<i64>, Option<i64>, bool, String)> = None;
     let mut root = false;
     loop {
-        match r.read_event().map_err(|e| e.to_string())? {
+        match r.read_event().map_err(crate::xml::reason)? {
             Event::DocType(_) => return Err("DTD refused".into()),
             Event::Eof => break,
             Event::Start(e) | Event::Empty(e) => {

@@ -415,7 +415,7 @@ fn read_events<R: BufRead>(input: R, opts: &Options, sink: &mut impl Sink) -> io
             Ok(e) => e,
             Err(quick_xml::Error::Io(e)) => return Err(io::Error::new(e.kind(), e.to_string())),
             Err(e) => {
-                stats.malformed = Some(e.to_string());
+                stats.malformed = Some(crate::xml::reason(e));
                 break;
             }
         };

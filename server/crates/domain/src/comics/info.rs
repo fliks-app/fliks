@@ -52,7 +52,7 @@ pub fn parse(xml: &[u8]) -> Result<ComicInfo, String> {
     let mut found: HashMap<String, String> = HashMap::new();
     let mut root = false;
     loop {
-        match r.read_event().map_err(|e| e.to_string())? {
+        match r.read_event().map_err(crate::xml::reason)? {
             Event::DocType(_) => return Err("DTD refused".into()),
             Event::Start(e) => {
                 depth += 1;
