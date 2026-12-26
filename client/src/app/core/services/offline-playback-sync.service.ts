@@ -138,7 +138,8 @@ export class OfflinePlaybackSyncService {
     next.push(entry);
     this.setPending(next, owner);
 
-    if (send && this.network.isOnline()) void this.flush();
+    // Not for another account: the current one's queue could go out before its cookie is in place.
+    if (send && owner === this.owner() && this.network.isOnline()) void this.flush();
   }
 
   /** Note a position the server already accepted: not a sync candidate, only keeps resume points usable offline. */

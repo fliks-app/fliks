@@ -117,6 +117,18 @@ describe('OfflinePlaybackSyncService', () => {
     expect(svc.resumePositionFor(7)?.positionSeconds).toBe(30);
   });
 
+  it('sends nothing for a save queued under the account that was left', async () => {
+    const { svc, account, updatePlaybackState } = setup({ online: true });
+    await settle();
+    const owner = svc.owner();
+    account.set('srv::2');
+    await settle();
+    svc.queue(update(20), svc.owner(), false);
+    svc.queue(update(30), owner);
+    await settle();
+    expect(updatePlaybackState).not.toHaveBeenCalled();
+  });
+
   it('keeps the newer resume point when an earlier save is accepted late', () => {
     const { svc } = setup();
     svc.record({ ...update(50), updatedAt: 2000 });
