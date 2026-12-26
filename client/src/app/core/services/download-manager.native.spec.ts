@@ -456,8 +456,10 @@ describe('DownloadManagerService native recovery', () => {
   });
 
   it('judges no task when the native list cannot be read', async () => {
-    cache.save([task(1, 'downloading', 80)]);
-    TestBed.inject(DownloadNotificationService).getDownloads = async () => {
+    cache.save([{ ...task(1, 'downloading', 80), hlsUrl: 'https://s/master.m3u8' }]);
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.isDownloaded = async () => false;
+    notif.getDownloads = async () => {
       throw new Error('unreadable');
     };
     await recover();

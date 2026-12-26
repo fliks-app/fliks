@@ -387,6 +387,7 @@ describe('SseService: resume refresh', () => {
     const h = dialled();
     const mint = vi.fn();
     Object.assign(TestBed.inject(AuthService), { mintEventTicket: mint });
+    Object.assign(h.sse, { deviceIdPromise: Promise.resolve('dev'), tabNoncePromise: Promise.resolve('tab'), ownName: async () => '' });
     await h.sse.connect();
     expect(mint).not.toHaveBeenCalled();
   });
