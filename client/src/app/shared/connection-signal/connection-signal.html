@@ -1,9 +1,11 @@
 <!-- Always in the tree: a live region announces only what changes inside it. -->
-<div role="status" class="pointer-events-none fixed right-0 z-30 flex justify-center px-4" [style.left]="navbar.railWidth()" [style.top]="top()">
+<!-- On the edge the toasts leave free: they sit at the bottom under md, at the top from there. -->
+<div role="status" [style.left]="navbar.railWidth()"
+     class="pointer-events-none fixed right-0 top-[calc(env(safe-area-inset-top,0px)+4.75rem)] z-30 flex justify-center px-4 md:bottom-[var(--chrome-bottom-total,1rem)] md:top-auto">
   @if (connection.strip()) {
     @let copy = connection.copy();
-    <div animate.enter="bottom-bar-in" animate.leave="bottom-bar-out" style="--bar-from: translateY(-0.75rem)"
-         class="flex items-center gap-2 rounded-2xl border border-base-300 bg-base-200 px-4 py-2 text-sm font-semibold text-base-content shadow-lg">
+    <div animate.enter="bottom-bar-in" animate.leave="bottom-bar-out"
+         class="flex [--bar-from:translateY(-0.75rem)] md:[--bar-from:translateY(0.75rem)] items-center gap-2 rounded-2xl border border-base-300 bg-base-200 px-4 py-2 text-sm font-semibold text-base-content shadow-lg">
       <svg [lucideIcon]="copy ? icons.CloudOff : icons.Check" class="h-4 w-4 shrink-0" [class]="copy ? 'text-warning' : 'text-success'"></svg>
       <span>{{ (copy?.title ?? (connection.synced() ? 'connectivity.back_online_synced' : 'connectivity.back_online')) | translate }}</span>
     </div>
