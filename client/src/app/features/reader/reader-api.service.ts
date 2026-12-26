@@ -118,6 +118,13 @@ export class ReaderApiService {
 
   /** A text beat names the item and carries no time; the server finishes the item at 0.99. A queued one it does not take is replayed later. */
   async saveProgress(s: ProgressSave): Promise<void> {
+    const { mediaId, itemId, fileId } = s.target;
+    // Ask again: saving starts once the server says there is no place to lose.
+    if (this.unknown.has(itemId) && this.network.isOnline() && s.owner === this.sync.owner()) {
+      if (await this.sync.pullItem(mediaId, itemId, fileId)) return;
+      this.unknown.delete(itemId);
+      this.queueProgress(s);
+    }
     if (!this.sendable(s)) return;
     await firstValueFrom(this.http.put<void>(`/api/playback/media/${s.target.mediaId}/state`, this.beat(s), { context: silent() }));
     this.sync.record(this.entry(s), s.owner);

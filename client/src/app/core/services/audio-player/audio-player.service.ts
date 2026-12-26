@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { resumeAt } from '../../utils/player.utils';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { BrowserDeviceProfileService, type DeviceProfile } from '../browser-device-profile.service';
@@ -416,9 +417,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       if (generation !== this.generation) return false;
       // A downloaded item plays from the device, with the server's session and resume point when it answers; a position still queued after the replay is the newest.
       const queued = this.sync.queuedPositionFor(req.mediaId, undefined, req.itemId);
+      const kept = local && this.sync.resumePositionFor(req.mediaId, undefined, req.itemId);
       const info = local
         ? ({
-            startAtSeconds: this.sync.resumePositionFor(req.mediaId, undefined, req.itemId)?.positionSeconds ?? 0,
+            startAtSeconds: kept ? resumeAt(kept.positionSeconds, local.book.durationSeconds ?? kept.durationSeconds, kept.completed) : 0,
             ...opened,
             mediaFileId: opened?.mediaFileId ?? local.mediaFileId,
             playMethod: 'DirectPlay',

@@ -62,19 +62,35 @@ describe('ReaderApiService, progress', () => {
 
   it('saves nothing over a place it could not read', async () => {
     const { api, sync, http, toast } = setup();
-    sync.pullItem.mockRejectedValueOnce(new Error('lost'));
+    sync.pullItem.mockRejectedValue(new Error('lost'));
     expect(await api.loadProgress(target)).toBeNull();
     const save = api.stamp(target, progress);
     api.queueProgress(save);
-    await api.saveProgress(save);
+    await expect(api.saveProgress(save)).rejects.toThrow('lost');
     api.saveProgressOnExit(save);
     expect(sync.queue).not.toHaveBeenCalled();
     expect(http.put).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('reader.position_not_saved');
 
+    sync.pullItem.mockResolvedValue(null);
     await api.loadProgress(target);
     api.queueProgress(save);
     expect(sync.queue).toHaveBeenCalled();
+  });
+
+  it('saves again once the server says there was no place to lose', async () => {
+    const { api, sync, sent, http } = setup();
+    sync.pullItem.mockRejectedValueOnce(new Error('lost'));
+    await api.loadProgress(target);
+    sync.pullItem.mockResolvedValueOnce({ progression: 0.6 });
+    await api.saveProgress(api.stamp(target, progress));
+    expect(http.put).not.toHaveBeenCalled();
+    const done = api.saveProgress(api.stamp(target, progress));
+    await vi.waitFor(() => expect(http.put).toHaveBeenCalled());
+    sent.next();
+    await done;
+    expect(sync.queue).toHaveBeenCalled();
+    expect(sync.record).toHaveBeenCalled();
   });
 
   it('goes on from the place kept on the device when the server does not answer', async () => {

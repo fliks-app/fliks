@@ -374,6 +374,21 @@ describe('OfflinePlaybackSyncService, an entry the server answers with an error'
       expect(getPlaybackState).toHaveBeenCalledTimes(1);
     });
 
+    it('asks again for one the server did not answer', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30)] });
+      getPlaybackState.mockRejectedValueOnce({ status: 0 }).mockResolvedValueOnce(at(0.6, '2026-01-02'));
+      await svc.pullResumePoints();
+      await svc.pullResumePoints();
+      expect(extra(svc)).toMatchObject({ progression: 0.6 });
+    });
+
+    it('goes on to the next book after one the server fails on', async () => {
+      const { svc, getPlaybackState } = setup({ downloads: [book(30), book(31)] });
+      getPlaybackState.mockRejectedValueOnce({ status: 500 });
+      await svc.pullResumePoints();
+      expect(getPlaybackState).toHaveBeenCalledTimes(2);
+    });
+
     it('records nothing answered after an account switch', async () => {
       const { svc, account, getPlaybackState } = setup({ downloads: [book(30)] });
       getPlaybackState.mockImplementationOnce(async () => (account.set('srv::2'), at(0.6, '2026-01-02')));

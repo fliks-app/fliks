@@ -27,6 +27,8 @@ export interface PendingUpdate {
   updatedAt: number;
   /** When the item was watched to the end, if a later position replaced that write before it was sent. */
   watchedAt?: number;
+  /** The server's word on a book item; unset for what was read here. */
+  completed?: boolean;
 }
 
 const STORAGE_KEY = 'fliks.offline.pendingPlayback';
@@ -119,13 +121,14 @@ export class OfflinePlaybackSyncService {
     const state = await this.streamingApi.getPlaybackState(mediaId, undefined, itemId, { silent: true });
     // A queued position stands.
     if (state && this.owner() === owner && !this.queuedPositionFor(mediaId, undefined, itemId)) {
-      const { mediaFileId, positionSeconds, durationSeconds, progression, locator, lastPlayedAt } = state;
+      const { mediaFileId, positionSeconds, durationSeconds, progression, locator, completed, lastPlayedAt } = state;
       this.record({
         mediaId,
         itemId,
         mediaFileId: mediaFileId ?? fileId,
         positionSeconds,
         durationSeconds: durationSeconds ?? 0,
+        completed: completed || undefined,
         extra: progression != null || locator ? { progression, locator } : undefined,
         updatedAt: Date.parse(lastPlayedAt),
       });
@@ -145,7 +148,10 @@ export class OfflinePlaybackSyncService {
       try {
         await this.pullItem(t.mediaId, t.book.itemId, t.mediaFileId);
       } catch (e) {
-        if (!refused(e)) return;
+        // Only an answer keeps the mark. A 500 is one too: it must not hold back the books after it.
+        if (refused(e) || (e as { status?: number }).status === 500) continue;
+        this.askedAt.delete(key);
+        return;
       }
     }
   }

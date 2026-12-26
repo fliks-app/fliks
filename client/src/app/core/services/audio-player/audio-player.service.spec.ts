@@ -12,6 +12,7 @@ import { PlaybackSession } from '../playback/playback-session';
 import { SessionSyncService } from '../session-sync.service';
 import { RemoteService } from '../remote.service';
 import { MusicApiService } from '../api/music-api.service';
+import { OfflinePlaybackSyncService } from '../offline-playback-sync.service';
 import type { RemoteCommand } from '../sse.service';
 import { Subject } from 'rxjs';
 import { PlayerStateService } from '../player-state.service';
@@ -198,6 +199,20 @@ describe('AudioPlayerService', () => {
     await audio.close();
     expect(updatePlaybackState).toHaveBeenCalled();
     expect(updatePlaybackState.mock.calls.filter((c) => c[1].positionSeconds !== 8)).toEqual([]);
+  });
+
+  it.each([
+    [500, false, 500],
+    [999, false, 0],
+    [500, true, 0],
+  ])('starts a downloaded book left at %i s, finished: %s, at %i offline', async (positionSeconds, completed, expected) => {
+    const audio = TestBed.inject(AudioPlayerService);
+    const local = { book: { durationSeconds: 1000, chapters: [] }, parts: [{ url: '/local', offset: 0, duration: 1000 }], mediaFileId: 7 };
+    vi.spyOn(audio as unknown as { localParts: () => Promise<unknown> }, 'localParts').mockResolvedValue(local);
+    getItemPlaybackInfo.mockRejectedValueOnce(new Error('no answer'));
+    TestBed.inject(OfflinePlaybackSyncService).record({ mediaId: 1, itemId: 5, mediaFileId: 7, positionSeconds, durationSeconds: 1000, completed: completed || undefined });
+    await audio.play(req);
+    expect(audio.position()).toBe(expected);
   });
 
   it('never applies the resume point of an unfinished load to the next item', async () => {
