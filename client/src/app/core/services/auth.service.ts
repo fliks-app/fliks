@@ -483,7 +483,8 @@ export class AuthService {
       return null;
     }
     const { state, publicKey } = await this.passkeysApi.registerStart(currentPassword);
-    return this.passkeysApi.finish<Passkey>(state, await createPasskey(publicKey), { name: passkeyDeviceName(), quiet: true });
+    const name = passkeyDeviceName(this.injector.get(TranslateService).instant('passkey.default_name'));
+    return this.passkeysApi.finish<Passkey>(state, await createPasskey(publicKey), { name, quiet: true });
   }
 
   /** The handoff every shell uses: the server returns a URL for the system sheet, the callback comes back to `/oidc/complete`. */

@@ -318,6 +318,7 @@ export class SseService implements OnDestroy {
       untracked(() => {
         this.close();
         this.dialled = false;
+        this.refreshOnConnect = true;
         if (this.auth.isAuthenticated()) void this.connect();
         // Progress is keyed by media, not account; dropping it also stops the sweep timer of an unwatched session.
         this.downloadProgress.reset();
@@ -412,7 +413,8 @@ export class SseService implements OnDestroy {
   }
 
   async connect() {
-    if (this.eventSource || this.network.offlineMode()) return;
+    // Signed out, the ticket's 401 would retry until the next sign-in.
+    if (this.eventSource || this.network.offlineMode() || !this.auth.isAuthenticated()) return;
 
     const generation = this.generation;
     const targetId = await this.resolveTargetId();
@@ -479,6 +481,8 @@ export class SseService implements OnDestroy {
       if (document.visibilityState !== 'visible') return;
       const limit = state === EventSource.OPEN ? LIVENESS_TIMEOUT_MS : DIAL_TIMEOUT_MS;
       if (Date.now() - this.lastMessageAt < limit) return;
+      // A stalled or unanswered stream missed events, whatever the last resume found.
+      this.refreshOnConnect = true;
       this.reconnect();
     }, LIVENESS_CHECK_MS);
     this.eventSource.onmessage = (event) => {
@@ -498,6 +502,7 @@ export class SseService implements OnDestroy {
   private retryLater() {
     // Whatever was missed until it answers is reread on connect, first dial included.
     this.dialled = true;
+    this.refreshOnConnect = true;
     const awaited = document.visibilityState === 'visible' && this.network.server() !== 'answered';
     const delay = Math.min(this.retryDelay, awaited ? SILENT_RETRY_MS : MAX_RETRY_MS);
     // Jitter: a restarted server drops every client at the same instant.
@@ -515,15 +520,17 @@ export class SseService implements OnDestroy {
           this.connectionId.set(id);
         }
         // Changes missed while disconnected are not replayed: reread the current state, once the page has painted.
-        whenIdle(() => {
-          this.downloadProgress.reset();
-          void this.downloadProgress.hydrate();
-        });
-        this.activeProgress.set(new Map());
-        // A reconnect means we don't know what we missed while disconnected: the open page rereads too.
-        void invalidateResource('/api/media');
-        void invalidateResource('/api/likes');
-        if (this.dialled && this.refreshOnConnect) this.appResume.refresh();
+        if (this.refreshOnConnect) {
+          whenIdle(() => {
+            this.downloadProgress.reset();
+            void this.downloadProgress.hydrate();
+          });
+          this.activeProgress.set(new Map());
+          // The open page rereads too.
+          void invalidateResource('/api/media');
+          void invalidateResource('/api/likes');
+          if (this.dialled) this.appResume.refresh();
+        }
         this.dialled = true;
         this.refreshOnConnect = true;
         this.optimizeEvents.next(data);

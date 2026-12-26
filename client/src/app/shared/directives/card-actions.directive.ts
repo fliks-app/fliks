@@ -60,6 +60,7 @@ export class CardActionsDirective implements OnDestroy {
     if (!actions.length) return;
     this.service.register({
       actions,
+      refresh: () => this.currentActions(),
       anchor: this.host.nativeElement,
       title: this.actionsTitle(),
       imageUrl: this.actionsImageUrl(),

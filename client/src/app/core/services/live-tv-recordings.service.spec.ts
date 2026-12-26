@@ -15,6 +15,8 @@ describe('LiveTvRecordingsService', () => {
   const confirm = vi.fn().mockResolvedValue(false);
   const deleteRecordingRule = vi.fn().mockResolvedValue(undefined);
 
+  const listRecordings = vi.fn(async () => ({ items: [] }));
+
   function setup() {
     TestBed.configureTestingModule({
       providers: [
@@ -23,7 +25,7 @@ describe('LiveTvRecordingsService', () => {
           provide: LiveTvApiService,
           useValue: {
             deleteRecordingRule,
-            listRecordings: async () => ({ items: [] }),
+            listRecordings,
             listRecordingRules: async () => ({ items: [] }),
           },
         },
@@ -59,15 +61,26 @@ describe('LiveTvRecordingsService', () => {
     expect(service.recordingFor(2, '2026-01-01T10:00:00Z')).toBeUndefined();
   });
 
-  it('offers no cancel for a recording that is over', () => {
+  it.each([
+    ['nothing planned', undefined, 'record', false],
+    ["another user's", { state: 'scheduled', mine: false }, 'record', false],
+    ['scheduled', { state: 'scheduled', mine: true }, 'cancel', false],
+    ['recording', { state: 'recording', mine: true }, 'cancel', false],
+    ['done', { state: 'done', mine: true }, 'recorded', true],
+  ])('gives the record button its state: %s', (_, recording, state, disabled) => {
     const service = setup();
     const at = '2026-01-01T10:00:00Z';
-    service.items.set([
-      { channelId: 1, startsAt: at, state: 'done', mine: true },
-      { channelId: 2, startsAt: at, state: 'recording', mine: true },
-    ] as Recording[]);
-    expect(service.buttonFor(1, at)).toEqual({ recorded: true });
-    expect(service.buttonFor(2, at).active?.channelId).toBe(2);
+    service.items.set(recording ? ([{ channelId: 1, startsAt: at, ...recording }] as Recording[]) : []);
+    expect(service.buttonFor({ id: 1 } as LiveChannel, at)).toMatchObject({ label: `liveTv.recordings.${state}`, disabled });
+  });
+
+  it('tells a failed read from an empty list', async () => {
+    const service = setup();
+    listRecordings.mockRejectedValueOnce(new Error('down'));
+    await service.load();
+    expect(service.failed()).toBe(true);
+    await service.load();
+    expect(service.failed()).toBe(false);
   });
 
   it('asks before deleting a rule that is recording', async () => {

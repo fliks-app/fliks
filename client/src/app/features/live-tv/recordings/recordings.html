@@ -1,5 +1,7 @@
 @if (!recordings.loaded()) {
   <div class="skeleton h-24 w-full rounded-lg"></div>
+} @else if (isEmpty() && recordings.failed()) {
+  <app-load-failed [message]="'liveTv.recordings.load_error' | translate" (retry)="recordings.load()" />
 } @else if (isEmpty()) {
   <p class="text-center py-12 text-base-content/60">{{ 'liveTv.recordings.empty' | translate }}</p>
 } @else {
@@ -118,7 +120,7 @@
             <div appTvRow class="flex flex-wrap items-center gap-2">
               <input type="checkbox" class="toggle toggle-sm" [checked]="rule.enabled"
                      [disabled]="!rule.anyChannel && !rule.channelId" [attr.aria-label]="rule.title"
-                     (change)="recordings.updateRule(rule.id, { enabled: !rule.enabled })" />
+                     (change)="toggle(rule, $any($event.target))" />
               <button type="button" class="btn btn-sm" [attr.aria-expanded]="editing() === rule.id" (click)="edit(rule)">
                 {{ 'liveTv.recordings.options' | translate }}
               </button>

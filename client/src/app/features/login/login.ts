@@ -81,9 +81,11 @@ export class LoginComponent {
     () => this.auth.passwordLogin() === 'admins' && this.sso().length > 0 && !this.adminSignIn(),
   );
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
     this.keyboard.enter();
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       this.keyboard.leave();
       this.conditional?.abort();
       clearInterval(this.renewal);
@@ -111,6 +113,7 @@ export class LoginComponent {
     const query = this.route.snapshot.queryParamMap;
     const wanted = Number(query.get('sso'));
     await this.auth.oidcInfo();
+    if (this.destroyRef.destroyed) return;
     void this.startConditional();
     if (wanted) {
       // Out of the history entry, so coming back from the provider page does not start it again.
@@ -124,6 +127,7 @@ export class LoginComponent {
   /** Browser autofill offers the passkeys next to the username field; its server ceremony lives 5 minutes, so it is renewed. */
   private async startConditional(): Promise<void> {
     if (this.passkeyMode() !== 'page' || !(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
+    if (this.destroyRef.destroyed) return;
     this.restartConditional();
     this.renewal = setInterval(() => this.restartConditional(), CONDITIONAL_RENEW_MS);
   }

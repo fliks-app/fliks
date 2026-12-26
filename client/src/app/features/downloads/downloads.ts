@@ -72,6 +72,13 @@ export class DownloadsComponent {
   /** Groups toggled away from their default (shows closed, a lone season open); app-wide so a trip to the player keeps them. */
   protected readonly openKeys = openGroupKeys;
 
+  /** Enter and Space on a header itself: a key on its delete button bubbles up here too. */
+  protected headerKey(event: Event, key: string): void {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    this.toggleOpen(key);
+  }
+
   protected toggleOpen(key: string): void {
     this.openKeys.update((keys) => {
       const next = new Set(keys);

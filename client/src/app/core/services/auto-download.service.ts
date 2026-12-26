@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AuthService } from './auth.service';
 import { TvService } from './tv.service';
@@ -63,7 +63,11 @@ export class AutoDownloadService {
     effect(() => {
       if (this.downloads.recoveredAt() > 0) void this.reconcile('recovered');
     });
-    effect(() => this.rules.set(this.loadRules(this.scope.scope())));
+    effect(() => {
+      const scope = this.scope.scope();
+      untracked(() => this.adoptUnscopedPrefs(scope));
+      this.rules.set(this.loadRules(scope));
+    });
     this.appResume.resume$.subscribe(() => void this.reconcile('resume'));
   }
 
@@ -71,13 +75,24 @@ export class AutoDownloadService {
     console.info(`[auto-dl] ${msg}`);
   }
 
-  // Auto-download is a per-device choice, so the flag lives in the app
-  // (device storage), keyed by playlist id, never on the server.
+  // Auto-download is a per-device choice, kept here by server, user and playlist id, never on the server.
   private static readonly PREF_KEY = 'fliks.playlists.autoDownload';
+
+  private prefsKey(scope = this.scope.suffix()): string {
+    return `${AutoDownloadService.PREF_KEY}.${scope}`;
+  }
+
+  /** The switches older versions kept unscoped go to the first account that reads them. */
+  private adoptUnscopedPrefs(scope: string): void {
+    const unscoped = readDurable(AutoDownloadService.PREF_KEY);
+    if (!unscoped || !this.scope.canPersist()) return;
+    writeDurable(this.prefsKey(scope), unscoped);
+    writeDurable(AutoDownloadService.PREF_KEY, '');
+  }
 
   private prefs(): Record<string, boolean> {
     try {
-      return JSON.parse(readDurable(AutoDownloadService.PREF_KEY) ?? '{}');
+      return JSON.parse(readDurable(this.prefsKey()) ?? '{}');
     } catch {
       return {};
     }
@@ -91,7 +106,7 @@ export class AutoDownloadService {
     const prefs = this.prefs();
     if (enabled) prefs[playlistId] = true;
     else delete prefs[playlistId];
-    writeDurable(AutoDownloadService.PREF_KEY, JSON.stringify(prefs));
+    if (this.scope.canPersist()) writeDurable(this.prefsKey(), JSON.stringify(prefs));
   }
 
   /** Per-device "keep the next N episodes" rules, scoped to the server and user. */
@@ -137,6 +152,8 @@ export class AutoDownloadService {
     }
     if (!this.auth.isAuthenticated()) return;
     this.running = true;
+    const owner = this.scope.suffix();
+    const left = () => this.scope.suffix() !== owner;
     this.log(`reconcile start (${trigger})`);
     try {
       const all = await this.playlistsApi.list({ force: true });
@@ -174,6 +191,8 @@ export class AutoDownloadService {
       await this.nextVolumes();
       await this.finished.removeFinishedBooks();
       await this.finished.removeWatchedAuto();
+      // The targets were read for the account that started the pass.
+      if (left()) return;
       await this.downloadMissing([...targets.values()]);
       this.log(`reconcile done (${trigger})`);
     } catch (err) {
@@ -181,6 +200,8 @@ export class AutoDownloadService {
       this.log(`reconcile (${trigger}) error: ${(err as Error).message}`);
     } finally {
       this.running = false;
+      // The next account's own triggers were skipped while this pass ran.
+      if (left()) void this.reconcile('switched');
     }
   }
 
@@ -237,6 +258,8 @@ export class AutoDownloadService {
         const media = asBookMedia(await this.mediaService.getOne(next.id));
         const edition = media?.book.editions.find((e) => e.family === t.book!.family && offlinable(e));
         if (!media || !edition) continue;
+        // The account, and so the device list, may have changed while reading.
+        if (!this.cache.load().some((x) => x.id === t.id)) return;
         const artist = media.book.authors.map((a) => a.name).join(', ');
         await this.downloads.createBookDownload(bookDownloadTarget({ mediaId: next.id, title: media.title, artist, posterUrl: media.posterUrl ?? null }, edition), { auto: true });
         this.log(`next volume ${next.id} of ${t.mediaId} queued`);

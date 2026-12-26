@@ -8,7 +8,6 @@ import type { ArtistHit, RecordingHit, SearchHit } from './metadata.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { MusicTrackRequest } from '../audio-player/music-queue';
 import { trackRowRequest } from '../../../features/music/music-utils';
-import type { WantSpec } from './wants-api.service';
 import type {
   AlbumPreview,
   AlbumPreviewTrack,

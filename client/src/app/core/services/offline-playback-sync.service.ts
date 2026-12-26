@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { DownloadCacheService } from './download-cache.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
@@ -39,6 +39,9 @@ function entryKey(mediaId: number, episodeId?: number, itemId?: number): string 
   return `${mediaId}:${episodeId ?? ''}${itemId != null ? `:${itemId}` : ''}`;
 }
 
+const byEntry = (entries: PendingUpdate[]) =>
+  new Map(entries.map((p) => [entryKey(p.mediaId, p.episodeId, p.itemId), p] as const));
+
 /** A write younger than this is sent as it is made: the server stamps it, whatever this device's clock says. */
 const LIVE_WRITE_MS = 5_000;
 
@@ -64,34 +67,27 @@ export class OfflinePlaybackSyncService {
   private readonly appResume = inject(AppResumeService);
   private readonly injector = inject(Injector);
 
-  private readonly _pending = signal<PendingUpdate[]>([]);
+  /** Re-read the moment the account changes: an effect would leave the last one's queue readable for a tick. */
+  private readonly _pending = linkedSignal({ source: () => this.scope.scope(), computation: () => this.loadPending() });
   /** Queued positions not yet accepted by the server. */
   readonly pending = this._pending.asReadonly();
 
-  private readonly byKey = computed(() => {
-    const map = new Map<string, PendingUpdate>();
-    for (const p of this._pending()) map.set(entryKey(p.mediaId, p.episodeId, p.itemId), p);
-    return map;
-  });
+  private readonly byKey = computed(() => byEntry(this._pending()));
 
   private readonly _sentCount = signal(0);
   /** Positions the server has accepted from the queue since start. */
   readonly sentCount = this._sentCount.asReadonly();
 
-  /** Bumped on each write of the last positions, which live in storage only. */
-  private readonly lastKnownWrites = signal(0);
+  /** The last positions by entry, read from storage once per account: rows ask on every progress tick. */
+  private readonly lastKnown = linkedSignal({
+    source: () => this.scope.scope(),
+    computation: () => byEntry(this.read(LAST_KNOWN_KEY)),
+  });
 
   private flushing: Promise<void> | null = null;
   private rerun = false;
 
   constructor() {
-    // Re-hydrate on login / logout / server switch — the queue is scoped like
-    // the rest of the device-local state.
-    effect(() => {
-      this.scope.scope();
-      this._pending.set(this.loadPending());
-    });
-
     // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
     effect(() => {
       if (this.network.isOnline()) untracked(() => void this.reconnected());
@@ -111,7 +107,9 @@ export class OfflinePlaybackSyncService {
   async pullResumePoints(): Promise<void> {
     const titles = this.cache.load().filter((t) => !t.book && t.status !== 'failed');
     if (!titles.length) return;
+    const owner = this.scope.suffix();
     const items = await this.streamingApi.getContinueWatching(undefined, { force: true }).catch(() => []);
+    if (this.scope.suffix() !== owner) return;
     for (const { mediaId, mediaFileId, positionSeconds, durationSeconds, lastPlayedAt, ...item } of items) {
       const episodeId = item.episodeId ?? undefined;
       // A queued position stands: for a series `lastPlayedAt` is its latest, not this episode's.
@@ -122,41 +120,47 @@ export class OfflinePlaybackSyncService {
     }
   }
 
+  /** The account a write belongs to: captured before a request, then handed to {@link queue} or {@link record}. */
+  owner(): string {
+    return this.scope.suffix();
+  }
+
   /** Record a position the server hasn't got, and try to hand it over. */
-  queue(update: Omit<PendingUpdate, 'updatedAt'>) {
-    const prev = this.queuedPositionFor(update.mediaId, update.episodeId, update.itemId);
-    const entry = this.record(update);
-    const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
+  queue(update: Omit<PendingUpdate, 'updatedAt'>, owner = this.owner()) {
+    const key = entryKey(update.mediaId, update.episodeId ?? undefined, update.itemId);
+    const prev = this.pendingOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
+    const entry = this.record(update, owner);
     // The last beat on leaving must not erase that the video was watched.
     if (prev && entry.itemId == null && !videoFinished(entry.positionSeconds, entry.durationSeconds)) {
       entry.watchedAt = prev.watchedAt ?? (videoFinished(prev.positionSeconds, prev.durationSeconds) ? prev.updatedAt : undefined);
     }
-    const next = this._pending().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
+    const next = this.pendingOf(owner).filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     next.push(entry);
-    this.setPending(next);
+    this.setPending(next, owner);
 
     if (this.network.isOnline()) void this.flush();
   }
 
   /** Note a position the server already accepted: not a sync candidate, only keeps resume points usable offline. */
-  record(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }): PendingUpdate {
+  record(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }, owner = this.owner()): PendingUpdate {
     const entry: PendingUpdate = {
       ...update,
       episodeId: update.episodeId ?? undefined,
       updatedAt: update.updatedAt ?? Date.now(),
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
-    const kept = this.loadLastKnown().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
+    const known = owner === this.owner() ? [...untracked(this.lastKnown).values()] : this.read(LAST_KNOWN_KEY, owner);
+    const kept = known.filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     kept.push(entry);
     // Oldest first, so the cap drops the least recently played.
     kept.sort((a, b) => a.updatedAt - b.updatedAt);
-    this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX));
+    this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX), owner);
     // The server has this position: an older queued one would overwrite it on reopen.
-    const pending = this._pending();
+    const pending = this.pendingOf(owner);
     const rest = pending.filter(
       (p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || p.updatedAt > entry.updatedAt || owesWatched(p),
     );
-    if (rest.length !== pending.length) this.setPending(rest);
+    if (rest.length !== pending.length) this.setPending(rest, owner);
     return entry;
   }
 
@@ -198,13 +202,12 @@ export class OfflinePlaybackSyncService {
   resumePositionFor(mediaId: number, episodeId?: number, itemId?: number): PendingUpdate | null {
     const queued = this.queuedPositionFor(mediaId, episodeId, itemId);
     const key = entryKey(mediaId, episodeId ?? undefined, itemId);
-    const known = this.loadLastKnown().find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key) ?? null;
+    const known = this.lastKnown().get(key) ?? null;
     return queued && (!known || queued.updatedAt >= known.updatedAt) ? queued : known;
   }
 
   /** Where this device left a download, for the list and its cards; reads signals. */
   progressFor(task: DownloadTask): { positionS: number; percent: number; watched: boolean; openedAt?: number; watchedSince?: number } {
-    this.lastKnownWrites();
     const known = this.resumePositionFor(task.mediaId, task.episodeId, task.book?.itemId);
     if (!known) return { positionS: 0, percent: 0, watched: false };
     const { positionSeconds: positionS, watchedAt, updatedAt } = known;
@@ -245,11 +248,15 @@ export class OfflinePlaybackSyncService {
   }
 
   private async runFlush() {
+    const owner = this.scope.suffix();
     const pending = this._pending();
     if (!pending.length) return;
+    // A switch mid-pass would send the rest with the next account's credentials.
+    const left = () => this.scope.suffix() !== owner;
 
     const sent: PendingUpdate[] = [];
     for (const update of pending) {
+      if (left()) break;
       try {
         if (update.watchedAt) {
           await this.streamingApi.updatePlaybackState(update.mediaId, {
@@ -259,6 +266,7 @@ export class OfflinePlaybackSyncService {
             episodeId: update.episodeId,
             playedAt: update.watchedAt,
           });
+          if (left()) break;
         }
         await this.streamingApi.updatePlaybackState(update.mediaId, {
           ...update.extra,
@@ -287,10 +295,11 @@ export class OfflinePlaybackSyncService {
     // Filter the live queue, not the snapshot: queue() may have replaced an entry mid-PUT and the newer position must survive.
     const sentByKey = new Map(sent.map((u) => [entryKey(u.mediaId, u.episodeId, u.itemId), u] as const));
     this.setPending(
-      this._pending().filter((p) => {
+      this.pendingOf(owner).filter((p) => {
         const s = sentByKey.get(entryKey(p.mediaId, p.episodeId, p.itemId));
         return !s || p.updatedAt > s.updatedAt;
       }),
+      owner,
     );
 
     // Continue-watching and the resume points come out of the SWR cache, which
@@ -306,34 +315,35 @@ export class OfflinePlaybackSyncService {
     return live ? undefined : update.updatedAt || undefined;
   }
 
-  private read(key: string): PendingUpdate[] {
+  private read(key: string, owner = this.scope.suffix()): PendingUpdate[] {
     try {
-      const raw: PendingUpdate[] = JSON.parse(readDurable(`${key}.${this.scope.suffix()}`) ?? '[]');
+      const raw: PendingUpdate[] = JSON.parse(readDurable(`${key}.${owner}`) ?? '[]');
       return raw.map((p) => ({ ...p, updatedAt: p.updatedAt ?? 0 }));
     } catch {
       return [];
     }
   }
 
-  private write(key: string, entries: PendingUpdate[]) {
-    if (this.scope.canPersist()) writeDurable(`${key}.${this.scope.suffix()}`, JSON.stringify(entries));
+  /** Another account's lists are only in storage: theirs is written where they will read it. */
+  private write(key: string, entries: PendingUpdate[], owner: string) {
+    if (owner !== this.owner() || this.scope.canPersist()) writeDurable(`${key}.${owner}`, JSON.stringify(entries));
   }
 
   private loadPending(): PendingUpdate[] {
     return this.read(STORAGE_KEY);
   }
 
-  private setPending(pending: PendingUpdate[]) {
-    this._pending.set(pending);
-    this.write(STORAGE_KEY, pending);
+  private pendingOf(owner: string): PendingUpdate[] {
+    return owner === this.owner() ? this._pending() : this.read(STORAGE_KEY, owner);
   }
 
-  private loadLastKnown(): PendingUpdate[] {
-    return this.read(LAST_KNOWN_KEY);
+  private setPending(pending: PendingUpdate[], owner: string) {
+    if (owner === this.owner()) this._pending.set(pending);
+    this.write(STORAGE_KEY, pending, owner);
   }
 
-  private saveLastKnown(entries: PendingUpdate[]) {
-    this.write(LAST_KNOWN_KEY, entries);
-    this.lastKnownWrites.update((n) => n + 1);
+  private saveLastKnown(entries: PendingUpdate[], owner: string) {
+    this.write(LAST_KNOWN_KEY, entries, owner);
+    if (owner === this.owner()) this.lastKnown.set(byEntry(entries));
   }
 }

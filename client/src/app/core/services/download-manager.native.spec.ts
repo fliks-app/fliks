@@ -455,6 +455,28 @@ describe('DownloadManagerService native recovery', () => {
     expect(service.tasks().map((t) => t.status)).toEqual(['downloading']);
   });
 
+  it('judges no task when the native list cannot be read', async () => {
+    cache.save([{ ...task(1, 'downloading', 80), hlsUrl: 'https://s/master.m3u8' }]);
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.isDownloaded = async () => false;
+    notif.getDownloads = async () => {
+      throw new Error('unreadable');
+    };
+    await recover();
+    expect(removeDownload).not.toHaveBeenCalled();
+    expect(service.tasks().map((t) => [t.status, t.progress])).toEqual([['downloading', 80]]);
+  });
+
+  it('judges an unfinished task lost when the native list is read and empty', async () => {
+    cache.save([{ ...task(1, 'downloading', 80), hlsUrl: 'https://s/master.m3u8' }]);
+    const notif = TestBed.inject(DownloadNotificationService);
+    notif.isDownloaded = async () => false;
+    notif.getDownloads = async () => [];
+    await recover();
+    expect(removeDownload).toHaveBeenCalledWith('1');
+    expect(service.tasks().map((t) => t.status)).toEqual(['failed']);
+  });
+
   it('deleteAll frees every task of the account: native entry and row', async () => {
     cache.save([task(1, 'failed'), task(2, 'ready', 100)]);
     await service.deleteAll();

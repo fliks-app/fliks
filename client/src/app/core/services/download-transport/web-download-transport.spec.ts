@@ -39,15 +39,15 @@ const fakeCaches = {
   }),
 };
 
-function service(scope: string) {
+function service(scope: string | (() => string)) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { accessToken: 't' } },
       { provide: StreamingApiService, useValue: {} },
       { provide: BrowserDeviceProfileService, useValue: {} },
-      { provide: DownloadSettingsService, useValue: {} },
-      { provide: DownloadCacheService, useValue: { scopeSuffix: () => scope } },
+      { provide: DownloadSettingsService, useValue: { maxConcurrent: () => 1 } },
+      { provide: DownloadCacheService, useValue: { scopeSuffix: typeof scope === 'string' ? () => scope : scope } },
     ],
   });
   return TestBed.inject(WebDownloadTransport);
@@ -80,6 +80,39 @@ describe('WebDownloadTransport sidecar scoping', () => {
     store.set('sub-1-2', 'WEBVTT');
     expect(await service('a::1').sidecars.playerUrl('sub-1-2')).toBe('blob:x');
     expect(await service('a::1').sidecars.playerUrl('sub-9-9')).toBeNull();
+  });
+});
+
+describe('WebDownloadTransport across accounts', () => {
+  beforeEach(() => {
+    store.clear();
+    localStorage.clear();
+    shakaMock.store.mockReset();
+    vi.stubGlobal('caches', fakeCaches);
+  });
+
+  it('indexes a store under the account that asked for it', async () => {
+    let scope = 'a::1';
+    const transport = service(() => scope);
+    let finish!: () => void;
+    shakaMock.store.mockImplementation(() => ({ promise: new Promise((r) => (finish = () => r({ offlineUri: 'offline:1' }))) }));
+    await transport.start(task);
+    await vi.waitFor(() => expect(shakaMock.store).toHaveBeenCalled());
+    scope = 'b::1';
+    finish();
+    await vi.waitFor(() => expect(localStorage.getItem('fliks.shakaOfflineUris.a::1')).toBe('{"1":"offline:1"}'));
+    expect(localStorage.getItem('fliks.shakaOfflineUris.b::1')).toBeNull();
+  });
+
+  it('keeps one blob URL per file and releases it with the file', async () => {
+    let made = 0;
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:${++made}`, revokeObjectURL: revoke }));
+    store.set('sub-1-2', 'WEBVTT');
+    const { sidecars } = service('a::1');
+    expect(await sidecars.playerUrl('sub-1-2')).toBe(await sidecars.playerUrl('sub-1-2'));
+    await sidecars.remove('sub-1-2');
+    expect(revoke).toHaveBeenCalledWith('blob:1');
   });
 });
 

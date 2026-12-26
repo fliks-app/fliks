@@ -155,9 +155,9 @@ export class DownloadCacheService {
     return `${STORAGE_KEY}.${this.scopeSuffix()}`;
   }
 
-  private read(): DownloadTask[] {
+  private read(key = this.storageKey()): DownloadTask[] {
     try {
-      const raw = readDurable(this.storageKey());
+      const raw = readDurable(key);
       const list: DownloadTask[] = raw ? JSON.parse(raw) : [];
       return list.map((t) => ({ ...t, status: normalizeStatus(t.status) }));
     } catch {
@@ -205,5 +205,15 @@ export class DownloadCacheService {
 
   remove(taskId: number) {
     this.save(this.load().filter((t) => t.id !== taskId));
+  }
+
+  /** Puts a task back into the list it came from, current or not, unless one there holds its file. */
+  restore(suffix: string, task: DownloadTask) {
+    const key = `${STORAGE_KEY}.${suffix}`;
+    const current = key === this.storageKey();
+    const list = current ? this.load() : this.read(key);
+    if (list.some((t) => t.mediaFileId === task.mediaFileId)) return;
+    if (current) this.save([...list, task]);
+    else writeDurable(key, JSON.stringify([...list, task]));
   }
 }

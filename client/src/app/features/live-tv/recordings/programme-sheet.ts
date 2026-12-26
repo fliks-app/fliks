@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { LiveChannel, LiveProgram, RecordingOptions } from '../../../core/services/api/livetv-api.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { TvService } from '../../../core/services/tv.service';
 import { LiveTvRecordingsService } from '../../../core/services/live-tv-recordings.service';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { ModalComponent } from '../../../shared/components/modal';
@@ -37,6 +38,7 @@ export class ProgrammeSheetComponent {
   protected readonly icons = icons;
   protected readonly recordings = inject(LiveTvRecordingsService);
   protected readonly auth = inject(AuthService);
+  protected readonly tv = inject(TvService);
   private readonly router = inject(Router);
 
   readonly selection = input<ProgrammeSelection | null>(null);
@@ -62,14 +64,17 @@ export class ProgrammeSheetComponent {
   protected readonly view = computed(() => {
     const s = this.selection();
     if (!s) return null;
-    const button = this.recordings.buttonFor(s.channel.id, s.program.startsAt);
+    const button = this.recordings.buttonFor(s.channel, s.program.startsAt);
+    // Recording the series again would answer the existing rule and drop the options.
+    const ruleId =
+      this.recordings.recordingFor(s.channel.id, s.program.startsAt)?.ruleId ??
+      this.recordings.ruleFor(s.channel.id, s.program.title)?.id;
     return {
       ...s,
       ...button,
-      // Recording the series again would answer the existing rule and drop the options.
-      ruleId:
-        this.recordings.recordingFor(s.channel.id, s.program.startsAt)?.ruleId ??
-        this.recordings.ruleFor(s.channel.id, s.program.title)?.id,
+      ruleId,
+      /** Some button reads the options: record, record series or save. */
+      hasOptions: !!this.editable() || (!button.active && !button.recorded) || !ruleId,
       over: Date.parse(s.program.endsAt) <= Date.now(),
       library: this.recordings.libraryState(s.channel, this.options().mediaType),
     };
@@ -80,9 +85,9 @@ export class ProgrammeSheetComponent {
     void this.router.navigate(['/watch-live', channelId]);
   }
 
-  savePadding(id: number): void {
+  async savePadding(id: number): Promise<void> {
     const { padBefore, padAfter } = this.options();
-    void this.recordings.setPadding(id, { padBefore, padAfter });
+    if (await this.recordings.setPadding(id, { padBefore, padAfter })) this.detailsOpen.set(false);
   }
 
   /** Series options belong to the rule, not to one airing. */

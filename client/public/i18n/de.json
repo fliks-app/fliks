@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Übersetzungsanbieter bearbeiten",
       "translation_set_default": "Als Standard verwenden"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Untertitel",
       "subtitle": "Konfiguration der Suche und des automatischen Downloads von Untertiteln.",
@@ -5562,6 +5560,7 @@
       "keep_all": "Alle",
       "delete_watched": "Nach dem Ansehen löschen",
       "empty": "Keine Aufnahmen",
+      "load_error": "Aufnahmen konnten nicht geladen werden",
       "in_progress": "Läuft",
       "upcoming": "Geplant",
       "finished": "Fertig",
@@ -7965,6 +7964,7 @@
     "added": "Passkey hinzugefügt",
     "rename": "Umbenennen",
     "name": "Passkey-Name",
+    "default_name": "Passkey",
     "created": "Hinzugefügt am {{date}}",
     "last_used": "Verwendet am {{date}}",
     "never_used": "Nie verwendet",

@@ -1,5 +1,5 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
-import { Injectable, computed, inject, signal, untracked } from '@angular/core';
+import { Injectable, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';

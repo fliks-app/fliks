@@ -216,6 +216,7 @@ export class PlaybackHeartbeat {
       payload.hasNext = out.canPlayNext();
     }
 
+    const owner = this.offlineSync.owner();
     const getToken = async () => (await this.auth.ensureStreamToken(fileId)) ?? this.auth.accessToken;
     const background = source.background?.({
       url: this.serverConfig.resolveUrl(`/api/playback/media/${mediaId}/state`),
@@ -227,8 +228,10 @@ export class PlaybackHeartbeat {
     // The offline queue persists position only; heartbeat fields are pointless once the backend session expired.
     const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0 };
     if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
+    // Another account by now: kept for this one, not sent as the next.
+    if (this.offlineSync.owner() !== owner) return void this.offlineSync.queue(offlinePayload, owner);
     if (!this.network.isOnline() || this.offlineSync.owesWatched(mediaId, episodeId)) {
-      this.offlineSync.queue(offlinePayload);
+      this.offlineSync.queue(offlinePayload, owner);
       source.onBeatFailed?.();
       return;
     }
@@ -241,10 +244,10 @@ export class PlaybackHeartbeat {
       // Auto-delete-after-watched: the moment the server marks this item completed, drop its auto-managed download.
       if (response?.state?.completed) void this.injector.get(AutoDownloadService).onItemCompleted(fileId);
       // Keep the device's own resume point current on the happy path: /state is uncacheable, so an offline replay has only this.
-      this.offlineSync.record(offlinePayload);
+      this.offlineSync.record(offlinePayload, owner);
     } catch (e) {
       if (refused(e)) return;
-      this.offlineSync.queue(offlinePayload);
+      this.offlineSync.queue(offlinePayload, owner);
       // The session's fate is unknown: re-run the resume path once online rather than wait for a 410 on the next segment.
       source.onBeatFailed?.();
     }

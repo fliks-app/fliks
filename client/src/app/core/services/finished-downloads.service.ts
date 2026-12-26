@@ -47,7 +47,7 @@ export class FinishedDownloadsService {
       try {
         const state = await this.streamingApi.getPlaybackState(t.mediaId, undefined, t.book!.itemId);
         const finishedSince = state?.completed && Date.parse(state.lastPlayedAt) >= Date.parse(t.createdAt);
-        if (finishedSince && !this.openItemIds().has(t.book!.itemId)) await this.downloads.deleteDownload(t);
+        if (finishedSince && !this.openItemIds().has(t.book!.itemId)) await this.delete(t);
       } catch {
         /* offline / transient: retry next reconcile */
       }
@@ -130,7 +130,12 @@ export class FinishedDownloadsService {
   }
 
   private remove(task: DownloadTask): Promise<void> {
-    return this.onceLeft(task.mediaFileId, () => this.downloads.deleteDownload(task));
+    return this.onceLeft(task.mediaFileId, () => this.delete(task));
+  }
+
+  /** Only a task still listed: the account may have changed since it was read. */
+  private async delete(task: DownloadTask): Promise<void> {
+    if (this.cache.load().some((t) => t.id === task.id)) await this.downloads.deleteDownload(task);
   }
 
   /** The player reads these files: one goes once playback has left it. */

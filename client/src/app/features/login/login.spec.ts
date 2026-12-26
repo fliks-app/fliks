@@ -11,11 +11,11 @@ import { AuthService } from '../../core/services/auth.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { LoginComponent } from './login';
 
-function setup(opts: { query?: Record<string, string>; providers?: { id: number; name: string }[]; passwordLogin?: string } = {}) {
+function setup(opts: { query?: Record<string, string>; providers?: { id: number; name: string }[]; passwordLogin?: string; oidcInfo?: () => Promise<undefined> } = {}) {
   const auth = {
     listUsersPublic: vi.fn(async () => []),
     resumableSessions: () => [],
-    oidcInfo: vi.fn(async () => undefined),
+    oidcInfo: vi.fn(opts.oidcInfo ?? (async () => undefined)),
     oidcBegin: vi.fn(async () => undefined),
     oidcAutoLaunch: vi.fn(() => false),
     oidcSignIn: vi.fn(async () => undefined),
@@ -160,5 +160,16 @@ describe('LoginComponent return keys', () => {
     user.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(document.activeElement).toBe(s.el.querySelector('#password'));
     expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginComponent left early', () => {
+  it('starts no sign-in once the page is gone', async () => {
+    let answer!: () => void;
+    const s = setup({ oidcInfo: () => new Promise((r) => (answer = () => r(undefined))) });
+    s.fixture.destroy();
+    answer();
+    await new Promise((r) => setTimeout(r));
+    expect(s.auth.oidcAutoLaunch).not.toHaveBeenCalled();
   });
 });

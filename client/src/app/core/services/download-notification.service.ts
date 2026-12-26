@@ -214,15 +214,11 @@ export class DownloadNotificationService {
     await DownloadNotification.removeDownload({ id }).catch(() => {});
   }
 
-  /** Get all downloads with their current state + progress. */
+  /** Get all downloads with their current state + progress. Rejects when unreadable: that is not an empty device. */
   async getDownloads(): Promise<NativeDownload[]> {
     if (!DownloadNotification) return [];
-    try {
-      const result = await DownloadNotification.getDownloads();
-      return JSON.parse(result.downloads);
-    } catch {
-      return [];
-    }
+    const result = await DownloadNotification.getDownloads();
+    return JSON.parse(result.downloads);
   }
 
   /** Bytes a completed download occupies on device, or 0 when it isn't there. */

@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Editar o fornecedor de tradução",
       "translation_set_default": "Usar como predefinição"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Legendas",
       "subtitle": "Configuração da pesquisa e da transferência automática de legendas.",
@@ -5562,6 +5560,7 @@
       "keep_all": "Todos",
       "delete_watched": "Eliminar depois de ver",
       "empty": "Sem gravações",
+      "load_error": "Não foi possível carregar as gravações",
       "in_progress": "Em curso",
       "upcoming": "Próximas",
       "finished": "Concluídas",
@@ -7965,6 +7964,7 @@
     "added": "Passkey adicionada",
     "rename": "Renomear",
     "name": "Nome da passkey",
+    "default_name": "Passkey",
     "created": "Adicionada em {{date}}",
     "last_used": "Usada em {{date}}",
     "never_used": "Nunca usada",

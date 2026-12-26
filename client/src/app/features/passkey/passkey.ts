@@ -61,7 +61,7 @@ export class PasskeyComponent implements OnInit {
     }
     try {
       const { redirect } = await this.api.finish<{ redirect: string }>(this.state, credential, {
-        name: register ? passkeyDeviceName() : undefined,
+        name: register ? passkeyDeviceName(this.translate.instant('passkey.default_name')) : undefined,
         quiet: true,
       });
       location.replace(redirect);

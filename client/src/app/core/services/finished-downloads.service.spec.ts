@@ -21,12 +21,13 @@ function setup(opts: { task?: DownloadTask; watchedSince?: number; turnedOn?: nu
   const playing = signal<number | undefined>(undefined);
   const deleteDownload = vi.fn(async () => undefined);
   const actions: ToastAction[] = [];
+  const getWatchedMediaIds = vi.fn(async () => [7]);
   TestBed.configureTestingModule({
     providers: [
       { provide: DownloadManagerService, useValue: { deleteDownload, tasks: signal(tasks) } },
       { provide: DownloadCacheService, useValue: { load: () => tasks, save: (t: DownloadTask[]) => (tasks = t) } },
       { provide: DownloadSettingsService, useValue: { removeWatchedSince: () => opts.turnedOn ?? Date.parse('2026-01-01') } },
-      { provide: StreamingApiService, useValue: {} },
+      { provide: StreamingApiService, useValue: { getWatchedMediaIds } },
       { provide: AudioPlayerService, useValue: { track: () => null } },
       { provide: Router, useValue: { url: '/' } },
       { provide: PlaybackSession, useValue: { playingHereFileId: () => playing() } },
@@ -37,7 +38,7 @@ function setup(opts: { task?: DownloadTask; watchedSince?: number; turnedOn?: nu
   });
   const svc = TestBed.inject(FinishedDownloadsService);
   TestBed.tick();
-  return { svc, playing, deleteDownload, actions, tasks: () => tasks };
+  return { svc, playing, deleteDownload, actions, getWatchedMediaIds, tasks: () => tasks };
 }
 
 describe('FinishedDownloadsService', () => {
@@ -46,6 +47,13 @@ describe('FinishedDownloadsService', () => {
     TestBed.resetTestingModule();
   });
   const later = Date.parse('2026-01-02');
+
+  it('leaves a list that changed account while the server answered', async () => {
+    const { svc, deleteDownload, getWatchedMediaIds, tasks } = setup({ task: { ...saved, auto: true } });
+    getWatchedMediaIds.mockImplementationOnce(async () => (tasks().splice(0), [7]));
+    await svc.removeWatchedAuto();
+    expect(deleteDownload).not.toHaveBeenCalled();
+  });
 
   it('removes a download finished since it was saved, once the undo window has passed', () => {
     const { deleteDownload, actions } = setup({ watchedSince: later });

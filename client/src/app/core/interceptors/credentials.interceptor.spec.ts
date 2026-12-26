@@ -35,7 +35,8 @@ describe('targetsActiveServer', () => {
 describe('credentialsInterceptor refresh failure', () => {
   let http: HttpClient;
   let ctrl: HttpTestingController;
-  const auth = { accessToken: 'a', refreshToken: 'r' as string | null, refreshAccessToken: vi.fn() };
+  let session = 0;
+  const auth = { accessToken: 'a', refreshToken: 'r' as string | null, refreshAccessToken: vi.fn(), sessionEpoch: () => session };
 
   beforeEach(() => {
     auth.refreshToken = 'r';
@@ -63,6 +64,15 @@ describe('credentialsInterceptor refresh failure', () => {
 
   it('surfaces a transient refresh failure as status 0 while the session survives', async () => {
     expect(await failedStatus()).toBe(0);
+  });
+
+  it('never replays a request once another account has signed in', async () => {
+    auth.refreshAccessToken.mockImplementation(async () => {
+      session++;
+      return true;
+    });
+    expect(await failedStatus()).toBe(0);
+    ctrl.verify();
   });
 
   it('keeps the 401 once the session has been dropped', async () => {

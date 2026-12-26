@@ -41,24 +41,26 @@
               {{ 'liveTv.recordings.record_series' | translate }}
             </button>
           }
-          <button type="button" class="btn btn-ghost btn-sm" [attr.aria-expanded]="detailsOpen()"
-                  (click)="detailsOpen.set(!detailsOpen())">
-            {{ 'liveTv.recordings.options' | translate }}
-          </button>
+          @if (sheet.hasOptions) {
+            <button type="button" class="btn btn-ghost btn-sm" [attr.aria-expanded]="detailsOpen()"
+                    (click)="detailsOpen.set(!detailsOpen())">
+              {{ 'liveTv.recordings.options' | translate }}
+            </button>
+          }
         }
       </div>
       @if (recordings.supported() && !sheet.over) {
         @if (sheet.library !== 'ok') {
           <p class="text-sm text-base-content/60">
             {{ 'liveTv.recordings.unavailable' | translate }}
-            @if (sheet.library === 'unset' && auth.user()?.isAdmin) {
+            @if (sheet.library === 'unset' && auth.user()?.isAdmin && !tv.isTv()) {
               <a class="link link-primary" routerLink="/admin/settings/live-tv/settings" (click)="closed.emit()">
                 {{ 'liveTv.recordings.set_library' | translate }}
               </a>
             }
           </p>
         }
-        @if (detailsOpen()) {
+        @if (detailsOpen() && sheet.hasOptions) {
           <app-recording-options [(options)]="options" [type]="!editable()" [series]="!sheet.ruleId" />
           @if (editable(); as r) {
             <button type="button" class="btn btn-primary btn-sm w-fit" (click)="savePadding(r.id)">

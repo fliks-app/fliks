@@ -8,6 +8,7 @@ import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import { TvRowDirective } from '../../../shared/directives/tv-row.directive';
 import { TvSectionDirective } from '../../../shared/directives/tv-section.directive';
 import { RecordingOptionsComponent } from './recording-options';
+import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
 import { episodeLabel } from '../../../shared/utils/episode-label';
 import { mediaDetailLink } from '../../../core/media-kinds';
 import { groupRecordings } from './group-recordings';
@@ -18,7 +19,7 @@ const MAX_PAD = 240;
 
 @Component({
   selector: 'app-live-tv-recordings',
-  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, LocaleDatePipe, TvRowDirective, TvSectionDirective, RecordingOptionsComponent],
+  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, LocaleDatePipe, TvRowDirective, TvSectionDirective, RecordingOptionsComponent, LoadFailedComponent],
   templateUrl: './recordings.html',
 })
 export class LiveTvRecordingsComponent implements OnInit {
@@ -58,6 +59,11 @@ export class LiveTvRecordingsComponent implements OnInit {
     const { mediaType, padBefore, padAfter, anyChannel, newOnly, keepLast, deleteWatched } = rule;
     this.draft.set({ mediaType, padBefore, padAfter, anyChannel, newOnly, keepLast, deleteWatched });
     this.editing.set(rule.id);
+  }
+
+  /** A refused change puts the switch back: the rule it is bound to did not move. */
+  async toggle(rule: RecordingRule, input: HTMLInputElement): Promise<void> {
+    if (!(await this.recordings.updateRule(rule.id, { enabled: !rule.enabled }))) input.checked = rule.enabled;
   }
 
   async save(id: number): Promise<void> {

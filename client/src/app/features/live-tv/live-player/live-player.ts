@@ -278,15 +278,10 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
   readonly record = computed(() => {
     const entry = this.currentEntry();
     if (!this.recordings.supported() || !entry?.now) return null;
-    const { active, recorded } = this.recordings.buttonFor(entry.channel.id, entry.now.startsAt);
-    const blocked = !active && !recorded && this.recordings.libraryState(entry.channel) !== 'ok';
     return {
       channelId: entry.channel.id,
       startsAt: entry.now.startsAt,
-      active,
-      recorded,
-      disabled: blocked || recorded,
-      label: `liveTv.recordings.${active ? 'cancel' : recorded ? 'recorded' : blocked ? 'unavailable' : 'record'}`,
+      ...this.recordings.buttonFor(entry.channel, entry.now.startsAt),
     };
   });
 

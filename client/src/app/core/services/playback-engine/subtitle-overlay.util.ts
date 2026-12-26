@@ -58,8 +58,7 @@ export class SubtitleOverlay {
     return { id, cues: parseVtt(await res.text()) };
   }
 
-  /** Swap in a loaded track at once; a handle superseded by a newer selection is dropped. */
-  /** Takes what `selectTextTrack` was handed: anything but a handle turns subtitles off. */
+  /** Swaps in what `selectTextTrack` was handed: not a handle turns subtitles off, a superseded one is dropped. */
   select(track: unknown): void {
     if (!track || typeof track !== 'object') return this.clear();
     const handle = track as SubtitleHandle;

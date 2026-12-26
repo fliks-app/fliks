@@ -3785,8 +3785,6 @@
       "translation_editor_edit": "Modifica il fornitore di traduzione",
       "translation_set_default": "Usa come predefinito"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Sottotitoli",
       "subtitle": "Configurazione della ricerca e del download automatico di sottotitoli.",
@@ -5562,6 +5560,7 @@
       "keep_all": "Tutti",
       "delete_watched": "Elimina dopo la visione",
       "empty": "Nessuna registrazione",
+      "load_error": "Impossibile caricare le registrazioni",
       "in_progress": "In corso",
       "upcoming": "In programma",
       "finished": "Completate",
@@ -7965,6 +7964,7 @@
     "added": "Passkey aggiunta",
     "rename": "Rinomina",
     "name": "Nome della passkey",
+    "default_name": "Passkey",
     "created": "Aggiunta il {{date}}",
     "last_used": "Usata il {{date}}",
     "never_used": "Mai usata",

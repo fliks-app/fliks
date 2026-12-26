@@ -102,6 +102,7 @@ export class SelectUserComponent {
   constructor() {
     void this.loadUsers();
     void this.signInInfo.then(() => {
+      if (this.destroyRef.destroyed) return;
       if (this.auth.userPicker() && !this.auth.resumableSessions().length) {
         this.auth.oidcAutoLaunch(this.route.snapshot.queryParamMap.get('autoLaunch') === '0');
       }
@@ -143,6 +144,7 @@ export class SelectUserComponent {
     try {
       this.serverUsers.set(await this.auth.listUsersPublic());
       await this.signInInfo;
+      if (this.destroyRef.destroyed) return;
       // Picker turned off, or a hidden roster with nothing to pick: go straight to typing a username.
       if (!this.auth.userPicker() || !this.users().length) this.toLogin();
     } catch {

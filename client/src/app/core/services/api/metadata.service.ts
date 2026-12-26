@@ -3,7 +3,6 @@ import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { API_TIMEOUT_MS, SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { firstValueFrom } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
-import { Media } from './media.service';
 import { assertNever, kindOf } from '../../media-kinds';
 import { abortable } from '../../utils/abortable';
 import type { FliksRequestStatus } from './requests.service';

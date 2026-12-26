@@ -389,8 +389,6 @@ export class CastPlayerService {
 
   // Internal state
   private activeBurnInId: number | null = null;
-  /** File the active picks were made on; survives {@link clear} so a player that
-   *  outlives the session can adopt them. */
   private unregisterHeartbeat: (() => void) | null = null;
 
   /** Whether a Cast session is actively playing media (not just connected). */

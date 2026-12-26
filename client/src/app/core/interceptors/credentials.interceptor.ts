@@ -49,6 +49,7 @@ export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
     return r.clone({ withCredentials: true });
   };
 
+  const session = auth.sessionEpoch();
   return next(attach(req)).pipe(
     catchError((err: unknown) => {
       if (
@@ -61,7 +62,8 @@ export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
       // 401 with a refresh token available → try to rotate.
       return from(auth.refreshAccessToken()).pipe(
         switchMap((refreshed): Observable<HttpEvent<unknown>> => {
-          if (!refreshed) {
+          // Another account took over meanwhile: a replay would carry its credentials.
+          if (!refreshed || auth.sessionEpoch() !== session) {
             // A dead session is already cleared (no refresh token left): bubble the 401. Otherwise the failure was transient, and a 401 would make callers drop a live session.
             return throwError(() =>
               auth.refreshToken

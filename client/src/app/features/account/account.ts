@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -68,6 +68,8 @@ export class AccountComponent implements OnInit {
   readonly addingPasskey = signal(false);
   readonly passkeyPassword = signal('');
   readonly passkeyMode = this.auth.passkeyMode;
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+  private readonly focusRename = effect(() => this.renameInput()?.nativeElement.focus());
   readonly showPasskeys = computed(() => !this.tv.isTv() && (this.passkeys().length > 0 || this.auth.passkeysEnabled()));
   readonly lastMethod = computed(() => this.identities().length === 1 && !this.hasPassword());
 
@@ -127,6 +129,7 @@ export class AccountComponent implements OnInit {
     this.addingPasskey.set(true);
     try {
       if (await this.auth.passkeyRegister(this.passkeyPassword())) {
+        this.passkeyPassword.set('');
         this.toast.success(this.translate.instant('passkey.added'));
         await this.loadPasskeys();
       }

@@ -3767,8 +3767,6 @@
       "translation_editor_edit": "Edit translation provider",
       "translation_set_default": "Use as default"
     },
-    "schedulers": {
-    },
     "subtitles": {
       "title": "Subtitles",
       "subtitle": "Configuration of automatic subtitle search and download.",
@@ -5562,6 +5560,7 @@
       "keep_all": "All",
       "delete_watched": "Delete once watched",
       "empty": "No recordings",
+      "load_error": "Couldn't load recordings",
       "in_progress": "In progress",
       "upcoming": "Upcoming",
       "finished": "Finished",
@@ -7965,6 +7964,7 @@
     "added": "Passkey added",
     "rename": "Rename",
     "name": "Passkey name",
+    "default_name": "Passkey",
     "created": "Added {{date}}",
     "last_used": "Used {{date}}",
     "never_used": "Never used",

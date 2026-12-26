@@ -114,7 +114,7 @@ export class NativeDownloadTransport implements VideoTransport {
   }
 
   async reconcile(): Promise<(task: DownloadTask) => Promise<Held>> {
-    const native = new Map((await this.notif.getDownloads().catch(() => [])).map((d) => [String(d.id), d]));
+    const native = new Map((await this.notif.getDownloads()).map((d) => [String(d.id), d]));
     // Read after the snapshot, so a transfer started meanwhile is not taken for an orphan.
     const known = this.cache.allIds();
     // Entries no task of any account references: a row lost to a cleared cache, a crash between the two writes.

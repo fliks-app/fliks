@@ -1,34 +1,6 @@
 import { formatBytes } from '../../core/utils/format-bytes';
 import type { Episode, Media, Season } from '../../core/services/api/media.service';
 
-/** Chemin « sur le disque » pour l’affichage : dossier racine du média + chemin relatif enregistré en base. */
-export function displayMediaFilePath(
-  mediaPath: string | null | undefined,
-  relativePath: string,
-): string {
-  if (relativePath == null || relativePath === '') return '-';
-  const root = mediaPath?.trim();
-  if (!root) return normalizeDisplayPath(relativePath.replace(/\\/g, '/'));
-  const a = root.replace(/[/\\]+$/, '').replace(/\\/g, '/');
-  const b = relativePath.replace(/^[/\\]+/, '').replace(/\\/g, '/');
-  return normalizeDisplayPath(`${a}/${b}`);
-}
-
-/** Collapse `.` / `..` in a display path (older DB rows could store unsafe relatives). */
-function normalizeDisplayPath(p: string): string {
-  const parts = p.split('/');
-  const stack: string[] = [];
-  for (const part of parts) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (stack.length) stack.pop();
-      continue;
-    }
-    stack.push(part);
-  }
-  return stack.join('/') || '-';
-}
-
 export function formatMediaDetailBytes(bytes: number): string {
   return Number(bytes) > 0 ? formatBytes(Number(bytes)) : '0 GB';
 }
