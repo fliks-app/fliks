@@ -88,10 +88,8 @@ export class OfflinePlaybackSyncService {
   private rerun = false;
 
   constructor() {
-    // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition),
-    // and at a sign-in, for the queue that account left.
+    // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
     effect(() => {
-      this.scope.scope();
       if (this.network.isOnline()) untracked(() => void this.reconnected());
     });
 
