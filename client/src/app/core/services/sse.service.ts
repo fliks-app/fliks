@@ -318,6 +318,7 @@ export class SseService implements OnDestroy {
       untracked(() => {
         this.close();
         this.dialled = false;
+        this.refreshOnConnect = true;
         if (this.auth.isAuthenticated()) void this.connect();
         // Progress is keyed by media, not account; dropping it also stops the sweep timer of an unwatched session.
         this.downloadProgress.reset();
@@ -480,6 +481,8 @@ export class SseService implements OnDestroy {
       if (document.visibilityState !== 'visible') return;
       const limit = state === EventSource.OPEN ? LIVENESS_TIMEOUT_MS : DIAL_TIMEOUT_MS;
       if (Date.now() - this.lastMessageAt < limit) return;
+      // A stalled or unanswered stream missed events, whatever the last resume found.
+      this.refreshOnConnect = true;
       this.reconnect();
     }, LIVENESS_CHECK_MS);
     this.eventSource.onmessage = (event) => {

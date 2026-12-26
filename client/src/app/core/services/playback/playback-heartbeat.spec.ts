@@ -19,7 +19,7 @@ function setup(realNetwork = false) {
   const online = { value: true };
   const kind = { value: 'local' };
   const streamingApi = { updatePlaybackState: vi.fn(async (..._a: unknown[]): Promise<object | null> => ({})) };
-  const offlineSync = { queue: vi.fn(), record: vi.fn(), owesWatched: vi.fn(() => false), flush: vi.fn(async () => {}) };
+  const offlineSync = { queue: vi.fn(), record: vi.fn(), owner: vi.fn(() => 'a'), owesWatched: vi.fn(() => false), flush: vi.fn(async () => {}) };
   const qoe = { flush: vi.fn() };
   const sessionSync = { handleSuperseded: vi.fn() };
   const autoDownload = { onItemCompleted: vi.fn() };
@@ -244,7 +244,7 @@ describe('PlaybackHeartbeat payload and handling', () => {
     t.streamingApi.updatePlaybackState.mockResolvedValueOnce({ state: { completed: true } });
     t.hb.register(source(1), 'page');
     await t.hb.beat();
-    expect(t.offlineSync.record).toHaveBeenCalledWith({ mediaId: 1, mediaFileId: 10, episodeId: undefined, positionSeconds: 30, durationSeconds: 100 });
+    expect(t.offlineSync.record).toHaveBeenCalledWith({ mediaId: 1, mediaFileId: 10, episodeId: undefined, positionSeconds: 30, durationSeconds: 100 }, 'a');
     expect(t.autoDownload.onItemCompleted).toHaveBeenCalledWith(10);
   });
 
@@ -280,6 +280,18 @@ describe('PlaybackHeartbeat payload and handling', () => {
     await t.hb.bank();
     expect(t.offlineSync.queue).toHaveBeenCalledTimes(2);
     expect(onBeatFailed).toHaveBeenCalledTimes(2);
+  });
+
+  it('queues a beat that fails after a switch for the account that sent it', async () => {
+    t.hb.register(source(1), 'page');
+    let fail!: (e: unknown) => void;
+    t.streamingApi.updatePlaybackState.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const beat = t.hb.beat();
+    await new Promise((r) => setTimeout(r));
+    t.offlineSync.owner.mockReturnValue('b');
+    fail(new Error('switched'));
+    await beat;
+    expect(t.offlineSync.queue).toHaveBeenCalledWith(expect.anything(), 'a');
   });
 
   it('drops a beat the server refused instead of queueing it', async () => {

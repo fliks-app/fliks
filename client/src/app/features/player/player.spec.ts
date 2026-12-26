@@ -390,7 +390,7 @@ async function createHarness(opts: {
       { provide: DownloadManagerService, useValue: { tasks: () => [], localSource: vi.fn(async () => null), playerFileUrl: vi.fn(async () => null) } },
       {
         provide: OfflinePlaybackSyncService,
-        useValue: { queue: vi.fn(), record: vi.fn(), owesWatched: () => false, resumePositionFor: vi.fn(() => null) },
+        useValue: { queue: vi.fn(), record: vi.fn(), owner: () => 'a', owesWatched: () => false, resumePositionFor: vi.fn(() => null) },
       },
       { provide: AutoDownloadService, useValue: { onItemCompleted: vi.fn(async () => {}) } },
       { provide: NetworkService, useValue: { isOnline: () => true } },

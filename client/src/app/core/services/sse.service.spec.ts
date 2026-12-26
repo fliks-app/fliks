@@ -383,6 +383,12 @@ describe('SseService: resume refresh', () => {
     expect(h.sse.activeProgress().size).toBe(1);
   });
 
+  it('dials again on a resume even when the stream was healthy', () => {
+    const h = dialled();
+    redial(h, { readyState: OPEN }, Date.now());
+    expect(h.sse.reconnect).toHaveBeenCalledTimes(1);
+  });
+
   it('dials nothing while signed out', async () => {
     const h = dialled();
     const mint = vi.fn();

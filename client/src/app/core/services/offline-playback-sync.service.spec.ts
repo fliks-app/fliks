@@ -101,6 +101,36 @@ describe('OfflinePlaybackSyncService', () => {
     expect(svc.pending().map((p) => p.mediaId)).toEqual([8]);
   });
 
+  it('writes a save that ends after a switch under the account that made it', async () => {
+    const { svc, online, account, updatePlaybackState } = setup();
+    const owner = svc.owner();
+    account.set('srv::2');
+    online.set(true);
+    svc.queue(update(30), owner);
+    await settle();
+    expect(svc.pending()).toEqual([]);
+    expect(svc.resumePositionFor(7)).toBeNull();
+    expect(updatePlaybackState).not.toHaveBeenCalled();
+    online.set(false);
+    account.set('srv::1');
+    expect(svc.pending().map((p) => p.positionSeconds)).toEqual([30]);
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(30);
+  });
+
+  it('sends a kept queue when its account signs back in', async () => {
+    const { svc, account, updatePlaybackState } = setup({ online: true });
+    await settle();
+    const owner = svc.owner();
+    account.set('srv::2');
+    await settle();
+    svc.queue(update(30), owner);
+    await settle();
+    expect(updatePlaybackState).not.toHaveBeenCalled();
+    account.set('srv::1');
+    await settle();
+    expect(updatePlaybackState).toHaveBeenCalledTimes(1);
+  });
+
   it('drops resume points read for the account that was left', async () => {
     const { svc, account, getContinueWatching } = setup({ downloads });
     let answer!: (items: object[]) => void;

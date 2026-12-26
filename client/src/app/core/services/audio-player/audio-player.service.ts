@@ -1934,6 +1934,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds };
     const music = this._musicMode();
     if (!this.network.isOnline()) return music ? undefined : void this.sync.queue(saved);
+    const owner = this.sync.owner();
     this.streaming
       .updatePlaybackState(b.mediaId, b.payload)
       .then((r) => {
@@ -1941,11 +1942,11 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
         if (sid && !r?.superseded && !this.retiring.includes(sid)) this.stopRetired();
         if (lostCurrentSession(r, b.payload.sessionId, this.sessionId)) this.sessionId = undefined;
         if (r?.superseded && b.payload.sessionId) void this.sessionSync.handleSuperseded(b.payload.sessionId);
-        if (!music) this.sync.record(saved);
+        if (!music) this.sync.record(saved, owner);
       })
       .catch(() => {
         if (queue) this.queueSent = null;
-        if (!music) this.sync.queue(saved);
+        if (!music) this.sync.queue(saved, owner);
       });
   }
 

@@ -323,6 +323,29 @@ describe('DownloadManagerService queued without the server', () => {
     expect(service.tasks()).toMatchObject([{ id: 1, status: 'failed', failure: 'quota' }]);
   });
 
+  it('names no transfer state as the reason of a retry that could not start', async () => {
+    const { service } = await setup([task(1, 'failed')]);
+    vi.spyOn(service, 'createDownload').mockRejectedValueOnce(noAnswer);
+    await expect(service.retryDownload(service.tasks()[0])).rejects.toBe(noAnswer);
+    expect(service.tasks()).toMatchObject([{ id: 1, failure: 'unknown' }]);
+  });
+
+  it('keeps a retry refused after a switch out of the next account list', async () => {
+    const { prepare, service } = await setup([task(1, 'failed')]);
+    const cache = TestBed.inject(DownloadCacheService);
+    const own = cache.scopeSuffix();
+    let fail!: (e: unknown) => void;
+    prepare.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const retry = service.retryDownload(service.tasks()[0]);
+    await settle();
+    vi.spyOn(cache, 'scopeSuffix').mockReturnValue('other::2');
+    cache.save([]);
+    fail(refusal);
+    await expect(retry).rejects.toBe(refusal);
+    expect(cache.load()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(`fliks.downloads.cache.${own}`)!)).toHaveLength(1);
+  });
+
   it('marks a queued download refused on return as failed, with the reason', async () => {
     const { prepare, service, create } = await setup();
     prepare.mockRejectedValueOnce(noAnswer);

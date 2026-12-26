@@ -88,8 +88,10 @@ export class OfflinePlaybackSyncService {
   private rerun = false;
 
   constructor() {
-    // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
+    // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition),
+    // and at a sign-in, for the queue that account left.
     effect(() => {
+      this.scope.scope();
       if (this.network.isOnline()) untracked(() => void this.reconnected());
     });
 
@@ -120,41 +122,47 @@ export class OfflinePlaybackSyncService {
     }
   }
 
+  /** The account a write belongs to: captured before a request, then handed to {@link queue} or {@link record}. */
+  owner(): string {
+    return this.scope.suffix();
+  }
+
   /** Record a position the server hasn't got, and try to hand it over. */
-  queue(update: Omit<PendingUpdate, 'updatedAt'>) {
-    const prev = this.queuedPositionFor(update.mediaId, update.episodeId, update.itemId);
-    const entry = this.record(update);
-    const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
+  queue(update: Omit<PendingUpdate, 'updatedAt'>, owner = this.owner()) {
+    const key = entryKey(update.mediaId, update.episodeId ?? undefined, update.itemId);
+    const prev = this.pendingOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
+    const entry = this.record(update, owner);
     // The last beat on leaving must not erase that the video was watched.
     if (prev && entry.itemId == null && !videoFinished(entry.positionSeconds, entry.durationSeconds)) {
       entry.watchedAt = prev.watchedAt ?? (videoFinished(prev.positionSeconds, prev.durationSeconds) ? prev.updatedAt : undefined);
     }
-    const next = this._pending().filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
+    const next = this.pendingOf(owner).filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     next.push(entry);
-    this.setPending(next);
+    this.setPending(next, owner);
 
     if (this.network.isOnline()) void this.flush();
   }
 
   /** Note a position the server already accepted: not a sync candidate, only keeps resume points usable offline. */
-  record(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }): PendingUpdate {
+  record(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }, owner = this.owner()): PendingUpdate {
     const entry: PendingUpdate = {
       ...update,
       episodeId: update.episodeId ?? undefined,
       updatedAt: update.updatedAt ?? Date.now(),
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
-    const kept = [...untracked(this.lastKnown).values()].filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
+    const known = owner === this.owner() ? [...untracked(this.lastKnown).values()] : this.read(LAST_KNOWN_KEY, owner);
+    const kept = known.filter((p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key);
     kept.push(entry);
     // Oldest first, so the cap drops the least recently played.
     kept.sort((a, b) => a.updatedAt - b.updatedAt);
-    this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX));
+    this.saveLastKnown(kept.slice(-LAST_KNOWN_MAX), owner);
     // The server has this position: an older queued one would overwrite it on reopen.
-    const pending = this._pending();
+    const pending = this.pendingOf(owner);
     const rest = pending.filter(
       (p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || p.updatedAt > entry.updatedAt || owesWatched(p),
     );
-    if (rest.length !== pending.length) this.setPending(rest);
+    if (rest.length !== pending.length) this.setPending(rest, owner);
     return entry;
   }
 
@@ -288,13 +296,13 @@ export class OfflinePlaybackSyncService {
 
     // Filter the live queue, not the snapshot: queue() may have replaced an entry mid-PUT and the newer position must survive.
     const sentByKey = new Map(sent.map((u) => [entryKey(u.mediaId, u.episodeId, u.itemId), u] as const));
-    const unsent = (queue: PendingUpdate[]) =>
-      queue.filter((p) => {
+    this.setPending(
+      this.pendingOf(owner).filter((p) => {
         const s = sentByKey.get(entryKey(p.mediaId, p.episodeId, p.itemId));
         return !s || p.updatedAt > s.updatedAt;
-      });
-    if (left()) writeDurable(`${STORAGE_KEY}.${owner}`, JSON.stringify(unsent(this.read(STORAGE_KEY, owner))));
-    else this.setPending(unsent(this._pending()));
+      }),
+      owner,
+    );
 
     // Continue-watching and the resume points come out of the SWR cache, which
     // still holds the positions we just superseded.
@@ -318,21 +326,26 @@ export class OfflinePlaybackSyncService {
     }
   }
 
-  private write(key: string, entries: PendingUpdate[]) {
-    if (this.scope.canPersist()) writeDurable(`${key}.${this.scope.suffix()}`, JSON.stringify(entries));
+  /** Another account's lists are only in storage: theirs is written where they will read it. */
+  private write(key: string, entries: PendingUpdate[], owner: string) {
+    if (owner !== this.owner() || this.scope.canPersist()) writeDurable(`${key}.${owner}`, JSON.stringify(entries));
   }
 
   private loadPending(): PendingUpdate[] {
     return this.read(STORAGE_KEY);
   }
 
-  private setPending(pending: PendingUpdate[]) {
-    this._pending.set(pending);
-    this.write(STORAGE_KEY, pending);
+  private pendingOf(owner: string): PendingUpdate[] {
+    return owner === this.owner() ? this._pending() : this.read(STORAGE_KEY, owner);
   }
 
-  private saveLastKnown(entries: PendingUpdate[]) {
-    this.write(LAST_KNOWN_KEY, entries);
-    this.lastKnown.set(byEntry(entries));
+  private setPending(pending: PendingUpdate[], owner: string) {
+    if (owner === this.owner()) this._pending.set(pending);
+    this.write(STORAGE_KEY, pending, owner);
+  }
+
+  private saveLastKnown(entries: PendingUpdate[], owner: string) {
+    this.write(LAST_KNOWN_KEY, entries, owner);
+    if (owner === this.owner()) this.lastKnown.set(byEntry(entries));
   }
 }

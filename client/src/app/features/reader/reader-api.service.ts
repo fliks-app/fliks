@@ -90,13 +90,14 @@ export class ReaderApiService {
   async saveProgress(t: ReaderTarget, p: ReaderProgress): Promise<void> {
     const saved = { mediaId: t.mediaId, mediaFileId: t.fileId, itemId: t.itemId, positionSeconds: 0, durationSeconds: 0, extra: { ...p } };
     if (!this.network.isOnline()) return void this.sync.queue(saved);
+    const owner = this.sync.owner();
     try {
       await firstValueFrom(
         this.http.put<void>(`/api/playback/media/${t.mediaId}/state`, { positionSeconds: 0, durationSeconds: 0, mediaFileId: t.fileId, itemId: t.itemId, sseConnectionId: this.sse.connectionId(), ...p }, { context: silent() }),
       );
-      this.sync.record(saved);
+      this.sync.record(saved, owner);
     } catch {
-      this.sync.queue(saved);
+      this.sync.queue(saved, owner);
     }
   }
 
@@ -104,10 +105,11 @@ export class ReaderApiService {
   saveProgressOnExit(t: ReaderTarget, p: ReaderProgress): void {
     const saved = { mediaId: t.mediaId, mediaFileId: t.fileId, itemId: t.itemId, positionSeconds: 0, durationSeconds: 0, extra: { ...p } };
     if (!this.network.isOnline()) return void this.sync.queue(saved);
+    const owner = this.sync.owner();
     const { url, init } = this.streaming.positionRequest(t.mediaId);
     fetch(url, { ...init, body: JSON.stringify({ positionSeconds: 0, durationSeconds: 0, mediaFileId: t.fileId, itemId: t.itemId, sseConnectionId: this.sse.connectionId(), ...p }) })
-      .then((r) => (r.ok ? this.sync.record(saved) : this.sync.queue(saved)))
-      .catch(() => this.sync.queue(saved));
+      .then((r) => (r.ok ? this.sync.record(saved, owner) : this.sync.queue(saved, owner)))
+      .catch(() => this.sync.queue(saved, owner));
   }
 
   /** The toolkit's own fetches: a stored resource of a downloaded book, else the network with the app's credentials. */

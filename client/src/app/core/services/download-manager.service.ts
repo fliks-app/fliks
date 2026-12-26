@@ -445,7 +445,13 @@ export class DownloadManagerService {
 
   /** Reruns a failed download from its metadata; the dead task is dropped first because its id lives in the daemon and any partial bundle. */
   async retryDownload(task: DownloadTask): Promise<DownloadTask> {
+    const owner = this.cache.scopeSuffix();
     await this.deleteDownload(task);
+    // Another account by now: the retry is not theirs to send.
+    if (this.cache.scopeSuffix() !== owner) {
+      this.cache.restore(owner, task);
+      return task;
+    }
     const again = task.book
       ? this.createBookDownload(bookTargetOf(task), { auto: task.auto })
       : this.createDownload(task.mediaFileId, task.quality, task.media?.title ?? '', task.episodeLabel, {
@@ -458,10 +464,11 @@ export class DownloadManagerService {
           auto: task.auto,
         });
     return again.catch((e) => {
-      // A refused retry keeps the row, with why, unless the new one already stands for it.
-      if (!this.cache.load().some((t) => t.mediaFileId === task.mediaFileId)) {
-        this.persistTask({ ...task, status: 'failed', progress: 0, sessionId: undefined, failure: failureOfError(e) as DownloadFailure });
-      }
+      const why = failureOfError(e);
+      // `network` and `session_lost` describe a transfer under way, not an ended one.
+      const failure = why === 'network' || why === 'session_lost' ? 'unknown' : why;
+      // A refused retry keeps the row, with why.
+      this.cache.restore(owner, { ...task, status: 'failed', progress: 0, sessionId: undefined, failure });
       throw e;
     });
   }
