@@ -1,27 +1,5 @@
-# Builds the Fliks ELECTRON DESKTOP client installers for all three desktop OSes:
-#   - Linux   → .deb     (ubuntu-latest)
-#   - macOS   → .dmg      (macos-latest)
-#   - Windows → Velopack Setup.exe (windows-latest): electron-builder --dir, then vpk
-#
-# This is the thin Electron client under desktop/ — NOT the SwiftUI menu-bar
-# server host under macos/, which has its own workflow (macos-server-dmg.yml).
-# Keep the two separate; they share nothing.
-#
-# Build = three units assembled by electron-builder:
-#   1. native C++ compositor addon (desktop/native) — node-gyp rebuild against
-#      the Electron 45 ABI, linked to libmpv + SDL3 + GL/EGL.
-#   2. esbuild main/preload bundle  (cd desktop && npm run build).
-#   3. the Angular client           (cd client && npm run build), staged into
-#      desktop/web so electron-builder ships it at resources/web.
-#   + a vendored self-contained libmpv into desktop/native/vendor per OS.
-#
-# mpv: every OS ships the build desktop/libmpv.lock pins (built by libmpv.yml).
-#
-# The native compositor addon (SDL3 + GL/EGL) is LINUX-ONLY by design — it is
-# the OSR self-compositor needed under Mutter/X11. macOS and Windows embed mpv
-# natively instead (--wid into a child NSView/HWND, see desktop/src/main/window/
-# backends), so they do NOT build the compositor. macOS builds the in-process
-# libmpv addon and Windows the small SMTC (media controls) addon.
+# Electron desktop installers (desktop/, unrelated to the macos/ server host): .deb, .dmg, Velopack Setup.exe.
+# libmpv is pinned by desktop/libmpv.lock; the native compositor addon is Linux-only (Mutter/X11).
 name: Desktop release
 
 on:

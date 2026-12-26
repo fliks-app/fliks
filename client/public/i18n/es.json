@@ -2722,7 +2722,6 @@
       "subtitle_providers": "Proveedores de subtítulos",
       "metadata": "Metadatos",
       "subtitles": "Subtítulos",
-      "schedulers": "Tareas programadas",
       "streaming": "Streaming",
       "engine": "Motor",
       "plugins": "Plugins",
@@ -3787,22 +3786,6 @@
       "translation_set_default": "Usar como predeterminado"
     },
     "schedulers": {
-      "title": "Tareas programadas",
-      "subtitle": "Visualización y activación manual de las tareas automáticas.",
-      "col_name": "Tarea",
-      "col_interval": "Intervalo",
-      "col_last_run": "Última ejecución",
-      "col_status": "Estado",
-      "col_next_run": "Próxima ejecución",
-      "trigger": "Activar manualmente",
-      "triggered": "Tarea {{ name }} activada.",
-      "never": "Nunca",
-      "status": {
-        "completed": "Terminado",
-        "running": "En curso",
-        "failed": "Fallido",
-        "queued": "En espera"
-      }
     },
     "subtitles": {
       "title": "Subtítulos",
@@ -6456,8 +6439,6 @@
       },
       "tab": {
         "active": "En curso y en espera",
-        "failures": "Fallos",
-        "finished": "Terminados",
         "encodes": "Codificaciones"
       },
       "library": "Biblioteca",
@@ -6482,7 +6463,6 @@
         "duration": "Duración",
         "state": "Estado",
         "error": "Error",
-        "codec": "Códec",
         "saved": "Ahorrado",
         "actions": "Acciones",
         "before": "Antes",
@@ -6500,8 +6480,6 @@
         "done": "Hecho",
         "cancelled": "Cancelado"
       },
-      "failures_empty": "Ningún fallo.",
-      "finished_empty": "Todavía no ha terminado ninguna optimización.",
       "restore": "Restaurar",
       "confirm_cancel_one": "¿Cancelar {{count}} trabajo?",
       "confirm_cancel_other": "¿Cancelar {{count}} trabajos?",

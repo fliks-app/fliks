@@ -43,7 +43,7 @@ function setup(tv = true, items?: ReturnType<typeof item>[]) {
   };
   TestBed.configureTestingModule({
     providers: [
-      { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => true } },
+      { provide: ServerVersionService, useValue: { supports: () => true } },
       provideZonelessChangeDetection(),
       provideRouter([]),
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),

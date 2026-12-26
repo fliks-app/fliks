@@ -2722,7 +2722,6 @@
       "subtitle_providers": "Fornecedores de legendas",
       "metadata": "Metadados",
       "subtitles": "Legendas",
-      "schedulers": "Tarefas agendadas",
       "streaming": "Streaming",
       "engine": "Motor",
       "plugins": "Plugins",
@@ -3787,22 +3786,6 @@
       "translation_set_default": "Usar como predefinição"
     },
     "schedulers": {
-      "title": "Tarefas agendadas",
-      "subtitle": "Visualização e acionamento manual das tarefas automáticas.",
-      "col_name": "Tarefa",
-      "col_interval": "Intervalo",
-      "col_last_run": "Última execução",
-      "col_status": "Estado",
-      "col_next_run": "Próxima execução",
-      "trigger": "Acionar manualmente",
-      "triggered": "Tarefa {{ name }} acionada.",
-      "never": "Nunca",
-      "status": {
-        "completed": "Concluído",
-        "running": "Em curso",
-        "failed": "Falhado",
-        "queued": "Pendente"
-      }
     },
     "subtitles": {
       "title": "Legendas",
@@ -6456,8 +6439,6 @@
       },
       "tab": {
         "active": "Em curso e em espera",
-        "failures": "Falhas",
-        "finished": "Terminados",
         "encodes": "Codificações"
       },
       "library": "Biblioteca",
@@ -6482,7 +6463,6 @@
         "duration": "Duração",
         "state": "Estado",
         "error": "Erro",
-        "codec": "Codec",
         "saved": "Poupado",
         "actions": "Ações",
         "before": "Antes",
@@ -6500,8 +6480,6 @@
         "done": "Concluído",
         "cancelled": "Cancelado"
       },
-      "failures_empty": "Nenhuma falha.",
-      "finished_empty": "Ainda nenhuma otimização terminou.",
       "restore": "Restaurar",
       "confirm_cancel_one": "Cancelar {{count}} trabalho?",
       "confirm_cancel_other": "Cancelar {{count}} trabalhos?",

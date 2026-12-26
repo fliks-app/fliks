@@ -124,11 +124,7 @@ export class AddDialogComponent {
   protected readonly albumMode = computed(() => this.kind() === 'album' && !this.req()?.recording && !this.req()?.recordings);
   /** Seasons of a series, volumes of a book series, or tracks of an album whose tracklist is known. */
   protected readonly picker = computed(() => this.hasSeasons() || this.seriesMode() || (this.albumMode() && (this.seasonsLoading() || this.seasons().length > 0)));
-  protected readonly showFollow = computed(
-    () =>
-      this.seriesMode() ||
-      (this.hasSeasons() && !this.req()?.followsNewSeasons && (this.requestsApi.addsByImport() || this.requestsApi.requestsFollowNewSeasons())),
-  );
+  protected readonly showFollow = computed(() => this.seriesMode() || (this.hasSeasons() && !this.req()?.followsNewSeasons));
   protected readonly locked = computed(() => !!this.req()?.profilesLocked);
   protected readonly qualityLocked = computed(() => this.locked() && this.req()?.lockedQualityProfileId != null);
   /** Folder and profile pickers are for who adds or manages; a member's request takes the library defaults. */
@@ -409,13 +405,15 @@ export class AddDialogComponent {
     const r = this.req();
     if (!r || !this.canSubmit()) return;
     this.busy.set(true);
-    const byImport = this.requestsApi.addsByImport() || r.kind === 'podcast';
+    const podcast = r.kind === 'podcast';
     try {
       let row: { status: FliksRequestStatus; mediaId: number | null };
       let collectionId: number | null = null;
       let skipped = 0;
-      if (byImport) row = { status: 'approved', mediaId: await this.importIt(r) };
-      else if (this.seriesMode()) {
+      if (podcast) {
+        const saved = await this.podcasts.add(r.provider, r.externalId, this.libraryId() ?? undefined);
+        row = { status: 'approved', mediaId: saved.id };
+      } else if (this.seriesMode()) {
         const created = await this.requestsApi.createSeries(this.seriesBody(r), true);
         collectionId = created.collectionId ?? null;
         skipped = created.skipped?.length ?? 0;
@@ -424,7 +422,7 @@ export class AddDialogComponent {
       const recordings = this.recordings(r);
       this.settled = true;
       rememberLibrary(r.kind, this.libraryId());
-      if (byImport) {
+      if (podcast) {
         this.toast.success(this.translate.instant('discover.import_success'));
       } else if (row.status !== 'pending') {
         this.toast.success(this.translate.instant('discover.request_approved'));
@@ -440,8 +438,8 @@ export class AddDialogComponent {
       this.done.emit({ status: row.status, mediaId: row.mediaId ?? null, ...(recordings ? { recordings } : {}) });
       if (row.status === 'pending') void this.push.askInContext('request');
     } catch (e) {
-      // The import routes keep the global error toast.
-      if (e instanceof HttpErrorResponse && !byImport) this.toast.error(extractMessage(e, this.translate));
+      // The podcast route keeps the global error toast.
+      if (e instanceof HttpErrorResponse && !podcast) this.toast.error(extractMessage(e, this.translate));
     } finally {
       this.busy.set(false);
     }
@@ -453,39 +451,6 @@ export class AddDialogComponent {
       ...(this.libraryId() != null ? { libraryId: this.libraryId()! } : {}),
       ...(this.folders().length > 1 && folderId != null ? { folderId } : {}),
     };
-  }
-
-  private async importIt(r: AddRequest): Promise<number | null> {
-    const place = this.place();
-    switch (r.kind) {
-      case 'book': {
-        const saved = await this.books.import({ type: 'book', provider: r.provider, externalId: r.externalId, wants: this.readyWants(), ...place });
-        return saved.id;
-      }
-      case 'album': {
-        if (r.recording) {
-          const w = await this.music.wantRecording({ provider: r.provider, externalId: r.recording.externalId, albumExternalId: r.externalId, wants: this.audioWants(), ...place });
-          return w.mediaId;
-        }
-        const monitoredRecordings = this.recordings(r);
-        return (await this.music.importAlbum({ provider: r.provider, externalId: r.externalId, wants: this.audioWants(), ...place, ...(monitoredRecordings ? { monitoredRecordings } : {}) })).id;
-      }
-      case 'podcast':
-        return (await this.podcasts.add(r.provider, r.externalId, this.libraryId() ?? undefined)).id;
-      default: {
-        const saved = await this.metadata.importMedia({
-          type: r.kind,
-          provider: r.provider,
-          externalId: r.externalId,
-          qualityProfileId: this.qualityId()!,
-          languageProfileId: this.languageId() ?? undefined,
-          ...place,
-          ...(this.hasSeasons() && !this.seasonsFailed() ? { monitoredSeasons: [...this.selectedSeasons()].sort((a, b) => a - b) } : {}),
-          ...(kindOf(r.kind).hasSeasons ? { monitorNewSeasons: this.followNewSeasons() } : {}),
-        });
-        return saved.id;
-      }
-    }
   }
 
   /** The tracks the add names: the one asked for, or the picked ones; none for the whole album, tracks without a recording included. */

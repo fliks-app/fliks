@@ -132,7 +132,6 @@ export class OptimizeService {
     return firstValueFrom(this.http.get<OptimizeJobDetail>(`/api/optimize/jobs/${id}`));
   }
 
-  // The encode routes need SERVER_SINCE.optimizeEncodes; the Optimize page checks it.
   encodes(page: number, limit: number) {
     return firstValueFrom(
       this.http.get<{ data: EncodeRow[]; total: number }>('/api/optimize/encodes', {
@@ -147,10 +146,6 @@ export class OptimizeService {
 
   restoreEncode(id: number) {
     return firstValueFrom(this.http.post<void>(`/api/optimize/encodes/${id}/restore`, {}));
-  }
-
-  restore(id: number) {
-    return firstValueFrom(this.http.post<void>(`/api/optimize/jobs/${id}/restore`, {}));
   }
 
   settings() {

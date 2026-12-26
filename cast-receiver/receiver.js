@@ -1,19 +1,6 @@
 /* eslint-disable no-undef */
-/**
- * Fliks Cast Receiver — minimal CAF receiver bootstrap.
- *
- * The receiver is a thin shell:
- *   1. CAF SDK runs the player. `useShakaForHls` switches HLS playback to
- *      Shaka — the same engine the Fliks web/Android paths use.
- *   2. We hook LOAD to apply Fliks-specific defaults (subtitle styling,
- *      idle splash toggling) and forward whatever the sender sent.
- *   3. customData carries what the standard MediaInformation lacks: the EDL, session and
- *      playback ids, cues, mixes and the party state (see README, customData contract).
- *
- * Hosted at static URLs registered once in Cast Console (release and staging); users
- * never touch this code, their NAS just answers the stream URLs the
- * sender hands to the receiver.
- */
+/** Thin CAF receiver: Shaka plays HLS, customData carries what MediaInformation lacks (see README).
+ *  Hosted at static URLs registered once in Cast Console (release and staging). */
 
 const context = cast.framework.CastReceiverContext.getInstance();
 const playerManager = context.getPlayerManager();
@@ -649,16 +636,8 @@ playerManager.setMessageInterceptor(
 );
 
 // --- Capability probe protocol ------------------------------------------
-//
-// Sender sends `{type:'probe'}` on the caps namespace and we reply with
-// the list of audio/video codecs MediaSource actually accepts on this
-// device. Lets the sender build an accurate device profile per-receiver:
-// e.g. a Cast 2 reports AAC-only via MSE even though its hardware decodes
-// AC-3 over HDMI passthrough — the sender needs the truthful MSE list,
-// otherwise Shaka rejects the segment at chunk-demuxer append.
-//
-// Result is cached sender-side keyed on the device's friendly name, so
-// only the first cast to a new device pays the probe round-trip.
+// The sender gets what MSE really accepts, not what the hardware decodes (a Cast 2 is AAC-only in MSE),
+// else Shaka rejects the segment on append. It caches the reply per device name.
 const CAPS_NAMESPACE = 'urn:x-cast:app.fliks.caps';
 const CAPS_AUDIO = [
   { codec: 'mp4a.40.2',       label: 'aac' },
@@ -1289,23 +1268,8 @@ context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
 });
 
 // --- Boot ---------------------------------------------------------------
-//
-// `useShakaForHls: true` makes CAF use Shaka for HLS — the same engine
-// the Fliks web/Android paths use, so all three clients share buffering
-// and ABR behaviour.
-//
-// The CAF idle timeout stays on: once the media ends the receiver closes instead of
-// leaving the splash on the TV forever (a sender's next LOAD arrives within seconds).
-// `autoResumeDuration: 5` starts/resumes playback on 5s of buffered media
-// (default 10) — snappier resume after a seek or transient stall.
-// `supportedCommands` is set explicitly so the sender's transport
-// controls (play/pause/seek/skip-ad) are all advertised.
-//
-// Shaka's own buffering / retry knobs are left at their CAF defaults:
-// Google's official guidance for `useShakaForHls` is "the default values
-// set by the Web Receiver SDK are the recommended values", and the
-// defaults are calibrated against the per-device MediaSource quotas that
-// no override can lift.
+// Idle timeout stays on so the receiver closes after the media ends. Shaka buffer/retry knobs keep CAF
+// defaults, as Google advises: they are tuned to per-device MediaSource quotas.
 
 const options = new cast.framework.CastReceiverOptions();
 options.useShakaForHls = true;

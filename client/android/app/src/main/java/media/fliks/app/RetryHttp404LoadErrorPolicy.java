@@ -7,26 +7,8 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 
-/**
- * Custom LoadErrorHandlingPolicy that retries transient HTTP error
- * responses instead of treating them as terminal failures.
- *
- * Media3's default policy returns {@code C.TIME_UNSET} (= "give up")
- * on 403 / 404 / 410 / 416 / 500 / 503 response codes — designed for
- * static CDN-served content where these statuses are stable. Our
- * streaming pipeline serves segments from a live ffmpeg transcode
- * session, so a 404 in the first seconds after a quality switch is a
- * transient race condition (segment file not yet written) — the very
- * next request would succeed. The default policy fails the playback
- * before ffmpeg gets a chance to catch up.
- *
- * Override the retry decision: for the response codes the default
- * marks as terminal, return a backoff delay (1s, 2s, 4s, 8s, …)
- * capped by {@link DefaultLoadErrorHandlingPolicy#DEFAULT_TRACK_EXCLUSION_MS}.
- * Combined with a higher {@code minimumLoadableRetryCount}, the
- * loader keeps probing for ~10s before surfacing the error — long
- * enough to absorb the ffmpeg cold-start.
- */
+/** Media3 treats 403/404/410/416/500/503 as final, but a live transcode 404s until the segment
+ *  is written, so those are retried with backoff. */
 @OptIn(markerClass = UnstableApi.class)
 public class RetryHttp404LoadErrorPolicy extends DefaultLoadErrorHandlingPolicy {
 

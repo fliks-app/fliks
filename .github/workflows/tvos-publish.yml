@@ -1,26 +1,5 @@
-# Builds a signed IPA of the Fliks tvOS app and uploads it to App Store
-# Connect on every release tag (`v*` produced by release-please) plus on
-# manual `workflow_dispatch`. The build lands in TestFlight after Apple's
-# processing (~10-30 min); a stable release tag then submits it for App
-# Review (`submit-for-review`).
-#
-# Marketing version comes from `appletv/project.yml`, which release-please
-# bumps along with the other clients, so the tag and the uploaded build always
-# agree. Build number comes from `git rev-list --count HEAD`, shared with the
-# iOS workflow — Apple rejects a build number it has already seen, and a
-# commit count only ever grows.
-#
-# Uses the same secrets as the iOS workflow (an Apple Distribution certificate
-# covers every platform of the team):
-#   - APPSTORE_API_KEY_ID / APPSTORE_API_ISSUER_ID / APPSTORE_API_KEY_P8_BASE64
-#   - IOS_DIST_CERT_P12_BASE64 / IOS_DIST_CERT_PASSWORD
-#   - APPLE_TEAM_ID
-#
-# One-shot setup outside this repo: add the tvOS platform to the existing
-# `media.fliks.app` record in App Store Connect — same bundle id as the iOS
-# client, which is what keeps both under one app listing.
-#
-# The simulator tests of a pull request run in ci.yml (`tvos`), a job `ci-ok` waits for.
+# tvOS IPA to App Store Connect on `v*` tags and dispatch; stable tags are also submitted for review.
+# Build number is the commit count, shared with iOS (Apple rejects reuse). Secrets and setup: store/README.md.
 name: Publish tvOS to App Store Connect
 
 on:

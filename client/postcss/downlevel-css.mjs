@@ -1,25 +1,5 @@
-/**
- * Run the TV downlevel pipeline over a Tailwind-emitted stylesheet
- * (Tizen package, and the webOS legacy stylesheet).
- *
- * Tizen 6.5 / webOS 6 ship Chromium ~85, which predates:
- *  - cascade layers (Chrome 99)
- *  - `:is()` / `:where()` (88)
- *  - `:has()` (105)
- *  - `:focus-visible` (86)
- *  - logical properties / `inset:` shorthand (87)
- *  - `oklch()` / `oklab()` / `color-mix()` (111)
- *  - container queries / `cq*` units (105)
- *  - `@starting-style` (117)
- *  - `text-wrap: balance` (114)
- *
- * Any unrecognised token discards the surrounding declaration or rule,
- * which on Tailwind v4 + daisyUI cascades into "no CSS at all". The
- * pipeline below produces a fallback variant alongside the modern syntax
- * for properties that can be polyfilled, and strips the rest.
- *
- * Pipeline order matters: see comments inline.
- */
+// TV downlevel pass: Tizen 6.5 / webOS 6 run Chromium ~85 (no cascade layers, `:has`, `oklch()`, etc.).
+// One unknown token drops its whole rule, so the pipeline adds fallbacks or strips it.
 import postcss from 'postcss';
 import presetEnv from 'postcss-preset-env';
 import { createRequire } from 'node:module';

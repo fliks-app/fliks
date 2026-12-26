@@ -1,12 +1,5 @@
-// fliks_compositor — native single-window GL compositor (Electron+mpv, Option C).
-//
-// One SDL3/GL window. mpv (self-contained libmpv, plain dlopen — FFmpeg
-// statically linked + symbols hidden, so no clash with Electron's libffmpeg)
-// renders video via the RENDER API into a GL FBO; the Electron OSR UI bitmap is
-// uploaded to a GL texture; both are composited (video then UI, premult-alpha)
-// into the window. Three threads: Node/main (N-API), render (GL ctx), and mpv
-// event poll. mpv FBO + OSR UI are both top-down → flipped in-shader (mpv's
-// FLIP_Y param is unsupported); UI is BGRA → swizzled.
+// One SDL3/GL window: mpv's render API draws into an FBO, Electron's OSR UI is composited over it.
+// Both are top-down and the UI is BGRA: flipped and swizzled in-shader (mpv's FLIP_Y is unsupported).
 #define _GNU_SOURCE 1
 #include <napi.h>
 

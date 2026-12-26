@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/**
- * Bundle the Angular Tizen build into a `.wgt` (unsigned).
- *
- * - Reads `dist/client/browser/` (Angular build output).
- * - Adds `tizen/config.xml` + `tizen/icon.png` at the package root.
- * - Zips into `dist/Fliks-<version>.wgt`.
- *
- * Output is a sideloadable widget for Tizen TVs in developer mode. For
- * Smart Hub publication, hand it to `tizen package -t wgt -s <profile>`
- * with a Samsung-issued distributor profile.
- */
+/** Stages the Angular Tizen build into an unsigned `.wgt` (sideload in developer mode).
+ *  Store publication signs it with `tizen package` and a Samsung profile, see README.md. */
 import { readFileSync, writeFileSync, readdirSync, existsSync, copyFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -47,17 +38,8 @@ for (const f of stylesFiles) {
 }
 console.log('[tizen] CSS downlevel guard passed');
 
-// Force the stylesheet `<link>` to load synchronously (render-blocking).
-// Angular's build pipeline emits the lazy pattern
-// `<link rel="stylesheet" href="X" media="print" onload="this.media='all'">`
-// for non-blocking critical-CSS extraction on the web. On Tizen file:// it
-// breaks: the actual fetch fires AFTER `Angular.bootstrap()` calls
-// `router.navigateByUrl()`, by which time the page URL has shifted to
-// `file:///<route>`. Resolving the relative href against the new URL
-// (combined with `<base href="./">`) lands at a non-existent path, the
-// fetch 404s, `onload` never fires, the stylesheet stays in `media="print"`,
-// and the page renders unstyled. Stripping `media`/`onload` makes the link
-// render-blocking — fetched and applied BEFORE the SPA boots.
+// On file:// the lazy `media="print" onload` stylesheet is fetched after the router moved the URL,
+// 404s and leaves the page unstyled: make it render-blocking.
 {
   const indexPath = resolve(stage, 'index.html');
   if (existsSync(indexPath)) {

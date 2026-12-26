@@ -1,24 +1,5 @@
-# Builds and publishes the Fliks Docker image to GHCR on:
-#   - every release tag `v*`           → semver tags (1.2.3, 1.2, 1, latest)
-#   - every push to main               → `main` tag for downstream tests, reporting
-#                                        `<next minor>.0-dev.<run>`
-#   - manual workflow_dispatch         → `manual-<sha>` tag, ad-hoc rebuilds
-#
-# Build topology:
-#   - Releases (`v*` tag) and `main` pushes: matrix on linux/amd64 +
-#     linux/arm64, each on its native runner (no QEMU emulation). Two
-#     parallel single-arch builds → merge job combines digests into one
-#     multi-arch manifest.
-#   - workflow_dispatch (test images): amd64 only — most ad-hoc test
-#     deployments are TrueNAS SCALE / generic x86 servers, and an arm64
-#     build under emulation used to add ~3 min per iteration. The matrix
-#     degenerates to one element; the merge job still runs and creates a
-#     single-platform manifest with the requested tag.
-#
-# First push leaves the package private — flip it to Public once via
-# https://github.com/orgs/fliks-app/packages → fliks → settings →
-# Change visibility. After that, TrueNAS users (and anyone else) can
-# `docker pull ghcr.io/fliks-app/fliks:<version>` without auth.
+# Fliks image to GHCR: `v*` tags and main (amd64 + arm64), dispatch (amd64 only, custom tag).
+# A new GHCR package starts private: set it Public once (org packages > fliks > settings > visibility).
 name: Publish Docker image
 
 on:

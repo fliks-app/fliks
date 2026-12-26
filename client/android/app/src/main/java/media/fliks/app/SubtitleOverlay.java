@@ -24,20 +24,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Owns the two on-screen subtitle layers for the native player:
- *
- * <ul>
- *   <li>{@code subtitleView} — ExoPlayer's {@link SubtitleView} for text cues,
- *       full-screen and bottom-anchored.</li>
- *   <li>{@code imageView} — our own {@link ImageView} for bitmap cues
- *       (PGS/VOBSUB), which {@link SubtitleView} stretches and squishes. Sized
- *       per-cue and pinned to the bottom of the screen.</li>
- * </ul>
- *
- * Text cues keep their default rendering; only bitmap cues go through the
- * custom sizing path.
- */
+/** Text cues use ExoPlayer's SubtitleView; bitmap cues (PGS/VOBSUB) get their own ImageView,
+ *  because SubtitleView stretches them. */
 @OptIn(markerClass = UnstableApi.class)
 class SubtitleOverlay {
     private SubtitleView subtitleView;

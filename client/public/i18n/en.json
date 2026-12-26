@@ -2721,7 +2721,6 @@
       "auto_approval": "Auto-approval",
       "subtitle_providers": "Subtitle providers",
       "subtitles": "Subtitles",
-      "schedulers": "Scheduled tasks",
       "streaming": "Streaming",
       "engine": "Engine",
       "plugins": "Plugins",
@@ -3769,22 +3768,6 @@
       "translation_set_default": "Use as default"
     },
     "schedulers": {
-      "title": "Scheduled tasks",
-      "subtitle": "View and manually trigger automatic tasks.",
-      "col_name": "Task",
-      "col_interval": "Interval",
-      "col_last_run": "Last run",
-      "col_status": "Status",
-      "col_next_run": "Next run",
-      "trigger": "Trigger manually",
-      "triggered": "Task {{ name }} triggered.",
-      "never": "Never",
-      "status": {
-        "completed": "Completed",
-        "running": "Running",
-        "failed": "Failed",
-        "queued": "Queued"
-      }
     },
     "subtitles": {
       "title": "Subtitles",
@@ -6456,9 +6439,7 @@
       },
       "tab": {
         "encodes": "Encodes",
-        "active": "Running and waiting",
-        "failures": "Failures",
-        "finished": "Finished"
+        "active": "Running and waiting"
       },
       "library": "Library",
       "all_libraries": "All libraries",
@@ -6482,7 +6463,6 @@
         "duration": "Duration",
         "state": "State",
         "error": "Error",
-        "codec": "Codec",
         "saved": "Saved",
         "actions": "Actions",
         "before": "Before",
@@ -6502,8 +6482,6 @@
       },
       "encodes_empty": "No encode yet.",
       "more": "Show more",
-      "failures_empty": "No failure.",
-      "finished_empty": "No optimization finished yet.",
       "restore": "Restore",
       "confirm_cancel_one": "Cancel {{count}} job?",
       "confirm_cancel_other": "Cancel {{count}} jobs?",

@@ -430,23 +430,4 @@ export class MetadataService {
       this.http.get<MetadataDetails>(`/api/metadata/${provider}/${segment}/${encodeURIComponent(externalId)}`, { context }),
     );
   }
-
-  /** Provider-aware import */
-  importMedia(opts: {
-    type: MediaType;
-    externalId: string;
-    provider: string;
-    qualityProfileId: number;
-    languageProfileId?: number;
-    libraryId?: number;
-    /** One of the library's folders; omitted means its default one. */
-    folderId?: number;
-    /** Series only: seasons to monitor. Omitted monitors every season but the
-     *  specials. */
-    monitoredSeasons?: number[];
-    /** Series only: whether a season announced later starts monitored. */
-    monitorNewSeasons?: boolean;
-  }) {
-    return firstValueFrom(this.http.post<Media>('/api/media/import', opts));
-  }
 }

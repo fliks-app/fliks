@@ -2722,7 +2722,6 @@
       "subtitle_providers": "Untertitel-Anbieter",
       "metadata": "Metadaten",
       "subtitles": "Untertitel",
-      "schedulers": "Geplante Aufgaben",
       "streaming": "Streaming",
       "engine": "Engine",
       "plugins": "Plugins",
@@ -3787,22 +3786,6 @@
       "translation_set_default": "Als Standard verwenden"
     },
     "schedulers": {
-      "title": "Geplante Aufgaben",
-      "subtitle": "Anzeige und manuelles Auslösen der automatischen Aufgaben.",
-      "col_name": "Aufgabe",
-      "col_interval": "Intervall",
-      "col_last_run": "Letzte Ausführung",
-      "col_status": "Status",
-      "col_next_run": "Nächste Ausführung",
-      "trigger": "Manuell auslösen",
-      "triggered": "Aufgabe {{ name }} ausgelöst.",
-      "never": "Nie",
-      "status": {
-        "completed": "Abgeschlossen",
-        "running": "Läuft",
-        "failed": "Fehlgeschlagen",
-        "queued": "Ausstehend"
-      }
     },
     "subtitles": {
       "title": "Untertitel",
@@ -6456,8 +6439,6 @@
       },
       "tab": {
         "active": "Laufend und wartend",
-        "failures": "Fehler",
-        "finished": "Abgeschlossen",
         "encodes": "Encodes"
       },
       "library": "Bibliothek",
@@ -6482,7 +6463,6 @@
         "duration": "Dauer",
         "state": "Status",
         "error": "Fehler",
-        "codec": "Codec",
         "saved": "Eingespart",
         "actions": "Aktionen",
         "before": "Vorher",
@@ -6500,8 +6480,6 @@
         "done": "Fertig",
         "cancelled": "Abgebrochen"
       },
-      "failures_empty": "Keine Fehler.",
-      "finished_empty": "Noch keine Optimierung abgeschlossen.",
       "restore": "Wiederherstellen",
       "confirm_cancel_one": "{{count}} Auftrag abbrechen?",
       "confirm_cancel_other": "{{count}} Aufträge abbrechen?",

@@ -1,35 +1,5 @@
-# Builds a signed AAB of the Fliks Android client and sends it to the
-# Play Store production track for review on every stable release tag
-# (`v*` produced by release-please), or to the track a manual
-# `workflow_dispatch` names. Google publishes it once approved.
-#
-# On tag builds it also assembles a signed APK and attaches it to the
-# GitHub release (release-please created it for the tag) as
-# `Fliks-<version>.apk`, for direct sideloading outside the Play Store (the
-# `sideload` build type, the only one with the in-app updater), next to
-# `android-version.json` (AGP's output metadata), which F-Droid's update
-# check reads from the latest release.
-#
-# To backfill the APK on an already-published release, run the workflow
-# via `workflow_dispatch` with the `apk_tag` input (e.g. `v1.8.0`): it
-# checks out that tag, builds + attaches the signed APK, and skips the
-# Play Store upload entirely.
-#
-# To (re)publish to the Amazon Appstore only (e.g. after a Play Store-only
-# failure, or to retry without rebuilding), dispatch with `amazon_tag` set:
-# it downloads that tag's already-attached APK and skips the Android build.
-# A tag that lands while Amazon still reviews the previous release is skipped
-# with a warning (the next tag ships); an `amazon_tag` dispatch then fails.
-#
-# Required repo secrets (one-shot setup, see
-# `plans/play-store-automation.plan.md`):
-#   - ANDROID_UPLOAD_KEYSTORE_BASE64
-#   - ANDROID_UPLOAD_KEYSTORE_PASSWORD
-#   - ANDROID_UPLOAD_KEY_ALIAS
-#   - ANDROID_UPLOAD_KEY_PASSWORD
-#   - ANDROID_GOOGLE_SERVICES_JSON_BASE64 (optional: without it the build has no push)
-#   - PLAY_STORE_SERVICE_ACCOUNT_JSON
-#   - AMAZON_APPSTORE_CLIENT_ID, AMAZON_APPSTORE_CLIENT_SECRET, AMAZON_APPSTORE_APP_ID
+# Android: AAB to Play Store, on `v*` tags also the sideload APK on the GitHub release and Amazon Appstore.
+# Dispatch inputs cover backfills; secrets and release behaviour: store/README.md.
 name: Publish Android to Stores
 
 on:

@@ -17,7 +17,7 @@ describe('RequestsService series requests', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => false, supportsWhenKnown: async () => false } },
+        { provide: ServerVersionService, useValue: { supports: () => false, supportsWhenKnown: async () => false } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
         { provide: StorageScopeService, useValue: { scope: signal('a') } },
       ],
@@ -46,7 +46,7 @@ describe('RequestsService series requests', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ServerVersionService, useValue: { requestAdds: () => true, supports: () => false, supportsWhenKnown: async () => false } },
+        { provide: ServerVersionService, useValue: { supports: () => false, supportsWhenKnown: async () => false } },
         { provide: AuthService, useValue: { hasPermission: () => true } },
         { provide: StorageScopeService, useValue: { scope: signal('a') } },
       ],
@@ -82,17 +82,15 @@ describe('RequestsService series requests', () => {
   });
 
   it.each([
-    [['requests.create'], true, true, true],
-    [['media.create'], true, true, true],
-    [['media.create'], false, true, false],
-    [['requests.create'], true, false, false],
-  ])('knows series requests for %s (request adds %s, series since %s): %s', (perms, requestAdds, since, expected) => {
+    [['requests.create'], true, true],
+    [['requests.create'], false, false],
+  ])('knows series requests for %s (series since %s): %s', (perms, since, expected) => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ServerVersionService, useValue: { requestAdds: () => requestAdds, supports: () => since, supportsWhenKnown: async () => false } },
+        { provide: ServerVersionService, useValue: { supports: () => since, supportsWhenKnown: async () => false } },
         { provide: AuthService, useValue: { hasPermission: (p: string) => perms.includes(p) } },
         { provide: StorageScopeService, useValue: { scope: signal('a') } },
       ],

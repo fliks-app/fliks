@@ -26,6 +26,7 @@ import { bestTrailerKey } from '../../../../shared/utils/trailer.util';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
 import { KIND_REGISTRY, mediaDetailLink, kindOf } from '../../../../core/media-kinds';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
+import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
 
 /** The add preview of a movie or a series: its facts, seasons and cast, and Add, Request or the manager's pending requests. */
 @Component({
@@ -107,7 +108,6 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
    *  an import would bypass a pending request, so approving it is the way in there. */
   readonly showAdd = computed(() => {
     if (!this.auto()) return false;
-    if (this.requestsApi.addsByImport()) return this.pending.rows().length === 0;
     const s = this.titleState();
     return !s?.requested || (s.pendingRequestIds?.length ?? 0) > 0;
   });

@@ -2722,7 +2722,6 @@
       "subtitle_providers": "Fournisseurs de sous-titres",
       "metadata": "Métadonnées",
       "subtitles": "Sous-titres",
-      "schedulers": "Tâches planifiées",
       "streaming": "Streaming",
       "engine": "Moteur",
       "plugins": "Plugins",
@@ -3787,22 +3786,6 @@
       "translation_set_default": "Utiliser par défaut"
     },
     "schedulers": {
-      "title": "Tâches planifiées",
-      "subtitle": "Visualisation et déclenchement manuel des tâches automatiques.",
-      "col_name": "Tâche",
-      "col_interval": "Intervalle",
-      "col_last_run": "Dernière exécution",
-      "col_status": "Statut",
-      "col_next_run": "Prochaine exécution",
-      "trigger": "Déclencher manuellement",
-      "triggered": "Tâche {{ name }} déclenchée.",
-      "never": "Jamais",
-      "status": {
-        "completed": "Terminé",
-        "running": "En cours",
-        "failed": "Échoué",
-        "queued": "En attente"
-      }
     },
     "subtitles": {
       "title": "Sous-titres",
@@ -6456,9 +6439,7 @@
       },
       "tab": {
         "encodes": "Encodages",
-        "active": "En cours et en attente",
-        "failures": "Échecs",
-        "finished": "Terminés"
+        "active": "En cours et en attente"
       },
       "library": "Bibliothèque",
       "all_libraries": "Toutes les bibliothèques",
@@ -6482,7 +6463,6 @@
         "duration": "Durée",
         "state": "État",
         "error": "Erreur",
-        "codec": "Codec",
         "saved": "Gagné",
         "actions": "Actions",
         "before": "Avant",
@@ -6502,8 +6482,6 @@
       },
       "encodes_empty": "Aucun encodage pour l'instant.",
       "more": "Voir plus",
-      "failures_empty": "Aucun échec.",
-      "finished_empty": "Aucune optimisation terminée pour l'instant.",
       "restore": "Restaurer",
       "confirm_cancel_one": "Annuler {{count}} tâche ?",
       "confirm_cancel_other": "Annuler {{count}} tâches ?",

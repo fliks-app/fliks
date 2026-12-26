@@ -671,8 +671,7 @@ export const routes: Routes = [
           },
           {
             path: 'schedulers',
-            canActivate: [() => !inject(ServerVersionService).supports(SERVER_SINCE.tasks) || inject(Router).createUrlTree(['/admin/activity'], { queryParams: { tab: 'planned' } })],
-            loadComponent: () => import('./features/settings/schedulers/schedulers').then((m) => m.SchedulersComponent),
+            redirectTo: () => inject(Router).createUrlTree(['/admin/activity'], { queryParams: { tab: 'planned' } }),
           },
           { path: 'auto-approval', loadComponent: () => import('./features/settings/auto-approval/auto-approval').then((m) => m.AutoApprovalSettingsComponent) },
           { path: 'email', loadComponent: () => import('./features/settings/email/email').then((m) => m.EmailSettingsComponent) },

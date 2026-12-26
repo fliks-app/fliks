@@ -62,8 +62,7 @@ export class CardActionsPanelComponent {
   /** Compact under the ⋯ button; about the card's width under a figure. */
   readonly width = computed(() => {
     const anchor = this.service.anchor();
-    // Wider than a card menu used to need: the rows now include submenu parents
-    // and longer labels, and a wrapped row reads badly.
+    // 280px floor: narrower wraps submenu parents and long labels, which reads badly.
     if (this.service.placement() !== 'card' || !anchor) return 280;
     return Math.min(340, Math.max(280, anchor.getBoundingClientRect().width));
   });

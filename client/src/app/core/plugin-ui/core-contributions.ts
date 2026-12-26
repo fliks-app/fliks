@@ -110,7 +110,6 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   {
     labelKey: 'admin.section_advanced',
     items: [
-      { id: 'core.schedulers', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.schedulers', when: [not(since('tasks'))], action: { kind: 'route', path: '/admin/settings/schedulers' } },
       { id: 'core.streaming', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.streaming', action: { kind: 'route', path: '/admin/settings/streaming' } },
       { id: 'core.engine', slot: 'settings.page', weight: 250, labelKey: 'settings.nav.engine', action: { kind: 'route', path: '/admin/settings/engine' } },
       { id: 'core.api_keys', slot: 'settings.page', weight: 260, labelKey: 'settings.nav.api_keys', when: ['hasPermission:manage:all', since('apiKeys')], action: { kind: 'route', path: '/admin/settings/api-keys' } },

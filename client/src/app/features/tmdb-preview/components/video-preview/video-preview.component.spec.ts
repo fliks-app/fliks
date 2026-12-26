@@ -62,7 +62,7 @@ function createHarness(allowed: string[] = []) {
       { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
       {
         provide: RequestsService,
-        useValue: { approve, update, decline, list, getTitleState, canAdd: signal(allowed.includes('requests.create')), autoKinds: signal(new Set()), addsByImport: signal(false) },
+        useValue: { approve, update, decline, list, getTitleState, canAdd: signal(allowed.includes('requests.create')), autoKinds: signal(new Set()) },
       },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => false } },

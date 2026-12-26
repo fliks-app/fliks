@@ -1,27 +1,6 @@
 #!/usr/bin/env bash
-#
-# Build desktop/native/vendor/libmpv.so.2 — the runtime libmpv for the Linux
-# desktop client. Counterpart of build-libmpv-mac.sh (keep the pins in step).
-#
-# The build itself is mpv-build, the mpv project's own out-of-tree builder.
-# Two constraints drive what we ask of it:
-#   • FFmpeg is linked statically with its symbols hidden. Electron ships its own
-#     libffmpeg.so; a libmpv that resolves av_* through the process would bind to
-#     Chromium's networkless build ("Protocol not found" on every https stream).
-#   • Everything whose soname churns between distro releases (libass, libplacebo,
-#     libunibreak) is linked statically too, and the features that dragged in the
-#     rest (bluray, rubberband, drm/wayland EDID) are off. What stays dynamic is
-#     the stable base only: glibc, X11/GL, libva/libdrm, GnuTLS, freetype,
-#     fribidi, harfbuzz, alsa, pulse.
-#
-# Builds in a container, so the host needs nothing but docker. The base image
-# sets the glibc floor every user of the .deb / AppImage then needs, which is why
-# it is an LTS rather than the newest release; everything that matters is built
-# from source on top of it.
-#
-# Usage:
-#   desktop/scripts/build-libmpv-linux.sh
-#   BASE=ubuntu:22.04 desktop/scripts/build-libmpv-linux.sh   # lower the floor
+# Builds vendor/libmpv.so.2 in docker, FFmpeg symbols hidden (Electron's libffmpeg clashes); see desktop/CLAUDE.md.
+# BASE (default ubuntu:24.04) sets the glibc floor. Keep the pins in step with build-libmpv-mac.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
