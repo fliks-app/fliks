@@ -87,6 +87,11 @@ async fn creates_starts_and_reopens_a_private_database() {
         .await
         .unwrap();
     assert_eq!(buffers, "16MB", "the options win over the file");
+    let locks: String = sqlx::query_scalar("SHOW max_locks_per_transaction")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(locks, "256", "a restore fits in one transaction");
     sqlx::query("CREATE TABLE kept (id int)")
         .execute(&mut db)
         .await

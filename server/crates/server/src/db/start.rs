@@ -164,6 +164,8 @@ impl Start {
         // Loopback TCP is the only way in, whatever socket folder the build defaults to.
         #[cfg(unix)]
         options.push_str(" -c unix_socket_directories=''");
+        // A restore drops and replays every table in one transaction: the default 64 is nearly full.
+        options.push_str(" -c max_locks_per_transaction=256");
         options = format!("{options} {} {last}", self.options);
         let log = self.dir.join("log").join("postgres.log");
         let mut c = self.tool("pg_ctl");

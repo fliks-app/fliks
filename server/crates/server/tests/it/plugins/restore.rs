@@ -582,3 +582,38 @@ async fn an_orphaned_schema_round_trips() {
     h.finish().await;
     s.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_database_error_after_the_core_pass_still_answers_with_the_plugin() {
+    if !tools() {
+        return;
+    }
+    let Some((s, h)) = install("rstrerr").await else {
+        return;
+    };
+    let cfg = config_for(&s.url, &s.name);
+    // Disabling the plugin that did not come back fails once the core is committed.
+    sqlx::raw_sql(
+        "CREATE FUNCTION rstr_block() RETURNS trigger LANGUAGE plpgsql AS
+           $$ BEGIN RAISE EXCEPTION 'blocked'; END $$;
+         CREATE TRIGGER rstr_block BEFORE UPDATE ON plugin_packages
+           FOR EACH ROW EXECUTE FUNCTION rstr_block()",
+    )
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    script(&h, SETUP, "0100_setup").await;
+    let made = backup::create(&cfg, &s.pool, &backup::dir()).await.unwrap();
+    let role = fliks_server::plugins::db::role(&s.oid().await, "fliks.fixture");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER ROLE \"{role}\" SET fliks.break = 'on'"
+    )))
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    let out = restored(&h, &s, &made.filename).await;
+    assert_eq!(out.plugins_not_restored.len(), 1, "{out:?}");
+    assert_eq!(out.plugins_not_restored[0].schema, SCHEMA);
+    h.finish().await;
+    s.finish().await;
+}
