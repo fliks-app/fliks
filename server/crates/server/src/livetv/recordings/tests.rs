@@ -635,6 +635,29 @@ async fn a_restriction_marks_a_group_sql_would_fold_differently(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_restriction_marks_a_group_the_database_lower_cases_to_it(pool: PgPool) {
+    let w = world(pool).await;
+    sqlx::query(r#"UPDATE livetv_channels SET "groupName" = $1 WHERE id = $2"#)
+        .bind("D\u{130}Z\u{130}")
+        .bind(w.a)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"INSERT INTO livetv_group_access ("userId", "groupName") VALUES ($1, 'dizi')"#)
+        .bind(w.uid)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    let starts = w.programme("a", 60, 30, "Show").await;
+    let id = w.record(w.a, starts).await;
+    set(&w.c.pool, "livetv_restricted_groups", r#"["dizi"]"#).await;
+    let lib = w.library.to_string();
+    set(&w.c.pool, "livetv_recording_restricted_library", &lib).await;
+    schedule::sweep(&w.c.st).await;
+    assert!(w.row(id).await.restricted);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_cut_connection_is_resumed_with_fresh_upstreams(pool: PgPool) {
     let w = world(pool).await;
     let id = w.running().await;

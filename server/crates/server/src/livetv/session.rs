@@ -1,7 +1,7 @@
 //! The host's side of live TV (`livetv-sessions.md`): viewers and capacity holds over the engine's live
 //! runtime, the three session routes, the engine events and the resolver's `live` purpose.
 use super::{
-    channels::{denied_for, not_found},
+    channels::{denied_for, not_denied, not_found},
     dto::Body,
     net::DEFAULT_USER_AGENT,
 };
@@ -692,11 +692,10 @@ async fn playable(
     id: i32,
     denied: &[String],
 ) -> sqlx::Result<Option<(String, Vec<HStream>)>> {
-    let row: Option<(String,)> = sqlx::query_as(
-        r#"SELECT c.name FROM livetv_channels c WHERE c.id = $1 AND c.enabled
-           AND (cardinality($2::text[]) = 0 OR c."groupName" IS NULL
-                OR lower(btrim(c."groupName")) <> ALL (SELECT lower(btrim(x)) FROM unnest($2::text[]) AS x))"#,
-    )
+    let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT c.name FROM livetv_channels c WHERE c.id = $1 AND c.enabled AND {}",
+        not_denied("c")
+    )))
     .bind(id)
     .bind(denied)
     .fetch_optional(db)

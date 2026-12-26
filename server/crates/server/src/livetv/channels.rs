@@ -36,12 +36,9 @@ pub fn not_found(id: i32) -> AppError {
     AppError::not_found(format!("Live TV channel #{id} not found"))
 }
 
-/// The denied-group predicate, both sides folded in SQL so every route agrees; `$2` is the raw denied list.
-fn not_denied(alias: &str) -> String {
-    format!(
-        r#"(cardinality($2::text[]) = 0 OR {alias}."groupName" IS NULL
-            OR lower(btrim({alias}."groupName")) <> ALL (SELECT lower(btrim(x)) FROM unnest($2::text[]) AS x))"#
-    )
+/// The denied-group predicate of every route; `$2` is [`denied_groups`]' list of stored names.
+pub(super) fn not_denied(alias: &str) -> String {
+    format!(r#"({alias}."groupName" IS NULL OR {alias}."groupName" <> ALL($2::text[]))"#)
 }
 
 /// `$1` user, `$2` denied groups.
