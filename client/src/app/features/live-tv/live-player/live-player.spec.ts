@@ -186,6 +186,7 @@ describe('LivePlayerComponent, other playback', () => {
     component.bootstrap = vi.fn(async () => {});
     component.ngOnInit();
     expect(TestBed.inject(AudioPlayerService).close).toHaveBeenCalled();
+    component.ngOnDestroy();
   });
 });
 
