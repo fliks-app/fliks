@@ -2488,7 +2488,7 @@ mod sessions {
         .execute(&c.pool)
         .await
         .unwrap();
-        sqlx::query("INSERT INTO app_settings (key, value) VALUES ('livetv_restricted_groups', '[\"érotique\", \"Adult\"]')")
+        sqlx::query("INSERT INTO app_settings (key, value) VALUES ('livetv_restricted_groups', '[\"érotique\", \"Adult\", \"cine\"]')")
             .execute(&c.pool)
             .await
             .unwrap();
@@ -2496,6 +2496,8 @@ mod sessions {
         let spaced = channel(&c.pool, "R2", "Adult\u{a0}", true).await;
         stream(&c.pool, accented, w.src1, "http://h/r1.ts", 0).await;
         stream(&c.pool, spaced, w.src1, "http://h/r2.ts", 0).await;
+        let dotted = channel(&c.pool, "R3", "C\u{130}NE", true).await;
+        stream(&c.pool, dotted, w.src1, "http://h/r3.ts", 0).await;
         let (_, user) = viewer(c, "plain", false).await;
 
         let (s, b) = call(&c.app, "GET", "/api/livetv/channels", &user, None).await;
@@ -2503,7 +2505,7 @@ mod sessions {
         assert_eq!((s, names), (200, vec![&json!("A"), &json!("B")]));
         let (_, b) = call(&c.app, "GET", "/api/livetv/channels/groups", &user, None).await;
         assert_eq!(b, json!(["Live"]));
-        for id in [accented, spaced] {
+        for id in [accented, spaced, dotted] {
             let uri = format!("/api/livetv/channels/{id}/play");
             let (s, _) = call(&c.app, "POST", &uri, &user, Some(json!({}))).await;
             assert_eq!(s, 404, "channel {id}");

@@ -16,6 +16,13 @@ pub fn fold_group_key(name: &str) -> String {
     js::trim(name).to_lowercase()
 }
 
+/// [`fold_group_key`] made as loose as a database's one-to-one `lower` (`\u{130}`, final sigma): to deny only.
+pub fn deny_group_key(name: &str) -> String {
+    fold_group_key(name)
+        .replace("i\u{307}", "i")
+        .replace('\u{3c2}', "\u{3c3}")
+}
+
 /// Comparison key of a channel name: two names with one key are one channel.
 pub fn normalize_channel_name(raw: &str) -> String {
     let nfd: String = raw
@@ -62,6 +69,16 @@ pub fn name_similarity(a: &str, b: &str) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deny_key_also_matches_one_to_one_lower_casing() {
+        assert_eq!(deny_group_key("C\u{130}NE"), deny_group_key("cine"));
+        let upper = "\u{39d}\u{395}\u{391}\u{3a3}";
+        assert_eq!(
+            deny_group_key(upper),
+            deny_group_key("\u{3bd}\u{3b5}\u{3b1}\u{3c3}")
+        );
+    }
 
     #[test]
     fn group_names_trim_like_js() {
