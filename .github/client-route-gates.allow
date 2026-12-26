@@ -46,3 +46,7 @@
 /api/tasks/{}
 /api/tasks/{}/children
 /api/tasks/{}/{}
+# Optimize encode routes: served since 7.5.0, but no released openapi.json lists them.
+/api/optimize/encodes
+/api/optimize/encodes/{}
+/api/optimize/encodes/{}/restore
