@@ -124,7 +124,7 @@ describe('RemoteService observation', () => {
   });
 
   it('keeps a restored selection while another device owns the session', async () => {
-    localStorage.setItem('fliks.remote.target', 'tv#1');
+    localStorage.setItem('fliks.remote.target', '1:tv#1');
     try {
       const { service, owner } = setup({ selected: null });
       owner.set('pc#1');
@@ -141,7 +141,7 @@ describe('RemoteService observation', () => {
   });
 
   it('watches a restored selection that owns the session', async () => {
-    localStorage.setItem('fliks.remote.target', 'tv#1');
+    localStorage.setItem('fliks.remote.target', '1:tv#1');
     try {
       const { service, owner } = setup({ selected: null });
       owner.set('tv#1');
@@ -1097,7 +1097,7 @@ describe('RemoteService restored selection', () => {
   };
 
   function bootWith(stored: string) {
-    localStorage.setItem('fliks.remote.target', stored);
+    localStorage.setItem('fliks.remote.target', `1:${stored}`);
     const { service } = setup();
     service.selectedTargetId.set(null);
     return service;
@@ -1117,6 +1117,34 @@ describe('RemoteService restored selection', () => {
 
     expect(service.selectedTargetId()).toBe('tv#1');
     expect(service.targetOffline()).toBe(false);
+  });
+
+  it('leaves alone a target stored by another account', async () => {
+    const service = bootWith('tv#1');
+    localStorage.setItem('fliks.remote.target', '2:tv#1');
+    const done = service.refreshTargets();
+    TestBed.inject(HttpTestingController).expectOne((req) => req.url === '/api/remote/targets').flush([target]);
+    await done;
+
+    expect(service.selectedTargetId()).toBeNull();
+  });
+
+  it('forgets the chosen device when another account takes the app', () => {
+    const { service, remoteState } = setup({ selected: null });
+    service.selectTarget('tv#1');
+    TestBed.tick();
+    remoteState.set(frame());
+    service.ingestState();
+    expect(localStorage.getItem('fliks.remote.target')).toBe('1:tv#1');
+    try {
+      account.set({ id: 2 });
+      TestBed.tick();
+      expect(service.selectedTargetId()).toBeNull();
+      expect(service.targetState()).toBeNull();
+      expect(localStorage.getItem('fliks.remote.target')).toBeNull();
+    } finally {
+      account.set({ id: 1 });
+    }
   });
 
   it('forgets a stored target the listing does not have', async () => {
@@ -1202,6 +1230,59 @@ describe('RemoteService offline target', () => {
     expect(req.request.context.get(SKIP_ERROR_TOAST)).toBe(true);
     req.flush({ message: 'remote.error_device_offline' }, { status: 404, statusText: 'Not Found' });
     await done;
+  });
+});
+
+describe('RemoteService rows', () => {
+  it('follow what a TV that is not watched plays, until it stops', () => {
+    const { service, sse } = setup({ selected: null });
+    service.targets.set([{ targetId: 'tv#1', nowPlaying: null }, { targetId: 'tv#2', nowPlaying: null }] as RemoteTarget[]);
+    const row = () => service.targets()[0].nowPlaying;
+    sse.remoteStates.next(frame({ queue: { itemIds: [1], index: 0, shuffle: false, repeat: 'off' } }));
+    expect(row()).toMatchObject({ mediaTitle: 'A series', state: 'playing' });
+    sse.remoteStates.next(frame({ state: 'paused' }));
+    expect(row()?.state).toBe('paused');
+    expect(row()?.queue?.itemIds).toEqual([1]);
+    sse.stopped.next({ targetId: 'tv#1', sessionId: 'a-preload' });
+    expect(row()).not.toBeNull();
+    sse.stopped.next({ targetId: 'tv#1', sessionId: 'sid-1' });
+    sse.remoteStates.next(frame());
+    expect(row()).toBeNull();
+    expect(service.targets()[1].nowPlaying).toBeNull();
+  });
+});
+
+describe('RemoteService late commands', () => {
+  const HOUR = 3_600_000;
+  const play = (expiresAt: number): RemoteCommand => ({ type: 'remote.command', cmdId: 'c', expiresAt, byTargetId: null, action: 'play' });
+
+  /** The server's clock runs `behind` this device's. */
+  async function received(cmd: RemoteCommand, behind: number): Promise<number> {
+    const { service, sse } = setup({ selected: null });
+    const applied = vi.fn();
+    service.validated.subscribe(applied);
+    sse.commands.next(cmd);
+    const t = Date.now() - behind;
+    TestBed.inject(HttpTestingController).match('/api/time').forEach((r) => r.flush({ t1: t, t2: t }));
+    await new Promise((done) => setTimeout(done));
+    return applied.mock.calls.length;
+  }
+
+  it('applies a live command on a device whose clock is ahead', async () => {
+    expect(await received(play(Date.now() - HOUR + 10_000), HOUR)).toBe(1);
+  });
+
+  it('drops a command that is late for the server too', async () => {
+    expect(await received(play(Date.now() - 60_000), 0)).toBe(0);
+  });
+
+  it('asks nothing for a command in time', () => {
+    const { service, sse } = setup({ selected: null });
+    const applied = vi.fn();
+    service.validated.subscribe(applied);
+    sse.commands.next(play(Date.now() + 10_000));
+    expect(applied).toHaveBeenCalledOnce();
+    TestBed.inject(HttpTestingController).expectNone('/api/time');
   });
 });
 

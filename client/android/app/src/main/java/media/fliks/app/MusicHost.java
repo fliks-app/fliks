@@ -698,7 +698,7 @@ final class MusicHost {
             stop();
             return;
         }
-        if (!"remote.command".equals(type) || event.optLong("expiresAt") < System.currentTimeMillis()) return;
+        if (!"remote.command".equals(type)) return;
         String action = event.optString("action");
         if (!handles(action, event)) return;
         ack.applied(event.optString("cmdId", null), System.currentTimeMillis());

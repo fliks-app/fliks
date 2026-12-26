@@ -12,6 +12,7 @@ import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
 import { CastSettingsService } from './cast-settings.service';
 import { CastService } from './cast.service';
+import { ClockService } from './party/clock.service';
 import { SessionSyncService } from './session-sync.service';
 import { FullPlayerState } from './playback/full-player-state';
 import { deviceIdOf, sameTarget } from './remote-target-id';
@@ -64,6 +65,43 @@ export interface RemoteTarget {
   actions?: string[];
   /** What the device says its screen is doing; own devices only. */
   screen?: RemoteScreen;
+}
+
+/** What a frame says its target plays. */
+function readingOf(s: RemoteState): RemoteNowPlaying {
+  return {
+    sessionId: s.sessionId,
+    mediaId: s.mediaId,
+    mediaFileId: s.mediaFileId,
+    episodeId: s.episodeId,
+    itemId: s.itemId,
+    mediaTitle: s.mediaTitle,
+    mediaType: s.mediaType,
+    episodeLabel: s.episodeLabel,
+    posterUrl: s.posterUrl,
+    fanartUrl: s.fanartUrl,
+    positionSeconds: s.positionSeconds,
+    durationSeconds: s.durationSeconds,
+    state: s.state,
+    volume: s.volume,
+    muted: s.muted,
+    playbackRate: s.playbackRate,
+    stemMode: s.stemMode,
+    vocalLevel: s.vocalLevel,
+    pitch: s.pitch,
+    stemsAvailable: s.stemsAvailable,
+    karaokeStage: s.karaokeStage,
+    karaokeHold: s.karaokeHold,
+    canShiftKey: s.canShiftKey,
+    supportsVolume: s.supportsVolume,
+    subtitleId: s.subtitleId,
+    quality: s.quality,
+    qualities: s.qualities,
+    autoplayBlocked: s.autoplayBlocked,
+    hasNext: s.hasNext,
+    audioTrackIndex: s.audioTrackIndex,
+    subtitleTrackIndex: s.subtitleTrackIndex,
+  };
 }
 
 /** Whether a target takes `action`: one that declared no `actions` takes everything. */
@@ -193,6 +231,7 @@ export class RemoteService {
   private readonly sessionSync = inject(SessionSyncService);
   private readonly fullPlayer = inject(FullPlayerState);
   private readonly auth = inject(AuthService);
+  private readonly clock = inject(ClockService);
 
   // ── Controllee ──
 
@@ -214,8 +253,10 @@ export class RemoteService {
   });
   private screenEvents = 0;
   readonly selectedTargetId = signal<string | null>(null);
-  /** Read back from storage; becomes the selection only once a listing confirms the device is online. */
-  private restoredTargetId: string | null = this.readSelectedTarget();
+  /** The stored selection was read; it is taken only once a listing confirms the device is online. */
+  private restored = false;
+  /** The last session the server ended, on any device: its farewell beat puts nothing back on the row. */
+  private endedSessionId: string | null = null;
   readonly pendingAction = signal<RemoteAction | null>(null);
   /** Target is rebuilding its stream at the same place; derived from the command in flight so it closes with the ack. */
   readonly restarting = computed(() => this.pendingAction() === 'quality');
@@ -452,16 +493,39 @@ export class RemoteService {
       for (const t of [this.ackTimer, this.offlineTimer, ...this.coalesceTimers.values()]) clearTimeout(t ?? undefined);
       clearInterval(this.tickHandle ?? undefined);
     });
-    this.sse.commands.subscribe((cmd) => this.onCommand(cmd));
+    this.sse.commands.subscribe((cmd) => void this.onCommand(cmd));
 
     this.sse.on('remote.targets_changed').subscribe(() => void this.refreshTargets());
     this.sse.on('remote.screen').subscribe((e) => this.ingestScreen(e as unknown as ScreenEvent));
 
     // The server says which target stopped, so there is nothing to infer from
     // silence and nothing a trailing heartbeat can put back.
-    this.sse.stopped.subscribe((e) => this.noteTargetStopped(e.targetId, e.sessionId));
+    this.sse.stopped.subscribe((e) => {
+      this.endedSessionId = e.sessionId;
+      this.updateRow(e.targetId, (t) => (!e.sessionId || t.nowPlaying?.sessionId === e.sessionId ? { ...t, nowPlaying: null } : t));
+      this.noteTargetStopped(e.targetId, e.sessionId);
+    });
 
-    this.sse.remoteStates.subscribe((s) => this.ingestState(s));
+    this.sse.remoteStates.subscribe((s) => {
+      if (s.sessionId !== this.endedSessionId) {
+        this.updateRow(s.targetId, (t) => ({ ...t, nowPlaying: { ...readingOf(s), queue: s.queue ?? (t.nowPlaying?.sessionId === s.sessionId ? t.nowPlaying.queue : null) } }));
+      }
+      this.ingestState(s);
+    });
+
+    // What one account chose to drive is not the next one's.
+    let account: number | null = null;
+    effect(() => {
+      const id = this.auth.user()?.id ?? null;
+      untracked(() => {
+        if (account !== null && id !== account) {
+          this.selectTarget(null);
+          this.startedOn.set(null);
+          this.heldQueue.set(null);
+        }
+        account = id;
+      });
+    });
 
     this.sse.on('remote.ack').subscribe((e) => {
       if (e['targetId'] !== this.observedTargetId()) return;
@@ -569,8 +633,9 @@ export class RemoteService {
 
   // ── Controllee half ──
 
-  private onCommand(cmd: RemoteCommand): void {
-    if (Date.now() > cmd.expiresAt) {
+  private async onCommand(cmd: RemoteCommand): Promise<void> {
+    // Late by this device's clock, which can be wrong: the server's decides.
+    if (this.clock.serverNow() > cmd.expiresAt && (await this.clock.sync()) > cmd.expiresAt) {
       // A frozen tab or a suspended TV app keeps its EventSource open, so a
       // thaw can deliver a queued command minutes late.
       console.warn('[remote] dropped expired command', cmd.cmdId, cmd.action);
@@ -700,13 +765,17 @@ export class RemoteService {
     }
   }
 
+  private updateRow(targetId: string, change: (row: RemoteTarget) => RemoteTarget): void {
+    if (!this.targets().some((t) => t.targetId === targetId)) return;
+    this.targets.update((rows) => rows.map((t) => (t.targetId === targetId ? change(t) : t)));
+  }
+
   /** The row is the only copy of a screen's state; a new or newly active one is listed again for `nearby`. */
   private ingestScreen({ targetId, active, field }: ScreenEvent): void {
     this.screenEvents++;
     const row = this.targets().find((t) => t.targetId === targetId);
     if (row) {
-      const screen = { active, field, nearby: row.screen?.nearby ?? false };
-      this.targets.update((rows) => rows.map((t) => (t === row ? { ...t, screen } : t)));
+      this.updateRow(targetId, (t) => ({ ...t, screen: { active, field, nearby: t.screen?.nearby ?? false } }));
     }
     if (!row || (active && !row.screen?.active)) void this.refreshTargets();
   }
@@ -737,10 +806,10 @@ export class RemoteService {
         const screen = told.find((t) => t.targetId === r.targetId)?.screen;
         return r.screen && screen ? { ...r, screen: { ...screen, nearby: r.screen.nearby } } : r;
       });
-      const restored = this.restoredTargetId;
-      if (restored !== null) {
-        this.restoredTargetId = null;
-        this.selectTarget(rows.some((r) => r.targetId === restored) ? restored : null);
+      if (!this.restored) {
+        this.restored = true;
+        const stored = this.readSelectedTarget();
+        if (stored && !this.selectedTargetId()) this.selectTarget(rows.some((r) => r.targetId === stored) ? stored : null);
       }
       // Only a household row carries an owner name; the selected target survives the filter, or it would read as offline.
       const selected = this.selectedTargetId();
@@ -785,7 +854,7 @@ export class RemoteService {
     this.selectedRow.set(this.targets().find((t) => t.targetId === targetId) ?? null);
     this.clearOffline();
     try {
-      if (targetId) localStorage.setItem(SELECTED_TARGET_KEY, targetId);
+      if (targetId) localStorage.setItem(SELECTED_TARGET_KEY, this.accountPrefix() + targetId);
       else localStorage.removeItem(SELECTED_TARGET_KEY);
     } catch { /* blocked storage: selection is per-session only */ }
     // Still reading the same device (the selection became the watch of its session): its reading and command in flight hold.
@@ -960,39 +1029,7 @@ export class RemoteService {
     this.stateAt = Date.now();
     this.wallClock.set(this.stateAt);
     this.takeQueue(s.targetId, s.sessionId, s.queue);
-    this.reportedState.set({
-      sessionId: s.sessionId,
-      mediaId: s.mediaId,
-      mediaFileId: s.mediaFileId,
-      episodeId: s.episodeId,
-      itemId: s.itemId,
-      mediaTitle: s.mediaTitle,
-      mediaType: s.mediaType,
-      episodeLabel: s.episodeLabel,
-      posterUrl: s.posterUrl,
-      fanartUrl: s.fanartUrl,
-      positionSeconds: s.positionSeconds,
-      durationSeconds: s.durationSeconds,
-      state: s.state,
-      volume: s.volume,
-      muted: s.muted,
-      playbackRate: s.playbackRate,
-      stemMode: s.stemMode,
-      vocalLevel: s.vocalLevel,
-      pitch: s.pitch,
-      stemsAvailable: s.stemsAvailable,
-      karaokeStage: s.karaokeStage,
-      karaokeHold: s.karaokeHold,
-      canShiftKey: s.canShiftKey,
-      supportsVolume: s.supportsVolume,
-      subtitleId: s.subtitleId,
-      quality: s.quality,
-      qualities: s.qualities,
-      autoplayBlocked: s.autoplayBlocked,
-      hasNext: s.hasNext,
-      audioTrackIndex: s.audioTrackIndex,
-      subtitleTrackIndex: s.subtitleTrackIndex,
-    });
+    this.reportedState.set(readingOf(s));
     this.clearOffline();
     const pinned = this.pinnedVolume();
     if (pinned !== null) {
@@ -1044,11 +1081,18 @@ export class RemoteService {
     }
   }
 
+  /** The selection stored by this account; another one's is not taken. */
   private readSelectedTarget(): string | null {
     try {
-      return localStorage.getItem(SELECTED_TARGET_KEY);
+      const stored = localStorage.getItem(SELECTED_TARGET_KEY);
+      const prefix = this.accountPrefix();
+      return stored?.startsWith(prefix) ? stored.slice(prefix.length) : null;
     } catch {
       return null;
     }
+  }
+
+  private accountPrefix(): string {
+    return `${this.auth.user()?.id}:`;
   }
 }

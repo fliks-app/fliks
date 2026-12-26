@@ -23,13 +23,14 @@ export function bestSample(samples: readonly ClockSample[]): ClockSample | null 
   return samples.reduce<ClockSample | null>((b, s) => (!b || s.delay < b.delay ? s : b), null);
 }
 
-/** Server clock estimate, kept fresh only while a party needs it. */
+/** Server clock estimate: kept fresh while a party needs it, else asked for by `sync`. */
 @Injectable({ providedIn: 'root' })
 export class ClockService {
   private readonly http = inject(HttpClient);
   private samples: ClockSample[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
+  private syncing: Promise<number> | null = null;
 
   readonly offsetMs = signal(0);
   readonly rttMs = signal(0);
@@ -51,14 +52,28 @@ export class ClockService {
     this.timer = null;
   }
 
+  /** The server's time by a fresh sample, alone: this device's clock may have changed since the others. Callers share one request. */
+  sync(): Promise<number> {
+    this.syncing ??= this.ping().then((sample) => {
+      this.syncing = null;
+      if (sample) {
+        this.samples = [];
+        this.record(sample);
+      }
+      return this.serverNow();
+    });
+    return this.syncing;
+  }
+
   private async tick(n: number): Promise<void> {
     if (!this.running) return;
-    await this.ping();
+    const sample = await this.ping();
+    if (sample) this.record(sample);
     if (!this.running) return;
     this.timer = setTimeout(() => void this.tick(n + 1), n + 1 < BURST ? BURST_GAP_MS : STEADY_MS);
   }
 
-  private async ping(): Promise<void> {
+  private async ping(): Promise<ClockSample | null> {
     const t0 = Date.now();
     try {
       const { t1, t2 } = await firstValueFrom(
@@ -66,9 +81,9 @@ export class ClockService {
           context: new HttpContext().set(SKIP_ERROR_TOAST, true),
         }),
       );
-      this.record(ntpSample(t0, t1, t2, Date.now()));
+      return ntpSample(t0, t1, t2, Date.now());
     } catch {
-      /* the next tick retries */
+      return null;
     }
   }
 

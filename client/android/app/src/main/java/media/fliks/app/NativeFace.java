@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.provider.Settings;
 
 import androidx.annotation.Nullable;
@@ -21,6 +22,8 @@ import java.util.function.Consumer;
 /** The native player as a remote target while its web layer cannot take commands: a polled target
  *  (`remote.md` rule 21a) registered under the device id, whose queue it polls. */
 final class NativeFace {
+    private static final long COMMAND_LIFE_MS = 10_000;
+
     private final Context context;
     private final FliksApi api;
     private final ExecutorService io;
@@ -77,10 +80,15 @@ final class NativeFace {
         io.execute(() -> {
             try {
                 ensure(key);
+                // The server hands out live commands only: what is left is an answer read long after a freeze.
+                long asked = SystemClock.elapsedRealtime();
                 JSONArray events = new JSONArray(api.send("GET", "/api/remote/commands?targetId=" + Uri.encode(target), null, key));
                 for (int i = 0; i < events.length(); i++) {
                     JSONObject event = events.getJSONObject(i);
-                    main.post(() -> sink.accept(event));
+                    main.post(() -> {
+                        boolean late = SystemClock.elapsedRealtime() - asked > COMMAND_LIFE_MS;
+                        if (!late || !"remote.command".equals(event.optString("type"))) sink.accept(event);
+                    });
                 }
             } catch (FliksApi.HttpError e) {
                 if (e.status == 404) registered = false;

@@ -97,10 +97,14 @@ struct RemoteAck: Encodable, Equatable {
 
     private func fetchAndApply(targetId: String) async {
         let path = "/api/remote/commands?targetId=\(targetId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? targetId)"
+        // The server hands out live commands only: what is left is an answer read long after a suspension.
+        let asked = ContinuousClock.now
         do {
             let entries: [RemoteQueueEntry] = try await api.get(path)
             for entry in entries {
                 switch entry {
+                case .command(let cmd) where asked.duration(to: .now) > Self.commandLife:
+                    Log.remote.notice("dropping late command \(cmd.cmdId, privacy: .public) (\(cmd.action, privacy: .public))")
                 case .command(let cmd): await apply(cmd)
                 case .superseded(let sid, _):
                     await sessionSuperseded(sessionId: sid)
@@ -134,6 +138,7 @@ struct RemoteAck: Encodable, Equatable {
         Task { try? await api.post("/api/remote/ack", body: RemoteAck(targetId: targetId, cmdId: cmd.cmdId, refused: reason)) }
     }
 
+    private static let commandLife: Duration = .seconds(10)
     private static let audioKinds: Set<String> = ["album", "book"]
 
     /// Audio `load`s start in the music player; a book has no tvOS player and is ignored.
@@ -180,10 +185,6 @@ struct RemoteAck: Encodable, Equatable {
     /// SwiftUI state directly), so applying a command has to hop there too.
     @MainActor
     private func apply(_ cmd: RemoteCommand) {
-        guard Date(timeIntervalSince1970: cmd.expiresAt / 1000) > Date() else {
-            Log.remote.notice("dropping expired command \(cmd.cmdId, privacy: .public) (\(cmd.action, privacy: .public))")
-            return
-        }
         if cmd.action == "load" {
             if let kind = cmd.kind, Self.audioKinds.contains(kind) {
                 loadAudio(cmd, kind: kind)
