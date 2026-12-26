@@ -473,15 +473,23 @@ export class PlaybackSession {
     cp.startCast(handoff.cast);
     // The cast ladder comes from the cast profile's own playback-info, not the browser one.
     const { position, paused } = handoff.snapshot;
-    const outcome = await cp.reloadCastStream(position, !paused, handoff.cast.activeQualityId).catch((err) => {
-      console.error('[playback-session] cast load failed', err);
-      return 'refused' as const;
-    });
+    const settled = (load: ReturnType<typeof cp.reloadCastStream>) =>
+      load.catch((err) => {
+        console.error('[playback-session] cast load failed', err);
+        return 'refused' as const;
+      });
+    let load = cp.reloadCastStream(position, !paused, handoff.cast.activeQualityId);
+    let outcome = await settled(load);
+    // A quality or track picked meanwhile replaced this load: its outcome is the one that counts.
+    while (cp.currentLoad && cp.currentLoad !== load) {
+      load = cp.currentLoad;
+      outcome = await settled(load);
+    }
     const sid = handoff.localSessionId;
     if (sid && sid !== cp.liveSessionId()) this.stopStream(sid);
-    if (outcome !== 'refused') return true;
-    this.leave(this.injector.get(CastPlaybackTarget));
-    await this.local()?.resume(handoff.snapshot);
+    if (outcome === 'refused') this.leave(this.injector.get(CastPlaybackTarget));
+    else if (!this.isLocal()) return true;
+    if (!this.sync().observableOwner()) await this.local()?.resume(handoff.snapshot);
     return false;
   }
 

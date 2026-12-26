@@ -106,6 +106,7 @@ function setup() {
     mediaFileId: signal(0),
     startCast: vi.fn(),
     reloadCastStream: vi.fn(async (): Promise<string> => 'done'),
+    currentLoad: null as Promise<string> | null,
     resolveStartSubtitle: vi.fn(async () => ({ id: 'auto' })),
     liveSessionId: vi.fn(() => 'sid-cast'),
     clear: vi.fn(),
@@ -371,6 +372,41 @@ describe('PlaybackSession', () => {
       expect(cast.disconnect).toHaveBeenCalledTimes(1);
       expect(local.resume).toHaveBeenCalledWith(handoff().snapshot);
       expect(streaming.stopSession).toHaveBeenCalledWith('sid-local');
+    });
+
+    it.each([
+      ['resumes here', null, 1],
+      ['leaves this device silent when another one plays the account session', 'tv-1', 0],
+    ])('%s after the receiver went away before its LOAD landed', async (_name, owner, resumes) => {
+      const { session, cast, local, castPlayer, syncSvc } = setup();
+      castPlayer.reloadCastStream.mockImplementation(async () => {
+        cast.isConnected.set(false);
+        syncSvc.observableOwner.set(owner);
+        return 'superseded';
+      });
+      session.attachLocal(local);
+      cast.isConnected.set(true);
+      expect(await session.moveTo('cast')).toBe(false);
+      expect(local.resume).toHaveBeenCalledTimes(resumes);
+    });
+
+    it.each([
+      ['superseded', async () => 'superseded'],
+      ['failed', async () => Promise.reject(new Error('503'))],
+    ])('follows the load that replaced the first one, itself %s', async (_name, first) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { session, cast, local, castPlayer } = setup();
+      session.attachLocal(local);
+      for (const [second, moved, resumes] of [['done', true, 0], ['refused', false, 1]] as const) {
+        castPlayer.reloadCastStream.mockImplementation(() => {
+          castPlayer.currentLoad = Promise.resolve(second);
+          return first();
+        });
+        cast.isConnected.set(true);
+        expect(await session.moveTo('cast')).toBe(moved);
+        expect(local.resume).toHaveBeenCalledTimes(resumes);
+        cast.isConnected.set(false);
+      }
     });
 
     it('sends the pause to a remote device when the local player was paused', async () => {

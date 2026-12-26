@@ -508,12 +508,19 @@ export class CastPlayerService {
 
   private followReceiver(data: Record<string, unknown> | null): void {
     if (!data || !this.cast.isConnected() || this.reloading()) return;
+    if (this.strandedSid && data['sid'] === this.strandedSid) return this.stopStranded();
     // A music track (its LOAD carries an `itemId`) belongs to the audio player.
     if (typeof data['mediaFileId'] !== 'number' || typeof data['mediaId'] !== 'number' || typeof data['itemId'] === 'number') {
       if (this.hasMedia()) this.clear();
     } else if (!this.hasMedia() || data['mediaFileId'] !== this.mediaFileId()) {
       this.restore(this.stateFromReceiver(data));
     } else this.landed = true;
+  }
+
+  /** Never while another LOAD is on its way, a music one included: it replaces the stranded media by itself. */
+  private stopStranded(): void {
+    if (!this.reloads.isCurrent(this.clearedAt) || this.cast.loadPending()) return;
+    if (this.cast.receiverPlaysSession(this.strandedSid)) this.cast.stop();
   }
 
   private restore(s: VideoCastState): void {
@@ -557,8 +564,10 @@ export class CastPlayerService {
   }
 
   clear() {
-    this.reloads.cancel();
+    this.clearedAt = this.reloads.begin();
     this.reloading.set(false);
+    this.currentLoad = null;
+    this.strandedSid = this.loadingSid ?? this.strandedSid;
     if (this.disconnectGrace) {
       clearTimeout(this.disconnectGrace);
       this.disconnectGrace = null;
@@ -655,6 +664,14 @@ export class CastPlayerService {
   landed = false;
   /** Whether the last LOAD asked for was to play. */
   private startsPlaying = true;
+  /** The newest reload, whose outcome also stands for the ones it superseded; null once media is cleared. */
+  currentLoad: Promise<LoadResult> | null = null;
+  /** The session of a LOAD sent and not answered yet. */
+  private loadingSid: string | null = null;
+  /** A session ended while its LOAD was in flight: the receiver may still start it, and must not keep it. */
+  private strandedSid: string | null = null;
+  /** The token of the last {@link clear}: current while nothing was loaded since. */
+  private clearedAt = 0;
 
   private recovery: RecoveryController | null = null;
   private recoveryLoad: Promise<RecoveryController | null> | null = null;
@@ -667,11 +684,15 @@ export class CastPlayerService {
   }
 
   /** Opens the new session as the replacement of the old one; the receiver plays its buffered segments until the LOAD lands. */
-  async reloadCastStream(
+  reloadCastStream(
     positionOverride?: number,
     autoplay = this.landed ? !this.cast.isPaused() : this.startsPlaying,
     snapQualityId?: string,
-  ) {
+  ): Promise<LoadResult> {
+    return (this.currentLoad = this.runReload(positionOverride, autoplay, snapQualityId));
+  }
+
+  private async runReload(positionOverride: number | undefined, autoplay: boolean, snapQualityId?: string): Promise<LoadResult> {
     const token = this.reloads.begin();
     this.startsPlaying = autoplay;
     this.failed.set(false);
@@ -831,6 +852,7 @@ export class CastPlayerService {
       }),
     });
 
+    const sid = (this.loadingSid = pi.sessionId ?? null);
     // One retry: a rejoined receiver may still hold a dead sender's media session and refuse
     // the first LOAD. Skipped when disconnected.
     try {
@@ -844,7 +866,10 @@ export class CastPlayerService {
         if (!this.reloads.isCurrent(token)) return 'superseded';
         await load();
       }
-      if (!this.reloads.isCurrent(token)) return 'superseded';
+      if (!this.reloads.isCurrent(token)) {
+        this.stopStranded();
+        return 'superseded';
+      }
       this.landed = true;
       return 'done';
     } catch (err) {
@@ -853,6 +878,8 @@ export class CastPlayerService {
       this.cast.buffering.set(false);
       this.toast.error(this.translate.instant('cast.error.load_failed'));
       return 'refused';
+    } finally {
+      if (this.loadingSid === sid) this.loadingSid = null;
     }
   }
 
@@ -1117,6 +1144,7 @@ export class CastPlayerService {
   }) {
     const token = this.reloads.begin();
     this.reloading.set(false);
+    this.currentLoad = null;
     this.startsPlaying = opts.autoplay ?? true;
     // Phase 1: fetches independent of streamInfo run in parallel; `original` audio needs the media payload's language.
     const [mediaResult, subsResult, castInfo] = await Promise.all([

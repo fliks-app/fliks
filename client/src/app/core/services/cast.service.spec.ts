@@ -326,7 +326,7 @@ describe('CastService receiver messages', () => {
 
 describe('CastService receiver media', () => {
   const sync = (self: object) => (CastService.prototype as any).syncReceiverMedia.call(self);
-  const web = (isConnected: boolean, mediaInfo: unknown) => ({ remotePlayer: { isConnected, mediaInfo }, receiverMedia: { set: vi.fn() }, replaced: { set: vi.fn() } });
+  const web = (isConnected: boolean, mediaInfo: unknown, isPaused?: boolean) => ({ remotePlayer: { isConnected, mediaInfo, isPaused }, isPaused: { set: vi.fn() }, receiverMedia: { set: vi.fn() }, replaced: { set: vi.fn() } });
 
   it('exposes the receiver customData of a connected web session', () => {
     const data = { mediaFileId: 7, mediaId: 3 };
@@ -342,6 +342,12 @@ describe('CastService receiver media', () => {
     const off = web(false, { customData: { mediaFileId: 1, mediaId: 2 } });
     sync(off);
     expect(off.receiverMedia.set).toHaveBeenCalledWith(null);
+  });
+
+  it.each([false, true])('reads the pause of media it joins (paused: %s)', (paused) => {
+    const self = web(true, {}, paused);
+    sync(self);
+    expect(self.isPaused.set).toHaveBeenCalledWith(paused);
   });
 
   it('takes the customData of a native media update and tells whose media plays', () => {

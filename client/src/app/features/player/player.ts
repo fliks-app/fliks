@@ -604,7 +604,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     engineDuration: () => this.engine?.duration,
     duration: () => this.duration(),
     served: () => this.source.served,
-    clearEdlEnded: () => { this.edlEnded = false; },
     setBackdropUrl: (url) => this.showBackdrop(url),
     reloadForEpisode: (fileId, mediaId, episodeId) => this.reloadForEpisode(fileId, mediaId, episodeId),
     // Nothing takes the app out of Android PiP: closing would leave the origin page in the PiP window.
@@ -625,13 +624,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     duration: () => this.duration(),
     seek: (to) => this.seekInternal(to),
     end: () => {
-      this.edlEnded = true;
       void this.pausePlayback();
       this.state.ended.set(true);
       if (!this.queueCtl.autoplayEnabled() || !this.queueCtl.upNext()) this.queueCtl.markCurrentComplete();
     },
   });
-  private edlEnded = false;
   readonly edlRanges = this.edl.ranges;
   readonly edlNotice = this.edl.notice;
   private readonly edlAutoSkipEffect = effect(() => {
@@ -2025,8 +2022,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.lastTogglePlayAt = now;
     // Play after an end replays from the start: only a `<video>` does it by itself.
     if (this.state.ended()) {
-      this.edlEnded = false;
-      this.state.ended.set(false);
       const t = this.edl.resolveSeek(0);
       if (t !== null) this.seekInternal(t);
     }
@@ -2082,10 +2077,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const requested = Math.max(0, Math.min(time, dur));
-    if (this.edlEnded) {
-      this.edlEnded = false;
-      this.state.ended.set(false);
-    }
     let t = this.edl.resolveSeek(snapToKeyframe(requested, this.currentTime(), this.keyframeGrid.keyframes()));
     if (t === null) return;
     // Offline, seeking stops at the downloaded part.
@@ -2148,6 +2139,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private seekInternal(t: number) {
     if (this.engine) {
       this.heartbeat.releaseWatched();
+      this.state.ended.set(false);
       // Lock before seeking so `timeUpdate` events still reporting the OLD position can't bounce the bar back;
       // `state.currentTime.set(t)` pins it at the target until `awaitSeekUnlock` releases.
       this.state.seekLocked.set(true);
@@ -2524,13 +2516,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.qoe.onTeardown(previousSessionId);
     this.qoe.flushKeepalive(previousSessionId);
     let startTime: number | undefined;
+    // A handoff before the new item is named still carries the old one, whose clock goes with its stream.
+    this.pendingStartTime = engine.currentTime;
     try {
       // Surface the loading backdrop (set to the new episode's still below)
       // over the outgoing frame and rewind the playhead UI to the start.
       this.state.reset();
       this.qoe.reset();
       this.recovery.clearEpisode();
-      this.edlEnded = false;
       // The outgoing session is carried, not stopped: the next negotiation replaces it, so other devices on the
       // file stay alive and the account's session moves to the new item.
       this.loader.forget();
@@ -3523,7 +3516,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.setItem({ fileId: item.fileId, episodeId: item.episodeId });
     this.loader.forget();
     this.itemAdopted = true;
-    this.edlEnded = false;
     this.resetTrackState();
     this.followItemInUrl(item);
     if (item.mediaId !== this.mediaId) {

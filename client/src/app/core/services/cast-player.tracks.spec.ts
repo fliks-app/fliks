@@ -84,6 +84,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
     setActiveAudioLanguage: vi.fn(async () => false),
     setCastStreamBase: vi.fn(),
     loadMedia: vi.fn(async (..._a: unknown[]) => {}),
+    loadPending: vi.fn(() => false),
     currentTime: () => 0,
     duration: () => 0,
     isPaused: () => false,
@@ -526,6 +527,64 @@ describe('cast start before its first LOAD lands', () => {
     expect(cast.loadMedia).not.toHaveBeenCalled();
     expect(streamingApi.stopSession).toHaveBeenCalledWith('late');
     expect(svc.hasMedia()).toBe(false);
+  });
+
+  describe('stopped while its LOAD is in flight', () => {
+    /** `sid` is on its way to the receiver when the viewer stops; `land` is the receiver playing it all the same. */
+    async function stopped() {
+      const t = setup();
+      let answer!: () => void;
+      t.cast.loadMedia.mockReturnValueOnce(new Promise<void>((r) => (answer = r)));
+      t.svc.startCast({ ...base, subtitles: [], activeSubtitleId: null });
+      const loading = t.svc.reloadCastStream(120, true, '1080p');
+      await vi.waitFor(() => expect(t.cast.loadMedia).toHaveBeenCalled());
+      t.svc.stop();
+      t.cast.stop.mockClear();
+      const report = (sid = 'sid') => {
+        t.cast.receiverMedia.set({ mediaFileId: MEDIA_FILE_ID, mediaId: MEDIA_ID, sid, userId: 1 });
+        TestBed.tick();
+      };
+      const land = async () => (answer(), await loading);
+      return { ...t, report, land };
+    }
+
+    it.each(['before', 'after'])('stops the receiver when it reports the media %s the LOAD answers', async (order) => {
+      const { svc, cast, report, land } = await stopped();
+      cast.loadPending.mockReturnValue(true);
+      if (order === 'before') report();
+      cast.loadPending.mockReturnValue(false);
+      expect(await land()).toBe('superseded');
+      if (order === 'after') report();
+
+      expect(cast.stop).toHaveBeenCalledTimes(1);
+      expect(svc.hasMedia()).toBe(false);
+    });
+
+    it('leaves the receiver to a newer load, and to another sender', async () => {
+      const newer = await stopped();
+      newer.svc.startCast({ ...base, subtitles: [], activeSubtitleId: null });
+      newer.streamingApi.getPlaybackInfo.mockReturnValue(new Promise(() => {}) as never);
+      void newer.svc.reloadCastStream(0, true, '1080p');
+      newer.report();
+      await newer.land();
+      expect(newer.cast.stop).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+
+      const other = await stopped();
+      other.report('theirs');
+      await other.land();
+      expect(other.cast.stop).not.toHaveBeenCalled();
+      expect(other.svc.hasMedia()).toBe(true);
+    });
+
+    it('leaves the receiver to a music track on its way', async () => {
+      const { svc, cast, report, land } = await stopped();
+      cast.loadPending.mockReturnValue(true);
+      report();
+      await land();
+      expect(cast.stop).not.toHaveBeenCalled();
+      expect(svc.hasMedia()).toBe(false);
+    });
   });
 });
 

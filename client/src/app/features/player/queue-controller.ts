@@ -29,7 +29,6 @@ export interface QueueHost {
   engineDuration(): number | undefined;
   duration(): number;
   served(): boolean;
-  clearEdlEnded(): void;
   setBackdropUrl(url: string): void;
   /** Switches the open engine to another file; false when the switch did not run to its end. */
   reloadForEpisode(mediaFileId: number, mediaId: number, episodeId: number | undefined): Promise<boolean>;
@@ -283,7 +282,6 @@ export class QueueController {
   private async loadItem(item: QueueItem, mediaFileId: number): Promise<boolean> {
     // Clear the end-of-stream latch so a reload that no-ops can't re-trigger auto-advance.
     this.state.ended.set(false);
-    this.host.clearEdlEnded();
 
     const qp: Record<string, number> = { mediaId: item.mediaId };
     if (item.episodeId) qp['episodeId'] = item.episodeId;

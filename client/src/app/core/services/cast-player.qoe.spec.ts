@@ -84,7 +84,7 @@ describe('CastPlayerService reporting without the player page', () => {
   it('sends the pending events with keepalive before the cast stops', () => {
     const order: string[] = [];
     const self = {
-      reloads: { cancel: vi.fn() },
+      reloads: { begin: vi.fn() },
       reloading: { set: vi.fn() },
       disconnectGrace: null,
       liveSessionId: () => 's',

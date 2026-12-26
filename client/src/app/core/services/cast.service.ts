@@ -562,6 +562,8 @@ export class CastService implements OnDestroy {
     const info = this.remotePlayer?.isConnected ? this.remotePlayer.mediaInfo : null;
     this.replaced.set(false);
     this.receiverMedia.set(info ? (info.customData ?? {}) : null);
+    // IS_PAUSED_CHANGED stays silent for media that already played when this page joined.
+    if (info) this.isPaused.set(this.remotePlayer.isPaused ?? true);
   }
 
   /** False when the receiver reports media other than `mediaFileId`: its clock is not that item's. */
@@ -707,6 +709,10 @@ export class CastService implements OnDestroy {
       this.endConnecting();
       throw err;
     }
+  }
+
+  loadPending(): boolean {
+    return this.pendingLoad !== null;
   }
 
   /** Rejects when the receiver refuses the LOAD. */

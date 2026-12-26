@@ -661,13 +661,19 @@ describe('PlayerComponent startup pause', () => {
     expect(h.state.uiPaused()).toBe(false);
   });
 
-  it('a stale EDL end flag does not rewind a later episode on play', async () => {
+  it('plays on from where the viewer seeks back to after a natural end', async () => {
     const h = await createHarness();
-    h.component.edlEnded = true;
-    h.state.ended.set(false);
+    h.state.duration.set(1000);
+    h.engine.duration = 1000;
+    h.engine.currentTime = 1000;
+    h.state.ended.set(true);
+    h.state.paused.set(true);
+    h.state.startingPlayback.set(false);
     const seek = vi.spyOn(h.component, 'seekInternal');
+    h.component.onSeek(600);
     h.component.onTogglePlay();
-    expect(seek).not.toHaveBeenCalled();
+    expect(seek.mock.calls).toEqual([[600]]);
+    expect(h.engine.play).toHaveBeenCalledTimes(1);
   });
 
   it('replays from the start on play after a natural end', async () => {
@@ -4236,6 +4242,22 @@ describe('PlayerComponent review fixes', () => {
     h.component.pendingStartTime = 40;
 
     expect(h.component.snapshot().position).toBe(40);
+    h.component.loader.abort();
+  });
+
+  it('hands off the old item at its own position while its native stream unloads', async () => {
+    const h = await createHarness();
+    h.component.isNativeEngine.set(true);
+    h.engine.currentTime = 95;
+    h.engine.unload.mockImplementation(() => {
+      h.engine.currentTime = 0;
+      return new Promise<void>(() => {});
+    });
+    void h.component.reloadForEpisode(2, MEDIA_ID, undefined);
+    await vi.waitFor(() => expect(h.engine.unload).toHaveBeenCalled());
+
+    const { item, position } = h.component.snapshot();
+    expect([item.fileId, position]).toEqual([MAIN_FILE_ID, 95]);
     h.component.loader.abort();
   });
 
