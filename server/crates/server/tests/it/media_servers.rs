@@ -1031,6 +1031,13 @@ async fn history_follows_the_resume_rules(pool: PgPool, kind: &str) {
             ..
         }
     ));
+    // Hidden in Fliks, then imported again with the same play date.
+    sqlx::query(r#"UPDATE playback_states SET "hiddenFromContinueWatching" = true"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    run_import(&c, id).await;
+    assert_eq!(row("Movie 1").await, Some((600.0, 3600.0, false, true)));
 }
 
 #[sqlx::test(migrations = false)]

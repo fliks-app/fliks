@@ -158,6 +158,11 @@ async fn an_export_is_matched_written_once_and_its_missing_films_requested(pool:
             .unwrap();
     assert_eq!(asked, [(1, "90".to_owned())]);
 
+    // A rating given in Fliks on the day the export names is the newer one.
+    sqlx::query(r#"UPDATE user_ratings SET rating = 2, "ratedAt" = '2024-03-09 09:00+00'"#)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE requests SET status = 'declined'")
         .execute(&pool)
         .await
@@ -188,4 +193,23 @@ async fn an_export_is_matched_written_once_and_its_missing_films_requested(pool:
     }
     let (status, _) = import(&app, "nope", "", vec![]).await;
     assert_eq!(status, 401);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_oversized_file_is_refused(pool: PgPool) {
+    fliks_server::db::migrate(&pool).await.unwrap();
+    sqlx::raw_sql(SEED).execute(&pool).await.unwrap();
+    let st = AppState::new(
+        pool,
+        Config::from_lookup(|_| None),
+        "0123456789abcdef0123456789abcdef",
+    );
+    let token = session::token(&st, 1, "a").await;
+    let app = app::router(st, None, "/nonexistent".into(), None);
+    let watched = format!("Date,Name,Year\n{}", "\n".repeat(4 << 20));
+    let (status, r) = import(&app, &token, "", zip(&[("watched.csv", &watched)])).await;
+    assert_eq!(
+        (status, &r["message"]),
+        (400, &json!("errors.letterboxd_invalid"))
+    );
 }

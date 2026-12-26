@@ -630,16 +630,25 @@ async fn sweep_in(st: &AppState) -> sqlx::Result<bool> {
         lost.extend(closed);
     }
     // Once restricted, a recording stays so.
-    let restricted: Vec<String> = restricted_groups(&st.db).await?.into_iter().collect();
+    let restricted = restricted_groups(&st.db).await?;
+    let open: Vec<(i32, String, Option<String>)> = sqlx::query_as(
+        r#"SELECT r.id, r."mediaType", c."groupName" FROM livetv_recordings r
+           JOIN livetv_channels c ON c.id = r."channelId"
+           WHERE r.state IN ('scheduled', 'recording') AND NOT r.restricted"#,
+    )
+    .fetch_all(&st.db)
+    .await?;
     let mut marked = 0;
     for media_type in ["movie", "series"] {
+        let ids: Vec<i32> = open
+            .iter()
+            .filter(|(_, t, g)| t == media_type && is_restricted(&restricted, g.as_deref()))
+            .map(|(id, ..)| *id)
+            .collect();
         marked += sqlx::query(
-            r#"UPDATE livetv_recordings r SET restricted = true, "libraryId" = $3 FROM livetv_channels c
-               WHERE c.id = r."channelId" AND r.state IN ('scheduled', 'recording') AND NOT r.restricted
-                 AND r."mediaType" = $2 AND lower(btrim(c."groupName")) = ANY($1)"#,
+            r#"UPDATE livetv_recordings SET restricted = true, "libraryId" = $2 WHERE id = ANY($1)"#,
         )
-        .bind(&restricted)
-        .bind(media_type)
+        .bind(&ids)
         .bind(library_for(&st.db, true, media_type).await?)
         .execute(&st.db)
         .await?

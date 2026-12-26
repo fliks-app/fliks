@@ -136,6 +136,9 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         crate::queue::api::verify,
         crate::queue::api::list_jobs,
         crate::queue::api::job_detail,
+        crate::queue::api::list_encodes,
+        crate::queue::api::encode_detail,
+        crate::queue::api::restore_encode,
         crate::queue::api::retry,
         crate::queue::api::cancel,
         crate::queue::api::get_settings,
@@ -486,6 +489,8 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         persons::search,
         persons::resolve,
         persons::detail,
+        metadata::music::lookup::search,
+        metadata::music::lookup::resolve,
         metadata::music::works::search,
         metadata::music::works::detail,
         crate::music::tracks,
@@ -742,4 +747,49 @@ fn api() -> Router<AppState> {
 
 async fn unowned(req: Request) -> Response {
     static_files::cannot(&req)
+}
+
+#[cfg(test)]
+mod openapi_tests {
+    use std::path::Path;
+
+    /// The `(path, method)` of every `utoipa::path` with a literal path; macro-built ones are skipped.
+    fn annotated(dir: &Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let file = entry.unwrap().path();
+            if file.is_dir() {
+                annotated(&file, out);
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            for attr in text.split(concat!("utoipa::", "path(")).skip(1) {
+                let Some((method, rest)) = attr.split_once(',') else {
+                    continue;
+                };
+                if let Some(path) = rest.trim_start().strip_prefix("path = \"") {
+                    let path = path.split('"').next().unwrap();
+                    out.push((path.to_owned(), method.trim().to_owned()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_annotated_route_is_in_the_document() {
+        let mut routes = vec![];
+        annotated(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut routes,
+        );
+        assert!(routes.len() > 300, "the scan found {}", routes.len());
+        let doc = serde_json::to_value(super::openapi()).unwrap();
+        let missing: Vec<_> = routes
+            .iter()
+            .filter(|(path, method)| doc["paths"][path][method].is_null())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "not listed in the document: {missing:?}"
+        );
+    }
 }
