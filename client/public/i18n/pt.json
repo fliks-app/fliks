@@ -6391,7 +6391,6 @@
   },
   "optimize": {
     "queue": {
-      "clear_confirm": "Limpar a fila?",
       "title": "Fila de otimização",
       "subtitle": "Trabalhos em curso e em espera, falhas e o que as otimizações pouparam.",
       "settings": "Definições",
@@ -7991,6 +7990,7 @@
     "already": "Já está na fila",
     "title": "Fila",
     "remove": "Remover da fila",
-    "clear": "Limpar a fila"
+    "clear": "Limpar a fila",
+    "clear_confirm": "Limpar a fila?"
   }
 }

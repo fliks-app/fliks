@@ -6391,7 +6391,6 @@
   },
   "optimize": {
     "queue": {
-      "clear_confirm": "Clear the queue?",
       "title": "Optimization queue",
       "subtitle": "Running and waiting jobs, failures and what the optimizations saved.",
       "settings": "Settings",
@@ -7991,6 +7990,7 @@
     "already": "Already in queue",
     "title": "Queue",
     "remove": "Remove from queue",
-    "clear": "Clear queue"
+    "clear": "Clear queue",
+    "clear_confirm": "Clear the queue?"
   }
 }
