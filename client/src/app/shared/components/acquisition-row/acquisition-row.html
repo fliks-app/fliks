@@ -14,7 +14,7 @@
       }
     </div>
     @for (state of [r.view.state]; track state) {
-      <span class="acquisition-state col-start-1 col-end-4 sm:col-start-2 row-start-2 min-h-5 text-sm text-base-content/70 break-words" [class]="end">{{ r.text }}</span>
+      <span class="acquisition-state col-start-1 col-end-4 sm:col-start-2 row-start-2 mt-2 sm:mt-0 min-h-5 text-sm text-base-content/70 break-words" [class]="end">{{ r.text }}</span>
     }
     @if (r.bar !== null) {
       <div class="col-span-full row-start-3 mt-2 flex items-center gap-4 sm:col-start-3 sm:row-start-1 sm:row-span-2 sm:mt-0" [class]="r.actions.length ? 'sm:col-end-4' : 'sm:col-end-5'">
