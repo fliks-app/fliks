@@ -19,6 +19,7 @@ struct PlaylistDetailView: View {
     @State private var playlist: Playlist?
     @State private var items: [PlaylistItem] = []
     @State private var resolving = false
+    @State private var onScreen = false
     @State private var confirmClear = false
     private let queue = WatchQueueStore.shared
     private var isQueue: Bool { playlist?.queue != nil }
@@ -34,6 +35,8 @@ struct PlaylistDetailView: View {
                 .padding(.vertical, 48)
         }
         .task { await load() }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
         .confirmationDialog(tr("queue.clear"), isPresented: $confirmClear, titleVisibility: .visible) {
             Button(tr("queue.clear"), role: .destructive) { Task { await queue.clear() } }
             Button(tr("common.cancel"), role: .cancel) {}
@@ -162,7 +165,17 @@ struct PlaylistDetailView: View {
         resolving = true
         defer { resolving = false }
         for item in candidates {
-            if let fileId = await queue.fileId(of: item) {
+            let found: Int?
+            do {
+                found = try await queue.fileId(mediaId: item.media.id, episodeId: item.episode?.id)
+            } catch {
+                // The server cannot be asked: the rows after would fail the same way.
+                if onScreen { NotificationToastService.shared.show(tr("player.next_unavailable")) }
+                return
+            }
+            // The viewer may have opened another page meanwhile.
+            guard onScreen else { return }
+            if let fileId = found {
                 return onPlay(fileId, item.media.id, item.episode?.id, nil)
             }
             NotificationToastService.shared.show(tr("player.next_unavailable"))

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What plays after the current title: the account queue's head, else the series context.
-enum NextItem: Equatable {
+enum NextItem: Hashable {
     case queued(WatchQueueEntry)
     case episode(mediaId: Int, mediaFileId: Int, episodeId: Int)
 
@@ -21,7 +21,7 @@ enum NextItem: Equatable {
 }
 
 /// The series the viewer is in, which a queued title suspends.
-struct SeriesContext: Equatable {
+struct SeriesContext: Hashable {
     let mediaId: Int
     let episodeId: Int
     /// The episode after the one the context is on; nil after the last.

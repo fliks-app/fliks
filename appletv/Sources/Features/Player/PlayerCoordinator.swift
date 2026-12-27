@@ -131,7 +131,8 @@ import UIKit
     // MARK: - Load / reload / teardown
 
     func load(mediaFileId: Int, mediaId: Int, episodeId: Int?, startAt: Double?, autoplay: Bool = true,
-              prerollPaused: Bool = false, launch: LaunchTracks? = nil) async throws {
+              prerollPaused: Bool = false, launch: LaunchTracks? = nil,
+              suspended: SeriesContext? = nil) async throws {
         prerollOnReady = prerollPaused
         launchTracks = launch
         launchAudioApplied = false
@@ -151,9 +152,6 @@ import UIKit
         let subtitleRows = await subtitleFetch
         _ = await tokenFetch
         if let mediaError { throw mediaError }
-        // A remote load replaces the player: the series the last one suspended comes along.
-        let suspended = RemoteControlService.shared.handoffSeries
-        RemoteControlService.shared.handoffSeries = nil
         let queued = WatchQueueStore.shared.entries.contains { $0.isTitle(mediaId, episodeId) }
         series = media.flatMap { SeriesContext.starting($0, episodeId: episodeId, queued: queued, from: suspended) }
 
@@ -398,11 +396,14 @@ import UIKit
                 return await advance(to: fileId, mediaId: nextMedia, episodeId: nextEpisode, startAt: 0, queued: false,
                                      skipped: skipped)
             case let .queued(row):
-                guard let media = try? await Self.fetchMedia(row.mediaId) else {
+                let found: Int?
+                do {
+                    found = try await WatchQueueStore.shared.fileId(mediaId: row.mediaId, episodeId: row.episodeId)
+                } catch {
                     // A failed request says nothing about the file: the row stays for the next try.
                     return NotificationToastService.shared.show(tr("player.next_unavailable"))
                 }
-                if let fileId = media.fileId(episodeId: row.episodeId) {
+                if let fileId = found {
                     // No start: a queued title resumes where it was left.
                     return await advance(to: fileId, mediaId: row.mediaId, episodeId: row.episodeId, startAt: nil,
                                          queued: true, skipped: skipped)
