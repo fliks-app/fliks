@@ -5150,6 +5150,7 @@
     "sections_title": "Zonas do início",
     "sections_hint": "Escolha as zonas a apresentar e a sua ordem. Arraste para reordenar, ou utilize as setas.",
     "section": {
+      "queue": "Fila",
       "hero_carousel": "Carrossel em destaque",
       "watch_parties": "Sessões",
       "libraries": "Bibliotecas",

@@ -1,16 +1,19 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { SKIP_ERROR_TOAST, extractMessage } from '../interceptors/error.interceptor';
 import { AddToPlaylistBody, Playlist, PlaylistItem, PlaylistsApiService } from './api/playlists-api.service';
 import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
+import { MediaStartService } from './media-start.service';
 import { NetworkService } from './network.service';
+import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
-import { ToastService } from './toast.service';
+import { ToastAction, ToastService } from './toast.service';
+import { TvService } from './tv.service';
 
 const DUPLICATE = 'errors.media_already_in_playlist';
 
@@ -24,6 +27,9 @@ export class WatchQueueService {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly tv = inject(TvService);
+  /** The player services are read on use: they read the queue themselves. */
+  private readonly injector = inject(Injector);
 
   private readonly _playlist = signal<Playlist | null>(null);
   private readonly _rows = signal<PlaylistItem[]>([]);
@@ -84,7 +90,7 @@ export class WatchQueueService {
     if (!queue) return;
     try {
       const { added } = await this.api.addItem(queue.id, target, new HttpContext().set(SKIP_ERROR_TOAST, true));
-      if (added) this.toast.success(this.translate.instant('queue.added'));
+      if (added) this.toast.success(this.translate.instant('queue.added'), undefined, ...this.playAction());
       else this.toast.info(this.translate.instant('queue.already'));
     } catch (err) {
       const http = err as HttpErrorResponse;
@@ -92,6 +98,16 @@ export class WatchQueueService {
       else this.toast.error(extractMessage(http, this.translate));
     }
     await this.refresh();
+  }
+
+  /** Play on the "added" toast, unless a video already plays or a TV remote would have to reach it. */
+  private playAction(): ToastAction[] {
+    if (this.tv.isTv() || this.injector.get(PlaybackSession).output()?.snapshot()) return [];
+    const run = () => {
+      const head = this._rows()[0];
+      if (head) void this.injector.get(MediaStartService).playRow(head);
+    };
+    return [{ label: this.translate.instant('player.play'), run }];
   }
 
   remove(row: PlaylistItem): Promise<void> {

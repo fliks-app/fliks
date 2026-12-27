@@ -1,5 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
+import { resolvePlayableFile } from '../../shared/utils/media-play.util';
+import type { PlaylistItem } from './api/playlists-api.service';
+import { ToastService } from './toast.service';
 import { mediaDetailLink } from '../media-kinds';
 import { asComicMedia, nextIssue } from '../../features/media-detail/comic/comic-media';
 import { AudioPlayerService } from './audio-player/audio-player.service';
@@ -56,6 +60,9 @@ export class MediaStartService {
   private readonly musicTracks = inject(MusicDownloadsService);
   private readonly downloads = inject(DownloadCacheService);
 
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+
   private starting = false;
 
   /** Resumes a continue-watching row: the video player, or the book/comic from its own saved state. */
@@ -63,6 +70,23 @@ export class MediaStartService {
     return item.mediaType === 'book' || item.mediaType === 'comic'
       ? this.start({ id: item.mediaId, type: item.mediaType })
       : this.playable.resume(item);
+  }
+
+  /** A queue row, as a plain play (never a playlist context): it resumes where it was left. */
+  async playRow(row: PlaylistItem): Promise<void> {
+    const media = await this.mediaService.getOne(row.media.id).catch(() => null);
+    const file = media && resolvePlayableFile(media, row.episode?.id);
+    if (!media || !file) return void this.toast.error(this.translate.instant('playlists.item_unavailable'));
+    await this.playable.play(
+      {
+        fileId: file.id,
+        mediaId: media.id,
+        episodeId: row.episode?.id,
+        media,
+        backdropUrl: row.episode?.stillUrl ?? media.fanartUrl ?? media.posterUrl,
+      },
+      false,
+    );
   }
 
   /** Starts a playlist at `startIndex`: a book/comic start opens its reader or audio player; the video queue skips them. */

@@ -7,16 +7,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlaylistsApiService } from './api/playlists-api.service';
 import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
+import { MediaStartService } from './media-start.service';
 import { NetworkService } from './network.service';
+import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 import { ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
 import { ToastService } from './toast.service';
+import { TvService } from './tv.service';
 import { WatchQueueService } from './watch-queue.service';
 
 const QUEUE = { id: 7, queue: 'video' };
 
-function setup(over: { supported?: boolean; owner?: string } = {}) {
+function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playing?: boolean } = {}) {
   let lists: unknown[] = [{ id: 1 }];
   const api = {
     list: vi.fn(async () => lists),
@@ -29,6 +32,7 @@ function setup(over: { supported?: boolean; owner?: string } = {}) {
   };
   const events = new Subject<{ type: string; playlistId: number }>();
   const toast = { success: vi.fn(), info: vi.fn(), error: vi.fn() };
+  const playRow = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       { provide: PlaylistsApiService, useValue: api },
@@ -39,12 +43,15 @@ function setup(over: { supported?: boolean; owner?: string } = {}) {
       { provide: SseService, useValue: { on: () => events } },
       { provide: AppResumeService, useValue: { resume$: new Subject<void>() } },
       { provide: ToastService, useValue: toast },
+      { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
+      { provide: PlaybackSession, useValue: { output: () => (over.playing ? { snapshot: () => ({}) } : null) } },
+      { provide: MediaStartService, useValue: { playRow } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
   });
   const queue = TestBed.inject(WatchQueueService);
   TestBed.tick();
-  return { queue, api, events, toast, setLists: (next: unknown[]) => (lists = next) };
+  return { queue, api, events, toast, playRow, setLists: (next: unknown[]) => (lists = next) };
 }
 
 describe('WatchQueueService', () => {
@@ -58,7 +65,21 @@ describe('WatchQueueService', () => {
     expect(api.addItem).toHaveBeenCalledTimes(2);
     expect(queue.playlist()?.id).toBe(7);
     expect(queue.rows()).toHaveLength(1);
-    expect(toast.success).toHaveBeenCalledWith('queue.added');
+    expect(toast.success.mock.calls[0][0]).toBe('queue.added');
+  });
+
+  it('offers to play the head of the queue, not on TV nor over a video', async () => {
+    const idle = setup();
+    await idle.queue.add({ mediaId: 3 });
+    idle.toast.success.mock.calls[0][2].run();
+    expect(idle.playRow).toHaveBeenCalledWith({ itemId: 100 });
+
+    for (const over of [{ tv: true }, { playing: true }]) {
+      TestBed.resetTestingModule();
+      const h = setup(over);
+      await h.queue.add({ mediaId: 3 });
+      expect(h.toast.success.mock.calls[0]).toHaveLength(2);
+    }
   });
 
   it('says a title is already queued, whether the server refuses it or skips it', async () => {

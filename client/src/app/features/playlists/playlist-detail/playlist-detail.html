@@ -1,7 +1,7 @@
 @if (loading() && !playlist()) {
   <app-row-skeleton [rows]="3" [tall]="true" />
 } @else if (playlist(); as pl) {
-  <app-hero-base [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
+  <app-hero-base [title]="title()" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
     <div heroMeta class="text-base-content/70">
       <p>
         {{
