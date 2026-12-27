@@ -238,15 +238,21 @@ async fn add_expands_series_and_seasons_and_skips_present(pool: PgPool) {
         .await;
     let add = |body: Value| c.call(1, "POST", "/api/playlists/1/items", body);
     let (s, b) = add(json!({"seasonId": 1})).await;
-    assert_eq!((s, b), (201, json!({"added": 2})));
+    assert_eq!((s, b), (201, json!({"added": 2, "playable": 2})));
     let (s, b) = add(json!({"mediaId": 2})).await;
     assert_eq!(
         (s, b),
-        (201, json!({"added": 1})),
+        (201, json!({"added": 1, "playable": 3})),
         "only the missing episode"
     );
-    assert_eq!(add(json!({"mediaId": 2})).await.1, json!({"added": 0}));
-    assert_eq!(add(json!({"seasonId": 99})).await.1, json!({"added": 0}));
+    assert_eq!(
+        add(json!({"mediaId": 2})).await.1,
+        json!({"added": 0, "playable": 3})
+    );
+    assert_eq!(
+        add(json!({"seasonId": 99})).await.1,
+        json!({"added": 0, "playable": 0})
+    );
     assert_eq!(
         add(json!({"episodeId": 1})).await.1["message"],
         "errors.media_already_in_playlist"
@@ -283,7 +289,10 @@ async fn add_expands_a_media_with_several_items_and_keeps_the_book_ambiguous(poo
     )
     .await;
     let add = |body: Value| c.call(1, "POST", "/api/playlists/1/items", body);
-    assert_eq!(add(json!({"mediaId": 10})).await.1, json!({"added": 2}));
+    assert_eq!(
+        add(json!({"mediaId": 10})).await.1,
+        json!({"added": 2, "playable": 2})
+    );
     let order: Vec<i32> =
         sqlx::query_scalar(r#"SELECT "itemId" FROM playlist_items ORDER BY position"#)
             .fetch_all(&c.pool)
@@ -295,7 +304,10 @@ async fn add_expands_a_media_with_several_items_and_keeps_the_book_ambiguous(poo
         (s, b["message"].as_str()),
         (409, Some("errors.ambiguous_item"))
     );
-    assert_eq!(add(json!({"itemId": 24})).await.1, json!({"added": 1}));
+    assert_eq!(
+        add(json!({"itemId": 24})).await.1,
+        json!({"added": 1, "playable": 1})
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -322,12 +334,12 @@ async fn a_comic_volume_adds_the_issues_that_have_a_file_first(pool: PgPool) {
     };
     assert_eq!(
         add(1, 10).await.1,
-        json!({"added": 2}),
+        json!({"added": 2, "playable": 2}),
         "the issues with a file"
     );
     assert_eq!(
         add(2, 11).await.1,
-        json!({"added": 2}),
+        json!({"added": 2, "playable": 2}),
         "all of them when none has one"
     );
 }
@@ -560,7 +572,10 @@ async fn the_queue_takes_films_and_unfinished_episodes(pool: PgPool) {
         );
     }
     let add = |body: Value| c.call(1, "POST", &uri, body);
-    assert_eq!(add(json!({"mediaId": 2})).await.1, json!({"added": 2}));
+    assert_eq!(
+        add(json!({"mediaId": 2})).await.1,
+        json!({"added": 2, "playable": 2})
+    );
     assert_eq!(
         c.queued().await,
         [2, 3],
@@ -570,36 +585,69 @@ async fn the_queue_takes_films_and_unfinished_episodes(pool: PgPool) {
     c.sql(r#"DELETE FROM playlist_items;
              INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 2, true, 0), (2, 3, true, 0)"#)
         .await;
-    assert_eq!(add(json!({"mediaId": 2})).await.1, json!({"added": 3}));
+    assert_eq!(
+        add(json!({"mediaId": 2})).await.1,
+        json!({"added": 3, "playable": 3})
+    );
     assert_eq!(c.queued().await, [1, 2, 3], "all finished: a rewatch");
 
     c.sql("DELETE FROM playlist_items").await;
-    assert_eq!(add(json!({"episodeId": 1})).await.1, json!({"added": 1}));
-    assert_eq!(add(json!({"mediaId": 1})).await.1, json!({"added": 1}));
+    assert_eq!(
+        add(json!({"episodeId": 1})).await.1,
+        json!({"added": 1, "playable": 1})
+    );
+    assert_eq!(
+        add(json!({"mediaId": 1})).await.1,
+        json!({"added": 1, "playable": 1})
+    );
     assert_eq!(
         add(json!({"mediaId": 1})).await.1["message"],
         "errors.media_already_in_playlist"
     );
-    assert_eq!(add(json!({"episodeId": 22})).await.1, json!({"added": 1}));
+    assert_eq!(
+        add(json!({"episodeId": 22})).await.1,
+        json!({"added": 1, "playable": 1})
+    );
     c.sql(
         r#"DELETE FROM playlist_items WHERE "itemId" = 22;
              DELETE FROM item_parts WHERE "itemId" IN (1, 2, 3)"#,
     )
     .await;
-    assert_eq!(add(json!({"seasonId": 2})).await.1, json!({"added": 0}));
+    assert_eq!(
+        add(json!({"seasonId": 2})).await.1,
+        json!({"added": 0, "playable": 0})
+    );
 
     // One file holding the two episodes of season 1: only the first opens on it.
     c.sql(r#"DELETE FROM playlist_items; DELETE FROM playback_states"#)
         .await;
     c.sql(r#"INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (1, 1, 2, 0, 0), (2, 1, 2, 0, 0)"#)
         .await;
-    assert_eq!(add(json!({"seasonId": 1})).await.1, json!({"added": 1}));
+    assert_eq!(
+        add(json!({"seasonId": 1})).await.1,
+        json!({"added": 1, "playable": 1})
+    );
     assert_eq!(c.queued().await, [1]);
 
     c.sql(r#"DELETE FROM library_user_access WHERE "userId" = 2"#)
         .await;
     assert_eq!(c.call(1, "GET", &uri, json!({})).await.1, json!([]));
     assert_eq!(c.queued().await, [1], "hidden, not removed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn nothing_added_says_whether_anything_was_playable(pool: PgPool) {
+    let c = ctx(pool).await;
+    let uri = format!("/api/playlists/{}/items", c.queue(1).await.1["id"]);
+    let add = || async { c.call(1, "POST", &uri, json!({"mediaId": 2})).await.1 };
+    assert_eq!(add().await, json!({"added": 0, "playable": 0}), "no file");
+    c.files(&[1, 2, 3]).await;
+    assert_eq!(add().await, json!({"added": 3, "playable": 3}));
+    assert_eq!(
+        add().await,
+        json!({"added": 0, "playable": 3}),
+        "already there"
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -685,19 +733,25 @@ async fn a_collection_adds_its_films_in_its_own_order(pool: PgPool) {
             .1
     };
     let plain = "/api/playlists/100/items".to_owned();
-    assert_eq!(add(plain.clone(), 5).await, json!({"added": 4}));
+    assert_eq!(
+        add(plain.clone(), 5).await,
+        json!({"added": 4, "playable": 4})
+    );
     assert_eq!(
         c.queued().await,
         [31, 30, 33, 4],
         "no series, nothing hidden"
     );
-    assert_eq!(add(plain, 99).await, json!({"added": 0}));
+    assert_eq!(add(plain, 99).await, json!({"added": 0, "playable": 0}));
 
     c.sql(r#"DELETE FROM playlist_items;
              INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 31, true, 0)"#)
         .await;
     let queue = format!("/api/playlists/{}/items", c.queue(1).await.1["id"]);
-    assert_eq!(add(queue.clone(), 5).await, json!({"added": 2}));
+    assert_eq!(
+        add(queue.clone(), 5).await,
+        json!({"added": 2, "playable": 2})
+    );
     assert_eq!(
         c.queued().await,
         [30, 4],
@@ -707,7 +761,7 @@ async fn a_collection_adds_its_films_in_its_own_order(pool: PgPool) {
     c.sql(r#"DELETE FROM playlist_items;
              INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 30, true, 0), (2, 4, true, 0)"#)
         .await;
-    assert_eq!(add(queue, 5).await, json!({"added": 3}));
+    assert_eq!(add(queue, 5).await, json!({"added": 3, "playable": 3}));
     assert_eq!(c.queued().await, [31, 30, 4], "all finished: a rewatch");
 }
 

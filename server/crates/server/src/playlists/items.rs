@@ -544,7 +544,11 @@ pub async fn add_item(
     if playlist.is_queue() && bulk {
         targets = playable(&mut tx, a.user.id, targets).await?;
     }
-    let added = |n: usize| Ok((StatusCode::CREATED, Json(json!({"added": n}))));
+    let playable = targets.len();
+    let added = |n: usize| {
+        let body = json!({"added": n, "playable": playable});
+        Ok((StatusCode::CREATED, Json(body)))
+    };
     if targets.is_empty() {
         return added(0);
     }
