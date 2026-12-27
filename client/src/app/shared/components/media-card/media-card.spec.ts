@@ -10,6 +10,7 @@ import { DisplaySettingsService } from '../../../core/services/display-settings.
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { Media, MediaService } from '../../../core/services/api/media.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 import { RecommendService } from '../../../core/services/recommend.service';
 import { TvService } from '../../../core/services/tv.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -38,6 +39,8 @@ interface Role {
   isTv?: boolean;
   sharingDisabled?: boolean;
   isAdmin?: boolean;
+  /** A server with the video queue, this account's device selected. */
+  queue?: boolean;
 }
 const FULL_MEMBER: Role = {};
 const TV_VIEWER: Role = { isTv: true };
@@ -50,6 +53,7 @@ interface Harness {
   addToPlaylist: { open: ReturnType<typeof vi.fn> };
   recommend: { open: ReturnType<typeof vi.fn> };
   mediaStart: { start: ReturnType<typeof vi.fn> };
+  watchQueue: { offered: () => boolean; add: ReturnType<typeof vi.fn> };
 }
 
 async function createFixture(
@@ -59,6 +63,7 @@ async function createFixture(
 ): Promise<Harness> {
   const addToPlaylist = { open: vi.fn() };
   const recommend = { open: vi.fn() };
+  const watchQueue = { offered: () => !!role.queue, add: vi.fn() };
   const mediaStart = { start: vi.fn().mockResolvedValue(undefined) };
   const navbar = { markAsBackNavigation: vi.fn() };
 
@@ -83,6 +88,7 @@ async function createFixture(
       },
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false, isTv: () => !!role.isTv, isDesktopNative: () => false } },
       { provide: AddToPlaylistService, useValue: addToPlaylist },
+      { provide: WatchQueueService, useValue: watchQueue },
       { provide: RecommendService, useValue: recommend },
       { provide: MediaStartService, useValue: mediaStart },
       { provide: NavbarService, useValue: navbar },
@@ -103,7 +109,7 @@ async function createFixture(
   await fixture.whenStable();
   fixture.detectChanges();
 
-  return { fixture, router, addToPlaylist, recommend, mediaStart };
+  return { fixture, router, addToPlaylist, recommend, mediaStart, watchQueue };
 }
 
 function makeMedia(overrides: Partial<Media> = {}): Media {
@@ -533,6 +539,28 @@ describe('MediaCardComponent — card action handlers do what their row promises
 
 // ── New in this PR: merging with plugin contributions. Meaningless before the
 // registry existed, so these are additions, not part of the characterisation set above.
+
+describe('MediaCardComponent: add to queue', () => {
+  const QUEUE: Role = { queue: true };
+  const file = { id: 1 } as never;
+
+  it.each([
+    ['a film', { media: makeMedia({ files: [file] }) }, { mediaId: 5 }],
+    ['a series', { media: makeMedia({ type: 'series', files: [file] }) }, { mediaId: 5 }],
+    ['an episode', { playlistMediaId: 7, playlistEpisodeId: 3, playable: true }, { episodeId: 3 }],
+  ])('queues %s', async (_what, inputs, target) => {
+    const h = await createFixture(QUEUE, inputs);
+    expect(labels(h).filter((l) => l === 'queue.add')).toHaveLength(1);
+    findAction(h, 'queue.add').run();
+    expect(h.watchQueue.add).toHaveBeenCalledWith(target);
+  });
+
+  it('is not offered for a title with no file, or where the queue is not offered', async () => {
+    expect(labels(await createFixture(QUEUE, { media: makeMedia() }))).not.toContain('queue.add');
+    expect(labels(await createFixture(QUEUE, { media: makeMedia({ type: 'series' }) }))).not.toContain('queue.add');
+    expect(labels(await createFixture(FULL_MEMBER, { media: makeMedia({ files: [file] }) }))).not.toContain('queue.add');
+  });
+});
 
 describe('MediaCardComponent — card.actions merges with plugin contributions', () => {
   it('sorts a plugin item into position by weight, between two core items', async () => {

@@ -59,7 +59,8 @@ export class AddToPlaylistModalComponent {
     try {
       // Only playlists the user can actually add to (viewers can't).
       const all = await this.api.list({ force: true });
-      this.playlists.set(all.filter((p) => p.role !== 'viewer'));
+      // The queue has its own entry, "Add to queue".
+      this.playlists.set(all.filter((p) => p.role !== 'viewer' && !p.queue));
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
     } finally {

@@ -24,6 +24,7 @@ export type CoreMediaActionId =
   | 'media.play'
   | 'media.open'
   | 'media.add-to-playlist'
+  | 'media.add-to-queue'
   | 'media.watch-together'
   | 'media.toggle-watched'
   | 'media.remove'
@@ -56,6 +57,7 @@ const CORE_MEDIA_ACTION_IDS: ReadonlySet<string> = new Set<CoreMediaActionId>([
   'media.play',
   'media.open',
   'media.add-to-playlist',
+  'media.add-to-queue',
   'media.watch-together',
   'media.toggle-watched',
   'media.remove',

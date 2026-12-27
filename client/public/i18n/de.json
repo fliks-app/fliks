@@ -4957,7 +4957,9 @@
     "plugin_unavailable": "Das Plugin hat nicht geantwortet. Prüfe unter Einstellungen › Plugins, ob es läuft.",
     "unknown": "Fehler {{code}}",
     "playback_node_unavailable": "Im Moment ist kein Wiedergabeknoten verfügbar. Versuche es in einer Minute erneut.",
-    "video_conversion_off": "Dieser Server kann dieses Video nicht umwandeln."
+    "video_conversion_off": "Dieser Server kann dieses Video nicht umwandeln.",
+    "playlist_queue_readonly": "Die Warteschlange lässt sich so nicht ändern",
+    "playlist_queue_kind": "Nur Filme und Folgen"
   },
   "media_card": {
     "type_movie": "Film",
@@ -7980,5 +7982,13 @@
       "server": "Der Server der Box ist nicht gestartet",
       "other": "Das Update hat nicht geklappt"
     }
+  },
+  "queue": {
+    "add": "Zur Warteschlange",
+    "added": "Zur Warteschlange hinzugefügt",
+    "already": "Schon in der Warteschlange",
+    "title": "Warteschlange",
+    "remove": "Aus der Warteschlange entfernen",
+    "clear": "Warteschlange leeren"
   }
 }

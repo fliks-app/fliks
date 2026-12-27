@@ -4957,7 +4957,9 @@
     "plugin_unavailable": "The plugin did not answer. Check that it is running in Settings › Plugins.",
     "unknown": "Error {{code}}",
     "playback_node_unavailable": "No playback node is available right now. Try again in a minute.",
-    "video_conversion_off": "This server can't convert this video."
+    "video_conversion_off": "This server can't convert this video.",
+    "playlist_queue_readonly": "The queue can't be changed this way",
+    "playlist_queue_kind": "Films and episodes only"
   },
   "media_card": {
     "type_movie": "Movie",
@@ -7980,5 +7982,13 @@
       "server": "The box's server did not start",
       "other": "The update did not work"
     }
+  },
+  "queue": {
+    "add": "Add to queue",
+    "added": "Added to queue",
+    "already": "Already in queue",
+    "title": "Queue",
+    "remove": "Remove from queue",
+    "clear": "Clear queue"
   }
 }
