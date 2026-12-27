@@ -43,7 +43,7 @@ export class PartyMusicPickerComponent implements OnDestroy {
     this.ticked.set(new Map());
     this.keyboard.enter();
     el.showModal();
-    void this.playlistsApi.list().then((l) => this.playlists.set(l)).catch(() => this.playlists.set([]));
+    void this.playlistsApi.list().then((l) => this.playlists.set(l.filter((p) => !p.queue))).catch(() => this.playlists.set([]));
   }
 
   protected close(): void {

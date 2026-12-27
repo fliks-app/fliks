@@ -10,6 +10,7 @@ export type HomeSectionKey =
   | 'received-recommendations'
   | 'libraries'
   | 'continue-watching'
+  | 'queue'
   | 'recently-played'
   | 'recommendations'
   | 'likes'
@@ -25,6 +26,7 @@ export type HomeSectionType =
   | 'received-recommendations'
   | 'libraries'
   | 'continue-watching'
+  | 'queue'
   | 'recently-played'
   | 'recommendations'
   | 'likes'
@@ -65,6 +67,7 @@ const BUILTIN_ORDER: HomeSectionKey[] = [
   'received-recommendations',
   'libraries',
   'continue-watching',
+  'queue',
   'recently-played',
   'recommendations',
   'likes',
@@ -156,7 +159,8 @@ export class HomeSettingsService {
         p.key !== 'received-recommendations' &&
         p.key !== 'watch-parties' &&
         p.key !== 'hero-carousel' &&
-        p.key !== 'recently-played',
+        p.key !== 'recently-played' &&
+        p.key !== 'queue',
     );
     let merged = mergeOrdered(this.settings().order, otherBuiltins, available, (p) => p.key);
     if (!merged.some((p) => p.key === 'received-recommendations')) {
@@ -174,6 +178,10 @@ export class HomeSettingsService {
     if (!merged.some((p) => p.key === 'recently-played')) {
       const at = merged.findIndex((p) => p.key === 'continue-watching') + 1;
       merged = [...merged.slice(0, at), { key: 'recently-played', visible: true }, ...merged.slice(at)];
+    }
+    if (!merged.some((p) => p.key === 'queue')) {
+      const at = merged.findIndex((p) => p.key === 'continue-watching') + 1;
+      merged = [...merged.slice(0, at), { key: 'queue', visible: true }, ...merged.slice(at)];
     }
     // Permission-gated: defaults visible just above "recently-added" unless a saved order (handled above) wins.
     if (available.has('requests-recent') && !merged.some((p) => p.key === 'requests-recent')) {
