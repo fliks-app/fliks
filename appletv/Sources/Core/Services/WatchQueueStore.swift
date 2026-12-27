@@ -105,11 +105,24 @@ struct WatchQueueEntry: Hashable {
 
     /// The file a queued title plays, nil without one or once deleted. Throws when the server could not say.
     func fileId(mediaId: Int, episodeId: Int?) async throws -> Int? {
-        do {
+        try await Self.askingTwice {
             let media: Media = try await APIClient.shared.get("/api/media/\(mediaId)")
             return media.fileId(episodeId: episodeId)
+        }
+    }
+
+    /// A 404 is an answer; one other failure must not break the chain at the end of a title.
+    static func askingTwice(_ ask: () async throws -> Int?) async throws -> Int? {
+        do {
+            return try await ask()
         } catch APIError.badStatus(404, _) {
             return nil
+        } catch {
+            do {
+                return try await ask()
+            } catch APIError.badStatus(404, _) {
+                return nil
+            }
         }
     }
 
