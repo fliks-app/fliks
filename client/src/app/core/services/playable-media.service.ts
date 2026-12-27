@@ -48,20 +48,17 @@ export class PlayableMediaService {
   async play(ctx: PlayContext, fromStart: boolean) {
     // A standalone play is never part of a queue — drop any playlist queue so
     // the player doesn't inherit stale "up next" context from a prior session.
-    this.queue.clear();
-    const kind = await this.session.play(
-      {
-        fileId: ctx.fileId,
-        mediaId: ctx.mediaId,
-        episodeId: ctx.episodeId,
-        media: ctx.media,
-        backdropUrl: ctx.backdropUrl,
-        streamInfo: ctx.streamInfo,
-        positionSeconds: ctx.positionSeconds,
-        tracks: ctx.tracks,
-      },
-      { fromStart },
-    );
+    const item = {
+      fileId: ctx.fileId,
+      mediaId: ctx.mediaId,
+      episodeId: ctx.episodeId,
+      media: ctx.media,
+      backdropUrl: ctx.backdropUrl,
+      streamInfo: ctx.streamInfo,
+      positionSeconds: ctx.positionSeconds,
+      tracks: ctx.tracks,
+    };
+    const kind = await this.queue.launching(() => this.queue.clear(), () => this.session.play(item, { fromStart }));
     if (kind !== 'local') return;
     // Warms the SWR cache (60 min TTL) so backing out of the player renders the detail page instantly.
     void this.mediaService.getOne(ctx.mediaId).catch(() => {});
@@ -69,7 +66,7 @@ export class PlayableMediaService {
     void this.mediaService.getCrew(ctx.mediaId).catch(() => {});
   }
 
-  /** Registers the ordered queue and opens the player (or Cast); the player advances items on `autoplay`. Returns false when the item has no playable file. */
+  /** Registers the ordered queue and opens the player (or Cast), which advances items on `autoplay`. Returns false when the item has no playable file. */
   async playFromPlaylist(
     playlistId: number,
     items: QueueItem[],
@@ -94,18 +91,20 @@ export class PlayableMediaService {
       i === index ? { ...it, mediaFileId: file!.id } : it,
     );
 
-    // The queue drives only the local player: another output plays the launched item alone.
-    if (this.session.playsHere({ episodeId: start.episodeId })) this.queue.start(resolved, index, { source: 'playlist', sourceId: playlistId, autoplay });
-    else this.queue.clear();
-    await this.session.play(
-      {
-        fileId: file.id,
-        mediaId: start.mediaId,
-        episodeId: start.episodeId,
-        backdropUrl: start.stillUrl ?? start.fanartUrl,
-        streamInfo: file.streamInfo,
+    const item = {
+      fileId: file.id,
+      mediaId: start.mediaId,
+      episodeId: start.episodeId,
+      backdropUrl: start.stillUrl ?? start.fanartUrl,
+      streamInfo: file.streamInfo,
+    };
+    await this.queue.launching(
+      () => {
+        // This page drives the local player and Cast; a remote target plays the launched item alone.
+        if (!this.session.playTarget({ episodeId: start.episodeId })) this.queue.start(resolved, index, { source: 'playlist', sourceId: playlistId, autoplay });
+        else this.queue.clear();
       },
-      { query: { playlistId } },
+      () => this.session.play(item, { query: { playlistId } }),
     );
     return true;
   }

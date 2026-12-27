@@ -2,10 +2,8 @@ import { Injectable, computed, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import type { Media } from '../../core/services/api/media.service';
-import { MediaService } from '../../core/services/api/media.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { DeviceService } from '../../core/services/device.service';
-import { DeviceLibraryService } from '../../core/services/device-library.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { NotificationLike } from '../../core/services/notification-like';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
@@ -17,7 +15,6 @@ import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
-import { buildSeriesQueueItems, resolveNextEpisodeItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
 
 export interface QueueHost {
   media(): Media | null;
@@ -45,7 +42,6 @@ export class QueueController {
   private readonly state = inject(PlayerStateService);
   private readonly playerSettings = inject(PlayerSettingsService);
   private readonly device = inject(DeviceService);
-  private readonly mediaService = inject(MediaService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly heartbeat = inject(PlaybackHeartbeat);
   private readonly navbar = inject(NavbarService);
@@ -53,33 +49,12 @@ export class QueueController {
   private readonly toast = inject(ToastService);
   private readonly party = inject(PartyService);
   private readonly translate = inject(TranslateService);
-  private readonly library = inject(DeviceLibraryService);
   private host!: QueueHost;
 
   readonly notificationLike = new NotificationLike(inject(LikesApiService));
 
-  /** Next episode of the current series with its file; null for movies or the last episode. */
-  readonly nextEpisodeContext = computed<{
-    episodeId: number;
-    mediaFileId: number;
-  } | null>(() => {
-    const m = this.host.media();
-    const currentEpId = this.host.episodeId();
-    const next = m && currentEpId ? resolveNextEpisodeItem(m, currentEpId) : null;
-    return next?.episodeId != null && next.mediaFileId != null ? { episodeId: next.episodeId, mediaFileId: next.mediaFileId } : null;
-  });
-
-  /** The queue's next entry; null when nothing follows or there is no queue (a standalone film). */
-  readonly upNext = computed<QueueItem | null>(() =>
-    this.host.preRollActive() ? null : this.queue.active() ? this.queue.peekNext() : null,
-  );
-
-  /** The per-playlist flag for a playlist queue, else the global setting (series episodes). */
-  readonly autoplayEnabled = computed<boolean>(() =>
-    this.queue.source() === 'playlist'
-      ? this.queue.autoplay()
-      : this.playerSettings.settings().autoPlayNext,
-  );
+  /** Nothing follows a pre-roll: it chains to the main item on its own. */
+  readonly upNext = computed<QueueItem | null>(() => (this.host.preRollActive() ? null : this.queue.upNext()));
 
   /** An episode reads "next episode"; a queue that moves to a movie reads the generic "play next". */
   readonly nextLabelKey = computed(() =>
@@ -124,34 +99,17 @@ export class QueueController {
       if (!this.advancing && !this.host.preRollActive() && !this.session.partyActive()) untracked(() => this.host.close());
       return;
     }
-    if (!this.autoplayEnabled()) return;
+    if (!this.queue.autoplayNext()) return;
     void this.advance(true);
   }
 
-  /** Fills the queue with the series' episodes that have a file, so the list and auto-advance
-   *  work outside a playlist. No-op while a playlist or a party owns the queue. */
-  syncSeriesQueue(): void {
-    if (this.queue.source() === 'playlist' || this.queue.source() === 'party') return;
-    const episodeId = this.host.episodeId();
-    const items = this.seriesItems();
-    const idx = items.findIndex((it) => it.episodeId === episodeId);
-    if (!episodeId || idx < 0 || items.length <= 1) {
-      this.queue.clear();
-      return;
-    }
-    this.queue.start(items, idx, { source: 'series', sourceId: items[idx].mediaId, autoplay: false });
-  }
-
-  /** The series from its media record, else from the downloads, the only record a local copy has offline. */
-  private seriesItems(): QueueItem[] {
-    const m = this.host.media();
-    if (m) return buildSeriesQueueItems(m);
-    return this.host.served() ? [] : this.library.episodeQueue(this.host.mediaId());
-  }
-
-  /** Moves the cursor to the item an output switched to on its own. */
-  followItem(mediaId: number, episodeId?: number): void {
-    this.queue.syncTo(mediaId, episodeId);
+  /** Hands the playing item to the queue, which follows it or builds its series context. */
+  itemStarted(): void {
+    this.queue.itemStarts(
+      { mediaId: this.host.mediaId(), episodeId: this.host.episodeId() },
+      this.host.media(),
+      this.host.served(),
+    );
   }
 
   /** Marks the playing item watched and holds it so: the beats that follow must not report it unfinished. */
@@ -186,34 +144,14 @@ export class QueueController {
     let left = false;
     try {
       this.markCurrentComplete();
-
-      // Pick the next playable item. For a queue, walk the cursor forward over
-      // any unavailable items; series-next always resolves to a stored file.
-      let item: QueueItem | null;
-      let mediaFileId: number | null;
-      let skipped = 0;
-      if (this.queue.active()) {
-        item = this.queue.advance();
-        mediaFileId = item ? await this.resolveItemFileId(item) : null;
-        while (item && mediaFileId == null) {
-          skipped++;
-          item = this.queue.advance();
-          mediaFileId = item ? await this.resolveItemFileId(item) : null;
-        }
-      } else {
-        item = this.upNext();
-        mediaFileId = item?.mediaFileId ?? null;
-      }
-
-      if (!item || mediaFileId == null) {
-        if (skipped > 0) {
-          this.toast.error(this.translate.instant('player.next_unavailable'));
-        }
+      const next = await this.queue.nextPlayable();
+      // What took over is neither loaded over nor closed on.
+      if (next === 'superseded') return;
+      if (!next) {
         if (auto) this.host.close();
         return;
       }
-
-      left = await this.loadItem(item, mediaFileId);
+      left = await this.loadItem(next.item, next.mediaFileId);
     } finally {
       // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
       if (!left && !auto) this.heartbeat.releaseWatched();
@@ -230,7 +168,7 @@ export class QueueController {
       episodeId: item.episodeId ?? undefined,
       title: '',
     };
-    const mediaFileId = await this.resolveItemFileId(queueItem);
+    const mediaFileId = await this.queue.resolveFileId(queueItem);
     if (mediaFileId == null) {
       this.toast.error(this.translate.instant('player.next_unavailable'));
       return false;
@@ -258,27 +196,18 @@ export class QueueController {
     if (!item) return;
     this.advancing = true;
     try {
-      const mediaFileId = await this.resolveItemFileId(item);
+      const mediaFileId = await this.queue.resolveFileId(item);
       if (mediaFileId == null) {
         this.toast.error(this.translate.instant('player.next_unavailable'));
         return;
       }
-      this.queue.setIndex(index);
       await this.loadItem(item, mediaFileId);
     } finally {
       this.advancing = false;
     }
   }
 
-  /** Series-next items carry their file id; playlist items resolve it lazily from the media. */
-  private async resolveItemFileId(item: QueueItem): Promise<number | null> {
-    if (item.mediaFileId != null) return item.mediaFileId;
-    const media = await this.mediaService.getOne(item.mediaId, { silent: true }).catch(() => null);
-    return media ? (resolvePlayableFile(media, item.episodeId)?.id ?? null) : null;
-  }
-
-  /** Loads a resolved item in place, or through a full remount for offline / Cast.
-   *  The queue cursor is expected to already point at `item`. */
+  /** Loads a resolved item in place, or through a full remount for offline / Cast. */
   private async loadItem(item: QueueItem, mediaFileId: number): Promise<boolean> {
     // Clear the end-of-stream latch so a reload that no-ops can't re-trigger auto-advance.
     this.state.ended.set(false);

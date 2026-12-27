@@ -8,7 +8,6 @@ import { StreamingApiService } from './api/streaming-api.service';
 import { MediaStartService } from './media-start.service';
 import { MusicDownloadsService } from './music-downloads.service';
 import { PlayableMediaService } from './playable-media.service';
-import { PlaybackQueueService } from './playback-queue.service';
 
 const edition = (o: Record<string, unknown>) => ({
   id: 1, itemId: 10, family: 'text', format: 'epub', hasFile: true, fileIds: [1], coverUrl: null, narrators: [], ...o,
@@ -21,9 +20,9 @@ const issue = (o: Record<string, unknown>) => ({ itemId: 1, mediaFileId: 1, kind
 function setup(full?: unknown, tracks: unknown[] = [], nextUp: unknown = null) {
   const router = { navigate: vi.fn().mockResolvedValue(true) };
   const playable = { play: vi.fn().mockResolvedValue(undefined), resume: vi.fn().mockResolvedValue(undefined), playFromPlaylist: vi.fn().mockResolvedValue(true) };
-  const audio = { play: vi.fn().mockResolvedValue(undefined), playTracks: vi.fn().mockResolvedValue(undefined) };
-  const music = { albumTracks: vi.fn().mockResolvedValue(tracks) };
   const queue = { start: vi.fn(), clear: vi.fn() };
+  const audio = { play: vi.fn().mockResolvedValue(undefined), playTracks: vi.fn().mockResolvedValue(undefined), bookQueue: queue };
+  const music = { albumTracks: vi.fn().mockResolvedValue(tracks) };
   const media = { getOne: vi.fn().mockResolvedValue(full) };
   const books = { collection: vi.fn().mockResolvedValue({ entries: [{ media: { id: 6, title: 'a' } }, { media: { id: 7, title: 'b' } }] }) };
   TestBed.configureTestingModule({
@@ -31,7 +30,6 @@ function setup(full?: unknown, tracks: unknown[] = [], nextUp: unknown = null) {
       { provide: Router, useValue: router },
       { provide: PlayableMediaService, useValue: playable },
       { provide: AudioPlayerService, useValue: audio },
-      { provide: PlaybackQueueService, useValue: queue },
       { provide: MediaService, useValue: media },
       { provide: StreamingApiService, useValue: { getNextUp: vi.fn().mockResolvedValue(nextUp) } },
       { provide: BooksApiService, useValue: books },

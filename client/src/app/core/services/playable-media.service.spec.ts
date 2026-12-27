@@ -18,7 +18,7 @@ describe('PlayableMediaService.play', () => {
 
   function setup(over: { cast?: boolean; target?: string | null; owner?: string } = {}) {
     const navigate = vi.fn();
-    const queue = { clear: vi.fn(), start: vi.fn() };
+    const queue = { clear: vi.fn(), start: vi.fn(), source: () => null, launching: (change: () => void, launch: () => unknown) => (change(), launch()) };
     const quickStart = vi.fn(async (_opts: { tracks?: unknown }) => {});
     const send = vi.fn(async (_target: string, _cmd: Record<string, unknown>) => {});
     TestBed.configureTestingModule({
@@ -78,6 +78,13 @@ describe('PlayableMediaService.play', () => {
     expect(await service.playFromPlaylist(3, [{ mediaId: 1 } as never], 0, true)).toBe(true);
     expect(queue.start).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith('tv#1', expect.objectContaining({ action: 'load', mediaFileId: 7 }));
+  });
+
+  it('queues a playlist played on Cast', async () => {
+    const { service, queue } = setup({ cast: true });
+    TestBed.inject(MediaService).getOne = vi.fn(async () => ({ id: 1, files: [{ id: 7, episodeId: null }] })) as never;
+    expect(await service.playFromPlaylist(3, [{ mediaId: 1 } as never], 0, true)).toBe(true);
+    expect(queue.start).toHaveBeenCalled();
   });
 
   it('sends no pick to a remote target when it was made on another file', async () => {

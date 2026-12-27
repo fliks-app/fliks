@@ -12,12 +12,13 @@ import { MediaService } from './api/media.service';
 import { PartyService } from './party/party.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { CastSettingsService } from './cast-settings.service';
+import { PlaybackQueueService } from './playback-queue.service';
 
 function setup(autoPlayNext = true, partyActive = false) {
   const cast = { ended: signal(false), isConnected: signal(true), resumedState: signal(null), isPaused: signal(true), buffering: signal(false), currentTime: signal(12), setTextTrackStyle: vi.fn(async () => {}), duration: signal(0), nextRequested$: new Subject<void>(), sendFliks: vi.fn(), seek: vi.fn(), play: vi.fn(), pause: vi.fn() };
   const quickStart = vi.fn(async () => {});
   const timeline = signal<{ intro: unknown; outro: unknown; chapters: unknown[]; edl: unknown[] }>({ intro: null, outro: null, chapters: [], edl: [] });
-  const cp = { timeline, mediaFileId: signal(5), activeAudioStreamIndex: signal(0), activeSubtitleId: signal(null), changeAudio: vi.fn(async () => {}), changeQuality: vi.fn(async () => {}), selectSubtitle: vi.fn(async () => true), mediaId: signal(1), episodeId: signal(10), hasMedia: signal(true), reloading: signal(false), availableQualities: signal([]), quickStart };
+  const cp = { loads: signal(0), timeline, mediaFileId: signal(5), activeAudioStreamIndex: signal(0), activeSubtitleId: signal(null), changeAudio: vi.fn(async () => {}), changeQuality: vi.fn(async () => {}), selectSubtitle: vi.fn(async () => true), mediaId: signal(1), episodeId: signal(10), hasMedia: signal(true), reloading: signal(false), availableQualities: signal([]), quickStart };
   const media = {
     id: 1,
     type: 'series',
@@ -42,7 +43,7 @@ function setup(autoPlayNext = true, partyActive = false) {
     ],
   });
   const target = TestBed.inject(CastPlaybackTarget);
-  return { cast, cp, target, quickStart, timeline, castSettings };
+  return { cast, cp, target, quickStart, timeline, castSettings, queue: TestBed.inject(PlaybackQueueService) };
 }
 
 describe('CastPlaybackTarget auto-next', () => {
@@ -54,7 +55,7 @@ describe('CastPlaybackTarget auto-next', () => {
     await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
     cast.ended.set(true);
     TestBed.tick();
-    expect(quickStart).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(quickStart).toHaveBeenCalledTimes(1));
   });
 
   it('stays put when auto-play is off, in a party, or on the last item', async () => {
@@ -72,6 +73,47 @@ describe('CastPlaybackTarget auto-next', () => {
     party.cast.ended.set(true);
     TestBed.tick();
     expect(party.quickStart).not.toHaveBeenCalled();
+  });
+});
+
+describe('CastPlaybackTarget context', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('chains a playlist, on to another title', async () => {
+    const { cast, target, queue, quickStart } = setup(false);
+    queue.start(
+      [{ mediaId: 1, episodeId: 10, title: 'a' }, { mediaId: 2, mediaFileId: 9, title: 'film' }],
+      0,
+      { source: 'playlist', sourceId: 3, autoplay: true },
+    );
+    TestBed.tick();
+    expect(target.canPlayNext()).toBe(true);
+    cast.ended.set(true);
+    TestBed.tick();
+    await vi.waitFor(() => expect(quickStart).toHaveBeenCalledWith(expect.objectContaining({ mediaFileId: 9, mediaId: 2 })));
+  });
+
+  it('drops a pending next once the receiver is stopped', async () => {
+    const { cp, target, queue, quickStart } = setup();
+    let found!: (next: unknown) => void;
+    queue.nextPlayable = () => new Promise((resolve) => (found = resolve as (next: unknown) => void));
+    TestBed.tick();
+    await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
+    target.playNext();
+    cp.mediaId.set(0);
+    found({ item: { mediaId: 1, episodeId: 11 }, mediaFileId: 6 });
+    await Promise.resolve();
+    expect(quickStart).not.toHaveBeenCalled();
+  });
+
+  it('rebuilds the series when the same episode is played again', async () => {
+    const { cp, target, queue } = setup();
+    TestBed.tick();
+    await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
+    queue.clear();
+    cp.loads.set(1);
+    TestBed.tick();
+    await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
   });
 });
 
@@ -117,7 +159,7 @@ describe('CastPlaybackTarget skip cues', () => {
     const { cast, target, quickStart } = setup();
     await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
     cast.nextRequested$.next();
-    expect(quickStart).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(quickStart).toHaveBeenCalledTimes(1));
   });
 });
 

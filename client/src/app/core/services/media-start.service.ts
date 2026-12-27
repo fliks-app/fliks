@@ -13,7 +13,6 @@ import { MusicDownloadsService } from './music-downloads.service';
 import type { ContinueWatchingItem } from './api/streaming-api.service';
 import type { QueueItem } from './playback-queue.service';
 import { PlayableMediaService } from './playable-media.service';
-import { PlaybackQueueService } from './playback-queue.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 
 export const readRoute = (mediaId: number, itemId: number) => ['/read', mediaId, itemId];
@@ -54,7 +53,6 @@ export class MediaStartService {
   private readonly playable = inject(PlayableMediaService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly audio = inject(AudioPlayerService);
-  private readonly queue = inject(PlaybackQueueService);
   private readonly musicTracks = inject(MusicDownloadsService);
   private readonly downloads = inject(DownloadCacheService);
 
@@ -135,13 +133,13 @@ export class MediaStartService {
     const list = volumes ?? (series ? await this.booksApi.collection(series.id).then((c) => c.entries.map((e) => e.media), () => []) : []);
     const at = list.findIndex((v) => v.id === media.id);
     if (at >= 0 && series) {
-      this.queue.start(
+      this.audio.bookQueue.start(
         list.map((v) => ({ mediaId: v.id, title: v.title })),
         at,
         { source: 'series', sourceId: series.id, autoplay: true },
       );
     } else {
-      this.queue.clear();
+      this.audio.bookQueue.clear();
     }
     void this.audio.play({
       mediaId: media.id,
