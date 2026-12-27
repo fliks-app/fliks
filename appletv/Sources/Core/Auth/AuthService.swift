@@ -412,6 +412,7 @@ import os
         MusicPlayer.shared.stop()
         PartyService.shared.resetForSignOut()
         RemoteControlService.shared.reset()
+        WatchQueueStore.shared.reset()
         currentUser = nil
         tokens.clear()
         WatchedStore.shared.clear()

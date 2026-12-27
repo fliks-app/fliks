@@ -51,6 +51,9 @@ enum MediaKind: Hashable, Codable {
         }
     }
 
+    /// Its titles go to the video queue.
+    var isQueueable: Bool { self == .movie || self == .series }
+
     /// The kind is made of seasons and episodes.
     var hasChildren: Bool {
         switch self {

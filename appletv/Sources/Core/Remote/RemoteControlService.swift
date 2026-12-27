@@ -194,9 +194,11 @@ struct RemoteAck: Encodable, Equatable {
                 refuse(cmd, "bad_args")
                 return
             }
-            settle(cmd.cmdId)
             onLoadRequested?(mediaFileId, mediaId, cmd.episodeId, cmd.positionSeconds, cmd.paused ?? false,
                              cmd.launchTracks)
+            // The replaced player beats a last time before the new command counts as answered.
+            activeCoordinator?.teardown()
+            settle(cmd.cmdId)
             return
         }
         guard let coordinator = activeCoordinator else {

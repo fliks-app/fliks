@@ -109,6 +109,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     var onRecoveryStart: (@MainActor (_ reason: String) -> Date?)?
     /// The player's level and the viewer's mute, reported so a controller's slider keeps what it set.
     var audioLevel: (@MainActor () -> (volume: Double, muted: Bool))?
+    /// Whether something follows: a controller's Next button reads it.
+    var hasNext: (@MainActor () -> Bool)?
 
     // MARK: - Start / stop
 
@@ -346,6 +348,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             let volume: Double?
             let muted: Bool?
             let supportsVolume: Bool
+            let hasNext: Bool
             let quality: String
             let qualities: [Rung]
             // Links a polled remote target to this live session; nil until registered.
@@ -361,6 +364,7 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             subtitleId: Nullable(value: subtitleId), lastCmdId: RemoteControlService.shared.lastAppliedCmdId,
             lastCmdRefused: RemoteControlService.shared.lastCmdRefused,
             volume: level?.volume, muted: level?.muted, supportsVolume: true,
+            hasNext: hasNext?() ?? false,
             quality: qualityId,
             qualities: qualityOptions.map { Rung(id: $0.id, label: $0.label, lowBandwidth: $0.lowBandwidth) },
             targetId: RemoteControlService.shared.targetId,

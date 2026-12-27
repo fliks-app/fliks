@@ -31,6 +31,10 @@ struct MediaCard: View {
     /// Set to show the watched badge and offer the card actions.
     var mediaId: Int? = nil
     var episodeId: Int? = nil
+    /// With `mediaId`, tells whether a title card can be queued; an episode card needs none.
+    var kind: MediaKind? = nil
+    /// Set on a card of the queue: its menu removes the row.
+    var queueRow: Int? = nil
     /// Released but no file: red cross top-left, like the web card.
     var missing: Bool = false
     /// Short top-left tag (episode number), drawn after the missing mark.
@@ -89,7 +93,8 @@ struct MediaCard: View {
                 }
             }
             .buttonStyle(.card)
-            .cardActions(mediaId: mediaId, episodeId: episodeId)
+            .cardActions(mediaId: mediaId, episodeId: episodeId, queueRow: queueRow,
+                         queueable: !missing && (episodeId != nil || kind?.isQueueable == true))
             .focused($focused)
             .accessibilityLabel(title ?? "")
             .accessibilityValue(accessibilityValue)
@@ -211,10 +216,12 @@ struct CornerLabel: View {
     }
 }
 
-/// Long-press actions shared by every card: watched toggle + add to playlist.
+/// Long-press actions shared by every card: watched toggle, queue, add to playlist.
 private struct CardActions: ViewModifier {
     let mediaId: Int?
     let episodeId: Int?
+    let queueRow: Int?
+    let queueable: Bool
     @Environment(WatchedStore.self) private var watched
     @Environment(PlaylistPicker.self) private var picker
 
@@ -229,6 +236,19 @@ private struct CardActions: ViewModifier {
                     Label(isWatched ? tr("media_card.mark_unwatched") : tr("media_card.mark_watched"),
                           systemImage: isWatched ? "eye.slash" : "checkmark.circle")
                 }
+                if let queueRow {
+                    Button(role: .destructive) {
+                        Task { await WatchQueueStore.shared.remove(itemId: queueRow) }
+                    } label: {
+                        Label(tr("queue.remove"), systemImage: "minus.circle")
+                    }
+                } else if queueable, WatchQueueStore.shared.offered {
+                    Button {
+                        Task { await WatchQueueStore.shared.add(mediaId: mediaId, episodeId: episodeId) }
+                    } label: {
+                        Label(tr("queue.add"), systemImage: QueueButton.symbol)
+                    }
+                }
                 Button {
                     picker.open(mediaId: mediaId, episodeId: episodeId)
                 } label: {
@@ -242,8 +262,23 @@ private struct CardActions: ViewModifier {
 }
 
 extension View {
-    func cardActions(mediaId: Int?, episodeId: Int? = nil) -> some View {
-        modifier(CardActions(mediaId: mediaId, episodeId: episodeId))
+    func cardActions(mediaId: Int?, episodeId: Int? = nil, queueRow: Int? = nil, queueable: Bool = false) -> some View {
+        modifier(CardActions(mediaId: mediaId, episodeId: episodeId, queueRow: queueRow, queueable: queueable))
+    }
+}
+
+/// "Add to queue" of a title, episode or hero page; absent on a server without the queue.
+struct QueueButton: View {
+    static let symbol = "text.line.last.and.arrowtriangle.forward"
+    let mediaId: Int
+    var episodeId: Int? = nil
+
+    var body: some View {
+        if WatchQueueStore.shared.offered {
+            IconAction(systemImage: Self.symbol, label: tr("queue.add")) {
+                Task { await WatchQueueStore.shared.add(mediaId: mediaId, episodeId: episodeId) }
+            }
+        }
     }
 }
 
@@ -252,18 +287,27 @@ extension View {
 struct Rail<Item: Identifiable, Card: View>: View {
     let title: String?
     let items: [Item]
+    /// Makes the title a button, to the page the rail is a part of.
+    var onTitle: (() -> Void)?
     let card: (Item) -> Card
 
-    init(title: String?, items: [Item], @ViewBuilder card: @escaping (Item) -> Card) {
+    init(title: String?, items: [Item], onTitle: (() -> Void)? = nil, @ViewBuilder card: @escaping (Item) -> Card) {
         self.title = title
         self.items = items
+        self.onTitle = onTitle
         self.card = card
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let title, !title.isEmpty {
-                Text(title).font(.title2.bold())
+                if let onTitle {
+                    Button(action: onTitle) {
+                        HStack(spacing: 10) { Text(title); Image(systemName: "chevron.right") }.font(.headline)
+                    }
+                } else {
+                    Text(title).font(.title2.bold())
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 // Top-aligned: a card without a subtitle line (a movie next to an
