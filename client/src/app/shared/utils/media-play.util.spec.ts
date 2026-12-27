@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Media } from '../../core/services/api/media.service';
-import { buildSeriesQueueItems, episodeCode, episodeLabel, resolveNextEpisodeItem } from './media-play.util';
+import { buildSeriesQueueItems, episodeCode, episodeLabel } from './media-play.util';
 
 /** S2 declared before S1, one special, and E2 with no file. */
 const series = {
@@ -31,18 +31,9 @@ const series = {
 describe('buildSeriesQueueItems', () => {
   it('orders by S/E, skips specials and episodes with no file', () => {
     expect(buildSeriesQueueItems(series).map((i) => i.episodeId)).toEqual([11, 13, 21]);
+    expect(buildSeriesQueueItems(series).map((i) => i.mediaFileId)).toEqual([111, 113, 121]);
     expect(buildSeriesQueueItems(series)[0].episodeTitle).toBe('S1:E1 - First');
     expect(buildSeriesQueueItems({ id: 1, type: 'movie' } as Media)).toEqual([]);
-  });
-});
-
-describe('resolveNextEpisodeItem', () => {
-  it('crosses the season boundary and stops on the last episode', () => {
-    expect(resolveNextEpisodeItem(series, 11)?.mediaFileId).toBe(113);
-    expect(resolveNextEpisodeItem(series, 13)?.episodeId).toBe(21);
-    expect(resolveNextEpisodeItem(series, 21)).toBeNull();
-    // Not queue-able itself, so it has no place to advance from.
-    expect(resolveNextEpisodeItem(series, 12)).toBeNull();
   });
 });
 

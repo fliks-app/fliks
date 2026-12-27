@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { CastService } from './cast.service';
 import { CastPlayerService } from './cast-player.service';
 import { inIntroRange, parseAudioIndex } from '../utils/player.utils';
@@ -7,11 +7,8 @@ import { PlaybackOption, PlaybackOutput, PlaybackSnapshot, PlaybackSync } from '
 import { PlaybackSession } from './playback/playback-session';
 import { PartyService } from './party/party.service';
 import { CAST_DRIFT_IGNORE_S, CAST_SEEK_COOLDOWN_MS } from './party/party-drift';
-import { MediaService } from './api/media.service';
 import { CastSettingsService, CastSubtitleStyle } from './cast-settings.service';
-import { PlayerSettingsService } from './player-settings.service';
-import { QueueItem } from './playback-queue.service';
-import { resolveNextEpisodeItem } from '../../shared/utils/media-play.util';
+import { PlaybackQueueService } from './playback-queue.service';
 
 /** The Chromecast receiver as a playback output: a pass-through facade to CastService + CastPlayerService. */
 @Injectable({ providedIn: 'root' })
@@ -19,8 +16,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
   private readonly cast = inject(CastService);
   private readonly cp = inject(CastPlayerService);
   private readonly translate = inject(TranslateService);
-  private readonly mediaService = inject(MediaService);
-  private readonly playerSettings = inject(PlayerSettingsService);
+  private readonly queue = inject(PlaybackQueueService);
   private readonly castSettings = inject(CastSettingsService);
   private readonly session = inject(PlaybackSession);
   private readonly party = inject(PartyService);
@@ -157,25 +153,15 @@ export class CastPlaybackTarget implements PlaybackOutput {
     if (intro) this.cast.seek(intro.endSeconds);
   }
 
-  /** Resolved ahead of the press: offering a next episode that turns out not to
-   *  exist would leave a button that does nothing on the last one. */
-  private readonly nextItem = signal<QueueItem | null>(null);
-  readonly canPlayNext = computed(() => this.nextItem() !== null);
+  private readonly next = computed(() => this.queue.upNextFor(this.item()));
+  readonly canPlayNext = computed(() => this.next() !== null);
 
-  private readonly nextItemEffect = effect(() => {
-    const mediaId = this.cp.mediaId();
-    const episodeId = this.cp.episodeId();
+  /** Every LOAD starts an item, a replay of the same one too. */
+  private readonly itemStartEffect = effect(() => {
+    this.cp.loads();
+    const item = this.item();
     untracked(() => {
-      this.nextItem.set(null);
-      if (!mediaId || !episodeId) return;
-      void this.mediaService
-        .getOne(mediaId)
-        .then((m) => {
-          // The session may have moved on while the fetch was in flight.
-          if (this.cp.episodeId() !== episodeId) return;
-          this.nextItem.set(resolveNextEpisodeItem(m, episodeId));
-        })
-        .catch((err) => console.warn('[cast-playback-target] next episode lookup failed', err));
+      if (item.mediaId) void this.queue.itemStartsUnloaded(item, () => this.item() === item);
     });
   });
 
@@ -183,7 +169,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
   private readonly endedEffect = effect(() => {
     if (!this.cast.ended()) return;
     untracked(() => {
-      if (this.party.drives() || !this.playerSettings.settings().autoPlayNext || !this.canPlayNext()) return;
+      if (this.party.drives() || !this.queue.autoplayNext() || !this.canPlayNext()) return;
       this.playNext();
     });
   });
@@ -192,7 +178,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
   private readonly cuesEffect = effect(() => {
     if (!this.cast.isConnected() || !this.cp.hasMedia()) return;
     const { intro, outro } = this.cp.timeline();
-    const next = this.nextItem();
+    const next = this.next();
     this.cast.sendFliks({
       kind: 'cues',
       fileId: this.cp.mediaFileId(),
@@ -209,23 +195,24 @@ export class CastPlaybackTarget implements PlaybackOutput {
   });
 
   private readonly nextRequest = this.cast.nextRequested$.subscribe(() => {
-    if (this.canPlayNext()) this.playNext();
+    if (!this.canPlayNext()) return;
+    // In a party the server owns what plays next.
+    if (this.party.drives()) this.session.command({ type: 'next' });
+    else this.playNext();
   });
 
   playNext(): void {
-    const next = this.nextItem();
-    if (!next?.mediaFileId) {
+    if (!this.canPlayNext()) {
       console.warn('[cast-playback-target] playNext with nothing queued');
       return;
     }
-    void this.session.play(
-      {
-        fileId: next.mediaFileId,
-        mediaId: next.mediaId,
-        episodeId: next.episodeId,
-      },
-      { fromStart: true, expand: false },
-    );
+    void this.queue.nextPlayable().then((next) => {
+      if (!next) return;
+      return this.session.play(
+        { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
+        { fromStart: true, expand: false },
+      );
+    });
   }
 
   /** Stop the media but stay on the device: the session outlives it, and the
