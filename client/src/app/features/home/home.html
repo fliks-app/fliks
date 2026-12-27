@@ -129,6 +129,7 @@
                 [title]="item.mediaTitle"
                 [subtitle]="item.episodeLabel ?? undefined"
                 [progressPercent]="item.progressPercent"
+                [kind]="item.episodeId ? null : item.mediaType"
                 [playable]="true"
                 [link]="item.episodeId ? ['/series', '' + item.mediaId, 'episode', '' + item.episodeId] : (item.mediaType | mediaLink: item.mediaId)"
                 [playlistMediaId]="item.mediaId"
@@ -168,6 +169,7 @@
                 [mediaTypeBadge]="rec.media.type"
                 [link]="(rec.media.type | mediaLink: rec.media.id)"
                 [playlistMediaId]="rec.media.id"
+                [kind]="rec.media.type === 'movie' ? 'movie' : null"
                 [liked]="isLiked(rec.media.id)"
                 (likeToggled)="toggleLike(mediaLike(rec.media), $event)"
                 [acquisition]="rec.media | cardAcquisition: rec.media.available"
@@ -198,6 +200,7 @@
                 [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
                 [playlistMediaId]="item.mediaId"
                 [playlistEpisodeId]="item.episodeId"
+                [kind]="item.mediaType === 'movie' ? 'movie' : null"
                 [liked]="true"
                 (likeToggled)="toggleLike(item, $event)"
               />
@@ -223,6 +226,31 @@
                 (likeToggled)="toggleLike(mediaLike(m), $event)"
               />
             }
+          </app-horizontal-scroller>
+        }
+      }
+
+      @case ('queue') {
+        @if (watchQueue.rows().length) {
+          <app-horizontal-scroller [title]="'queue.title' | translate" [titleLink]="'/playlists/' + watchQueue.playlist()?.id" [items]="watchQueue.rows()" [trackBy]="queueKey">
+            <ng-template let-row>
+              <app-media-card [aspect]="'landscape'"
+                [attr.data-home-focus]="'queue:' + row.itemId"
+                [imageUrl]="row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl"
+                [fanartUrl]="row.media.fanartUrl"
+                [title]="row.media.title"
+                [subtitle]="episodeLine(row)"
+                [progressPercent]="row.progressPercent"
+                [playable]="true"
+                [link]="row.episode ? ['/series', '' + row.media.id, 'episode', '' + row.episode.id] : (row.media.type | mediaLink: row.media.id)"
+                [playlistMediaId]="row.media.id"
+                [playlistEpisodeId]="row.episode?.id ?? null"
+                [titleLink]="row.episode ? (row.media.type | mediaLink: row.media.id) : null"
+                [titlePosterUrl]="row.media.posterUrl"
+                [clickIntent]="'play'"
+                (clicked)="playQueueRow(row)"
+              />
+            </ng-template>
           </app-horizontal-scroller>
         }
       }

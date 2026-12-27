@@ -638,7 +638,7 @@ export class MediaCardComponent {
   private readonly cardActionsContext = computed<WhenContext>(() => ({
     isAdmin: this.auth.hasPermission('settings.access'),
     hasPermission: (p: string) => this.auth.hasPermission(p),
-    mediaType: this.media()?.type,
+    mediaType: this.media()?.type ?? ((this.kind() ?? undefined) as WhenContext['mediaType']),
     hasFiles: this._playable(),
     isMonitored: this.media()?.monitored,
     hasQualityProfile: !!this.media()?.qualityProfile,
@@ -658,8 +658,8 @@ export class MediaCardComponent {
     },
     'core.open': () => !!this._link(),
     'core.add_to_playlist': () => this.media()?.id != null || this.playlistMediaId() != null || this.playlistEpisodeId() != null,
-    'core.add_to_queue': () => this.media()?.id != null && this.watchQueue.offered(),
-    'core.add_series_to_queue': () => this.media()?.id != null && this._playable() && this.watchQueue.offered(),
+    'core.add_to_queue': () => (this.media()?.id ?? this.playlistMediaId()) != null && this.watchQueue.offered(),
+    'core.add_series_to_queue': () => (this.media()?.id ?? this.playlistMediaId()) != null && this._playable() && this.watchQueue.offered(),
     'core.add_episode_to_queue': () => this.watchQueue.offered(),
     'core.recommend': () => {
       const mediaId = this.media()?.id ?? this.playlistMediaId();

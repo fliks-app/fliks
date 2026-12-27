@@ -5150,6 +5150,7 @@
     "sections_title": "Zonas do início",
     "sections_hint": "Escolha as zonas a apresentar e a sua ordem. Arraste para reordenar, ou utilize as setas.",
     "section": {
+      "queue": "Fila",
       "hero_carousel": "Carrossel em destaque",
       "watch_parties": "Sessões",
       "libraries": "Bibliotecas",
@@ -7988,6 +7989,7 @@
     "already": "Já está na fila",
     "title": "Fila",
     "remove": "Remover da fila",
-    "clear": "Limpar a fila"
+    "clear": "Limpar a fila",
+    "clear_confirm": "Limpar a fila?"
   }
 }

@@ -5150,6 +5150,7 @@
     "sections_title": "Zonas del inicio",
     "sections_hint": "Elija las zonas a mostrar y su orden. Arrastre para reordenar, o use las flechas.",
     "section": {
+      "queue": "Cola",
       "hero_carousel": "Carrusel destacado",
       "watch_parties": "Sesiones",
       "libraries": "Bibliotecas",
@@ -7988,6 +7989,7 @@
     "already": "Ya está en la cola",
     "title": "Cola",
     "remove": "Quitar de la cola",
-    "clear": "Vaciar la cola"
+    "clear": "Vaciar la cola",
+    "clear_confirm": "¿Vaciar la cola?"
   }
 }

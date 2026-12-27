@@ -14,7 +14,7 @@ import { OfflinePlaybackSyncService } from '../../core/services/offline-playback
 import { OfflineViewService } from '../../core/services/offline-view.service';
 import { DeviceLibraryComponent } from '../../shared/components/device-library/device-library';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
-import { PlaylistsApiService, Playlist } from '../../core/services/api/playlists-api.service';
+import { PlaylistsApiService, Playlist, PlaylistItem } from '../../core/services/api/playlists-api.service';
 import { LikesApiService, LikedItem, LikeTarget } from '../../core/services/api/likes-api.service';
 import { RequestsService, FliksRequestRow } from '../../core/services/api/requests.service';
 import { PartyApiService, type PartySummaryDto } from '../../core/services/api/party-api.service';
@@ -32,6 +32,8 @@ import {
 import { DownloadDetailModalComponent } from '../../shared/components/download-detail-modal/download-detail-modal';
 import { ProfilesService } from '../../core/services/api/profiles.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
+import { seriesEpisodeLabel } from '../../shared/utils/media-play.util';
+import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
@@ -107,6 +109,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
   private readonly mediaStart = inject(MediaStartService);
+  protected readonly watchQueue = inject(WatchQueueService);
   private readonly librariesApi = inject(LibrariesApiService);
   private readonly storageScope = inject(StorageScopeService);
   private readonly playlistsApi = inject(PlaylistsApiService);
@@ -247,6 +250,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     'watch-parties': 'landscape',
     libraries: 'tile',
     'continue-watching': 'landscape',
+    queue: 'landscape',
     likes: 'landscape',
   };
   private static readonly LAYOUT_KEY = 'fliks.home.layout';
@@ -435,6 +439,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       case 'watch-parties': return this.parties().length;
       case 'libraries': return this.displayLibraries().length;
       case 'continue-watching': return this.continueWatching().length;
+      case 'queue': return this.watchQueue.rows().length;
       case 'recommendations': return this.recommendations().length;
       case 'likes': return this.likes().length;
       case 'recently-added': return this.recentMedia().length;
@@ -521,7 +526,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       void this.playlistsApi.list(opts).then(
         (pls) =>
           this.playlists.set(
-            [...pls].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20),
+            pls.filter((p) => !p.queue).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 20),
           ),
         () => undefined,
       );
@@ -735,6 +740,16 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     } catch {
       /* global error toast */
     }
+  }
+
+  protected episodeLine({ episode: ep }: PlaylistItem): string | undefined {
+    return ep ? seriesEpisodeLabel(ep.season?.seasonNumber ?? 0, ep.episodeNumber, ep.title) : undefined;
+  }
+
+  protected readonly queueKey = (row: PlaylistItem) => row.itemId;
+
+  playQueueRow(row: PlaylistItem): void {
+    void this.mediaStart.playRow(row);
   }
 
   async playContinueWatching(item: ContinueWatchingItem) {

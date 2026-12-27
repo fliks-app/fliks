@@ -149,12 +149,12 @@ export class PlaylistsApiService {
     return firstValueFrom(this.http.delete<void>(`/api/playlists/${id}`));
   }
 
-  items(id: number, opts: CacheRead = {}) {
+  items(id: number, opts: CacheRead = {}, context?: HttpContext) {
     const headers = cacheHeaders(opts);
     return firstValueFrom(
       this.http.get<PlaylistItem[]>(
         `/api/playlists/${id}/items`,
-        headers ? { headers } : {},
+        { ...(headers ? { headers } : {}), context },
       ),
     );
   }

@@ -2,7 +2,13 @@
      would otherwise get an empty heading holding vertical space. -->
 @if (title()) {
   <div class="mb-3 flex items-center gap-3">
-    <h2 class="text-lg font-bold">{{ title() }}</h2>
+    <h2 class="text-lg font-bold">
+      @if (titleLink(); as link) {
+        <a [routerLink]="link" class="flex items-center gap-1 rounded">{{ title() }}<svg [lucideIcon]="icons.ChevronRight" class="size-5"></svg></a>
+      } @else {
+        {{ title() }}
+      }
+    </h2>
     <ng-content select="[scrollerActions]" />
   </div>
 }
