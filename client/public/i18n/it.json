@@ -6391,7 +6391,6 @@
   },
   "optimize": {
     "queue": {
-      "clear_confirm": "Svuotare la coda?",
       "title": "Coda di ottimizzazione",
       "subtitle": "Lavori in corso e in attesa, errori e quanto hanno fatto risparmiare le ottimizzazioni.",
       "settings": "Impostazioni",
@@ -7991,6 +7990,7 @@
     "already": "Già in coda",
     "title": "Coda",
     "remove": "Rimuovi dalla coda",
-    "clear": "Svuota la coda"
+    "clear": "Svuota la coda",
+    "clear_confirm": "Svuotare la coda?"
   }
 }

@@ -6,6 +6,7 @@ import {
   inject,
   linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -503,7 +504,8 @@ export class PlaylistDetailComponent implements HeroPage {
     // The router reuses this component across playlists; reload on id change.
     effect(() => {
       const id = this.playlistId();
-      if (Number.isFinite(id) && id > 0) void this.load(id);
+      // `load` reads the queue store: tracked, a clear would reload the deleted id.
+      if (Number.isFinite(id) && id > 0) untracked(() => void this.load(id));
     });
   }
 

@@ -75,6 +75,13 @@ describe('PlaylistDetailComponent in queue mode', () => {
     expect(page.playlist()?.id).toBe(9);
   });
 
+  it('does not reload the deleted id when the queue is cleared', async () => {
+    const { watchQueue, api } = await setup();
+    watchQueue.playlist.set(null as any);
+    TestBed.tick();
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
   it('plays a row on its own, the head for Play', async () => {
     const { page, mediaStart } = await setup();
     page.playFrom(ROWS[2] as any);

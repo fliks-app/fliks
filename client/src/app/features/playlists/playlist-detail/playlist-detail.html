@@ -126,7 +126,8 @@
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs btn-square"
-                    [disabled]="i === 0"
+                    [attr.aria-disabled]="i === 0"
+                    [class.opacity-30]="i === 0"
                     (click)="$event.stopPropagation(); moveGroup(i, -1)"
                     [attr.aria-label]="'playlists.move_up' | translate"
                   >
@@ -135,7 +136,8 @@
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs btn-square"
-                    [disabled]="i === groupedEntries().length - 1"
+                    [attr.aria-disabled]="i === groupedEntries().length - 1"
+                    [class.opacity-30]="i === groupedEntries().length - 1"
                     (click)="$event.stopPropagation(); moveGroup(i, 1)"
                     [attr.aria-label]="'playlists.move_down' | translate"
                   >
