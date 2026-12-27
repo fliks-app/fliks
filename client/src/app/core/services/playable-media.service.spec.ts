@@ -18,7 +18,7 @@ describe('PlayableMediaService.play', () => {
 
   function setup(over: { cast?: boolean; target?: string | null; owner?: string } = {}) {
     const navigate = vi.fn();
-    const queue = { clear: vi.fn(), start: vi.fn() };
+    const queue = { clear: vi.fn(), start: vi.fn(), source: () => null, launching: (change: () => void, launch: () => unknown) => (change(), launch()) };
     const quickStart = vi.fn(async (_opts: { tracks?: unknown }) => {});
     const send = vi.fn(async (_target: string, _cmd: Record<string, unknown>) => {});
     TestBed.configureTestingModule({

@@ -153,7 +153,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
     if (intro) this.cast.seek(intro.endSeconds);
   }
 
-  private readonly next = computed(() => this.queue.upNextFor(this.item()));
+  private readonly next = computed(() => (this.cp.mediaId() ? this.queue.upNext() : null));
   readonly canPlayNext = computed(() => this.next() !== null);
 
   /** Every LOAD starts an item, a replay of the same one too. */
@@ -206,8 +206,10 @@ export class CastPlaybackTarget implements PlaybackOutput {
       console.warn('[cast-playback-target] playNext with nothing queued');
       return;
     }
+    const item = this.item();
     void this.queue.nextPlayable().then((next) => {
-      if (!next) return;
+      // Stopped, disconnected or moved on while the file was looked up.
+      if (!next || next === 'superseded' || this.item() !== item) return;
       return this.session.play(
         { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
         { fromStart: true, expand: false },

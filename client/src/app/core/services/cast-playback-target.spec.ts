@@ -93,6 +93,19 @@ describe('CastPlaybackTarget context', () => {
     await vi.waitFor(() => expect(quickStart).toHaveBeenCalledWith(expect.objectContaining({ mediaFileId: 9, mediaId: 2 })));
   });
 
+  it('drops a pending next once the receiver is stopped', async () => {
+    const { cp, target, queue, quickStart } = setup();
+    let found!: (next: unknown) => void;
+    queue.nextPlayable = () => new Promise((resolve) => (found = resolve as (next: unknown) => void));
+    TestBed.tick();
+    await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
+    target.playNext();
+    cp.mediaId.set(0);
+    found({ item: { mediaId: 1, episodeId: 11 }, mediaFileId: 6 });
+    await Promise.resolve();
+    expect(quickStart).not.toHaveBeenCalled();
+  });
+
   it('rebuilds the series when the same episode is played again', async () => {
     const { cp, target, queue } = setup();
     TestBed.tick();
