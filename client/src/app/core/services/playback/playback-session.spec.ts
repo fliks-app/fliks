@@ -1096,6 +1096,25 @@ describe('PlaybackSession', () => {
       expect(session.output()).toBe(local);
     });
 
+    it('says a video plays here, on the receiver or on the observed device, not for music', () => {
+      const { session, remote, cast, remoteSvc, castPlayer } = setup();
+      const player = TestBed.inject(FullPlayerState);
+      expect(session.videoPlaying()).toBe(false);
+      remoteSvc.targetState.set({ mediaFileId: 7, mediaType: 'movie' });
+      remote.isObserving.set(true);
+      expect(session.videoPlaying()).toBe(true);
+      remoteSvc.targetState.set({ mediaFileId: 7, mediaType: 'album' });
+      expect(session.videoPlaying()).toBe(false);
+      remote.isObserving.set(false);
+      player.show('video', false);
+      expect(session.videoPlaying()).toBe(true);
+      player.hide();
+      castPlayer.mediaFileId.set(7);
+      cast.item.mockReturnValue({ mediaId: 3, episodeId: undefined });
+      cast.isConnected.set(true);
+      expect(session.videoPlaying()).toBe(true);
+    });
+
     it('ignores an open audio player', () => {
       const { session } = setup();
       TestBed.inject(FullPlayerState).show('audio', true);
