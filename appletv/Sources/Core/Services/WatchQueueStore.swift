@@ -2,7 +2,7 @@ import Foundation
 import os
 
 /// One row of the account's queue, as the next-item rule reads it.
-struct WatchQueueEntry: Equatable {
+struct WatchQueueEntry: Hashable {
     let itemId: Int
     let mediaId: Int
     let episodeId: Int?
@@ -103,10 +103,14 @@ struct WatchQueueEntry: Equatable {
         await refresh()
     }
 
-    /// The file a row plays: it carries the title only.
-    func fileId(of row: PlaylistItem) async -> Int? {
-        let media: Media? = try? await APIClient.shared.get("/api/media/\(row.media.id)")
-        return media?.fileId(episodeId: row.episode?.id)
+    /// The file a queued title plays, nil without one or once deleted. Throws when the server could not say.
+    func fileId(mediaId: Int, episodeId: Int?) async throws -> Int? {
+        do {
+            let media: Media = try await APIClient.shared.get("/api/media/\(mediaId)")
+            return media.fileId(episodeId: episodeId)
+        } catch APIError.badStatus(404, _) {
+            return nil
+        }
     }
 
     /// The account is gone.
