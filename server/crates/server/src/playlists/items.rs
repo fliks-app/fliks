@@ -37,6 +37,7 @@ pub struct AddDto {
     season_id: Option<i32>,
     media_id: Option<i32>,
     item_id: Option<i32>,
+    collection_id: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -336,14 +337,14 @@ fn queue_takes(queue: bool, kind: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// What a bulk add to the queue keeps: the unfinished items with a file, or for a rewatch
-/// all those with a file.
+/// What a bulk add to the queue keeps: the unfinished playable items, or for a rewatch all of
+/// the playable ones.
 async fn playable(c: &mut PgConnection, user: i32, targets: Vec<i32>) -> sqlx::Result<Vec<i32>> {
     let rows = sqlx::query!(
         r#"SELECT t.id AS "id!", COALESCE(ps.completed, false) AS "done!"
            FROM unnest($2::int[]) WITH ORDINALITY AS t(id, n)
            LEFT JOIN playback_states ps ON ps."userId" = $1 AND ps."itemId" = t.id
-           WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = t.id)
+           WHERE item_playable(t.id)
            ORDER BY t.n"#,
         user,
         &targets
@@ -358,7 +359,27 @@ async fn playable(c: &mut PgConnection, user: i32, targets: Vec<i32>) -> sqlx::R
         .collect())
 }
 
-/// The items to insert and whether the add is a season/series expansion (rule 29).
+/// The visible films of a collection, in the order its page lists them.
+async fn films(c: &mut PgConnection, id: i32, vis: &Visibility) -> sqlx::Result<Vec<i32>> {
+    sqlx::query_scalar!(
+        r#"SELECT item_of(m.id, NULL) AS "id!"
+           FROM collection_entries e JOIN media m ON m.id = e."mediaId"
+           LEFT JOIN media_release_dates d
+             ON d."mediaId" = m.id AND d."editionId" IS NULL AND d.kind = 'release'
+           WHERE e."collectionId" = $1 AND e."itemId" IS NULL AND m.type = 'movie'
+             AND item_of(m.id, NULL) IS NOT NULL
+             AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
+           ORDER BY e.position ASC NULLS LAST, d.date ASC NULLS LAST, m.year ASC NULLS LAST, m.id"#,
+        id,
+        &vis.libs,
+        vis.max_age,
+        vis.unrated
+    )
+    .fetch_all(c)
+    .await
+}
+
+/// The items to insert and whether the add is a bulk expansion (rule 29).
 async fn resolve(
     c: &mut PgConnection,
     dto: &AddDto,
@@ -409,7 +430,10 @@ async fn resolve(
         return Ok((eps.iter().map(|e| e.id).collect(), true));
     }
     let Some(media) = dto.media_id else {
-        return Err(AppError::bad_request("errors.playlist_add_target_required"));
+        return match dto.collection_id {
+            Some(id) => Ok((films(c, id, vis).await?, true)),
+            None => Err(AppError::bad_request("errors.playlist_add_target_required")),
+        };
     };
     let kind = sqlx::query_scalar!(
         r#"SELECT type AS "kind!" FROM media

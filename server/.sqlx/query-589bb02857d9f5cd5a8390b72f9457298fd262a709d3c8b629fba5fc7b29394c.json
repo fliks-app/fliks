@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id AS \"id!\", COALESCE(ps.completed, false) AS \"done!\"\n           FROM unnest($2::int[]) WITH ORDINALITY AS t(id, n)\n           LEFT JOIN playback_states ps ON ps.\"userId\" = $1 AND ps.\"itemId\" = t.id\n           WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip.\"itemId\" = t.id)\n           ORDER BY t.n",
+  "query": "SELECT t.id AS \"id!\", COALESCE(ps.completed, false) AS \"done!\"\n           FROM unnest($2::int[]) WITH ORDINALITY AS t(id, n)\n           LEFT JOIN playback_states ps ON ps.\"userId\" = $1 AND ps.\"itemId\" = t.id\n           WHERE item_playable(t.id)\n           ORDER BY t.n",
   "describe": {
     "columns": [
       {
@@ -27,5 +27,5 @@
       null
     ]
   },
-  "hash": "ca96ac5da44deba89a15527eac6de7e88b0ad9554207893602671f52a579db60"
+  "hash": "589bb02857d9f5cd5a8390b72f9457298fd262a709d3c8b629fba5fc7b29394c"
 }

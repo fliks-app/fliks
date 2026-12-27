@@ -588,10 +588,18 @@ async fn the_queue_takes_films_and_unfinished_episodes(pool: PgPool) {
     .await;
     assert_eq!(add(json!({"seasonId": 2})).await.1, json!({"added": 0}));
 
+    // One file holding the two episodes of season 1: only the first opens on it.
+    c.sql(r#"DELETE FROM playlist_items; DELETE FROM playback_states"#)
+        .await;
+    c.sql(r#"INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (1, 1, 2, 0, 0), (2, 1, 2, 0, 0)"#)
+        .await;
+    assert_eq!(add(json!({"seasonId": 1})).await.1, json!({"added": 1}));
+    assert_eq!(c.queued().await, [1]);
+
     c.sql(r#"DELETE FROM library_user_access WHERE "userId" = 2"#)
         .await;
     assert_eq!(c.call(1, "GET", &uri, json!({})).await.1, json!([]));
-    assert_eq!(c.queued().await, [1, 4], "hidden, not removed");
+    assert_eq!(c.queued().await, [1], "hidden, not removed");
 }
 
 #[sqlx::test(migrations = false)]
@@ -651,4 +659,93 @@ async fn every_change_of_the_queue_is_announced_to_its_owner(pool: PgPool) {
     c.call(1, "DELETE", &base, json!({})).await;
     assert_eq!(changes(&mut owner).await, [id], "clear");
     assert!(changes(&mut other).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_collection_adds_its_films_in_its_own_order(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.sql(
+        r#"INSERT INTO libraries (id, name) VALUES (9, 'closed');
+           INSERT INTO media (id, title, type, "libraryId", year) VALUES
+             (10, 'second', 'movie', 1, 2001), (11, 'first', 'movie', 1, 2000), (12, 'hidden', 'movie', 9, 1999),
+             (13, 'missing', 'movie', 1, 2002);
+           INSERT INTO editions (id, "mediaId", family) VALUES (10, 10, 'video'), (11, 11, 'video'), (12, 12, 'video'), (13, 13, 'video');
+           INSERT INTO items (id, "mediaId", "editionId") VALUES (30, 10, 10), (31, 11, 11), (32, 12, 12), (33, 13, 13);
+           INSERT INTO collections (id, name) VALUES (5, 'saga');
+           INSERT INTO collection_entries ("collectionId", "mediaId", position) VALUES
+             (5, 11, 1), (5, 10, 2), (5, 12, 3), (5, 13, 4), (5, 1, NULL), (5, 2, NULL);
+           INSERT INTO playlists (id, name, "ownerId") VALUES (100, 'p', 2)"#,
+    )
+    .await;
+    c.files(&[4, 30, 31, 32]).await;
+    let ctx = &c;
+    let add = |uri: String, id: i32| async move {
+        ctx.call(1, "POST", &uri, json!({"collectionId": id}))
+            .await
+            .1
+    };
+    let plain = "/api/playlists/100/items".to_owned();
+    assert_eq!(add(plain.clone(), 5).await, json!({"added": 4}));
+    assert_eq!(
+        c.queued().await,
+        [31, 30, 33, 4],
+        "no series, nothing hidden"
+    );
+    assert_eq!(add(plain, 99).await, json!({"added": 0}));
+
+    c.sql(r#"DELETE FROM playlist_items;
+             INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 31, true, 0)"#)
+        .await;
+    let queue = format!("/api/playlists/{}/items", c.queue(1).await.1["id"]);
+    assert_eq!(add(queue.clone(), 5).await, json!({"added": 2}));
+    assert_eq!(
+        c.queued().await,
+        [30, 4],
+        "no finished film, none without a file"
+    );
+
+    c.sql(r#"DELETE FROM playlist_items;
+             INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 30, true, 0), (2, 4, true, 0)"#)
+        .await;
+    assert_eq!(add(queue, 5).await, json!({"added": 3}));
+    assert_eq!(c.queued().await, [31, 30, 4], "all finished: a rewatch");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_offline_rewatch_leaves_the_queue_like_an_online_one(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.files(&[4]).await;
+    c.sql(r#"INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds", "lastPlayedAt")
+             VALUES (2, 4, true, 0, now() - interval '1 day')"#)
+        .await;
+    let uri = format!("/api/playlists/{}/items", c.queue(1).await.1["id"]);
+    c.call(1, "POST", &uri, json!({"mediaId": 1})).await;
+    let replay = |position: i32, ago: i64| {
+        let at = chrono::Utc::now().timestamp_millis() - ago;
+        json!({"mediaFileId": 4, "positionSeconds": position, "durationSeconds": 3600, "playedAt": at})
+    };
+    let state = "/api/playback/media/1/state";
+    assert_eq!(c.call(1, "PUT", state, replay(1800, 60_000)).await.0, 200);
+    assert_eq!(c.queued().await, [4], "stopped halfway");
+    assert_eq!(c.call(1, "PUT", state, replay(3590, 30_000)).await.0, 200);
+    assert!(c.queued().await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_clear_during_a_create_still_answers_the_queue(pool: PgPool) {
+    let c = ctx(pool).await;
+    let first = c.queue(1).await.1["id"].clone();
+    // Statement triggers fire after a conflicting insert too: the queue goes before the select.
+    c.sql(r#"CREATE TABLE clear_once (x int); INSERT INTO clear_once VALUES (1);
+             CREATE FUNCTION clear_once() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               DELETE FROM clear_once;
+               IF FOUND THEN DELETE FROM playlists WHERE queue = 'video'; END IF;
+               RETURN NULL;
+             END $$;
+             CREATE TRIGGER clear_once AFTER INSERT ON playlists FOR EACH STATEMENT EXECUTE FUNCTION clear_once()"#)
+        .await;
+    let (status, made) = c.queue(1).await;
+    assert_eq!(status, 201);
+    assert_ne!(made["id"], first);
 }
