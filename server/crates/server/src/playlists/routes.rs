@@ -146,27 +146,33 @@ async fn find_or_create_queue(
     let queue = match queue {
         QueueKind::Video => "video",
     };
-    let new = sqlx::query_scalar!(
-        r#"INSERT INTO playlists (name, "ownerId", queue, "autoPlay", "autoRemoveWatched")
-           VALUES ($1, $2, $3, true, true)
-           ON CONFLICT ("ownerId", queue) WHERE queue IS NOT NULL DO NOTHING RETURNING id"#,
-        name,
-        owner,
-        queue
-    )
-    .fetch_optional(db)
-    .await?;
-    if let Some(id) = new {
-        return Ok((StatusCode::CREATED, id));
+    // A clear can commit between the conflict and the select: a second insert then wins.
+    for _ in 0..2 {
+        let new = sqlx::query_scalar!(
+            r#"INSERT INTO playlists (name, "ownerId", queue, "autoPlay", "autoRemoveWatched")
+               VALUES ($1, $2, $3, true, true)
+               ON CONFLICT ("ownerId", queue) WHERE queue IS NOT NULL DO NOTHING RETURNING id"#,
+            name,
+            owner,
+            queue
+        )
+        .fetch_optional(db)
+        .await?;
+        if let Some(id) = new {
+            return Ok((StatusCode::CREATED, id));
+        }
+        let held = sqlx::query_scalar!(
+            r#"SELECT id FROM playlists WHERE "ownerId" = $1 AND queue = $2"#,
+            owner,
+            queue
+        )
+        .fetch_optional(db)
+        .await?;
+        if let Some(id) = held {
+            return Ok((StatusCode::OK, id));
+        }
     }
-    let id = sqlx::query_scalar!(
-        r#"SELECT id FROM playlists WHERE "ownerId" = $1 AND queue = $2"#,
-        owner,
-        queue
-    )
-    .fetch_one(db)
-    .await?;
-    Ok((StatusCode::OK, id))
+    Err(sqlx::Error::RowNotFound)
 }
 
 #[derive(Deserialize)]
