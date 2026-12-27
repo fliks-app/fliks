@@ -52,6 +52,13 @@ describe('MediaStartService', () => {
     expect(h.playable.playFromPlaylist).not.toHaveBeenCalled();
   });
 
+  it('ignores a second queue row while one is starting', async () => {
+    const h = setup({ id: 3, type: 'movie', files: [{ id: 9 }] });
+    const row = { itemId: 1, media: { id: 3 }, episode: null } as any;
+    await Promise.all([h.svc.playRow(row), h.svc.playRow(row)]);
+    expect(h.playable.play).toHaveBeenCalledOnce();
+  });
+
   it('says so when a queue row has no file', async () => {
     const h = setup({ id: 3, type: 'movie', files: [] });
     await h.svc.playRow({ itemId: 1, media: { id: 3 }, episode: null } as any);

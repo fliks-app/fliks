@@ -6391,6 +6391,7 @@
   },
   "optimize": {
     "queue": {
+      "clear_confirm": "Warteschlange leeren?",
       "title": "Optimierungswarteschlange",
       "subtitle": "Laufende und wartende Aufträge, Fehler und was die Optimierungen eingespart haben.",
       "settings": "Einstellungen",

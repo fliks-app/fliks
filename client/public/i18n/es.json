@@ -6391,6 +6391,7 @@
   },
   "optimize": {
     "queue": {
+      "clear_confirm": "¿Vaciar la cola?",
       "title": "Cola de optimización",
       "subtitle": "Trabajos en curso y en espera, fallos y lo que han ahorrado las optimizaciones.",
       "settings": "Ajustes",

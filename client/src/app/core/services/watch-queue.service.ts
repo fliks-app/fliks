@@ -2,6 +2,7 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
+import type { CacheRead } from '../interceptors/cache.interceptor';
 import { SKIP_ERROR_TOAST, extractMessage } from '../interceptors/error.interceptor';
 import { AddToPlaylistBody, Playlist, PlaylistItem, PlaylistsApiService } from './api/playlists-api.service';
 import { AppResumeService } from './app-resume.service';
@@ -50,18 +51,22 @@ export class WatchQueueService {
   /** What the next read must cover; `rows` when only the queue's own content changed. */
   private wanted: 'rows' | 'all' | null = null;
   private reading: Promise<void> | null = null;
+  /** A network answer is shown: a late cached one must not replace it. */
+  private fresh = false;
 
   constructor() {
+    const sse = inject(SseService);
     const userId = computed(() => this.auth.user()?.id);
     effect(() => {
       userId();
       this.supported();
       untracked(() => {
         this.forget();
-        void this.refresh();
+        // No stream yet: paint from the cache, the read on connect brings the truth.
+        if (sse.connected()) void this.refresh();
+        else void this.paint();
       });
     });
-    const sse = inject(SseService);
     sse
       .on('playlist.changed')
       .pipe(takeUntilDestroyed())
@@ -70,11 +75,13 @@ export class WatchQueueService {
         if (id === this._playlist()?.id) void this.refresh('rows');
         else if (!this.known.has(id)) void this.refresh();
       });
-    // A change made before the first stream opened sent this client no event.
-    const firstStream = effect(() => {
-      if (!sse.connected()) return;
-      firstStream.destroy();
-      untracked(() => void this.refresh());
+    // Changes made while no stream was open sent this client no event.
+    effect(() => {
+      if (sse.connected()) untracked(() => void this.refresh());
+    });
+    // Progress moves without a `playlist.changed`: every stop is announced to all connections.
+    sse.stopped.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this._playlist()) void this.refresh('rows');
     });
     // Also fires when a dropped event stream is dialled again.
     inject(AppResumeService).resume$.pipe(takeUntilDestroyed()).subscribe(() => void this.refresh());
@@ -97,30 +104,39 @@ export class WatchQueueService {
     this.reading = null;
   }
 
-  private async read(scope: 'rows' | 'all'): Promise<void> {
+  private paint(): Promise<void> {
+    return this.auth.user() && this.supported() ? this.read('all', { known: true }) : Promise.resolve();
+  }
+
+  private async read(scope: 'rows' | 'all', opts: CacheRead = { force: true }): Promise<void> {
     const generation = this.generation;
     try {
       const id = this._playlist()?.id;
       if (scope === 'rows' && id != null) {
         // A failure may be a queue cleared elsewhere: the full read below finds out.
-        const rows = await this.rowsOf(id).catch(() => null);
+        const rows = await this.rowsOf(id, opts).catch(() => null);
         if (generation !== this.generation) return;
-        if (rows) return void this._rows.set(rows);
+        if (rows) return this.show(rows);
       }
-      const all = await this.api.list({ force: true });
+      const all = await this.api.list(opts);
       const queue = all.find((p) => p.queue === 'video') ?? null;
-      const rows = queue ? await this.rowsOf(queue.id) : [];
-      if (generation !== this.generation) return;
+      const rows = queue ? await this.rowsOf(queue.id, opts) : [];
+      if (generation !== this.generation || (opts.known && this.fresh)) return;
       this.known = new Set(all.map((p) => p.id));
       this._playlist.set(queue);
-      this._rows.set(rows);
+      this.show(rows, !opts.known);
     } catch (err) {
       console.warn('[watch-queue] refresh failed', err);
     }
   }
 
-  private rowsOf(id: number): Promise<PlaylistItem[]> {
-    return this.api.items(id, { force: true }, new HttpContext().set(SKIP_ERROR_TOAST, true));
+  private show(rows: PlaylistItem[], fresh = true): void {
+    this.fresh ||= fresh;
+    this._rows.set(rows);
+  }
+
+  private rowsOf(id: number, opts: CacheRead): Promise<PlaylistItem[]> {
+    return this.api.items(id, opts, new HttpContext().set(SKIP_ERROR_TOAST, true));
   }
 
   async add(target: AddToPlaylistBody): Promise<void> {
@@ -136,8 +152,11 @@ export class WatchQueueService {
         if (!queue) throw err;
         return post(queue.id);
       });
+      // The rows are read first: Play needs the head of a queue this add may have just made.
+      await this.refresh(this._playlist() ? 'rows' : 'all');
       if (added) this.toast.success(this.translate.instant('queue.added'), undefined, ...this.playAction());
       else this.toast.info(this.translate.instant('queue.already'));
+      return;
     } catch (err) {
       const http = err as HttpErrorResponse;
       if (http.error?.message === DUPLICATE) this.toast.info(this.translate.instant('queue.already'));
@@ -178,8 +197,9 @@ export class WatchQueueService {
   private async write(call: (id: number) => Promise<unknown>): Promise<void> {
     const queue = this._playlist();
     if (!queue) return;
-    // The interceptor has already surfaced a refusal.
-    await call(queue.id).catch(() => {});
+    // The interceptor has already surfaced a refusal. A new array undoes the page's optimistic edit,
+    // even when the reread answers the same cached body or fails too.
+    await call(queue.id).catch(() => this._rows.update((rows) => [...rows]));
     await this.refresh(this._playlist() ? 'rows' : 'all');
   }
 
@@ -191,6 +211,7 @@ export class WatchQueueService {
   /** Drops the queue shown, and any read of it still in flight. */
   private empty(): void {
     this.generation++;
+    this.fresh = false;
     this._playlist.set(null);
     this._rows.set([]);
   }

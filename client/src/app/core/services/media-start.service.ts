@@ -73,8 +73,12 @@ export class MediaStartService {
   }
 
   /** A queue row, as a plain play (never a playlist context): it resumes where it was left. */
-  async playRow(row: PlaylistItem): Promise<void> {
-    const media = await this.mediaService.getOne(row.media.id).catch(() => null);
+  playRow(row: PlaylistItem): Promise<void> {
+    return this.once(() => this.playRowNow(row));
+  }
+
+  private async playRowNow(row: PlaylistItem): Promise<void> {
+    const media = await this.mediaService.getOne(row.media.id, { silent: true }).catch(() => null);
     const file = media && resolvePlayableFile(media, row.episode?.id);
     if (!media || !file) return void this.toast.error(this.translate.instant('playlists.item_unavailable'));
     await this.playable.play(
@@ -102,11 +106,15 @@ export class MediaStartService {
   }
 
   /** `media` may be a list row: the book/comic details are fetched when missing. A start in flight ignores another. */
-  async start(media: StartTarget, opts: { backdropUrl?: string | null } = {}): Promise<void> {
+  start(media: StartTarget, opts: { backdropUrl?: string | null } = {}): Promise<void> {
+    return this.once(() => this.startNow(media, opts));
+  }
+
+  private async once(run: () => Promise<void>): Promise<void> {
     if (this.starting) return;
     this.starting = true;
     try {
-      await this.startNow(media, opts);
+      await run();
     } finally {
       this.starting = false;
     }

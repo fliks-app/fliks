@@ -6391,6 +6391,7 @@
   },
   "optimize": {
     "queue": {
+      "clear_confirm": "Vider la file d'attente ?",
       "title": "File d'optimisation",
       "subtitle": "Tâches en cours et en attente, échecs, et ce que les optimisations ont fait gagner.",
       "settings": "Réglages",
