@@ -420,6 +420,7 @@ describe('MediaCardComponent — card action handlers do what their row promises
   it('warms on a touch that holds or clicks, not on one that scrolls', async () => {
     const h = await createFixture(FULL_MEMBER, { link: ['/movies', '7'] });
     const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne').mockResolvedValue(makeMedia());
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const figure = (h.fixture.nativeElement as HTMLElement).querySelector('figure')!;
     const press = () => figure.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
     vi.useFakeTimers();
