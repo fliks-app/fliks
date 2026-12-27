@@ -1115,6 +1115,18 @@ describe('PlaybackSession', () => {
       expect(session.videoPlaying()).toBe(false);
     });
 
+    it('forgets the queue context when the viewer ends a Cast, not when playback moves off it', async () => {
+      const { session, cast, local } = setup();
+      const closed = vi.spyOn(TestBed.inject(PlaybackQueueService), 'playerClosed');
+      session.attachLocal(local);
+      cast.isConnected.set(true);
+      await session.moveTo('local');
+      expect(closed).not.toHaveBeenCalled();
+      cast.isConnected.set(true);
+      session.stop();
+      expect(closed).toHaveBeenCalledOnce();
+    });
+
     it('ignores an open audio player', () => {
       const { session } = setup();
       TestBed.inject(FullPlayerState).show('audio', true);

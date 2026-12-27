@@ -275,8 +275,15 @@ export class PlaybackSession {
   stop(): void {
     const o = this.output();
     const local = this.local();
-    if (o && o !== local) o.disconnect();
+    if (o && o !== local) this.end(o);
     local?.disconnect();
+  }
+
+  /** The viewer ends what plays on `o`; a move to another device leaves it through {@link leave}. */
+  end(o: PlaybackOutput): void {
+    // Ending a Cast is closing its player: nothing left there comes back.
+    if (o === this.injector.get(CastPlaybackTarget)) this.injector.get(PlaybackQueueService).playerClosed();
+    o.disconnect();
   }
 
   private takeBackOnAttach = false;

@@ -311,7 +311,8 @@ export class PlaybackQueueService extends PlaybackList {
     const superseded = () => this._items() !== items || this._index() !== index || this._playing() !== playing;
     // An automatic chain that fell past the queue keeps the context's own rule.
     const context = this.contextNext() && (!auto || this.contextAutoplay()) ? items.slice(index + 1) : [];
-    const candidates = [...this.chain(), ...context];
+    // A row the queue has just played is passed over, however far the unplayable ones push it.
+    const candidates = [...this.chain(), ...context.filter((item) => !playing || !isSame(item, playing))];
     let skippedRow = false;
     for (const item of candidates) {
       const mediaFileId = await this.resolveFileId(item);
