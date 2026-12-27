@@ -5150,6 +5150,7 @@
     "sections_title": "Home sections",
     "sections_hint": "Choose which sections to show and their order. Drag to reorder, or use the arrows.",
     "section": {
+      "queue": "Queue",
       "hero_carousel": "Featured carousel",
       "watch_parties": "Watch parties",
       "libraries": "Libraries",
@@ -7988,6 +7989,7 @@
     "already": "Already in queue",
     "title": "Queue",
     "remove": "Remove from queue",
-    "clear": "Clear queue"
+    "clear": "Clear queue",
+    "clear_confirm": "Clear the queue?"
   }
 }

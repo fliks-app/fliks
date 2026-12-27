@@ -1,7 +1,7 @@
 @if (loading() && !playlist()) {
   <app-row-skeleton [rows]="3" [tall]="true" />
 } @else if (playlist(); as pl) {
-  <app-hero-base [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
+  <app-hero-base [title]="title()" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
     <div heroMeta class="text-base-content/70">
       <p>
         {{
@@ -126,7 +126,8 @@
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs btn-square"
-                    [disabled]="i === 0"
+                    [attr.aria-disabled]="i === 0"
+                    [class.opacity-30]="i === 0"
                     (click)="$event.stopPropagation(); moveGroup(i, -1)"
                     [attr.aria-label]="'playlists.move_up' | translate"
                   >
@@ -135,7 +136,8 @@
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs btn-square"
-                    [disabled]="i === groupedEntries().length - 1"
+                    [attr.aria-disabled]="i === groupedEntries().length - 1"
+                    [class.opacity-30]="i === groupedEntries().length - 1"
                     (click)="$event.stopPropagation(); moveGroup(i, 1)"
                     [attr.aria-label]="'playlists.move_down' | translate"
                   >

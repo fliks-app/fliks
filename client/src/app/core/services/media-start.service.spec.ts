@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
 import { AudioPlayerService } from './audio-player/audio-player.service';
 import { BooksApiService } from './api/books-api.service';
@@ -8,6 +9,7 @@ import { StreamingApiService } from './api/streaming-api.service';
 import { MediaStartService } from './media-start.service';
 import { MusicDownloadsService } from './music-downloads.service';
 import { PlayableMediaService } from './playable-media.service';
+import { ToastService } from './toast.service';
 
 const edition = (o: Record<string, unknown>) => ({
   id: 1, itemId: 10, family: 'text', format: 'epub', hasFile: true, fileIds: [1], coverUrl: null, narrators: [], ...o,
@@ -25,6 +27,7 @@ function setup(full?: unknown, tracks: unknown[] = [], nextUp: unknown = null) {
   const music = { albumTracks: vi.fn().mockResolvedValue(tracks) };
   const media = { getOne: vi.fn().mockResolvedValue(full) };
   const books = { collection: vi.fn().mockResolvedValue({ entries: [{ media: { id: 6, title: 'a' } }, { media: { id: 7, title: 'b' } }] }) };
+  const toast = { error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       { provide: Router, useValue: router },
@@ -34,12 +37,35 @@ function setup(full?: unknown, tracks: unknown[] = [], nextUp: unknown = null) {
       { provide: StreamingApiService, useValue: { getNextUp: vi.fn().mockResolvedValue(nextUp) } },
       { provide: BooksApiService, useValue: books },
       { provide: MusicDownloadsService, useValue: music },
+      { provide: ToastService, useValue: toast },
+      { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
   });
-  return { svc: TestBed.inject(MediaStartService), router, playable, audio, queue, media };
+  return { svc: TestBed.inject(MediaStartService), router, playable, audio, queue, media, toast };
 }
 
 describe('MediaStartService', () => {
+  it('plays a queue row as a plain play, resuming it', async () => {
+    const h = setup({ id: 7, type: 'series', files: [{ id: 110, episodeId: 11 }] });
+    await h.svc.playRow({ itemId: 1, media: { id: 7 }, episode: { id: 11 } } as any);
+    expect(h.playable.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 110, episodeId: 11, mediaId: 7 }), false);
+    expect(h.playable.playFromPlaylist).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second queue row while one is starting', async () => {
+    const h = setup({ id: 3, type: 'movie', files: [{ id: 9 }] });
+    const row = { itemId: 1, media: { id: 3 }, episode: null } as any;
+    await Promise.all([h.svc.playRow(row), h.svc.playRow(row)]);
+    expect(h.playable.play).toHaveBeenCalledOnce();
+  });
+
+  it('says so when a queue row has no file', async () => {
+    const h = setup({ id: 3, type: 'movie', files: [] });
+    await h.svc.playRow({ itemId: 1, media: { id: 3 }, episode: null } as any);
+    expect(h.toast.error).toHaveBeenCalledWith('playlists.item_unavailable');
+    expect(h.playable.play).not.toHaveBeenCalled();
+  });
+
   it('plays a video kind through the video player', async () => {
     const h = setup();
     await h.svc.start({ id: 3, type: 'movie', files: [{ id: 9 }] } as any);

@@ -4,7 +4,9 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -33,6 +35,7 @@ import { ResolveUrlPipe } from '../../../core/pipes/resolve-url.pipe';
 import { PartyService } from '../../../core/services/party/party.service';
 import { PartyApiService } from '../../../core/services/api/party-api.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
 import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
 import { CollapseComponent } from '../../../shared/components/collapse/collapse';
@@ -119,6 +122,7 @@ export class PlaylistDetailComponent implements HeroPage {
   protected readonly partyApi = inject(PartyApiService);
   private readonly auth = inject(AuthService);
   private readonly cardActions = inject(CardActionsService);
+  private readonly watchQueue = inject(WatchQueueService);
 
   /** The signed-in user's id — a member can't edit their own role. */
   readonly myUserId = computed(() => this.auth.user()?.id ?? 0);
@@ -133,14 +137,31 @@ export class PlaylistDetailComponent implements HeroPage {
   private readonly membersDialog = viewChild<string, ElementRef<HTMLDialogElement>>('membersDialog', { read: ElementRef });
 
   readonly loading = signal(true);
-  readonly playlist = signal<Playlist | null>(null);
+  private readonly queuePage = signal(false);
+  private readonly storeQueue = computed(() => (this.queuePage() ? this.watchQueue.playlist() : null));
+  /** The queue's page follows the store: a clear elsewhere and the next add give it a new id. */
+  readonly playlist = linkedSignal<Playlist | null, Playlist | null>({
+    source: () => this.storeQueue(),
+    computation: (queue, prev) => queue ?? prev?.value ?? null,
+  });
+  /** The account's queue: rows come from its store, and it plays, reorders and clears through it. */
+  readonly isQueue = computed(() => !!this.playlist()?.queue);
+  private readonly queueRows = computed(() => (this.isQueue() ? this.watchQueue.rows() : null));
+  protected readonly title = computed(() => {
+    const p = this.playlist();
+    return p?.queue ? this.translate.instant('queue.title') : (p?.name ?? '');
+  });
   private readonly heroHost: Element = inject(ElementRef).nativeElement;
   readonly heroChrome = computed(() => ({
     host: this.heroHost,
-    title: this.playlist()?.name ?? '',
+    title: this.title(),
     menu: this.desktop() || !this.menuActions().length ? null : (anchor: HTMLElement) => this.openMenu(anchor),
   }));
-  readonly items = signal<PlaylistItem[]>([]);
+  /** Writable for the optimistic edits; in queue mode the store's next list replaces them. */
+  readonly items = linkedSignal<PlaylistItem[] | null, PlaylistItem[]>({
+    source: () => this.queueRows(),
+    computation: (rows, prev) => rows ?? prev?.value ?? [],
+  });
   readonly renameValue = signal('');
   readonly renaming = signal(false);
   // Settings edits stay local until the user clicks "Save".
@@ -176,6 +197,7 @@ export class PlaylistDetailComponent implements HeroPage {
 
   /** Rows of the ⋮ panel, shared by the phone topbar and the desktop button. */
   protected readonly menuActions = computed<CardAction[]>(() => {
+    if (this.isQueue()) return [{ labelKey: 'queue.clear', icon: 'trash-2', tone: 'danger', run: () => void this.clearQueue() }];
     const rows: CardAction[] = [];
     if (this.canManage()) {
       if (!this.sharingDisabled()) rows.push({ labelKey: 'playlists.members', icon: 'users', run: () => void this.openMembers() });
@@ -193,7 +215,7 @@ export class PlaylistDetailComponent implements HeroPage {
   protected openMenu(anchor: HTMLElement): void {
     const pl = this.playlist();
     if (!pl) return;
-    this.cardActions.register({ actions: this.menuActions(), anchor, placement: 'button', title: pl.name, imageUrl: pl.posters[0] ?? null, imageAspect: 'square' });
+    this.cardActions.register({ actions: this.menuActions(), anchor, placement: 'button', title: this.title(), imageUrl: pl.posters[0] ?? null, imageAspect: 'square' });
     this.cardActions.show();
   }
 
@@ -252,7 +274,8 @@ export class PlaylistDetailComponent implements HeroPage {
     const entries: PlaylistGroupedEntry[] = [];
     const seenSeries = new Set<number>();
     for (const it of this.items()) {
-      if (!it.episode) {
+      // The queue plays in its own order: no series block, which would regroup episodes.
+      if (!it.episode || this.isQueue()) {
         entries.push({ kind: 'movie', item: it });
       } else if (!seenSeries.has(it.media.id)) {
         seenSeries.add(it.media.id);
@@ -306,7 +329,7 @@ export class PlaylistDetailComponent implements HeroPage {
         ? [{ labelKey: this.musicDownloads.itemIds().has(item.track.itemId) ? 'downloads.remove_from_device' : 'downloads.download', icon: 'download', run: () => this.toggleTrackDownload(item) }]
         : []),
       ...(item.track ? [] : [{ labelKey: item.watched ? 'media_card.mark_unwatched' : 'media_card.mark_watched', icon: 'check', run: () => void this.toggleItemWatched(item) }]),
-      ...(this.canEditItems() ? [{ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeItem(item) }] : []),
+      ...(this.canEditItems() ? [{ labelKey: this.isQueue() ? 'queue.remove' : 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeItem(item) }] : []),
     ];
     const thumb = item.track?.posterUrl ?? this.itemThumb(item);
     this.cardActions.register({ actions, anchor, placement: 'button', title: this.itemTitle(item), subtitle: this.itemSubtitle(item), imageUrl: thumb, imageAspect: item.track ? 'square' : 'landscape' });
@@ -369,7 +392,7 @@ export class PlaylistDetailComponent implements HeroPage {
    *  first item when everything is watched). */
   watchTogether(): void {
     const pl = this.playlist();
-    if (pl) this.party.createRequest.set({ title: pl.name, playlistId: pl.id });
+    if (pl) this.party.createRequest.set({ title: this.title(), playlistId: pl.id });
   }
 
   /** Video and music entries play through different players: a mixed playlist plays the kind of the row it starts from. */
@@ -404,6 +427,8 @@ export class PlaylistDetailComponent implements HeroPage {
   playAll(): void {
     const first = this.orderedItems()[0];
     if (!first) return;
+    // The head, watched or not: the queue is what is left to see.
+    if (this.isQueue()) return void this.mediaStart.playRow(first);
     if (first.track) return this.playTracks(0, false);
     const list = this.videoItems();
     const firstUnwatched = list.findIndex((i) => !i.watched);
@@ -420,6 +445,7 @@ export class PlaylistDetailComponent implements HeroPage {
 
   /** Play from a specific row, queueing the rest of the playlist after it. */
   playFrom(item: PlaylistItem): void {
+    if (this.isQueue()) return void this.mediaStart.playRow(item);
     if (item.track) {
       const index = this.trackItems().findIndex((i) => i.itemId === item.itemId);
       if (index >= 0) this.playTracks(index, false);
@@ -478,16 +504,20 @@ export class PlaylistDetailComponent implements HeroPage {
     // The router reuses this component across playlists; reload on id change.
     effect(() => {
       const id = this.playlistId();
-      if (Number.isFinite(id) && id > 0) void this.load(id);
+      // `load` reads the queue store: tracked, a clear would reload the deleted id.
+      if (Number.isFinite(id) && id > 0) untracked(() => void this.load(id));
     });
   }
 
   private async load(id: number): Promise<void> {
     this.loading.set(true);
     try {
-      const [playlist, items] = await Promise.all([this.api.get(id), this.api.items(id)]);
+      // The store already holds the known queue's rows: don't read them a second time.
+      const [playlist, items] = await Promise.all([this.api.get(id), this.watchQueue.playlist()?.id === id ? null : this.api.items(id)]);
+      this.queuePage.set(!!playlist.queue);
       this.playlist.set(playlist);
-      this.items.set(items);
+      if (playlist.queue) await this.watchQueue.refresh();
+      else this.items.set(items ?? []);
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
     } finally {
@@ -687,15 +717,26 @@ export class PlaylistDetailComponent implements HeroPage {
     }
   }
 
+  async clearQueue(): Promise<void> {
+    const confirmed = await this.confirmation.confirm({
+      title: this.translate.instant('queue.clear'),
+      message: this.translate.instant('queue.clear_confirm'),
+      confirmLabel: this.translate.instant('queue.clear'),
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    await this.watchQueue.clear();
+    if (!this.watchQueue.playlist()) void this.router.navigate(['/playlists']);
+  }
+
   // ── Reorder (persists itemId order) ──
   private persistOrder(): void {
     const id = this.playlist()?.id;
     if (id == null) return;
+    const ids = this.items().map((i) => i.itemId);
+    if (this.isQueue()) return void this.watchQueue.reorder(ids);
     this.api
-      .reorder(
-        id,
-        this.items().map((i) => i.itemId),
-      )
+      .reorder(id, ids)
       .catch(() => {
         // Reload so the shown order is the stored one when the save fails.
         void this.load(id);
@@ -745,7 +786,7 @@ export class PlaylistDetailComponent implements HeroPage {
     if (!confirmed) return;
     this.items.update((list) => list.filter((i) => i.itemId !== item.itemId));
     try {
-      await this.api.removeItem(id, item.itemId);
+      await (this.isQueue() ? this.watchQueue.remove(item) : this.api.removeItem(id, item.itemId));
     } catch {
       void this.load(id);
     }

@@ -1,18 +1,24 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
+import type { CacheRead } from '../interceptors/cache.interceptor';
 import { SKIP_ERROR_TOAST, extractMessage } from '../interceptors/error.interceptor';
 import { AddToPlaylistBody, Playlist, PlaylistItem, PlaylistsApiService } from './api/playlists-api.service';
 import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
+import { MediaStartService } from './media-start.service';
 import { NetworkService } from './network.service';
+import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
-import { ToastService } from './toast.service';
+import { ToastAction, ToastService } from './toast.service';
+import { TvService } from './tv.service';
 
 const DUPLICATE = 'errors.media_already_in_playlist';
+/** A write's answer and its own event land together: one read serves both. */
+const MERGE_MS = 100;
 
 /** The account's video queue, a system playlist: the one reader and writer of it on this client. */
 @Injectable({ providedIn: 'root' })
@@ -24,6 +30,9 @@ export class WatchQueueService {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly tv = inject(TvService);
+  /** The player services are read on use: they read the queue themselves. */
+  private readonly injector = inject(Injector);
 
   private readonly _playlist = signal<Playlist | null>(null);
   private readonly _rows = signal<PlaylistItem[]>([]);
@@ -39,59 +48,136 @@ export class WatchQueueService {
   /** Ids of the last list read: an event naming another one may be a new queue (first add, or after a clear). */
   private known = new Set<number>();
   private generation = 0;
+  /** What the next read must cover; `rows` when only the queue's own content changed. */
+  private wanted: 'rows' | 'all' | null = null;
+  private reading: Promise<void> | null = null;
+  /** A network answer is shown: a late cached one must not replace it. */
+  private fresh = false;
 
   constructor() {
+    const sse = inject(SseService);
     const userId = computed(() => this.auth.user()?.id);
     effect(() => {
       userId();
       this.supported();
       untracked(() => {
         this.forget();
-        void this.refresh();
+        // No stream yet: paint from the cache, the read on connect brings the truth.
+        if (sse.connected()) void this.refresh();
+        else void this.paint();
       });
     });
-    inject(SseService)
+    sse
       .on('playlist.changed')
       .pipe(takeUntilDestroyed())
       .subscribe((e) => {
         const id = e['playlistId'] as number;
-        if (id === this._playlist()?.id || !this.known.has(id)) void this.refresh();
+        if (id === this._playlist()?.id) void this.refresh('rows');
+        else if (!this.known.has(id)) void this.refresh();
       });
+    // Changes made while no stream was open sent this client no event.
+    effect(() => {
+      if (sse.connected()) untracked(() => void this.refresh());
+    });
+    // Progress moves without a `playlist.changed`: every stop is announced to all connections.
+    sse.stopped.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this._playlist()) void this.refresh('rows');
+    });
     // Also fires when a dropped event stream is dialled again.
     inject(AppResumeService).resume$.pipe(takeUntilDestroyed()).subscribe(() => void this.refresh());
   }
 
-  async refresh(): Promise<void> {
-    if (!this.auth.user() || !this.supported()) return;
-    const generation = ++this.generation;
+  /** Calls made before a read starts share it; one made during it gets one more. */
+  refresh(scope: 'rows' | 'all' = 'all'): Promise<void> {
+    if (!this.auth.user() || !this.supported()) return Promise.resolve();
+    if (scope === 'all' || !this.wanted) this.wanted = scope;
+    return (this.reading ??= this.drain());
+  }
+
+  private async drain(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, MERGE_MS));
+    while (this.wanted) {
+      const scope = this.wanted;
+      this.wanted = null;
+      await this.read(scope);
+    }
+    this.reading = null;
+  }
+
+  private paint(): Promise<void> {
+    return this.auth.user() && this.supported() ? this.read('all', { known: true }) : Promise.resolve();
+  }
+
+  private async read(scope: 'rows' | 'all', opts: CacheRead = { force: true }): Promise<void> {
+    const generation = this.generation;
     try {
-      const all = await this.api.list({ force: true });
+      const id = this._playlist()?.id;
+      if (scope === 'rows' && id != null) {
+        // A failure may be a queue cleared elsewhere: the full read below finds out.
+        const rows = await this.rowsOf(id, opts).catch(() => null);
+        if (generation !== this.generation) return;
+        if (rows) return this.show(rows);
+      }
+      const all = await this.api.list(opts);
       const queue = all.find((p) => p.queue === 'video') ?? null;
-      const rows = queue ? await this.api.items(queue.id, { force: true }) : [];
-      if (generation !== this.generation) return;
+      const rows = queue ? await this.rowsOf(queue.id, opts) : [];
+      if (generation !== this.generation || (opts.known && this.fresh)) return;
       this.known = new Set(all.map((p) => p.id));
       this._playlist.set(queue);
-      this._rows.set(rows);
+      this.show(rows, !opts.known);
     } catch (err) {
       console.warn('[watch-queue] refresh failed', err);
     }
   }
 
+  private show(rows: PlaylistItem[], fresh = true): void {
+    this.fresh ||= fresh;
+    this._rows.set(rows);
+  }
+
+  private rowsOf(id: number, opts: CacheRead): Promise<PlaylistItem[]> {
+    return this.api.items(id, opts, new HttpContext().set(SKIP_ERROR_TOAST, true));
+  }
+
   async add(target: AddToPlaylistBody): Promise<void> {
-    // The interceptor has already told the user why a create failed.
-    const queue = this._playlist()
-      ?? (await this.api.create({ name: this.translate.instant('queue.title'), queue: 'video' }).catch(() => null));
+    let queue = this._playlist() ?? (await this.open());
     if (!queue) return;
+    const post = (id: number) => this.api.addItem(id, target, new HttpContext().set(SKIP_ERROR_TOAST, true));
     try {
-      const { added } = await this.api.addItem(queue.id, target, new HttpContext().set(SKIP_ERROR_TOAST, true));
-      if (added) this.toast.success(this.translate.instant('queue.added'));
+      const { added } = await post(queue.id).catch(async (err: HttpErrorResponse) => {
+        if (err.status !== 404) throw err;
+        // Cleared since the last read: find the new queue, or make one, and try once more.
+        this.empty();
+        queue = await this.open();
+        if (!queue) throw err;
+        return post(queue.id);
+      });
+      // The rows are read first: Play needs the head of a queue this add may have just made.
+      await this.refresh(this._playlist() ? 'rows' : 'all');
+      if (added) this.toast.success(this.translate.instant('queue.added'), undefined, ...this.playAction());
       else this.toast.info(this.translate.instant('queue.already'));
+      return;
     } catch (err) {
       const http = err as HttpErrorResponse;
       if (http.error?.message === DUPLICATE) this.toast.info(this.translate.instant('queue.already'));
       else this.toast.error(extractMessage(http, this.translate));
     }
-    await this.refresh();
+    await this.refresh(this._playlist() ? 'rows' : 'all');
+  }
+
+  /** Find-or-create. The interceptor has already told the user why it failed. */
+  private open(): Promise<Playlist | null> {
+    return this.api.create({ name: this.translate.instant('queue.title'), queue: 'video' }).catch(() => null);
+  }
+
+  /** Play on the "added" toast, unless a video already plays or a TV remote would have to reach it. */
+  private playAction(): ToastAction[] {
+    if (this.tv.isTv() || this.injector.get(PlaybackSession).output()?.snapshot()) return [];
+    const run = () => {
+      const head = this._rows()[0];
+      if (head) void this.injector.get(MediaStartService).playRow(head);
+    };
+    return [{ label: this.translate.instant('player.play'), run }];
   }
 
   remove(row: PlaylistItem): Promise<void> {
@@ -105,20 +191,27 @@ export class WatchQueueService {
 
   /** The next add recreates it. */
   clear(): Promise<void> {
-    return this.write((id) => this.api.remove(id));
+    return this.write((id) => this.api.remove(id).then(() => this.empty()));
   }
 
   private async write(call: (id: number) => Promise<unknown>): Promise<void> {
     const queue = this._playlist();
     if (!queue) return;
-    // The interceptor has already surfaced a refusal.
-    await call(queue.id).catch(() => {});
-    await this.refresh();
+    // The interceptor has already surfaced a refusal. A new array undoes the page's optimistic edit,
+    // even when the reread answers the same cached body or fails too.
+    await call(queue.id).catch(() => this._rows.update((rows) => [...rows]));
+    await this.refresh(this._playlist() ? 'rows' : 'all');
   }
 
   private forget(): void {
-    this.generation++;
     this.known = new Set();
+    this.empty();
+  }
+
+  /** Drops the queue shown, and any read of it still in flight. */
+  private empty(): void {
+    this.generation++;
+    this.fresh = false;
     this._playlist.set(null);
     this._rows.set([]);
   }

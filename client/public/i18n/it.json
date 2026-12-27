@@ -5150,6 +5150,7 @@
     "sections_title": "Sezioni della home",
     "sections_hint": "Scegli le sezioni da mostrare e il loro ordine. Trascina per riordinare, oppure usa le frecce.",
     "section": {
+      "queue": "Coda",
       "hero_carousel": "Carosello in evidenza",
       "watch_parties": "Sessioni",
       "libraries": "Librerie",
@@ -7988,6 +7989,7 @@
     "already": "Già in coda",
     "title": "Coda",
     "remove": "Rimuovi dalla coda",
-    "clear": "Svuota la coda"
+    "clear": "Svuota la coda",
+    "clear_confirm": "Svuotare la coda?"
   }
 }
