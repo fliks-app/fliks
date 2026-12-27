@@ -7,6 +7,7 @@ import { MediaDetailSeasonsComponent } from './media-detail-seasons.component';
 import { Episode, Media, Season } from '../../../../core/services/api/media.service';
 import { PlayableMediaService } from '../../../../core/services/playable-media.service';
 import { AddToPlaylistService } from '../../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../../core/services/watch-queue.service';
 import { DownloadActionsService } from '../../../../core/services/download-actions.service';
 import { DownloadManagerService } from '../../../../core/services/download-manager.service';
 import { TvService } from '../../../../core/services/tv.service';
@@ -94,6 +95,7 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false } },
       { provide: PlayableMediaService, useValue: { play: () => Promise.resolve() } },
       { provide: AddToPlaylistService, useValue: { open: () => {} } },
+      { provide: WatchQueueService, useValue: { offered: () => false } },
       {
         provide: PluginUiRegistryService,
         useValue: { contributionsFor: (slot: SlotId) => opts.registry?.[slot] ?? [], providersFor: () => [] },

@@ -100,7 +100,6 @@ describe('SseService against the server fixture', () => {
     'media.files.delete_failed', 'media.move.failed', 'metadata.started', 'notification', 'optimize.job_changed',
     'optimize.job_progress', 'optimize.node_state', 'optimize.queue_changed', 'orphan_import.completed', 'pairing.cancelled',
     'pairing.requested', 'party.closed', 'party.invited', 'party.members', 'party.message', 'party.programme',
-    'playlist.changed',
     'party.proposals', 'party.reaction', 'party.settings', 'party.signal', 'party.starting', 'party.state',
     'party.updated', 'remote.command', 'remote.state', 'remote.stopped', 'rescan.failed', 'rescan.started',
     'seerr.import.started', 'session.changed', 'session.superseded', 'social.follow_accepted', 'social.followed',

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
 import { Media } from './media.service';
@@ -38,6 +38,8 @@ export interface Playlist {
   posters: string[];
   /** Smart rules; null for a static playlist. */
   rules?: SmartRules | null;
+  /** Set on the account's queue, a playlist the server manages. */
+  queue?: 'video';
   /** ISO timestamp of the last edit (rename, flag or item change). */
   updatedAt: string;
 }
@@ -97,6 +99,8 @@ export interface CreatePlaylistBody {
   autoPlay?: boolean;
   visibility?: PlaylistVisibility;
   rules?: SmartRules;
+  /** Find or create the account's queue instead. */
+  queue?: 'video';
 }
 
 export type UpdatePlaylistBody = Partial<CreatePlaylistBody>;
@@ -155,9 +159,9 @@ export class PlaylistsApiService {
     );
   }
 
-  addItem(id: number, body: AddToPlaylistBody) {
+  addItem(id: number, body: AddToPlaylistBody, context?: HttpContext) {
     return firstValueFrom(
-      this.http.post<{ added: number }>(`/api/playlists/${id}/items`, body),
+      this.http.post<{ added: number }>(`/api/playlists/${id}/items`, body, { context }),
     );
   }
 

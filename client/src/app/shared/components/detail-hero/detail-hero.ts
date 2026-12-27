@@ -26,6 +26,7 @@ import { DownloadStatusComponent } from '../download-status/download-status';
 import { AutoDownloadService } from '../../../core/services/auto-download.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 import { RecommendService } from '../../../core/services/recommend.service';
 import { SpoilerService } from '../../../core/services/spoiler.service';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
@@ -174,6 +175,7 @@ export class DetailHeroComponent {
 
   private readonly admin = inject(MediaAdminService);
   private readonly playlists = inject(AddToPlaylistService);
+  private readonly watchQueue = inject(WatchQueueService);
   private readonly recommendations = inject(RecommendService);
   private readonly host = inject(DETAIL_HERO_HOST, { optional: true });
   private readonly navbarMenu = effect((onCleanup) => {
@@ -673,8 +675,13 @@ export class DetailHeroComponent {
   private readonly isVideo = computed(() => kindOf(this.mediaType()).families.includes('video'));
 
   protected addToPlaylist(): void {
+    this.playlists.open(this.listTarget());
+  }
+
+  /** What a list or the queue takes from this page: its episode, else its title. */
+  private listTarget() {
     const episodeId = this.episodeId();
-    this.playlists.open(episodeId ? { episodeId } : { mediaId: this.mediaId() });
+    return episodeId ? { episodeId } : { mediaId: this.mediaId() };
   }
 
   private recommend(): void {
@@ -708,6 +715,9 @@ export class DetailHeroComponent {
   }
   private readonly extraGuards: Record<string, () => boolean> = {
     'core.recommend': () => !this.auth.sharingDisabled(),
+    'core.add_to_queue': () => this.watchQueue.offered(),
+    'core.add_series_to_queue': () => this.files().length > 0 && this.watchQueue.offered(),
+    'core.add_episode_to_queue': () => this.watchQueue.offered(),
     'core.watch_together': () => this.partyApi.canCreate(),
     'core.download': () => !this.download().pending,
     'core.download_series': () => !this.episodeId() && this.files().length > 0,
@@ -727,6 +737,7 @@ export class DetailHeroComponent {
     const shared: MediaActionHandlers = {
       'media.toggle-like': () => this.likeToggled.emit(),
       'media.add-to-playlist': () => this.addToPlaylist(),
+      'media.add-to-queue': () => void this.watchQueue.add(this.listTarget()),
       'media.recommend': () => this.recommend(),
       ...(m && {
         'media.identify': () => this.admin.identify(m),

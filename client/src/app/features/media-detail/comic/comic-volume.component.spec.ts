@@ -8,6 +8,7 @@ import type { ComicIssue } from '../../../core/services/api/comics.models';
 import type { Media } from '../../../core/services/api/media.service';
 import { bookSpecProviders } from '../book/book-test-setup';
 import { ComicVolumeComponent } from './comic-volume.component';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 
 const issue = (n: number, over: Partial<ComicIssue> = {}): ComicIssue =>
   ({ itemId: n, mediaFileId: n, format: 'cbz', number: String(n), sort: n, kind: 'issue', annual: false, title: null, finished: false, progression: null, ...over }) as ComicIssue;
@@ -15,6 +16,7 @@ const issue = (n: number, over: Partial<ComicIssue> = {}): ComicIssue =>
 function setup(media: Partial<Media>, isTv = false) {
   TestBed.configureTestingModule({
     providers: bookSpecProviders(
+      { provide: WatchQueueService, useValue: { offered: () => false } },
       { provide: AuthService, useValue: { user: () => null, hasPermission: () => true } },
       { provide: SseService, useValue: { likeEvents: new Subject() } },
       { provide: TvService, useValue: { isTv: () => isTv } },
