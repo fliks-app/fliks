@@ -36,7 +36,7 @@
                     }
                   </button>
                   @if (p.play) {
-                    <a [routerLink]="detailLink()" [state]="{ media: s }" class="btn btn-glass" (click)="stampDetail()">{{ 'hero_carousel.details' | translate }}</a>
+                    <a [routerLink]="detailLink()" [state]="{ media: historyCopy(s) }" [info]="{ media: s }" class="btn btn-glass" (click)="stampDetail()">{{ 'hero_carousel.details' | translate }}</a>
                   }
                 }
                 <button type="button" class="btn btn-glass btn-square hc-add" [attr.aria-label]="'playlists.add_to_playlist' | translate" (click)="addToPlaylist(s)">

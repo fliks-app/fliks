@@ -4,7 +4,8 @@ import { mediaDetailLink } from '../media-kinds';
 
 @Pipe({ name: 'mediaLink' })
 export class MediaLinkPipe implements PipeTransform {
-  transform(type: MediaType, id: number | string): string[] {
-    return mediaDetailLink(type, id);
+  /** The title's page, or its episode's when there is one. */
+  transform(type: MediaType, id: number | string, episodeId?: number | null): string[] {
+    return episodeId ? ['/series', String(id), 'episode', String(episodeId)] : mediaDetailLink(type, id);
   }
 }

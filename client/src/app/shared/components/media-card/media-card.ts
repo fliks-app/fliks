@@ -1,8 +1,8 @@
-import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild } from '@angular/core';
+import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild, effect, untracked, type EffectRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { LucideDynamicIcon } from '@lucide/angular';
+import { LucideDynamicIcon, type LucideIconData } from '@lucide/angular';
 import { icons } from '../../icons';
 import { ResolveUrlPipe, ImageUrls } from '../../../core/pipes/resolve-url.pipe';
 import { MediaType } from '../../../core/enums/media-type.enum';
@@ -17,7 +17,8 @@ import { IdentifyModalService } from '../../../core/services/identify-modal.serv
 import { TrackingModalService } from '../../../core/services/tracking-modal.service';
 import { CardActionsDirective } from '../../directives/card-actions.directive';
 import { SpoilerDirective } from '../../directives/spoiler.directive';
-import { adoptPosterStamp, clearPosterStamps, previewPosterName, stampPoster, stampPosterNamed } from '../../utils/view-transition';
+import { adoptPosterStamp, clearPosterStamps, previewPosterName, releasePosterStamp, stampPoster, stampPosterNamed } from '../../utils/view-transition';
+import { historyCopy } from '../../utils/media-handover';
 import { armPageSlide } from '../../utils/page-slide';
 import { PosterMosaicComponent } from '../poster-mosaic/poster-mosaic';
 import { imageUrlWithSize } from '../../../core/pipes/resolve-url.pipe';
@@ -30,6 +31,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { DeviceService } from '../../../core/services/device.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
 import { NavbarService } from '../../../core/services/navbar.service';
+import { NetworkService } from '../../../core/services/network.service';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { evaluateWhen, type WhenContext } from '../../../core/plugin-ui/when-evaluator';
 import { hasProviderId } from '../../../core/utils/media-identity';
@@ -50,8 +52,29 @@ import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } f
 /** Provided by the search page so its cards keep the type badge under the 'search' setting. */
 export const SEARCH_CARD_CONTEXT = new InjectionToken<boolean>('SEARCH_CARD_CONTEXT');
 
+/** Posters shown since the app started. */
+const shownImages = new Set<string>();
+
 /** Long enough that a D-pad run through a row warms only the card it stops on. */
 const FOCUS_WARM_MS = 400;
+
+/** Longer than a scroll takes to claim the touch, shorter than a tap. */
+const TOUCH_WARM_MS = 40;
+
+/** An icon as a mask: one element where its svg takes ten, which every card of a scrolling grid would build and drop. */
+function iconMask({ node }: LucideIconData): string {
+  const shapes = node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+const FILM_MASK = iconMask(icons.Film);
+const KIND_MASKS: Partial<Record<string, string>> = {
+  book: iconMask(icons.Book),
+  comic: iconMask(icons.BookOpen),
+  album: iconMask(icons.Music),
+  podcast: iconMask(icons.Mic),
+};
 
 export type MediaCardAspect = 'portrait' | 'landscape';
 
@@ -101,10 +124,12 @@ export class MediaCardComponent {
   private readonly auth = inject(AuthService);
   private readonly mediaStart = inject(MediaStartService);
   private readonly navbar = inject(NavbarService);
+  private readonly network = inject(NetworkService);
   private readonly pluginUi = inject(PluginUiRegistryService);
   protected readonly device = inject(DeviceService);
   private readonly displaySettings = inject(DisplaySettingsService);
   private readonly inSearch = inject(SEARCH_CARD_CONTEXT, { optional: true }) ?? false;
+  protected readonly placeholderMask = computed(() => KIND_MASKS[this.media()?.type ?? this.kind() ?? ''] ?? FILM_MASK);
   /** Hover overlay (play button) only makes sense on a real pointer device. */
   protected readonly showHoverOverlay = computed(() => !this.selectOnly() && this.device.input() === 'mouse');
   /** The figure is the single focus target; child links stay clickable but never steal spatial-nav focus. */
@@ -226,15 +251,24 @@ export class MediaCardComponent {
 
   // Resolved template values (explicit input wins over media-derived default)
   protected readonly _img = computed(() => this.imageUrl() ?? this.media()?.posterUrl ?? null);
+  /** Already shown this session: it comes back at once, with neither placeholder nor fade. Offline mode may have no copy of it. */
+  protected readonly imgKnown = computed(() => {
+    const img = this._img();
+    return shownImages.has(img ?? '') && !untracked(this.network.offlineMode);
+  });
   /** Both reset by every new image, so a card recycled by @for retries. */
   protected readonly imgLoaded = linkedSignal<string | null, boolean>({
     source: this._img,
-    computation: () => false,
+    computation: () => this.imgKnown(),
   });
   protected readonly imgFailed = linkedSignal<string | null, boolean>({
     source: this._img,
     computation: () => false,
   });
+  protected imgShown(): void {
+    this.imgLoaded.set(true);
+    shownImages.add(this._img()!);
+  }
   protected readonly _title = computed(() => this.title() || this.media()?.title || '');
   protected readonly _rating = computed(() => this.rating() || this.media()?.rating || 0);
   protected readonly _link = computed(() => {
@@ -259,10 +293,10 @@ export class MediaCardComponent {
     }
     const episodeId = this.episodeIdFromLink();
     if (episodeId != null) {
-      // Series in hand: the episode page resolves from its season tree; otherwise a stub for the poster morph.
+      // The stub paints the episode until the season tree is there, on a reload as from a card without its series.
       const series = this.media() ?? this.seedMedia();
-      if (series) return { media: series };
       return {
+        ...(series && { media: historyCopy(series) }),
         episode: {
           id: episodeId,
           stillUrl: this._img(),
@@ -272,7 +306,7 @@ export class MediaCardComponent {
       };
     }
     const m = this.media();
-    if (m) return { media: m };
+    if (m) return { media: historyCopy(m) };
     const id = this.resolveMediaId();
     const link = this.link();
     if (id == null || !link) return undefined;
@@ -285,6 +319,12 @@ export class MediaCardComponent {
       fanartUrl: this.fanartUrl() ?? null,
     } as unknown as Media;
     return { media: stub };
+  });
+  /** The whole title for the page opened now; {@link navState} is what the history keeps. */
+  readonly navInfo = computed(() => {
+    if (this.linkState() || this.previewTarget()) return undefined;
+    const media = this.media() ?? (this.episodeIdFromLink() != null ? this.seedMedia() : null);
+    return media ? { media } : undefined;
   });
   /** The title's destination seeded like the card's own, so its hero renders
    *  in time to pair with the card's picture. */
@@ -409,6 +449,26 @@ export class MediaCardComponent {
     this.prefetch(url);
   }
 
+  private touchWarm: ReturnType<typeof setTimeout> | undefined;
+
+  /** A finger that scrolls lands on a card too: `pointercancel` tells it from a tap within a few ms. */
+  protected onPress(event: PointerEvent): void {
+    if (event.pointerType !== 'touch') return this.warmDetail();
+    clearTimeout(this.touchWarm);
+    this.touchWarm = setTimeout(() => this.warmAfterTouch(), TOUCH_WARM_MS);
+  }
+
+  protected cancelTouchWarm(): void {
+    clearTimeout(this.touchWarm);
+    this.touchWarm = undefined;
+  }
+
+  private warmAfterTouch(): void {
+    if (this.touchWarm === undefined) return;
+    this.cancelTouchWarm();
+    this.warmDetail();
+  }
+
   /** Starts the detail page's media read on touch, so the page joins it instead of waiting for the click. */
   protected warmDetail(): void {
     const link = this._link();
@@ -441,6 +501,18 @@ export class MediaCardComponent {
     img.src = this.images.resolve(url, 'medium');
   }
 
+  private stampedLink: string | undefined;
+  private stampGuard: EffectRef | undefined;
+
+  /** A virtual grid hands this card another title: the stamp of the one it opened goes with it. */
+  private guardStamp(): void {
+    this.stampedLink = this._link()?.toString();
+    this.stampGuard ??= effect(() => {
+      const img = this.imgRef()?.nativeElement;
+      if (img && this._link()?.toString() !== this.stampedLink) releasePosterStamp(img);
+    }, { injector: this.injector });
+  }
+
   protected flagPosterForTransition(): void {
     // Pointless where the engine has no View Transitions (Chromium <111, Tizen 5.5
     // WebKit, webOS 5), and it costs a querySelectorAll per click.
@@ -451,6 +523,7 @@ export class MediaCardComponent {
       clearPosterStamps();
       return;
     }
+    this.guardStamp();
     const img = this.imgRef()?.nativeElement;
     const named = this.posterName();
     if (named && img) {
@@ -508,6 +581,7 @@ export class MediaCardComponent {
       this.clicked.emit();
       return;
     }
+    this.warmAfterTouch();
     this.prefetchHeroArtwork();
     this.flagPosterForTransition();
     // 'play' intent: the parent's (clicked) handler routes to /watch, so don't navigate to detail here.
@@ -518,6 +592,7 @@ export class MediaCardComponent {
         this.markNavigationIntent();
         void this.router.navigate(link, {
           state: this.navState(),
+          info: this.navInfo(),
           replaceUrl: this.replaceUrl(),
         });
       }
@@ -533,6 +608,7 @@ export class MediaCardComponent {
     if (this.replaceUrl()) this.navbar.markAsBackNavigation();
     void this.router.navigate(link, {
       state: this.navState(),
+      info: this.navInfo(),
       replaceUrl: this.replaceUrl(),
     });
   }

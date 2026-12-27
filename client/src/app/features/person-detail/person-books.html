@@ -18,7 +18,7 @@
               [topLeftBadge]="volumeBadge(e)"
               [status]="e.media.watched ? 'watched' : null"
               [progressPercent]="e.media.progressPercent"
-              [link]="link(e.media)"
+              [link]="e.media.type | mediaLink: e.media.id"
             />
           }
         </app-media-grid>
@@ -35,7 +35,7 @@
               [subtitle]="m.year?.toString()"
               [status]="m.watched ? 'watched' : null"
               [progressPercent]="m.progressPercent"
-              [link]="link(m)"
+              [link]="m.type | mediaLink: m.id"
             />
           }
         </app-media-grid>

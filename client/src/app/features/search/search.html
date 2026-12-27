@@ -97,7 +97,7 @@
             } @else if (state.discoverResults().length) {
               <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                 @for (row of state.discoverResults(); track row.mediaType + ':' + resultKey(row)) {
-                  <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
+                  <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
               </div>
               <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'discover', auto: true }" />
@@ -142,21 +142,21 @@
                     <button type="button" class="btn btn-xs join-item" [class.btn-primary]="state.trendingWindow() === 'week'" (click)="setTrendingWindow('week')">{{ 'search.trending_week' | translate }}</button>
                   </div>
                   @for (row of state.discoveryTrending(); track row.mediaType + ':' + resultKey(row)) {
-                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
+                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                   }
                 </app-horizontal-scroller>
               }
               @if (state.discoveryPopular().length) {
                 <app-horizontal-scroller [title]="'search.discover_popular' | translate" class="block">
                   @for (row of state.discoveryPopular(); track row.mediaType + ':' + resultKey(row)) {
-                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
+                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                   }
                 </app-horizontal-scroller>
               }
               @if (state.discoverySuggestions().length) {
                 <app-horizontal-scroller [title]="'search.discover_suggestions' | translate" class="block">
                   @for (row of state.discoverySuggestions(); track row.mediaType + ':' + resultKey(row)) {
-                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
+                    <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                   }
                 </app-horizontal-scroller>
               }
@@ -165,7 +165,7 @@
             @if (state.discoveryRecommendations().length) {
               <app-horizontal-scroller [title]="'search.discover_suggestions' | translate" class="block">
                 @for (rec of state.discoveryRecommendations(); track rec.media.id) {
-                  <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="rec.media.posterUrl" [title]="rec.media.title" [subtitle]="'' + (rec.media.year ?? '')" [link]="recLink(rec)" [acquisition]="rec.media | cardAcquisition: rec.media.available" [playable]="rec.media.available" />
+                  <app-media-card class="shrink-0 w-28 sm:w-32 lg:w-40" [imageUrl]="rec.media.posterUrl" [title]="rec.media.title" [subtitle]="'' + (rec.media.year ?? '')" [link]="rec.media.type | mediaLink: rec.media.id" [acquisition]="rec.media | cardAcquisition: rec.media.available" [playable]="rec.media.available" />
                 }
               </app-horizontal-scroller>
             } @else {
@@ -259,7 +259,7 @@
             @if (videoToAdd().length) {
               <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                 @for (row of videoToAdd(); track row.mediaType + ':' + resultKey(row)) {
-                  <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
+                  <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" [extraActions]="hitActions(row)" />
                 }
               </div>
               <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'video' }" />
@@ -272,7 +272,7 @@
                 <h3 class="text-lg font-semibold mb-3">{{ 'books_search.section_books' | translate }}</h3>
                 <div class="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-1.5 sm:gap-4 tv:gap-8">
                   @for (row of visible(booksToAdd(), 'books'); track row.provider + ':' + row.externalId) {
-                    <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [link]="externalLink(row)" [extraActions]="hitActions(row)" />
+                    <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [link]="row | hitLink" [extraActions]="hitActions(row)" />
                   }
                 </div>
                 @if (booksToAdd().length > cap && !more().has('books')) {
@@ -574,13 +574,13 @@
       }
       <!-- Held titles the local title search missed but the provider matched (franchise, keywords, other ids). -->
       @for (row of videoHeld(); track row.mediaType + ':' + resultKey(row)) {
-        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="externalLink(row)" [fanartUrl]="row.fanartUrl ?? null" />
+        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="'' + (row.year ?? '')" [rating]="row.rating ?? 0" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? row.mediaType : null" [link]="row | hitLink" [fanartUrl]="row.fanartUrl ?? null" />
       }
       @for (row of booksHeld(); track row.provider + ':' + row.externalId) {
-        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? 'book' : null" [link]="externalLink(row)" />
+        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="(row.authors ?? []).join(', ')" [badge]="cardStatus(row)" [mediaTypeBadge]="mixed() ? 'book' : null" [link]="row | hitLink" />
       }
       @for (row of podcastsHeld(); track row.provider + ':' + row.externalId) {
-        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="row.author ?? ''" [badge]="cardStatus(row)" [link]="externalLink(row)" />
+        <app-media-card [imageUrl]="row.posterUrl" [title]="row.title" [subtitle]="row.author ?? ''" [badge]="cardStatus(row)" [link]="row | hitLink" />
       }
     </div>
     <ng-container *ngTemplateOutlet="pagedMore; context: { $implicit: 'media' }" />

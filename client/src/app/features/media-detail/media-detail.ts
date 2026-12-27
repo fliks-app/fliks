@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, afterNextRender, forwardRef, OnDestroy, OnInit, Type, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, forwardRef, OnDestroy, OnInit, Type, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NgComponentOutlet } from '@angular/common';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
@@ -7,6 +7,7 @@ import { IdentifyModalService } from '../../core/services/identify-modal.service
 import { MetadataEditorService } from '../../core/services/metadata-editor.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { WARM_TTL_MS } from '../../core/services/api/streaming-api.service';
 import { MediaService, Media } from '../../core/services/api/media.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfilesService, LanguageProfile } from '../../core/services/api/profiles.service';
@@ -49,6 +50,11 @@ import { MEDIA_DETAIL_HOST, type HandedEpisode, type MediaDetailHost } from './m
 import { ModalComponent } from '../../shared/components/modal';
 import { AcquisitionModalsComponent } from '../../shared/components/acquisition-modals/acquisition-modals';
 
+interface Handover {
+  media?: Media;
+  episode?: HandedEpisode & { id: number };
+}
+
 /** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
  *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
 @Component({
@@ -81,11 +87,11 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   /** Holds the page's hero picture, which keeps the phone bar clear while it is under it. */
   private readonly heroHost: Element = inject(ElementRef).nativeElement;
   constructor() {
-    this.grabs.attach(() => this.releasesModal());
+    this.grabs.attach(() => this.releasesOpener.open((m) => m.showModal()));
     // A refreshed media is the moment a want may have become satisfied.
     effect(() => {
-      const id = this.media()?.id;
-      if (id != null) untracked(() => void this.wantsStore.load(id));
+      const title = this.titleRead();
+      if (title) untracked(() => void this.wantsStore.load(title.id));
     });
   }
 
@@ -255,6 +261,14 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   readonly loading = signal(true);
   /** False while only a list handover is shown: it carries no `fanartUrl`, so its cover must not stand in for fanart yet. */
   readonly fullLoaded = signal(false);
+  readonly titleRead = linkedSignal<{ media: Media | null; full: boolean }, { id: number } | null>({
+    source: () => ({ media: this.media(), full: this.fullLoaded() }),
+    computation: ({ media }, prev) => {
+      const before = prev?.source.media;
+      if (media && before?.id === media.id && (before === media || !prev!.source.full)) return prev!.value;
+      return media && { id: media.id };
+    },
+  });
   readonly notFound = signal(false);
   protected readonly icons = icons;
 
@@ -290,6 +304,8 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   readonly libraryDialog = viewChild(MediaLibraryDialogComponent);
   protected readonly profilesOpener = lazyModal(() => this.profilesModal());
   protected readonly libraryOpener = lazyModal(() => this.libraryDialog());
+  protected readonly releasesOpener = lazyModal(() => this.releasesModal());
+  protected readonly analyzeOpener = lazyModal(() => this.analyzeDialog());
 
   private readonly scrollMemory = inject(ScrollMemoryService);
 
@@ -351,8 +367,14 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     return true;
   }
 
+  /** What the link handed over. Off the router: `history.state` rebuilds the whole object on read. */
+  private handover(): Handover | undefined {
+    const extras = untracked(() => this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.extras;
+    return (extras?.info ?? extras?.state ?? history.state) as Handover | undefined;
+  }
+
   private handedEpisode(): HandedEpisode | null {
-    const handed = (history.state as { episode?: HandedEpisode & { id: number } })?.episode;
+    const handed = this.handover()?.episode;
     const param = Number(this.route.snapshot.paramMap.get('episodeId'));
     if (!handed?.stillUrl || handed.id !== param) return null;
     return {
@@ -381,7 +403,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     this.navTitle.set(null);
 
     // Card handoff via router state renders immediately; the fetch below still brings cast/crew/files/seasons.
-    const passed = (history.state as { media?: Media })?.media;
+    const passed = this.handover()?.media;
     if (passed && passed.id === id && passed.type === kind) {
       this.media.set(passed);
       this.loading.set(false);
@@ -393,8 +415,8 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     }
 
     try {
-      // Paint whatever the cache holds, stale or not; the forced pass below brings it up to date.
-      const freshSince = Date.now();
+      // Paint whatever the cache holds, stale or not; the forced pass below brings it up to date, unless the card's touch just read it.
+      const freshSince = Date.now() - WARM_TTL_MS;
       const m = this.mediaService.knownNow(id) ?? (await this.mediaService.getOne(id, { known: true }));
       if (this.loadedId !== id) return;
       if (m.type !== kind) {
@@ -515,7 +537,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   openAnalyze() {
-    this.analyze.open();
+    this.analyzeOpener.open(() => this.analyze.open());
   }
 
   async refreshMetadata() {

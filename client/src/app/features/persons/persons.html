@@ -38,9 +38,7 @@
     <div class="flex gap-2">
       <cdk-virtual-scroll-viewport
         [pageScrollWindow]="detached"
-        [itemSize]="list.grid.rowHeight()"
-        [minBufferPx]="list.grid.rowHeight() * 2"
-        [maxBufferPx]="list.grid.rowHeight() * 4"
+        [cardGrid]="list.grid"
         class="flex-1 min-w-0 library-viewport"
       >
         <div

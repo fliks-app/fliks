@@ -29,7 +29,7 @@ function setup() {
     ],
   });
   const grabs = TestBed.inject(ReleaseGrabController);
-  grabs.attach(() => modal as never);
+  grabs.attach(() => modal.showModal());
   return { api, modal, grabs };
 }
 

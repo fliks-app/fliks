@@ -175,9 +175,6 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   /** Live and scheduled watch parties of the viewer, live first (server order). */
   readonly parties = signal<PartySummaryDto[]>([]);
   protected readonly partiesLoaded = signal(false);
-  protected partyUrl(p: PartySummaryDto): string[] {
-    return ['/parties', '' + p.id];
-  }
   protected partySubtitle(p: PartySummaryDto): string {
     const when =
       p.status === 'live'
@@ -300,9 +297,6 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     return item ? (pickFanart({ ...item, id: item.mediaId }) ?? item.posterUrl) : null;
   }
   protected readonly coverPosters = coverPosters;
-  protected partyState(p: PartySummaryDto): Record<string, unknown> {
-    return { party: p };
-  }
 
   private loadParties(): void {
     void this.partyApi.list().then(
@@ -433,15 +427,6 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
 
   protected calendarLike(entry: CalendarEntry): LikedItem {
     return this.mediaLike({ ...entry, id: entry.mediaId });
-  }
-
-  /** Route to a liked item: the episode page when it targets an episode,
-   *  otherwise the movie or series detail page. */
-  likeLink(item: LikedItem): string[] {
-    if (item.episodeId) {
-      return ['/series', String(item.mediaId), 'episode', String(item.episodeId)];
-    }
-    return mediaDetailLink(item.mediaType, item.mediaId);
   }
 
   /** Cards actually rendered by each zone, for the layout snapshot. */
@@ -722,15 +707,16 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     }
   }
 
+  /** One list per recommendation: a new one on each pass would re-render its card. */
+  private readonly recActions = new WeakMap<RecommendationItem, CardAction[]>();
   /** Only "mark watched": recommendations are pre-filtered to unwatched, so no inline indicator. */
   recommendationActions(rec: RecommendationItem): CardAction[] {
-    return [
-      {
-        labelKey: 'media_card.mark_watched',
-        icon: 'eye',
-        run: () => void this.markRecommendationWatched(rec),
-      },
-    ];
+    let actions = this.recActions.get(rec);
+    if (!actions) {
+      actions = [{ labelKey: 'media_card.mark_watched', icon: 'eye', run: () => void this.markRecommendationWatched(rec) }];
+      this.recActions.set(rec, actions);
+    }
+    return actions;
   }
 
   /** Series marks in bulk, movies via their first file (fetched on demand); drops the title from the list. */

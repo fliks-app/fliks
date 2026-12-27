@@ -71,6 +71,18 @@ describe('MovieWorkComponent', () => {
       await vi.waitFor(() => expect(c.resumeInfo()).not.toBeNull());
       expect(resume).toHaveBeenCalledTimes(1);
     });
+
+    it('is not requested again when the card touch already read it', () => {
+      const providers = videoSpecProviders(fakeHost());
+      TestBed.configureTestingModule({ providers });
+      TestBed.overrideComponent(MovieWorkComponent, { set: { template: '', imports: [] } });
+      const api = TestBed.inject(StreamingApiService);
+      vi.spyOn(api, 'landedPlaybackState').mockReturnValueOnce({ resume: null });
+      const fixture = TestBed.createComponent(MovieWorkComponent);
+      fixture.componentRef.setInput('media', BASE_MOVIE);
+      fixture.detectChanges();
+      expect(api.getMediaResumeInfo).not.toHaveBeenCalled();
+    });
   });
 
   describe('file selection', () => {

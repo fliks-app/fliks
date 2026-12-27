@@ -149,6 +149,16 @@ function findAction(h: Harness, labelKey: string): any {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+describe('MediaCardComponent hand-over', () => {
+  it('keeps the long lists out of the browser history and passes the whole title by reference', async () => {
+    const media = { id: 4, type: 'series', title: 'Placeholder', files: [{ id: 1 }], seasons: [{ id: 2 }] };
+    const card = (await createFixture(FULL_MEMBER, { media })).fixture.componentInstance;
+
+    expect(JSON.parse(JSON.stringify(card.navState()))).toEqual({ media: { id: 4, type: 'series', title: 'Placeholder' } });
+    expect((card.navInfo() as { media: unknown }).media).toBe(media);
+  });
+});
+
 describe('MediaCardComponent — card.actions characterisation', () => {
   it('continue-watching row (home.html): play-intent + playlist target + dismissable + interactiveWatched', async () => {
     const h = await createFixture(FULL_MEMBER, {
@@ -415,6 +425,30 @@ describe('MediaCardComponent — card action handlers do what their row promises
     expect(await press({ link: ['/series', '5', 'episode', '42'] })).toHaveBeenCalledWith(5);
     expect(await press({ link: ['/movies', '7'], clickIntent: 'play' })).not.toHaveBeenCalled();
     expect(await press({ link: ['/people', '7'] })).not.toHaveBeenCalled();
+  });
+
+  it('warms on a touch that holds or clicks, not on one that scrolls', async () => {
+    const h = await createFixture(FULL_MEMBER, { link: ['/movies', '7'] });
+    const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne').mockResolvedValue(makeMedia());
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const figure = (h.fixture.nativeElement as HTMLElement).querySelector('figure')!;
+    const press = () => figure.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+    vi.useFakeTimers();
+    try {
+      press();
+      figure.dispatchEvent(new Event('pointercancel'));
+      vi.advanceTimersByTime(100);
+      expect(getOne).not.toHaveBeenCalled();
+      press();
+      figure.click();
+      vi.advanceTimersByTime(100);
+      expect(getOne).toHaveBeenCalledOnce();
+      press();
+      vi.advanceTimersByTime(100);
+      expect(getOne).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('warms the media read on TV once the focus holds, not when it moves on', async () => {
@@ -691,7 +725,7 @@ describe('media-card artwork radius', () => {
 
 describe('media-card artwork placeholder', () => {
   const placeholder = (h: Harness) =>
-    h.fixture.nativeElement.querySelector('svg.lucide-film');
+    h.fixture.nativeElement.querySelector('[data-placeholder]');
   const img = (h: Harness): HTMLImageElement | null =>
     h.fixture.nativeElement.querySelector('img');
 

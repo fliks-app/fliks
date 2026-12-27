@@ -36,10 +36,11 @@ describe('credentialsInterceptor refresh failure', () => {
   let http: HttpClient;
   let ctrl: HttpTestingController;
   let session = 0;
-  const auth = { accessToken: 'a', refreshToken: 'r' as string | null, refreshAccessToken: vi.fn(), sessionEpoch: () => session };
+  const auth = { needsRenewal: false, accessToken: 'a', refreshToken: 'r' as string | null, refreshAccessToken: vi.fn(), sessionEpoch: () => session };
 
   beforeEach(() => {
     auth.refreshToken = 'r';
+    auth.needsRenewal = false;
     auth.refreshAccessToken.mockReset().mockResolvedValue(false);
     TestBed.configureTestingModule({
       providers: [
@@ -73,6 +74,27 @@ describe('credentialsInterceptor refresh failure', () => {
     });
     expect(await failedStatus()).toBe(0);
     ctrl.verify();
+  });
+
+  it('refreshes a token known to be expired before sending, not after a 401', async () => {
+    auth.needsRenewal = true;
+    auth.refreshAccessToken.mockResolvedValue(true);
+    const result = firstValueFrom(http.get('/api/auth/me'));
+    ctrl.expectNone('/api/auth/me');
+    await Promise.resolve();
+    await Promise.resolve();
+    ctrl.expectOne('/api/auth/me').flush('ok');
+    expect(await result).toBe('ok');
+    expect(auth.refreshAccessToken).toHaveBeenCalledOnce();
+  });
+
+  it('still sends a request when the refresh ahead of it failed', async () => {
+    auth.needsRenewal = true;
+    const result = firstValueFrom(http.get('/api/auth/setup'));
+    await Promise.resolve();
+    await Promise.resolve();
+    ctrl.expectOne('/api/auth/setup').flush('ok');
+    expect(await result).toBe('ok');
   });
 
   it('keeps the 401 once the session has been dropped', async () => {

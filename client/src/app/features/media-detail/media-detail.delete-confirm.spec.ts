@@ -68,7 +68,7 @@ function createHarness(downloadManager: object = {}) {
           snapshot: { data: { kind: 'movie' }, paramMap: { get: () => null } },
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn(), getCurrentNavigation: () => null } },
+      { provide: Router, useValue: { navigate: vi.fn(), currentNavigation: () => null, lastSuccessfulNavigation: () => null, getCurrentNavigation: () => null } },
       { provide: MediaService, useValue: { knownNow: () => undefined, getOne: vi.fn(async () => baseMovie), delete: vi.fn() } },
       { provide: MediaDetailReleasePickerService, useValue: {} },
       { provide: AuthService, useValue: { hasPermission: () => false } },
@@ -147,6 +147,22 @@ describe('MediaDetailComponent.deleteMedia - loading state', () => {
     await fixture.componentInstance.deleteMedia();
 
     expect(during).toBe(false);
+  });
+});
+
+describe('MediaDetailComponent.titleRead', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('counts the handover and the full body as one read, a reload as another', () => {
+    const c = createHarness().fixture.componentInstance;
+    c.media.set({ ...baseMovie });
+    const opened = c.titleRead();
+    c.media.set({ ...baseMovie });
+    c.fullLoaded.set(true);
+    expect(c.titleRead()).toBe(opened);
+    c.media.set({ ...baseMovie });
+    expect(c.titleRead()).not.toBe(opened);
+    expect(c.titleRead()).toEqual({ id: baseMovie.id });
   });
 });
 

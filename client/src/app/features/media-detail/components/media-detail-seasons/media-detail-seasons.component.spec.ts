@@ -260,21 +260,21 @@ describe('MediaDetailSeasonsComponent — episode dimming', () => {
   const ep = (monitored: boolean) => ({ id: 1, monitored }) as Episode;
   const withSeason = (seasonMonitored: boolean, seriesMonitoring: Media['monitoring'] = 'partial') => {
     const season = { ...SEASON, monitored: seasonMonitored, episodes: [ep(false)] };
-    return makeMedia({ monitored: true, monitoring: seriesMonitoring, seasons: [season] });
+    return { media: makeMedia({ monitored: true, monitoring: seriesMonitoring, seasons: [season] }), season };
   };
 
   it('dims an unmonitored episode of a monitored season', async () => {
-    const fixture = await createFixture({ media: withSeason(true) });
+    const fixture = await createFixture(withSeason(true));
     expect(fixture.componentInstance.episodeDimmed(ep(false))).toBe(true);
   });
 
   it('leaves a monitored episode alone', async () => {
-    const fixture = await createFixture({ media: withSeason(true) });
+    const fixture = await createFixture(withSeason(true));
     expect(fixture.componentInstance.episodeDimmed(ep(true))).toBe(false);
   });
 
   it('dims nothing in an unmonitored season, even when the series is partially monitored', async () => {
-    const fixture = await createFixture({ media: withSeason(false) });
+    const fixture = await createFixture(withSeason(false));
     expect(fixture.componentInstance.episodeDimmed(ep(false))).toBe(false);
   });
 });

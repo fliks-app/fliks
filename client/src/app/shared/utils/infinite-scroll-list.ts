@@ -6,15 +6,29 @@ export interface GridRow<T> {
   items: T[];
 }
 
+/** An empty card, repeated by CSS under the rows that are not built yet. */
+interface CardTile {
+  image: string;
+  size: string;
+  width: string;
+}
+
 /** A card grid chunked into fixed-pitch rows for a window-scrolling CDK viewport, as the library grid renders;
  *  columns and pitch are read off a laid-out row, so the initial values only need to be plausible. */
 export class VirtualGrid<T> {
   readonly cols = signal(6);
   readonly rowHeight: WritableSignal<number>;
   readonly rows: Signal<GridRow<T>[]>;
+  /** Null until measured, and for cards without a `figure`. */
+  readonly tile = signal<CardTile | null>(null);
+  /** A last row that is not full gets no empty cards. */
+  readonly fullRowsHeight: Signal<number>;
   private row?: HTMLElement;
   private observer?: ResizeObserver;
+  /** Renders a new measure before the frame that revealed it is painted; set by the viewport's directive. */
+  flush?: () => void;
   private measuredWidth = -1;
+  private rowWidth = -1;
 
   constructor(items: () => T[], rowHeight = 320) {
     this.rowHeight = signal(rowHeight);
@@ -25,6 +39,7 @@ export class VirtualGrid<T> {
       for (let i = 0; i < all.length; i += cols) rows.push({ index: rows.length, items: all.slice(i, i + cols) });
       return rows;
     });
+    this.fullRowsHeight = computed(() => Math.floor(items().length / this.cols()) * this.rowHeight());
   }
 
   trackRow(_: number, row: GridRow<T>): number {
@@ -38,13 +53,27 @@ export class VirtualGrid<T> {
     this.observer?.disconnect();
     this.row = el;
     // Unbound means a new layout: its first row measures afresh.
-    if (!el) return void (this.measuredWidth = -1);
+    if (!el) {
+      this.measuredWidth = -1;
+      return;
+    }
     if (typeof ResizeObserver === 'undefined') return void this.measure();
     this.observer ??= new ResizeObserver(([entry]) => {
       const width = Math.round(entry.contentRect.width);
-      if (width !== this.measuredWidth && this.measure()) this.measuredWidth = width;
+      if (width === this.measuredWidth || !this.measure()) return;
+      this.measuredWidth = width;
+      if (!this.flush) return;
+      // The flush resizes the row itself: observed on, it would be reported as a ResizeObserver loop.
+      this.observer?.disconnect();
+      this.flush();
+      requestAnimationFrame(() => this.row === el && this.observer?.observe(el));
     });
     this.observer.observe(el);
+  }
+
+  /** The rows are laid out at the width they were measured for. */
+  fits(): boolean {
+    return !!this.row && Math.abs(this.row.clientWidth - this.rowWidth) < 2;
   }
 
   /** Reads the columns and the pitch off the bound row; the row carries the gap below its cards. */
@@ -58,7 +87,29 @@ export class VirtualGrid<T> {
     if (cols < 1 || cell <= 0) return false;
     this.cols.set(cols);
     this.rowHeight.set(cell + (parseFloat(cs.rowGap) || 0));
+    this.tile.set(this.measureTile(row, cols));
+    this.rowWidth = row.clientWidth;
     return true;
+  }
+
+  private measureTile(row: HTMLElement, cols: number): CardTile | null {
+    if (row.childElementCount < 2) return null;
+    // Not the focused card: its lift would show around every tile.
+    const card = row.children[row.children[0].matches(':focus-within') ? 1 : 0];
+    const figure = card.querySelector('figure');
+    if (!figure) return null;
+    const { left, top } = card.getBoundingClientRect();
+    const box = figure.getBoundingClientRect();
+    const pitch = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
+    const cs = getComputedStyle(figure);
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${pitch}" height="${this.rowHeight()}">` +
+      `<rect x="${box.left - left}" y="${box.top - top}" width="${box.width}" height="${box.height}" rx="${parseFloat(cs.borderRadius) || 0}" fill="${cs.backgroundColor}"/></svg>`;
+    return {
+      image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+      size: `${pitch}px ${this.rowHeight()}px`,
+      width: `${pitch * cols}px`,
+    };
   }
 }
 

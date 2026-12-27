@@ -628,7 +628,7 @@ describe('LibraryComponent: featured carousel', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     await new Promise((r) => setTimeout(r));
     expect(TestBed.inject(StreamingApiService).getFeatured).toHaveBeenCalledWith({ known: true, libraryId: 3 });
-    expect(TestBed.inject(StreamingApiService).getFeatured).toHaveBeenCalledWith({ force: true, libraryId: 3 });
+    expect(TestBed.inject(StreamingApiService).getFeatured).toHaveBeenCalledWith({ force: true, freshSince: expect.any(Number), libraryId: 3 });
     component.viewMode.set('all');
     expect(component['showCarousel']()).toBe(true);
     component.viewMode.set('genres');

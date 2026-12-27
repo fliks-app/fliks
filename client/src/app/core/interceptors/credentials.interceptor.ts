@@ -23,7 +23,7 @@ export function targetsActiveServer(url: string, base: string): boolean {
 }
 
 /** Web: sends cookies; native (Capacitor) and Smart TV: adds `Authorization: Bearer`, as `file://` bundles get no cross-origin cookies.
- * On 401, refreshes once (single-flight in AuthService) and replays the request. */
+ * On 401, refreshes once (single-flight in AuthService) and replays the request; a token known to be expired is refreshed first. */
 export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
   const serverConfig = inject(ServerConfigService);
   const auth = inject(AuthService);
@@ -50,32 +50,36 @@ export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
   };
 
   const session = auth.sessionEpoch();
-  return next(attach(req)).pipe(
-    catchError((err: unknown) => {
-      if (
-        !(err instanceof HttpErrorResponse) ||
-        err.status !== 401 ||
-        !auth.refreshToken
-      ) {
-        return throwError(() => err);
-      }
-      // 401 with a refresh token available → try to rotate.
-      return from(auth.refreshAccessToken()).pipe(
-        switchMap((refreshed): Observable<HttpEvent<unknown>> => {
-          // Another account took over meanwhile: a replay would carry its credentials.
-          if (!refreshed || auth.sessionEpoch() !== session) {
-            // A dead session is already cleared (no refresh token left): bubble the 401. Otherwise the failure was transient, and a 401 would make callers drop a live session.
-            return throwError(() =>
-              auth.refreshToken
-                ? new HttpErrorResponse({ status: 0, url: err.url ?? undefined, error: err })
-                : err,
-            );
-          }
-          // Retry with the fresh credentials — attach() reads them live
-          // from auth.accessToken / the session cookie.
-          return next(attach(req));
-        }),
-      );
-    }),
+  // A dead session is already cleared (no refresh token left): bubble the 401. Otherwise the failure was transient, and a 401 would make callers drop a live session.
+  const refused = (unauthorized: HttpErrorResponse) =>
+    throwError(() =>
+      auth.refreshToken
+        ? new HttpErrorResponse({ status: 0, url: unauthorized.url ?? undefined, error: unauthorized })
+        : unauthorized,
+    );
+  const renewThenSend = (unauthorized: HttpErrorResponse): Observable<HttpEvent<unknown>> =>
+    from(auth.refreshAccessToken()).pipe(
+      switchMap((refreshed) => {
+        // Another account took over meanwhile: a replay would carry its credentials.
+        if (!refreshed || auth.sessionEpoch() !== session) return refused(unauthorized);
+        // attach() reads the fresh credentials live from auth.accessToken / the session cookie.
+        return next(attach(req));
+      }),
+    );
+
+  const send = () =>
+    next(attach(req)).pipe(
+      catchError((err: unknown) =>
+        err instanceof HttpErrorResponse && err.status === 401 && auth.refreshToken
+          ? renewThenSend(err)
+          : throwError(() => err),
+      ),
+    );
+  if (!auth.needsRenewal) return send();
+  // Sent even when the refresh failed: the request has its own retries, and may need no token.
+  return from(auth.refreshAccessToken()).pipe(
+    switchMap(() =>
+      auth.sessionEpoch() === session ? send() : refused(new HttpErrorResponse({ status: 401, url: req.url })),
+    ),
   );
 };

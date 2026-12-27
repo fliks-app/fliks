@@ -4,7 +4,6 @@ import { targetFor, type AcquisitionBase, type AcquisitionTarget } from '../../c
 import { WORK_RELEASES_TITLE_KEY, releasesTitleKey } from '../../core/media-kinds';
 import type { Want } from '../../core/services/api/wants-api.service';
 import { serverMessage } from '../../core/utils/server-message';
-import type { ReleasesModalComponent } from './components/releases-modal/releases-modal.component';
 import { MediaDetailReleasePickerService, type MovieRelease } from './media-detail-release-picker.service';
 import { isUnprofiledReleaseError, releaseGrabBody } from './media-detail-release.utils';
 import { ReleaseSearchStreamService, type IndexerRosterEntry } from './release-search-stream.service';
@@ -24,7 +23,7 @@ export class ReleaseGrabController {
   private readonly stream = inject(ReleaseSearchStreamService);
   private readonly translate = inject(TranslateService);
 
-  private modal: () => ReleasesModalComponent | undefined = () => undefined;
+  private showModal: () => void = () => undefined;
 
   readonly target = signal<AcquisitionTarget | null>(null);
   /** The wants the open modal can aim at; more than one shows the selector. */
@@ -51,8 +50,8 @@ export class ReleaseGrabController {
   /** A pack of a group is scored by the plugin alone: the custom-format score means nothing for it. */
   readonly showCfScore = computed(() => this.target()?.level !== 'group');
 
-  attach(modal: () => ReleasesModalComponent | undefined): void {
-    this.modal = modal;
+  attach(showModal: () => void): void {
+    this.showModal = showModal;
   }
 
   isBestBusy(base: AcquisitionBase): boolean {
@@ -67,7 +66,7 @@ export class ReleaseGrabController {
   /** Opens the modal on the first want; the selector switches between the rest. */
   async search(base: AcquisitionBase, wants: readonly Want[], replace?: number): Promise<void> {
     if (!wants.length) return;
-    this.modal()?.showModal();
+    this.showModal();
     if (this.isSearching(base)) return;
     this.wants.set(wants);
     this.replacing.set(replace ?? null);

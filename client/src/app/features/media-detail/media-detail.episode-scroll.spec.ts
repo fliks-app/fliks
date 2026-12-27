@@ -55,7 +55,7 @@ function createFixture() {
         provide: Router,
         useValue: {
           navigate: vi.fn(),
-          getCurrentNavigation: () => ({ trigger: 'imperative' }),
+          currentNavigation: () => null, lastSuccessfulNavigation: () => null, getCurrentNavigation: () => ({ trigger: 'imperative' }),
           events: EMPTY,
         },
       },

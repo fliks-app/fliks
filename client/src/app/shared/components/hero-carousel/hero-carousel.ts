@@ -20,6 +20,7 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { clearHeroTitle, clearPosterStamps, stampHeroTitle, stampPoster } from '../../utils/view-transition';
+import { historyCopy } from '../../utils/media-handover';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
 /** A few featured titles, one at a time: backdrop through the global background, text swapped with the keyframes in the stylesheet.
@@ -100,6 +101,7 @@ export class HeroCarouselComponent {
     if (!next) return { play: false, labelKey: 'hero_carousel.details' };
     return { play: true, labelKey: next.resuming ? 'hero_carousel.resume_episode' : 'hero_carousel.play_episode', code: episodeCode(next) };
   });
+  protected readonly historyCopy = historyCopy;
   protected readonly detailLink = computed(() => {
     const m = this.current();
     return m ? mediaDetailLink(m.type, m.id) : [];
@@ -157,7 +159,7 @@ export class HeroCarouselComponent {
   protected primaryAction(m: Media): void {
     if (!this.primary().play) {
       this.stampDetail();
-      void this.router.navigate(this.detailLink(), { state: { media: m } });
+      void this.router.navigate(this.detailLink(), { state: { media: historyCopy(m) }, info: { media: m } });
       return;
     }
     const next = this.currentItem()?.nextUp;

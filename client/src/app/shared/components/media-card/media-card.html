@@ -20,7 +20,8 @@
     [actionsImageUrl]="_img()"
     [actionsImageAspect]="aspect()"
     [actionsSubtitle]="_subtitle() ?? ''"
-    (pointerdown)="warmDetail()"
+    (pointerdown)="onPress($event)"
+    (pointercancel)="cancelTouchWarm()"
     (click)="onCardClick()"
     (keydown.enter)="onCardClick()"
     (keydown.space)="onCardClick(); $event.preventDefault()"
@@ -57,22 +58,16 @@
         [class.scale-110]="spoilerImg.masked()"
         [class.grayscale]="grayscale()"
         [class.opacity-0]="!imgLoaded()"
-        [class.card-img-reveal]="imgLoaded()"
+        [class.card-img-reveal]="imgLoaded() && !imgKnown()"
         loading="lazy"
         decoding="async"
-        (load)="imgLoaded.set(true)"
+        (load)="imgShown()"
         (error)="imgFailed.set(true)"
       />
     }
-    @if (!imgLoaded() && !posters().length) {
+    @if ((!imgLoaded() || imgFailed()) && !posters().length) {
       <div class="absolute inset-0 flex items-center justify-center bg-base-300 text-base-content/20">
-        @switch (media()?.type ?? kind()) {
-          @case ('book') { <svg [lucideIcon]="icons.Book" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('comic') { <svg [lucideIcon]="icons.BookOpen" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('album') { <svg [lucideIcon]="icons.Music" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('podcast') { <svg [lucideIcon]="icons.Mic" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @default { <svg [lucideIcon]="icons.Film" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-        }
+        <div class="h-12 w-12 bg-current" data-placeholder [style.-webkit-mask-image]="placeholderMask()"></div>
       </div>
     }
 
@@ -193,7 +188,7 @@
     @if (showHoverOverlay()) {
       <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none group-hover:pointer-events-auto">
         @if (_link()) {
-          <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="absolute inset-0 z-0" [attr.aria-label]="_title()" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="$event.stopPropagation(); onAnchorClick()"></a>
+          <a [routerLink]="_link()" [state]="navState()" [info]="navInfo()" [replaceUrl]="replaceUrl()" class="absolute inset-0 z-0" [attr.aria-label]="_title()" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="$event.stopPropagation(); onAnchorClick()"></a>
         }
         @if (_playable()) {
           <button type="button" class="relative z-10 w-12 h-12 rounded-full bg-black/50 hover:bg-neutral-500/50 transition-colors flex items-center justify-center text-white cursor-pointer" [attr.aria-label]="'player.play' | translate" (click)="onPlayClick($event)">
@@ -251,14 +246,14 @@
         <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
       </a>
     } @else if (_link()) {
-      <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
+      <a [routerLink]="_link()" [state]="navState()" [info]="navInfo()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
         <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
       </a>
     } @else {
       <h3 class="text-sm md:text-base font-medium line-clamp-2 leading-snug">{{ _title() }}</h3>
     }
     @if (_subtitle() && _link()) {
-      <a [routerLink]="_link()" [state]="navState()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
+      <a [routerLink]="_link()" [state]="navState()" [info]="navInfo()" [replaceUrl]="replaceUrl()" class="hover:underline" [attr.tabindex]="innerTabindex" (pointerdown)="onAnchorPointerdown()" (keydown.enter)="onAnchorPointerdown()" (click)="onAnchorClick()">
         <p class="text-sm text-base-content/60 line-clamp-1">{{ _subtitle() }}</p>
       </a>
     } @else if (_subtitle()) {

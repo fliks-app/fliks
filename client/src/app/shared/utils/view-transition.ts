@@ -20,6 +20,11 @@ export function clearPosterStamps(): void {
   clearHeroTitle();
 }
 
+/** A card reused for another title gives its stamp up, or it would pair with the wrong page. */
+export function releasePosterStamp(img: HTMLElement): void {
+  if (stamped.includes(img)) clearPosterStamps();
+}
+
 /** The stamped card was resolved to another page since the press: it takes that page's name. */
 export function renameStamp(name: string): void {
   const el = stamped[0];

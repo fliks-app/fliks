@@ -260,9 +260,9 @@
               }
         </ng-template>
 
-        <!-- One row definition, rendered by both viewports below. -->
+        <!-- One row definition, rendered by both viewports below; by index, so a recycled row rebinds its cards instead of rebuilding them. -->
         <ng-template #rowCells let-row>
-          @for (item of row.items; track item.id) {
+          @for (item of row.items; track $index) {
             <ng-container [ngTemplateOutlet]="cardCell" [ngTemplateOutletContext]="{ $implicit: item }" />
           }
         </ng-template>
@@ -272,9 +272,7 @@
             #allViewport
             [pageScrollWindow]="gridFrozen"
             data-tv-zone
-            [itemSize]="grid.rowHeight()"
-            [minBufferPx]="grid.rowHeight() * 2"
-            [maxBufferPx]="grid.rowHeight() * 4"
+            [cardGrid]="grid"
             class="flex-1 min-w-0 library-viewport">
             <div *cdkVirtualFor="let row of grid.rows(); trackBy: grid.trackRow"
                  #cardRow
@@ -398,7 +396,7 @@
                 [title]="item.title"
                 [subtitle]="item.label ?? ('recommend.received_by' | translate: { username: item.sender.username })"
                 [mediaTypeBadge]="item.mediaType"
-                [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
+                [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
               />
             }
           </app-horizontal-scroller>
@@ -417,7 +415,7 @@
                 [title]="item.mediaTitle"
                 [subtitle]="item.episodeLabel ?? undefined"
                 [progressPercent]="item.progressPercent"
-                [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
+                [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
                 [titleLink]="item.episodeId ? (item.mediaType | mediaLink: item.mediaId) : null"
                 [titlePosterUrl]="item.posterUrl"
                 [playlistMediaId]="item.mediaId"
@@ -486,9 +484,7 @@
         <!-- Genre grid: 4-poster mosaic (or folder icon) per genre; click pivots to `all` with the genre filter. -->
         <cdk-virtual-scroll-viewport
           [pageScrollWindow]="gridFrozen"
-          [itemSize]="genreGrid.rowHeight()"
-          [minBufferPx]="genreGrid.rowHeight() * 2"
-          [maxBufferPx]="genreGrid.rowHeight() * 4"
+          [cardGrid]="genreGrid"
           class="library-viewport">
           <div *cdkVirtualFor="let row of genreGrid.rows(); trackBy: genreGrid.trackRow"
                #tabRow
@@ -520,9 +516,7 @@
       } @else {
         <cdk-virtual-scroll-viewport
           [pageScrollWindow]="gridFrozen"
-          [itemSize]="collectionGrid.rowHeight()"
-          [minBufferPx]="collectionGrid.rowHeight() * 2"
-          [maxBufferPx]="collectionGrid.rowHeight() * 4"
+          [cardGrid]="collectionGrid"
           class="library-viewport">
           <div *cdkVirtualFor="let row of collectionGrid.rows(); trackBy: collectionGrid.trackRow"
                #tabRow
@@ -553,9 +547,7 @@
       } @else {
         <cdk-virtual-scroll-viewport
           [pageScrollWindow]="gridFrozen"
-          [itemSize]="seriesGrid.rowHeight()"
-          [minBufferPx]="seriesGrid.rowHeight() * 2"
-          [maxBufferPx]="seriesGrid.rowHeight() * 4"
+          [cardGrid]="seriesGrid"
           class="library-viewport">
           <div *cdkVirtualFor="let row of seriesGrid.rows(); trackBy: seriesGrid.trackRow"
                #tabRow
@@ -589,9 +581,7 @@
       } @else {
         <cdk-virtual-scroll-viewport
           [pageScrollWindow]="gridFrozen"
-          [itemSize]="authorGrid.rowHeight()"
-          [minBufferPx]="authorGrid.rowHeight() * 2"
-          [maxBufferPx]="authorGrid.rowHeight() * 4"
+          [cardGrid]="authorGrid"
           class="library-viewport">
           <div *cdkVirtualFor="let row of authorGrid.rows(); trackBy: authorGrid.trackRow"
                #tabRow
@@ -637,7 +627,7 @@
               [title]="item.title"
               [subtitle]="item.label ?? undefined"
               [mediaTypeBadge]="mixedLibrary() ? item.mediaType : null"
-              [link]="contentLink(item.mediaType, item.mediaId, item.episodeId)"
+              [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
             />
           }
         </div>

@@ -4,16 +4,14 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { BooksApiService } from '../../core/services/api/books-api.service';
 import type { PersonWorks } from '../../core/services/api/books.models';
 import { volumeBadge } from '../../core/utils/volume-badge';
-import { mediaDetailLink } from '../../core/media-kinds';
+import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
 import { MediaGridComponent } from '../../shared/components/media-grid/media-grid';
-
-type Work = PersonWorks['standalone'][number];
 
 /** Owned works of an author or narrator, by series then standalone. */
 @Component({
   selector: 'app-person-books',
-  imports: [TranslatePipe, RouterLink, MediaCardComponent, MediaGridComponent],
+  imports: [MediaLinkPipe, TranslatePipe, RouterLink, MediaCardComponent, MediaGridComponent],
   templateUrl: './person-books.html',
 })
 export class PersonBooksComponent {
@@ -30,10 +28,6 @@ export class PersonBooksComponent {
   }
 
   readonly volumeBadge = volumeBadge;
-
-  link(m: Work) {
-    return mediaDetailLink(m.type, m.id);
-  }
 
   private async load(id: number, role: 'author' | 'narrator') {
     const current = () => id === this.personId() && role === this.role();

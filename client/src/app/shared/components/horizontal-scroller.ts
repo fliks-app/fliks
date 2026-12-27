@@ -33,12 +33,21 @@ const FIRST_PASS = 5;
 /** Cards built past the right edge, so a D-pad or Tab step always lands on a built card. */
 const OVERSCAN = 3;
 
-/** The number of cards to build: past the anchor and past the right edge, never fewer than already built. */
-export function builtCount(total: number, built: number, anchor: number | null, lastVisible: number | null): number {
-  let n = Math.max(built, FIRST_PASS);
-  if (anchor != null && anchor >= 0) n = Math.max(n, anchor + 1 + OVERSCAN);
-  if (lastVisible != null) n = Math.max(n, lastVisible + 1 + OVERSCAN);
-  return Math.min(n, total);
+/** Cards `from` (included) to `to` (excluded). */
+export interface CardRange {
+  from: number;
+  to: number;
+}
+
+/** The cards to build: a first pass from the start, or around a far anchor; what is visible widens it, and built cards stay. */
+export function builtRange(total: number, built: CardRange | null, anchor: number | null, visible: CardRange | null): CardRange {
+  const far = anchor != null && anchor >= FIRST_PASS;
+  const base = built ?? { from: far ? anchor - OVERSCAN : 0, to: far ? 0 : FIRST_PASS };
+  const past = anchor != null && anchor >= 0 ? anchor + 1 + OVERSCAN : 0;
+  return {
+    from: Math.max(0, Math.min(base.from, visible?.from ?? base.from, past ? anchor! - OVERSCAN : base.from)),
+    to: Math.min(total, Math.max(base.to, past, visible?.to ?? 0)),
+  };
 }
 
 @Component({
@@ -59,23 +68,26 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   /** With items, cards are built from the projected `<ng-template let-item>` as the rail nears them; built ones stay. */
   readonly items = input<readonly T[] | null>(null);
   readonly trackBy = input<(item: T) => unknown>((item) => item);
-  /** Index built from the first pass, for a rail centred on it. */
+  /** Index built from the first pass, for a rail centred on it; one past the first screen opens the rail there. */
   readonly anchorIndex = input<number | null>(null);
   protected readonly itemTemplate = contentChild<TemplateRef<{ $implicit: T; index: number }>>(TemplateRef);
-  private readonly built = linkedSignal<{ items: readonly T[] | null; anchor: number | null }, number>({
+  protected readonly built = linkedSignal<{ items: readonly T[] | null; anchor: number | null }, CardRange>({
     source: () => ({ items: this.items(), anchor: this.anchorIndex() }),
-    computation: (src, prev) =>
-      builtCount(src.items?.length ?? 0, prev?.source.items === src.items ? prev.value : 0, src.anchor, null),
+    computation: (src, prev) => {
+      const keep = prev && this.sameList(prev.source.items, src.items) && (this.held || prev.source.anchor === src.anchor);
+      return builtRange(src.items?.length ?? 0, keep ? prev.value : null, src.anchor, null);
+    },
   });
-  protected readonly builtItems = computed(() => this.items()?.slice(0, this.built()) ?? []);
-  /** Card pitch and gap, read once laid out; the tail spacer keeps the rail as wide as if every card were built. */
+  protected readonly builtItems = computed(() => this.items()?.slice(this.built().from, this.built().to) ?? []);
+  /** The viewer scrolled or focused the rail: its built cards stay and it is no longer moved to the anchor. */
+  private held = false;
+  private shown: readonly T[] | null = null;
+  /** Card pitch and gap, read once laid out; the spacers keep the rail as wide as if every card were built. */
   private readonly stride = signal(0);
   private gapPx = 0;
   private firstLeft = 0;
-  protected readonly tailPx = computed(() => {
-    const rest = (this.items()?.length ?? 0) - this.built();
-    return rest > 0 && this.stride() > 0 ? rest * this.stride() - this.gapPx : 0;
-  });
+  protected readonly leadPx = computed(() => this.spacer(this.built().from));
+  protected readonly tailPx = computed(() => this.spacer((this.items()?.length ?? 0) - this.built().to));
   readonly atStart = signal(true);
   readonly atEnd = signal(false);
 
@@ -88,9 +100,15 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     // A new list restarts at FIRST_PASS under the kept scroll offset, and no scroll or resize follows to build the visible cards.
     afterRenderEffect({
       read: () => {
-        this.items();
+        const items = this.items();
+        this.leadPx();
         const el = this.scrollerEl()?.nativeElement;
-        if (el) untracked(() => this.grow(el));
+        if (!this.sameList(this.shown, items)) this.held = false;
+        this.shown = items;
+        if (!el) return;
+        // Off-screen cards wait for the next frame: this pass delays the paint.
+        untracked(() => this.grow(el, 0));
+        requestAnimationFrame(() => this.grow(el));
       },
     });
     // Plain passive listener: a template binding would run change detection on every scroll.
@@ -98,6 +116,7 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
       const scroller = this.scrollerEl()?.nativeElement;
       if (!scroller) return;
       const onScroll = () => {
+        this.held = true;
         this.updateArrows();
         this.grow(scroller);
       };
@@ -108,6 +127,7 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
 
   @HostListener('focusin', ['$event'])
   protected onFocusIn(event: FocusEvent): void {
+    this.held = true;
     snapRowOnFocus(event, this.host.nativeElement, ROW_TOP_OFFSET);
   }
 
@@ -117,6 +137,8 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     if (el) {
       this.resizeObserver = new ResizeObserver(() => {
         this.updateArrows();
+        // Card width follows the breakpoint.
+        if (this.stride()) this.measure(el);
         this.grow(el);
       });
       this.resizeObserver.observe(el);
@@ -148,20 +170,48 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     this.resizeObserver?.disconnect();
   }
 
-  /** Builds the cards the viewport is about to show; reads layout only from scroll and resize callbacks, where it is clean. */
-  private grow(el: HTMLElement) {
+  private spacer(cards: number): number {
+    return cards > 0 && this.stride() > 0 ? cards * this.stride() - this.gapPx : 0;
+  }
+
+  /** A refetch hands the same cards in a new array, maybe with new ones: not a new list. */
+  private sameList(a: readonly T[] | null, b: readonly T[] | null): boolean {
+    if (a === b) return true;
+    if (!a?.length || !b || b.length < a.length) return false;
+    const key = this.trackBy();
+    return key(a[0]) === key(b[0]);
+  }
+
+  private measure(el: HTMLElement): void {
+    // The observer also fires as the page is parked, where everything measures 0.
+    if (!el.clientWidth) return;
+    const cards = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
+    if (cards.length < 2) return;
+    this.firstLeft = (el.querySelector<HTMLElement>(':scope > [data-spacer="lead"]') ?? cards[0]).offsetLeft;
+    this.gapPx = parseFloat(getComputedStyle(el).columnGap) || 0;
+    // Averaged: `offsetLeft` rounds to the pixel, and a spacer multiplies the error.
+    this.stride.set((cards[cards.length - 1].offsetLeft - cards[0].offsetLeft) / (cards.length - 1));
+  }
+
+  /** Builds the cards the viewport is about to show, and `overscan` more past each edge. */
+  private grow(el: HTMLElement, overscan = OVERSCAN) {
     const total = this.items()?.length ?? 0;
     if (!total || !el.isConnected) return;
-    if (!this.stride()) {
-      const [a, b] = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
-      if (!a || !b) return;
-      this.firstLeft = a.offsetLeft;
-      this.gapPx = parseFloat(getComputedStyle(el).columnGap) || 0;
-      this.stride.set(b.offsetLeft - a.offsetLeft);
+    if (!this.stride()) this.measure(el);
+    const stride = this.stride();
+    if (!stride) return;
+    const built = this.built();
+    const anchor = this.anchorIndex();
+    if (built.from > 0 && anchor != null && !this.held && !el.hasAttribute(RAIL_RESTORED_ATTR)) {
+      // The leading spacer is only rendered by the next pass, which comes back here.
+      if (!el.querySelector(':scope > [data-spacer="lead"]')) return;
+      el.scrollTo({ left: this.firstLeft + anchor * stride - (el.clientWidth - stride + this.gapPx) / 2, behavior: 'instant' });
     }
-    const lastVisible = Math.floor((el.scrollLeft + el.clientWidth - this.firstLeft) / this.stride());
-    const next = builtCount(total, this.built(), this.anchorIndex(), lastVisible);
-    if (next > this.built()) this.built.set(next);
+    const next = builtRange(total, built, anchor, {
+      from: Math.floor((el.scrollLeft - this.firstLeft) / stride) - overscan,
+      to: Math.floor((el.scrollLeft + el.clientWidth - this.firstLeft) / stride) + 1 + overscan,
+    });
+    if (next.from < built.from || next.to > built.to) this.built.set(next);
   }
 
   updateArrows() {

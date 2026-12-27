@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   computed,
+  linkedSignal,
   effect,
   inject,
   input,
@@ -51,6 +52,8 @@ import { DeviceService } from '../../../../core/services/device.service';
 import { DisplaySettingsService } from '../../../../core/services/display-settings.service';
 import { LocaleDatePipe } from '../../../../core/pipes/locale-date.pipe';
 import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
+import { MediaLinkPipe } from '../../../../core/pipes/media-link.pipe';
+import { mediaQuerySignal } from '../../../../core/utils/viewport';
 import { SeasonLabelPipe } from '../../../../core/pipes/season-label.pipe';
 import { ResolveUrlPipe } from '../../../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../../../../shared/directives/cached-src.directive';
@@ -81,7 +84,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, DownloadStatusComponent],
+  imports: [MediaLinkPipe, TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, DownloadStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {
@@ -92,6 +95,8 @@ export class MediaDetailSeasonsComponent {
   private readonly addToPlaylist = inject(AddToPlaylistService);
   private readonly translate = inject(TranslateService);
   readonly tv = inject(TvService);
+  /** Tailwind `lg`, where the season column stands beside the episodes. */
+  protected readonly wide = mediaQuerySignal('(min-width: 1024px)');
   protected readonly editor = inject(MetadataEditorService);
   readonly auth = inject(AuthService);
   private readonly spoilers = inject(SpoilerService);
@@ -191,6 +196,8 @@ export class MediaDetailSeasonsComponent {
   readonly seasonActionItems = this.seasonActions.rows;
   protected readonly iconOf = contributionIcon;
   readonly seasonMenuOpen = signal(false);
+  /** Stays true once opened, so the rows last through the closing animation. */
+  readonly seasonMenuBuilt = linkedSignal<boolean, boolean>({ source: this.seasonMenuOpen, computation: (open, prev) => open || !!prev?.value });
   readonly seasonSubOpen = signal<string | null>(null);
   readonly seasonSubAnchor = signal<HTMLElement | null>(null);
   /** Touch and TV menus are a sheet, where a submenu replaces the list instead of flying out beside it. */
@@ -344,7 +351,13 @@ export class MediaDetailSeasonsComponent {
     return this.episodeDownloads().get(ep.id) ?? NO_DOWNLOADS;
   }
 
-  episodeActions(season: Season, ep: Episode): CardAction[] {
+  /** One stable list per episode: a new one on each pass would re-render its card. */
+  readonly episodeActions = computed(() => {
+    const season = this.selectedSeason();
+    return new Map(season ? this.filteredEpisodes().map((ep) => [ep.id, this.actionsOf(season, ep)]) : []);
+  });
+
+  private actionsOf(season: Season, ep: Episode): CardAction[] {
     const edit: CardAction[] = this.editor.canEdit()
       ? [{ labelKey: 'media_detail.edit_details', icon: 'pencil', run: () => this.editor.open({ kind: 'episode', media: this.media(), season, episode: ep }) }]
       : [];
@@ -457,8 +470,7 @@ export class MediaDetailSeasonsComponent {
   /** Dimming marks the exception. With the season unmonitored every episode is, so dimming all
    *  of them says nothing and just makes the list harder to read. */
   episodeDimmed(ep: Episode): boolean {
-    const season = this.media().seasons?.find((s) => s.episodes.some((e) => e.id === ep.id));
-    return !!season?.monitored && !ep.monitored;
+    return !!this.selectedSeason()?.monitored && !ep.monitored;
   }
 
   episodeGrayscale(ep: Episode): boolean {
@@ -499,10 +511,6 @@ export class MediaDetailSeasonsComponent {
         ),
       );
     });
-  }
-
-  episodeRoute(ep: Episode): string[] {
-    return ['/series', String(this.media().id), 'episode', String(ep.id)];
   }
 
   addSeasonToPlaylist(season: Season) {

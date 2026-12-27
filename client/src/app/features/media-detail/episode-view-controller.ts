@@ -135,12 +135,4 @@ export class EpisodeViewController {
     private readonly host: EpisodeViewHost,
     private readonly deps: EpisodeViewDeps,
   ) {}
-
-  /** Route to the first episode of `season` so a click jumps the user
-   *  into that season's context without an intermediate landing page. */
-  seasonLink(m: Media, season: Season): string[] | null {
-    const first = season.episodes?.[0];
-    if (!first) return null;
-    return ['/series', String(m.id), 'episode', String(first.id)];
-  }
 }
