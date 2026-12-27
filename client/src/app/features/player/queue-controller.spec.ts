@@ -86,6 +86,8 @@ describe('QueueController while a reload runs', () => {
   const inPlace = (reloadForEpisode: () => Promise<boolean>) => ({
     hasEngine: () => true,
     mediaId: () => 1,
+    mediaFileId: () => 11,
+    episodeId: () => 1,
     engineDuration: () => undefined,
     duration: () => 0,
     setBackdropUrl: () => {},
@@ -267,7 +269,21 @@ describe('QueueController with a queue row', () => {
     rows.set([queuedFilm]);
     queue.itemStarts({ mediaId: 4 }, null);
     await ctl.advance();
-    expect(TestBed.inject(WatchQueueService).remove).toHaveBeenCalledExactlyOnceWith(queuedFilm);
+    expect(TestBed.inject(WatchQueueService).remove).toHaveBeenCalledExactlyOnceWith(queuedFilm, { silent: true });
+  });
+
+  it('marks a skipped film watched only when it counts as finished', async () => {
+    let position = 300;
+    const { ctl, session, queue, rows } = setup(false, { mediaId: () => 4, mediaFileId: () => 44, episodeId: () => undefined, engineDuration: () => 3600, duration: () => 0 });
+    Object.assign(session, { output: () => ({ position: () => position, duration: () => 3600 }) });
+    rows.set([queuedFilm]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    const synced = TestBed.inject(OfflinePlaybackSyncService).queue;
+    await ctl.advance();
+    expect(synced).not.toHaveBeenCalled();
+    position = 3590;
+    await ctl.advance();
+    expect(synced).toHaveBeenCalledOnce();
   });
 
   it('drops a pick that another item took over', async () => {

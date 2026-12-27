@@ -238,20 +238,53 @@ describe('PlaybackQueueService with the account queue', () => {
     expect(queue.upNext()?.episodeId).toBe(11);
   });
 
-  it('looks past a queue row with no playable file, with a word about it', async () => {
+  it('keeps the context of a queued title whose row is already gone on a remount', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    rows.set([queued(1, 4)]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    rows.set([]);
+    queue.open({ mediaId: 4 });
+    queue.itemStarts({ mediaId: 4 }, null);
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('keeps its position for a queued episode behind it', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(11), threeEpisodes);
+    rows.set([queued(1, 1, 10)]);
+    queue.itemStarts(episode(10), threeEpisodes);
+    expect([queue.onContext(), queue.index()]).toEqual([false, 1]);
+  });
+
+  it('forgets the context once the viewer closes the player', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    queue.playerClosed();
+    rows.set([queued(1, 4)]);
+    queue.open({ mediaId: 4 });
+    expect(queue.active()).toBe(false);
+  });
+
+  it('looks past a queue row with no playable file, with a word about it, once', async () => {
     const { queue, rows, toast } = setup();
     queue.itemStarts(episode(10), series);
     rows.set([queued(1, 9)]);
     expect(await queue.nextPlayable()).toMatchObject({ item: { episodeId: 11 } });
     expect(toast.error).toHaveBeenCalledOnce();
+    expect(queue.upNext()?.episodeId).toBe(11);
   });
 
-  it('takes the current item off the queue on a skip, and no other', () => {
+  it('puts a skipped row out of the rule before the load ends, and back if nothing loaded', () => {
     const { queue, rows, remove } = setup();
     const row = queued(1, 4);
     rows.set([row]);
-    queue.leave({ mediaId: 2 });
-    queue.leave({ mediaId: 4 });
-    expect(remove).toHaveBeenCalledExactlyOnceWith(row);
+    queue.leaving({ mediaId: 2 })(true);
+    const failed = queue.leaving({ mediaId: 4 });
+    expect(queue.upNext()).toBeNull();
+    failed(false);
+    expect(queue.upNext()?.mediaId).toBe(4);
+    queue.leaving({ mediaId: 4 })(true);
+    expect([queue.upNext(), remove.mock.calls]).toEqual([null, [[row, { silent: true }]]]);
   });
 });

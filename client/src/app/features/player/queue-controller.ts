@@ -15,6 +15,7 @@ import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
+import { videoFinished } from '../../core/utils/player.utils';
 
 export interface QueueHost {
   media(): Media | null;
@@ -115,10 +116,14 @@ export class QueueController {
     );
   }
 
+  private duration(): number {
+    return this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
+  }
+
   /** Marks the playing item watched and holds it so: the beats that follow must not report it unfinished. */
   markCurrentComplete(): void {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
-    const dur = this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
+    const dur = this.duration();
     if (dur <= 0) return;
     this.offlineSync.queue({
       mediaId: this.host.mediaId(),
@@ -146,17 +151,24 @@ export class QueueController {
     this.advancing = true;
     let left = false;
     try {
-      this.markCurrentComplete();
+      // A film skipped short of its end keeps its resume point; an episode counts as watched.
+      const position = this.session.output()?.position() ?? 0;
+      if (auto || this.host.episodeId() || videoFinished(position, this.duration())) this.markCurrentComplete();
       const outgoing = this.queue.playing();
       const next = await this.queue.nextPlayable(auto);
       // What took over is neither loaded over nor closed on.
       if (next === 'superseded') return;
       if (!next) {
-        if (auto) this.host.close();
+        // With autoplay off for what is left, the viewer stays.
+        if (auto && (this.queue.autoplayNext() || !this.upNext())) this.host.close();
         return;
       }
-      left = await this.loadItem(next.item, next.mediaFileId);
-      if (left) this.queue.leave(outgoing);
+      const settle = this.queue.leaving(outgoing);
+      try {
+        left = await this.loadItem(next.item, next.mediaFileId);
+      } finally {
+        settle(left);
+      }
     } finally {
       // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
       if (!left && !auto) this.heartbeat.releaseWatched();
@@ -206,6 +218,7 @@ export class QueueController {
       // Another item took over while the file was looked up.
       if (this.queue.playing() !== playing) return;
       if (mediaFileId == null) {
+        if (item.queueRow != null) this.queue.hide(item.queueRow);
         this.toast.error(this.translate.instant('player.next_unavailable'));
         return;
       }

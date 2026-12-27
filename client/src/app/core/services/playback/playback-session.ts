@@ -438,7 +438,7 @@ export class PlaybackSession {
     if (party.drives()) query['party'] = party.party()!.id;
     // The route drops a playlist it is not named.
     const queue = this.injector.get(PlaybackQueueService);
-    if (queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
+    if (this.kind() === 'cast' && queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
     void this.router().navigate(['/watch', target.fileId], { queryParams: query });
   }
 

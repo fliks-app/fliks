@@ -105,7 +105,7 @@ describe('CastPlaybackTarget context', () => {
     // The series context has settled.
     await vi.waitFor(() => expect(queue.active()).toBe(true));
     target.playNext();
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(current));
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(current, { silent: true }));
     expect(quickStart).toHaveBeenCalledWith(expect.objectContaining({ mediaFileId: 6, startTime: undefined }));
   });
 

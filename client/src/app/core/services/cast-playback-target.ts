@@ -210,12 +210,18 @@ export class CastPlaybackTarget implements PlaybackOutput {
     void this.queue.nextPlayable(auto).then(async (next) => {
       // Stopped, disconnected or moved on while the file was looked up.
       if (!next || next === 'superseded' || this.item() !== item) return;
-      await this.session.play(
-        { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
-        // A queued title resumes where it was left.
-        { fromStart: next.item.queueRow == null, expand: false },
-      );
-      this.queue.leave(item);
+      const settle = this.queue.leaving(item);
+      let loaded = false;
+      try {
+        await this.session.play(
+          { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
+          // A queued title resumes where it was left.
+          { fromStart: next.item.queueRow == null, expand: false },
+        );
+        loaded = true;
+      } finally {
+        settle(loaded);
+      }
     });
   }
 

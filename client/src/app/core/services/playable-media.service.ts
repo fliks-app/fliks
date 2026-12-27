@@ -46,8 +46,6 @@ export class PlayableMediaService {
 
   /** Plays a media file on the active output: a remote target, Cast, or the local player. */
   async play(ctx: PlayContext, fromStart: boolean) {
-    // A standalone play is never part of a queue — drop any playlist queue so
-    // the player doesn't inherit stale "up next" context from a prior session.
     const item = {
       fileId: ctx.fileId,
       mediaId: ctx.mediaId,
@@ -58,7 +56,14 @@ export class PlayableMediaService {
       positionSeconds: ctx.positionSeconds,
       tracks: ctx.tracks,
     };
-    const kind = await this.queue.launching(() => this.queue.clear(), () => this.session.play(item, { fromStart }));
+    // A standalone play drops the context, except a queued title sent over what Cast plays.
+    const overCast = this.session.kind() === 'cast' && !!this.session.output()?.snapshot() && this.queue.isQueued(item);
+    const kind = await this.queue.launching(
+      () => {
+        if (!overCast) this.queue.clear();
+      },
+      () => this.session.play(item, { fromStart }),
+    );
     if (kind !== 'local') return;
     // Warms the SWR cache (60 min TTL) so backing out of the player renders the detail page instantly.
     void this.mediaService.getOne(ctx.mediaId).catch(() => {});
