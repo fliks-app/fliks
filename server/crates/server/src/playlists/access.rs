@@ -40,11 +40,16 @@ pub struct Playlist {
     pub visibility: String,
     pub cover_image_url: Option<String>,
     pub rules: Option<Json<SmartRules>>,
+    pub queue: Option<String>,
 }
 
 impl Playlist {
     pub fn is_smart(&self) -> bool {
         self.rules.is_some()
+    }
+
+    pub fn is_queue(&self) -> bool {
+        self.queue.is_some()
     }
 }
 
@@ -65,6 +70,8 @@ pub struct PlaylistView {
     posters: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rules: Option<SmartRules>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    queue: Option<String>,
     #[serde(with = "iso_ms")]
     created_at: DateTime<Utc>,
     #[serde(with = "iso_ms")]
@@ -96,6 +103,7 @@ impl PlaylistView {
             item_count,
             posters,
             rules: p.rules.map(|r| r.0),
+            queue: p.queue,
             created_at: p.created_at,
             updated_at: p.updated_at,
         }
@@ -113,7 +121,7 @@ pub async fn find(db: &PgPool, id: i32) -> sqlx::Result<Option<Playlist>> {
                   "autoRemoveWatched" AS auto_remove_watched, "autoDownload" AS auto_download,
                   "autoPlay" AS auto_play, visibility::text AS "visibility!",
                   image_url("coverImageUrl") AS cover_image_url,
-                  rules AS "rules?: Json<SmartRules>"
+                  rules AS "rules?: Json<SmartRules>", queue
            FROM playlists WHERE id = $1"#,
         id
     )

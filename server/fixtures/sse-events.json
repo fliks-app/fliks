@@ -73,6 +73,7 @@
   {"files":2,"leftover":0,"mediaId":1,"title":"t","type":"media.move.completed"},
   {"error":"e","mediaId":1,"title":"t","type":"media.move.failed"},
   {"epoch":1,"itemId":2,"ownerTargetId":null,"state":"playing","type":"session.changed"},
+  {"playlistId":1,"type":"playlist.changed"},
   {"byDeviceName":"d","epoch":3,"sessionId":"s","type":"session.superseded"},
   {"payload":{"detail":"d","outcome":"grabbed","scope":{"family":"video","groupId":null,"itemId":null,"mediaId":1}},"type":"acquisition.grab-best"},
   {"payload":{"pluginId":"p","rows":[{"id":1}]},"type":"acquisition.queue"},

@@ -1,7 +1,7 @@
 //! The watched toggles and the watch recorded by the heartbeat (`docs/spec/playback-state.md`).
 use super::db::{beat_item, find_state, fk};
 use crate::playlists::remove_watched_from_auto_playlists;
-use crate::{http::AppError, libraries::Visibility};
+use crate::{events::Hub, http::AppError, libraries::Visibility};
 use chrono::{DateTime, Utc};
 use fliks_domain::media::{
     family::Family,
@@ -37,6 +37,7 @@ const SAME_VIEWING: chrono::Duration = chrono::Duration::hours(12);
 /// history row of the same viewing or a later one exists. A state already played at or after `at` keeps its resume point.
 pub async fn complete_synced(
     db: &PgPool,
+    hub: &Hub,
     user: i32,
     item: i32,
     at: DateTime<Utc>,
@@ -69,7 +70,7 @@ pub async fn complete_synced(
     }
     log_play(db, user, item, at, Some(source)).await?;
     if !ahead {
-        remove_watched_from_auto_playlists(db, user, &[item]).await;
+        remove_watched_from_auto_playlists(db, hub, user, &[item]).await;
     }
     Ok(true)
 }
@@ -102,8 +103,10 @@ async fn log_uncompleted_episodes(
 }
 
 /// Rule 15. Returns the saved entity in the shape the 4.x clients read.
+#[allow(clippy::too_many_arguments)]
 pub async fn toggle_watched(
     db: &PgPool,
+    hub: &Hub,
     user: i32,
     media: i32,
     file: Option<i32>,
@@ -186,7 +189,7 @@ pub async fn toggle_watched(
         .ok_or_else(|| AppError::internal("playback state vanished"))?;
     if completing {
         log_play(db, user, item, at, None).await?;
-        remove_watched_from_auto_playlists(db, user, &[item]).await;
+        remove_watched_from_auto_playlists(db, hub, user, &[item]).await;
     }
     if existing.is_some() {
         row.media_file_id = prev_file;
@@ -206,6 +209,7 @@ pub async fn toggle_watched(
 /// Rule 16.
 pub async fn toggle_series_watched(
     db: &PgPool,
+    hub: &Hub,
     user: i32,
     media: i32,
     watched: bool,
@@ -270,13 +274,14 @@ pub async fn toggle_series_watched(
     )
     .fetch_all(db)
     .await?;
-    remove_watched_from_auto_playlists(db, user, &done).await;
+    remove_watched_from_auto_playlists(db, hub, user, &done).await;
     Ok(())
 }
 
 /// Rule 17; the caller checked that the season belongs to `media`.
 pub async fn toggle_season_watched(
     db: &PgPool,
+    hub: &Hub,
     user: i32,
     media: i32,
     season: i32,
@@ -318,7 +323,7 @@ pub async fn toggle_season_watched(
     .bind(at)
     .fetch_all(db)
     .await?;
-    remove_watched_from_auto_playlists(db, user, &inserted).await;
+    remove_watched_from_auto_playlists(db, hub, user, &inserted).await;
     Ok(())
 }
 
@@ -512,6 +517,7 @@ pub struct Saved {
 /// mid-session).
 pub async fn record_watch(
     db: &PgPool,
+    hub: &Hub,
     user: i32,
     media: i32,
     w: &Watch,
@@ -579,7 +585,7 @@ pub async fn record_watch(
                 done.push(id);
             }
         }
-        remove_watched_from_auto_playlists(db, user, &done).await;
+        remove_watched_from_auto_playlists(db, hub, user, &done).await;
     }
     let mut row = find_state(db, user, w.item)
         .await?

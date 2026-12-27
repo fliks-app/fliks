@@ -1,7 +1,7 @@
 //! Playlist CRUD, saves and members (`docs/spec/playlists.md` rules 7-27, 36).
 use super::{
     access::{PlaylistView, Role, assert_role},
-    smart,
+    changed, smart,
     view::{list_for, view_for},
 };
 use crate::libraries::visibility;
@@ -41,6 +41,12 @@ impl Visibility {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum QueueKind {
+    Video,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateDto {
     name: String,
@@ -48,6 +54,7 @@ pub struct CreateDto {
     auto_download: Option<bool>,
     auto_play: Option<bool>,
     rules: Option<SmartRules>,
+    queue: Option<QueueKind>,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +85,10 @@ fn smart_auto_remove() -> AppError {
     AppError::bad_request("errors.playlist_smart_auto_remove")
 }
 
+fn queue_readonly() -> AppError {
+    AppError::bad_request("errors.playlist_queue_readonly")
+}
+
 fn sharing_disabled() -> AppError {
     AppError::bad_request("Sharing features are disabled")
 }
@@ -90,13 +101,20 @@ pub async fn list(
     Ok(Json(list_for(&st.db, &a).await?))
 }
 
-#[utoipa::path(post, path = "/api/playlists", responses((status = 201)))]
+#[utoipa::path(post, path = "/api/playlists", responses((status = 200), (status = 201)))]
 pub async fn create(
     State(st): State<AppState>,
     a: Authed,
     ValidJson(dto): ValidJson<CreateDto>,
 ) -> Result<(StatusCode, Json<PlaylistView>), AppError> {
     check_name(Some(&dto.name))?;
+    if let Some(queue) = dto.queue {
+        if dto.rules.is_some() {
+            return Err(queue_readonly());
+        }
+        let (status, id) = find_or_create_queue(&st.db, a.user.id, dto.name.trim(), queue).await?;
+        return Ok((status, Json(view_for(&st.db, &a, id).await?)));
+    }
     if let Some(r) = &dto.rules {
         check_rules(r)?;
         if dto.auto_remove_watched == Some(true) {
@@ -116,6 +134,39 @@ pub async fn create(
     .fetch_one(&st.db)
     .await?;
     Ok((StatusCode::CREATED, Json(view_for(&st.db, &a, id).await?)))
+}
+
+/// The owner's queue (rule 58): the unique index settles two concurrent creates.
+async fn find_or_create_queue(
+    db: &PgPool,
+    owner: i32,
+    name: &str,
+    queue: QueueKind,
+) -> sqlx::Result<(StatusCode, i32)> {
+    let queue = match queue {
+        QueueKind::Video => "video",
+    };
+    let new = sqlx::query_scalar!(
+        r#"INSERT INTO playlists (name, "ownerId", queue, "autoPlay", "autoRemoveWatched")
+           VALUES ($1, $2, $3, true, true)
+           ON CONFLICT ("ownerId", queue) WHERE queue IS NOT NULL DO NOTHING RETURNING id"#,
+        name,
+        owner,
+        queue
+    )
+    .fetch_optional(db)
+    .await?;
+    if let Some(id) = new {
+        return Ok((StatusCode::CREATED, id));
+    }
+    let id = sqlx::query_scalar!(
+        r#"SELECT id FROM playlists WHERE "ownerId" = $1 AND queue = $2"#,
+        owner,
+        queue
+    )
+    .fetch_one(db)
+    .await?;
+    Ok((StatusCode::OK, id))
 }
 
 #[derive(Deserialize)]
@@ -154,6 +205,9 @@ pub async fn update(
 ) -> Result<Json<PlaylistView>, AppError> {
     check_name(dto.name.as_deref())?;
     let (playlist, _) = assert_role(&st.db, a.user.id, id, Role::Administrator).await?;
+    if playlist.is_queue() {
+        return Err(queue_readonly());
+    }
     if let Some(r) = &dto.rules {
         check_rules(r)?;
         if !playlist.is_smart() {
@@ -199,6 +253,7 @@ pub async fn update(
         )
         .execute(&st.db)
         .await?;
+        changed(&st.hub, playlist.owner_id, id);
     }
     Ok(Json(view_for(&st.db, &a, id).await?))
 }
@@ -216,6 +271,7 @@ pub async fn remove(
     sqlx::query!("DELETE FROM playlists WHERE id = $1", id)
         .execute(&st.db)
         .await?;
+    changed(&st.hub, a.user.id, id);
     Ok(())
 }
 
@@ -334,6 +390,9 @@ pub async fn add_member(
     ValidJson(dto): ValidJson<AddMemberDto>,
 ) -> Result<(StatusCode, Json<Vec<Member>>), AppError> {
     let (p, _) = assert_role(&st.db, a.user.id, id, Role::Administrator).await?;
+    if p.is_queue() {
+        return Err(queue_readonly());
+    }
     if a.user.share_disabled {
         return Err(sharing_disabled());
     }

@@ -260,7 +260,7 @@ async fn put_progress(
         clear_locator: true,
         external: true,
     };
-    let saved = record_watch(&st.db, caller.user, r.media, &watch).await?;
+    let saved = record_watch(&st.db, &st.hub, caller.user, r.media, &watch).await?;
     if let Some(at) = saved.as_ref().and_then(|s| s.written) {
         sqlx::query(
             r#"UPDATE kosync_progress SET "stateAt" = $3 WHERE "userId" = $1 AND "document" = $2"#,
