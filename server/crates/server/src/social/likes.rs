@@ -9,6 +9,7 @@ use crate::{
         validate::{PathParams, ValidJson},
     },
     libraries::{Visibility, visibility},
+    playback::media_with_files,
     state::AppState,
 };
 use axum::{
@@ -54,6 +55,8 @@ pub struct LikedItem {
     episode_id: Option<i32>,
     label: Option<String>,
     still_url: Option<String>,
+    /// The title has a file, as on a recommendation card.
+    available: bool,
 }
 
 /// Card label (rules 5, 42): `S<season>E<episode>[ · <title>]` for an episode, `<media> · S<season>` for a season.
@@ -127,6 +130,8 @@ pub async fn list_likes(
     )
     .fetch_all(db)
     .await?;
+    let ids: Vec<i32> = rows.iter().map(|r| r.media_id).collect();
+    let available = media_with_files(db, &ids).await?;
     rows.into_iter()
         .map(|r| {
             let label = label(
@@ -145,6 +150,7 @@ pub async fn list_likes(
                 episode_id: r.episode_id,
                 label,
                 still_url: r.still_url,
+                available: available.contains(&r.media_id),
             })
         })
         .collect()

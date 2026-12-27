@@ -123,19 +123,25 @@ pub async fn recommendations(
             s.media.additional_fanart_urls = Some(r.additional_fanart_urls.clone());
         }
     }
-    let available = sqlx::query_scalar!(
+    let available = media_with_files(db, &ids)
+        .await?
+        .into_iter()
+        .map(i64::from)
+        .collect();
+    let mut items = taste.items(top, &available);
+    crate::media::hydrate::recommended_card_acquisition(db, &mut items).await?;
+    Ok(items)
+}
+
+/// The titles among `media` with a file on disk (`playback-state.md` rule 27).
+pub async fn media_with_files(db: &PgPool, media: &[i32]) -> sqlx::Result<Vec<i32>> {
+    sqlx::query_scalar!(
         r#"SELECT mf."mediaId"
            FROM media_files mf
            WHERE mf."mediaId" = ANY($1)
            GROUP BY mf."mediaId""#,
-        &ids
+        media
     )
     .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(i64::from)
-    .collect();
-    let mut items = taste.items(top, &available);
-    crate::media::hydrate::recommended_card_acquisition(db, &mut items).await?;
-    Ok(items)
+    .await
 }
