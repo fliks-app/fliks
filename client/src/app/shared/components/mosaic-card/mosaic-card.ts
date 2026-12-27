@@ -9,7 +9,7 @@ import {
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
-import { TvService } from '../../../core/services/tv.service';
+import { DeviceService } from '../../../core/services/device.service';
 import { CardActionsDirective } from '../../directives/card-actions.directive';
 import { icons } from '../../icons';
 import { clearPosterStamps, stampPosterNamed } from '../../utils/view-transition';
@@ -33,7 +33,7 @@ export class MosaicCardComponent {
   readonly actions = input<CardAction[]>([]);
   readonly clicked = output<void>();
   private readonly cardActions = inject(CardActionsService);
-  protected readonly isTv = inject(TvService).isTv;
+  protected readonly device = inject(DeviceService);
   protected readonly menu = () => this.actions();
   private readonly art = viewChild.required<ElementRef<HTMLElement>>('art');
 

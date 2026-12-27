@@ -144,7 +144,7 @@ export class WatchQueueService {
     if (!queue) return;
     const post = (id: number) => this.api.addItem(id, target, new HttpContext().set(SKIP_ERROR_TOAST, true));
     try {
-      const { added } = await post(queue.id).catch(async (err: HttpErrorResponse) => {
+      const { added, playable } = await post(queue.id).catch(async (err: HttpErrorResponse) => {
         if (err.status !== 404) throw err;
         // Cleared since the last read: find the new queue, or make one, and try once more.
         this.empty();
@@ -155,7 +155,7 @@ export class WatchQueueService {
       // The rows are read first: Play needs the head of a queue this add may have just made.
       await this.refresh(this._playlist() ? 'rows' : 'all');
       if (added) this.toast.success(this.translate.instant('queue.added'), undefined, ...this.playAction());
-      else this.toast.info(this.translate.instant('queue.already'));
+      else this.toast.info(this.translate.instant(playable === 0 ? 'queue.nothing' : 'queue.already'));
       return;
     } catch (err) {
       const http = err as HttpErrorResponse;
