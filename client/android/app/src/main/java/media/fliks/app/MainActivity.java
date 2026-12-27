@@ -97,6 +97,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PushPlugin.class);
         registerPlugin(LaunchScreenPlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
+        registerPlugin(PairingWindowPlugin.class);
         registerPlugins(Flavor.PLUGINS);
         registerPlugins(SelfUpdate.PLUGINS);
         super.onCreate(savedInstanceState);
