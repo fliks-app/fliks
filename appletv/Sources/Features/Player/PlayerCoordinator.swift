@@ -571,15 +571,20 @@ import UIKit
         let seeked = lastTickTime >= 0 && abs(time - lastTickTime) > 1.5
         lastTickTime = time
 
+        if playedOnce { applyIntro(time: time, seeked: seeked) }
+        updateSkipCommercial(at: time, seeked: seeked)
+        updateContextualActions(time: time, duration: duration)
+        updateQualityMenu()
+    }
+
+    /// Only once the item has played: until then the clock can read 0, inside an intro the resume is past.
+    private func applyIntro(time: Double, seeked: Bool) {
         if let intro = playback.info?.markers?.intro, autoSkipIntro, !autoSkippedIntro,
            time >= intro.startSeconds, time < intro.endSeconds {
             autoSkippedIntro = true
             player?.seek(to: CMTime(seconds: intro.endSeconds, preferredTimescale: 600))
         }
         updateSkipIntro(time: time, seeked: seeked)
-        updateSkipCommercial(at: time, seeked: seeked)
-        updateContextualActions(time: time, duration: duration)
-        updateQualityMenu()
     }
 
     /// A party seeks for everyone: skips stay a button there, never automatic.

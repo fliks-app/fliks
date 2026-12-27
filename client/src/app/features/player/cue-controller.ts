@@ -9,6 +9,8 @@ export interface CueHost {
   edl: EdlController;
   chrome: ControlsVisibilityService;
   preRollActive(): boolean;
+  /** The item's first frame is up: before it, the playhead is not the item's yet. */
+  videoStarted(): boolean;
   introMarker(): { startSeconds: number; endSeconds: number } | null;
   outroMarker(): { startSeconds: number; endSeconds: number } | null;
   currentTime(): number;
@@ -38,7 +40,10 @@ export class CueController {
   });
   /** True when the playhead is inside the detected intro. */
   readonly inIntroRange = computed(
-    () => !this.host.preRollActive() && inIntroRange(this.host.introMarker(), this.host.currentTime()),
+    () =>
+      this.host.videoStarted() &&
+      !this.host.preRollActive() &&
+      inIntroRange(this.host.introMarker(), this.host.currentTime()),
   );
   /** Skip ad cue, shown on the skip-intro button while a commercial is not auto-skipped. */
   readonly commercialCueVisible = computed(() => this.host.edl.commercialCue() !== null);

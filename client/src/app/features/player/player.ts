@@ -2261,6 +2261,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     edl: this.edl,
     chrome: this.chrome,
     preRollActive: () => this.preRollActive(),
+    videoStarted: () => this.videoStarted(),
     introMarker: () => this.introMarker(),
     outroMarker: () => this.outroMarker(),
     currentTime: () => this.currentTime(),

@@ -209,6 +209,11 @@ export class PlayerStateService {
       if (!this.endsEarly?.()) this.ended.set(true);
     });
 
+    // The first frame can precede the first `timeUpdate`: the position must be the stream's by then.
+    engine.on('firstFrame', () => {
+      if (!this.seekLocked()) this.currentTime.set(engine.currentTime);
+    });
+
     engine.on('timeUpdate', (e) => {
       if (!this.seekLocked()) this.currentTime.set(e.position);
       if (e.duration > 0) this.duration.set(Math.max(e.duration, this.minDuration));
