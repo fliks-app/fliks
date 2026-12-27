@@ -112,11 +112,12 @@ const NO_TIME = signal(0).asReadonly();
   // Bar insets live on the host so the floating cues inherit them and line up
   // with the controls' right edge.
   host: {
-    class: '[--ctrl-px:1rem] [--ctrl-pb:0.5rem] sm:[--ctrl-pb:1rem] xl:[--ctrl-inset:1rem]',
-    style:
-      '--bar-pl: calc(max(var(--ctrl-px), var(--safe-left)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
-      '--bar-pr: calc(max(var(--ctrl-px), var(--safe-right)) + 0.25rem + var(--ctrl-inset, 0px)); ' +
-      '--bar-pb: calc(max(var(--ctrl-pb), var(--safe-bottom)) + var(--ctrl-inset, 0px))',
+    class:
+      '[--ctrl-px:1rem] [--ctrl-pb:0.5rem] sm:[--ctrl-pb:1rem] xl:[--ctrl-inset:1rem] ' +
+      // Classes, not a style: the TV stylesheet gives `max()` a fallback, an inline style can't have one.
+      '[--bar-pl:calc(max(var(--ctrl-px),var(--safe-left))+0.25rem+var(--ctrl-inset,0px))] ' +
+      '[--bar-pr:calc(max(var(--ctrl-px),var(--safe-right))+0.25rem+var(--ctrl-inset,0px))] ' +
+      '[--bar-pb:calc(max(var(--ctrl-pb),var(--safe-bottom))+var(--ctrl-inset,0px))]',
     '[style.--strip-h]': "dock() && !seekOsd() ? '3rem' : null",
     '[style.--bar-h.px]': 'barHeight()',
   },

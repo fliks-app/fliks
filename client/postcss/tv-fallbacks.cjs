@@ -2,7 +2,7 @@
  * TV-only downlevel pass. Runs after `postcss-preset-env`, `unwrap-layers`
  * and `strip-has`. Handles the features `preset-env` can't polyfill so a
  * single unsupported token doesn't invalidate the surrounding rule on
- * Tizen 6.5 / webOS 6 WebViews (Chromium ~85).
+ * Tizen 6.0 / webOS 6 WebViews (Chromium 76 / 79).
  *
  *   - `:where(X)`            → X (preset-env converts `:is` but leaves
  *                                `:where`; the zero-specificity wrapper is

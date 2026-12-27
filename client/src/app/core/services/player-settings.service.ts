@@ -208,7 +208,10 @@ export function pickAudioStreamForLanguage(
 
 /** DOM cue sizes use the native ladder in `vmin` (a rotation doesn't resize them; `vh` collapsed to ~12px in landscape), under the native renderers' floor. */
 export function domCueFontSize(scale: number): string {
-  return `max(${+(scale * SUBTITLE_MIN_TEXT_PX).toFixed(2)}px, ${+(scale * DOM_SUBTITLE_HEIGHT_FRACTION * 100).toFixed(2)}vmin)`;
+  const size = `${+(scale * DOM_SUBTITLE_HEIGHT_FRACTION * 100).toFixed(2)}vmin`;
+  // Chromium below 79 (Tizen 6.0) drops `max()`; a TV is well above the floor.
+  if (globalThis.CSS?.supports?.('width', 'max(1px, 1px)') === false) return size;
+  return `max(${+(scale * SUBTITLE_MIN_TEXT_PX).toFixed(2)}px, ${size})`;
 }
 
 export const SUBTITLE_SIZE_MAP: Record<string, string> = Object.fromEntries(
