@@ -194,7 +194,7 @@
             [title]="record.label | translate"
             (click)="toggleRecord(entry)"
           >
-            <svg [lucideIcon]="icons.Circle" class="h-4 w-4" [class.text-error]="record.dot" [attr.fill]="record.dot ? 'currentColor' : 'none'"></svg>
+            <svg [lucideIcon]="icons.Circle" [class]="record.dot ? 'h-4 w-4 text-error' : 'h-4 w-4'" [attr.fill]="record.dot ? 'currentColor' : 'none'"></svg>
           </button>
           <button
             type="button"

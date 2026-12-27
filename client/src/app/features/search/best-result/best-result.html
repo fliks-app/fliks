@@ -47,7 +47,7 @@
       @if (tracks().length) {
         @for (t of tracks(); track t.itemId) {
           <li class="flex h-7 items-center gap-2 text-sm" [class.opacity-60]="!t.hasFile">
-            <svg [lucideIcon]="t.hasFile ? icons.Check : icons.Minus" class="size-4 shrink-0" [class.text-success]="t.hasFile" role="img" [attr.aria-label]="(t.hasFile ? 'search.state_owned' : 'search.track_missing') | translate"></svg>
+            <svg [lucideIcon]="t.hasFile ? icons.Check : icons.Minus" [class]="t.hasFile ? 'size-4 shrink-0 text-success' : 'size-4 shrink-0'" role="img" [attr.aria-label]="(t.hasFile ? 'search.state_owned' : 'search.track_missing') | translate"></svg>
             <span class="min-w-0 flex-1 truncate">{{ t.title }}</span>
             <span class="text-sm tabular-nums text-base-content/60">{{ t.durationSeconds ? formatTime(t.durationSeconds) : '' }}</span>
           </li>

@@ -10,8 +10,7 @@
   <span class="truncate">{{ heading() }}</span>
   <svg
     [lucideIcon]="icons.ChevronDown"
-    class="h-4 w-4 shrink-0 opacity-60 transition-transform duration-200"
-    [class.rotate-180]="open()"
+    [class]="open() ? 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200 rotate-180' : 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200'"
     aria-hidden="true"
   ></svg>
 </button>

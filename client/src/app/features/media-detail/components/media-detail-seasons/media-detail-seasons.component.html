@@ -177,8 +177,7 @@
       >
         <svg
           [lucideIcon]="icons.Heart"
-          class="h-5 w-5"
-          [class.text-error]="isSeasonLiked(selSeason.id)"
+          [class]="isSeasonLiked(selSeason.id) ? 'h-5 w-5 text-error' : 'h-5 w-5'"
           [attr.fill]="isSeasonLiked(selSeason.id) ? 'currentColor' : 'none'"
         ></svg>
       </button>
@@ -235,8 +234,7 @@
         >
           <svg
             [lucideIcon]="icons.Heart"
-            class="h-5 w-5 shrink-0 opacity-80"
-            [class.text-error]="isSeasonLiked(selSeason.id)"
+            [class]="isSeasonLiked(selSeason.id) ? 'h-5 w-5 shrink-0 opacity-80 text-error' : 'h-5 w-5 shrink-0 opacity-80'"
             [attr.fill]="isSeasonLiked(selSeason.id) ? 'currentColor' : 'none'"
           ></svg>
           <span class="flex-1">{{

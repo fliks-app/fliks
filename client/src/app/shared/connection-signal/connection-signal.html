@@ -6,7 +6,7 @@
     @let copy = connection.copy();
     <div animate.enter="bottom-bar-in" animate.leave="bottom-bar-out"
          class="flex [--bar-from:translateY(-0.75rem)] md:[--bar-from:translateY(0.75rem)] items-center gap-2 rounded-2xl border border-base-300 bg-base-200 px-4 py-2 text-sm font-semibold text-base-content shadow-lg">
-      <svg [lucideIcon]="copy ? icons.CloudOff : icons.Check" class="h-4 w-4 shrink-0" [class]="copy ? 'text-warning' : 'text-success'"></svg>
+      <svg [lucideIcon]="copy ? icons.CloudOff : icons.Check" [class]="copy ? 'h-4 w-4 shrink-0 text-warning' : 'h-4 w-4 shrink-0 text-success'"></svg>
       <span>{{ (copy?.title ?? (connection.synced() ? 'connectivity.back_online_synced' : 'connectivity.back_online')) | translate }}</span>
     </div>
   }

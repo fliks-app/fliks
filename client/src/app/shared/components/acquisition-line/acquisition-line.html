@@ -2,7 +2,7 @@
   @let v = view();
   @let t = text();
   @if (variant() === 'icon') {
-    <svg [lucideIcon]="icon(v.icon)" class="size-5.5 drop-shadow" [class]="toneText[v.tone]" [class.animate-spin]="v.spin" role="img" [attr.aria-label]="t"></svg>
+    <svg [lucideIcon]="icon(v.icon)" [class]="'size-5 drop-shadow ' + toneText[v.tone] + (v.spin ? ' animate-spin' : '')" role="img" [attr.aria-label]="t"></svg>
   } @else if (variant() === 'short') {
     <p class="m-0 flex items-center gap-1.5 text-sm" [class]="toneText[v.tone]" [attr.title]="t">
       <svg [lucideIcon]="icon(v.icon)" [class]="v.spin ? 'size-4 shrink-0 animate-spin' : 'size-4 shrink-0'" aria-hidden="true"></svg>
