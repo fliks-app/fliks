@@ -334,4 +334,14 @@ describe('PlaybackQueueService with the account queue', () => {
     settle(false);
     expect(queue.waiting()).toEqual([]);
   });
+
+  it('does not come back to the title the queue just played past a row with no file', async () => {
+    const { queue, rows } = setup();
+    const film = (mediaId: number, mediaFileId?: number) => ({ mediaId, mediaFileId, title: 'x' });
+    queue.start([film(2, 20), film(9), film(6, 60), film(7, 70)], 0, playlist);
+    queue.itemStarts({ mediaId: 2 }, null);
+    rows.set([queued(1, 6)]);
+    queue.itemStarts({ mediaId: 6 }, null);
+    expect(await queue.nextPlayable()).toMatchObject({ item: { mediaId: 7 } });
+  });
 });
