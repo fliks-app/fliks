@@ -73,17 +73,14 @@ struct RootView: View {
             .onAppear {
                 ToastWindow.shared.install(service: toasts)
                 RemoteControlService.shared.onLoadRequested = { mediaFileId, mediaId, episodeId, startAt, startPaused, tracks in
-                    // Not yet loaded, the player on screen still holds what its own request brought.
-                    var suspended = RemoteControlService.shared.activeCoordinator?.series
-                    if RemoteControlService.shared.activeCoordinator == nil,
-                       case let .player(_, _, _, _, _, _, pending) = path.last { suspended = pending }
+                    let handover = handover()
                     playerReplacements += 1
                     // Same "reset then push" the auth-state transition above uses -
                     // a remote `load` always replaces whatever is on screen.
                     path = []
                     path.append(Route.player(mediaFileId: mediaFileId, mediaId: mediaId,
                                               episodeId: episodeId, startAt: startAt, startPaused: startPaused,
-                                              launch: tracks, suspended: suspended))
+                                              launch: tracks, handover: handover))
                 }
                 RemoteControlService.shared.onOpenMusic = {
                     path = []
@@ -144,11 +141,22 @@ struct RootView: View {
             .id(locale.lang)
     }
 
+    /// What the player about to be replaced leaves; while it has not loaded, what its own request brought.
+    private func handover() -> PlaybackHandover? {
+        if let player = RemoteControlService.shared.activeCoordinator { return player.handover }
+        if case let .player(_, _, _, _, _, _, pending) = path.last { return pending }
+        return nil
+    }
+
     private func openDeepLink() {
         guard auth.state == .signedIn, let link = deepLink else { return }
         deepLink = nil
         Task {
-            let route = await link.route()
+            var route = await link.route()
+            if case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, _) = route {
+                route = .player(mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId, startAt: startAt,
+                                startPaused: startPaused, launch: launch, handover: handover())
+            }
             playerReplacements += 1
             path = [route]
             // The page loads under a focusable rail, which would otherwise take focus and open.
@@ -272,10 +280,10 @@ struct RootView: View {
                             NowPlayingView(onClose: { if !path.isEmpty { path.removeLast() } },
                                            onSelectAlbum: { path.append(Route.album(id: $0)) },
                                            onSelectArtist: { path.append(Route.artist(id: $0)) })
-                        case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, suspended):
+                        case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, handover):
                             PlayerView(
                                 mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId, startAt: startAt,
-                                startPaused: startPaused, launch: launch, suspended: suspended,
+                                startPaused: startPaused, launch: launch, handover: handover,
                                 onExit: { if !path.isEmpty { path.removeLast() } }
                             )
                             .id(playerReplacements)

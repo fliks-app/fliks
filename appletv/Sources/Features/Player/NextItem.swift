@@ -20,6 +20,12 @@ enum NextItem: Hashable {
     }
 }
 
+/// What a player leaves to the one replacing it: the sitting goes on.
+struct PlaybackHandover: Hashable {
+    let series: SeriesContext?
+    let spentRows: Set<Int>
+}
+
 /// The series the viewer is in, which a queued title suspends.
 struct SeriesContext: Hashable {
     let mediaId: Int

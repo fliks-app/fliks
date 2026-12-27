@@ -25,7 +25,7 @@ enum Route: Hashable {
     // `episodeId` is nil for a movie; `startAt` is an explicit start in seconds
     // (0 = from start, nil = the server resumes); `startPaused` and `launch` carry a remote handoff's pause and track picks.
     case player(mediaFileId: Int, mediaId: Int, episodeId: Int?, startAt: Double?, startPaused: Bool = false,
-                launch: LaunchTracks? = nil, suspended: SeriesContext? = nil)
+                launch: LaunchTracks? = nil, handover: PlaybackHandover? = nil)
 }
 
 extension Route {

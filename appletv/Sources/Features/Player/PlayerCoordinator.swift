@@ -29,10 +29,16 @@ import UIKit
     private var mediaId = 0
     private var episodeId: Int?
     private var media: Media?
-    private(set) var series: SeriesContext?
+    private var series: SeriesContext?
     /// Queue rows left or without a file here: out of the next-item rule for this player.
     private var spentRows = Set<Int>()
     private var advancing = false
+
+    /// Another title picked over this one leaves its queue row: it must not chain back by itself.
+    var handover: PlaybackHandover {
+        let current = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
+        return PlaybackHandover(series: series, spentRows: spentRows.union(current.map { [$0.itemId] } ?? []))
+    }
 
     private var tickTimer: Timer?
     private var stalledObserver: NSObjectProtocol?
@@ -132,7 +138,7 @@ import UIKit
 
     func load(mediaFileId: Int, mediaId: Int, episodeId: Int?, startAt: Double?, autoplay: Bool = true,
               prerollPaused: Bool = false, launch: LaunchTracks? = nil,
-              suspended: SeriesContext? = nil) async throws {
+              handover: PlaybackHandover? = nil) async throws {
         prerollOnReady = prerollPaused
         launchTracks = launch
         launchAudioApplied = false
@@ -153,7 +159,8 @@ import UIKit
         _ = await tokenFetch
         if let mediaError { throw mediaError }
         let queued = WatchQueueStore.shared.entries.contains { $0.isTitle(mediaId, episodeId) }
-        series = media.flatMap { SeriesContext.starting($0, episodeId: episodeId, queued: queued, from: suspended) }
+        series = media.flatMap { SeriesContext.starting($0, episodeId: episodeId, queued: queued, from: handover?.series) }
+        spentRows = handover?.spentRows ?? []
 
         let (url, start) = try await playback.start(
             mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
