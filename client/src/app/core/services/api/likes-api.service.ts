@@ -39,6 +39,8 @@ export interface LikedItem {
   episodeId: number | null;
   label: string | null;
   stillUrl: string | null;
+  /** Has a file to play; absent from a server older than the field. */
+  available?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })

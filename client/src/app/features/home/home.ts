@@ -746,6 +746,10 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     return ep ? seriesEpisodeLabel(ep.season?.seasonNumber ?? 0, ep.episodeNumber, ep.title) : undefined;
   }
 
+  playLiked(item: LikedItem): void {
+    void this.mediaStart.start({ id: item.mediaId, type: 'movie' });
+  }
+
   protected readonly queueKey = (row: PlaylistItem) => row.itemId;
 
   playQueueRow(row: PlaylistItem): void {
