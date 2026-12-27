@@ -410,6 +410,26 @@ async fn likes_elsewhere_do_not_crowd_a_library_out(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_liked_title_says_whether_it_has_a_file(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.sql(
+        r#"INSERT INTO media (id, title, type, "libraryId") VALUES (20, 'on disk', 'movie', 1), (21, 'wanted', 'movie', 1);
+           INSERT INTO library_folders (id, "libraryId", path) VALUES (9, 1, '/m');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality) VALUES (90, 20, 9, 'a.mkv', 1, 'q');
+           INSERT INTO likes ("userId", "mediaId", "createdAt") VALUES (2, 21, now() - interval '1 day'), (2, 20, now())"#,
+    )
+    .await;
+    let (_, rows) = c.call(1, "GET", "/api/likes", json!({})).await;
+    let shown: Vec<_> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["mediaId"].as_i64(), r["available"].as_bool()))
+        .collect();
+    assert_eq!(shown, [(Some(20), Some(true)), (Some(21), Some(false))]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn an_administrator_sees_every_account_only_to_propose(pool: PgPool) {
     let c = ctx(pool).await;
     let names = |v: Value| {
