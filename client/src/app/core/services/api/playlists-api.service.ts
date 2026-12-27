@@ -105,12 +105,14 @@ export interface CreatePlaylistBody {
 
 export type UpdatePlaylistBody = Partial<CreatePlaylistBody>;
 
-/** Scope of an add: a movie/series (`mediaId`), a single `episodeId`, or a
+/** Scope of an add: a movie/series (`mediaId`), a single `episodeId`, a whole `collectionId`, or a
  *  whole `seasonId`. Season/series expand to episodes server-side. */
 export interface AddToPlaylistBody {
   mediaId?: number;
   episodeId?: number;
   seasonId?: number;
+  /** A collection's films, in its order. */
+  collectionId?: number;
   /** A track of an album. */
   itemId?: number;
 }

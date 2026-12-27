@@ -156,6 +156,14 @@
           </button>
           <span class="text-2xl text-base-content/40" aria-hidden="true">/</span>
           <h2 class="truncate text-2xl font-bold">{{ selectedGenre() || selectedCollectionName() }}</h2>
+          @if (selectedCollectionId(); as cid) {
+            @for (a of collectionActions(cid); track a.labelKey) {
+              <button type="button" class="btn btn-outline btn-sm shrink-0" [attr.aria-label]="a.labelKey! | translate" (click)="a.run()">
+                <svg [lucideIcon]="a.icon === 'list-end' ? icons.ListEnd : icons.ListPlus" class="size-4"></svg>
+                <span class="max-sm:hidden">{{ a.labelKey! | translate }}</span>
+              </button>
+            }
+          }
         </div>
       }
       @if (filtersShown()) {
@@ -528,6 +536,7 @@
                 [posters]="c.posters"
                 [label]="c.name"
                 [subtitle]="(c.count <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: c.count }"
+                [actions]="collectionActions(c.id)"
                 (clicked)="pickCollection(c.id)"
               />
             }

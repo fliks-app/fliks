@@ -43,6 +43,7 @@ import { StreamingApiService, featuredSupported, type FeaturedItem } from '../..
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { OfflineViewService } from '../../core/services/offline-view.service';
+import { injectCollectionActions } from '../../core/services/collection-actions';
 import { DeviceLibraryComponent } from '../../shared/components/device-library/device-library';
 import { ProfilesService, QualityProfile } from '../../core/services/api/profiles.service';
 import { LibrariesApiService, LibrarySummary } from '../../core/services/api/libraries-api.service';
@@ -473,6 +474,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly collectionsList = signal<CollectionSummary[]>([]);
   readonly collectionsLoading = signal(true);
   readonly selectedCollectionId = signal<number | null>(null);
+  protected readonly collectionActions = injectCollectionActions();
 
   // ── Likes view ──────────────────────────────────────────────────────
   /** The viewer's liked content scoped to the active library. */
