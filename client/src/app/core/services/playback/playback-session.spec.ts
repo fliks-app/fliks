@@ -1105,6 +1105,16 @@ describe('PlaybackSession', () => {
       expect(session.videoPlaying()).toBe(true);
     });
 
+    it('says a video plays on another device while this one plays outside the shared session', () => {
+      const { session, syncSvc } = setup();
+      syncSvc.session.set({ item: { family: 'video' } });
+      expect(session.videoPlaying()).toBe(false);
+      syncSvc.observableOwner.set('tv-1');
+      expect(session.videoPlaying()).toBe(true);
+      syncSvc.session.set({ item: { family: 'audio' } });
+      expect(session.videoPlaying()).toBe(false);
+    });
+
     it('ignores an open audio player', () => {
       const { session } = setup();
       TestBed.inject(FullPlayerState).show('audio', true);
