@@ -3,7 +3,7 @@
 <app-detail-section [heading]="sectionTitle()" persistKey="moreFromSeason">
 @let seasonColumn = !hideControls() && !tv.isTv();
 <section class="lg:flex lg:items-start lg:gap-6">
-  @if (seasonColumn) {
+  @if (seasonColumn && wide()) {
     <nav #seasonNav class="max-lg:hidden w-56 shrink-0 flex flex-col gap-1 scroll-ring-safe sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain" [attr.aria-label]="'media_detail.season' | translate">
       @for (season of displaySeasons(); track season.id) {
         @let active = season.id === activeSeasonId();
@@ -43,7 +43,7 @@
   <div class="flex flex-col gap-2">
   <!-- On TV the toolbar shares the season's row, so Down goes straight to the episodes. -->
   <div appTvRow [class]="seasonColumn ? 'lg:hidden' : tv.isTv() ? 'flex items-center gap-4' : ''">
-    <app-dropdown-menu placement="bottom-end" class="block min-w-0 flex-1 [&>.dropdown]:w-full">
+    <app-dropdown-menu #seasonPicker placement="bottom-end" class="block min-w-0 flex-1 [&>.dropdown]:w-full">
       <button trigger type="button" class="flex w-full items-center gap-3 rounded-box bg-base-content/5 p-2 text-left cursor-pointer transition-colors hover:bg-base-content/10">
         <ng-container *ngTemplateOutlet="seasonThumb; context: { $implicit: selSeason?.posterUrl, size: 'w-12 rounded-md' }" />
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -84,14 +84,16 @@
           <ng-container *ngTemplateOutlet="seasonMarker; context: { $implicit: marker }" />
         }
       </button>
-      @for (season of displaySeasons(); track season.id) {
-        <app-dropdown-option
-          [imageUrl]="season.posterUrl ?? m.posterUrl"
-          [head]="season.seasonNumber | seasonLabel"
-          [sub]="(tabEpisodeCount(season) <= 1 ? 'media_detail.episode_count_one' : 'media_detail.episode_count_other') | translate:{ count: tabEpisodeCount(season) }"
-          [selected]="season.id === activeSeasonId()"
-          (click)="selectSeason.emit(season.id)"
-        />
+      @if (seasonPicker.built()) {
+        @for (season of displaySeasons(); track season.id) {
+          <app-dropdown-option
+            [imageUrl]="season.posterUrl ?? m.posterUrl"
+            [head]="season.seasonNumber | seasonLabel"
+            [sub]="(tabEpisodeCount(season) <= 1 ? 'media_detail.episode_count_one' : 'media_detail.episode_count_other') | translate:{ count: tabEpisodeCount(season) }"
+            [selected]="season.id === activeSeasonId()"
+            (click)="selectSeason.emit(season.id)"
+          />
+        }
       }
     </app-dropdown-menu>
     @if (tv.isTv()) {
@@ -194,6 +196,7 @@
       <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
     </button>
     <app-popover-menu [open]="seasonMenuOpen()" [anchor]="seasonMenuBtn" (closed)="closeSeasonMenu()">
+      @if (seasonMenuOpen()) {
       <div data-testid="season-menu" (click)="closeSeasonMenuOnItem($event)">
       @if (sheetSeasonSub(); as sub) {
       <div class="panel-slide-fwd">
@@ -354,6 +357,7 @@
       }
       }
       </div>
+      }
     </app-popover-menu>
     <ng-template #seasonActionRow let-item>
       <button
@@ -430,10 +434,10 @@
                 [progressPercent]="episodeProgress()[ep.id]"
                 [transferPercent]="episodeTransferPercent(ep)"
                 [download]="downloadOf(ep)"
-                [link]="episodeRoute(ep)"
+                [link]="m.type | mediaLink: m.id : ep.id"
                 [playlistMediaId]="m.id"
                 [playlistEpisodeId]="ep.id"
-                [extraActions]="selSeason ? episodeActions(selSeason, ep) : []"
+                [extraActions]="episodeActions().get(ep.id) ?? []"
                 [liked]="likedEpisodeIds().includes(ep.id)"
                 (likeToggled)="toggleEpisodeLike.emit(ep.id)"
                 [playable]="ep.hasFile"
@@ -451,7 +455,7 @@
               <div class="min-w-0 flex flex-col gap-0.5 sm:gap-1">
                 <div class="flex items-start gap-2">
                   <a
-                    [routerLink]="episodeRoute(ep)"
+                    [routerLink]="m.type | mediaLink: m.id : ep.id"
                     [state]="stillCard.navState()"
                     (pointerdown)="stillCard.onAnchorPointerdown()"
                     (click)="stillCard.onAnchorClick()"
@@ -519,10 +523,10 @@
             [transferPercent]="episodeTransferPercent(ep)"
             [download]="downloadOf(ep)"
             [acquisition]="episodeFacts(ep)"
-            [link]="episodeRoute(ep)"
+            [link]="m.type | mediaLink: m.id : ep.id"
             [playlistMediaId]="m.id"
             [playlistEpisodeId]="ep.id"
-            [extraActions]="selSeason ? episodeActions(selSeason, ep) : []"
+            [extraActions]="episodeActions().get(ep.id) ?? []"
             [liked]="likedEpisodeIds().includes(ep.id)"
             (likeToggled)="toggleEpisodeLike.emit(ep.id)"
             [playable]="ep.hasFile"

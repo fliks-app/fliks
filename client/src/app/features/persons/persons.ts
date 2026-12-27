@@ -11,12 +11,12 @@ import {
 } from '@angular/core';
 import {
   CdkVirtualScrollViewport,
-  CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
 } from '@angular/cdk/scrolling';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TvSelectDirective } from '../../shared/directives/tv-select.directive';
 import { PageScrollWindowDirective } from '../../shared/directives/page-scroll-window.directive';
+import { CardGridDirective } from '../../shared/directives/card-grid.directive';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { PersonsApiService, Person } from '../../core/services/api/persons-api.service';
@@ -44,7 +44,7 @@ const PAGE = 50;
     TranslatePipe,
     PersonAvatarCardComponent,
     CdkVirtualScrollViewport,
-    CdkFixedSizeVirtualScroll,
+    CardGridDirective,
     CdkVirtualForOf,
     PageScrollWindowDirective, LucideDynamicIcon,
   ],

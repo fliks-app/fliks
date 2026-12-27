@@ -209,6 +209,17 @@ body.tv main.page-enter {
 .library-viewport .cdk-virtual-scroll-content-wrapper {
   contain: none;
 }
+/* Empty cards under the rows: a fling can outrun them, and a painted background needs no script. */
+.library-viewport::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--card-tile-width, 0);
+  height: var(--card-tile-height, 0);
+  background: var(--card-tile, none) 0 0 / var(--card-tile-size, auto);
+  pointer-events: none;
+}
 
 /* `<main>` reserves the fixed chrome's space on every route, computed once in
    layout.ts and exposed as CSS vars. */

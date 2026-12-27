@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -41,6 +42,8 @@ export class DropdownMenuComponent {
   private readonly toggle = viewChild(DropdownToggleDirective);
   /** The menu is open, in either variant: a host keeps it mounted while so. */
   readonly shown = computed(() => this.open() || !!this.toggle()?.isOpen());
+  /** Has been opened once: a host projects a long list under `@if (menu.built())`, since projected content is always created. */
+  readonly built = linkedSignal<boolean, boolean>({ source: this.shown, computation: (shown, prev) => shown || !!prev?.value });
 
   /** The <app-bottom-sheet> (touch/TV), reparented under <html> so its `position: fixed` escapes the drawer's stacking context. */
   private readonly sheet = viewChild('sheet', { read: ElementRef });

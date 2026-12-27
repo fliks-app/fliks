@@ -417,6 +417,29 @@ describe('MediaCardComponent — card action handlers do what their row promises
     expect(await press({ link: ['/people', '7'] })).not.toHaveBeenCalled();
   });
 
+  it('warms on a touch that holds or clicks, not on one that scrolls', async () => {
+    const h = await createFixture(FULL_MEMBER, { link: ['/movies', '7'] });
+    const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne').mockResolvedValue(makeMedia());
+    const figure = (h.fixture.nativeElement as HTMLElement).querySelector('figure')!;
+    const press = () => figure.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+    vi.useFakeTimers();
+    try {
+      press();
+      figure.dispatchEvent(new Event('pointercancel'));
+      vi.advanceTimersByTime(100);
+      expect(getOne).not.toHaveBeenCalled();
+      press();
+      figure.click();
+      vi.advanceTimersByTime(100);
+      expect(getOne).toHaveBeenCalledOnce();
+      press();
+      vi.advanceTimersByTime(100);
+      expect(getOne).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('warms the media read on TV once the focus holds, not when it moves on', async () => {
     const h = await createFixture(TV_VIEWER, { link: ['/movies', '7'] });
     const getOne = vi.spyOn(TestBed.inject(MediaService), 'getOne').mockResolvedValue(makeMedia());
@@ -691,7 +714,7 @@ describe('media-card artwork radius', () => {
 
 describe('media-card artwork placeholder', () => {
   const placeholder = (h: Harness) =>
-    h.fixture.nativeElement.querySelector('svg.lucide-film');
+    h.fixture.nativeElement.querySelector('[data-placeholder]');
   const img = (h: Harness): HTMLImageElement | null =>
     h.fixture.nativeElement.querySelector('img');
 

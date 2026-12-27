@@ -79,10 +79,10 @@ import { viewTransitionDone } from '../../shared/utils/view-transition';
 import { MediaStartService } from '../../core/services/media-start.service';
 import {
   CdkVirtualScrollViewport,
-  CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
 } from '@angular/cdk/scrolling';
 import { PageScrollWindowDirective } from '../../shared/directives/page-scroll-window.directive';
+import { CardGridDirective } from '../../shared/directives/card-grid.directive';
 import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
 import { canMarkWatched, isVideoKind, mediaDetailLink, kindOf } from '../../core/media-kinds';
@@ -208,7 +208,7 @@ const GRID_HOLD_INPUT = ['touchstart', 'wheel', 'keydown'] as const;
     MosaicCardComponent,
     NgTemplateOutlet,
     CdkVirtualScrollViewport,
-    CdkFixedSizeVirtualScroll,
+    CardGridDirective,
     CdkVirtualForOf,
     PageScrollWindowDirective,
     CardSkeletonComponent,
@@ -324,7 +324,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       this.featured.set([]);
       this.featuredOf.set(undefined);
       // Same path as home: what the cache holds now, then the network.
-      void this.loadFeatured({ known: true }).then(() => this.loadFeatured({ force: true }));
+      const freshSince = Date.now();
+      void this.loadFeatured({ known: true }).then(() => this.loadFeatured({ force: true, freshSince }));
     });
   });
 
@@ -585,6 +586,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   /** Recreated whenever the `@if` block toggles (tab switch, loading state), so
    *  only what genuinely needs a viewport belongs here. */
   @ViewChild('allViewport', { read: CdkVirtualScrollViewport }) private set viewportRef(ref: CdkVirtualScrollViewport | undefined) {
+    // Set again with the same viewport on every row it recycles: measuring each time forced a layout per row.
+    if (ref === this.viewport) return;
     this.viewport = ref;
     if (!ref) return;
     queueMicrotask(() => {
@@ -1068,19 +1071,6 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     } finally {
       if (gen === this.listsGen) this.collectionsLoading.set(false);
     }
-  }
-
-  /** Route to a liked / recommended item: the episode page when it targets an
-   *  episode, otherwise the movie or series detail page. */
-  contentLink(
-    mediaType: MediaType,
-    mediaId: number,
-    episodeId: number | null,
-  ): string[] {
-    if (episodeId) {
-      return ['/series', String(mediaId), 'episode', String(episodeId)];
-    }
-    return mediaDetailLink(mediaType, mediaId);
   }
 
   async playContinueWatching(item: ContinueWatchingItem) {

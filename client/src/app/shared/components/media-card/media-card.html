@@ -20,7 +20,8 @@
     [actionsImageUrl]="_img()"
     [actionsImageAspect]="aspect()"
     [actionsSubtitle]="_subtitle() ?? ''"
-    (pointerdown)="warmDetail()"
+    (pointerdown)="onPress($event)"
+    (pointercancel)="cancelTouchWarm()"
     (click)="onCardClick()"
     (keydown.enter)="onCardClick()"
     (keydown.space)="onCardClick(); $event.preventDefault()"
@@ -66,13 +67,7 @@
     }
     @if (!imgLoaded() && !posters().length) {
       <div class="absolute inset-0 flex items-center justify-center bg-base-300 text-base-content/20">
-        @switch (media()?.type ?? kind()) {
-          @case ('book') { <svg [lucideIcon]="icons.Book" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('comic') { <svg [lucideIcon]="icons.BookOpen" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('album') { <svg [lucideIcon]="icons.Music" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @case ('podcast') { <svg [lucideIcon]="icons.Mic" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-          @default { <svg [lucideIcon]="icons.Film" class="h-12 w-12" [strokeWidth]="1.5"></svg> }
-        }
+        <div class="h-12 w-12 bg-current" data-placeholder [style.-webkit-mask-image]="placeholderMask()"></div>
       </div>
     }
 

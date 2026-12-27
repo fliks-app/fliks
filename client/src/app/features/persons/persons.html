@@ -38,9 +38,7 @@
     <div class="flex gap-2">
       <cdk-virtual-scroll-viewport
         [pageScrollWindow]="detached"
-        [itemSize]="list.grid.rowHeight()"
-        [minBufferPx]="list.grid.rowHeight() * 2"
-        [maxBufferPx]="list.grid.rowHeight() * 4"
+        [cardGrid]="list.grid"
         class="flex-1 min-w-0 library-viewport"
       >
         <div
@@ -49,7 +47,7 @@
           class="pr-6 grid content-start grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4"
           [style.height.px]="list.grid.rowHeight()"
         >
-          @for (person of row.items; track person.id) {
+          @for (person of row.items; track $index) {
             <app-person-avatar-card
               [id]="'person-' + person.id"
               [link]="'/persons/' + person.id"

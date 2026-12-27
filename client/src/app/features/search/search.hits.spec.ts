@@ -1,3 +1,4 @@
+import { HitLinkPipe } from './hit-link.pipe';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
@@ -80,10 +81,9 @@ describe('SearchComponent hits', () => {
   });
 
   it('links a hit to its add preview, or to the library page of the title it holds', () => {
-    const { c } = setup();
-    expect(c.externalLink(hit({ provider: 'tvdb', externalId: '9' }))).toEqual(['/discover/movie', 'tvdb', '9']);
-    expect(c.externalLink(hit({ mediaType: 'album', provider: 'musicbrainz', externalId: 'g' }))).toEqual(['/discover/album', 'musicbrainz', 'g']);
-    expect(c.externalLink(hit({ existingMediaId: 4, mediaType: 'book' }))).toEqual(['/books', '4']);
+    expect(new HitLinkPipe().transform(hit({ provider: 'tvdb', externalId: '9' }))).toEqual(['/discover/movie', 'tvdb', '9']);
+    expect(new HitLinkPipe().transform(hit({ mediaType: 'album', provider: 'musicbrainz', externalId: 'g' }))).toEqual(['/discover/album', 'musicbrainz', 'g']);
+    expect(new HitLinkPipe().transform(hit({ existingMediaId: 4, mediaType: 'book' }))).toEqual(['/books', '4']);
   });
 
   const rec = (id: string, album: SearchHit, extra: Partial<RecordingHit> = {}) =>

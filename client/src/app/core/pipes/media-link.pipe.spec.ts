@@ -9,6 +9,10 @@ describe('MediaLinkPipe', () => {
     expect(pipe.transform('series', '4')).toEqual(['/series', '4']);
   });
 
+  it('links an episode under its series', () => {
+    expect(pipe.transform('series', 4, 42)).toEqual(['/series', '4', 'episode', '42']);
+  });
+
   it('falls back on the movie page for a kind the registry does not describe', () => {
     expect(pipe.transform('' as MediaType, 1)).toEqual(['/movies', '1']);
     expect(pipe.transform(null as unknown as MediaType, 1)).toEqual(['/movies', '1']);

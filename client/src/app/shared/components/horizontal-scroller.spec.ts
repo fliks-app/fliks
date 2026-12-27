@@ -10,7 +10,7 @@ import {
 } from '@angular/router';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { builtCount, HorizontalScrollerComponent } from './horizontal-scroller';
+import { builtRange, HorizontalScrollerComponent } from './horizontal-scroller';
 import { CachingReuseStrategy } from '../../core/services/route-reuse.strategy';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
@@ -74,23 +74,26 @@ describe('HorizontalScrollerComponent', () => {
 });
 
 /** A long rail built every card at once: on a tablet, 28 episode cards held the main thread ~350 ms. */
-describe('builtCount', () => {
+describe('builtRange', () => {
   it('builds a first pass, capped by the list', () => {
-    expect(builtCount(28, 0, null, null)).toBe(5);
-    expect(builtCount(5, 0, null, null)).toBe(5);
+    expect(builtRange(28, null, null, null)).toEqual({ from: 0, to: 5 });
+    expect(builtRange(3, null, null, null)).toEqual({ from: 0, to: 3 });
   });
 
-  it('builds past the anchor so the rail can centre on it', () => {
-    expect(builtCount(28, 0, 20, null)).toBe(24);
-    expect(builtCount(28, 0, -1, null)).toBe(5);
+  it('builds past a near anchor, and only around a far one', () => {
+    expect(builtRange(28, null, 3, null)).toEqual({ from: 0, to: 7 });
+    expect(builtRange(28, null, 20, null)).toEqual({ from: 17, to: 24 });
+    expect(builtRange(28, null, 27, null)).toEqual({ from: 24, to: 28 });
+    expect(builtRange(28, null, -1, null)).toEqual({ from: 0, to: 5 });
   });
 
-  it('builds past the right edge as the rail scrolls', () => {
-    expect(builtCount(28, 5, null, 9)).toBe(13);
+  it('widens to what is visible, on both sides', () => {
+    expect(builtRange(28, { from: 0, to: 5 }, null, { from: -3, to: 13 })).toEqual({ from: 0, to: 13 });
+    expect(builtRange(28, { from: 17, to: 24 }, 20, { from: 12, to: 20 })).toEqual({ from: 12, to: 24 });
   });
 
   it('never drops built cards, which could hold the focus', () => {
-    expect(builtCount(28, 20, 2, 4)).toBe(20);
+    expect(builtRange(28, { from: 0, to: 20 }, 2, { from: 0, to: 5 })).toEqual({ from: 0, to: 20 });
   });
 });
 
@@ -118,8 +121,18 @@ describe('HorizontalScrollerComponent items mode', () => {
     expect(render(null)).toEqual(['0', '1', '2', '3', '4']);
   });
 
-  it('builds up to the anchor', () => {
-    expect(render(15).at(-1)).toBe('18');
+  it('builds the cards around the anchor', () => {
+    expect(render(15)).toEqual(['12', '13', '14', '15', '16', '17', '18']);
+  });
+
+  it('keeps its cards when a refetch hands the same list in a new array', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ItemsHost);
+    fixture.detectChanges();
+    const first = fixture.nativeElement.querySelector('.card');
+    fixture.componentInstance.items.update((l) => [...l]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.card')).toBe(first);
   });
 
   it('builds the cards under the kept offset when the list is swapped', async () => {
@@ -132,6 +145,9 @@ describe('HorizontalScrollerComponent items mode', () => {
     const fixture = TestBed.createComponent(ItemsHost);
     await fixture.whenStable();
     fixture.componentInstance.items.set(Array.from({ length: 30 }, (_, i) => i + 100));
+    await fixture.whenStable();
+    // The cards past the edge come a frame later.
+    await new Promise((r) => requestAnimationFrame(r));
     await fixture.whenStable();
     const cards = [...fixture.nativeElement.querySelectorAll('.card')].map((e: Element) => e.textContent);
     expect(cards.at(-1)).toBe('126');

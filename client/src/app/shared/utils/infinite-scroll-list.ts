@@ -6,12 +6,23 @@ export interface GridRow<T> {
   items: T[];
 }
 
+/** An empty card, repeated by CSS under the rows that are not built yet. */
+interface CardTile {
+  image: string;
+  size: string;
+  width: string;
+}
+
 /** A card grid chunked into fixed-pitch rows for a window-scrolling CDK viewport, as the library grid renders;
  *  columns and pitch are read off a laid-out row, so the initial values only need to be plausible. */
 export class VirtualGrid<T> {
   readonly cols = signal(6);
   readonly rowHeight: WritableSignal<number>;
   readonly rows: Signal<GridRow<T>[]>;
+  /** Null until measured, and for cards without a `figure`. */
+  readonly tile = signal<CardTile | null>(null);
+  /** A last row that is not full gets no empty cards. */
+  readonly fullRowsHeight: Signal<number>;
   private row?: HTMLElement;
   private observer?: ResizeObserver;
   private measuredWidth = -1;
@@ -25,6 +36,7 @@ export class VirtualGrid<T> {
       for (let i = 0; i < all.length; i += cols) rows.push({ index: rows.length, items: all.slice(i, i + cols) });
       return rows;
     });
+    this.fullRowsHeight = computed(() => Math.floor(items().length / this.cols()) * this.rowHeight());
   }
 
   trackRow(_: number, row: GridRow<T>): number {
@@ -38,7 +50,10 @@ export class VirtualGrid<T> {
     this.observer?.disconnect();
     this.row = el;
     // Unbound means a new layout: its first row measures afresh.
-    if (!el) return void (this.measuredWidth = -1);
+    if (!el) {
+      this.measuredWidth = -1;
+      return;
+    }
     if (typeof ResizeObserver === 'undefined') return void this.measure();
     this.observer ??= new ResizeObserver(([entry]) => {
       const width = Math.round(entry.contentRect.width);
@@ -58,7 +73,26 @@ export class VirtualGrid<T> {
     if (cols < 1 || cell <= 0) return false;
     this.cols.set(cols);
     this.rowHeight.set(cell + (parseFloat(cs.rowGap) || 0));
+    this.tile.set(this.measureTile(row, cols));
     return true;
+  }
+
+  private measureTile(row: HTMLElement, cols: number): CardTile | null {
+    const figure = row.firstElementChild?.querySelector('figure');
+    if (!figure || row.childElementCount < 2) return null;
+    const left = row.getBoundingClientRect().left;
+    const top = row.getBoundingClientRect().top;
+    const box = figure.getBoundingClientRect();
+    const pitch = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
+    const cs = getComputedStyle(figure);
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${pitch}" height="${this.rowHeight()}">` +
+      `<rect x="${box.left - left}" y="${box.top - top}" width="${box.width}" height="${box.height}" rx="${parseFloat(cs.borderRadius) || 0}" fill="${cs.backgroundColor}"/></svg>`;
+    return {
+      image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+      size: `${pitch}px ${this.rowHeight()}px`,
+      width: `${pitch * cols}px`,
+    };
   }
 }
 

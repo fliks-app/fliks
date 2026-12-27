@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
   CdkVirtualScrollViewport,
-  CdkFixedSizeVirtualScroll,
   CdkVirtualForOf,
 } from '@angular/cdk/scrolling';
 import { TranslatePluralPipe } from '../../core/pipes/translate-plural.pipe';
@@ -13,6 +12,7 @@ import type { MusicPersonRow } from '../../core/services/api/music.models';
 import { PersonAvatarCardComponent } from '../../shared/components/person-avatar-card/person-avatar-card';
 import { VirtualGrid } from '../../shared/utils/infinite-scroll-list';
 import { PageScrollWindowDirective } from '../../shared/directives/page-scroll-window.directive';
+import { CardGridDirective } from '../../shared/directives/card-grid.directive';
 import { PagedList } from './paged-list';
 import { RowSkeletonComponent } from '../../shared/components/row-skeleton/row-skeleton';
 
@@ -27,7 +27,7 @@ const PAGE = 60;
     TranslatePluralPipe,
     PersonAvatarCardComponent,
     CdkVirtualScrollViewport,
-    CdkFixedSizeVirtualScroll,
+    CardGridDirective,
     CdkVirtualForOf,
     PageScrollWindowDirective,
   ],

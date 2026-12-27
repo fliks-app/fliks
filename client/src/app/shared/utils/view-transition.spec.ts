@@ -9,6 +9,7 @@ import {
   hasPosterStamp,
   leavingPosterPage,
   markViewTransition,
+  releasePosterStamp,
   stampPoster,
   viewTransitionDone,
   viewTransitionRunning,
@@ -40,6 +41,15 @@ describe('view-transition poster stamps', () => {
     adoptPosterStamp(img(), 'media-poster-8');
     adoptPosterStamp(twin, 'media-poster-7');
     expect(twin.style.viewTransitionName).toBe('media-poster-7');
+  });
+
+  it('releases the stamp of a reused card, not another card\'s', () => {
+    const clicked = img();
+    stampPoster(clicked, 7);
+    releasePosterStamp(img());
+    expect(clicked.style.viewTransitionName).toBe('media-poster-7');
+    releasePosterStamp(clicked);
+    expect(clicked.style.viewTransitionName).toBe('');
   });
 
   it('leaves only the newly stamped image named', () => {

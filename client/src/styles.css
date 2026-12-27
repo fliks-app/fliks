@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  /* No template uses a calendar widget. */
-  exclude: calendar;
+  /* No template uses these; most carry `> *` rules the engine tries on every element it styles. */
+  exclude: aura, calendar, carousel, chat, countdown, diff, fab, filter, footer, hero, hover3d, list, mask, mockup, rating, stack, swap, timeline, validator;
 }
 
 /* Status colours of the built-in dark theme: toasts, alerts, badges and buttons share them. */

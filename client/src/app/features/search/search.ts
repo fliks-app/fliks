@@ -72,6 +72,8 @@ import { coverName, restampCover, stampCover } from './cover-stamp';
 import { clearPosterStamps } from '../../shared/utils/view-transition';
 import { MUSIC_KINDS, SearchRunner, SOURCES } from './search-runner';
 import { PersonsApiService } from '../../core/services/api/persons-api.service';
+import { HitLinkPipe } from './hit-link.pipe';
+import { MediaLinkPipe } from '../../core/pipes/media-link.pipe';
 import { canMarkWatched, kindOfListFilter, mediaDetailLink, kindOf } from '../../core/media-kinds';
 import type { MediaType } from '../../core/enums/media-type.enum';
 import { ModalComponent } from '../../shared/components/modal';
@@ -88,9 +90,12 @@ const discoveryKind = (s: SearchScope): 'all' | MediaType | null =>
   // eslint-disable-next-line no-restricted-syntax -- search scopes, not media kinds
   s === 'all' || s === 'video' ? 'all' : s === 'movie' || s === 'series' ? s : null;
 
+/** One instance: a new array on each pass would re-render every card. */
+const NO_ACTIONS: CardAction[] = [];
+
 @Component({
   selector: 'app-search',
-  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, CardSkeletonComponent, ArtistRowComponent, HitStateComponent, BestResultComponent, ResolveUrlPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
+  imports: [ModalComponent, TranslatePluralPipe, AddDialogComponent, TrackLineComponent, DefaultFocusDirective, UserAvatarComponent, FormsModule, TranslatePipe, RouterLink, NgTemplateOutlet, MediaCardComponent, HorizontalScrollerComponent, CardSkeletonComponent, ArtistRowComponent, HitStateComponent, BestResultComponent, ResolveUrlPipe, HitLinkPipe, MediaLinkPipe, CardAcquisitionPipe, CachedSrcDirective, ModalHeaderComponent, SearchFiltersComponent, LucideDynamicIcon, InViewDirective],
   templateUrl: './search.html',
   providers: [{ provide: SEARCH_CARD_CONTEXT, useValue: true }],
 })
@@ -644,10 +649,6 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     return out;
   }
 
-  recLink(rec: RecommendationItem): string[] {
-    return mediaDetailLink(rec.media.type, rec.media.id);
-  }
-
   // ── Discover panel ──
 
   setTrendingWindow(w: 'day' | 'week') {
@@ -898,30 +899,24 @@ export class SearchComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  /** The hit's page: the library's own for a title it holds, else the add preview. */
-  externalLink(row: SearchHit): string[] {
-    if (row.existingMediaId) {
-      return mediaDetailLink(row.existingMediaType ?? row.mediaType, row.existingMediaId);
-    }
-    const provider = row.provider ?? 'tmdb';
-    const externalId =
-      row.externalId ?? (provider === 'tvdb' ? String(row.tvdbId ?? row.tmdbId) : String(row.tmdbId));
-    return ['/discover/' + kindOf(row.mediaType).providerSegment, provider, externalId];
-  }
-
   /** Add when the create is approved at once, else Request; none for a hit held already or asked for (an add absorbs a pending one). */
   hitActions(row: SearchHit): CardAction[] {
     const auto = this.requestsApi.autoKinds().has(row.mediaType);
-    if (!this.canRequest() || row.existingMediaId != null) return [];
-    if (row.requestStatus === 'approved' || row.requestStatus === 'processing' || (row.requestStatus === 'pending' && !auto) || othersBlock(row, auto)) return [];
-    return [
-      {
-        labelKey: auto ? 'discover.add_to_library' : 'discover.request',
-        icon: 'plus',
-        run: () => this.add(row),
-      },
-    ];
+    if (!this.canRequest() || row.existingMediaId != null) return NO_ACTIONS;
+    if (row.requestStatus === 'approved' || row.requestStatus === 'processing' || (row.requestStatus === 'pending' && !auto) || othersBlock(row, auto)) return NO_ACTIONS;
+    let actions = this.addActions().get(row);
+    if (!actions) {
+      actions = [{ labelKey: auto ? 'discover.add_to_library' : 'discover.request', icon: 'plus', run: () => this.add(row) }];
+      this.addActions().set(row, actions);
+    }
+    return actions;
   }
+
+  /** One list per hit while the auto-approved kinds stand: a new one on each pass would re-render its card. */
+  private readonly addActions = computed(() => {
+    this.requestsApi.autoKinds();
+    return new WeakMap<SearchHit, CardAction[]>();
+  });
 
   protected readonly canAddPodcast = computed(() => this.auth.hasPermission('media.create'));
   protected readonly isAdmin = this.auth.canAccessSettings;

@@ -9,6 +9,7 @@ import { OptimizeModalService } from '../../../core/services/optimize-modal.serv
 import { RecommendService } from '../../../core/services/recommend.service';
 import { episodeTarget, type DownloadTarget } from '../../../core/services/download-manager.service';
 import type { MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
+import { MediaLinkPipe } from '../../../core/pipes/media-link.pipe';
 import { SeasonLabelPipe } from '../../../core/pipes/season-label.pipe';
 import { serverMessage } from '../../../core/utils/server-message';
 import { AcquisitionStatusComponent } from '../../../shared/components/acquisition-status/acquisition-status';
@@ -55,6 +56,7 @@ function readEpisodesHasFileOnlyFromStorage(): boolean {
     RequestWatchComponent,
     TranslatePipe,
     SeasonLabelPipe,
+    MediaLinkPipe,
     DetailHeroComponent,
     DetailSectionComponent,
     DownloadQualityModalComponent,

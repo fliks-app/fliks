@@ -75,7 +75,7 @@
             [imageUrl]="other.posterUrl ?? m.posterUrl"
             [title]="other.seasonNumber | seasonLabel"
             [subtitle]="other.episodes.length + ' ' + ('media_detail.episodes' | translate)"
-            [link]="episodeView.seasonLink(m, other)"
+            [link]="other.episodes[0] ? (m.type | mediaLink: m.id : other.episodes[0].id) : null"
             [posterMorph]="false"
             [interactiveWatched]="true"
             [status]="watched.seasonFullyWatched(other) ? 'watched' : null"

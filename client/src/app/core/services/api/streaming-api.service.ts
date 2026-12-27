@@ -296,7 +296,7 @@ export interface ContinueWatchingItem {
 export const featuredSupported = (version: Pick<ServerVersionService, 'supports'>) => version.supports(SERVER_SINCE.featured);
 
 /** A warm-up its page never claimed (a touch that scrolled) is dropped. */
-const WARM_TTL_MS = 5000;
+export const WARM_TTL_MS = 5000;
 
 @Injectable({ providedIn: 'root' })
 export class StreamingApiService {

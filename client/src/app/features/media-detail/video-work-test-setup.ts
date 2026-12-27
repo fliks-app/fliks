@@ -48,6 +48,7 @@ export function fakeHost(overrides: Partial<MediaDetailHost> = {}): MediaDetailH
   return {
     media: signal<Media | null>(null),
     fullLoaded: signal(true),
+    titleRead: signal(null),
     notFound: signal(false),
     episodeSeed: signal(null),
     navTitle: signal<string | null>(null),

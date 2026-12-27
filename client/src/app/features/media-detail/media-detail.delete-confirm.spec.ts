@@ -150,6 +150,22 @@ describe('MediaDetailComponent.deleteMedia - loading state', () => {
   });
 });
 
+describe('MediaDetailComponent.titleRead', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('counts the handover and the full body as one read, a reload as another', () => {
+    const c = createHarness().fixture.componentInstance;
+    c.media.set({ ...baseMovie });
+    const opened = c.titleRead();
+    c.media.set({ ...baseMovie });
+    c.fullLoaded.set(true);
+    expect(c.titleRead()).toBe(opened);
+    c.media.set({ ...baseMovie });
+    expect(c.titleRead()).not.toBe(opened);
+    expect(c.titleRead()).toEqual({ id: baseMovie.id });
+  });
+});
+
 describe('MediaDetailComponent backdrop', () => {
   afterEach(() => TestBed.resetTestingModule());
 

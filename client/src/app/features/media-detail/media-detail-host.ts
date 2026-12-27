@@ -15,6 +15,8 @@ export interface MediaDetailHost {
   readonly media: WritableSignal<Media | null>;
   /** False while only a list handover is shown. */
   readonly fullLoaded: Signal<boolean>;
+  /** A new object each time the title's media is read again; the full body taking over from the card's handover is not one. */
+  readonly titleRead: Signal<{ id: number } | null>;
   readonly notFound: WritableSignal<boolean>;
   /** Episode data painted from the card handoff while the media request is in flight. */
   readonly episodeSeed: Signal<HandedEpisode | null>;

@@ -9,9 +9,7 @@
   } @else {
     <cdk-virtual-scroll-viewport
       [pageScrollWindow]="detached()"
-      [itemSize]="grid.rowHeight()"
-      [minBufferPx]="grid.rowHeight() * 2"
-      [maxBufferPx]="grid.rowHeight() * 4"
+      [cardGrid]="grid"
       class="library-viewport"
     >
       <div

@@ -256,6 +256,13 @@ export class AuthService {
     return exp !== undefined && exp < Date.now() + 60_000;
   }
 
+  /** A request sent now would only come back 401. */
+  get needsRenewal(): boolean {
+    return this.serverConfig.isNative && !!this._refreshToken && !this.clockOff && this.accessTokenExpired();
+  }
+  /** A token fresh from the server read as expired: the device clock is wrong, so the 401 decides. */
+  private clockOff = false;
+
   get refreshToken(): string | null {
     return this._refreshToken;
   }
@@ -919,6 +926,7 @@ export class AuthService {
       // Another session took over: installing the pair here would authenticate this screen as that account.
       if (untracked(this._sessionEpoch) !== epoch) return false;
       this._accessToken = res.accessToken;
+      this.clockOff = this.accessTokenExpired();
       this._refreshToken = res.refreshToken;
       this._tokenVersion = this.sessions.active()?.tokenVersion ?? this._tokenVersion + 1;
       return true;

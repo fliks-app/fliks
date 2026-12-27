@@ -84,8 +84,8 @@
                 [title]="p.name"
                 [subtitle]="partySubtitle(p)"
                 [topLeftBadge]="p.status === 'live' ? ('party.live' | translate) : undefined"
-                [link]="partyUrl(p)"
-                [linkState]="partyState(p)"
+                [link]="['/parties', '' + p.id]"
+                [linkState]="{ party: p }"
                 [posterName]="'party-poster-' + p.id"
               />
             }
@@ -195,7 +195,7 @@
                 [title]="item.title"
                 [subtitle]="item.label ?? undefined"
                 [mediaTypeBadge]="item.mediaType"
-                [link]="likeLink(item)"
+                [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
                 [playlistMediaId]="item.mediaId"
                 [playlistEpisodeId]="item.episodeId"
                 [liked]="true"
