@@ -3,7 +3,10 @@ use super::{
     db::find_state,
     watched::{Watch, record_watch},
 };
-use crate::media::items::{Link, sole_item};
+use crate::{
+    events::Hub,
+    media::items::{Link, sole_item},
+};
 use chrono::{DateTime, Duration, Utc};
 use fliks_domain::media::{family::Family, kind::MediaKind};
 use sqlx::PgPool;
@@ -74,7 +77,9 @@ async fn watch(
 
 async fn play(pool: &PgPool, ids: (i32, i32, i32), position: f64, at: Option<DateTime<Utc>>) {
     let w = watch(pool, ids, position, at).await;
-    record_watch(pool, ids.0, ids.1, &w).await.unwrap();
+    record_watch(pool, &Hub::new(), ids.0, ids.1, &w)
+        .await
+        .unwrap();
 }
 
 async fn row(pool: &PgPool, user: i32, media: i32) -> (f64, bool, DateTime<Utc>) {
@@ -94,7 +99,7 @@ async fn stale_replay_leaves_the_newer_row_alone(pool: PgPool) {
     let before = row(&pool, ids.0, ids.1).await;
     let old = Utc::now() - Duration::days(2);
     let replay = watch(&pool, ids, 100.0, Some(old)).await;
-    let out = record_watch(&pool, ids.0, ids.1, &replay)
+    let out = record_watch(&pool, &Hub::new(), ids.0, ids.1, &replay)
         .await
         .unwrap()
         .unwrap();
@@ -179,7 +184,9 @@ async fn finishing_a_range_file_completes_every_episode_it_plays(pool: PgPool) {
         clear_locator: false,
         external: false,
     };
-    record_watch(&pool, user, media, &w(100.0)).await.unwrap();
+    record_watch(&pool, &Hub::new(), user, media, &w(100.0))
+        .await
+        .unwrap();
     let done = || async {
         sqlx::query_scalar::<_, i64>(r#"SELECT count(*) FROM playback_states WHERE completed"#)
             .fetch_one(&pool)
@@ -187,7 +194,9 @@ async fn finishing_a_range_file_completes_every_episode_it_plays(pool: PgPool) {
             .unwrap()
     };
     assert_eq!(done().await, 0, "a partial play completes nothing");
-    record_watch(&pool, user, media, &w(3590.0)).await.unwrap();
+    record_watch(&pool, &Hub::new(), user, media, &w(3590.0))
+        .await
+        .unwrap();
     assert_eq!(
         done().await,
         3,
@@ -218,7 +227,9 @@ async fn a_beat_without_progression_keeps_the_stored_one(pool: PgPool) {
             locator: l,
             ..watch(pool, ids, 0.0, None).await
         };
-        record_watch(pool, ids.0, ids.1, &w).await.unwrap();
+        record_watch(pool, &Hub::new(), ids.0, ids.1, &w)
+            .await
+            .unwrap();
         let item = sole_item(pool, ids.1).await.unwrap().unwrap();
         find_state(pool, ids.0, item).await.unwrap().unwrap()
     };
@@ -248,7 +259,8 @@ async fn a_beat_naming_a_replaced_file_keeps_the_progress(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let beat = || record_watch(&pool, ids.0, ids.1, &w);
+    let hub = Hub::new();
+    let beat = || record_watch(&pool, &hub, ids.0, ids.1, &w);
     assert!(beat().await.unwrap().is_none(), "a plain deleted file");
     sqlx::query(
         r#"INSERT INTO item_version_aliases ("itemId", version, "toVersion") VALUES ($1, 0, 1)"#,
@@ -271,9 +283,13 @@ async fn an_image_item_completes_on_its_progression(pool: PgPool) {
         progression: Some(progression),
         ..base.clone()
     };
-    record_watch(&pool, ids.0, ids.1, &beat(0.5)).await.unwrap();
+    record_watch(&pool, &Hub::new(), ids.0, ids.1, &beat(0.5))
+        .await
+        .unwrap();
     assert!(!row(&pool, ids.0, ids.1).await.1);
-    record_watch(&pool, ids.0, ids.1, &beat(1.0)).await.unwrap();
+    record_watch(&pool, &Hub::new(), ids.0, ids.1, &beat(1.0))
+        .await
+        .unwrap();
     assert!(row(&pool, ids.0, ids.1).await.1);
 }
 
@@ -286,7 +302,9 @@ async fn a_replayed_reader_beat_sets_played_at(pool: PgPool) {
         progression: Some(0.3),
         ..watch(&pool, ids, 0.0, Some(at)).await
     };
-    record_watch(&pool, ids.0, ids.1, &w).await.unwrap();
+    record_watch(&pool, &Hub::new(), ids.0, ids.1, &w)
+        .await
+        .unwrap();
     let item = sole_item(&pool, ids.1).await.unwrap().unwrap();
     let played: Option<DateTime<Utc>> =
         sqlx::query_scalar(r#"SELECT "playedAt" FROM playback_states WHERE "itemId" = $1"#)

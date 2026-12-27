@@ -6,7 +6,7 @@ use super::{
     render::{Answer, Obj, SubError},
 };
 use crate::{
-    playlists::{Role, assert_role, smart},
+    playlists::{Playlist, Role, assert_role, smart},
     state::AppState,
 };
 use chrono::{DateTime, Utc};
@@ -22,6 +22,15 @@ fn one(key: &str, v: impl Into<Value>) -> Answer {
     let mut o = Obj::new();
     o.insert(key.into(), v.into());
     Ok(o)
+}
+
+/// `assert_role`, the video queue excepted: it does not exist here (`playlists.md` rule 62).
+async fn member(st: &AppState, c: &Caller, id: i32, min: Role) -> Result<Playlist, SubError> {
+    let (playlist, _) = assert_role(&st.db, c.user(), id, min).await?;
+    if playlist.is_queue() {
+        return Err(SubError::not_found());
+    }
+    Ok(playlist)
 }
 
 fn playlist_id(p: &Params, name: &str) -> Result<i32, SubError> {
@@ -150,7 +159,7 @@ async fn totals(
 
 pub async fn list(st: &AppState, c: &Caller) -> Answer {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        r#"{ROW} WHERE p."ownerId" = $1 OR EXISTS (SELECT 1 FROM playlist_shares s WHERE s."playlistId" = p.id AND s."userId" = $1)
+        r#"{ROW} WHERE p.queue IS NULL AND (p."ownerId" = $1 OR EXISTS (SELECT 1 FROM playlist_shares s WHERE s."playlistId" = p.id AND s."userId" = $1))
            ORDER BY lower(p.name), p.id"#
     )))
     .bind(c.user())
@@ -171,7 +180,7 @@ pub async fn list(st: &AppState, c: &Caller) -> Answer {
 }
 
 async fn full(st: &AppState, c: &Caller, id: i32, min: Role) -> Result<Obj, SubError> {
-    assert_role(&st.db, c.user(), id, min).await?;
+    member(st, c, id, min).await?;
     let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!("{ROW} WHERE p.id = $1")))
         .bind(id)
         .fetch_one(&st.db)
@@ -252,7 +261,7 @@ pub async fn create(st: &AppState, c: &Caller, p: &Params) -> Answer {
         } else {
             Role::Editor
         };
-        if assert_role(&st.db, c.user(), id, min).await?.0.is_smart() {
+        if member(st, c, id, min).await?.is_smart() {
             return Err(read_only());
         }
         let mut tx = st.db.begin().await?;
@@ -305,7 +314,7 @@ pub async fn update(st: &AppState, c: &Caller, p: &Params) -> Answer {
     } else {
         Role::Editor
     };
-    let (playlist, _) = assert_role(&st.db, c.user(), id, min).await?;
+    let playlist = member(st, c, id, min).await?;
     if playlist.is_smart() && (!add.is_empty() || p.get("songIndexToRemove").is_some()) {
         return Err(read_only());
     }
@@ -356,7 +365,7 @@ pub async fn update(st: &AppState, c: &Caller, p: &Params) -> Answer {
 
 pub async fn delete(st: &AppState, c: &Caller, p: &Params) -> Answer {
     let id = playlist_id(p, "id")?;
-    assert_role(&st.db, c.user(), id, Role::Owner).await?;
+    member(st, c, id, Role::Owner).await?;
     sqlx::query("DELETE FROM playlists WHERE id = $1")
         .bind(id)
         .execute(&st.db)

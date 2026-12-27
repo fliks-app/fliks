@@ -312,11 +312,13 @@ async fn mine(db: &PgPool, k: &Kobo, tag: &str) -> Result<Option<i32>, sqlx::Err
     let Some(id) = parse_uuid(SHELF_PREFIX, tag) else {
         return Ok(None);
     };
-    sqlx::query_scalar(r#"SELECT id FROM playlists WHERE id = $1 AND "ownerId" = $2"#)
-        .bind(id)
-        .bind(k.a.user.id)
-        .fetch_optional(db)
-        .await
+    sqlx::query_scalar(
+        r#"SELECT id FROM playlists WHERE id = $1 AND "ownerId" = $2 AND queue IS NULL"#,
+    )
+    .bind(id)
+    .bind(k.a.user.id)
+    .fetch_optional(db)
+    .await
 }
 
 fn bad() -> Response {
@@ -351,7 +353,7 @@ pub async fn create(
         .map(|b| b.item)
         .collect();
     let found: Option<i32> = sqlx::query_scalar(
-        r#"SELECT p.id FROM playlists p WHERE p."ownerId" = $1 AND p.name = $2
+        r#"SELECT p.id FROM playlists p WHERE p."ownerId" = $1 AND p.name = $2 AND p.queue IS NULL
              AND NOT EXISTS (SELECT 1 FROM playlist_items pi WHERE pi."playlistId" = p.id AND pi."itemId" <> ALL($3))
            ORDER BY p.id LIMIT 1 FOR UPDATE OF p"#,
     )

@@ -7,7 +7,10 @@ mod routes;
 pub(crate) mod smart;
 mod view;
 
-use crate::state::AppState;
+use crate::{
+    events::{Hub, SseEvent},
+    state::AppState,
+};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -15,7 +18,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-pub use access::{Role, assert_role};
+pub use access::{Playlist, Role, assert_role};
 pub use items::*;
 pub use m3u::*;
 pub use routes::*;
@@ -63,22 +66,31 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// Tells the owner's devices to refetch the playlist (`playlists.md` Events).
+fn changed(hub: &Hub, owner: i32, playlist_id: i32) {
+    hub.emit_to_user(owner, SseEvent::PlaylistChanged { playlist_id });
+}
+
 /// Drops the finished items from the user's own auto-remove playlists.
 /// A failure is logged, never returned: it must not break recording the watch.
-pub async fn remove_watched_from_auto_playlists(db: &PgPool, user: i32, items: &[i32]) {
+pub async fn remove_watched_from_auto_playlists(db: &PgPool, hub: &Hub, user: i32, items: &[i32]) {
     if items.is_empty() {
         return;
     }
-    let done = sqlx::query!(
-        r#"DELETE FROM playlist_items
-           WHERE "playlistId" IN (SELECT id FROM playlists WHERE "ownerId" = $1 AND "autoRemoveWatched")
-             AND "itemId" = ANY($2)"#,
+    let touched = sqlx::query_scalar!(
+        r#"WITH gone AS (
+             DELETE FROM playlist_items
+             WHERE "playlistId" IN (SELECT id FROM playlists WHERE "ownerId" = $1 AND "autoRemoveWatched")
+               AND "itemId" = ANY($2)
+             RETURNING "playlistId")
+           SELECT DISTINCT "playlistId" AS "id!" FROM gone"#,
         user,
         items
     )
-    .execute(db)
+    .fetch_all(db)
     .await;
-    if let Err(e) = done {
-        tracing::warn!(user, error = %e, "playlist auto-remove failed");
+    match touched {
+        Ok(ids) => ids.into_iter().for_each(|id| changed(hub, user, id)),
+        Err(e) => tracing::warn!(user, error = %e, "playlist auto-remove failed"),
     }
 }
