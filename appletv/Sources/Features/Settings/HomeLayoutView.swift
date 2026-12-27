@@ -101,7 +101,8 @@ struct HomeLayoutView: View {
     private func rebuild() {
         let visibleLibraries = libraries.filter { !hiddenLibraryIds.contains($0.id) }
         rows = homeSettings.resolve(libraries: visibleLibraries, requestsAllowed: requestsAllowed,
-                                  partiesSupported: party.partiesSupported)
+                                  partiesSupported: party.partiesSupported,
+                                  queueSupported: WatchQueueStore.shared.offered)
     }
 
     private func move(_ index: Int, by delta: Int) {
@@ -134,6 +135,7 @@ struct HomeLayoutView: View {
         case .watchParties: tr("party.rail_title")
         case .libraries: tr("home.libraries")
         case .continueWatching: tr("home.continue_watching")
+        case .queue: tr("queue.title")
         case .recommendations: tr("home.recommendations")
         case .receivedRecommendations: tr("home_settings.section.received_recommendations")
         case .likes: tr("home.likes")

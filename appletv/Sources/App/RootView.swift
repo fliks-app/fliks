@@ -19,7 +19,8 @@ struct RootView: View {
     @State private var remote = RemoteControlService.shared
     @State private var toasts = NotificationToastService.shared
     @State private var path: [Route] = []
-    @State private var remoteLoads = 0
+    /// Raised when a player replaces the stack: one on top keeps its identity, and would not load the new file.
+    @State private var playerReplacements = 0
     /// A Top Shelf link waiting for the session to be restored.
     @State private var deepLink: DeepLink?
     @FocusState private var railFocus: String?
@@ -72,13 +73,14 @@ struct RootView: View {
             .onAppear {
                 ToastWindow.shared.install(service: toasts)
                 RemoteControlService.shared.onLoadRequested = { mediaFileId, mediaId, episodeId, startAt, startPaused, tracks in
-                    remoteLoads += 1
+                    let handover = handover()
+                    playerReplacements += 1
                     // Same "reset then push" the auth-state transition above uses -
                     // a remote `load` always replaces whatever is on screen.
                     path = []
                     path.append(Route.player(mediaFileId: mediaFileId, mediaId: mediaId,
                                               episodeId: episodeId, startAt: startAt, startPaused: startPaused,
-                                              launch: tracks))
+                                              launch: tracks, handover: handover))
                 }
                 RemoteControlService.shared.onOpenMusic = {
                     path = []
@@ -139,11 +141,23 @@ struct RootView: View {
             .id(locale.lang)
     }
 
+    /// What the player about to be replaced leaves; while it has not loaded, what its own request brought.
+    private func handover() -> PlaybackHandover? {
+        if let player = RemoteControlService.shared.activeCoordinator { return player.handover }
+        if case let .player(_, _, _, _, _, _, pending) = path.last { return pending }
+        return nil
+    }
+
     private func openDeepLink() {
         guard auth.state == .signedIn, let link = deepLink else { return }
         deepLink = nil
         Task {
-            let route = await link.route()
+            var route = await link.route()
+            if case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, _) = route {
+                route = .player(mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId, startAt: startAt,
+                                startPaused: startPaused, launch: launch, handover: handover())
+            }
+            playerReplacements += 1
             path = [route]
             // The page loads under a focusable rail, which would otherwise take focus and open.
             if railShown { await handFocusToPage(after: .milliseconds(500)) }
@@ -266,14 +280,13 @@ struct RootView: View {
                             NowPlayingView(onClose: { if !path.isEmpty { path.removeLast() } },
                                            onSelectAlbum: { path.append(Route.album(id: $0)) },
                                            onSelectArtist: { path.append(Route.artist(id: $0)) })
-                        case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch):
+                        case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, handover):
                             PlayerView(
                                 mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId, startAt: startAt,
-                                startPaused: startPaused, launch: launch,
+                                startPaused: startPaused, launch: launch, handover: handover,
                                 onExit: { if !path.isEmpty { path.removeLast() } }
                             )
-                            // A player on top of the stack keeps its identity, and would not load the new file.
-                            .id(remoteLoads)
+                            .id(playerReplacements)
                             .onAppear { MusicPlayer.shared.stop() }
                         case .search:
                             SearchView(onSelectMedia: { path.append(Route.forMedia($0, $1)) },

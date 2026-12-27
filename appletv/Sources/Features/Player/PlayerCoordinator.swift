@@ -5,7 +5,7 @@ import AVKit
 import UIKit
 
 /// Owns the `AVPlayer`, the `PlaybackService` session and everything that needs the live
-/// playhead: heartbeat, skip-intro, next-episode autoplay, the preferred subtitle.
+/// playhead: heartbeat, skip-intro, autoplay of the next item, the preferred subtitle.
 @MainActor
 @Observable final class PlayerCoordinator {
     let playback = PlaybackService()
@@ -29,7 +29,16 @@ import UIKit
     private var mediaId = 0
     private var episodeId: Int?
     private var media: Media?
-    private var nextEpisode: (mediaFileId: Int, episodeId: Int)?
+    private var series: SeriesContext?
+    /// Queue rows left or without a file here: out of the next-item rule for this player.
+    private var spentRows = Set<Int>()
+    private var advancing = false
+
+    /// Another title picked over this one leaves its queue row: it must not chain back by itself.
+    var handover: PlaybackHandover {
+        let current = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
+        return PlaybackHandover(series: series, spentRows: spentRows.union(current.map { [$0.itemId] } ?? []))
+    }
 
     private var tickTimer: Timer?
     private var stalledObserver: NSObjectProtocol?
@@ -50,7 +59,6 @@ import UIKit
     private var burnInOutput: AVPlayerItemLegibleOutput?
 
     private var autoSkippedIntro = false
-    private var autoAdvancedNext = false
     private var skipIntroArmed = false
     private var skipIntroDismissed = false
     private var skipIntroShownAt: Double = 0
@@ -89,6 +97,7 @@ import UIKit
 
     init() {
         playback.audioLevel = { [weak self] in (Double(self?.player?.volume ?? 1), self?.userMuted ?? false) }
+        playback.hasNext = { [weak self] in self?.upNext != nil }
         playback.onReload = { [weak self] url, position in
             Task { @MainActor in self?.reload(url: url, position: position) }
         }
@@ -128,7 +137,8 @@ import UIKit
     // MARK: - Load / reload / teardown
 
     func load(mediaFileId: Int, mediaId: Int, episodeId: Int?, startAt: Double?, autoplay: Bool = true,
-              prerollPaused: Bool = false, launch: LaunchTracks? = nil) async throws {
+              prerollPaused: Bool = false, launch: LaunchTracks? = nil,
+              handover: PlaybackHandover? = nil) async throws {
         prerollOnReady = prerollPaused
         launchTracks = launch
         launchAudioApplied = false
@@ -148,7 +158,9 @@ import UIKit
         let subtitleRows = await subtitleFetch
         _ = await tokenFetch
         if let mediaError { throw mediaError }
-        resolveNextEpisode()
+        let queued = WatchQueueStore.shared.entries.contains { $0.isTitle(mediaId, episodeId) }
+        series = media.flatMap { SeriesContext.starting($0, episodeId: episodeId, queued: queued, from: handover?.series) }
+        spentRows = handover?.spentRows ?? []
 
         let (url, start) = try await playback.start(
             mediaFileId: mediaFileId, mediaId: mediaId, episodeId: episodeId,
@@ -371,19 +383,63 @@ import UIKit
         return item
     }
 
-    // MARK: - Next-episode resolution
+    // MARK: - What plays next
 
-    private func resolveNextEpisode() {
-        nextEpisode = nil
-        guard let media, media.type.hasChildren, let episodeId else { return }
-        nextEpisode = media.episodeAfter(episodeId)
+    private var upNext: NextItem? {
+        NextItem.after(mediaId: mediaId, episodeId: episodeId,
+                       queue: WatchQueueStore.shared.entries.filter { !spentRows.contains($0.itemId) },
+                       series: series, partyDriven: partyDriven)
     }
 
-    private func advance(to next: (mediaFileId: Int, episodeId: Int)) async {
-        let duration = player?.currentItem?.duration.seconds ?? 0
-        if duration.isFinite, duration > 0 { playback.markComplete(duration: duration) }
-        if await openItem(mediaFileId: next.mediaFileId, mediaId: mediaId, episodeId: next.episodeId, play: true) == .failed {
-            Log.player.error("the next episode could not start")
+    /// Plays `upNext`, past the rows without a file. `skipped`: the viewer asked, so the title left leaves the queue.
+    private func playNext(skipped: Bool) async {
+        guard !advancing else { return }
+        advancing = true
+        defer { advancing = false }
+        while let next = upNext {
+            switch next {
+            case let .episode(nextMedia, fileId, nextEpisode):
+                guard skipped || AppSettingsStore.shared.autoPlayNext else { return }
+                return await advance(to: fileId, mediaId: nextMedia, episodeId: nextEpisode, startAt: 0, queued: false,
+                                     skipped: skipped)
+            case let .queued(row):
+                let found: Int?
+                do {
+                    found = try await WatchQueueStore.shared.fileId(mediaId: row.mediaId, episodeId: row.episodeId)
+                } catch {
+                    // A failed request says nothing about the file: the row stays for the next try.
+                    return NotificationToastService.shared.show(tr("player.next_unavailable"))
+                }
+                if let fileId = found {
+                    // No start: a queued title resumes where it was left.
+                    return await advance(to: fileId, mediaId: row.mediaId, episodeId: row.episodeId, startAt: nil,
+                                         queued: true, skipped: skipped)
+                }
+                spentRows.insert(row.itemId)
+                NotificationToastService.shared.show(tr("player.next_unavailable"))
+            }
+        }
+    }
+
+    private func advance(to fileId: Int, mediaId newMediaId: Int, episodeId newEpisodeId: Int?, startAt: Double?,
+                         queued: Bool, skipped: Bool) async {
+        guard player != nil else { return }
+        let seconds = player?.currentItem?.duration.seconds ?? 0
+        let duration = seconds.isFinite ? seconds : 0
+        if skipped, episodeId == nil {
+            // A skipped film keeps its resume position: the server marks it watched only if it got that far.
+            playback.stop(after: playback.notifyStateChange(position: currentPosition, duration: duration, paused: true))
+        } else if duration > 0 {
+            playback.markComplete(duration: duration)
+        }
+        let left = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
+        if let left {
+            spentRows.insert(left.itemId)
+            if skipped, !partyDriven { Task { await WatchQueueStore.shared.remove(itemId: left.itemId) } }
+        }
+        if await openItem(mediaFileId: fileId, mediaId: newMediaId, episodeId: newEpisodeId, startAt: startAt,
+                          play: true, queued: queued) == .failed {
+            Log.player.error("the next title could not start")
             fatalError = true
         }
     }
@@ -392,13 +448,13 @@ import UIKit
 
     /// Switches to another file, of another media when a party moves on. `superseded`: the viewer left
     /// or a newer start took over, which is no failure.
-    func openItem(mediaFileId: Int, mediaId newMediaId: Int, episodeId: Int?, play: Bool) async -> OpenResult {
+    func openItem(mediaFileId: Int, mediaId newMediaId: Int, episodeId: Int?, startAt: Double? = 0,
+                  play: Bool, queued: Bool = false) async -> OpenResult {
         playback.stop()
         launchTracks = nil
         self.mediaFileId = mediaFileId
         self.episodeId = episodeId
         autoSkippedIntro = false
-        autoAdvancedNext = false
         skipIntroArmed = false
         skipIntroDismissed = false
         showSkipIntro = false
@@ -406,6 +462,7 @@ import UIKit
         skipCommercialOrdinal = nil
         dismissedCommercialOrdinal = nil
         contextualKey = ""
+        playerViewController?.contextualActions = []
         qualityMenuKey = ""
         lastTickTime = -1
         skippedCommercials = []
@@ -424,19 +481,19 @@ import UIKit
             media = fetched
             subtitleRows = subtitles
         }
-        resolveNextEpisode()
+        series = media.flatMap { SeriesContext.starting($0, episodeId: episodeId, queued: queued, from: series) }
         let started: (url: URL, startAt: Double)
         do {
             started = try await playback.start(
                 mediaFileId: mediaFileId, mediaId: newMediaId, episodeId: episodeId,
-                startAt: 0, streamInfo: currentFileInfo, subtitleRows: subtitleRows
+                startAt: startAt, streamInfo: currentFileInfo, subtitleRows: subtitleRows
             )
         } catch is CancellationError {
             return .superseded
         } catch {
             return .failed
         }
-        reload(url: started.url, position: 0, forcePlay: play, holdPaused: !play)
+        reload(url: started.url, position: started.startAt, forcePlay: play, holdPaused: !play)
         return .started
     }
 
@@ -787,27 +844,27 @@ import UIKit
             onItemEnded?()
             return
         }
-        guard AppSettingsStore.shared.autoPlayNext, !autoAdvancedNext, let next = nextEpisode else { return }
-        autoAdvancedNext = true
-        Task { await advance(to: next) }
+        // The old picture can end while the next title opens.
+        guard !advancing, upNext != nil else { return }
+        Task { await playNext(skipped: false) }
     }
 
-    /// Next-episode as a native contextual action; reassigned only when the visible set changes,
+    /// The next item as a native contextual action; reassigned only when its label changes,
     /// or tvOS re-presents the button every tick.
     private func updateContextualActions(time: Double, duration: Double) {
-        let showNext = !partyDriven && nextEpisode != nil && duration > 0 && duration - time < 30
-        let key = showNext ? "n" : ""
+        let next = !partyDriven && duration > 0 && duration - time < 30 ? upNext : nil
+        let key = next?.labelKey ?? ""
         guard key != contextualKey else { return }
         contextualKey = key
-        if showNext, let next = nextEpisode {
-            playerViewController?.contextualActions = [
-                UIAction(title: tr("player.next_episode")) { [weak self] _ in
-                    Task { @MainActor in await self?.advance(to: next) }
-                }
-            ]
-        } else {
+        guard !key.isEmpty else {
             playerViewController?.contextualActions = []
+            return
         }
+        playerViewController?.contextualActions = [
+            UIAction(title: tr(key)) { [weak self] _ in
+                Task { @MainActor in await self?.playNext(skipped: true) }
+            }
+        ]
     }
 
     /// Quality picker in the transport bar, next to the system audio/subtitle buttons.
@@ -1011,12 +1068,12 @@ import UIKit
         case "stop":
             onStopRequested?()
         case "next":
-            guard let next = nextEpisode else {
-                Log.remote.notice("next with no next episode available, ignoring")
+            guard upNext != nil else {
+                Log.remote.notice("next with nothing to play, ignoring")
                 refused = "no_next"
                 break
             }
-            Task { await advance(to: next) }
+            Task { await playNext(skipped: true) }
         case "audio":
             guard let group = audibleGroup, let option = matchOption(cmd.trackId, in: group) else {
                 Log.remote.notice("audio track \(cmd.trackId ?? "nil", privacy: .public) not found (\(cmd.cmdId, privacy: .public)), ignoring")

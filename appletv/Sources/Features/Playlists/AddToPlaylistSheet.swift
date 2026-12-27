@@ -63,7 +63,8 @@ struct AddToPlaylistSheet: View {
         loading = true
         failed = false
         do {
-            playlists = try await APIClient.shared.get("/api/playlists")
+            let all: [Playlist] = try await APIClient.shared.get("/api/playlists")
+            playlists = all.filter { $0.queue == nil }
         } catch {
             failed = true
         }

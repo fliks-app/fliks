@@ -35,7 +35,7 @@ struct HomeView: View {
 
     private var sections: [ResolvedHomeSection] {
         homeSettings.resolve(libraries: libraries.visible, requestsAllowed: requestsAllowed,
-                             partiesSupported: party.partiesSupported)
+                             partiesSupported: party.partiesSupported, queueSupported: WatchQueueStore.shared.offered)
     }
 
     @State private var featured: ZoneState<FeaturedItem> = .loading
@@ -76,6 +76,7 @@ struct HomeView: View {
                             onSelectLibrary: onSelectLibrary,
                             onSelectPlaylist: onSelectPlaylist,
                             onSelectParty: onSelectParty,
+                            onPlay: onPlay,
                             featuredIds: heroShown ? Set(featured.items.map(\.id)) : []
                         )
                     }
@@ -103,6 +104,7 @@ struct HomeView: View {
             }
         }
         .task(id: refresh.tick) { await libraries.load() }
+        .task(id: refresh.tick) { await WatchQueueStore.shared.refresh() }
         .task { await ServerVersion.shared.refresh() }
         // Fetched here, not in the row: an empty rail renders nothing, so a task on it would never run. The
         // stream is only open inside a party, hence the timer instead of `party.updated`.

@@ -9,7 +9,7 @@ struct HeroCarousel: View {
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     var onDetails: (Media) -> Void
 
-    private enum Focus: Hashable { case primary, details, add, dot(Int) }
+    private enum Focus: Hashable { case primary, details, queue, add, dot(Int) }
 
     @State private var index = 0
     @State private var targets: [Int: PlayTarget?] = [:]
@@ -146,6 +146,7 @@ struct HeroCarousel: View {
                     .buttonStyle(.bordered)
                     .focused($focus, equals: .details)
             }
+            if target != nil, m.type.isQueueable { QueueButton(mediaId: m.id).focused($focus, equals: .queue) }
             IconAction(systemImage: "text.badge.plus", label: tr("playlists.add_to_playlist_title")) {
                 playlistPicker.open(mediaId: m.id)
             }

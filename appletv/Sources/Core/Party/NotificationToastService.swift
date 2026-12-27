@@ -10,7 +10,7 @@ struct ServerNotification: Decodable, Equatable {
     let ttl: Double?
 }
 
-/// The foreground notification stream and the one toast it shows. No `device` is sent, so the
+/// The foreground event stream (toasts, stream reloads, the queue) and the one toast it shows. No `device` is sent, so the
 /// connection is never a remote target; a notification with the same `tag` replaces the shown one.
 @MainActor @Observable
 final class NotificationToastService {
@@ -30,8 +30,11 @@ final class NotificationToastService {
     init() {
         stream.onStreamReload = { [weak self] sid in self?.onStreamReload?(sid) }
         stream.onEvent = { [weak self] data in
-            guard let event = Self.decode(data) else { return }
-            self?.show(event)
+            if let event = Self.decode(data) { self?.show(event) } else { WatchQueueStore.shared.handle(data) }
+        }
+        // Events sent while the stream was down are lost: read again.
+        stream.onConnectionChange = { connected in
+            if connected { Task { await WatchQueueStore.shared.refresh() } }
         }
     }
 
@@ -47,6 +50,11 @@ final class NotificationToastService {
         struct Head: Decodable { let type: String }
         guard let head = try? JSONDecoder().decode(Head.self, from: data), head.type == "notification" else { return nil }
         return try? JSONDecoder().decode(ServerNotification.self, from: data)
+    }
+
+    /// A line from the app itself.
+    func show(_ text: String) {
+        show(ServerNotification(id: UUID().uuidString, title: text, body: "", image: nil, tag: nil, ttl: nil))
     }
 
     func show(_ event: ServerNotification) {
