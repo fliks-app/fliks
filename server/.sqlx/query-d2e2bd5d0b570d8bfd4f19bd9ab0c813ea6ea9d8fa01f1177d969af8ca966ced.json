@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH gone AS (\n             DELETE FROM playlist_items\n             WHERE \"playlistId\" IN (SELECT id FROM playlists WHERE \"ownerId\" = $1 AND \"autoRemoveWatched\")\n               AND \"itemId\" = ANY($2)\n             RETURNING \"playlistId\")\n           SELECT DISTINCT \"playlistId\" AS \"id!\" FROM gone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playlist_items",
+            "name": "playlistId"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d2e2bd5d0b570d8bfd4f19bd9ab0c813ea6ea9d8fa01f1177d969af8ca966ced"
+}

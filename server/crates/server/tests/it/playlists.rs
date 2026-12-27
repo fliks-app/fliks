@@ -1,7 +1,10 @@
 //! `/api/playlists/*` authorisation matrix, reorder, add targets and auto-remove (`docs/spec/playlists.md`).
-use crate::session;
+use crate::{
+    account_session::{drain, of},
+    session,
+};
 use axum::{Router, body::Body, http::Request};
-use fliks_server::{app, config::Config, playlists, state::AppState};
+use fliks_server::{app, config::Config, events::Hub, playlists, state::AppState};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -384,11 +387,11 @@ async fn auto_remove_touches_only_the_watchers_own_playlists(pool: PgPool) {
         .await
         .unwrap()
     };
-    playlists::remove_watched_from_auto_playlists(&c.pool, 2, &[]).await;
+    playlists::remove_watched_from_auto_playlists(&c.pool, &Hub::new(), 2, &[]).await;
     assert_eq!(left().await.len(), 6, "an empty item list removes nothing");
-    playlists::remove_watched_from_auto_playlists(&c.pool, 2, &[1, 3]).await;
+    playlists::remove_watched_from_auto_playlists(&c.pool, &Hub::new(), 2, &[1, 3]).await;
     assert_eq!(left().await.len(), 4);
-    playlists::remove_watched_from_auto_playlists(&c.pool, 2, &[4]).await;
+    playlists::remove_watched_from_auto_playlists(&c.pool, &Hub::new(), 2, &[4]).await;
     assert_eq!(left().await, vec![(2, 4), (3, 4), (1, 2)]);
 }
 
@@ -423,4 +426,245 @@ async fn playlist_deleted_while_waiting_for_the_lock_is_404(pool: PgPool) {
         c.sql(r#"INSERT INTO playlists (id, name, "ownerId") VALUES (1, 'p', 2)"#)
             .await;
     }
+}
+
+impl Ctx {
+    async fn events(&self, who: usize) -> axum::body::BodyDataStream {
+        let req = Request::builder()
+            .uri("/api/system/events")
+            .header("authorization", format!("Bearer {}", self.tokens[who]))
+            .body(Body::empty())
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        res.into_body().into_data_stream()
+    }
+
+    /// One video file for each of `items`.
+    async fn files(&self, items: &[i32]) {
+        self.sql(&format!(
+            r#"INSERT INTO library_folders (id, "libraryId", path) VALUES (1, 1, '/m') ON CONFLICT DO NOTHING;
+               INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality)
+                 SELECT i.id, i."mediaId", 1, 'f' || i.id, 1, 'q' FROM items i WHERE i.id = ANY('{{{ids}}}');
+               INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position)
+                 SELECT i.id, i.id, i."mediaId", 0, 0 FROM items i WHERE i.id = ANY('{{{ids}}}')"#,
+            ids = items.iter().map(i32::to_string).collect::<Vec<_>>().join(",")
+        ))
+        .await;
+    }
+
+    async fn queue(&self, who: usize) -> (u16, Value) {
+        let body = json!({"name": "Queue", "queue": "video"});
+        self.call(who, "POST", "/api/playlists", body).await
+    }
+
+    async fn queued(&self) -> Vec<i32> {
+        sqlx::query_scalar(r#"SELECT "itemId" FROM playlist_items ORDER BY position, id"#)
+            .fetch_all(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+/// The ids of the `playlist.changed` frames queued on `s`.
+async fn changes(s: &mut axum::body::BodyDataStream) -> Vec<Value> {
+    let events = drain(s).await;
+    of(&events, "playlist.changed")
+        .iter()
+        .map(|e| e["playlistId"].clone())
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_queue_is_one_private_playlist_per_account(pool: PgPool) {
+    let c = ctx(pool).await;
+    let body = json!({"name": "Queue", "queue": "video", "autoPlay": false,
+                      "autoRemoveWatched": false, "autoDownload": true});
+    let (status, made) = c.call(1, "POST", "/api/playlists", body).await;
+    assert_eq!(status, 201);
+    assert_eq!(
+        [&made["queue"], &made["visibility"]],
+        [&json!("video"), &json!("private")]
+    );
+    assert_eq!(
+        [
+            &made["autoPlay"],
+            &made["autoRemoveWatched"],
+            &made["autoDownload"]
+        ],
+        [&json!(true), &json!(true), &json!(false)]
+    );
+    let (status, again) = c.queue(1).await;
+    assert_eq!((status, &again["id"]), (200, &made["id"]));
+    let (first, second) = tokio::join!(c.queue(2), c.queue(2));
+    assert_eq!(first.1["id"], second.1["id"]);
+    let rows: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM playlists WHERE "ownerId" = 3"#)
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+
+    let id = made["id"].as_i64().unwrap();
+    for (method, uri, body) in [
+        (
+            "PATCH",
+            format!("/api/playlists/{id}"),
+            json!({"name": "n"}),
+        ),
+        (
+            "POST",
+            format!("/api/playlists/{id}/members"),
+            json!({"userId": 3, "role": "viewer"}),
+        ),
+        (
+            "POST",
+            "/api/playlists".to_owned(),
+            json!({"name": "q", "queue": "video", "rules": {"match": "all",
+                   "criteria": [{"type": "favourite", "value": true}],
+                   "sort": {"by": "title", "descending": false}, "limit": null}}),
+        ),
+    ] {
+        let (status, body) = c.call(1, method, &uri, body).await;
+        assert_eq!(
+            (status, body["message"].as_str()),
+            (400, Some("errors.playlist_queue_readonly")),
+            "{method} {uri}"
+        );
+    }
+    let plain = c
+        .call(1, "POST", "/api/playlists", json!({"name": "p"}))
+        .await
+        .1;
+    assert!(plain.get("queue").is_none());
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_queue_takes_films_and_unfinished_episodes(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.sql(
+        r#"INSERT INTO media (id, title, type, "libraryId") VALUES (10, 'album', 'album', 1);
+           INSERT INTO editions (id, "mediaId", family) VALUES (10, 10, 'audio');
+           INSERT INTO items (id, "mediaId", "editionId", title) VALUES (20, 10, 10, 't');
+           INSERT INTO item_groups (id, "number", "mediaId") VALUES (10, 0, 2);
+           INSERT INTO items (id, "number", title, "groupId", "mediaId", "editionId") VALUES (21, 1, 'special', 10, 2, 2);
+           INSERT INTO items (id, "number", title, "groupId", "mediaId", "editionId") VALUES (22, 3, 'missing', 2, 2, 2);
+           INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 1, true, 0)"#,
+    )
+    .await;
+    c.files(&[1, 2, 3, 4, 21]).await;
+    let uri = format!("/api/playlists/{}/items", c.queue(1).await.1["id"]);
+    for body in [json!({"mediaId": 10}), json!({"itemId": 20})] {
+        let (status, refused) = c.call(1, "POST", &uri, body).await;
+        assert_eq!(
+            (status, refused["message"].as_str()),
+            (400, Some("errors.playlist_queue_kind"))
+        );
+    }
+    let add = |body: Value| c.call(1, "POST", &uri, body);
+    assert_eq!(add(json!({"mediaId": 2})).await.1, json!({"added": 2}));
+    assert_eq!(
+        c.queued().await,
+        [2, 3],
+        "no finished episode, no special, none without a file"
+    );
+
+    c.sql(r#"DELETE FROM playlist_items;
+             INSERT INTO playback_states ("userId", "itemId", completed, "positionSeconds") VALUES (2, 2, true, 0), (2, 3, true, 0)"#)
+        .await;
+    assert_eq!(add(json!({"mediaId": 2})).await.1, json!({"added": 3}));
+    assert_eq!(c.queued().await, [1, 2, 3], "all finished: a rewatch");
+
+    c.sql("DELETE FROM playlist_items").await;
+    assert_eq!(add(json!({"episodeId": 1})).await.1, json!({"added": 1}));
+    assert_eq!(add(json!({"mediaId": 1})).await.1, json!({"added": 1}));
+    assert_eq!(
+        add(json!({"mediaId": 1})).await.1["message"],
+        "errors.media_already_in_playlist"
+    );
+    assert_eq!(add(json!({"episodeId": 22})).await.1, json!({"added": 1}));
+    c.sql(
+        r#"DELETE FROM playlist_items WHERE "itemId" = 22;
+             DELETE FROM item_parts WHERE "itemId" IN (1, 2, 3)"#,
+    )
+    .await;
+    assert_eq!(add(json!({"seasonId": 2})).await.1, json!({"added": 0}));
+
+    c.sql(r#"DELETE FROM library_user_access WHERE "userId" = 2"#)
+        .await;
+    assert_eq!(c.call(1, "GET", &uri, json!({})).await.1, json!([]));
+    assert_eq!(c.queued().await, [1, 4], "hidden, not removed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_change_of_the_queue_is_announced_to_its_owner(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.files(&[1, 2, 3, 4]).await;
+    let (mut owner, mut other) = (c.events(1).await, c.events(2).await);
+    let id = c.queue(1).await.1["id"].clone();
+    let base = format!("/api/playlists/{id}");
+    drain(&mut owner).await;
+
+    let items = format!("{base}/items");
+    c.call(1, "POST", &items, json!({"mediaId": 2})).await;
+    assert_eq!(changes(&mut owner).await, std::slice::from_ref(&id), "add");
+    c.call(1, "POST", &items, json!({"mediaId": 2})).await;
+    assert!(changes(&mut owner).await.is_empty(), "nothing added");
+
+    let rows: Vec<i32> = c.positions().await.into_iter().map(|r| r.0).rev().collect();
+    let order = format!("{items}/order");
+    c.call(1, "PUT", &order, json!({"itemIds": rows})).await;
+    assert_eq!(
+        changes(&mut owner).await,
+        std::slice::from_ref(&id),
+        "reorder"
+    );
+    c.call(1, "DELETE", &format!("{items}/{}", rows[0]), json!({}))
+        .await;
+    assert_eq!(
+        changes(&mut owner).await,
+        std::slice::from_ref(&id),
+        "remove"
+    );
+    let by_media = format!("{items}/by-media/2");
+    c.call(1, "DELETE", &by_media, json!({})).await;
+    assert_eq!(
+        changes(&mut owner).await,
+        std::slice::from_ref(&id),
+        "remove by media"
+    );
+    c.call(1, "DELETE", &by_media, json!({})).await;
+    assert!(changes(&mut owner).await.is_empty(), "nothing removed");
+
+    c.call(1, "POST", &items, json!({"mediaId": 1})).await;
+    drain(&mut owner).await;
+    let beat = json!({"sessionId": "s", "mediaFileId": 4, "positionSeconds": 3590, "durationSeconds": 3600});
+    let (status, _) = c.call(1, "PUT", "/api/playback/media/1/state", beat).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        changes(&mut owner).await,
+        std::slice::from_ref(&id),
+        "finished by a beat"
+    );
+    assert!(c.queued().await.is_empty());
+
+    for (mark, body) in [
+        ("toggle-watched", json!({"episodeId": 1})),
+        ("toggle-series-watched", json!({"watched": true})),
+        ("seasons/1/toggle-watched", json!({"watched": true})),
+    ] {
+        c.sql("DELETE FROM playback_states").await;
+        c.call(1, "POST", &items, json!({"episodeId": 1})).await;
+        drain(&mut owner).await;
+        let uri = format!("/api/playback/media/2/{mark}");
+        let (status, _) = c.call(1, "POST", &uri, body).await;
+        assert_eq!(status, 201, "{mark}");
+        assert_eq!(
+            changes(&mut owner).await,
+            std::slice::from_ref(&id),
+            "{mark}"
+        );
+    }
+
+    c.call(1, "DELETE", &base, json!({})).await;
+    assert_eq!(changes(&mut owner).await, [id], "clear");
+    assert!(changes(&mut other).await.is_empty());
 }

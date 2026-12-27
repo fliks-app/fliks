@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO playlists (name, \"ownerId\", queue, \"autoPlay\", \"autoRemoveWatched\")\n           VALUES ($1, $2, $3, true, true)\n           ON CONFLICT (\"ownerId\", queue) WHERE queue IS NOT NULL DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "playlists",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dc650ea21c19e475e3c7215ef2ac91e7972962fcddac2380ece040910c12b1b2"
+}

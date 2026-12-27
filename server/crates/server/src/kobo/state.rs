@@ -192,7 +192,7 @@ pub async fn put(
             clear_locator: true,
             external: true,
         };
-        let saved = record_watch(&st.db, user, b.media, &watch).await?;
+        let saved = record_watch(&st.db, &st.hub, user, b.media, &watch).await?;
         if saved
             .as_ref()
             .is_some_and(|s| s.row["completed"] == json!(true))

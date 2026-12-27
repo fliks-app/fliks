@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"createdAt\" AS created_at, \"updatedAt\" AS updated_at, name, \"ownerId\" AS owner_id,\n                  \"autoRemoveWatched\" AS auto_remove_watched, \"autoDownload\" AS auto_download,\n                  \"autoPlay\" AS auto_play, visibility::text AS \"visibility!\",\n                  image_url(\"coverImageUrl\") AS cover_image_url,\n                  rules AS \"rules?: Json<SmartRules>\"\n           FROM playlists WHERE \"ownerId\" = $1 AND visibility::text = ANY($2)",
+  "query": "SELECT DISTINCT ON (p.id)\n                  p.id, p.\"createdAt\" AS created_at, p.\"updatedAt\" AS updated_at, p.name,\n                  p.\"ownerId\" AS owner_id, p.\"autoRemoveWatched\" AS auto_remove_watched,\n                  p.\"autoDownload\" AS auto_download, p.\"autoPlay\" AS auto_play,\n                  p.visibility::text AS \"visibility!\", image_url(p.\"coverImageUrl\") AS cover_image_url,\n                  p.rules AS \"rules?: Json<SmartRules>\", p.queue,\n                  x.role AS \"role!\", x.saved AS \"saved!\"\n           FROM (\n             SELECT id, 'owner' AS role, false AS saved, 1 AS prec FROM playlists WHERE \"ownerId\" = $1\n             UNION ALL\n             SELECT \"playlistId\", role::text, false, 2 FROM playlist_shares WHERE \"userId\" = $1\n             UNION ALL\n             SELECT sv.\"playlistId\", 'viewer', true, 3\n             FROM playlist_saves sv JOIN playlists sp ON sp.id = sv.\"playlistId\"\n             WHERE sv.\"userId\" = $1 AND (\n               sp.visibility = 'public'\n               OR (sp.visibility = 'followers' AND EXISTS (\n                     SELECT 1 FROM user_follows f\n                     WHERE f.\"followerId\" = $1 AND f.\"followingId\" = sp.\"ownerId\" AND f.status = 'accepted'))\n               OR EXISTS (SELECT 1 FROM playlist_shares s2 WHERE s2.\"playlistId\" = sp.id AND s2.\"userId\" = $1))\n           ) x JOIN playlists p ON p.id = x.id\n           ORDER BY p.id, x.prec",
   "describe": {
     "columns": [
       {
@@ -113,12 +113,34 @@
             "name": "rules"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "queue",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlists",
+            "name": "queue"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "role!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "saved!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Int4",
-        "TextArray"
+        "Int4"
       ]
     },
     "nullable": [
@@ -132,8 +154,11 @@
       false,
       null,
       null,
-      true
+      true,
+      true,
+      null,
+      null
     ]
   },
-  "hash": "55ed30e6263221fd3f2d7f6815c77657ff785a816d694c8d8058d1cb70544b94"
+  "hash": "fb6bf9b59611581113e57b61e279de7c7e09c2b40c4f1544d94f6492614695ec"
 }

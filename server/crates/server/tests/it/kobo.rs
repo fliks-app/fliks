@@ -929,6 +929,18 @@ async fn only_shelves_made_of_readable_books_are_exposed_and_never_wiped(pool: P
         format!("f11c5a60-0000-4000-8000-{:012x}", 60),
         "a mixed playlist is not reused"
     );
+    sqlx::query(
+        r#"INSERT INTO playlists (id, name, "ownerId", queue) VALUES (63, 'Queue', 1, 'video')"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let body = json!({"Name": "Queue", "Items": []});
+    let r = c.call("POST", "/v1/library/tags", Some(body)).await;
+    let queue = format!("f11c5a60-0000-4000-8000-{:012x}", 63);
+    assert_ne!(r.body.as_str().unwrap(), queue, "the queue is no shelf");
+    let path = format!("/v1/library/tags/{queue}");
+    assert_eq!(c.call("DELETE", &path, None).await.status, 404);
 }
 
 #[sqlx::test(migrations = false)]

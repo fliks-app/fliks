@@ -206,7 +206,8 @@ pub async fn letterboxd_import(
     for (film, day) in &export.plays {
         if let Some(item) = un.movie(&lib, film).and_then(|m| m.item) {
             let logged =
-                crate::playback::complete_synced(&st.db, user, item, at(*day, 12), SOURCE).await?;
+                crate::playback::complete_synced(&st.db, &st.hub, user, item, at(*day, 12), SOURCE)
+                    .await?;
             out.plays += usize::from(logged);
         }
     }

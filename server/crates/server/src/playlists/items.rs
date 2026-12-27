@@ -1,7 +1,7 @@
 //! Playlist items: list, add, remove and reorder (`docs/spec/playlists.md` rules 13-15, 28-35).
 use super::{
     access::{Playlist, Role, assert_role, not_found},
-    smart,
+    changed, smart,
 };
 use crate::{
     http::{
@@ -328,28 +328,59 @@ async fn assert_series(c: &mut PgConnection, id: i32, vis: &Visibility) -> Resul
         .ok_or_else(|| AppError::not_found(format!("Series #{id} not found")))
 }
 
+/// The queue takes films and episodes (rule 60).
+fn queue_takes(queue: bool, kind: &str) -> Result<(), AppError> {
+    if queue && !crate::db::kind(kind)?.is_video() {
+        return Err(AppError::bad_request("errors.playlist_queue_kind"));
+    }
+    Ok(())
+}
+
+/// What a bulk add to the queue keeps: the unfinished items with a file, or for a rewatch
+/// all those with a file.
+async fn playable(c: &mut PgConnection, user: i32, targets: Vec<i32>) -> sqlx::Result<Vec<i32>> {
+    let rows = sqlx::query!(
+        r#"SELECT t.id AS "id!", COALESCE(ps.completed, false) AS "done!"
+           FROM unnest($2::int[]) WITH ORDINALITY AS t(id, n)
+           LEFT JOIN playback_states ps ON ps."userId" = $1 AND ps."itemId" = t.id
+           WHERE EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = t.id)
+           ORDER BY t.n"#,
+        user,
+        &targets
+    )
+    .fetch_all(c)
+    .await?;
+    let rewatch = rows.iter().all(|r| r.done);
+    Ok(rows
+        .iter()
+        .filter(|r| rewatch || !r.done)
+        .map(|r| r.id)
+        .collect())
+}
+
 /// The items to insert and whether the add is a season/series expansion (rule 29).
 async fn resolve(
     c: &mut PgConnection,
     dto: &AddDto,
     vis: &Visibility,
+    queue: bool,
 ) -> Result<(Vec<i32>, bool), AppError> {
     if let Some(item) = dto.item_id {
-        let ok = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM items i JOIN media m ON m.id = i."mediaId"
+        let kind = sqlx::query_scalar!(
+            r#"SELECT m.type AS "kind!" FROM items i JOIN media m ON m.id = i."mediaId"
                  JOIN editions e ON e.id = i."editionId"
                  WHERE i.id = $1
-                   AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)) AS "e!""#,
+                   AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
             item,
             &vis.libs,
             vis.max_age,
             vis.unrated
         )
-        .fetch_one(&mut *c)
-        .await?;
-        return ok
-            .then_some((vec![item], false))
-            .ok_or_else(|| AppError::not_found(format!("Item #{item} not found")));
+        .fetch_optional(&mut *c)
+        .await?
+        .ok_or_else(|| AppError::not_found(format!("Item #{item} not found")))?;
+        queue_takes(queue, &kind)?;
+        return Ok((vec![item], false));
     }
     if let Some(episode) = dto.episode_id {
         let series = sqlx::query_scalar!(
@@ -391,6 +422,7 @@ async fn resolve(
     .fetch_optional(&mut *c)
     .await?
     .ok_or_else(|| AppError::not_found(format!("Media #{media} not found")))?;
+    queue_takes(queue, &kind)?;
     if !crate::db::kind(&kind)?.has_seasons() {
         let listed = match kind.as_str() {
             "album" => sqlx::query_scalar!(
@@ -444,8 +476,10 @@ async fn resolve(
     }
     let eps = sqlx::query_scalar!(
         r#"SELECT e.id FROM items e JOIN item_groups s ON s.id = e."groupId"
-           WHERE s."mediaId" = $1 ORDER BY s."number", e."number", e.id"#,
-        media
+           WHERE s."mediaId" = $1 AND (NOT $2 OR s."number" > 0)
+           ORDER BY s."number", e."number", e.id"#,
+        media,
+        queue
     )
     .fetch_all(&mut *c)
     .await?;
@@ -482,7 +516,10 @@ pub async fn add_item(
     let vis = visibility(&st.db, &a).await?;
     let mut tx = st.db.begin().await?;
     lock(&mut tx, id).await?;
-    let (targets, bulk) = resolve(&mut tx, &dto, &vis).await?;
+    let (mut targets, bulk) = resolve(&mut tx, &dto, &vis, playlist.is_queue()).await?;
+    if playlist.is_queue() && bulk {
+        targets = playable(&mut tx, a.user.id, targets).await?;
+    }
     let added = |n: usize| Ok((StatusCode::CREATED, Json(json!({"added": n}))));
     if targets.is_empty() {
         return added(0);
@@ -519,6 +556,7 @@ pub async fn add_item(
     .await?;
     touch(&mut tx, id).await?;
     tx.commit().await?;
+    changed(&st.hub, playlist.owner_id, id);
     added(fresh.len())
 }
 
@@ -545,6 +583,7 @@ pub async fn remove_item(
     }
     touch(&mut tx, id).await?;
     tx.commit().await?;
+    changed(&st.hub, playlist.owner_id, id);
     Ok(())
 }
 
@@ -570,6 +609,9 @@ pub async fn remove_by_media(
         touch(&mut tx, id).await?;
     }
     tx.commit().await?;
+    if removed > 0 {
+        changed(&st.hub, playlist.owner_id, id);
+    }
     Ok(Json(json!({"removed": removed})))
 }
 
@@ -626,6 +668,7 @@ pub async fn reorder(
     .await?;
     touch(&mut tx, id).await?;
     tx.commit().await?;
+    changed(&st.hub, playlist.owner_id, id);
     Ok(())
 }
 

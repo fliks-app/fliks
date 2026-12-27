@@ -115,7 +115,7 @@ pub async fn record(
         clear_locator: false,
         external,
     };
-    let saved = record_watch(&st.db, user, it.media, &watch).await?;
+    let saved = record_watch(&st.db, &st.hub, user, it.media, &watch).await?;
     Ok(saved.is_some_and(|s| s.written.is_some()))
 }
 

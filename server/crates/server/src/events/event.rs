@@ -778,6 +778,9 @@ pub enum SseEvent {
         state: Option<String>,
         owner_target_id: Option<String>,
     },
+    /// Its owner's connections only; clients refetch the rows.
+    #[serde(rename = "playlist.changed")]
+    PlaylistChanged { playlist_id: i32 },
     /// One like of the user was added or removed; the id fields repeat the granularity of the like row.
     #[serde(rename = "likes.changed")]
     LikesChanged {
@@ -1168,6 +1171,7 @@ mod tests {
             MediaMoveCompleted => json!({"type":"media.move.completed","mediaId":1,"title":"t","files":2,"leftover":0}),
             MediaMoveFailed => json!({"type":"media.move.failed","mediaId":1,"title":"t","error":"e"}),
             SessionChanged => json!({"type":"session.changed","epoch":1,"itemId":2,"state":"playing","ownerTargetId":null}),
+            PlaylistChanged => json!({"type":"playlist.changed","playlistId":1}),
             SessionSuperseded => json!({"type":"session.superseded","sessionId":"s","byDeviceName":"d","epoch":3}),
             AcquisitionGrabBest => json!({"type":"acquisition.grab-best","payload":{"scope":{"mediaId":1,"family":"video","groupId":null,"itemId":null},"outcome":"grabbed","detail":"d"}}),
             AcquisitionQueue => json!({"type":"acquisition.queue","payload":{"pluginId":"p","rows":[{"id":1}]}}),

@@ -157,6 +157,7 @@ Audience legend: B = broadcast to every connection; U(x) = connections of user x
 | 36 | `remote.stopped` | U(owner) + household hook (device-scoped) | `{targetId: string, sessionId: string}` |
 | 36a | `session.changed` | U(account), no household hook | `{epoch: number|null, itemId: number|null, state: string|null, ownerTargetId: string|null}` (`session.md` rule 15) |
 | 36c | `likes.changed` | U(account), no household hook | `{mediaId: number, seasonId?: number, itemId?: number, liked: boolean}` (`social.md` rule 60) |
+| 36e | `playlist.changed` | U(owner), no household hook | `{playlistId: number}` (`playlists.md` Events) |
 | 36b | `session.superseded` | C (the previous owner's connection, or its polled queue) | `{sessionId: string, byDeviceName: string|null, epoch: number}` (`session.md` rule 15) |
 | 36d | `stream.reload` | C (the connection playing `sessionId`, else every connection of its user: clients filter on the sid) | `{sessionId: string, reason: "hw_fallback" | "node_lost"}`: the engine fell back from hardware encoding and the session's playlists now name another init, or the session ended with `node_lost` (its playback node is gone, `presence.md` rule 28, emitted before the presence stop); the player reloads at its position |
 | 37 | `social.followed` / `social.follow_request` | U(target user) | `{userId: number, username: string, avatar: string|null}` |
