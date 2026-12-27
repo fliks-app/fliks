@@ -28,7 +28,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 /// Burnt into every box (`fliks-os`), never taken from a request.
-const UPSTREAM: &str = "https://os.fliks.media";
+const UPSTREAM: &str = "https://fliksos-ota-manifest.fliks.media";
 const FAILED: Duration = Duration::from_secs(5 * 60);
 /// A manifest is a few hundred bytes; the box reads no more.
 const SMALL: u64 = 64 << 10;
