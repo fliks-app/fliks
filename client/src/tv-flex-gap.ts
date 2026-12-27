@@ -57,25 +57,23 @@ function supportsFlexGap(): boolean {
 }
 
 function start(): void {
-  /** The stylesheet's own margin, read before ours goes on; `null` is `auto`, which already takes the free space. */
-  const own = new WeakMap<HTMLElement, Record<Side, number | null>>();
+  /** The stylesheet's own margin, read before ours goes on; `null` is `auto` or a percentage, left alone. */
+  const own = new WeakMap<HTMLElement, Partial<Record<Side, number | null>>>();
   const asItem = new WeakMap<HTMLElement, Margins>();
   const asContainer = new WeakMap<HTMLElement, Margins>();
   const spaced = new WeakMap<HTMLElement, HTMLElement[]>();
 
-  const ownMargins = (el: HTMLElement) => {
-    let m = own.get(el);
-    if (!m) {
-      const css = getComputedStyle(el);
-      const typed = el.computedStyleMap();
-      m = {} as Record<Side, number | null>;
-      for (const side of SIDES) {
-        const prop = side.replace('margin', 'margin-').toLowerCase();
-        m[side] = String(typed.get(prop)) === 'auto' ? null : parseFloat(css[side]) || 0;
-      }
-      own.set(el, m);
+  // Typed OM, not `getComputedStyle`: reading a margin there forces a layout of the whole page.
+  const ownMargin = (el: HTMLElement, side: Side) => {
+    let margins = own.get(el);
+    if (!margins) own.set(el, (margins = {}));
+    let value = margins[side];
+    if (value === undefined) {
+      const css = el.computedStyleMap().get(`margin-${side.slice(6).toLowerCase()}`);
+      value = css instanceof CSSUnitValue && css.unit === 'px' ? css.value : null;
+      margins[side] = value;
     }
-    return m;
+    return value;
   };
 
   const flowParent = (el: Element | null): HTMLElement | null => {
@@ -133,10 +131,10 @@ function start(): void {
       const item = asItem.get(el);
       const self = asContainer.get(el);
       if (!item && !self && !own.has(el)) continue;
-      const base = ownMargins(el);
       for (const side of SIDES) {
         const extra = (item?.[side] ?? 0) + (self?.[side] ?? 0);
-        writes.push([el, side, extra && base[side] !== null ? `${base[side] + extra}px` : '']);
+        const base = extra ? ownMargin(el, side) : null;
+        writes.push([el, side, base === null ? '' : `${base + extra}px`]);
       }
     }
     for (const [el, side, value] of writes) if (el.style[side] !== value) el.style[side] = value;
@@ -170,7 +168,20 @@ function start(): void {
     flush(containers, restyled);
   };
 
-  new MutationObserver(collect).observe(document.documentElement, {
+  // One pass per frame, before it paints: each pass forces a style recalculation, and a page opens in many bursts.
+  let pending: MutationRecord[] = [];
+  const queue = (records: MutationRecord[]) => {
+    if (!pending.length) {
+      requestAnimationFrame(() => {
+        const batch = pending;
+        pending = [];
+        collect(batch);
+      });
+    }
+    pending = pending.concat(records);
+  };
+
+  new MutationObserver(queue).observe(document.documentElement, {
     subtree: true,
     childList: true,
     characterData: true,
