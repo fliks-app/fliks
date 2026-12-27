@@ -1,4 +1,4 @@
-import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild, effect, type EffectRef } from '@angular/core';
+import { Component, afterNextRender, booleanAttribute, DestroyRef, ElementRef, InjectionToken, Injector, input, output, computed, inject, linkedSignal, viewChild, effect, untracked, type EffectRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -31,6 +31,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { DeviceService } from '../../../core/services/device.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
 import { NavbarService } from '../../../core/services/navbar.service';
+import { NetworkService } from '../../../core/services/network.service';
 import { PluginUiRegistryService } from '../../../core/plugin-ui/plugin-ui-registry.service';
 import { evaluateWhen, type WhenContext } from '../../../core/plugin-ui/when-evaluator';
 import { hasProviderId } from '../../../core/utils/media-identity';
@@ -123,6 +124,7 @@ export class MediaCardComponent {
   private readonly auth = inject(AuthService);
   private readonly mediaStart = inject(MediaStartService);
   private readonly navbar = inject(NavbarService);
+  private readonly network = inject(NetworkService);
   private readonly pluginUi = inject(PluginUiRegistryService);
   protected readonly device = inject(DeviceService);
   private readonly displaySettings = inject(DisplaySettingsService);
@@ -249,8 +251,11 @@ export class MediaCardComponent {
 
   // Resolved template values (explicit input wins over media-derived default)
   protected readonly _img = computed(() => this.imageUrl() ?? this.media()?.posterUrl ?? null);
-  /** Already shown this session: it comes back at once, with neither placeholder nor fade. */
-  protected readonly imgKnown = computed(() => shownImages.has(this._img() ?? ''));
+  /** Already shown this session: it comes back at once, with neither placeholder nor fade. Offline mode may have no copy of it. */
+  protected readonly imgKnown = computed(() => {
+    const img = this._img();
+    return shownImages.has(img ?? '') && !untracked(this.network.offlineMode);
+  });
   /** Both reset by every new image, so a card recycled by @for retries. */
   protected readonly imgLoaded = linkedSignal<string | null, boolean>({
     source: this._img,

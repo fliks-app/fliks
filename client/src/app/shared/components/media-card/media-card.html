@@ -65,7 +65,7 @@
         (error)="imgFailed.set(true)"
       />
     }
-    @if (!imgLoaded() && !posters().length) {
+    @if ((!imgLoaded() || imgFailed()) && !posters().length) {
       <div class="absolute inset-0 flex items-center justify-center bg-base-300 text-base-content/20">
         <div class="h-12 w-12 bg-current" data-placeholder [style.-webkit-mask-image]="placeholderMask()"></div>
       </div>

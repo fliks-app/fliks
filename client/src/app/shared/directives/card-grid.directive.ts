@@ -1,6 +1,7 @@
 import { CdkVirtualScrollViewport, VIRTUAL_SCROLL_STRATEGY, VirtualScrollStrategy } from '@angular/cdk/scrolling';
 import { afterNextRender, ApplicationRef, Directive, effect, forwardRef, inject, Injector, input, untracked } from '@angular/core';
 import { Subject } from 'rxjs';
+import { NavbarService } from '../../core/services/navbar.service';
 import { VirtualGrid } from '../utils/infinite-scroll-list';
 import { PageScrollWindowDirective } from './page-scroll-window.directive';
 
@@ -67,7 +68,16 @@ export class CardGridDirective implements VirtualScrollStrategy {
     effect(() => {
       this.cardGrid().rowHeight();
       this.cardGrid().cols();
-      untracked(() => this.onDataLengthChanged());
+      // The CDK reads a new screen height 20 ms after the resize, too late for the rows of this frame.
+      untracked(() => this.viewport?.checkViewportSize());
+    });
+    const navbar = inject(NavbarService);
+    effect(() => {
+      // A forward entry starts at the top, with no scroll to say so when the window already was; a return gets its restored one.
+      if (this.page.pageScrollWindow()() || untracked(navbar.navigatedBack)) return;
+      this.place.offset = 0;
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => this.grow());
     });
   }
 
@@ -125,7 +135,8 @@ export class CardGridDirective implements VirtualScrollStrategy {
       () => {
         this.moving = null;
         const vp = this.viewport;
-        if (vp) window.scrollBy({ top: offset - vp.measureScrollOffset(), behavior: 'instant' });
+        // Not `measureScrollOffset`, which reads 0 above the grid.
+        if (vp) window.scrollBy({ top: offset + vp.elementRef.nativeElement.getBoundingClientRect().top, behavior: 'instant' });
       },
       { injector: this.injector },
     );

@@ -73,7 +73,7 @@ export class VirtualGrid<T> {
 
   /** The rows are laid out at the width they were measured for. */
   fits(): boolean {
-    return !!this.row && this.row.clientWidth === this.rowWidth;
+    return !!this.row && Math.abs(this.row.clientWidth - this.rowWidth) < 2;
   }
 
   /** Reads the columns and the pitch off the bound row; the row carries the gap below its cards. */
