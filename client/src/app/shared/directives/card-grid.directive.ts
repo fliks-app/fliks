@@ -24,10 +24,9 @@ export function nextRows(built: RowRange, visible: RowRange, total: number, down
   return { start: Math.max(min, start - 1), end };
 }
 
-/** The offset that keeps the title at the top there once the columns change, the row it was in showing as much of itself. */
-export function sameTitleOffset(from: { offset: number; pitch: number; cols: number }, to: { pitch: number; cols: number }): number {
-  const row = Math.floor(from.offset / from.pitch);
-  return (Math.floor((row * from.cols) / to.cols) + (from.offset / from.pitch - row)) * to.pitch;
+/** The offset that keeps `title` in the top row once the columns change, that row showing as much of itself. */
+export function sameTitleOffset(from: { offset: number; pitch: number; title: number }, to: { pitch: number; cols: number }): number {
+  return (Math.floor(from.title / to.cols) + ((from.offset / from.pitch) % 1)) * to.pitch;
 }
 
 /** Drives a window-scrolling viewport off a {@link VirtualGrid}, and draws its empty cards where rows are still to come. */
@@ -49,8 +48,8 @@ export class CardGridDirective implements VirtualScrollStrategy {
   private frame = 0;
   private lastOffset = 0;
   private down = true;
-  /** Where the viewer is, and the grid it was read on: with other columns, every built card is another title. */
-  private place = { offset: 0, pitch: 1, cols: 0 };
+  /** Where the viewer is, and the grid it was read on. `title` outlives a move: read again off its row, every rotation would climb one. */
+  private place = { offset: 0, pitch: 1, cols: 0, title: 0 };
   /** Offset the window moves to with the next render. */
   private moving: number | null = null;
   /** Part of the CDK contract; the pages derive their letter from the offset instead. */
@@ -97,10 +96,14 @@ export class CardGridDirective implements VirtualScrollStrategy {
     const total = vp.getDataLength();
     const cols = this.cardGrid().cols();
     const turned = cols !== this.place.cols;
-    if ((turned || pitch !== this.place.pitch) && this.place.offset > 0) this.moveTo(sameTitleOffset(this.place, { pitch, cols }));
+    const moves = (turned || pitch !== this.place.pitch) && this.place.offset > 0 && !this.page.pageScrollWindow()();
+    if (moves) this.moveTo(sameTitleOffset(this.place, { pitch, cols }));
     const offset = this.moving ?? vp.measureScrollOffset();
     // Before the first measure and between a resize and its own, the offset is read on a layout the rows were not cut for.
-    if (this.cardGrid().fits()) this.place = { offset, pitch, cols };
+    if (this.cardGrid().fits()) {
+      const title = moves || Math.abs(offset - this.place.offset) < 1 ? this.place.title : Math.floor(offset / pitch) * cols;
+      this.place = { offset, pitch, cols, title };
+    }
     if (offset !== this.lastOffset) this.down = offset > this.lastOffset;
     this.lastOffset = offset;
     // At least one: the first row is what the pitch is measured on.
@@ -117,7 +120,6 @@ export class CardGridDirective implements VirtualScrollStrategy {
 
   /** With the render, which gives the document the height the offset needs. */
   private moveTo(offset: number): void {
-    if (this.page.pageScrollWindow()()) return;
     this.moving = offset;
     afterNextRender(
       () => {

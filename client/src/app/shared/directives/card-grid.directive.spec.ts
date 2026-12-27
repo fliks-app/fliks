@@ -32,8 +32,11 @@ describe('nextRows', () => {
 });
 
 describe('sameTitleOffset', () => {
-  it('keeps the top title in the top row, as far scrolled, when the columns change', () => {
+  it('keeps the title in the top row, as far scrolled, and comes back to where it was', () => {
     // Title 100 opens row 20 of 5 columns, a quarter past the edge; it sits in row 16 of 6.
-    expect(sameTitleOffset({ offset: 20.25 * 240, pitch: 240, cols: 5 }, { pitch: 300, cols: 6 })).toBe(16.25 * 300);
+    const tall = { offset: 20.25 * 240, pitch: 240, cols: 5, title: 100 };
+    const wide = { offset: sameTitleOffset(tall, { pitch: 300, cols: 6 }), pitch: 300, cols: 6, title: 100 };
+    expect(wide.offset).toBe(16.25 * 300);
+    expect(sameTitleOffset(wide, tall)).toBe(tall.offset);
   });
 });
