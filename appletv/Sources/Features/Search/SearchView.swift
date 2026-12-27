@@ -73,6 +73,7 @@ struct SearchView: View {
         } else {
             ContentGrid(title: nil, items: results, onReachEnd: loadMore) { media in
                 MediaCard(imagePath: media.posterUrl, title: media.title, mediaId: media.id,
+                          kind: media.type,
                           missing: media.isMissing, pushesBackdrop: false) {
                     onSelectMedia(media.id, media.type)
                 }

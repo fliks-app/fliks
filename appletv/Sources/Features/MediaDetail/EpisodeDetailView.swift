@@ -164,6 +164,7 @@ struct EpisodeDetailView: View {
                                                                episodeId: episode.id))
                         }
                     }
+                    if fileId != nil { QueueButton(mediaId: mediaId, episodeId: episode.id) }
                     IconAction(systemImage: "text.badge.plus", label: tr("playlists.add_to_playlist_title")) {
                         playlistPicker.open(mediaId: mediaId, episodeId: episode.id)
                     }

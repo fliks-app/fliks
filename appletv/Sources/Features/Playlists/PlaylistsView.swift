@@ -41,7 +41,7 @@ struct PlaylistsView: View {
                 Text(tr("playlists.empty")).foregroundStyle(.secondary)
             } else {
                 ContentGrid(title: nil, items: playlists) { playlist in
-                    MediaCard(imagePath: playlist.posters.first, title: playlist.name, pushesBackdrop: false) {
+                    MediaCard(imagePath: playlist.posters.first, title: playlist.displayName, pushesBackdrop: false) {
                         onSelectPlaylist(playlist.id)
                     }
                 }
@@ -52,7 +52,8 @@ struct PlaylistsView: View {
     private func load() async {
         state = .loading
         do {
-            playlists = try await APIClient.shared.get("/api/playlists")
+            let all: [Playlist] = try await APIClient.shared.get("/api/playlists")
+            playlists = all.filter { $0.queue != nil } + all.filter { $0.queue == nil }
             state = .loaded
         } catch {
             state = .failed

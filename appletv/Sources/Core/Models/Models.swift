@@ -12,6 +12,15 @@ enum StreamReload {
     }
 }
 
+/// `playlist.changed`: one of the account's playlists has other rows, or is gone.
+enum PlaylistChanged {
+    static func playlistId(in data: Data) -> Int? {
+        struct Body: Decodable { let type: String; let playlistId: Int? }
+        guard let body = try? JSONDecoder().decode(Body.self, from: data), body.type == "playlist.changed" else { return nil }
+        return body.playlistId
+    }
+}
+
 // MARK: - Paging
 
 /// Matches the backend's `{ data, total }` list envelope (MediaService.getAll
@@ -584,6 +593,11 @@ struct Playlist: Codable, Identifiable {
     let posters: [String]
     /// Present for a smart playlist, whose entries follow its rules.
     let rules: SmartRules?
+    /// Present on the account's queue only.
+    let queue: String?
+
+    /// The queue is named in the viewer's language, not by its stored name.
+    @MainActor var displayName: String { queue == nil ? name : tr("queue.title") }
 }
 
 /// The rules of a smart playlist: only their presence matters here.
@@ -604,6 +618,11 @@ struct PlaylistItem: Codable, Identifiable {
     let track: PlaylistTrack?
 
     var id: Int { itemId }
+
+    /// "S2E7" of an episode row.
+    var episodeCode: String? {
+        episode.map { ep in ep.season.map { "S\($0.seasonNumber)E\(ep.episodeNumber)" } ?? "E\(ep.episodeNumber)" }
+    }
 }
 
 /// Inlined episode fields for a playlist episode item (no standalone episode fetch).

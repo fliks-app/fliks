@@ -10,7 +10,7 @@ struct RelatedRail: View {
         if !items.isEmpty {
             Rail(title: title, items: items) { item in
                 MediaCard(imagePath: item.posterUrl, title: item.title, subtitle: item.year.map(String.init),
-                          backdropPath: item.fanartUrl, mediaId: item.id, missing: !item.hasFile) {
+                          backdropPath: item.fanartUrl, mediaId: item.id, kind: .movie, missing: !item.hasFile) {
                     onSelect(item.id)
                 }
             }

@@ -93,7 +93,7 @@ struct LibraryView: View {
             } else {
                 ContentGrid(title: nil, items: items, onReachEnd: loadMore) { m in
                     MediaCard(imagePath: m.posterUrl, title: m.title, subtitle: m.year.map(String.init),
-                              backdropPath: m.fanartUrl, mediaId: m.id, missing: m.isMissing) {
+                              backdropPath: m.fanartUrl, mediaId: m.id, kind: m.type, missing: m.isMissing) {
                         onSelectMedia(m.id, m.type)
                     }
                 }

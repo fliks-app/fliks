@@ -4,6 +4,7 @@ import SwiftUI
 /// playlist (position) order. "Play all" and item taps resolve the target
 /// file the same way `MediaDetailView` does — the item payload's `media`
 /// carries no `files`, so a fresh GET /api/media/:id backs the lookup.
+/// The account's queue opens here too: it can also be cleared, and a row removed.
 struct PlaylistDetailView: View {
     let playlistId: Int
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?, _ startAt: Double?) -> Void
@@ -18,6 +19,11 @@ struct PlaylistDetailView: View {
     @State private var playlist: Playlist?
     @State private var items: [PlaylistItem] = []
     @State private var resolving = false
+    @State private var confirmClear = false
+    private let queue = WatchQueueStore.shared
+    private var isQueue: Bool { playlist?.queue != nil }
+    /// The queue page follows the store: a change from another device shows at once.
+    private var rows: [PlaylistItem] { isQueue ? queue.rows : items }
     @Environment(Backdrop.self) private var backdrop
     @Environment(PartyService.self) private var party
 
@@ -28,6 +34,10 @@ struct PlaylistDetailView: View {
                 .padding(.vertical, 48)
         }
         .task { await load() }
+        .confirmationDialog(tr("queue.clear"), isPresented: $confirmClear, titleVisibility: .visible) {
+            Button(tr("queue.clear"), role: .destructive) { Task { await queue.clear() } }
+            Button(tr("common.cancel"), role: .cancel) {}
+        }
     }
 
     @ViewBuilder
@@ -46,17 +56,18 @@ struct PlaylistDetailView: View {
         case .loaded:
             VStack(alignment: .leading, spacing: 32) {
                 header
-                if items.isEmpty {
+                if rows.isEmpty {
                     Text(tr("playlists.detail_empty")).foregroundStyle(.secondary)
                 } else {
-                    ContentGrid(title: nil, items: items) { item in
+                    ContentGrid(title: nil, items: rows) { item in
                         if let track = item.track {
                             AlbumTile(imagePath: track.posterUrl, title: track.title,
                                       subtitle: track.artists.joined(separator: ", ")) { playTrack(item) }
                         } else {
                         MediaCard(imagePath: itemImage(item), title: itemTitle(item),
                                   progressPercent: item.progressPercent,
-                                  mediaId: item.media.id, episodeId: item.episode?.id, pushesBackdrop: false) {
+                                  mediaId: item.media.id, episodeId: item.episode?.id, kind: item.media.type,
+                                  queueRow: isQueue ? item.itemId : nil, pushesBackdrop: false) {
                             Task { await play(item) }
                         }
                         }
@@ -69,12 +80,12 @@ struct PlaylistDetailView: View {
     @ViewBuilder
     private var header: some View {
         HStack(spacing: 24) {
-            Text(playlist?.name ?? "").font(.title.bold())
+            Text(playlist?.displayName ?? "").font(.title.bold())
             if playlist?.rules != nil {
                 Label(tr("playlists.smart_readonly_hint"), systemImage: "wand.and.stars")
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
-            if !items.isEmpty {
+            if !rows.isEmpty {
                 Button(action: { Task { await playAll() } }) {
                     Label(tr("common.play"), systemImage: "play.fill")
                 }
@@ -83,9 +94,15 @@ struct PlaylistDetailView: View {
 
                 if party.canCreate {
                     Button {
-                        party.openCreate(PartyCreateTarget(name: playlist?.name ?? "", playlistId: playlistId))
+                        party.openCreate(PartyCreateTarget(name: playlist?.displayName ?? "", playlistId: playlistId))
                     } label: {
                         Label(tr("party.watch_together"), systemImage: "person.2.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if isQueue {
+                    Button(role: .destructive) { confirmClear = true } label: {
+                        Label(tr("queue.clear"), systemImage: "trash")
                     }
                     .buttonStyle(.bordered)
                 }
@@ -95,9 +112,7 @@ struct PlaylistDetailView: View {
     }
 
     private func itemTitle(_ item: PlaylistItem) -> String {
-        guard let ep = item.episode else { return item.media.title }
-        let code = ep.season.map { "S\($0.seasonNumber)E\(ep.episodeNumber)" } ?? "E\(ep.episodeNumber)"
-        return "\(item.media.title) · \(code)"
+        item.episodeCode.map { "\(item.media.title) · \($0)" } ?? item.media.title
     }
 
     private func itemImage(_ item: PlaylistItem) -> String? {
@@ -112,6 +127,7 @@ struct PlaylistDetailView: View {
             let (p, i) = try await (playlistTask, itemsTask)
             playlist = p
             items = i
+            if p.queue != nil { await queue.refresh() }
             state = .loaded
             backdrop.seed(i.first?.media.fanartUrl)
         } catch {
@@ -124,9 +140,10 @@ struct PlaylistDetailView: View {
     // cross-media queue to auto-advance into the next playlist item yet.
     // Add a queue (mirroring the web PlaybackQueueService) if that's needed.
     private func playAll() async {
-        guard !items.isEmpty else { return }
-        if items[0].track != nil { return playTrack(items[0]) }
-        let target = items.first(where: { !$0.watched }) ?? items[0]
+        guard let first = rows.first else { return }
+        if first.track != nil { return playTrack(first) }
+        // The queue plays from its head, watched or not.
+        let target = isQueue ? first : rows.first(where: { !$0.watched }) ?? first
         await play(target)
     }
 
@@ -143,9 +160,8 @@ struct PlaylistDetailView: View {
         guard !resolving else { return }
         resolving = true
         defer { resolving = false }
-        guard let media: Media = try? await APIClient.shared.get("/api/media/\(item.media.id)"),
-              let fileId = media.fileId(episodeId: item.episode?.id) else {
-            return // ponytail: silent no-op — no toast/error-banner system on tvOS yet
+        guard let fileId = await queue.fileId(of: item) else {
+            return // ponytail: silent no-op outside the queue, as before
         }
         onPlay(fileId, item.media.id, item.episode?.id, nil)
     }
