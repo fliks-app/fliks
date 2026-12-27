@@ -69,7 +69,7 @@ export class PlayableMediaService {
     void this.mediaService.getCrew(ctx.mediaId).catch(() => {});
   }
 
-  /** Registers the ordered queue and opens the player (or Cast); the player advances items on `autoplay`. Returns false when the item has no playable file. */
+  /** Registers the ordered queue and opens the player (or Cast), which advances items on `autoplay`. Returns false when the item has no playable file. */
   async playFromPlaylist(
     playlistId: number,
     items: QueueItem[],
@@ -94,8 +94,8 @@ export class PlayableMediaService {
       i === index ? { ...it, mediaFileId: file!.id } : it,
     );
 
-    // The queue drives only the local player: another output plays the launched item alone.
-    if (this.session.playsHere({ episodeId: start.episodeId })) this.queue.start(resolved, index, { source: 'playlist', sourceId: playlistId, autoplay });
+    // This page drives the local player and Cast; a remote target plays the launched item alone.
+    if (!this.session.playTarget({ episodeId: start.episodeId })) this.queue.start(resolved, index, { source: 'playlist', sourceId: playlistId, autoplay });
     else this.queue.clear();
     await this.session.play(
       {

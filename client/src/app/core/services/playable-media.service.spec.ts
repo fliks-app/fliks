@@ -80,6 +80,13 @@ describe('PlayableMediaService.play', () => {
     expect(send).toHaveBeenCalledWith('tv#1', expect.objectContaining({ action: 'load', mediaFileId: 7 }));
   });
 
+  it('queues a playlist played on Cast', async () => {
+    const { service, queue } = setup({ cast: true });
+    TestBed.inject(MediaService).getOne = vi.fn(async () => ({ id: 1, files: [{ id: 7, episodeId: null }] })) as never;
+    expect(await service.playFromPlaylist(3, [{ mediaId: 1 } as never], 0, true)).toBe(true);
+    expect(queue.start).toHaveBeenCalled();
+  });
+
   it('sends no pick to a remote target when it was made on another file', async () => {
     const { service, send } = setup({ target: 'tv#1' });
     await service.play({ ...ctx, fileId: 8 }, false);

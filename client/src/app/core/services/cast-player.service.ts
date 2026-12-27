@@ -369,6 +369,8 @@ export class CastPlayerService {
   readonly mediaFileId = signal(0);
   readonly mediaId = signal(0);
   readonly episodeId = signal<number | undefined>(undefined);
+  /** Bumped by each LOAD or adoption, so a replay of the same item still reads as a start. */
+  readonly loads = signal(0);
   readonly playbackMode = signal<PlaybackMode>('transcode');
   /** Markers, chapters and EDL of the file on the receiver, from its playback-info. */
   readonly timeline = signal<PlaybackTimeline>(NO_TIMELINE);
@@ -449,6 +451,7 @@ export class CastPlayerService {
     this.availableQualities.set(opts.qualities);
     this.availableAudioTracks.set(opts.audioTracks);
     this.hasMedia.set(true);
+    this.loads.update((n) => n + 1);
     this.registerHeartbeat();
     this.loadSpriteMetadata(opts.mediaFileId);
   }
@@ -541,6 +544,7 @@ export class CastPlayerService {
     this.activeBurnInId = s.activeBurnInId;
     this.timeline.set(s.timeline ?? NO_TIMELINE);
     this.hasMedia.set(true);
+    this.loads.update((n) => n + 1);
     if (!this.controlOnly()) this.registerHeartbeat();
     this.loadSpriteMetadata(s.mediaFileId);
   }

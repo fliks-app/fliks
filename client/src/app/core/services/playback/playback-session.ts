@@ -333,7 +333,7 @@ export class PlaybackSession {
   }
 
   /** The device `play` loads on (`RemoteService.playTarget`); a party plays on this device or the output it drives. */
-  private playTarget(item: Pick<PlayItem, 'episodeId' | 'media'>): string | null {
+  playTarget(item: Pick<PlayItem, 'episodeId' | 'media'>): string | null {
     if (this.kind() === 'local' && this.partyActive()) return null;
     return this.remoteSvc().playTarget(item.media?.type ?? videoKindOf(!!item.episodeId));
   }
