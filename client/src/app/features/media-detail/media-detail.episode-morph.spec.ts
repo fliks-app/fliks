@@ -38,7 +38,7 @@ const PARAMS = {
   get: (k: string) => (k === 'id' ? '5' : k === 'episodeId' ? '42' : null),
 };
 
-function createFixture(media: Promise<unknown> = new Promise(() => {})) {
+function createFixture(media: Promise<unknown> = new Promise(() => {}), extras?: object) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -57,7 +57,7 @@ function createFixture(media: Promise<unknown> = new Promise(() => {})) {
           },
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn(), getCurrentNavigation: () => ({ trigger: 'imperative' }), events: EMPTY } },
+      { provide: Router, useValue: { navigate: vi.fn(), currentNavigation: () => null, lastSuccessfulNavigation: () => (extras ? { extras } : null), getCurrentNavigation: () => ({ trigger: 'imperative' }), events: EMPTY } },
       { provide: MediaService, useValue: { knownNow: () => undefined, getOne: vi.fn(() => media) } },
       { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u } },
       { provide: MediaDetailReleasePickerService, useValue: {} },
@@ -119,6 +119,14 @@ describe('MediaDetailComponent - episode seed from the card handoff', () => {
     expect(c.media()).toMatchObject({ id: 5, type: 'series' });
     expect(c.media()?.seasons).toBeUndefined();
     expect(c.episodeSeed()?.label).toBe('S01:E03');
+  });
+
+  it('takes the whole title off the navigation rather than its light copy in the history', () => {
+    const fixture = createFixture(undefined, { state: { media: { ...SERIES, seasons: undefined } }, info: { media: SERIES } });
+
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.media()).toBe(SERIES);
   });
 
   it('waits on its skeleton when no card handed anything over', () => {

@@ -1,4 +1,4 @@
-import { Directive, ElementRef, inject, OnDestroy, signal } from '@angular/core';
+import { afterNextRender, Directive, ElementRef, inject, Injector, OnDestroy, signal } from '@angular/core';
 import { DismissableStackService } from '../../core/services/dismissable-stack.service';
 import {
   TABBABLE_SELECTOR,
@@ -24,6 +24,7 @@ export class DropdownToggleDirective implements OnDestroy {
   readonly isOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dismissStack = inject(DismissableStackService);
+  private readonly injector = inject(Injector);
   private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
   private tabKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private currentClose: (() => void) | null = null;
@@ -66,9 +67,8 @@ export class DropdownToggleDirective implements OnDestroy {
     this.isOpen.set(true);
     const content = dropdown.querySelector<HTMLElement>('.dropdown-content');
     // Focus into the menu so arrows step between items (spatial-nav scopes to `.dropdown-open .dropdown-content`), per the ARIA menu pattern.
-    queueMicrotask(() => {
-      focusOverlayEntry(initialOverlayFocus(content));
-    });
+    // After the pass that renders a list built on first open.
+    afterNextRender(() => focusOverlayEntry(initialOverlayFocus(content)), { injector: this.injector });
     const close = () => {
       dropdown.classList.remove('dropdown-open');
       restoreOpenerFocus(this.triggerEl);

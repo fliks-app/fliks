@@ -149,6 +149,16 @@ function findAction(h: Harness, labelKey: string): any {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+describe('MediaCardComponent hand-over', () => {
+  it('keeps the long lists out of the browser history and passes the whole title by reference', async () => {
+    const media = { id: 4, type: 'series', title: 'Placeholder', files: [{ id: 1 }], seasons: [{ id: 2 }] };
+    const card = (await createFixture(FULL_MEMBER, { media })).fixture.componentInstance;
+
+    expect(JSON.parse(JSON.stringify(card.navState()))).toEqual({ media: { id: 4, type: 'series', title: 'Placeholder' } });
+    expect((card.navInfo() as { media: unknown }).media).toBe(media);
+  });
+});
+
 describe('MediaCardComponent — card.actions characterisation', () => {
   it('continue-watching row (home.html): play-intent + playlist target + dismissable + interactiveWatched', async () => {
     const h = await createFixture(FULL_MEMBER, {

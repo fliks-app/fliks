@@ -52,6 +52,11 @@ import { AcquisitionModalsComponent } from '../../shared/components/acquisition-
 
 /** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
  *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
+interface Handover {
+  media?: Media;
+  episode?: HandedEpisode & { id: number };
+}
+
 @Component({
   selector: 'app-media-detail',
   imports: [
@@ -362,8 +367,14 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     return true;
   }
 
+  /** What the link handed over. Off the router: `history.state` rebuilds the whole object on read. */
+  private handover(): Handover | undefined {
+    const extras = untracked(() => this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.extras;
+    return (extras?.info ?? extras?.state ?? history.state) as Handover | undefined;
+  }
+
   private handedEpisode(): HandedEpisode | null {
-    const handed = (history.state as { episode?: HandedEpisode & { id: number } })?.episode;
+    const handed = this.handover()?.episode;
     const param = Number(this.route.snapshot.paramMap.get('episodeId'));
     if (!handed?.stillUrl || handed.id !== param) return null;
     return {
@@ -392,7 +403,7 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
     this.navTitle.set(null);
 
     // Card handoff via router state renders immediately; the fetch below still brings cast/crew/files/seasons.
-    const passed = (history.state as { media?: Media })?.media;
+    const passed = this.handover()?.media;
     if (passed && passed.id === id && passed.type === kind) {
       this.media.set(passed);
       this.loading.set(false);

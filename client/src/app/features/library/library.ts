@@ -1303,6 +1303,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
       // A slower answer to an earlier query must not replace a later one.
       if (gen !== this.loadGen) return;
       this.list.setItems(res.data, (m) => m.title);
+      this.syncActiveLetter();
     } catch (e) {
       if (isAbort(e)) return;
       throw e;
@@ -1317,7 +1318,9 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
         .catch(() => null)
         .then((res) => {
           if (gen !== this.loadGen) return;
-          if (res) this.list.setItems(res.data, (m) => m.title);
+          if (!res) return;
+          this.list.setItems(res.data, (m) => m.title);
+          this.syncActiveLetter();
         });
     });
   }

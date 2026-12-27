@@ -88,6 +88,15 @@ describe('credentialsInterceptor refresh failure', () => {
     expect(auth.refreshAccessToken).toHaveBeenCalledOnce();
   });
 
+  it('still sends a request when the refresh ahead of it failed', async () => {
+    auth.needsRenewal = true;
+    const result = firstValueFrom(http.get('/api/auth/setup'));
+    await Promise.resolve();
+    await Promise.resolve();
+    ctrl.expectOne('/api/auth/setup').flush('ok');
+    expect(await result).toBe('ok');
+  });
+
   it('keeps the 401 once the session has been dropped', async () => {
     auth.refreshAccessToken.mockImplementation(async () => {
       auth.refreshToken = null;

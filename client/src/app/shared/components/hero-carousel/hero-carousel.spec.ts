@@ -184,7 +184,7 @@ describe('HeroCarouselComponent', () => {
     const primary = el.querySelector<HTMLButtonElement>('.hc-slide:not(.hc-out) .btn-light')!;
     expect(primary.tagName).toBe('BUTTON');
     primary.click();
-    expect(navigate).toHaveBeenCalledWith(['/series', '2'], { state: { media: expect.objectContaining({ id: 2 }) } });
+    expect(navigate).toHaveBeenCalledWith(['/series', '2'], expect.objectContaining({ info: { media: expect.objectContaining({ id: 2 }) } }));
   });
 
 });

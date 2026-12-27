@@ -490,7 +490,7 @@
                #tabRow
                class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
                [style.height.px]="genreGrid.rowHeight()">
-            @for (g of row.items; track $index) {
+            @for (g of row.items; track g.genre) {
               <app-mosaic-card
                 [posters]="g.posters"
                 [label]="g.genre"
@@ -522,7 +522,7 @@
                #tabRow
                class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
                [style.height.px]="collectionGrid.rowHeight()">
-            @for (c of row.items; track $index) {
+            @for (c of row.items; track c.id) {
               <app-mosaic-card
                 [posters]="c.posters"
                 [label]="c.name"
@@ -553,7 +553,7 @@
                #tabRow
                class="grid content-start grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 3xl:grid-cols-8 4xl:grid-cols-12 5xl:grid-cols-16 tv:grid-cols-6 gap-3 sm:gap-4 tv:gap-8"
                [style.height.px]="seriesGrid.rowHeight()">
-            @for (c of row.items; track $index) {
+            @for (c of row.items; track c.id) {
               <app-mosaic-card
                 [posters]="c.posters"
                 [label]="c.name"
@@ -587,7 +587,7 @@
                #tabRow
                class="grid content-start grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 tv:gap-8 px-1"
                [style.height.px]="authorGrid.rowHeight()">
-            @for (p of row.items; track $index) {
+            @for (p of row.items; track p.id) {
               <app-person-avatar-card
                 [link]="['/persons', p.id]"
                 [queryParams]="{ role: 'author' }"

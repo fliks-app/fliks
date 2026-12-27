@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   computed,
+  linkedSignal,
   effect,
   inject,
   input,
@@ -195,6 +196,8 @@ export class MediaDetailSeasonsComponent {
   readonly seasonActionItems = this.seasonActions.rows;
   protected readonly iconOf = contributionIcon;
   readonly seasonMenuOpen = signal(false);
+  /** Stays true once opened, so the rows last through the closing animation. */
+  readonly seasonMenuBuilt = linkedSignal<boolean, boolean>({ source: this.seasonMenuOpen, computation: (open, prev) => open || !!prev?.value });
   readonly seasonSubOpen = signal<string | null>(null);
   readonly seasonSubAnchor = signal<HTMLElement | null>(null);
   /** Touch and TV menus are a sheet, where a submenu replaces the list instead of flying out beside it. */

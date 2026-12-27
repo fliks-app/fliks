@@ -48,6 +48,8 @@ export class CardGridDirective implements VirtualScrollStrategy {
   constructor() {
     effect(() => {
       this.cardGrid().rowHeight();
+      // Read so that a page coming back resumes growing its margins.
+      if (this.page.pageScrollWindow()()) return;
       untracked(() => this.onDataLengthChanged());
     });
   }

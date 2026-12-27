@@ -45,7 +45,7 @@ export function builtRange(total: number, built: CardRange | null, anchor: numbe
   const base = built ?? { from: far ? anchor - OVERSCAN : 0, to: far ? 0 : FIRST_PASS };
   const past = anchor != null && anchor >= 0 ? anchor + 1 + OVERSCAN : 0;
   return {
-    from: Math.max(0, Math.min(base.from, visible?.from ?? base.from, far ? anchor - OVERSCAN : base.from)),
+    from: Math.max(0, Math.min(base.from, visible?.from ?? base.from, past ? anchor! - OVERSCAN : base.from)),
     to: Math.min(total, Math.max(base.to, past, visible?.to ?? 0)),
   };
 }
@@ -137,6 +137,8 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     if (el) {
       this.resizeObserver = new ResizeObserver(() => {
         this.updateArrows();
+        // Card width follows the breakpoint.
+        if (this.stride()) this.measure(el);
         this.grow(el);
       });
       this.resizeObserver.observe(el);
@@ -172,26 +174,28 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     return cards > 0 && this.stride() > 0 ? cards * this.stride() - this.gapPx : 0;
   }
 
-  /** A refetch hands the same cards in a new array: they are not a new list. */
+  /** A refetch hands the same cards in a new array, maybe with new ones: not a new list. */
   private sameList(a: readonly T[] | null, b: readonly T[] | null): boolean {
     if (a === b) return true;
-    if (!a?.length || a.length !== b?.length) return false;
+    if (!a?.length || !b || b.length < a.length) return false;
     const key = this.trackBy();
-    return key(a[0]) === key(b[0]) && key(a[a.length - 1]) === key(b[b.length - 1]);
+    return key(a[0]) === key(b[0]);
+  }
+
+  private measure(el: HTMLElement): void {
+    const cards = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
+    if (cards.length < 2) return;
+    this.firstLeft = (el.querySelector<HTMLElement>(':scope > [data-spacer="lead"]') ?? cards[0]).offsetLeft;
+    this.gapPx = parseFloat(getComputedStyle(el).columnGap) || 0;
+    // Averaged: `offsetLeft` rounds to the pixel, and a spacer multiplies the error.
+    this.stride.set((cards[cards.length - 1].offsetLeft - cards[0].offsetLeft) / (cards.length - 1));
   }
 
   /** Builds the cards the viewport is about to show, and `overscan` more past each edge. */
   private grow(el: HTMLElement, overscan = OVERSCAN) {
     const total = this.items()?.length ?? 0;
     if (!total || !el.isConnected) return;
-    if (!this.stride()) {
-      const cards = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
-      if (cards.length < 2) return;
-      this.firstLeft = cards[0].offsetLeft;
-      this.gapPx = parseFloat(getComputedStyle(el).columnGap) || 0;
-      // Averaged: `offsetLeft` rounds to the pixel, and a spacer multiplies the error.
-      this.stride.set((cards[cards.length - 1].offsetLeft - this.firstLeft) / (cards.length - 1));
-    }
+    if (!this.stride()) this.measure(el);
     const stride = this.stride();
     if (!stride) return;
     const built = this.built();

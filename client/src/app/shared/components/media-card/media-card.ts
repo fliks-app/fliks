@@ -18,6 +18,7 @@ import { TrackingModalService } from '../../../core/services/tracking-modal.serv
 import { CardActionsDirective } from '../../directives/card-actions.directive';
 import { SpoilerDirective } from '../../directives/spoiler.directive';
 import { adoptPosterStamp, clearPosterStamps, previewPosterName, releasePosterStamp, stampPoster, stampPosterNamed } from '../../utils/view-transition';
+import { historyCopy } from '../../utils/media-handover';
 import { armPageSlide } from '../../utils/page-slide';
 import { PosterMosaicComponent } from '../poster-mosaic/poster-mosaic';
 import { imageUrlWithSize } from '../../../core/pipes/resolve-url.pipe';
@@ -280,7 +281,7 @@ export class MediaCardComponent {
     if (episodeId != null) {
       // Series in hand: the episode page resolves from its season tree; otherwise a stub for the poster morph.
       const series = this.media() ?? this.seedMedia();
-      if (series) return { media: series };
+      if (series) return { media: historyCopy(series) };
       return {
         episode: {
           id: episodeId,
@@ -291,7 +292,7 @@ export class MediaCardComponent {
       };
     }
     const m = this.media();
-    if (m) return { media: m };
+    if (m) return { media: historyCopy(m) };
     const id = this.resolveMediaId();
     const link = this.link();
     if (id == null || !link) return undefined;
@@ -304,6 +305,12 @@ export class MediaCardComponent {
       fanartUrl: this.fanartUrl() ?? null,
     } as unknown as Media;
     return { media: stub };
+  });
+  /** The whole title for the page opened now; {@link navState} is what the history keeps. */
+  readonly navInfo = computed(() => {
+    if (this.linkState() || this.previewTarget()) return undefined;
+    const media = this.media() ?? (this.episodeIdFromLink() != null ? this.seedMedia() : null);
+    return media ? { media } : undefined;
   });
   /** The title's destination seeded like the card's own, so its hero renders
    *  in time to pair with the card's picture. */
@@ -571,6 +578,7 @@ export class MediaCardComponent {
         this.markNavigationIntent();
         void this.router.navigate(link, {
           state: this.navState(),
+          info: this.navInfo(),
           replaceUrl: this.replaceUrl(),
         });
       }
@@ -586,6 +594,7 @@ export class MediaCardComponent {
     if (this.replaceUrl()) this.navbar.markAsBackNavigation();
     void this.router.navigate(link, {
       state: this.navState(),
+      info: this.navInfo(),
       replaceUrl: this.replaceUrl(),
     });
   }

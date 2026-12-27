@@ -244,3 +244,28 @@ describe('AuthService.pairingRequest', () => {
     expect(await body(null)).not.toHaveProperty('userId');
   });
 });
+
+describe('AuthService.loginWithToken', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('does not renew a fresh pair on a device whose clock is ahead: the pair it stores would be spent', () => {
+    let renewing: boolean | undefined;
+    const get = () => {
+      renewing = service.needsRenewal;
+      return NEVER;
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        AuthService,
+        { provide: HttpClient, useValue: { get, post: () => NEVER } },
+        { provide: Router, useValue: {} },
+        { provide: ServerConfigService, useValue: { serverUrl: () => 'https://s', isNative: true } },
+        { provide: ServerCacheService, useValue: { clearAll: async () => undefined } },
+        { provide: SessionStoreService, useValue: { active: () => null } },
+      ],
+    });
+    const service = TestBed.inject(AuthService);
+    void service.loginWithToken(`h.${btoa(JSON.stringify({ iat: 1, exp: 2 }))}.s`, 'r');
+    return vi.waitFor(() => expect(renewing).toBe(false));
+  });
+});

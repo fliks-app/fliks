@@ -87,6 +87,10 @@ describe('builtRange', () => {
     expect(builtRange(28, null, -1, null)).toEqual({ from: 0, to: 5 });
   });
 
+  it('reaches back to a near anchor after a far one', () => {
+    expect(builtRange(60, { from: 37, to: 44 }, 1, null).from).toBe(0);
+  });
+
   it('widens to what is visible, on both sides', () => {
     expect(builtRange(28, { from: 0, to: 5 }, null, { from: -3, to: 13 })).toEqual({ from: 0, to: 13 });
     expect(builtRange(28, { from: 17, to: 24 }, 20, { from: 12, to: 20 })).toEqual({ from: 12, to: 24 });

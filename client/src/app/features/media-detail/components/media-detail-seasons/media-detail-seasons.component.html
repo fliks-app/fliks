@@ -196,7 +196,7 @@
       <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
     </button>
     <app-popover-menu [open]="seasonMenuOpen()" [anchor]="seasonMenuBtn" (closed)="closeSeasonMenu()">
-      @if (seasonMenuOpen()) {
+      @if (seasonMenuBuilt()) {
       <div data-testid="season-menu" (click)="closeSeasonMenuOnItem($event)">
       @if (sheetSeasonSub(); as sub) {
       <div class="panel-slide-fwd">
@@ -457,6 +457,7 @@
                   <a
                     [routerLink]="m.type | mediaLink: m.id : ep.id"
                     [state]="stillCard.navState()"
+                    [info]="stillCard.navInfo()"
                     (pointerdown)="stillCard.onAnchorPointerdown()"
                     (click)="stillCard.onAnchorClick()"
                     class="flex-1 text-base sm:text-lg font-medium hover:underline line-clamp-2"

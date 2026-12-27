@@ -78,10 +78,12 @@ export class VirtualGrid<T> {
   }
 
   private measureTile(row: HTMLElement, cols: number): CardTile | null {
-    const figure = row.firstElementChild?.querySelector('figure');
-    if (!figure || row.childElementCount < 2) return null;
-    const left = row.getBoundingClientRect().left;
-    const top = row.getBoundingClientRect().top;
+    if (row.childElementCount < 2) return null;
+    // Not the focused card: its lift would show around every tile.
+    const card = row.children[row.children[0].matches(':focus-within') ? 1 : 0];
+    const figure = card.querySelector('figure');
+    if (!figure) return null;
+    const { left, top } = card.getBoundingClientRect();
     const box = figure.getBoundingClientRect();
     const pitch = row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
     const cs = getComputedStyle(figure);

@@ -20,7 +20,7 @@ import { IS_STANDALONE_BUNDLE, restartApp } from '../utils/standalone-bundle';
 import { NATIVE_AUDIO } from '../plugins/audio-player.plugin';
 import { holdsPermission } from '../permissions';
 import { grantSatisfies, parsePluginGrant } from '../utils/plugin-grant';
-import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
+import { API_TIMEOUT_MS, SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { TvService } from './tv.service';
 import { jwtTimes } from '../utils/jwt';
 import { createPasskey, getPasskey, passkeyDeviceName, passkeysSupported } from '../utils/webauthn';
@@ -751,6 +751,7 @@ export class AuthService {
     // The interceptor reads these for the /auth/me below; startSession then
     // makes them the stored session.
     this.adoptSessionTokens(accessToken, refreshToken ?? null);
+    this.clockOff = this.accessTokenExpired();
     const raw = await firstValueFrom(this.http.get<LiveUser>('/api/auth/me'));
     const user = this.adoptLiveUser(raw);
     await this.startSession(user, {
@@ -911,7 +912,8 @@ export class AuthService {
       const res = await firstValueFrom(
         // Never the user's own action: the request or event stream it serves reports the failure.
         this.http.post<TokenPairResponse>('/api/auth/refresh', { refreshToken: refresh }, {
-          context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+          // Requests wait on it: a dead link must not hold them for ever.
+          context: new HttpContext().set(SKIP_ERROR_TOAST, true).set(API_TIMEOUT_MS, 15_000),
         }),
       );
       // Persisted first, with nothing awaited in between: the presented token

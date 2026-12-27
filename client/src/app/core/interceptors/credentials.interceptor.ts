@@ -50,29 +50,36 @@ export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
   };
 
   const session = auth.sessionEpoch();
+  // A dead session is already cleared (no refresh token left): bubble the 401. Otherwise the failure was transient, and a 401 would make callers drop a live session.
+  const refused = (unauthorized: HttpErrorResponse) =>
+    throwError(() =>
+      auth.refreshToken
+        ? new HttpErrorResponse({ status: 0, url: unauthorized.url ?? undefined, error: unauthorized })
+        : unauthorized,
+    );
   const renewThenSend = (unauthorized: HttpErrorResponse): Observable<HttpEvent<unknown>> =>
     from(auth.refreshAccessToken()).pipe(
       switchMap((refreshed) => {
         // Another account took over meanwhile: a replay would carry its credentials.
-        if (!refreshed || auth.sessionEpoch() !== session) {
-          // A dead session is already cleared (no refresh token left): bubble the 401. Otherwise the failure was transient, and a 401 would make callers drop a live session.
-          return throwError(() =>
-            auth.refreshToken
-              ? new HttpErrorResponse({ status: 0, url: unauthorized.url ?? undefined, error: unauthorized })
-              : unauthorized,
-          );
-        }
+        if (!refreshed || auth.sessionEpoch() !== session) return refused(unauthorized);
         // attach() reads the fresh credentials live from auth.accessToken / the session cookie.
         return next(attach(req));
       }),
     );
 
-  if (auth.needsRenewal) return renewThenSend(new HttpErrorResponse({ status: 401, url: req.url }));
-  return next(attach(req)).pipe(
-    catchError((err: unknown) =>
-      err instanceof HttpErrorResponse && err.status === 401 && auth.refreshToken
-        ? renewThenSend(err)
-        : throwError(() => err),
+  const send = () =>
+    next(attach(req)).pipe(
+      catchError((err: unknown) =>
+        err instanceof HttpErrorResponse && err.status === 401 && auth.refreshToken
+          ? renewThenSend(err)
+          : throwError(() => err),
+      ),
+    );
+  if (!auth.needsRenewal) return send();
+  // Sent even when the refresh failed: the request has its own retries, and may need no token.
+  return from(auth.refreshAccessToken()).pipe(
+    switchMap(() =>
+      auth.sessionEpoch() === session ? send() : refused(new HttpErrorResponse({ status: 401, url: req.url })),
     ),
   );
 };

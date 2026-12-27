@@ -68,7 +68,7 @@ function createHarness(downloadManager: object = {}) {
           snapshot: { data: { kind: 'movie' }, paramMap: { get: () => null } },
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn(), getCurrentNavigation: () => null } },
+      { provide: Router, useValue: { navigate: vi.fn(), currentNavigation: () => null, lastSuccessfulNavigation: () => null, getCurrentNavigation: () => null } },
       { provide: MediaService, useValue: { knownNow: () => undefined, getOne: vi.fn(async () => baseMovie), delete: vi.fn() } },
       { provide: MediaDetailReleasePickerService, useValue: {} },
       { provide: AuthService, useValue: { hasPermission: () => false } },
