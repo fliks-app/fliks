@@ -282,6 +282,11 @@ export class PlayerControlsComponent {
    *  drives the "File d'attente" menu (empty for standalone / series playback). */
   readonly queueItems = input<QueueItem[]>([]);
   readonly queueIndex = input(0);
+  /** Anything upcoming; an index of -1 means the playing item is not in the list. */
+  protected readonly showQueue = computed(() => this.queueItems().length > (this.queueIndex() < 0 ? 0 : 1));
+  protected readonly queueCount = computed(() =>
+    this.queueIndex() < 0 ? `${this.queueItems().length}` : `${this.queueIndex() + 1} / ${this.queueItems().length}`,
+  );
   readonly activeQualityLabel = input('Auto');
   readonly isNative = input(false);
   /** Desktop (Electron) — native engine but mouse-driven; keeps the fullscreen

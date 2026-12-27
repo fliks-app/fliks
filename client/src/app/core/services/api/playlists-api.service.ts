@@ -179,9 +179,9 @@ export class PlaylistsApiService {
     );
   }
 
-  removeItem(id: number, itemId: number) {
+  removeItem(id: number, itemId: number, context?: HttpContext) {
     return firstValueFrom(
-      this.http.delete<void>(`/api/playlists/${id}/items/${itemId}`),
+      this.http.delete<void>(`/api/playlists/${id}/items/${itemId}`, { context }),
     );
   }
 

@@ -14,6 +14,7 @@ import { CastService } from '../cast.service';
 import { DeviceService } from '../device.service';
 import { PartyService } from '../party/party.service';
 import { PlaybackQueueService } from '../playback-queue.service';
+import { WatchQueueService } from '../watch-queue.service';
 import { RemotePlaybackTarget } from '../remote-playback-target';
 import { RemoteService } from '../remote.service';
 import { SessionSyncService } from '../session-sync.service';
@@ -75,7 +76,7 @@ function handoff(over: Partial<VideoHandoff> = {}): VideoHandoff {
 function setup() {
   const cast = target();
   const remote = target();
-  const party = { drives: signal(false), party: signal<{ id: number } | null>(null) };
+  const party = { drives: signal(false), active: () => false, party: signal<{ id: number } | null>(null) };
   const castSvc = {
     isConnected: cast.isConnected,
     resumedState: signal<Record<string, unknown> | null>(null),
@@ -1085,6 +1086,58 @@ describe('PlaybackSession', () => {
       expect(session.output()).toBe(local);
     });
 
+    it('says a video plays here, on the receiver or on the observed device, not for music', () => {
+      const { session, remote, cast, remoteSvc, castPlayer } = setup();
+      const player = TestBed.inject(FullPlayerState);
+      expect(session.videoPlaying()).toBe(false);
+      remoteSvc.targetState.set({ mediaFileId: 7, mediaType: 'movie' });
+      remote.isObserving.set(true);
+      expect(session.videoPlaying()).toBe(true);
+      remoteSvc.targetState.set({ mediaFileId: 7, mediaType: 'album' });
+      expect(session.videoPlaying()).toBe(false);
+      remote.isObserving.set(false);
+      player.show('video', false);
+      expect(session.videoPlaying()).toBe(true);
+      player.hide();
+      castPlayer.mediaFileId.set(7);
+      cast.item.mockReturnValue({ mediaId: 3, episodeId: undefined });
+      cast.isConnected.set(true);
+      expect(session.videoPlaying()).toBe(true);
+    });
+
+    it('says a video plays on another device while this one plays outside the shared session', () => {
+      const { session, syncSvc } = setup();
+      syncSvc.session.set({ item: { family: 'video' } });
+      expect(session.videoPlaying()).toBe(false);
+      syncSvc.observableOwner.set('tv-1');
+      expect(session.videoPlaying()).toBe(true);
+      syncSvc.session.set({ item: { family: 'audio' } });
+      expect(session.videoPlaying()).toBe(false);
+    });
+
+    it('keeps the series when a Cast is disconnected over an open player, and forgets it with none', () => {
+      TestBed.overrideProvider(WatchQueueService, { useValue: { rows: signal([]) } });
+      const { session, cast, local } = setup();
+      const queue = TestBed.inject(PlaybackQueueService);
+      const series = {
+        id: 1,
+        type: 'series',
+        title: 'T',
+        seasons: [{ seasonNumber: 1, episodes: [{ id: 10, episodeNumber: 1 }, { id: 11, episodeNumber: 2 }] }],
+        files: [{ id: 5, episodeId: 10 }, { id: 6, episodeId: 11 }],
+      } as never;
+      const detach = session.attachLocal(local);
+      queue.itemStarts({ mediaId: 1, episodeId: 10 }, series);
+      cast.isConnected.set(true);
+      session.end(session.output()!);
+      cast.isConnected.set(false);
+      expect(queue.upNext()?.episodeId).toBe(11);
+      detach();
+      cast.isConnected.set(true);
+      session.end(session.output()!);
+      expect(queue.active()).toBe(false);
+    });
+
     it('ignores an open audio player', () => {
       const { session } = setup();
       TestBed.inject(FullPlayerState).show('audio', true);
@@ -1332,6 +1385,7 @@ describe('PlaybackSession', () => {
     });
 
     it('names the playlist, so the player that mounts keeps its next item', () => {
+      TestBed.overrideProvider(WatchQueueService, { useValue: { rows: signal([]) } });
       const { session, cast, router, castPlayer } = setup();
       const queue = TestBed.inject(PlaybackQueueService);
       queue.start([{ mediaId: 3, title: 'a' }, { mediaId: 4, title: 'b' }], 0, { source: 'playlist', sourceId: 8, autoplay: true });

@@ -36,7 +36,7 @@ describe('PlayableMediaService.play', () => {
         { provide: RemoteService, useValue: { selectedTargetId: () => over.target ?? null, observedTargetId: () => over.target ?? null, playTarget: () => over.target ?? over.owner ?? null, send, registerLoader: () => {} } },
         { provide: SessionSyncService, useValue: { registerResumer: () => {} } },
         { provide: PartyService, useValue: { party: () => null, active: () => false, drives: () => false } },
-        { provide: CastPlaybackTarget, useValue: { isConnected: () => !!over.cast } },
+        { provide: CastPlaybackTarget, useValue: { isConnected: () => !!over.cast, snapshot: () => null } },
         { provide: RemotePlaybackTarget, useValue: { isConnected: () => !!over.target, isObserving: () => false } },
       ],
     });

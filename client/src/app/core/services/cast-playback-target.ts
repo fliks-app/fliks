@@ -170,7 +170,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
     if (!this.cast.ended()) return;
     untracked(() => {
       if (this.party.drives() || !this.queue.autoplayNext() || !this.canPlayNext()) return;
-      this.playNext();
+      this.playNext(true);
     });
   });
 
@@ -201,19 +201,27 @@ export class CastPlaybackTarget implements PlaybackOutput {
     else this.playNext();
   });
 
-  playNext(): void {
+  playNext(auto = false): void {
     if (!this.canPlayNext()) {
       console.warn('[cast-playback-target] playNext with nothing queued');
       return;
     }
     const item = this.item();
-    void this.queue.nextPlayable().then((next) => {
+    void this.queue.nextPlayable(auto).then(async (next) => {
       // Stopped, disconnected or moved on while the file was looked up.
-      if (!next || next === 'superseded' || this.item() !== item) return;
-      return this.session.play(
-        { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
-        { fromStart: true, expand: false },
-      );
+      if (!next || next === 'superseded' || this.item() !== item || !this.cast.isConnected()) return;
+      const settle = this.queue.leaving(item);
+      let loaded = false;
+      try {
+        await this.session.play(
+          { fileId: next.mediaFileId, mediaId: next.item.mediaId, episodeId: next.item.episodeId },
+          // A queued title resumes where it was left.
+          { fromStart: next.item.queueRow == null, expand: false },
+        );
+        loaded = true;
+      } finally {
+        settle(loaded);
+      }
     });
   }
 

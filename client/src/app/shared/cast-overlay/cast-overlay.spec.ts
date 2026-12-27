@@ -87,6 +87,7 @@ function setup(over: { local?: boolean; tv?: boolean; fileId?: number; account?:
     playing: signal(over.fileId === 0 ? null : { fileId: 7, mediaId: 3 }),
     openPlayer: vi.fn(),
     viewObserved: vi.fn(),
+    end: vi.fn((o: { disconnect(): void }) => o.disconnect()),
     command: vi.fn(),
     partyActive: signal(false),
     remoteFamily: signal<'audio' | 'video' | null>(null),

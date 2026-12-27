@@ -212,7 +212,7 @@ export class RemotePickerListComponent {
 
   /** Ends the Cast session the card shows. */
   protected leave(): void {
-    this.castTarget.disconnect();
+    this.session.end(this.castTarget);
   }
 
   /** Lists are created eagerly with their host, open or not: only a passive read here. */
