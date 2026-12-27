@@ -201,8 +201,6 @@
                 [playlistMediaId]="item.mediaId"
                 [playlistEpisodeId]="item.episodeId"
                 [kind]="item.mediaType === 'movie' ? 'movie' : null"
-                [playable]="item.mediaType === 'movie'"
-                (played)="playLiked(item)"
                 [liked]="true"
                 (likeToggled)="toggleLike(item, $event)"
               />

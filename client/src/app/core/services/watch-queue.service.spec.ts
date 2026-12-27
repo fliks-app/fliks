@@ -124,7 +124,7 @@ describe('WatchQueueService', () => {
     expect([api.list.mock.calls.length, api.items.mock.calls.length]).toEqual([lists, items + 1]);
   });
 
-  it('reads again on the first stream connection only, and on resume', async () => {
+  it('reads again on each stream connection, merged with the resume it raises', async () => {
     const { api, connected, resume$ } = setup();
     await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
     connected.set(true);
@@ -135,6 +135,7 @@ describe('WatchQueueService', () => {
     TestBed.tick();
     resume$.next();
     await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+    expect(api.list).toHaveBeenCalledTimes(3);
   });
 
   it('drops an answer that lands after a logout, and reads the next account', async () => {

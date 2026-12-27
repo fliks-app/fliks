@@ -75,11 +75,9 @@ export class WatchQueueService {
         if (id === this._playlist()?.id) void this.refresh('rows');
         else if (!this.known.has(id)) void this.refresh();
       });
-    // A change made before the first stream opened sent this client no event.
-    const firstStream = effect(() => {
-      if (!sse.connected()) return;
-      firstStream.destroy();
-      untracked(() => void this.refresh());
+    // Changes made while no stream was open sent this client no event.
+    effect(() => {
+      if (sse.connected()) untracked(() => void this.refresh());
     });
     // Progress moves without a `playlist.changed`: every stop is announced to all connections.
     sse.stopped.pipe(takeUntilDestroyed()).subscribe(() => {
