@@ -59,7 +59,6 @@ import { MediaActionsController } from '../../../../shared/utils/media-actions-c
 import { AcquisitionViewService, renderAcquisitionText } from '../../../../core/acquisition/acquisition-view';
 import { translatePlural } from '../../../../core/pipes/translate-plural.pipe';
 import { AcquisitionLineComponent } from '../../../../shared/components/acquisition-line/acquisition-line';
-import { AcquisitionStatusComponent } from '../../../../shared/components/acquisition-status/acquisition-status';
 import { acquisitionGlyph, needsAttention, packActive, packWorth, type AcquisitionView } from '../../../../shared/utils/acquisition-status';
 import type { SeriesAcquisition } from '../../series-acquisition';
 import { NO_DOWNLOADS, splitDownloads, type TitleDownloads } from '../../../../core/utils/player.utils';
@@ -82,7 +81,7 @@ function readEpisodeViewFromStorage(): EpisodeView {
 
 @Component({
   selector: 'app-media-detail-seasons',
-  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, AcquisitionStatusComponent, DownloadStatusComponent],
+  imports: [TranslatePluralPipe, TranslatePipe, UpperCasePipe, SeasonLabelPipe, NgTemplateOutlet, RouterLink, LocaleDatePipe, HorizontalScrollerComponent, DetailSectionComponent, MediaCardComponent, DropdownMenuComponent, PopoverMenuComponent, DropdownOptionComponent, TvRowDirective, SynopsisComponent, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective, AcquisitionLineComponent, DownloadStatusComponent],
   templateUrl: './media-detail-seasons.component.html',
 })
 export class MediaDetailSeasonsComponent {
@@ -247,13 +246,6 @@ export class MediaDetailSeasonsComponent {
   episodeFacts(ep: Episode) {
     return this.acquisition()?.episodes.get(ep.id) ?? null;
   }
-
-  /** The selected season's pack, when it is in flight or failing. */
-  protected readonly packFacts = computed(() => {
-    const id = this.selectedSeason()?.id;
-    const view = id == null ? null : this.describe(id, 'seasons');
-    return view && packWorth(view) ? (this.acquisition()?.seasons.get(id!) ?? null) : null;
-  });
 
   protected readonly seasonMarkers = computed(() => {
     this.translate.currentLang();

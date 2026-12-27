@@ -54,8 +54,8 @@ export class AcquisitionActionsService {
     }
   }
 
-  /** Blocklists the row's release and searches the unit again; false when the user declines. */
-  async changeRelease(row: AcquisitionQueueRow, base: AcquisitionBase): Promise<boolean> {
+  /** Blocklists the row's release, which the server searches again; false when the user declines. */
+  async changeRelease(row: AcquisitionQueueRow): Promise<boolean> {
     if (!(await this.confirm('change_release', row))) return false;
     try {
       await this.api.cancel(row.id, true);
@@ -65,7 +65,6 @@ export class AcquisitionActionsService {
       throw e;
     }
     this.toast.success(this.translate.instant('acquisition.toast.change_release'));
-    await this.grabs?.grabBest(base, this.aimed(base));
     return true;
   }
 
@@ -98,7 +97,7 @@ export class AcquisitionActionsService {
         return;
       }
       case 'change_release': {
-        if (row && this.canManage()) await this.changeRelease(row, base);
+        if (row && this.canManage()) await this.changeRelease(row);
         return;
       }
       case 'retry_import':

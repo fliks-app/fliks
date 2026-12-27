@@ -27,7 +27,6 @@ import { serverMessage } from '../../core/utils/server-message';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { ToastService } from '../../core/services/toast.service';
 import { DownloadProgressService } from '../../core/services/download-progress.service';
-import { countLeaves } from '../../shared/utils/download-format';
 import { SseService } from '../../core/services/sse.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isUnreachable } from '../../core/interceptors/error.interceptor';
@@ -240,19 +239,10 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       }
     });
 
-  /** A download that ends leaves no event of its own: the unit's server status is re-read once its leaf is gone. */
-  private leafSeen: { id: number | null; count: number } = { id: null, count: 0 };
-  private leafReload: ReturnType<typeof setTimeout> | undefined;
-  private readonly leafLoss = effect(() => {
-    const id = this.media()?.id ?? null;
-    const count = id == null ? 0 : countLeaves(this.downloads.progress().get(id));
-    untracked(() => {
-      if (id === this.leafSeen.id && count < this.leafSeen.count && !this.parked()) {
-        clearTimeout(this.leafReload);
-        this.leafReload = setTimeout(() => void this.reload(), 500);
-      }
-      this.leafSeen = { id, count };
-    });
+  /** A download that ends leaves no event of its own: its unit's server status is reread with it. */
+  private readonly rereadOnEnd = effect((onCleanup) => {
+    const id = this.media()?.id;
+    if (id != null && !this.parked()) onCleanup(this.downloads.rereadOnEnd(id, () => this.reload()));
   });
 
   readonly media = signal<Media | null>(null);
@@ -311,7 +301,6 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
   }
 
   ngOnDestroy() {
-    clearTimeout(this.leafReload);
     this.backgroundService.release(this);
     // Evicted from the route cache while another page is on screen: the chrome
     // and scroll key already belong to that page, so leave them alone.

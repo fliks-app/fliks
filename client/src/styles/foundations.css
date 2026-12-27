@@ -572,3 +572,24 @@ router-outlet {
 @utility acquisition-card {
   @apply rounded-box border border-base-content/15 bg-base-100/50;
 }
+
+/* A status opens and closes to its own height, and each new state fades in where the last one stood. */
+@keyframes acquisition-open {
+  from { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes acquisition-close {
+  to { grid-template-rows: 0fr; opacity: 0; }
+}
+.acquisition-enter,
+.acquisition-leave {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: acquisition-open 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.acquisition-leave { animation: acquisition-close 200ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+.acquisition-enter > *,
+.acquisition-leave > * { min-height: 0; overflow: hidden; }
+.acquisition-state:not(.animate-spin) { animation: fade-in 260ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .acquisition-enter, .acquisition-leave, .acquisition-state:not(.animate-spin) { animation: none; }
+}

@@ -83,7 +83,7 @@ function createHarness(downloadManager: object = {}) {
       { provide: MarkersApiService, useValue: {} },
       { provide: RequestsService, useValue: {} },
       { provide: DownloadManagerService, useValue: downloadManager },
-      { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
+      { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: () => () => {} } },
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: ScrollMemoryService, useValue: { activate: vi.fn(), deactivateIf: vi.fn(), restoreSticky: vi.fn() } },
       { provide: AddToPlaylistService, useValue: {} },

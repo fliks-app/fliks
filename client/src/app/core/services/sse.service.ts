@@ -700,18 +700,10 @@ export class SseService implements OnDestroy {
         break;
       }
       case 'import.complete':
-        // The download finished → retire its live progress (just the imported
-        // season for a series; the whole entry otherwise).
-        this.downloadProgress.clearMedia(
-          Number(event['mediaId']),
-          event['seasonNumber'] as number | undefined,
-          event['episodeNumber'] as number | undefined,
-        );
         // A file landed with no client mutation behind it, so the cached media
         // body still says the episode has none.
         void invalidateResource('/api/media');
-        // Import always finishes unattended (completion is polled by
-        // a scheduler) — no toast, just retire the live progress above.
+        // An import finishes unattended: no toast, and its progress ends with the next snapshot.
         break;
       case 'import.failed':
         this.toast.error(

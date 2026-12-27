@@ -382,9 +382,6 @@
   }
 
   @if (selSeason && isSeasonTabVisible(selSeason)) {
-    @if (!hideControls() && packFacts(); as pack) {
-      <app-acquisition-status variant="banner" [facts]="pack" />
-    }
     @if (!hideControls() && selSeason.overview) {
       <app-synopsis
         [text]="selSeason.overview"

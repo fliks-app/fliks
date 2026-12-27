@@ -57,6 +57,12 @@ describe('AcquisitionActionsService', () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
+  it('another release is one call: the server searches it', async () => {
+    await service.run(action('change_release', 9), ctx);
+    expect(api.cancel).toHaveBeenCalledWith(9, true);
+    expect(grabs.grabBest).not.toHaveBeenCalled();
+  });
+
   it('a search with no transfer replaces nothing and reads no queue', async () => {
     await service.run(action('search'), ctx);
     expect(grabs.grabBest).toHaveBeenCalledWith(ctx.base, [], undefined);

@@ -89,7 +89,7 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: DownloadManagerService, useValue: { tasks: signal([]) } },
       { provide: DownloadActionsService, useValue: {} },
-      { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
+      { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: () => () => {} } },
       { provide: AuthService, useValue: { hasPermission: () => false, sharingDisabled: () => false } },
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false } },
       { provide: PlayableMediaService, useValue: { play: () => Promise.resolve() } },

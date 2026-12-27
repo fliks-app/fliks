@@ -7330,63 +7330,39 @@
       "not_allowed": "Dazu fehlt die Berechtigung"
     },
     "unmonitored": {
-      "title": "Nicht überwacht",
-      "title_viewer": "Nicht verfügbar",
-      "detail": "Fliks sucht nicht danach.",
-      "detail_viewer": "Sie können es anfragen.",
       "line": "Nicht überwacht",
       "line_viewer": "Nicht verfügbar",
       "short": "Nicht überwacht",
       "short_viewer": "Nicht verfügbar"
     },
     "upcoming": {
-      "title": "Erwartet am {{date}}",
-      "title_viewer": "Erwartet am {{date}}",
       "line": "Erwartet am {{date}}",
       "line_viewer": "Erwartet am {{date}}",
       "short": "Am {{date}}",
       "short_viewer": "Am {{date}}"
     },
     "never": {
-      "title": "Noch nicht gesucht",
-      "title_viewer": "Wird bald gesucht",
-      "detail": "Automatische Suche in Kürze.",
-      "detail_viewer": "Automatische Suche.",
       "line": "Noch nicht gesucht",
       "line_viewer": "Wird bald gesucht",
       "short": "Noch nicht gesucht",
       "short_viewer": "Wird bald gesucht",
-      "title_searched": "Kein Download",
-      "detail_searched": "Letzte Suche {{when}}.",
-      "detail_searched_next": "Nächste Suche {{next}}.",
       "line_searched": "Kein Download · gesucht {{when}}",
       "line_searched_next": "Kein Download · gesucht {{when}}, nächste {{next}}",
       "short_searched": "Kein Download"
     },
     "unprofiled": {
-      "title": "Kein Qualitätsprofil",
-      "title_viewer": "Wartet auf einen Administrator",
-      "detail": "Wählen Sie eines, um die Suche zu starten.",
-      "detail_viewer": "Die Qualität muss noch gewählt werden.",
       "line": "Kein Qualitätsprofil · nicht gesucht",
       "line_viewer": "Wartet auf einen Administrator",
       "short": "Kein Qualitätsprofil",
       "short_viewer": "Wartet auf einen Administrator"
     },
     "searching": {
-      "title": "Suche läuft",
-      "title_viewer": "Suche läuft",
-      "line": "Suche läuft…",
-      "line_viewer": "Suche läuft…",
-      "short": "Suche…",
-      "short_viewer": "Suche…"
+      "line": "Suche",
+      "line_viewer": "Suche",
+      "short": "Suche",
+      "short_viewer": "Suche"
     },
     "found_none": {
-      "title": "Vorerst nicht gefunden",
-      "title_viewer": "Noch nicht verfügbar",
-      "detail": "Letzte Suche {{when}}.",
-      "detail_next": "Nächste Suche {{next}}.",
-      "detail_viewer": "Fliks versucht es weiter.",
       "line": "Nicht gefunden · gesucht {{when}}",
       "line_next": "Nicht gefunden · gesucht {{when}}, nächste {{next}}",
       "line_viewer": "Noch nicht verfügbar",
@@ -7409,40 +7385,25 @@
       "short_viewer": "Noch nicht verfügbar"
     },
     "awaiting_metadata": {
-      "title": "Buchdetails werden abgerufen",
-      "title_viewer": "Buchdetails werden abgerufen",
       "line": "Details werden abgerufen",
       "line_viewer": "Details werden abgerufen",
       "short": "Details laufen",
       "short_viewer": "Details laufen"
     },
     "requested": {
-      "title": "Angefragt von {{user}}",
-      "title_nouser": "Angefragt",
-      "title_viewer": "Anfrage gesendet",
-      "detail": "Zu genehmigen, angefragt am {{date}}.",
-      "detail_nodate": "Zu genehmigen.",
-      "detail_viewer": "Wartet auf Genehmigung seit {{date}}.",
-      "detail_nodate_viewer": "Wartet auf Genehmigung.",
-      "line": "Anfrage wartet auf Freigabe",
-      "line_viewer": "Anfrage wartet auf Freigabe",
+      "line": "Angefragt von {{user}} · zu genehmigen",
+      "line_viewer": "Wartet auf Genehmigung",
       "short": "Angefragt",
-      "short_viewer": "Angefragt"
+      "short_viewer": "Angefragt",
+      "line_nouser": "Zu genehmigen"
     },
     "queued": {
-      "title": "In Warteschlange",
-      "title_viewer": "Bald verfügbar",
-      "line": "Download in Warteschlange",
+      "line": "In Warteschlange",
       "line_viewer": "Eine Version wurde gefunden",
       "short": "In Warteschlange",
       "short_viewer": "Gefunden"
     },
     "downloading": {
-      "title": "Download{{pct}}",
-      "title_viewer": "Download{{pct}}",
-      "detail": "{{facts}}",
-      "detail_viewer": "In etwa {{eta}}.",
-      "detail_soon_viewer": "Bald verfügbar.",
       "line": "Download{{pct}}{{left}}",
       "line_viewer": "Kommt in etwa {{eta}}",
       "line_soon_viewer": "Kommt bald",
@@ -7450,12 +7411,13 @@
       "short_viewer": "In ~{{eta}}",
       "short_soon_viewer": "Bald"
     },
+    "paused": {
+      "line": "Pausiert{{pct}}",
+      "line_viewer": "Pausiert",
+      "short": "Pausiert{{pct}}",
+      "short_viewer": "Pausiert"
+    },
     "pack": {
-      "title": "Download mit der Staffel{{pct}}",
-      "title_viewer": "Kommt mit Staffel {{season}}",
-      "detail": "{{facts}}",
-      "detail_viewer": "In etwa {{eta}}.",
-      "detail_soon_viewer": "Bald verfügbar.",
       "line": "In der Staffel{{pct}}",
       "line_viewer": "Kommt mit der Staffel{{pct}}",
       "line_soon_viewer": "Kommt mit der Staffel{{pct}}",
@@ -7463,35 +7425,13 @@
       "short_viewer": "Staffelpaket{{pct}}",
       "short_soon_viewer": "Staffelpaket{{pct}}"
     },
-    "season_pack": {
-      "title": "Paket Staffel {{season}}{{pct}}",
-      "title_viewer": "Staffel {{season}} kommt{{pct}}",
-      "detail": "{{facts}}",
-      "detail_viewer": "In etwa {{eta}}.",
-      "detail_soon_viewer": "Bald verfügbar.",
-      "line": "Ganze Staffel{{pct}}",
-      "short": "{{percent}}{{left}}",
-      "line_viewer": "Die Staffel kommt{{pct}}",
-      "line_soon_viewer": "Die Staffel kommt{{pct}}",
-      "short_viewer": "In ~{{eta}}",
-      "short_soon_viewer": "Bald"
-    },
     "stalled": {
-      "title": "Blockiert{{pct}}",
-      "title_viewer": "Download verlangsamt",
-      "detail": "Keine Quelle antwortet.",
-      "detail_viewer": "Fliks kümmert sich darum.",
       "line": "Blockiert{{pct}}",
       "line_viewer": "Download verlangsamt",
       "short": "Blockiert{{pct}}",
       "short_viewer": "Verlangsamt"
     },
     "failed": {
-      "title": "Download fehlgeschlagen",
-      "title_viewer": "Noch nicht verfügbar",
-      "detail": "Fliks sucht eine andere Release.",
-      "detail_next": "Neue Suche {{next}}.",
-      "detail_viewer": "Fliks sucht eine andere Version.",
       "line": "Download fehlgeschlagen · {{when}}",
       "line_next": "Download fehlgeschlagen · {{when}}, neue Suche {{next}}",
       "line_viewer": "Noch nicht verfügbar",
@@ -7499,29 +7439,20 @@
       "short_viewer": "Noch nicht verfügbar"
     },
     "import_failed": {
-      "title": "Import fehlgeschlagen",
-      "title_viewer": "Noch nicht verfügbar",
-      "detail_viewer": "Ein Administrator wurde benachrichtigt.",
       "line": "Import fehlgeschlagen",
       "line_viewer": "Noch nicht verfügbar",
       "short": "Import fehlgeschlagen",
       "short_viewer": "Noch nicht verfügbar"
     },
     "importing": {
-      "title": "Import läuft",
-      "title_viewer": "Fast fertig",
-      "line": "Import läuft",
+      "line": "Import",
       "line_viewer": "Fast fertig",
-      "short": "Import läuft",
+      "short": "Import",
       "short_viewer": "Fast fertig"
     },
     "action": {
       "monitor": "Überwachen und suchen",
       "search": "Suchen",
-      "search_again": "Erneut suchen",
-      "search_now": "Jetzt suchen",
-      "search_episode": "Folge suchen",
-      "search_season": "Staffel suchen",
       "search_other": "Andere Release",
       "manual_search": "Manuelle Suche",
       "view_releases_one": "Release ansehen",
@@ -7542,11 +7473,6 @@
       "blocklist": "Sperren und suchen",
       "approve": "Anfrage genehmigen",
       "search_replace": "Andere Release"
-    },
-    "step": {
-      "search": "Suche",
-      "download": "Down­load",
-      "import": "Import"
     },
     "left": "noch {{eta}}",
     "marker": {

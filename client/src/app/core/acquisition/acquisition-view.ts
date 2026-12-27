@@ -85,6 +85,13 @@ export function renderAcquisitionText(translate: TranslateService, t: Acquisitio
   return t.count === null ? translate.instant(t.key, t.params) : translatePlural(translate, t.key, t.count, t.params);
 }
 
+/** What a status is about, as its row names it: the pack of a season, an episode, else the kind of the title. */
+export function acquisitionLabel(translate: TranslateService, f: AcquisitionFacts): string {
+  if (f.scope === 'season') return translate.instant('acquisition.summary.season_pack', { season: f.seasonNumber });
+  if (f.scope === 'episode') return translate.instant('acquisition.summary.episode', { season: f.seasonNumber, episode: f.episodeNumber });
+  return translate.instant(kindOf(f.mediaType).requestLabelKey);
+}
+
 /** A label with a `count` param has `_one` / `_other` forms. */
 export function renderAcquisitionAction(translate: TranslateService, a: AcquisitionAction): string {
   const count = a.params?.['count'];

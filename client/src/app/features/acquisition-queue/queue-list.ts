@@ -177,7 +177,7 @@ export class QueueListComponent {
   }
 
   protected changeRelease(r: QueueRow): Promise<void> {
-    return this.run(r, () => this.actions.changeRelease(r, this.context(r).base));
+    return this.run(r, () => this.actions.changeRelease(r));
   }
 
   protected async remove(r: QueueRow): Promise<void> {

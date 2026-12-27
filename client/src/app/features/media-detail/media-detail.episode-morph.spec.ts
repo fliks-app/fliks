@@ -73,7 +73,7 @@ function createFixture(media: Promise<unknown> = new Promise(() => {})) {
       { provide: MarkersApiService, useValue: {} },
       { provide: RequestsService, useValue: {} },
       { provide: DownloadManagerService, useValue: {} },
-      { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
+      { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: () => () => {} } },
       { provide: TvService, useValue: { isTv: () => false } },
       {
         provide: ScrollMemoryService,
