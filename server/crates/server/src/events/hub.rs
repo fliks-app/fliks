@@ -435,10 +435,11 @@ impl Hub {
         }
     }
 
-    /// One waiting copy per polled target of `user`: an equal event already queued says it.
+    /// One waiting copy per polled target of `user`, in half the queue so commands keep room.
     fn queue_for_polled(&self, user: i32, ev: &SseEvent) {
         for ((owner, connection_id), p) in &mut self.lock().polled {
-            if *owner == user && !p.queue.contains(ev) {
+            let room = p.queue.len() < POLLED_QUEUE_MAX / 2;
+            if *owner == user && room && !p.queue.contains(ev) {
                 p.push(connection_id, ev.clone());
             }
         }
@@ -1513,6 +1514,12 @@ mod tests {
             [changed(7), changed(8)]
         );
         assert!(hub.drain_commands(2, "tv#native").unwrap().is_empty());
+        for id in 0..POLLED_QUEUE_MAX as i32 {
+            hub.emit_to_user(1, changed(id));
+        }
+        assert!(hub.emit_to_connection(1, "polled:tv#native", SseEvent::QueueUpdated {}));
+        let held = hub.drain_commands(1, "tv#native").unwrap();
+        assert_eq!(held.len(), POLLED_QUEUE_MAX / 2 + 1);
     }
 
     #[test]

@@ -727,8 +727,12 @@ async fn an_offline_rewatch_leaves_the_queue_like_an_online_one(pool: PgPool) {
     let state = "/api/playback/media/1/state";
     assert_eq!(c.call(1, "PUT", state, replay(1800, 60_000)).await.0, 200);
     assert_eq!(c.queued().await, [4], "stopped halfway");
-    assert_eq!(c.call(1, "PUT", state, replay(3590, 30_000)).await.0, 200);
+    let finish = replay(3590, 30_000);
+    assert_eq!(c.call(1, "PUT", state, finish.clone()).await.0, 200);
     assert!(c.queued().await.is_empty());
+    c.call(1, "POST", &uri, json!({"mediaId": 1})).await;
+    assert_eq!(c.call(1, "PUT", state, finish).await.0, 200);
+    assert_eq!(c.queued().await, [4], "resent, not watched again");
 }
 
 #[sqlx::test(migrations = false)]
