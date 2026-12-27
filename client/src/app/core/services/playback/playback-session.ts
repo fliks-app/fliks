@@ -10,6 +10,7 @@ import { CastPlayerService } from '../cast-player.service';
 import { CastService } from '../cast.service';
 import { DeviceService } from '../device.service';
 import { PartyService } from '../party/party.service';
+import { PlaybackQueueService } from '../playback-queue.service';
 import { FullPlayerState } from './full-player-state';
 import { NowPlayingMetadataService } from './now-playing-metadata.service';
 import type { Media } from '../api/media.service';
@@ -333,7 +334,7 @@ export class PlaybackSession {
   }
 
   /** The device `play` loads on (`RemoteService.playTarget`); a party plays on this device or the output it drives. */
-  private playTarget(item: Pick<PlayItem, 'episodeId' | 'media'>): string | null {
+  playTarget(item: Pick<PlayItem, 'episodeId' | 'media'>): string | null {
     if (this.kind() === 'local' && this.partyActive()) return null;
     return this.remoteSvc().playTarget(item.media?.type ?? videoKindOf(!!item.episodeId));
   }
@@ -435,6 +436,9 @@ export class PlaybackSession {
     if (target.episodeId) query['episodeId'] = target.episodeId;
     const party = this.party();
     if (party.drives()) query['party'] = party.party()!.id;
+    // The route drops a playlist it is not named.
+    const queue = this.injector.get(PlaybackQueueService);
+    if (queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
     void this.router().navigate(['/watch', target.fileId], { queryParams: query });
   }
 

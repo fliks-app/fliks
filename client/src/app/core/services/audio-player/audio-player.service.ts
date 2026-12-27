@@ -5,7 +5,7 @@ import { ServerConfigService } from '../server-config.service';
 import { BrowserDeviceProfileService, type DeviceProfile } from '../browser-device-profile.service';
 import { MediaService } from '../api/media.service';
 import { StreamingApiService, lostCurrentSession, type PlaybackInfoResponse } from '../api/streaming-api.service';
-import { PlaybackQueueService } from '../playback-queue.service';
+import { PlaybackList } from '../playback-queue.service';
 import { DownloadCacheService } from '../download-cache.service';
 import { NetworkService } from '../network.service';
 import { OfflineBookStoreService } from '../offline-book-store.service';
@@ -108,7 +108,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly streaming = inject(StreamingApiService);
   private readonly deviceProfile = inject(BrowserDeviceProfileService);
   private readonly mediaService = inject(MediaService);
-  private readonly bookQueue = inject(PlaybackQueueService);
+  /** The volumes of a book series: the audio player's own list, out of reach of the video rules. */
+  readonly bookQueue = new PlaybackList();
   private readonly serverConfig = inject(ServerConfigService);
   private readonly images = inject(ImageUrls);
   private readonly storage = inject(StorageScopeService);

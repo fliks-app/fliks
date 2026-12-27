@@ -634,7 +634,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     end: () => {
       void this.pausePlayback();
       this.state.ended.set(true);
-      if (!this.queueCtl.autoplayEnabled() || !this.queueCtl.upNext()) this.queueCtl.markCurrentComplete();
+      if (!this.queue.autoplayNext() || !this.queueCtl.upNext()) this.queueCtl.markCurrentComplete();
     },
   });
   readonly edlRanges = this.edl.ranges;
@@ -1304,18 +1304,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     });
     const resumeTime = 't' in qp ? +qp['t'] : undefined;
 
-    // A playlist or party launch registers its queue and passes the id; consume it only on a match, any other
-    // entry drops the queue (a series queue is rebuilt by syncSeriesQueue once the media loads).
     const playlistId = qp['playlistId'] ? +qp['playlistId'] : undefined;
     const partyId = qp['party'] ? +qp['party'] : undefined;
-    if (
-      (playlistId && this.queue.source() === 'playlist' && this.queue.sourceId() === playlistId) ||
-      (partyId && this.queue.source() === 'party' && this.queue.sourceId() === partyId)
-    ) {
-      this.queue.syncTo(this.mediaId, this.episodeId);
-    } else {
-      this.queue.clear();
-    }
+    this.queue.open({ mediaId: this.mediaId, episodeId: this.episodeId }, { playlistId, partyId });
 
     this.registerListeners();
     await this.session.rejoinCast();
@@ -1429,7 +1420,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.applyMedia(media);
 
         const file = media.files?.find((f: any) => f.id === this.mediaFileId);
-        this.queueCtl.syncSeriesQueue();
+        this.queueCtl.itemStarted();
 
         // Use duration from streamInfo (reliable, from ffprobe)
         const si = file?.streamInfo as any;
@@ -1446,7 +1437,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
       if (local) {
         this.applyOfflineHeader(local.task);
-        this.queueCtl.syncSeriesQueue();
+        this.queueCtl.itemStarted();
         this.loadMediaAside();
         this.adoptLocalSource(local);
         this.resolveAudioTarget();
@@ -2274,7 +2265,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     currentTime: () => this.currentTime(),
     upNext: () => this.queueCtl.upNext(),
     // A party's next item is the host's call, never a countdown on every member.
-    autoplay: () => this.queueCtl.autoplayEnabled() && !this.partyCtl.active(),
+    autoplay: () => this.queue.autoplayNext() && !this.partyCtl.active(),
     playNext: () => this.onNext(),
     engaged: () => this.chrome.visible() || (this.controls()?.cueFocused() ?? false),
     hasEngine: () => !!this.engine,
@@ -2491,7 +2482,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         if (fileId !== this.mediaFileId) return;
         this.setItem({ media });
         this.applyMedia(media);
-        this.queueCtl.syncSeriesQueue();
+        this.queueCtl.itemStarted();
       },
       () => {},
     );
@@ -2553,7 +2544,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.setItem({ media: await op.wait(this.mediaService.getOne(mediaId, { silent: true })) });
       }
       if (this.media) this.applyMedia(this.media);
-      this.queueCtl.syncSeriesQueue();
+      this.queueCtl.itemStarted();
 
       const file = this.currentFile();
       const knownDuration = (file?.streamInfo as any)?.durationSeconds;
@@ -2601,9 +2592,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (sameFile && (this.state.error() || item.episodeId !== this.episodeId)) return false;
     this.state.ended.set(false);
     // The item comes with no queue of its own; a series one is rebuilt with its media.
-    this.queue.clear();
+    this.queue.open(item);
     if (sameFile) {
-      this.queueCtl.syncSeriesQueue();
+      this.queueCtl.itemStarted();
       void this.resumeLocal({
         item,
         position: item.positionSeconds ?? this.engine.currentTime,
@@ -3575,8 +3566,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       this.setItem({ media });
     }
     if (this.media) this.applyMedia(this.media);
-    this.queueCtl.followItem(item.mediaId, item.episodeId);
-    this.queueCtl.syncSeriesQueue();
+    this.queueCtl.itemStarted();
     const duration = (this.currentFile()?.streamInfo as any)?.durationSeconds;
     if (duration > 0) this.state.duration.set(duration);
     this.resolveAudioTarget();
@@ -3708,13 +3698,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.detachLocalOutput();
     this.savePosition();
     const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
-    const next = this.queueCtl.nextEpisodeContext();
+    const next = this.queue.peekNext();
     const target = backTarget({
       origin: this.navHistory.originUrl,
       mediaId: this.mediaId,
       kind,
       episodeId: this.episodeId,
-      landingEpisodeId: this.episodeFinished() && next ? next.episodeId : this.episodeId,
+      landingEpisodeId: this.episodeFinished() && next?.mediaId === this.mediaId ? (next.episodeId ?? this.episodeId) : this.episodeId,
     });
     // Same handoff as a media card: the detail page paints from the record the player holds.
     const handoff = this.media && target.startsWith(`/${kindOf(kind).segment}/${this.mediaId}`) ? { media: this.media } : undefined;

@@ -36,7 +36,6 @@ import { ServerConfigService } from '../../core/services/server-config.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { ToastService } from '../../core/services/toast.service';
 import { NavbarService } from '../../core/services/navbar.service';
-import { PlaybackQueueService } from '../../core/services/playback-queue.service';
 import { TrackManagerService } from '../../core/services/track-manager.service';
 import { QualityManagerService } from '../../core/services/quality-manager.service';
 import { PlayerSettingsService } from '../../core/services/player-settings.service';
@@ -342,23 +341,6 @@ async function createHarness(opts: {
       { provide: NavigationHistoryService, useValue: { originUrl: null } },
       { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
-      {
-        provide: PlaybackQueueService,
-        useValue: {
-          source: () => 'none',
-          sourceId: () => undefined,
-          active: () => false,
-          peekNext: () => null,
-          items: () => [],
-          index: () => 0,
-          advance: () => null,
-          setIndex: vi.fn(),
-          syncTo: vi.fn(),
-          clear: vi.fn(),
-          start: vi.fn(),
-          autoplay: () => false,
-        },
-      },
       {
         provide: TrackManagerService,
         useValue: {
@@ -4378,17 +4360,17 @@ describe('PlayerComponent review fixes', () => {
 
   it('loads the media aside to build the series queue', async () => {
     const h = await createHarness();
-    h.component.queueCtl.syncSeriesQueue = vi.fn();
+    h.component.queueCtl.itemStarted = vi.fn();
 
     h.component.loadMediaAside();
-    await vi.waitFor(() => expect(h.component.queueCtl.syncSeriesQueue).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.component.queueCtl.itemStarted).toHaveBeenCalled());
 
     expect(h.component.media).toBe(MOVIE);
   });
 
   it('follows the item the output switches to', async () => {
     const h = await createHarness();
-    h.component.queueCtl.syncSeriesQueue = vi.fn();
+    h.component.queueCtl.itemStarted = vi.fn();
 
     await h.component.adoptOutputItem({ fileId: 2, mediaId: MEDIA_ID, episodeId: 5 });
 

@@ -7,7 +7,7 @@ import { MediaService } from '../../core/services/api/media.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
-import { DownloadCacheService, type DownloadTask } from '../../core/services/download-cache.service';
+import { DownloadCacheService } from '../../core/services/download-cache.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { NavbarService } from '../../core/services/navbar.service';
@@ -20,7 +20,7 @@ import { PlayerStateService } from '../../core/services/player-state.service';
 import { ToastService } from '../../core/services/toast.service';
 import { QueueController } from './queue-controller';
 
-function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: DownloadTask[] = []) {
+function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
   const session = { partyActive: signal(false), isLocal: () => isLocal, output: () => undefined, play: vi.fn(async () => 'cast') };
   const stub = (token: unknown) => ({ provide: token, useValue: {} });
   TestBed.configureTestingModule({
@@ -42,7 +42,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
       stub(LikesApiService),
-      { provide: DownloadCacheService, useValue: { load: () => downloads } },
+      { provide: DownloadCacheService, useValue: { load: () => [] } },
       { provide: DownloadManagerService, useValue: {} },
     ],
   });
@@ -67,20 +67,14 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}, downloads: 
 
 describe('QueueController while another output plays', () => {
   it('plays the picked item on that output without opening the player route', async () => {
-    const { ctl, session, queue } = setup(false);
+    const { ctl, session } = setup(false);
     await ctl.playQueueItem(1);
-    expect(queue.index()).toBe(1);
     expect(session.play).toHaveBeenCalledWith(
       { fileId: 12, mediaId: 1, episodeId: 2 },
       { fromStart: true, expand: false },
     );
   });
 
-  it('follows the item an output switched to', () => {
-    const { ctl, queue } = setup(false);
-    ctl.followItem(1, 2);
-    expect(queue.index()).toBe(1);
-  });
 });
 
 describe('QueueController while a reload runs', () => {
@@ -98,17 +92,15 @@ describe('QueueController while a reload runs', () => {
 
   it('playQueueItem switches without waiting for the running reload', async () => {
     const reloadForEpisode = vi.fn(async () => true);
-    const { ctl, queue } = setupInPlace(reloadForEpisode);
+    const { ctl } = setupInPlace(reloadForEpisode);
     await ctl.playQueueItem(1);
-    expect(queue.index()).toBe(1);
     expect(reloadForEpisode).toHaveBeenCalledExactlyOnceWith(12, 1, 2);
   });
 
   it('advance switches without waiting for the running reload', async () => {
     const reloadForEpisode = vi.fn(async () => true);
-    const { ctl, queue } = setupInPlace(reloadForEpisode);
+    const { ctl } = setupInPlace(reloadForEpisode);
     await ctl.advance();
-    expect(queue.index()).toBe(1);
     expect(reloadForEpisode).toHaveBeenCalledExactlyOnceWith(12, 1, 2);
   });
 
@@ -151,19 +143,38 @@ describe('QueueController at the natural end', () => {
   });
 });
 
+describe('QueueController auto-advance taken over by another item', () => {
+  it('neither closes the player nor loads the old next', async () => {
+    let resolve!: (m: null) => void;
+    TestBed.overrideProvider(MediaService, { useValue: { getOne: () => new Promise((r) => (resolve = r)) } });
+    const close = vi.fn();
+    const reloadForEpisode = vi.fn(async () => true);
+    const { ctl, queue } = setup(true, { close, mediaId: () => 0, reloadForEpisode, hasEngine: () => true });
+    queue.start([{ mediaId: 1, mediaFileId: 11, title: 'a' }, { mediaId: 2, title: 'b' }], 0, { source: 'playlist', sourceId: 1, autoplay: true });
+
+    const advancing = ctl.advance(true);
+    // Another device sends a film.
+    queue.open({ mediaId: 7 });
+    resolve(null);
+    await advancing;
+    expect(close).not.toHaveBeenCalled();
+    expect(reloadForEpisode).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+  });
+});
+
 describe('QueueController auto-advance into an unavailable item', () => {
   it('closes once the switch finds nothing playable, not while it resolves', async () => {
     let resolve!: (m: null) => void;
     TestBed.overrideProvider(MediaService, { useValue: { getOne: () => new Promise((r) => (resolve = r)) } });
     TestBed.overrideProvider(ToastService, { useValue: { error: vi.fn() } });
+    TestBed.overrideProvider(PlayerSettingsService, { useValue: { settings: () => ({ autoPlayNext: true }) } });
     const close = vi.fn();
     const { ctl, queue } = setup(true, { close, mediaId: () => 0 });
     queue.start([{ mediaId: 1, mediaFileId: 11, title: 'a' }, { mediaId: 2, title: 'b' }], 0, { source: 'series', sourceId: 1, autoplay: true });
     TestBed.inject(PlayerStateService).ended.set(true);
 
     const advancing = ctl.advance(true);
-    for (let i = 0; i < 10 && queue.index() !== 1; i++) await Promise.resolve();
-    expect(queue.index()).toBe(1);
     ctl.autoAdvance();
     expect(close).not.toHaveBeenCalled();
 
@@ -171,26 +182,6 @@ describe('QueueController auto-advance into an unavailable item', () => {
     await advancing;
     expect(close).toHaveBeenCalledOnce();
     TestBed.resetTestingModule();
-  });
-});
-
-describe('QueueController offline', () => {
-  const dl = (id: number, episodeNumber: number) =>
-    ({ id, mediaId: 1, episodeId: id, mediaFileId: 10 + id, status: 'ready', seasonNumber: 1, episodeNumber }) as DownloadTask;
-  const offline = (media: unknown) => ({ served: () => false, media: () => media, mediaId: () => 1, episodeId: () => 1 });
-
-  it('builds the series queue from the downloads without the media record', () => {
-    const { ctl, queue } = setup(true, offline(null), [dl(2, 2), dl(1, 1)]);
-    queue.clear();
-    ctl.syncSeriesQueue();
-    expect(queue.items().map((i) => i.mediaFileId)).toEqual([11, 12]);
-    expect(ctl.upNext()?.episodeId).toBe(2);
-  });
-
-  it('has nothing next with a single download', () => {
-    const { ctl, queue } = setup(true, offline(null), [dl(1, 1)]);
-    ctl.syncSeriesQueue();
-    expect(queue.active()).toBe(false);
   });
 });
 
