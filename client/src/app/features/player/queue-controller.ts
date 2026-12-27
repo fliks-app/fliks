@@ -15,6 +15,7 @@ import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
 import { NativePlayer } from '../../core/plugins/native-player.plugin';
+import { videoFinished } from '../../core/utils/player.utils';
 
 export interface QueueHost {
   media(): Media | null;
@@ -61,8 +62,11 @@ export class QueueController {
     this.upNext()?.episodeId != null ? 'player.next_episode' : 'player.play_next',
   );
 
-  readonly queueItems = computed(() => this.queue.items());
-  readonly queueIndex = computed(() => this.queue.index());
+  /** The queue panel: the waiting queue rows, then the context. */
+  readonly queueItems = computed(() => [...this.queue.waiting(), ...this.queue.items()]);
+  /** Position of the playing item in it, -1 while a queue row plays. */
+  readonly queueIndex = computed(() => (this.queue.onContext() ? this.queue.waiting().length + this.queue.index() : -1));
+  private readonly hasPrevious = computed(() => this.queue.onContext() && this.queue.index() > 0);
 
   /** Guards {@link advance} against re-entry while a switch resolves. */
   private advancing = false;
@@ -80,10 +84,10 @@ export class QueueController {
 
   syncNotificationNav(): void {
     const hasNext = this.upNext() !== null;
-    const hasPrevious = !this.host.preRollActive() && this.queue.active() && this.queue.index() > 0;
+    const hasPrevious = !this.host.preRollActive() && this.hasPrevious();
     const liked = this.notificationLike.liked();
-    // Nothing to step through outside a queue (a film): ±10 s instead.
-    const seekButtons = !this.queue.active();
+    // Nothing to step through (a film alone): ±10 s instead.
+    const seekButtons = !this.queue.active() && !hasNext;
     if (this.device.isAndroidNative() || this.device.isIosNative()) {
       NativePlayer.setQueueNav({ hasPrevious, hasNext, liked, seekButtons }).catch(() => {});
     }
@@ -112,10 +116,14 @@ export class QueueController {
     );
   }
 
+  private duration(): number {
+    return this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
+  }
+
   /** Marks the playing item watched and holds it so: the beats that follow must not report it unfinished. */
   markCurrentComplete(): void {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
-    const dur = this.session.output()?.duration() || this.host.engineDuration() || this.host.duration() || 0;
+    const dur = this.duration();
     if (dur <= 0) return;
     this.offlineSync.queue({
       mediaId: this.host.mediaId(),
@@ -143,15 +151,24 @@ export class QueueController {
     this.advancing = true;
     let left = false;
     try {
-      this.markCurrentComplete();
-      const next = await this.queue.nextPlayable();
+      // A film skipped short of its end keeps its resume point; an episode counts as watched.
+      const position = this.session.output()?.position() ?? 0;
+      if (auto || this.host.episodeId() || videoFinished(position, this.duration())) this.markCurrentComplete();
+      const outgoing = this.queue.playing();
+      const next = await this.queue.nextPlayable(auto);
       // What took over is neither loaded over nor closed on.
       if (next === 'superseded') return;
       if (!next) {
-        if (auto) this.host.close();
+        // With autoplay off for what is left, the viewer stays.
+        if (auto && (this.queue.autoplayNext() || !this.upNext())) this.host.close();
         return;
       }
-      left = await this.loadItem(next.item, next.mediaFileId);
+      const settle = this.queue.leaving(outgoing);
+      try {
+        left = await this.loadItem(next.item, next.mediaFileId);
+      } finally {
+        settle(left);
+      }
     } finally {
       // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
       if (!left && !auto) this.heartbeat.releaseWatched();
@@ -180,7 +197,7 @@ export class QueueController {
   /** The previous queue item, or the party's. */
   async playPrevious(): Promise<void> {
     if (this.session.partyActive()) this.session.command({ type: 'prev' });
-    else await this.playQueueItem(this.queue.index() - 1);
+    else if (this.hasPrevious()) await this.playQueueItem(this.queueIndex() - 1);
   }
 
   /** Jumps to a queue item the user picked: unlike {@link advance} it does not mark the
@@ -191,13 +208,17 @@ export class QueueController {
       return;
     }
     if (this.advancing || this.host.preRollActive()) return;
-    if (index === this.queue.index()) return; // already playing it
-    const item = this.queue.items()[index];
+    if (index === this.queueIndex()) return; // already playing it
+    const item = this.queueItems()[index];
     if (!item) return;
     this.advancing = true;
     try {
+      const playing = this.queue.playing();
       const mediaFileId = await this.queue.resolveFileId(item);
+      // Another item took over while the file was looked up.
+      if (this.queue.playing() !== playing) return;
       if (mediaFileId == null) {
+        if (item.queueRow != null) this.queue.hide(item.queueRow);
         this.toast.error(this.translate.instant('player.next_unavailable'));
         return;
       }
@@ -227,7 +248,8 @@ export class QueueController {
       // A remount would close the player: the active output switches in place.
       await this.session.play(
         { fileId: mediaFileId, mediaId: item.mediaId, episodeId: item.episodeId },
-        { fromStart: true, expand: false },
+        // A queued title resumes where it was left.
+        { fromStart: item.queueRow == null, expand: false },
       );
       return true;
     }

@@ -1602,6 +1602,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.remote.dispose();
     this.detachParty();
     this.detachLocalOutput();
+    // A remount detours through `/` without changing the location; any other leave is the viewer's.
+    if (this.session.isLocal() && !this.router.getCurrentNavigation()?.extras.skipLocationChange) this.queue.playerClosed();
     void this.savePosition();
     this.unregisterHeartbeat();
     this.qoe.setStalled(false, { sessionId: this.activeSessionId(), position: this.engine?.currentTime ?? 0 });
@@ -2002,8 +2004,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     return this.session.isLocal() ? null : this.session.output();
   }
 
-  protected onNext(): void {
-    if (!this.session.command({ type: 'next' })) void this.queueCtl.advance();
+  protected onNext(auto = false): void {
+    if (!this.session.command({ type: 'next' })) void this.queueCtl.advance(auto);
   }
 
   onTogglePlay() {
@@ -2266,7 +2268,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     upNext: () => this.queueCtl.upNext(),
     // A party's next item is the host's call, never a countdown on every member.
     autoplay: () => this.queue.autoplayNext() && !this.partyCtl.active(),
-    playNext: () => this.onNext(),
+    playNext: (auto) => this.onNext(auto),
     engaged: () => this.chrome.visible() || (this.controls()?.cueFocused() ?? false),
     hasEngine: () => !!this.engine,
     seek: (t) => this.seekInternal(t),

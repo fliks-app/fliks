@@ -1,8 +1,11 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Media, MediaService } from './api/media.service';
 import { DeviceLibraryService } from './device-library.service';
+import { NetworkService } from './network.service';
+import { WatchQueueService } from './watch-queue.service';
 import { PlaybackQueueService } from './playback-queue.service';
 import { PartyService } from './party/party.service';
 import { PlayerSettingsService } from './player-settings.service';
@@ -19,17 +22,23 @@ const series = {
 function setup(downloads: unknown[] = [], partyActive = true) {
   const media = { getOne: vi.fn(async (id: number) => (id === 1 ? series : ({ id, files: [] } as unknown as Media))) };
   const toast = { error: vi.fn() };
+  const rows = signal<unknown[]>([]);
+  const online = signal(true);
+  const driven = signal(false);
+  const remove = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       { provide: MediaService, useValue: media },
       { provide: ToastService, useValue: toast },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       { provide: DeviceLibraryService, useValue: { episodeQueue: () => downloads } },
-      { provide: PartyService, useValue: { active: () => partyActive } },
+      { provide: PartyService, useValue: { active: () => partyActive, drives: () => driven() } },
+      { provide: NetworkService, useValue: { isOnline: online } },
+      { provide: WatchQueueService, useValue: { rows, remove } },
       { provide: PlayerSettingsService, useValue: { settings: () => ({ autoPlayNext: true }) } },
     ],
   });
-  return { queue: TestBed.inject(PlaybackQueueService), media, toast };
+  return { queue: TestBed.inject(PlaybackQueueService), media, toast, rows, online, driven, remove };
 }
 
 const episode = (episodeId: number) => ({ mediaId: 1, episodeId });
@@ -147,5 +156,135 @@ describe('PlaybackQueueService', () => {
     queue.start([{ mediaId: 2, title: 'a' }, { mediaId: 9, title: 'gone' }], 0, playlist);
     expect(await queue.nextPlayable()).toBeNull();
     expect(toast.error).toHaveBeenCalledWith('player.next_unavailable');
+  });
+});
+
+/** A row of the account queue: a film, or an episode of series `mediaId`. */
+const queued = (itemId: number, mediaId: number, episodeId?: number) => ({
+  itemId,
+  media: { id: mediaId, title: 'q', fanartUrl: null },
+  episode: episodeId ? { id: episodeId, episodeNumber: 1, season: { seasonNumber: 1 } } : null,
+});
+
+const threeEpisodes = {
+  ...series,
+  seasons: [{ seasonNumber: 1, episodes: [10, 11, 12].map((id, i) => ({ id, episodeNumber: i + 1 })) }],
+  files: [10, 11, 12].map((episodeId) => ({ id: episodeId + 100, episodeId })),
+} as unknown as Media;
+
+describe('PlaybackQueueService with the account queue', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('plays the queue head after a film, once a row arrives', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts({ mediaId: 2 }, null);
+    expect(queue.upNext()).toBeNull();
+    rows.set([queued(1, 4)]);
+    expect(queue.upNext()).toMatchObject({ mediaId: 4, queueRow: 1 });
+    expect(queue.autoplayNext()).toBe(true);
+  });
+
+  it('plays the queue over a series, then resumes it at the following episode', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    rows.set([queued(1, 4)]);
+    expect(queue.upNext()?.mediaId).toBe(4);
+
+    queue.itemStarts({ mediaId: 4 }, null);
+    expect([queue.source(), queue.onContext()]).toEqual(['series', false]);
+    // Its row is removed as it finishes: the series still follows.
+    rows.set([]);
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('keeps the suspended series through a remount on the queue row', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    rows.set([queued(1, 4)]);
+    queue.open({ mediaId: 4 });
+    queue.itemStarts({ mediaId: 4 }, null);
+    rows.set([]);
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('resumes a playlist after the queue', () => {
+    const { queue, rows } = setup();
+    queue.start([{ mediaId: 2, title: 'a' }, { mediaId: 6, title: 'b' }], 0, playlist);
+    queue.itemStarts({ mediaId: 2 }, null);
+    rows.set([queued(1, 4)]);
+    queue.open({ mediaId: 4 }, { playlistId: 3 });
+    queue.itemStarts({ mediaId: 4 }, null);
+    expect([queue.source(), queue.upNext()?.mediaId]).toEqual(['playlist', 6]);
+  });
+
+  it('moves a series forward to a queued episode further ahead', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    rows.set([queued(1, 1, 11)]);
+    queue.itemStarts(episode(11), threeEpisodes);
+    expect([queue.onContext(), queue.index()]).toEqual([true, 1]);
+    rows.set([]);
+    expect(queue.upNext()?.episodeId).toBe(12);
+  });
+
+  it('leaves the queue out while a party drives, and offline', () => {
+    const { queue, rows, driven, online } = setup();
+    queue.itemStarts(episode(10), series);
+    rows.set([queued(1, 4)]);
+    driven.set(true);
+    expect(queue.upNext()?.episodeId).toBe(11);
+    driven.set(false);
+    online.set(false);
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('keeps the context of a queued title whose row is already gone on a remount', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    rows.set([queued(1, 4)]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    rows.set([]);
+    queue.open({ mediaId: 4 });
+    queue.itemStarts({ mediaId: 4 }, null);
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('keeps its position for a queued episode behind it', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(11), threeEpisodes);
+    rows.set([queued(1, 1, 10)]);
+    queue.itemStarts(episode(10), threeEpisodes);
+    expect([queue.onContext(), queue.index()]).toEqual([false, 1]);
+  });
+
+  it('forgets the context once the viewer closes the player', () => {
+    const { queue, rows } = setup();
+    queue.itemStarts(episode(10), threeEpisodes);
+    queue.playerClosed();
+    rows.set([queued(1, 4)]);
+    queue.open({ mediaId: 4 });
+    expect(queue.active()).toBe(false);
+  });
+
+  it('looks past a queue row with no playable file, with a word about it, once', async () => {
+    const { queue, rows, toast } = setup();
+    queue.itemStarts(episode(10), series);
+    rows.set([queued(1, 9)]);
+    expect(await queue.nextPlayable()).toMatchObject({ item: { episodeId: 11 } });
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('puts a skipped row out of the rule before the load ends, and back if nothing loaded', () => {
+    const { queue, rows, remove } = setup();
+    const row = queued(1, 4);
+    rows.set([row]);
+    queue.leaving({ mediaId: 2 })(true);
+    const failed = queue.leaving({ mediaId: 4 });
+    expect(queue.upNext()).toBeNull();
+    failed(false);
+    expect(queue.upNext()?.mediaId).toBe(4);
+    queue.leaving({ mediaId: 4 })(true);
+    expect([queue.upNext(), remove.mock.calls]).toEqual([null, [[row, { silent: true }]]]);
   });
 });

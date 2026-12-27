@@ -180,8 +180,10 @@ export class WatchQueueService {
     return [{ label: this.translate.instant('player.play'), run }];
   }
 
-  remove(row: PlaylistItem): Promise<void> {
-    return this.write((id) => this.api.removeItem(id, row.itemId));
+  /** `silent` for a skip: the progress write may have removed the row already. */
+  remove(row: PlaylistItem, opts: { silent?: boolean } = {}): Promise<void> {
+    const context = opts.silent ? new HttpContext().set(SKIP_ERROR_TOAST, true) : undefined;
+    return this.write((id) => this.api.removeItem(id, row.itemId, context));
   }
 
   /** A stale order is refused: the reload then shows the current one. */
