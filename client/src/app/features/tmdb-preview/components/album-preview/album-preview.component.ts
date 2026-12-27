@@ -25,7 +25,7 @@ import { RequestWatchComponent } from '../../../requests/request-watch/request-w
 import { mediaDetailLink } from '../../../../core/media-kinds';
 import { AddDialogComponent } from '../../../../shared/components/add-dialog/add-dialog';
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
-import { HeroBaseComponent, type HeroChip } from '../../../../shared/components/hero-base/hero-base';
+import { HeroBaseComponent } from '../../../../shared/components/hero-base/hero-base';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
 import { TrackLineComponent } from '../../../music/track-line.component';
 import { flashTrack, formatDuration } from '../../../music/music-utils';
@@ -101,7 +101,6 @@ export class AlbumPreviewComponent implements OnInit {
   protected readonly placeholders = [0, 1, 2, 3, 4, 5, 6, 7];
   protected readonly canRequest = this.requests.canAdd;
   protected readonly auto = computed(() => this.requests.autoKinds().has('album'));
-  protected readonly chips: HeroChip[] = [{ label: 'kinds.album', cls: 'badge badge-outline badge-sm md:badge-md' }];
   protected readonly posterTransitionName = computed(() => previewPosterName('album', this.provider(), this.externalId()));
   protected readonly hero = computed(() => {
     const a = this.album();
@@ -113,9 +112,9 @@ export class AlbumPreviewComponent implements OnInit {
   protected readonly seedArtists = computed(() => (this.album() ? [] : (this.seed()?.artists ?? [])));
   protected readonly metaParts = computed(() => {
     const a = this.album();
-    if (!a) return this.seed()?.year ? [String(this.seed()!.year)] : [];
+    if (!a) return ['kinds.album', ...(this.seed()?.year ? [String(this.seed()!.year)] : [])];
     const count = a.trackCount ? translatePlural(this.translate, 'music.track_count', a.trackCount) : '';
-    return [a.year ? String(a.year) : '', count, formatDuration(a.durationMs / 1000)].filter(Boolean);
+    return ['kinds.album', a.year ? String(a.year) : '', count, formatDuration(a.durationMs / 1000)].filter(Boolean);
   });
   protected readonly discs = computed(() => {
     const out: { discNumber: number; tracks: AlbumPreviewTrack[] }[] = [];

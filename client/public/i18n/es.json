@@ -1498,7 +1498,6 @@
     "profiles_save_error": "No se pueden guardar los perfiles.",
     "monitor": "Vigilar",
     "unmonitor": "Dejar de vigilar",
-    "unmonitored": "No vigilado",
     "unmonitored_f": "No vigilada",
     "delete_file": "Eliminar el archivo",
     "delete_from_library": "Eliminar de la biblioteca",
@@ -1692,8 +1691,6 @@
       "order": "Descartada: empate, ordenada después",
       "other": "Descartada"
     },
-    "monitored_partial": "Vigilado en parte",
-    "monitored_partial_f": "Vigilada en parte",
     "monitoring": "Vigilancia",
     "monitoring_custom": "Vigilancia personalizada",
     "monitor_series_all": "Toda la serie",

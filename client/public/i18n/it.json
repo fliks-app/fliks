@@ -1498,7 +1498,6 @@
     "profiles_save_error": "Impossibile salvare i profili.",
     "monitor": "Monitora",
     "unmonitor": "Non monitorare più",
-    "unmonitored": "Non monitorato",
     "unmonitored_f": "Non monitorata",
     "delete_file": "Elimina il file",
     "delete_from_library": "Elimina dalla libreria",
@@ -1692,8 +1691,6 @@
       "order": "Scartata: pari merito, ordinata dopo",
       "other": "Scartata"
     },
-    "monitored_partial": "Monitorato in parte",
-    "monitored_partial_f": "Monitorata in parte",
     "monitoring": "Monitoraggio",
     "monitoring_custom": "Monitoraggio personalizzato",
     "monitor_series_all": "Tutta la serie",

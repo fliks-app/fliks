@@ -1498,7 +1498,6 @@
     "profiles_save_error": "Die Profile konnten nicht gespeichert werden.",
     "monitor": "Überwachen",
     "unmonitor": "Nicht mehr überwachen",
-    "unmonitored": "Nicht überwacht",
     "unmonitored_f": "Nicht überwacht",
     "delete_file": "Datei löschen",
     "delete_from_library": "Aus der Bibliothek löschen",
@@ -1692,8 +1691,6 @@
       "order": "Übergangen: gleichauf, danach eingeordnet",
       "other": "Übergangen"
     },
-    "monitored_partial": "Teilweise überwacht",
-    "monitored_partial_f": "Teilweise überwacht",
     "monitoring": "Überwachung",
     "monitoring_custom": "Eigene Überwachung",
     "monitor_series_all": "Ganze Serie",

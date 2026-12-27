@@ -1498,7 +1498,6 @@
     "profiles_save_error": "Unable to save the profiles.",
     "monitor": "Monitor",
     "unmonitor": "Stop monitoring",
-    "unmonitored": "Not monitored",
     "unmonitored_f": "Not monitored",
     "delete_file": "Delete file",
     "delete_from_library": "Delete from library",
@@ -1692,8 +1691,6 @@
       "order": "Passed over: tied, listed after",
       "other": "Passed over"
     },
-    "monitored_partial": "Partly monitored",
-    "monitored_partial_f": "Partly monitored",
     "monitoring": "Monitoring",
     "monitoring_custom": "Custom monitoring",
     "monitor_series_all": "Whole series",

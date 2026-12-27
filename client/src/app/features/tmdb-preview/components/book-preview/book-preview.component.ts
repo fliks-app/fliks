@@ -13,7 +13,7 @@ import { AddDialogComponent } from '../../../../shared/components/add-dialog/add
 import type { AddResult } from '../../../../shared/components/add-dialog/add-plan';
 import { DetailSectionComponent } from '../../../../shared/components/detail-section/detail-section';
 import { FactsGridComponent, type Fact } from '../../../../shared/components/facts-grid/facts-grid';
-import { HeroBaseComponent, type HeroChip } from '../../../../shared/components/hero-base/hero-base';
+import { HeroBaseComponent } from '../../../../shared/components/hero-base/hero-base';
 import { PREVIEW_HOST, type PreviewSeed } from '../../preview-host';
 import { localizeLanguage } from '../../../../core/utils/language.utils';
 import { previewPosterName } from '../../../../shared/utils/view-transition';
@@ -53,11 +53,10 @@ export class BookPreviewComponent implements OnInit, OnDestroy {
   protected readonly languageLabel = computed(() => localizeLanguage(this.book()?.language, this.translate));
   protected readonly metaParts = computed(() => {
     const b = this.book();
-    if (!b) return [];
+    if (!b) return ['kinds.book'];
     const pages = b.pageCount ? translatePlural(this.translate, 'books_search.pages', b.pageCount) : '';
-    return [b.year ? String(b.year) : '', pages].filter(Boolean);
+    return ['kinds.book', b.year ? String(b.year) : '', pages].filter(Boolean);
   });
-  protected readonly chips = computed<HeroChip[]>(() => [{ label: 'kinds.book', cls: 'badge badge-outline badge-sm md:badge-md' }]);
   protected readonly facts = computed<Fact[]>(() => {
     const b = this.book();
     return [

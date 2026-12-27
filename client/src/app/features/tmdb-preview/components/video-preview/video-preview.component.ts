@@ -19,7 +19,7 @@ import { PreviewSeasonsComponent } from '../preview-seasons/preview-seasons.comp
 import { localizeLanguage, localizeRegion } from '../../../../core/utils/language.utils';
 import { DetailSectionComponent } from '../../../../shared/components/detail-section/detail-section';
 import { FactsGridComponent, type Fact } from '../../../../shared/components/facts-grid/facts-grid';
-import { HeroBaseComponent, type HeroChip } from '../../../../shared/components/hero-base/hero-base';
+import { HeroBaseComponent } from '../../../../shared/components/hero-base/hero-base';
 import { TrailerDialogComponent } from '../../../../shared/components/trailer-dialog/trailer-dialog';
 import { MediaCastComponent, providerCast } from '../../../media-detail/components/media-cast/media-cast.component';
 import { bestTrailerKey } from '../../../../shared/utils/trailer.util';
@@ -169,14 +169,10 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
 
   readonly metaParts = computed(() => {
     const m = this.media();
-    if (!m) return [];
+    if (!m) return [this.typeLabelKey()];
     const status = m.status && m.status !== 'unknown' ? this.statusKey() : '';
-    return [m.year ? String(m.year) : '', m.runtime ? `${m.runtime}min` : '', this.seasonsLabel(), status].filter(Boolean);
+    return [this.typeLabelKey(), m.year ? String(m.year) : '', m.runtime ? `${m.runtime}min` : '', this.seasonsLabel(), status].filter(Boolean);
   });
-
-  readonly chips = computed<HeroChip[]>(() => [
-    { label: this.typeLabelKey(), cls: 'badge badge-outline badge-sm md:badge-md' },
-  ]);
 
   readonly castMembers = computed(() => providerCast(this.topCast()));
 

@@ -58,11 +58,7 @@
       }
 
       @if (b.subjects.length) {
-        <div class="flex flex-wrap gap-1 mt-1">
-          @for (s of b.subjects; track s) {
-            <span class="badge badge-sm badge-ghost">{{ s }}</span>
-          }
-        </div>
+        <p class="font-medium text-base-content/80">{{ b.subjects.join(', ') }}</p>
       }
     </div>
   }

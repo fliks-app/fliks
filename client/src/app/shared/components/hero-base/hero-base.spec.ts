@@ -9,7 +9,7 @@ import { HeroBaseComponent } from './hero-base';
 @Component({
   imports: [HeroBaseComponent],
   template: `
-    <app-hero-base [title]="title" [titleLink]="link" [subtitle]="subtitle" mediaType="movie" [posterUrl]="'/p.jpg'" [rating]="7.5" [metaParts]="['1999', '136min']" [chips]="[{ label: 'Movie', cls: 'badge' }]" [overview]="'A story'" [loading]="title === null">
+    <app-hero-base [title]="title" [titleLink]="link" [subtitle]="subtitle" mediaType="movie" [posterUrl]="'/p.jpg'" [rating]="7.5" [metaParts]="['1999', '136min']" [overview]="'A story'" [loading]="title === null">
       <p heroMeta id="meta">tagline</p>
       <p heroTags id="tags">genres</p>
       @if (action) { <button heroActions id="act">Add</button> }
@@ -47,7 +47,6 @@ describe('HeroBaseComponent', () => {
     expect(el.textContent).toContain('Original');
     expect(el.textContent).toContain('7.5');
     expect(el.textContent).toContain('136min');
-    expect(el.querySelector('.badge')?.textContent).toBe('Movie');
     expect(el.textContent).toContain('A story');
     for (const id of ['meta', 'tags', 'status', 'body']) expect(el.querySelector('#' + id)).not.toBeNull();
     expect(el.querySelector('[data-hero-actions] #act')).not.toBeNull();

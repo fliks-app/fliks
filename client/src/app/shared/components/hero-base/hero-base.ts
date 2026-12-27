@@ -8,13 +8,12 @@ import { NavbarService } from '../../../core/services/navbar.service';
 import { MD_BREAKPOINT_QUERY, mediaQuerySignal } from '../../../core/utils/viewport';
 import { SpoilerDirective } from '../../directives/spoiler.directive';
 import { TvRowDirective } from '../../directives/tv-row.directive';
-import { HeroMetaRowComponent, type HeroChip } from './hero-meta-row';
+import { HeroMetaRowComponent } from './hero-meta-row';
 import { HeroPosterComponent } from '../hero-poster/hero-poster';
 import { MobileFanartHeroComponent } from '../mobile-fanart-hero';
 import { SynopsisComponent } from '../synopsis/synopsis';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 
-export type { HeroChip };
 
 /** The desktop tree from `md` up, and always on a TV (`tv:` in CSS); the mobile one otherwise. Call from an injection context. */
 export function heroDesktopLayout() {
@@ -57,7 +56,6 @@ export class HeroBaseComponent {
   readonly rating = input<number | null>(null);
   /** The plain-text facts of the meta row (year, runtime, status...). */
   readonly metaParts = input<string[]>([]);
-  readonly chips = input<HeroChip[]>([]);
   readonly overview = input<string | null>(null);
   readonly overviewMasked = input(false);
   /** Closer to the facts above than the default gap, when a line sits between them and the buttons. */

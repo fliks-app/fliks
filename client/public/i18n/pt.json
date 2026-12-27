@@ -1498,7 +1498,6 @@
     "profiles_save_error": "Não foi possível guardar os perfis.",
     "monitor": "Monitorizar",
     "unmonitor": "Deixar de monitorizar",
-    "unmonitored": "Não monitorizado",
     "unmonitored_f": "Não monitorizada",
     "delete_file": "Eliminar o ficheiro",
     "delete_from_library": "Eliminar da biblioteca",
@@ -1692,8 +1691,6 @@
       "order": "Preterida: empate, ordenada depois",
       "other": "Preterida"
     },
-    "monitored_partial": "Monitorizado em parte",
-    "monitored_partial_f": "Monitorizada em parte",
     "monitoring": "Monitorização",
     "monitoring_custom": "Monitorização personalizada",
     "monitor_series_all": "Série inteira",
