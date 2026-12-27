@@ -1,7 +1,7 @@
 @let r = row();
 @let end = r.bar === null ? 'sm:col-end-4' : 'sm:col-end-3';
 <div>
-  <!-- A small screen gives the state its own full line under the label and the buttons. -->
+  <!-- A small screen gives the state, the bar and the button a full line each. -->
   <div class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,20rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-3">
     @for (state of [r.view.state]; track state) {
       <svg [lucideIcon]="icon(r.view.icon)" [class]="'acquisition-state col-start-1 row-start-1 size-5 ' + toneText[r.view.tone] + (r.view.spin ? ' animate-spin' : '')" aria-hidden="true"></svg>
@@ -30,7 +30,7 @@
       </div>
     }
     @if (r.actions.length) {
-      <app-acquisition-actions [class.max-sm:contents]="r.own" class="relative z-1 col-start-3 row-start-1 sm:col-start-4 sm:row-span-2" [actions]="r.actions" [target]="r.target" [quiet]="quiet()" [stacked]="!!r.own" (act)="act.emit($event)" />
+      <app-acquisition-actions class="max-sm:contents sm:col-start-4 sm:row-start-1 sm:row-span-2" [actions]="r.actions" [target]="r.target" [quiet]="quiet()" [stacked]="true" (act)="act.emit($event)" />
     }
   </div>
 </div>

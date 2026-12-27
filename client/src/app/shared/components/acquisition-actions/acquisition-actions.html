@@ -8,13 +8,13 @@
 
 <div appTvRow class="flex flex-wrap items-center justify-end gap-2" [class.max-sm:contents]="stacked()">
   @for (a of shown(); track a.id) {
-    <button type="button" class="btn btn-sm gap-1.5" [class.btn-primary]="a.lead" [class]="stacked() ? 'max-sm:col-span-full max-sm:row-start-4 max-sm:mt-3' : ''" [disabled]="runner.busy(a, target())" (click)="runner.run(a, target())">
+    <button type="button" class="btn btn-sm gap-1.5 relative z-1 max-sm:col-span-full max-sm:row-start-4" [class.max-sm:mt-3]="stacked()" [class.btn-primary]="a.lead" [disabled]="runner.busy(a, target())" (click)="runner.run(a, target())">
       <ng-container [ngTemplateOutlet]="glyph" [ngTemplateOutletContext]="{ $implicit: a }" />
       {{ label(a) }}
     </button>
   }
   @if (menu().length) {
-    <button #more type="button" class="btn btn-sm btn-ghost btn-square" [class]="stacked() ? 'max-sm:col-start-3 max-sm:row-start-1' : ''" aria-haspopup="menu" [attr.aria-label]="'common.more' | translate" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(true)">
+    <button #more type="button" class="btn btn-sm btn-ghost btn-square relative z-1 max-sm:col-start-3 max-sm:row-start-1" aria-haspopup="menu" [attr.aria-label]="'common.more' | translate" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(true)">
       <svg [lucideIcon]="moreIcon" class="size-5" aria-hidden="true"></svg>
     </button>
     <app-popover-menu [open]="menuOpen()" [anchor]="more" (closed)="menuOpen.set(false)">

@@ -9,7 +9,7 @@ export interface AcquisitionRow {
   key: string;
   label: string;
   text: string;
-  /** The unit its page is about: the state is the label, and a phone gives the button its own line. */
+  /** The unit its page is about: the state is the label. */
   own?: boolean;
   /** Tone and icon of the line. */
   view: AcquisitionView;

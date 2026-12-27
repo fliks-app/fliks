@@ -8,7 +8,7 @@ import { TvRowDirective } from '../../directives/tv-row.directive';
 import { PopoverMenuComponent } from '../popover-menu';
 import type { AcquisitionAction, AcquisitionActionId } from '../../utils/acquisition-status';
 
-/** The buttons of an acquisition state, right-aligned: the one the viewer is waited on for, the others in a menu. */
+/** The buttons of an acquisition state: the one the viewer is waited on for, the others in a menu. */
 @Component({
   selector: 'app-acquisition-actions',
   imports: [LucideDynamicIcon, NgTemplateOutlet, PopoverMenuComponent, TranslatePipe, TvRowDirective],
@@ -24,7 +24,7 @@ export class AcquisitionActionsComponent {
   readonly target = input.required<AcquisitionFacts>();
   /** Nothing waits on the viewer: every action is in the menu. */
   readonly quiet = input(false);
-  /** In a phone's grid of three columns, the button takes its own last line and the menu stays on the first. */
+  /** On a phone they are cells of the row's grid: the menu on the first line, the button on the last. */
   readonly stacked = input(false);
   /** A button the page runs itself. */
   readonly act = output<{ id: AcquisitionActionId }>();
