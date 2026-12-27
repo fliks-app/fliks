@@ -24,6 +24,7 @@ enum HomeSectionType: String {
     case receivedRecommendations = "received-recommendations"
     case libraries
     case continueWatching = "continue-watching"
+    case queue
     case recommendations
     case likes
     case recentlyAdded = "recently-added"
@@ -52,7 +53,7 @@ struct ResolvedHomeSection: Identifiable {
     private static let storageKey = "home.settings"
     private static let libraryRecentPrefix = "library-recent:"
     private static let builtinOrder = [
-        "hero-carousel", "watch-parties", "received-recommendations", "libraries", "continue-watching",
+        "hero-carousel", "watch-parties", "received-recommendations", "libraries", "continue-watching", "queue",
         "recommendations", "likes", "recently-added", "playlists", "coming-soon",
     ]
     private static let defaultSettings = HomeSettings(
@@ -100,8 +101,11 @@ struct ResolvedHomeSection: Identifiable {
     /// built-ins (default visible) in their canonical position, add one
     /// zone per library (default hidden — opt-in), and drop entries for
     /// libraries that no longer exist.
-    func resolve(libraries: [Library], requestsAllowed: Bool, partiesSupported: Bool) -> [ResolvedHomeSection] {
-        let builtins = Self.builtinOrder.filter { partiesSupported || $0 != "watch-parties" }
+    func resolve(libraries: [Library], requestsAllowed: Bool, partiesSupported: Bool,
+                 queueSupported: Bool) -> [ResolvedHomeSection] {
+        let builtins = Self.builtinOrder.filter {
+            (partiesSupported || $0 != "watch-parties") && (queueSupported || $0 != "queue")
+        }
         let libName = Dictionary(uniqueKeysWithValues: libraries.map { ($0.id, $0.name) })
         var available = Set(builtins)
         if requestsAllowed { available.insert("requests-recent") }
@@ -126,6 +130,11 @@ struct ResolvedHomeSection: Identifiable {
         if !seen.contains("hero-carousel") {
             merged.insert(HomeSectionPref(key: "hero-carousel", visible: true), at: 0)
             seen.insert("hero-carousel")
+        }
+        // A saved layout predating the queue gets it where the default has it.
+        if queueSupported, !seen.contains("queue"), let at = merged.firstIndex(where: { $0.key == "continue-watching" }) {
+            merged.insert(HomeSectionPref(key: "queue", visible: true), at: at + 1)
+            seen.insert("queue")
         }
         for key in builtins where !seen.contains(key) {
             merged.append(HomeSectionPref(key: key, visible: true))

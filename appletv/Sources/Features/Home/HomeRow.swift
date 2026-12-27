@@ -66,6 +66,7 @@ struct HomeRow: View {
     var onSelectLibrary: (Int) -> Void
     var onSelectPlaylist: (Int) -> Void
     var onSelectParty: (Int) -> Void
+    var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     /// The carousel's titles leave the recommendations row so the two never repeat.
     var featuredIds: Set<Int> = []
 
@@ -83,6 +84,8 @@ struct HomeRow: View {
             LibrariesRow(state: librariesState, onRetry: onRetryLibraries, onSelect: onSelectLibrary)
         case .continueWatching:
             ContinueWatchingRow(onSelect: onSelectMedia, onSelectEpisode: onSelectEpisode)
+        case .queue:
+            QueueRow(onOpen: onSelectPlaylist, onPlay: onPlay)
         case .recommendations:
             RecommendationsRow(onSelect: onSelectMedia, excluded: featuredIds)
         case .likes:
@@ -208,7 +211,7 @@ private struct ContinueWatchingRow: View {
             MediaCard(imagePath: item.stillUrl ?? item.fanartUrl ?? item.posterUrl,
                       title: item.mediaTitle, subtitle: item.episodeLabel, portrait: false,
                       progressPercent: item.progressPercent, backdropPath: item.fanartUrl,
-                      mediaId: item.mediaId, episodeId: item.episodeId) {
+                      mediaId: item.mediaId, episodeId: item.episodeId, kind: item.mediaType) {
                 // An episode in progress opens on its own page, ready to resume.
                 if let episodeId = item.episodeId { onSelectEpisode(item.mediaId, episodeId) } else { onSelect(item.mediaId) }
             }
@@ -226,6 +229,33 @@ private struct ContinueWatchingRow: View {
     }
 }
 
+// MARK: - Queue
+
+/// Absent while the queue is empty; `HomeView` reads it.
+private struct QueueRow: View {
+    var onOpen: (Int) -> Void
+    var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
+
+    var body: some View {
+        let queue = WatchQueueStore.shared
+        if let playlistId = queue.playlistId, !queue.rows.isEmpty {
+            Rail(title: tr("queue.title"), items: queue.rows, onTitle: { onOpen(playlistId) }) { row in
+                MediaCard(imagePath: row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl,
+                          title: row.media.title, subtitle: row.episodeCode, portrait: false,
+                          progressPercent: row.progressPercent, backdropPath: row.media.fanartUrl,
+                          mediaId: row.media.id, episodeId: row.episode?.id, queueRow: row.itemId) {
+                    Task {
+                        guard let fileId = await queue.fileId(of: row) else {
+                            return NotificationToastService.shared.show(tr("player.next_unavailable"))
+                        }
+                        onPlay(fileId, row.media.id, row.episode?.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Recommendations
 
 private struct RecommendationsRow: View {
@@ -239,7 +269,7 @@ private struct RecommendationsRow: View {
         ZoneRow(title: tr("home.recommendations"), state: shown, onRetry: { Task { await load() } }) { rec in
             MediaCard(imagePath: rec.media.posterUrl, title: rec.media.title,
                       subtitle: rec.media.year.map(String.init), backdropPath: rec.media.fanartUrl,
-                      mediaId: rec.media.id, missing: !rec.media.available) {
+                      mediaId: rec.media.id, kind: rec.media.type, missing: !rec.media.available) {
                 onSelect(rec.media.id)
             }
         }
@@ -307,7 +337,7 @@ private struct RecentlyAddedRow: View {
     var body: some View {
         ZoneRow(title: title, state: state, onRetry: { Task { await load() } }) { m in
             MediaCard(imagePath: m.posterUrl, title: m.title, subtitle: m.year.map(String.init),
-                      backdropPath: m.fanartUrl, mediaId: m.id, missing: m.isMissing) {
+                      backdropPath: m.fanartUrl, mediaId: m.id, kind: m.type, missing: m.isMissing) {
                 onSelect(m.id)
             }
         }
@@ -336,7 +366,7 @@ private struct PlaylistsRow: View {
         ZoneRow(title: tr("home.playlists"), state: state, onRetry: { Task { await load() } }) { p in
             // ponytail: the first poster stands in for Angular's 4-up mosaic
             // card; swap in a real mosaic if a single poster reads as too thin.
-            MediaCard(imagePath: p.posters.first, title: p.name, subtitle: String(p.itemCount)) {
+            MediaCard(imagePath: p.posters.first, title: p.displayName, subtitle: String(p.itemCount)) {
                 onSelect(p.id)
             }
         }

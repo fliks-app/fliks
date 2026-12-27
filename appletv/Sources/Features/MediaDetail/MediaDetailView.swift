@@ -147,6 +147,8 @@ struct MediaDetailView: View {
                     }
                 }
 
+                if target != nil, media.type.isQueueable { QueueButton(mediaId: mediaId) }
+
                 IconAction(systemImage: "text.badge.plus", label: tr("playlists.add_to_playlist_title")) {
                     playlistPicker.open(mediaId: mediaId)
                 }

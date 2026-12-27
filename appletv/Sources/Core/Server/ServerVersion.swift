@@ -17,9 +17,11 @@ import Foundation
     }
 
     /// A `-dev` server runs the newest code; an unknown version supports nothing new.
-    func supports(_ since: String) -> Bool {
+    func supports(_ since: String) -> Bool { Self.supports(value, since: since) }
+
+    nonisolated static func supports(_ value: String?, since: String) -> Bool {
         guard let value else { return false }
-        return value.hasSuffix("-dev") || !Self.isNewer(since, than: value)
+        return value.hasSuffix("-dev") || !isNewer(since, than: value)
     }
 
     /// Numeric x.y.z compare, pre-release and build suffix dropped.
