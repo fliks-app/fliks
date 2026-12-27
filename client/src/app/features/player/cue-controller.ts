@@ -17,7 +17,8 @@ export interface CueHost {
   upNext(): QueueItem | null;
   /** The next item starts on its own when the end card's countdown runs out. */
   autoplay(): boolean;
-  playNext(): void;
+  /** `auto` when the countdown ran out. */
+  playNext(auto: boolean): void;
   /** The viewer is on the controls bar or on the cue itself. */
   engaged(): boolean;
   hasEngine(): boolean;
@@ -54,7 +55,7 @@ export class CueController {
 
   private readonly nextEpisodeCue = new PausableTimeout(() => {
     this.nextEpisodeVisible.set(false);
-    if (untracked(this.nextCountdownMs) !== null) this.host.playNext();
+    if (untracked(this.nextCountdownMs) !== null) this.host.playNext(true);
   });
   private nextEpisodeCueArmed = false;
 

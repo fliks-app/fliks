@@ -124,6 +124,20 @@ export class PlaybackSession {
     return kind ? (playsInAudioPlayer(kind) ? 'audio' : 'video') : null;
   });
 
+  /** A video plays: in the open player, on the Cast receiver, or on the remote or observed device. */
+  readonly videoPlaying = computed(() => {
+    if (this.fullPlayer.open() === 'video') return true;
+    if (this.kind() === 'cast') return !!this.playing();
+    if (this.kind() === 'local' && !this.injector.get(RemotePlaybackTarget).isObserving()) {
+      // Not observed while this device plays outside the shared session, yet Play would replace it there.
+      const sync = this.sync();
+      const held = sync.session();
+      return !!held && !!sync.observableOwner() && !sync.isAudio(held) && !sync.isReading(held);
+    }
+    const media = this.remoteSvc().targetState()?.mediaType;
+    return !!media && !playsInAudioPlayer(media);
+  });
+
   /** What the open video route on another device does once that device moves on: `audio` hands over to the audio player,
    *  `none` closes; null follows the item. */
   readonly viewEnd = computed<'audio' | 'none' | null>(() => {
@@ -261,8 +275,15 @@ export class PlaybackSession {
   stop(): void {
     const o = this.output();
     const local = this.local();
-    if (o && o !== local) o.disconnect();
+    if (o && o !== local) this.end(o);
     local?.disconnect();
+  }
+
+  /** The viewer ends what plays on `o`; a move to another device leaves it through {@link leave}. */
+  end(o: PlaybackOutput): void {
+    // An open player takes the title back with its context; with none, the Cast was the playback.
+    if (o === this.injector.get(CastPlaybackTarget) && !this.local()) this.injector.get(PlaybackQueueService).playerClosed();
+    o.disconnect();
   }
 
   private takeBackOnAttach = false;
@@ -438,7 +459,7 @@ export class PlaybackSession {
     if (party.drives()) query['party'] = party.party()!.id;
     // The route drops a playlist it is not named.
     const queue = this.injector.get(PlaybackQueueService);
-    if (queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
+    if (this.kind() === 'cast' && queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
     void this.router().navigate(['/watch', target.fileId], { queryParams: query });
   }
 

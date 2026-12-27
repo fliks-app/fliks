@@ -279,7 +279,7 @@ async function createHarness(opts: {
           engineTraits: () => ENGINE_TRAITS[EngineKind.WEB],
         },
       },
-      { provide: SseService, useValue: { connectionId: () => null, on: () => EMPTY, connected: () => false, targetId: () => null, partyEvents: new Subject(), likeEvents: new Subject() } },
+      { provide: SseService, useValue: { connectionId: () => null, on: () => EMPTY, stopped: EMPTY, connected: () => false, targetId: () => null, partyEvents: new Subject(), likeEvents: new Subject() } },
       {
         provide: RemoteService,
         useValue: {
