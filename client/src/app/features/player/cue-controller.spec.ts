@@ -6,12 +6,14 @@ import type { QueueItem } from '../../core/services/playback-queue.service';
 function setup(autoplay = true) {
   const time = signal(0);
   const engaged = signal(false);
+  const videoStarted = signal(true);
   const playNext = vi.fn();
   const host = {
     edl: { commercialCue: signal(null) },
     chrome: { resetHideTimer: vi.fn() },
     preRollActive: () => false,
-    introMarker: () => ({ startSeconds: 10, endSeconds: 70 }),
+    videoStarted,
+    introMarker: () => ({ startSeconds: 0, endSeconds: 70 }),
     outroMarker: () => ({ startSeconds: 1000, endSeconds: 1100 }),
     currentTime: time,
     upNext: () => ({ mediaId: 1, title: 'Next' }) as QueueItem,
@@ -26,7 +28,7 @@ function setup(autoplay = true) {
     time.set(1010);
     cues.syncNextEpisodeCue();
   };
-  return { cues, time, engaged, playNext, enterOutro };
+  return { cues, time, engaged, videoStarted, playNext, enterOutro };
 }
 
 describe('CueController', () => {
@@ -40,6 +42,15 @@ describe('CueController', () => {
     time.set(68);
     expect(cues.inIntroRange()).toBe(true);
     time.set(71);
+    expect(cues.inIntroRange()).toBe(false);
+  });
+
+  it('shows no skip cue before the first frame of a resume past the intro', () => {
+    const { cues, time, videoStarted } = setup();
+    videoStarted.set(false);
+    expect(cues.inIntroRange()).toBe(false);
+    time.set(600);
+    videoStarted.set(true);
     expect(cues.inIntroRange()).toBe(false);
   });
 

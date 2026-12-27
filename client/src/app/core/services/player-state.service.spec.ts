@@ -33,7 +33,7 @@ function setup() {
   const { engine, fire } = fakeEngine();
   service.bindEngine(engine);
   const state = (s: EngineState) => fire('stateChanged', { state: s });
-  return { service, state, fire };
+  return { service, engine, state, fire };
 }
 
 /** The spinner as the player composes it from this service. */
@@ -306,5 +306,14 @@ describe('PlayerStateService end of stream', () => {
     expect(service.ended()).toBe(true);
     state('playing');
     expect(service.ended()).toBe(false);
+  });
+});
+
+describe('PlayerStateService position', () => {
+  it('reads the engine clock on the first frame, before any time update', () => {
+    const { service, engine, fire } = setup();
+    (engine as { currentTime: number }).currentTime = 600;
+    fire('firstFrame', undefined);
+    expect(service.currentTime()).toBe(600);
   });
 });
