@@ -4957,7 +4957,9 @@
     "plugin_unavailable": "Il plugin non ha risposto. Verifica che sia in esecuzione in Impostazioni › Plugin.",
     "unknown": "Errore {{code}}",
     "playback_node_unavailable": "Nessun nodo di riproduzione è disponibile al momento. Riprova tra un minuto.",
-    "video_conversion_off": "Questo server non può convertire questo video."
+    "video_conversion_off": "Questo server non può convertire questo video.",
+    "playlist_queue_readonly": "La coda non si può modificare così",
+    "playlist_queue_kind": "Solo film ed episodi"
   },
   "media_card": {
     "type_movie": "Film",
@@ -7980,5 +7982,13 @@
       "server": "Il server del box non si è avviato",
       "other": "L’aggiornamento non è riuscito"
     }
+  },
+  "queue": {
+    "add": "Aggiungi alla coda",
+    "added": "Aggiunto alla coda",
+    "already": "Già in coda",
+    "title": "Coda",
+    "remove": "Rimuovi dalla coda",
+    "clear": "Svuota la coda"
   }
 }

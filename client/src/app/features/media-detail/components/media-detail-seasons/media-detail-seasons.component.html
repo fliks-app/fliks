@@ -254,6 +254,12 @@
             <span class="flex-1">{{ 'downloads.download_season' | translate }}</span>
           </button>
         }
+        @if (watchQueue.offered() && hasFiles(selSeason)) {
+          <button type="button" class="dropdown-item text-white" (click)="addSeasonToQueue(selSeason)" data-testid="season-add-to-queue">
+            <svg [lucideIcon]="icons.ListEnd" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'queue.add' | translate }}</span>
+          </button>
+        }
         <button
           type="button"
           class="dropdown-item text-white"

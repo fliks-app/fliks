@@ -4957,7 +4957,9 @@
     "plugin_unavailable": "O plugin não respondeu. Verifica se está em execução em Definições › Plugins.",
     "unknown": "Erro {{code}}",
     "playback_node_unavailable": "Nenhum nó de reprodução está disponível neste momento. Tente novamente dentro de um minuto.",
-    "video_conversion_off": "Este servidor não consegue converter este vídeo."
+    "video_conversion_off": "Este servidor não consegue converter este vídeo.",
+    "playlist_queue_readonly": "A fila não pode ser alterada assim",
+    "playlist_queue_kind": "Apenas filmes e episódios"
   },
   "media_card": {
     "type_movie": "Filme",
@@ -7980,5 +7982,13 @@
       "server": "O servidor da box não arrancou",
       "other": "A atualização não funcionou"
     }
+  },
+  "queue": {
+    "add": "Adicionar à fila",
+    "added": "Adicionado à fila",
+    "already": "Já está na fila",
+    "title": "Fila",
+    "remove": "Remover da fila",
+    "clear": "Limpar a fila"
   }
 }

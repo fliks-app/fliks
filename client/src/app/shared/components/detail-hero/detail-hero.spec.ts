@@ -15,6 +15,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { BrowserDeviceProfileService } from '../../../core/services/browser-device-profile.service';
 import { MediaAdminService } from '../../../core/services/media-admin.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 import { RecommendService } from '../../../core/services/recommend.service';
 import { PartyApiService } from '../../../core/services/api/party-api.service';
 import { OfflinePlaybackSyncService } from '../../../core/services/offline-playback-sync.service';
@@ -195,6 +196,7 @@ async function createFixture(
       { provide: MediaAdminService, useValue: {} },
       { provide: BrowserDeviceProfileService, useValue: { playableAudioCodecs: () => [], maxAudioChannels: () => 2 } },
       { provide: AddToPlaylistService, useValue: { open: vi.fn() } },
+      { provide: WatchQueueService, useValue: { offered: () => false, add: vi.fn() } },
       { provide: DownloadManagerService, useValue: { rate: () => null } },
       { provide: DownloadActionsService, useValue: { retrying: () => new Set(), run: async () => {} } },
       { provide: RecommendService, useValue: { open: vi.fn() } },
@@ -1075,6 +1077,7 @@ describe('DetailHeroComponent - a title with no video', () => {
     provideHttpClientTesting(),
     provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
     { provide: AuthService, useValue: { user: () => null, hasPermission: () => hasPerm, sharingDisabled: () => false } },
+    { provide: WatchQueueService, useValue: { offered: () => false } },
     ...extra,
   ];
 
@@ -1164,6 +1167,25 @@ describe('DetailHeroComponent - a title with no video', () => {
     openMenu(fixture);
     const rows = register.mock.calls[0][0].actions.flatMap((a: { children?: unknown[] }) => [a, ...(a.children ?? [])]);
     expect(rows.some((r: { labelKey?: string }) => r.labelKey === 'media_detail.refresh_metadata')).toBe(true);
+  });
+
+  it('queues the episode on screen from its menu', () => {
+    const add = vi.fn();
+    const register = vi.fn();
+    const fixture = hero('series', [
+      { provide: CardActionsService, useValue: { register, show: vi.fn() } },
+      { provide: WatchQueueService, useValue: { offered: () => true, add } },
+      { provide: PlayableMediaService, useValue: { loadWatchedState: async () => false } },
+      { provide: StreamingApiService, useValue: { getPlaybackState: async () => null } },
+      { provide: OfflinePlaybackSyncService, useValue: { queuedPositionFor: () => null } },
+    ]);
+    fixture.componentRef.setInput('episodeId', 42);
+    fixture.componentRef.setInput('selectedFileId', 9);
+    fixture.detectChanges();
+    openMenu(fixture);
+    const rows = register.mock.calls[0][0].actions as { labelKey?: string; run: () => void }[];
+    rows.find((r) => r.labelKey === 'queue.add')!.run();
+    expect(add).toHaveBeenCalledWith({ episodeId: 42 });
   });
 
   it('emits the like toggle and opens the playlist dialog on the episode on screen', () => {

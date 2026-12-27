@@ -24,6 +24,7 @@ import { PosterMosaicComponent } from '../poster-mosaic/poster-mosaic';
 import { imageUrlWithSize } from '../../../core/pipes/resolve-url.pipe';
 import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../core/services/watch-queue.service';
 import { RecommendService } from '../../../core/services/recommend.service';
 import { TvService } from '../../../core/services/tv.service';
 import { ServerVersionService } from '../../../core/services/server-version.service';
@@ -115,6 +116,7 @@ export class MediaCardComponent {
   private readonly serverVersion = inject(ServerVersionService);
   private readonly cardActionsService = inject(CardActionsService);
   private readonly addToPlaylist = inject(AddToPlaylistService);
+  private readonly watchQueue = inject(WatchQueueService);
   private readonly mediaApi = inject(MediaService);
   private readonly injector = inject(Injector);
   private readonly toast = inject(ToastService);
@@ -656,6 +658,9 @@ export class MediaCardComponent {
     },
     'core.open': () => !!this._link(),
     'core.add_to_playlist': () => this.media()?.id != null || this.playlistMediaId() != null || this.playlistEpisodeId() != null,
+    'core.add_to_queue': () => this.media()?.id != null && this.watchQueue.offered(),
+    'core.add_series_to_queue': () => this.media()?.id != null && this._playable() && this.watchQueue.offered(),
+    'core.add_episode_to_queue': () => this.watchQueue.offered(),
     'core.recommend': () => {
       const mediaId = this.media()?.id ?? this.playlistMediaId();
       return mediaId != null && !this.auth.sharingDisabled();
@@ -667,6 +672,12 @@ export class MediaCardComponent {
     'core.identify': () => this.media()?.id != null && !this.bookInfo(),
     'core.refresh_metadata': () => this.media()?.id != null,
   };
+
+  /** What a list or the queue takes from this card: its episode, else its title. */
+  private listTarget() {
+    const episodeId = this.playlistEpisodeId();
+    return episodeId != null ? { episodeId } : { mediaId: (this.media()?.id ?? this.playlistMediaId())! };
+  }
 
   /** `media.actions` ids a card serves; modal-backed ones navigate to detail with the action armed.
    * A null id resolves to nothing and is dropped (fail-closed). */
@@ -705,11 +716,8 @@ export class MediaCardComponent {
         () => undefined, // the interceptor surfaces the failure
       );
     },
-    'media.add-to-playlist': () => {
-      const episodeId = this.playlistEpisodeId();
-      const mediaId = this.media()?.id ?? this.playlistMediaId();
-      this.addToPlaylist.open(episodeId != null ? { episodeId } : { mediaId: mediaId! });
-    },
+    'media.add-to-playlist': () => this.addToPlaylist.open(this.listTarget()),
+    'media.add-to-queue': () => void this.watchQueue.add(this.listTarget()),
     'media.recommend': () => {
       const mediaId = this.media()?.id ?? this.playlistMediaId();
       this.recommend.open({ mediaId: mediaId!, episodeId: this.playlistEpisodeId() ?? undefined });
