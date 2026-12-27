@@ -425,10 +425,23 @@ impl Hub {
     }
 
     pub fn emit_to_user(&self, user: i32, ev: SseEvent) {
+        if matches!(ev, SseEvent::PlaylistChanged { .. }) {
+            self.queue_for_polled(user, &ev);
+        }
         let widened = ev.is_household_scoped().then(|| ev.clone());
         self.send(Aud::Users(&[user]), Out::sse(ev));
         if let Some(ev) = widened {
             self.fan_out(&ev, user);
+        }
+    }
+
+    /// One waiting copy per polled target of `user`, in half the queue so commands keep room.
+    fn queue_for_polled(&self, user: i32, ev: &SseEvent) {
+        for ((owner, connection_id), p) in &mut self.lock().polled {
+            let room = p.queue.len() < POLLED_QUEUE_MAX / 2;
+            if *owner == user && room && !p.queue.contains(ev) {
+                p.push(connection_id, ev.clone());
+            }
         }
     }
 
@@ -462,19 +475,7 @@ impl Hub {
     pub fn emit_to_connection(&self, owner: i32, connection_id: &str, ev: SseEvent) -> bool {
         let mut g = self.lock();
         if let Some(p) = g.polled.get_mut(&(owner, connection_id.to_owned())) {
-            if p.queue.len() >= POLLED_QUEUE_MAX {
-                tracing::warn!(
-                    "Dropped {}: queue full for polled target {}",
-                    name(&ev),
-                    connection_id
-                );
-                return false;
-            }
-            p.queue.push(ev);
-            if let Some(w) = &p.waiter {
-                w.notify.notify_one();
-            }
-            return true;
+            return p.push(connection_id, ev);
         }
         if !g.conns.get(connection_id).is_some_and(|c| c.user == owner) {
             tracing::warn!(
@@ -1161,6 +1162,24 @@ fn take_parked(inner: &mut Inner, key: &(i32, String)) -> Vec<SseEvent> {
     live.into_iter().map(|p| p.event).collect()
 }
 
+impl Polled {
+    /// Queues and wakes a held `commands` request; false when the queue is full.
+    fn push(&mut self, connection_id: &str, ev: SseEvent) -> bool {
+        if self.queue.len() >= POLLED_QUEUE_MAX {
+            tracing::warn!(
+                "Dropped {}: queue full for polled target {connection_id}",
+                name(&ev)
+            );
+            return false;
+        }
+        self.queue.push(ev);
+        if let Some(w) = &self.waiter {
+            w.notify.notify_one();
+        }
+        true
+    }
+}
+
 fn drain(p: &mut Polled) -> Vec<SseEvent> {
     p.last_poll = Instant::now();
     let now = now_ms();
@@ -1468,6 +1487,39 @@ mod tests {
         assert!(hub.collect(Some(1), later).is_empty());
         assert_eq!(got(&mut watcher), [CHANGED]);
         assert!(hub.drain_commands(1, "tv#native").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_playlist_change_reaches_the_owners_polled_targets_once() {
+        let hub = Hub::new();
+        hub.register_polled_target(1, at("tv#native"), None);
+        hub.register_polled_target(2, at("tv#native"), None);
+        let changed = |playlist_id| SseEvent::PlaylistChanged { playlist_id };
+        let held = tokio::spawn({
+            let hub = hub.clone();
+            async move {
+                let wait = Duration::from_secs(15);
+                hub.wait_commands(1, None, "tv#native", wait).await
+            }
+        });
+        tokio::task::yield_now().await;
+        hub.emit_to_user(1, changed(7));
+        let woken = tokio::time::timeout(Duration::from_secs(1), held).await;
+        assert_eq!(woken.unwrap().unwrap().unwrap(), [changed(7)]);
+        for id in [7, 8, 7] {
+            hub.emit_to_user(1, changed(id));
+        }
+        assert_eq!(
+            hub.drain_commands(1, "tv#native").unwrap(),
+            [changed(7), changed(8)]
+        );
+        assert!(hub.drain_commands(2, "tv#native").unwrap().is_empty());
+        for id in 0..POLLED_QUEUE_MAX as i32 {
+            hub.emit_to_user(1, changed(id));
+        }
+        assert!(hub.emit_to_connection(1, "polled:tv#native", SseEvent::QueueUpdated {}));
+        let held = hub.drain_commands(1, "tv#native").unwrap();
+        assert_eq!(held.len(), POLLED_QUEUE_MAX / 2 + 1);
     }
 
     #[test]
