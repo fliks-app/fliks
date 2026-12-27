@@ -137,7 +137,7 @@ pub struct SearchGuard {
 }
 
 impl SearchGuard {
-    /// Lists the search of `unit` (`group`, `item` ids and the numbers a series' unit carries) and pushes it.
+    /// Lists the search of a unit (`group`, `item` ids and the numbers a series' unit carries) and pushes it.
     pub async fn begin(
         st: &AppState,
         media: i32,
@@ -146,9 +146,8 @@ impl SearchGuard {
         want: Option<DownloadWant>,
     ) -> Self {
         let id = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
-        let r#ref = format!("search:{}:{}", id(group), id(item));
         let d = Download {
-            r#ref: r#ref.clone(),
+            r#ref: format!("search:{}:{}", id(group), id(item)),
             season_number: season,
             episode_number: episode,
             item_ids: item.map(|i| vec![i64::from(i)]).unwrap_or_default(),
@@ -160,6 +159,12 @@ impl SearchGuard {
             queue_id: None,
             want,
         };
+        Self::list(st, media, d).await
+    }
+
+    /// Lists `d` as a running search until the guard is dropped.
+    pub async fn list(st: &AppState, media: i32, d: Download) -> Self {
+        let r#ref = d.r#ref.clone();
         st.plugins
             .searching
             .0

@@ -621,6 +621,75 @@ async fn a_replace_removes_only_the_row_it_names() {
     s.finish().await;
 }
 
+/// Blocklisting a transfer lists the search for another release before the row goes, and searches its unit once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_blocklisted_transfer_turns_into_a_search_with_no_gap() {
+    let Some((h, s, items)) = series("sweep_again", |_| {}).await else {
+        return;
+    };
+    queue_set(&h, A, 3, &["ep2"]).await;
+    sqlx::raw_sql("UPDATE acquisition_queue SET season = 1, episode = 2")
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    let row: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = 'ep2'"#)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    offer(&h, A, json!([])).await;
+    h.set(&format!("plugin.{A}.searched"), "").await;
+    let remove = async || {
+        let uri = format!("/api/acquisition/queue/{row}?blocklist=true");
+        h.call("DELETE", &uri, Some(&h.admin), None).await.0
+    };
+
+    // A removal its provider fails leaves no search behind.
+    h.set(&format!("plugin.{A}.qfail"), "1").await;
+    assert_eq!(remove().await, 502);
+    h.set(&format!("plugin.{A}.qfail"), "").await;
+    assert!(h.st.plugins.searching.media_ids().is_empty());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let mut rx = h.st.hub.subscribe();
+    let claim = h.st.plugins.sweeps.claims.lock(3).await;
+    assert_eq!(remove().await, 204);
+    queue_set(&h, A, 3, &[]).await;
+    drop(claim);
+    until("the search's end", Duration::from_secs(15), async || {
+        h.st.plugins.searching.media_ids().is_empty() && !searched(&h, A).await.is_empty()
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut told = vec![];
+    while let Ok(bus) = rx.try_recv() {
+        if let Bus::Sse(SseEvent::DownloadProgress { downloads, .. }) = &*bus {
+            told.push(downloads.clone());
+        }
+    }
+    let ours = |d: &fliks_server::events::event::Download| {
+        d.state == DownloadState::Searching
+            && d.queue_id == Some(row.into())
+            && (d.season_number, d.episode_number) == (Some(1), Some(2))
+    };
+    assert!(told[0].len() == 2 && told[0].iter().any(ours), "{told:?}");
+    let end = told.iter().position(|d| !d.iter().any(ours)).unwrap();
+    assert!(
+        told[end..]
+            .iter()
+            .flatten()
+            .all(|d| d.episode_number != Some(2)),
+        "{told:?}"
+    );
+    let asked = searched(&h, A).await;
+    assert_eq!(
+        asked.matches(&format!("{};", items[1])).count(),
+        1,
+        "{asked}"
+    );
+    h.finish().await;
+    s.finish().await;
+}
+
 /// A book with an ebook and an audiobook want, and an album of three wanted tracks and one unwanted, behind
 /// one provider of both kinds that removes queue rows.
 async fn book_and_album(tag: &str) -> Option<(H, Scratch)> {

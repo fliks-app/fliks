@@ -1,6 +1,8 @@
 //! `/api/acquisition/queue` and `/api/acquisition/history` (`plugins.md` rules 73-74).
 use super::journal::{self, Kind};
-use crate::events::DomainEvent;
+use super::sweep::{Ask, Outcome, Scope};
+use crate::events::Num;
+use crate::events::event::{Download, DownloadState};
 use crate::http::{
     AppError,
     auth::{ApiAuthed, Authed, Caller},
@@ -539,8 +541,13 @@ async fn act(
     let t = find(st, a, id, name).await?;
     let mut body = extra;
     body["ref"] = json!(t.r#ref);
-    call(st, &t, body.clone()).await?;
     let blocklist = body["blocklist"] == true;
+    // Listed before the row goes, so its unit is never told idle in between.
+    let again = match blocklist {
+        true => Some(Again::begin(st, id, t.media).await?),
+        false => None,
+    };
+    call(st, &t, body).await?;
     let kind = match (name, blocklist) {
         (_, true) => Some(Kind::Blocklisted),
         ("retry-import", _) => Some(Kind::RetryImport),
@@ -550,13 +557,91 @@ async fn act(
     if let Some(kind) = kind {
         journal::record_action(&st.db, id, kind).await;
     }
-    if blocklist {
-        st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
-            media_ids: vec![i64::from(t.media)],
-            reason: "blocklisted".into(),
-        });
+    if let Some(again) = again {
+        tokio::spawn(again.run(st.clone()));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The search for another release of a queue row's unit, listed in the progress of its media while it lives.
+struct Again {
+    media: i32,
+    targets: Vec<crate::plugins::runtime::fliks::plugin::types::Target>,
+    listed: crate::plugins::events::SearchGuard,
+}
+
+impl Again {
+    async fn begin(st: &AppState, id: i32, media: i32) -> Result<Self, AppError> {
+        type Unit = (
+            Option<i32>,
+            Option<i32>,
+            Option<Vec<i32>>,
+            Option<String>,
+            Option<String>,
+        );
+        let (season, episode, items, family, language): Unit = sqlx::query_as(
+            r#"SELECT season, episode, "itemIds", family, language FROM acquisition_queue WHERE id = $1"#,
+        )
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+        let items = items.unwrap_or_default();
+        let language = language.filter(|l| !l.is_empty());
+        let units = {
+            let mut conn = st.db.acquire().await?;
+            journal::units_of(&mut conn, media, season, episode, &items).await?
+        };
+        let wished = family
+            .as_deref()
+            .and_then(fliks_domain::media::family::Family::parse);
+        let mut targets = vec![];
+        for (group, item) in units {
+            let unit = (group.map(|n| n as u32), item.map(|n| n as u32));
+            match super::unit_targets(st, media, wished, language.clone(), unit).await {
+                Ok(t) => targets.extend(t),
+                Err(e) => tracing::warn!("acquisition: queue row {id} names no target: {e:?}"),
+            }
+        }
+        let search = Download {
+            r#ref: format!("search:queue:{id}"),
+            season_number: season.map(i64::from),
+            episode_number: episode.map(i64::from),
+            item_ids: items.into_iter().map(i64::from).collect(),
+            progress: Num(0.0),
+            dlspeed: Num(0.0),
+            eta: Num(0.0),
+            state: DownloadState::Searching,
+            size: None,
+            queue_id: Some(id.into()),
+            want: family.map(|f| (f, language.unwrap_or_default()).into()),
+        };
+        let listed = crate::plugins::events::SearchGuard::list(st, media, search).await;
+        Ok(Self {
+            media,
+            targets,
+            listed,
+        })
+    }
+
+    /// Asks for the unit as its user did, then for the rest of the media as any sweep.
+    async fn run(self, st: AppState) {
+        let ask = Ask {
+            manual: true,
+            ..Ask::default()
+        };
+        let mut settled = vec![];
+        for tg in self.targets {
+            match st.plugins.acquire_with(&tg, &ask).await {
+                // Left to the sweep, which tries again.
+                Outcome::Busy | Outcome::Error(_) => {}
+                _ => settled.push(tg),
+            }
+        }
+        drop(self.listed);
+        let rest = Scope::rest(&settled);
+        st.plugins
+            .request_scoped(&st, vec![(self.media as u32, rest)]);
+    }
 }
 
 /// Files and log lines of a report kept, so a provider cannot flood the client.

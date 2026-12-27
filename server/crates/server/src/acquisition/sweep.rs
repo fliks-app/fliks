@@ -36,6 +36,8 @@ pub enum Scope {
     #[default]
     All,
     Only(Vec<Pick>),
+    /// Every wanted target but these, asked for on their own.
+    Except(Vec<Pick>),
 }
 
 /// A unit as the core reads it: a video season and episode, a comic issue's kind and number, or an
@@ -126,10 +128,20 @@ impl Scope {
         }
     }
 
+    /// Every target of the media but `asked`.
+    pub(super) fn rest(asked: &[t::Target]) -> Self {
+        let mut picks = vec![];
+        for tg in asked {
+            match Self::target(tg) {
+                Self::Only(p) => picks.extend(p),
+                _ => return Self::Only(vec![]),
+            }
+        }
+        Self::Except(picks)
+    }
+
     fn merge(&mut self, other: Scope) {
         match (&mut *self, other) {
-            (Scope::All, _) => {}
-            (s, Scope::All) => *s = Scope::All,
             (Scope::Only(a), Scope::Only(b)) => {
                 for p in b {
                     if !a.contains(&p) {
@@ -137,6 +149,7 @@ impl Scope {
                     }
                 }
             }
+            (s, _) => *s = Scope::All,
         }
     }
 
@@ -144,6 +157,7 @@ impl Scope {
         match self {
             Scope::All => true,
             Scope::Only(picks) => picks.iter().any(|p| p.admits(tg)),
+            Scope::Except(picks) => !picks.iter().any(|p| p.admits(tg)),
         }
     }
 }
@@ -1101,6 +1115,16 @@ mod tests {
         let mut s = Scope::Only(vec![a.clone().unwrap()]);
         s.merge(Scope::Only(vec![a.unwrap()]));
         assert!(matches!(s, Scope::Only(p) if p.len() == 1));
+    }
+
+    #[test]
+    fn the_rest_of_a_media_leaves_out_what_was_just_searched() {
+        let ep = |n| target(t::Family::Video, Some(unit_ref(Some(1), Some(n), None)));
+        let mut s = Scope::rest(&[ep(2.0)]);
+        assert!(!s.admits(&ep(2.0)) && s.admits(&ep(3.0)));
+        // Another ask for the media brings the unit back.
+        s.merge(Scope::All);
+        assert!(s.admits(&ep(2.0)));
     }
 
     #[test]

@@ -145,20 +145,12 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         setting(&h, "qaction.remove").await.unwrap(),
         json!({"ref": "a", "blocklist": true})
     );
-    // A blocklisted removal searches again; a plain one does not.
-    let requested = |rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<DomainEvent>>| {
-        let mut out = vec![];
-        while let Ok(ev) = rx.try_recv() {
-            if let DomainEvent::MediaAcquisitionRequested { media_ids, reason } = &*ev {
-                out.push((media_ids.clone(), reason.clone()));
-            }
-        }
-        out
+    // The search that follows is the action's own: nothing else is asked for one.
+    let mut requested = || {
+        std::iter::from_fn(|| domain.try_recv().ok())
+            .any(|ev| matches!(&*ev, DomainEvent::MediaAcquisitionRequested { .. }))
     };
-    assert_eq!(
-        requested(&mut domain),
-        [(vec![i64::from(media)], "blocklisted".to_owned())]
-    );
+    assert!(!requested());
     let (st, _) = h
         .call(
             "DELETE",
@@ -168,7 +160,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 204);
-    assert!(requested(&mut domain).is_empty());
+    assert!(!requested());
     let (st, _) = h
         .call(
             "POST",

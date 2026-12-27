@@ -552,26 +552,8 @@ pub async fn grab_best(
         ),
     };
     let language = v["language"].as_str().map(str::to_owned);
-    let is_album: bool = sqlx::query_scalar("SELECT type = 'album' FROM media WHERE id = $1")
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
-    let targets = if is_album && num("itemId").is_none() && num("groupId").is_none() {
-        crate::acquisition::album_targets(&st.db, id).await?
-    } else {
-        crate::acquisition::context(
-            &st,
-            id as u32,
-            family,
-            language,
-            num("groupId"),
-            num("itemId"),
-        )
-        .await
-        .map_err(|e| AppError::bad_request(e.message))?
-        .into_iter()
-        .collect()
-    };
+    let unit = (num("groupId"), num("itemId"));
+    let targets = crate::acquisition::unit_targets(&st, id, family, language, unit).await?;
     if targets.is_empty() {
         return Err(AppError::not_found("nothing to acquire for this target"));
     }
