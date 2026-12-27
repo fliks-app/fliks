@@ -19,6 +19,7 @@ struct RootView: View {
     @State private var remote = RemoteControlService.shared
     @State private var toasts = NotificationToastService.shared
     @State private var path: [Route] = []
+    @State private var remoteLoads = 0
     /// A Top Shelf link waiting for the session to be restored.
     @State private var deepLink: DeepLink?
     @FocusState private var railFocus: String?
@@ -71,6 +72,7 @@ struct RootView: View {
             .onAppear {
                 ToastWindow.shared.install(service: toasts)
                 RemoteControlService.shared.onLoadRequested = { mediaFileId, mediaId, episodeId, startAt, startPaused, tracks in
+                    remoteLoads += 1
                     // Same "reset then push" the auth-state transition above uses -
                     // a remote `load` always replaces whatever is on screen.
                     path = []
@@ -270,6 +272,8 @@ struct RootView: View {
                                 startPaused: startPaused, launch: launch,
                                 onExit: { if !path.isEmpty { path.removeLast() } }
                             )
+                            // A player on top of the stack keeps its identity, and would not load the new file.
+                            .id(remoteLoads)
                             .onAppear { MusicPlayer.shared.stop() }
                         case .search:
                             SearchView(onSelectMedia: { path.append(Route.forMedia($0, $1)) },

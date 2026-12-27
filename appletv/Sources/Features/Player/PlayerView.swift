@@ -91,7 +91,6 @@ struct PlayerView: View {
             }
         }
         .task { await run() }
-        .onAppear { NotificationToastService.shared.onStreamReload = { coordinator.reloadStream(sessionId: $0) } }
         .onChange(of: coordinator.showSkipIntro || coordinator.showSkipCommercial) { _, showing in
             // The cue held the focus: give it back to the player's own controls.
             guard !showing else { return }
@@ -113,6 +112,8 @@ struct PlayerView: View {
 
     private func run() async {
         coordinator.onStopRequested = onExit
+        // Set here, not on appear: the player a remote load replaces clears it on its way out.
+        NotificationToastService.shared.onStreamReload = { coordinator.reloadStream(sessionId: $0) }
         let inParty = party.takeHandoff()
         partyBound = inParty
         do {
