@@ -45,6 +45,7 @@ import {
 } from '../../media-detail.utils';
 import { PlayableMediaService } from '../../../../core/services/playable-media.service';
 import { AddToPlaylistService } from '../../../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../../../core/services/watch-queue.service';
 import { TvService } from '../../../../core/services/tv.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { SpoilerService } from '../../../../core/services/spoiler.service';
@@ -93,6 +94,7 @@ export class MediaDetailSeasonsComponent {
   /** A title link stacks the episode page the same way its card does. */
   private readonly playableMedia = inject(PlayableMediaService);
   private readonly addToPlaylist = inject(AddToPlaylistService);
+  protected readonly watchQueue = inject(WatchQueueService);
   private readonly translate = inject(TranslateService);
   readonly tv = inject(TvService);
   /** Tailwind `lg`, where the season column stands beside the episodes. */
@@ -515,6 +517,10 @@ export class MediaDetailSeasonsComponent {
 
   addSeasonToPlaylist(season: Season) {
     this.addToPlaylist.open({ seasonId: season.id });
+  }
+
+  addSeasonToQueue(season: Season) {
+    void this.watchQueue.add({ seasonId: season.id });
   }
 
   isSeasonLiked(seasonId: number): boolean {

@@ -94,6 +94,35 @@ export const CORE_MEDIA_ACTIONS: readonly UiContribution[] = [
     when: ['surface:detail'],
     action: { kind: 'action', actionId: 'media.watch-together' },
   },
+  // The video queue takes a film, a series or an episode: an OR, as contributions on one actionId.
+  {
+    id: 'core.add_to_queue',
+    slot: 'media.actions',
+    weight: 145,
+    labelKey: 'queue.add',
+    icon: 'list-end',
+    when: [since('watchQueue'), 'mediaType:movie', 'hasFiles'],
+    action: { kind: 'action', actionId: 'media.add-to-queue' },
+  },
+  {
+    // A series' files are its episodes', which `hasFiles` does not count: the surfaces guard it.
+    id: 'core.add_series_to_queue',
+    slot: 'media.actions',
+    weight: 145,
+    labelKey: 'queue.add',
+    icon: 'list-end',
+    when: [since('watchQueue'), 'mediaType:series', '!isEpisode'],
+    action: { kind: 'action', actionId: 'media.add-to-queue' },
+  },
+  {
+    id: 'core.add_episode_to_queue',
+    slot: 'media.actions',
+    weight: 145,
+    labelKey: 'queue.add',
+    icon: 'list-end',
+    when: [since('watchQueue'), 'isEpisode', 'hasFiles'],
+    action: { kind: 'action', actionId: 'media.add-to-queue' },
+  },
   {
     id: 'core.add_to_playlist',
     slot: 'media.actions',

@@ -4957,7 +4957,9 @@
     "plugin_unavailable": "El plugin no respondió. Comprueba que está en marcha en Ajustes › Plugins.",
     "unknown": "Error {{code}}",
     "playback_node_unavailable": "Ningún nodo de reproducción está disponible ahora. Inténtalo de nuevo en un minuto.",
-    "video_conversion_off": "Este servidor no puede convertir este vídeo."
+    "video_conversion_off": "Este servidor no puede convertir este vídeo.",
+    "playlist_queue_readonly": "La cola no se puede cambiar así",
+    "playlist_queue_kind": "Solo películas y episodios"
   },
   "media_card": {
     "type_movie": "Película",
@@ -7979,5 +7981,13 @@
       "server": "El servidor de la box no arrancó",
       "other": "La actualización no funcionó"
     }
+  },
+  "queue": {
+    "add": "Añadir a la cola",
+    "added": "Añadido a la cola",
+    "already": "Ya está en la cola",
+    "title": "Cola",
+    "remove": "Quitar de la cola",
+    "clear": "Vaciar la cola"
   }
 }
