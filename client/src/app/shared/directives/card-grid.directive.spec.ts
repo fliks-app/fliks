@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextRows, RowRange } from './card-grid.directive';
+import { nextRows, sameTitleOffset, RowRange } from './card-grid.directive';
 
 const settle = (built: RowRange, visible: RowRange, total: number, down = true): RowRange => {
   for (let i = 0; i < 20; i++) built = nextRows(built, visible, total, down);
@@ -28,5 +28,12 @@ describe('nextRows', () => {
     expect(settle({ start: 0, end: 0 }, { start: 0, end: 5 }, 6)).toEqual({ start: 0, end: 6 });
     expect(settle({ start: 90, end: 99 }, { start: 0, end: 2 }, 2)).toEqual({ start: 0, end: 2 });
     expect(settle({ start: 0, end: 5 }, { start: 0, end: 0 }, 0)).toEqual({ start: 0, end: 0 });
+  });
+});
+
+describe('sameTitleOffset', () => {
+  it('keeps the top title in the top row, as far scrolled, when the columns change', () => {
+    // Title 100 opens row 20 of 5 columns, a quarter past the edge; it sits in row 16 of 6.
+    expect(sameTitleOffset({ offset: 20.25 * 240, pitch: 240, cols: 5 }, { pitch: 300, cols: 6 })).toBe(16.25 * 300);
   });
 });

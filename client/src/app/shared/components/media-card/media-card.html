@@ -58,10 +58,10 @@
         [class.scale-110]="spoilerImg.masked()"
         [class.grayscale]="grayscale()"
         [class.opacity-0]="!imgLoaded()"
-        [class.card-img-reveal]="imgLoaded()"
+        [class.card-img-reveal]="imgLoaded() && !imgKnown()"
         loading="lazy"
         decoding="async"
-        (load)="imgLoaded.set(true)"
+        (load)="imgShown()"
         (error)="imgFailed.set(true)"
       />
     }

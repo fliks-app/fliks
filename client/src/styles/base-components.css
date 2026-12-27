@@ -209,8 +209,21 @@ body.tv main.page-enter {
 .library-viewport .cdk-virtual-scroll-content-wrapper {
   contain: none;
 }
+/* The grid keeps the viewer's place itself: rows change titles, which the browser's own anchoring would follow. */
+.library-viewport {
+  overflow-anchor: none;
+}
+/* Not inherited: a new tile size would restyle every card of the grid. */
+@property --card-tile { syntax: '*'; inherits: false; }
+@property --card-tile-size { syntax: '*'; inherits: false; }
+@property --card-tile-width { syntax: '*'; inherits: false; }
+@property --card-tile-height { syntax: '*'; inherits: false; }
 /* Empty cards under the rows: a fling can outrun them, and a painted background needs no script. */
 .library-viewport::before {
+  --card-tile: inherit;
+  --card-tile-size: inherit;
+  --card-tile-width: inherit;
+  --card-tile-height: inherit;
   content: '';
   position: absolute;
   top: 0;

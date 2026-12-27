@@ -1,5 +1,5 @@
 import { CdkVirtualScrollViewport, VIRTUAL_SCROLL_STRATEGY, VirtualScrollStrategy } from '@angular/cdk/scrolling';
-import { Directive, effect, forwardRef, inject, input, untracked } from '@angular/core';
+import { afterNextRender, ApplicationRef, Directive, effect, forwardRef, inject, Injector, input, untracked } from '@angular/core';
 import { Subject } from 'rxjs';
 import { VirtualGrid } from '../utils/infinite-scroll-list';
 import { PageScrollWindowDirective } from './page-scroll-window.directive';
@@ -24,6 +24,12 @@ export function nextRows(built: RowRange, visible: RowRange, total: number, down
   return { start: Math.max(min, start - 1), end };
 }
 
+/** The offset that keeps the title at the top there once the columns change, the row it was in showing as much of itself. */
+export function sameTitleOffset(from: { offset: number; pitch: number; cols: number }, to: { pitch: number; cols: number }): number {
+  const row = Math.floor(from.offset / from.pitch);
+  return (Math.floor((row * from.cols) / to.cols) + (from.offset / from.pitch - row)) * to.pitch;
+}
+
 /** Drives a window-scrolling viewport off a {@link VirtualGrid}, and draws its empty cards where rows are still to come. */
 @Directive({
   selector: 'cdk-virtual-scroll-viewport[cardGrid]',
@@ -38,18 +44,30 @@ export function nextRows(built: RowRange, visible: RowRange, total: number, down
 export class CardGridDirective implements VirtualScrollStrategy {
   readonly cardGrid = input.required<VirtualGrid<unknown>>();
   private readonly page = inject(PageScrollWindowDirective);
+  private readonly injector = inject(Injector);
   private viewport: CdkVirtualScrollViewport | null = null;
   private frame = 0;
   private lastOffset = 0;
   private down = true;
+  /** Where the viewer is, and the grid it was read on: with other columns, every built card is another title. */
+  private place = { offset: 0, pitch: 1, cols: 0 };
+  /** Offset the window moves to with the next render. */
+  private moving: number | null = null;
   /** Part of the CDK contract; the pages derive their letter from the offset instead. */
   readonly scrolledIndexChange = new Subject<number>();
 
   constructor() {
+    const app = inject(ApplicationRef);
+    effect(() => {
+      this.cardGrid().flush = () => {
+        app.tick();
+        // The viewport takes its new range in a microtask.
+        queueMicrotask(() => app.tick());
+      };
+    });
     effect(() => {
       this.cardGrid().rowHeight();
-      // Read so that a page coming back resumes growing its margins.
-      if (this.page.pageScrollWindow()()) return;
+      this.cardGrid().cols();
       untracked(() => this.onDataLengthChanged());
     });
   }
@@ -77,7 +95,12 @@ export class CardGridDirective implements VirtualScrollStrategy {
     if (!vp) return;
     const pitch = this.cardGrid().rowHeight();
     const total = vp.getDataLength();
-    const offset = vp.measureScrollOffset();
+    const cols = this.cardGrid().cols();
+    const turned = cols !== this.place.cols;
+    if ((turned || pitch !== this.place.pitch) && this.place.offset > 0) this.moveTo(sameTitleOffset(this.place, { pitch, cols }));
+    const offset = this.moving ?? vp.measureScrollOffset();
+    // Before the first measure and between a resize and its own, the offset is read on a layout the rows were not cut for.
+    if (this.cardGrid().fits()) this.place = { offset, pitch, cols };
     if (offset !== this.lastOffset) this.down = offset > this.lastOffset;
     this.lastOffset = offset;
     // At least one: the first row is what the pitch is measured on.
@@ -85,11 +108,25 @@ export class CardGridDirective implements VirtualScrollStrategy {
     const first = Math.max(0, Math.min(Math.floor(offset / pitch), total - onScreen));
     const visible = { start: first, end: Math.min(total, Math.max(first + onScreen, Math.ceil((offset + vp.getViewportSize()) / pitch))) };
     const built = vp.getRenderedRange();
-    const next = nextRows(built, visible, total, this.down);
+    const next = turned ? visible : nextRows(built, visible, total, this.down);
     vp.setRenderedRange(next);
     vp.setRenderedContentOffset(Math.round(pitch * next.start));
     cancelAnimationFrame(this.frame);
     if (next.start !== built.start || next.end !== built.end) this.frame = requestAnimationFrame(() => this.grow());
+  }
+
+  /** With the render, which gives the document the height the offset needs. */
+  private moveTo(offset: number): void {
+    if (this.page.pageScrollWindow()()) return;
+    this.moving = offset;
+    afterNextRender(
+      () => {
+        this.moving = null;
+        const vp = this.viewport;
+        if (vp) window.scrollBy({ top: offset - vp.measureScrollOffset(), behavior: 'instant' });
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Not on a parked page: the offset read there is another page's. */

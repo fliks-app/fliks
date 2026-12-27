@@ -579,7 +579,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   /** The index tracks the row at the top of the scrollport, so it has to be
    *  derived once the grid exists and not only when the offset changes. */
   private syncActiveLetter(): void {
-    if (!this.viewport || performance.now() < this.letterHeldUntil) return;
+    if (!this.viewport || this.detached() || performance.now() < this.letterHeldUntil) return;
     const row = Math.max(0, Math.round(this.viewport.measureScrollOffset() / this.grid.rowHeight()));
     this.list.activeLetter.set(this.list.letterAt(row * this.grid.cols()));
   }

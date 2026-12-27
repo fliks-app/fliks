@@ -25,7 +25,10 @@ export class VirtualGrid<T> {
   readonly fullRowsHeight: Signal<number>;
   private row?: HTMLElement;
   private observer?: ResizeObserver;
+  /** Renders a new measure before the frame that revealed it is painted; set by the viewport's directive. */
+  flush?: () => void;
   private measuredWidth = -1;
+  private rowWidth = -1;
 
   constructor(items: () => T[], rowHeight = 320) {
     this.rowHeight = signal(rowHeight);
@@ -57,9 +60,20 @@ export class VirtualGrid<T> {
     if (typeof ResizeObserver === 'undefined') return void this.measure();
     this.observer ??= new ResizeObserver(([entry]) => {
       const width = Math.round(entry.contentRect.width);
-      if (width !== this.measuredWidth && this.measure()) this.measuredWidth = width;
+      if (width === this.measuredWidth || !this.measure()) return;
+      this.measuredWidth = width;
+      if (!this.flush) return;
+      // The flush resizes the row itself: observed on, it would be reported as a ResizeObserver loop.
+      this.observer?.disconnect();
+      this.flush();
+      requestAnimationFrame(() => this.row === el && this.observer?.observe(el));
     });
     this.observer.observe(el);
+  }
+
+  /** The rows are laid out at the width they were measured for. */
+  fits(): boolean {
+    return !!this.row && this.row.clientWidth === this.rowWidth;
   }
 
   /** Reads the columns and the pitch off the bound row; the row carries the gap below its cards. */
@@ -74,6 +88,7 @@ export class VirtualGrid<T> {
     this.cols.set(cols);
     this.rowHeight.set(cell + (parseFloat(cs.rowGap) || 0));
     this.tile.set(this.measureTile(row, cols));
+    this.rowWidth = row.clientWidth;
     return true;
   }
 

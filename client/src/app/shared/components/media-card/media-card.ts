@@ -51,6 +51,9 @@ import { PROVIDER_SEGMENTS_PATTERN, kindFromSegment, kindOf, mediaDetailLink } f
 /** Provided by the search page so its cards keep the type badge under the 'search' setting. */
 export const SEARCH_CARD_CONTEXT = new InjectionToken<boolean>('SEARCH_CARD_CONTEXT');
 
+/** Posters shown since the app started. */
+const shownImages = new Set<string>();
+
 /** Long enough that a D-pad run through a row warms only the card it stops on. */
 const FOCUS_WARM_MS = 400;
 
@@ -246,15 +249,21 @@ export class MediaCardComponent {
 
   // Resolved template values (explicit input wins over media-derived default)
   protected readonly _img = computed(() => this.imageUrl() ?? this.media()?.posterUrl ?? null);
+  /** Already shown this session: it comes back at once, with neither placeholder nor fade. */
+  protected readonly imgKnown = computed(() => shownImages.has(this._img() ?? ''));
   /** Both reset by every new image, so a card recycled by @for retries. */
   protected readonly imgLoaded = linkedSignal<string | null, boolean>({
     source: this._img,
-    computation: () => false,
+    computation: () => this.imgKnown(),
   });
   protected readonly imgFailed = linkedSignal<string | null, boolean>({
     source: this._img,
     computation: () => false,
   });
+  protected imgShown(): void {
+    this.imgLoaded.set(true);
+    shownImages.add(this._img()!);
+  }
   protected readonly _title = computed(() => this.title() || this.media()?.title || '');
   protected readonly _rating = computed(() => this.rating() || this.media()?.rating || 0);
   protected readonly _link = computed(() => {
@@ -279,10 +288,10 @@ export class MediaCardComponent {
     }
     const episodeId = this.episodeIdFromLink();
     if (episodeId != null) {
-      // Series in hand: the episode page resolves from its season tree; otherwise a stub for the poster morph.
+      // The stub paints the episode until the season tree is there, on a reload as from a card without its series.
       const series = this.media() ?? this.seedMedia();
-      if (series) return { media: historyCopy(series) };
       return {
+        ...(series && { media: historyCopy(series) }),
         episode: {
           id: episodeId,
           stillUrl: this._img(),

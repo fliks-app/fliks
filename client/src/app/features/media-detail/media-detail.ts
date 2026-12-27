@@ -50,13 +50,13 @@ import { MEDIA_DETAIL_HOST, type HandedEpisode, type MediaDetailHost } from './m
 import { ModalComponent } from '../../shared/components/modal';
 import { AcquisitionModalsComponent } from '../../shared/components/acquisition-modals/acquisition-modals';
 
-/** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
- *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
 interface Handover {
   media?: Media;
   episode?: HandedEpisode & { id: number };
 }
 
+/** The route shell of every detail page: loads the title, owns the hero chrome, the scroll memory and the modals
+ *  every kind shares, and renders the kind's page (`data.page`) with the loaded media. */
 @Component({
   selector: 'app-media-detail',
   imports: [

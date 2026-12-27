@@ -183,6 +183,8 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   }
 
   private measure(el: HTMLElement): void {
+    // The observer also fires as the page is parked, where everything measures 0.
+    if (!el.clientWidth) return;
     const cards = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
     if (cards.length < 2) return;
     this.firstLeft = (el.querySelector<HTMLElement>(':scope > [data-spacer="lead"]') ?? cards[0]).offsetLeft;
