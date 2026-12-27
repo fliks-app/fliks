@@ -19,7 +19,7 @@ import { deviceLabelText } from '../../utils/format-device-label';
 import { isMediaKind, playsInAudioPlayer, videoKindOf } from '../../media-kinds';
 import { sameTarget } from '../remote-target-id';
 import { launchPickFor, type LaunchTracks } from '../track-manager.service';
-import { launchTracksToWire, RemoteService, snapshotToWire } from '../remote.service';
+import { launchTracksToWire, RemoteService, snapshotFromWire, snapshotToWire } from '../remote.service';
 import { ToastService } from '../toast.service';
 import type { LocalOutput, MusicSnapshot, PlaybackOutput, PlaybackSnapshot, VideoHandoff } from './playback-output';
 
@@ -166,6 +166,21 @@ export class PlaybackSession {
   });
 
   constructor() {
+    this.remoteSvc().registerLoader('video', async (cmd) => {
+      const s = snapshotFromWire(cmd);
+      // Without a position on the wire the server's resume point applies, which the snapshot's 0 would hide.
+      if (s) await this.openHere({ ...s.item, positionSeconds: cmd.positionSeconds, paused: s.paused, tracks: s.tracks });
+    });
+    this.sync().registerResumer('video', async ({ item, playing }, positionSeconds) => {
+      if (!item.mediaFileId) return;
+      await this.openHere({
+        fileId: item.mediaFileId,
+        mediaId: item.mediaId,
+        episodeId: item.episodeId ?? undefined,
+        positionSeconds,
+        paused: !playing,
+      });
+    });
     // The one place a connect that nobody asked for (Android resume, the top-bar chip) lands.
     effect(() => {
       const casting = this.castSvc().isConnected();
@@ -367,6 +382,25 @@ export class PlaybackSession {
     // A play sent to the session's owner from here opens no player: the bar follows that device.
     if (kind !== 'local' && (opts.expand ?? true)) this.openPlayer(item);
     return targetId ? 'remote' : kind;
+  }
+
+  /** Opens a video sent to this device: in the player already open when it can switch, else through a new mount of its route. */
+  private async openHere(item: PlayItem): Promise<void> {
+    if (this.isLocal() && !this.partyActive() && this.local()?.open(item)) return;
+    const router = this.router();
+    // The router reuses a mounted player: leaving its route first makes it mount again.
+    const overPlayer = router.url.startsWith('/watch');
+    if (overPlayer) await router.navigateByUrl('/', { skipLocationChange: true });
+    this.remoteSvc().releaseSelection();
+    const queryParams: Record<string, number> = {};
+    if (item.mediaId) queryParams['mediaId'] = item.mediaId;
+    if (item.episodeId) queryParams['episodeId'] = item.episodeId;
+    if (item.positionSeconds !== undefined) queryParams['t'] = Math.floor(item.positionSeconds);
+    await router.navigate(['/watch', item.fileId], {
+      queryParams,
+      replaceUrl: overPlayer,
+      state: { tracks: item.tracks ?? null, paused: item.paused === true },
+    });
   }
 
   /** Opens the video player on the account session's owner, without selecting its device. */

@@ -8,6 +8,7 @@ import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService } from './api/media.service';
 import { PlaybackQueueService } from './playback-queue.service';
 import { RemoteService } from './remote.service';
+import { SessionSyncService } from './session-sync.service';
 import { PartyService } from './party/party.service';
 import { CastPlaybackTarget } from './cast-playback-target';
 import { RemotePlaybackTarget } from './remote-playback-target';
@@ -32,7 +33,8 @@ describe('PlayableMediaService.play', () => {
           useValue: { getOne: () => Promise.resolve({}), getCast: () => Promise.resolve([]), getCrew: () => Promise.resolve([]) },
         },
         { provide: PlaybackQueueService, useValue: queue },
-        { provide: RemoteService, useValue: { selectedTargetId: () => over.target ?? null, observedTargetId: () => over.target ?? null, playTarget: () => over.target ?? over.owner ?? null, send } },
+        { provide: RemoteService, useValue: { selectedTargetId: () => over.target ?? null, observedTargetId: () => over.target ?? null, playTarget: () => over.target ?? over.owner ?? null, send, registerLoader: () => {} } },
+        { provide: SessionSyncService, useValue: { registerResumer: () => {} } },
         { provide: PartyService, useValue: { party: () => null, active: () => false, drives: () => false } },
         { provide: CastPlaybackTarget, useValue: { isConnected: () => !!over.cast } },
         { provide: RemotePlaybackTarget, useValue: { isConnected: () => !!over.target, isObserving: () => false } },

@@ -664,57 +664,40 @@ export class RemoteService {
     ].includes(action);
   }
 
-  /** Registers how a family starts a `load`; video, the default, is the `/watch` navigation below. */
+  /** Registers how a family starts a `load`. */
   registerLoader(family: MediaFamily, loader: (cmd: RemoteCommand) => Promise<void>): void {
     this.loaders[family] = loader;
   }
 
   private readonly loaders: Partial<Record<MediaFamily, (cmd: RemoteCommand) => Promise<void>>> = {};
 
-  /** The loader of the family of the item, none for video and for an older sender that names no kind. */
-  private loaderFor(cmd: RemoteCommand) {
-    if (!isMediaKind(cmd.kind)) return undefined;
-    const family = KIND_REGISTRY[cmd.kind].families.find((f) => f !== 'video' && this.loaders[f]);
-    return family && this.loaders[family];
+  /** The family that plays the item: video without a loader of its own, as for an older sender that names no kind. */
+  private loadFamily(cmd: RemoteCommand): MediaFamily {
+    if (!isMediaKind(cmd.kind)) return 'video';
+    return KIND_REGISTRY[cmd.kind].families.find((f) => f !== 'video' && this.loaders[f]) ?? 'video';
   }
 
-  /** `load` is the one action the player cannot own: its command effect filters
-   *  on the file it already has, and an idle device has no player at all. */
+  /** `load` is the one action the player cannot own: an idle device has no player at all. */
   private async applyLoad(cmd: RemoteCommand): Promise<void> {
-    // Only an on-screen player needs the bounce to remount; elsewhere it would flash the home page.
-    const overPlayer = this.router.url.startsWith('/watch');
-    const loader = this.loaderFor(cmd);
-    if (loader) {
-      this.lastAppliedCmdId.set(cmd.cmdId);
-      // Claimed before the bounce: a view this device shows must not close over the load.
-      return this.sessionSync.claim(async () => {
-        if (overPlayer) await this.router.navigateByUrl('/', { replaceUrl: true });
-        this.releaseSelection();
-        await loader(cmd);
-      });
-    }
-    if (!cmd.mediaFileId) {
-      console.warn('[remote] load without a mediaFileId', cmd.cmdId);
+    const family = this.loadFamily(cmd);
+    const loader = this.loaders[family];
+    if (!loader || (family === 'video' && !cmd.mediaFileId)) {
+      console.warn('[remote] load without a mediaFileId or a player for it', cmd.cmdId);
       return;
     }
     this.lastAppliedCmdId.set(cmd.cmdId);
-    const queryParams: Record<string, string | number> = {};
-    if (cmd.mediaId) queryParams['mediaId'] = cmd.mediaId;
-    if (cmd.episodeId) queryParams['episodeId'] = cmd.episodeId;
-    if (cmd.positionSeconds !== undefined) queryParams['t'] = Math.floor(cmd.positionSeconds);
+    // Claimed before the video player closes: a view this device shows must not close over the load.
     await this.sessionSync.claim(async () => {
-      if (overPlayer) await this.router.navigateByUrl('/', { skipLocationChange: true });
-      this.releaseSelection();
-      await this.router.navigate(['/watch', cmd.mediaFileId], {
-        queryParams,
-        replaceUrl: overPlayer,
-        state: { snapshot: snapshotFromWire(cmd) },
-      });
+      if (family !== 'video') {
+        if (this.router.url.startsWith('/watch')) await this.router.navigateByUrl('/', { replaceUrl: true });
+        this.releaseSelection();
+      }
+      await loader(cmd);
     });
   }
 
-  /** The device plays the load itself, so it stops controlling another: a player over a selection forwards the load back. */
-  private releaseSelection(): void {
+  /** The device plays an item itself, so it stops controlling another: a player over a selection forwards the load back. */
+  releaseSelection(): void {
     if (this.selectedTargetId()) this.selectTarget(null);
   }
 

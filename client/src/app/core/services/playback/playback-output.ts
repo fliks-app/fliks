@@ -1,3 +1,4 @@
+import type { PlayItem } from './playback-session';
 import { Signal } from '@angular/core';
 import { SpriteMetadata, TimeMarker } from '../../utils/player.utils';
 import type { EdlRange } from '../../utils/edl-policy';
@@ -177,4 +178,7 @@ export interface LocalPlayer<H extends LocalHandoff> {
 }
 
 /** The video player's output: the one that can leave this device and come back. */
-export interface LocalOutput extends PlaybackOutput, LocalPlayer<VideoHandoff> {}
+export interface LocalOutput extends PlaybackOutput, LocalPlayer<VideoHandoff> {
+  /** Switches the open player to `item`, keeping its engine and fullscreen; false when only a new mount can open it. */
+  open(item: PlayItem): boolean;
+}

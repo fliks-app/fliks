@@ -2399,8 +2399,7 @@ describe('PlayerComponent startup', () => {
   it('opens the first load paused when the route was launched paused', async () => {
     const h = await createHarness();
     const tracks = { fileId: MAIN_FILE_ID, audioStreamIndex: 2, subtitleId: 'ext-5' };
-    const snapshot = { item: { fileId: MAIN_FILE_ID, mediaId: MEDIA_ID }, position: 0, paused: true, tracks };
-    (TestBed.inject(Router) as any).getCurrentNavigation = () => ({ extras: { state: { snapshot } } });
+    (TestBed.inject(Router) as any).getCurrentNavigation = () => ({ extras: { state: { paused: true, tracks } } });
     let armed: unknown;
     let picks: unknown;
     h.component.startLocal = vi.fn(async () => {
@@ -2762,6 +2761,69 @@ describe('PlayerComponent item change', () => {
     expect(burnIn).toBeUndefined();
     expect(audio).toBe(1);
     expect(h.engine.configure).toHaveBeenCalledWith({ preferredAudioLanguage: 'en' });
+  });
+
+  describe('an item sent to this device', () => {
+    const sent = { fileId: EP2_FILE_ID, mediaId: MEDIA_ID };
+
+    async function playing() {
+      const h = await episodeHarness();
+      h.component.postLoadDone = true;
+      h.component.session.attachLocal(h.component.localOutput);
+      return h;
+    }
+    const settled = (h: Awaited<ReturnType<typeof playing>>) => vi.waitFor(() => {
+      expect(h.engine.load).toHaveBeenCalledOnce();
+      expect(h.component.loader.busy()).toBe(false);
+    });
+
+    it('replaces the one playing on the same engine, at the position and picks sent', async () => {
+      const h = await playing();
+      const engine = h.component.engine;
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const open = h.component.localOutput.open({
+        ...sent, positionSeconds: 30, tracks: { fileId: EP2_FILE_ID, audioStreamIndex: 0 },
+      });
+      expect(open).toBe(true);
+      await settled(h);
+      expect(h.component.engine).toBe(engine);
+      expect(h.component.mediaFileId).toBe(EP2_FILE_ID);
+      const [, , , audio, , startAt] = h.streamingApi.getPlaybackInfo.mock.calls[0] as any[];
+      expect([audio, startAt]).toEqual([0, 30]);
+      expect((h.engine.load.mock.calls[0] as any[])[1]).toBe(30);
+      expect(navigate).toHaveBeenCalledWith(['/watch', EP2_FILE_ID], { queryParams: { mediaId: MEDIA_ID }, replaceUrl: true });
+      expect(h.engine.play).toHaveBeenCalled();
+    });
+
+    it('opens it paused when it is sent paused', async () => {
+      const h = await playing();
+      h.engine.play.mockClear();
+      h.component.localOutput.open({ ...sent, paused: true });
+      await settled(h);
+      await vi.waitFor(() => expect(h.engine.pause).toHaveBeenCalled());
+      expect(h.engine.play).not.toHaveBeenCalled();
+      expect(h.component.uiPaused()).toBe(true);
+      expect(h.component.resumePaused).toBe(false);
+    });
+
+    it('reloads the file already playing where it is sent', async () => {
+      const h = await playing();
+      const resume = vi.spyOn(h.component, 'resumeLocal').mockResolvedValue(undefined);
+      expect(h.component.localOutput.open({ fileId: EP1_FILE_ID, mediaId: MEDIA_ID, positionSeconds: 0 })).toBe(true);
+      expect(resume).toHaveBeenCalledWith(expect.objectContaining({ position: 0, paused: false }));
+    });
+
+    it.each<[string, (c: any) => void]>([
+      ['no engine', (c) => (c.engine = null)],
+      ['a first load still settling', (c) => (c.postLoadDone = false)],
+      ['a pre-roll on screen', (c) => c.preRollCurrent.set({ mediaFileId: TRAILER_FILE_ID })],
+      ['a copy on the device playing', (c) => (c.source = { served: false })],
+    ])('leaves it to a new mount with %s', async (_name, arrange) => {
+      const h = await playing();
+      arrange(h.component);
+      expect(h.component.localOutput.open(sent)).toBe(false);
+      expect(h.engine.load).not.toHaveBeenCalled();
+    });
   });
 
   it('menus the new episode\'s tracks, not the previous episode\'s same-count list', async () => {

@@ -741,101 +741,42 @@ describe('RemoteService applyLoad', () => {
     };
   }
 
-  /** A load from a detail page went home first, so the target flashed the home
-   *  page before the film instead of opening it. */
-  it('goes straight to the player from anywhere but a player', async () => {
-    setup();
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    const bounceSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    vi.spyOn(router, 'url', 'get').mockReturnValue('/movies/7');
-
-    TestBed.inject(SseService).commands.next(loadCmd());
-
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalled());
-    expect(bounceSpy).not.toHaveBeenCalled();
-  });
-
-  it('stops controlling another device once it plays the load itself', async () => {
+  it('hands a video load to the video loader under a claim, and leaves the open player to it', async () => {
     const { service } = setup({ selected: 'tv#1' });
+    const loader = vi.fn().mockResolvedValue(undefined);
+    service.registerLoader('video', loader);
     const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-
-    TestBed.inject(SseService).commands.next(loadCmd());
-
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalled());
-    expect(service.selectedTargetId()).toBeNull();
-  });
-
-  it('remounts a player already on screen', async () => {
-    setup();
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const bounceSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     vi.spyOn(router, 'url', 'get').mockReturnValue('/watch/3');
 
     TestBed.inject(SseService).commands.next(loadCmd());
 
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalled());
-    expect(bounceSpy).toHaveBeenCalledWith('/', { skipLocationChange: true });
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+    expect(bounceSpy).not.toHaveBeenCalled();
+    expect(service.selectedTargetId()).toBe('tv#1');
+    expect(service.lastAppliedCmdId()).toBe('cmd-load');
   });
 
-  it('puts t=0 on the load url when the position is exactly zero', async () => {
+  it('drops a video load that names no file', () => {
     const { service } = setup();
+    const loader = vi.fn();
+    service.registerLoader('video', loader);
+    TestBed.inject(SseService).commands.next({ ...loadCmd(), mediaFileId: undefined });
+    expect(loader).not.toHaveBeenCalled();
+    expect(service.lastAppliedCmdId()).toBeNull();
+  });
+
+  it('closes the open video player and stops controlling another device for an audio load', async () => {
+    const { service } = setup({ selected: 'tv#1' });
+    const loader = vi.fn().mockResolvedValue(undefined);
+    service.registerLoader('audio', loader);
     const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    const sse = TestBed.inject(SseService);
-
-    sse.commands.next({
-      type: 'remote.command',
-      cmdId: 'cmd-load',
-      expiresAt: Date.now() + 10_000,
-      byTargetId: null,
-      action: 'load',
-      mediaFileId: 42,
-      positionSeconds: 0,
-    });
-
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalled());
-    expect(navigateSpy).toHaveBeenCalledWith(['/watch', 42], expect.objectContaining({ queryParams: { t: 0 }, replaceUrl: false }));
-  });
-
-  async function loadedWith(extra: Partial<RemoteCommand>) {
-    setup();
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-    TestBed.inject(SseService).commands.next({ ...loadCmd(), ...extra });
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalled());
-    return navigateSpy.mock.calls[0][1];
-  }
-
-  it('hands the sender\'s picks to the player as a launch intent bound to the loaded file', async () => {
-    const extras = await loadedWith({ trackId: 'audio-2', subtitleId: 'ext-5' });
-    expect(extras?.state).toMatchObject({ snapshot: { tracks: { fileId: 42, audioStreamIndex: 2, subtitleId: 'ext-5' } } });
-  });
-
-  it('keeps an explicit Off, and leaves the audio to the rules when only the subtitle was picked', async () => {
-    const extras = await loadedWith({ subtitleId: null });
-    expect(extras?.state).toMatchObject({ snapshot: { tracks: { fileId: 42, audioStreamIndex: undefined, subtitleId: null } } });
-  });
-
-  it('hands the whole snapshot, pause included, to the player', async () => {
-    const extras = await loadedWith({ paused: true, mediaId: 7, episodeId: 3, positionSeconds: 12 });
-    expect(extras?.state).toEqual({
-      snapshot: {
-        item: { fileId: 42, mediaId: 7, episodeId: 3 },
-        position: 12,
-        paused: true,
-        tracks: { fileId: 42, audioStreamIndex: undefined, subtitleId: undefined },
-      },
-    });
-  });
-
-  it('opens playing when the sender did not pause', async () => {
-    expect(((await loadedWith({}))?.state as any).snapshot.paused).toBe(false);
+    const bounceSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/watch/3');
+    TestBed.inject(SseService).commands.next({ ...loadCmd(), kind: 'album', itemId: 4 } as RemoteCommand);
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+    expect(bounceSpy).toHaveBeenCalledWith('/', { replaceUrl: true });
+    expect(service.selectedTargetId()).toBeNull();
   });
 
   it('hands an audio load to the audio loader and never opens the player', async () => {
@@ -853,13 +794,13 @@ describe('RemoteService applyLoad', () => {
 
   it('treats a load with no kind, or a video kind, as video', async () => {
     const { service } = setup();
-    const loader = vi.fn();
-    service.registerLoader('audio', loader);
-    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const [audio, video] = [vi.fn(), vi.fn()];
+    service.registerLoader('audio', audio);
+    service.registerLoader('video', video);
     TestBed.inject(SseService).commands.next(loadCmd());
     TestBed.inject(SseService).commands.next({ ...loadCmd(), kind: 'movie' });
-    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalledTimes(2));
-    expect(loader).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(video).toHaveBeenCalledTimes(2));
+    expect(audio).not.toHaveBeenCalled();
   });
 
   it('passes the new audio actions to the player as validated commands', () => {

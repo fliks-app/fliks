@@ -98,6 +98,8 @@ function setup() {
     selectTarget: vi.fn(),
     canLoad: vi.fn(() => true),
     send: vi.fn(async () => {}),
+    registerLoader: vi.fn((_family: string, _loader: (cmd: any) => Promise<void>) => {}),
+    releaseSelection: vi.fn(),
   };
   const castPlayer = {
     hasMedia: vi.fn(() => false),
@@ -127,6 +129,7 @@ function setup() {
     isReading: (s: any) => s.item.family === 'text',
     isAudio: (s: any) => s.item.family === 'audio',
     videoItem: SessionSyncService.prototype.videoItem,
+    registerResumer: vi.fn((_family: string, _resumer: (s: any, at: number) => Promise<void>) => {}),
   };
   const device = { isTv: signal(false) };
   const audio = {
@@ -166,6 +169,7 @@ function setup() {
     snapshot: vi.fn(() => null),
     stepAside: vi.fn(),
     resume: vi.fn(async () => {}),
+    open: vi.fn(() => true),
     disconnect: vi.fn(),
   } as unknown as LocalOutput;
   return { session, syncSvc, cast, remote, party, local, castSvc, remoteSvc, castPlayer, device, router, streaming, audio, musicCast };
@@ -205,6 +209,71 @@ describe('PlaybackSession', () => {
     TestBed.tick();
     expect(session.playingAway()).toBe(true);
     await vi.waitFor(() => expect(session.nowPlaying()).toMatchObject({ title: 'Show' }));
+  });
+
+  describe('a video sent to this device', () => {
+    const cmd = (over: object = {}) => ({ action: 'load', cmdId: 'c', mediaFileId: 42, mediaId: 7, episodeId: 3, ...over });
+    const load = (h: ReturnType<typeof setup>, over?: object) => h.remoteSvc.registerLoader.mock.calls[0][1](cmd(over));
+    const opened = (h: ReturnType<typeof setup>) => (h.router.navigate.mock.calls as any[][])[0];
+
+    it('switches the open player without leaving its route', async () => {
+      const h = setup();
+      h.session.attachLocal(h.local);
+      h.router.url = '/watch/3';
+      await load(h, { positionSeconds: 12.7, paused: true, trackId: 'audio-2', subtitleId: null });
+      expect(h.local.open).toHaveBeenCalledExactlyOnceWith({
+        fileId: 42, mediaId: 7, episodeId: 3, itemId: undefined, positionSeconds: 12.7, paused: true,
+        tracks: { fileId: 42, audioStreamIndex: 2, subtitleId: null },
+      });
+      expect(h.router.navigateByUrl).not.toHaveBeenCalled();
+      expect(h.router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('mounts the player again when it cannot switch', async () => {
+      const h = setup();
+      vi.mocked(h.local.open).mockReturnValue(false);
+      h.session.attachLocal(h.local);
+      h.router.url = '/watch/3';
+      await load(h, { positionSeconds: 0, paused: true, subtitleId: 'ext-5' });
+      expect(h.router.navigateByUrl).toHaveBeenCalledWith('/', { skipLocationChange: true });
+      expect(opened(h)).toEqual([['/watch', 42], {
+        queryParams: { mediaId: 7, episodeId: 3, t: 0 },
+        replaceUrl: true,
+        state: { tracks: { fileId: 42, audioStreamIndex: undefined, subtitleId: 'ext-5' }, paused: true },
+      }]);
+    });
+
+    it('never switches a player that shows another output or plays for a party', async () => {
+      for (const away of ['remote', 'party'] as const) {
+        const h = setup();
+        h.session.attachLocal(h.local);
+        if (away === 'remote') h.remote.isConnected.set(true);
+        else h.party.drives.set(true);
+        h.router.url = '/watch/3';
+        await load(h);
+        expect(h.local.open).not.toHaveBeenCalled();
+        // Released once the player is gone: one still mounted would start playing here.
+        expect(h.remoteSvc.releaseSelection.mock.invocationCallOrder[0]).toBeGreaterThan(h.router.navigateByUrl.mock.invocationCallOrder[0]);
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('goes straight to the player from another page, at the resume point when the sender names no position', async () => {
+      const h = setup();
+      h.router.url = '/movies/7';
+      await load(h, { episodeId: undefined });
+      expect(h.router.navigateByUrl).not.toHaveBeenCalled();
+      expect(opened(h)[1]).toMatchObject({ queryParams: { mediaId: 7 }, replaceUrl: false, state: { paused: false } });
+      expect(opened(h)[1].queryParams).not.toHaveProperty('t');
+    });
+
+    it('takes the account session the same way', async () => {
+      const h = setup();
+      h.session.attachLocal(h.local);
+      const resume = h.syncSvc.registerResumer.mock.calls[0][1];
+      await resume({ item: { mediaFileId: 9, mediaId: 3, episodeId: null }, playing: false }, 101);
+      expect(h.local.open).toHaveBeenCalledWith({ fileId: 9, mediaId: 3, episodeId: undefined, positionSeconds: 101, paused: true });
+    });
   });
 
   it('detaches a local output only through its own disposer', () => {
