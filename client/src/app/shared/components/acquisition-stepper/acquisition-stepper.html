@@ -9,7 +9,7 @@
           <svg [lucideIcon]="icon(s.glyph)" [class]="s.spin ? 'size-3.5 animate-spin' : 'size-3.5'" aria-hidden="true"></svg>
         }
       </span>
-      <span class="mt-1.5 text-xs sm:text-sm hyphens-auto break-words max-w-full" [class]="s.todo ? 'text-base-content/60' : 'font-medium'">{{ s.key | translate }}</span>
+      <span class="mt-1.5 text-sm hyphens-auto break-words w-max max-w-[calc(100%+1rem)]" [class]="s.todo ? 'text-base-content/60' : 'font-medium'">{{ s.key | translate }}</span>
     </li>
   }
 </ol>
