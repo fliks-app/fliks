@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, afterNextRender, computed, input, output, signal, type Signal } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { acquisitionIcon, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
@@ -35,7 +34,7 @@ export function openingClass(): Signal<string> {
 
 @Component({
   selector: 'app-acquisition-row',
-  imports: [AcquisitionActionsComponent, LucideDynamicIcon, NgTemplateOutlet],
+  imports: [AcquisitionActionsComponent, LucideDynamicIcon],
   templateUrl: './acquisition-row.html',
   host: { class: 'block' },
 })
