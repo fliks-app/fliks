@@ -2,7 +2,6 @@ import { Component, InjectionToken, computed, effect, inject, Injector, input, o
 import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { BrowserDeviceProfileService } from '../../../core/services/browser-device-profile.service';
@@ -47,12 +46,11 @@ import type { MediaType } from '../../../core/enums/media-type.enum';
 import type { CoreMediaActionId, MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
 import type { ResolvedMenuRow } from '../../../core/plugin-ui/resolve-menu-contributions';
 import { TvRowDirective } from '../../directives/tv-row.directive';
-import { TvSelectDirective } from '../../directives/tv-select.directive';
 import { MediaActionsController } from '../../utils/media-actions-controller';
 import { openMediaMenu } from '../../utils/media-menu';
 import { DropdownMenuComponent } from '../dropdown-menu';
 import { DropdownOptionComponent } from '../dropdown-option/dropdown-option';
-import { HeroBaseComponent, heroDesktopLayout, type HeroChip } from '../hero-base/hero-base';
+import { HeroBaseComponent, heroDesktopLayout } from '../hero-base/hero-base';
 import { HeroProgressComponent } from '../hero-progress/hero-progress';
 import { ProgressBadgeComponent } from '../progress-badge/progress-badge.component';
 import { CORE_MEDIA_ACTIONS } from './core-media-actions';
@@ -127,9 +125,7 @@ interface AudioTrack {
     DownloadStatusComponent,
     ProgressBadgeComponent,
     TvRowDirective,
-    TvSelectDirective,
     NgTemplateOutlet,
-    FormsModule,
     TranslatePipe, LucideDynamicIcon],
   templateUrl: './detail-hero.html',
   host: { class: 'block' },
@@ -201,6 +197,8 @@ export class DetailHeroComponent {
   readonly overview = input<string | null>(null);
   readonly genres = input<string[]>([]);
   readonly contentRating = input<string | null>(null);
+  /** Minimum age behind `contentRating`; null when its scheme is unknown. */
+  readonly ageRating = input<number | null>(null);
   /** For series: label of the episode to resume (e.g. "S01:E03 - Title") */
   readonly resumeEpisodeLabel = input<string | null>(null);
   /** For series: resume context (episodeId + mediaFileId) so play() knows what to launch */
@@ -212,10 +210,8 @@ export class DetailHeroComponent {
   readonly monitoring = input<SeriesMonitoring | undefined>(undefined);
   /** Series only; `null` or `undefined` hides the new-seasons row. */
   readonly followNewSeasons = input<boolean | null | undefined>(undefined);
+  /** Where a genre link leads. */
   readonly libraryName = input<string | null>(null);
-  readonly qualityProfileName = input<string | null>(null);
-  /** Profiles are admin vocabulary: members see neither. */
-  protected readonly canSeeProfiles = computed(() => this.auth.hasPermission('requests.manage') || this.auth.hasPermission('media.edit'));
   /** Title's original language, keeps the preselected audio label in step with the player's `original` mode. */
   readonly originalLanguage = input<string | null>(null);
   readonly tags = input<string[]>([]);
@@ -256,7 +252,7 @@ export class DetailHeroComponent {
   readonly deleteLoading = input(false);
   /** Status badge beside the quick actions (download progress); a clickable one emits openDownloadDetail. */
   readonly badge = input<DetailHeroBadge | null>(null);
-  /** Cleanup countdown, shown beside the library badge. */
+  /** Cleanup countdown, shown under the actions. */
   readonly leavingLabel = input<string | null>(null);
   readonly scopedLeaving = input<string[]>([]);
   /** False when the title has no metadata-provider id; defaults to what `media` says. */
@@ -291,7 +287,7 @@ export class DetailHeroComponent {
     this.episodeId() ? 'media-poster-ep-' + this.episodeId() : 'media-poster-' + this.mediaId(),
   );
 
-  /** `2021 · 42min · Terminé`, joined so the dot only lands between values the provider gave. */
+  /** `2021 · 42min · Terminé · 14+`, joined so the dot only lands between values the provider gave. */
   readonly metaLine = computed(() => {
     const parts: string[] = [];
     const date = this.dateLabel();
@@ -300,13 +296,16 @@ export class DetailHeroComponent {
     if (runtime) parts.push(`${runtime}min`);
     const status = this.statusLabel();
     if (status) parts.push(status);
+    const age = this.ageRating();
+    const ageLabel = age ? `${age}+` : this.contentRating();
+    if (ageLabel) parts.push(ageLabel);
     return parts.join(' · ');
   });
 
-  /** Translated release status, falling back to the raw provider value. */
+  /** Translated release status, falling back to the raw provider value; a released title goes without saying. */
   readonly statusLabel = computed(() => {
     const value = this.status();
-    if (!value) return '';
+    if (!value || value === 'released') return '';
     const key = `media_detail.info_status_${value}`;
     const t = this.translate.instant(key);
     return typeof t === 'string' && t !== key ? t : value;
@@ -667,26 +666,7 @@ export class DetailHeroComponent {
     return [this.metaLine(), ends ? this.translate.instant('media_info.ends_at', { time: ends }) : ''].filter(Boolean);
   });
 
-  protected readonly chips = computed<HeroChip[]>(() => {
-    const desktop = this.desktopLayout();
-    const chips: HeroChip[] = [];
-    if (this.contentRating()) chips.push({ label: this.contentRating()!, cls: 'badge badge-outline' });
-    // French agrees with the noun: a series is feminine.
-    const fem = kindOf(this.mediaType()).hasSeasons && !this.episodeId() ? '_f' : '';
-    if (this.monitoring() === 'partial') {
-      chips.push({ label: fem ? 'media_detail.monitored_partial_f' : 'media_detail.monitored_partial', cls: 'badge badge-ghost', icon: icons.Bookmark });
-    } else if (!this.monitored()) {
-      chips.push({ label: `media_detail.unmonitored${fem}`, cls: 'badge badge-ghost', icon: icons.BookmarkOff });
-    }
-    if (desktop && this.canSeeProfiles()) {
-      const name = this.qualityProfileName();
-      if (name) chips.push({ label: name, cls: 'hidden lg:inline-flex badge badge-ghost' });
-    }
-    if (this.libraryName()) chips.push({ label: this.libraryName()!, cls: 'badge badge-primary badge-outline' });
-    if (this.leavingLabel()) chips.push({ label: this.leavingLabel()!, cls: 'badge badge-warning' });
-    if (!desktop) for (const label of this.scopedLeaving()) chips.push({ label, cls: 'badge badge-warning' });
-    return chips;
-  });
+  protected readonly leavingNotes = computed(() => [this.leavingLabel(), ...(this.desktopLayout() ? [] : this.scopedLeaving())].filter((l) => !!l));
 
   // ── Playlist, recommendation, library ──
 

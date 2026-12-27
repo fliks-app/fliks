@@ -5,7 +5,6 @@
   [posterUrl]="hero()?.posterUrl ?? null"
   [viewTransitionName]="posterTransitionName()"
   [metaParts]="metaParts()"
-  [chips]="chips"
 >
   @if (album()) {
     <p heroMeta class="text-sm text-base-content/60" data-testid="album-status">{{ statusLine() }}</p>

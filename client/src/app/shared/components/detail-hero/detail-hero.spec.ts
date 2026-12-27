@@ -249,7 +249,6 @@ async function createFixture(
   fixture.componentRef.setInput('monitored', media.monitored);
   fixture.componentRef.setInput('monitoring', media.monitoring);
   fixture.componentRef.setInput('followNewSeasons', media.followNewSeasons);
-  fixture.componentRef.setInput('qualityProfileName', media.qualityProfileName);
   // Series-root watched state comes from `seriesFullyWatched`, not the playback-state
   // fetch - the component reads it directly when there's no episode context.
   fixture.componentRef.setInput('seriesFullyWatched', watched);
@@ -1187,6 +1186,33 @@ describe('DetailHeroComponent - a title with no video', () => {
   });
 });
 
+describe('detail hero: meta line', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it.each([
+    { contentRating: 'TV-14', ageRating: 14, status: 'continuing', line: '2023 · continuing · 14+' },
+    { contentRating: 'U', ageRating: 0, status: 'released', line: '2023 · U' },
+    { contentRating: 'Odd', ageRating: null, status: 'announced', line: '2023 · announced · Odd' },
+    { contentRating: null, ageRating: null, status: 'released', line: '2023' },
+  ])('reads "$line"', async ({ line, ...inputs }) => {
+    const fixture = await createFixture(OWNER, { mediaType: 'movie', selectedFileId: null, monitored: true, qualityProfileName: null });
+    for (const [name, value] of Object.entries({ ...inputs, dateLabel: '2023' })) fixture.componentRef.setInput(name, value);
+    expect(fixture.componentInstance.metaLine()).toBe(line);
+  });
+
+  it('switches file from the video dropdown', async () => {
+    const files = [{ id: 7, label: '1080p' }, { id: 8, label: '2160p' }] as never;
+    const fixture = await createFixture(OWNER, { mediaType: 'movie', selectedFileId: 7, monitored: true, qualityProfileName: null, files });
+    const picked: number[] = [];
+    fixture.componentInstance.selectedFileIdChange.subscribe((id) => picked.push(id));
+    const el = fixture.nativeElement as HTMLElement;
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === '1080p')!.click();
+    fixture.detectChanges();
+    [...document.querySelectorAll<HTMLElement>('app-dropdown-option')].find((o) => o.textContent?.includes('2160p'))!.click();
+    expect(picked).toEqual([8]);
+  });
+});
+
 describe('detail hero: series monitoring', () => {
   const base = { mediaType: 'series' as const, selectedFileId: null, monitored: true, qualityProfileName: 'HD-1080p' };
   beforeEach(() => TestBed.resetTestingModule());
@@ -1215,9 +1241,13 @@ describe('detail hero: series monitoring', () => {
     }
   });
 
-  it('shows the partial chip on a desktop layout', async () => {
-    const fixture = await createFixture(OWNER, { ...base, monitoring: 'partial' });
-    expect((fixture.componentInstance as unknown as { chips(): { label: string }[] }).chips().map((c) => c.label)).toContain('media_detail.monitored_partial_f');
+  it('leaves the monitoring state out of the header and notes the removal', async () => {
+    const fixture = await createFixture(OWNER, { ...base, monitored: false, monitoring: 'partial' });
+    fixture.componentRef.setInput('leavingLabel', 'Leaving in 3 days');
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('Leaving in 3 days');
+    expect(text).not.toMatch(/media_detail\.(un)?monitored/);
   });
 });
 

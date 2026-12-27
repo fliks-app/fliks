@@ -1498,7 +1498,6 @@
     "profiles_save_error": "Impossible d'enregistrer les profils.",
     "monitor": "Surveiller",
     "unmonitor": "Ne plus surveiller",
-    "unmonitored": "Non surveillé",
     "unmonitored_f": "Non surveillée",
     "delete_file": "Supprimer le fichier",
     "delete_from_library": "Supprimer de la bibliothèque",
@@ -1692,8 +1691,6 @@
       "order": "Écartée : à égalité, classée après",
       "other": "Écartée"
     },
-    "monitored_partial": "En partie surveillé",
-    "monitored_partial_f": "En partie surveillée",
     "monitoring": "Surveillance",
     "monitoring_custom": "Surveillance personnalisée",
     "monitor_series_all": "Toute la série",
