@@ -683,6 +683,11 @@ describe('a season pack in place', () => {
     }
   });
 
+  it('leaves once every aired episode came another way', () => {
+    const u = unit({ transfer: transfer('blocklisted'), lastSearch: none });
+    expect(packWorth(view({ ...season, unit: u, incomplete: false }))).toBe(false);
+  });
+
   it('a routine search shows no pack, nor does its outcome', () => {
     expect(packWorth(view({ ...season, leaves: [leaf({ state: 'searching', queueId: null })] }))).toBe(false);
     expect(packWorth(view({ ...season, unit: unit({ lastSearch: search() }) }))).toBe(false);

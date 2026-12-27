@@ -639,7 +639,7 @@ async fn a_blocklisted_transfer_turns_into_a_search_with_no_gap() {
     offer(&h, A, json!([])).await;
     h.set(&format!("plugin.{A}.searched"), "").await;
     let remove = async || {
-        let uri = format!("/api/acquisition/queue/{row}?blocklist=true");
+        let uri = format!("/api/acquisition/queue/{row}?blocklist=true&search=true");
         h.call("DELETE", &uri, Some(&h.admin), None).await.0
     };
 
@@ -686,6 +686,54 @@ async fn a_blocklisted_transfer_turns_into_a_search_with_no_gap() {
         1,
         "{asked}"
     );
+    h.finish().await;
+    s.finish().await;
+}
+
+/// The search for another release does not wait for its row to close, then the rest of the media is asked for;
+/// a plain blocklisted removal searches nothing its user gave up on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_search_ignores_the_row_it_stands_in_for() {
+    let Some((h, s, items)) = series("sweep_leaving", |_| {}).await else {
+        return;
+    };
+    queue_set(&h, A, 3, &["ep2"]).await;
+    sqlx::raw_sql("UPDATE acquisition_queue SET season = 1, episode = 2")
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    let row: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = 'ep2'"#)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    offer(&h, A, json!([])).await;
+    let remove = async |query: &str| {
+        h.set(&format!("plugin.{A}.searched"), "").await;
+        let uri = format!("/api/acquisition/queue/{row}?blocklist=true{query}");
+        assert_eq!(h.call("DELETE", &uri, Some(&h.admin), None).await.0, 204);
+    };
+    let asked = async |n: usize| searched(&h, A).await.contains(&format!("{};", items[n]));
+
+    remove("&search=true").await;
+    until(
+        "every episode's search",
+        Duration::from_secs(15),
+        async || asked(0).await && asked(1).await && asked(2).await,
+    )
+    .await;
+
+    sqlx::query("UPDATE items SET monitored = false WHERE id = $1")
+        .bind(items[1])
+        .execute(&h.st.db)
+        .await
+        .unwrap();
+    remove("").await;
+    until("the sweep", Duration::from_secs(15), async || {
+        asked(0).await && asked(2).await
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!asked(1).await, "an unmonitored episode is left alone");
     h.finish().await;
     s.finish().await;
 }

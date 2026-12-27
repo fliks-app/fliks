@@ -112,11 +112,18 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
 
     // The table feeds the in-flight read (a plugin never sees itself).
     let others =
-        fliks_server::acquisition::queue::in_flight(&h.st.db, "other", media, None, None).await;
-    assert_eq!(others.unwrap(), vec!["fliks.fixture".to_owned()]);
-    let own =
-        fliks_server::acquisition::queue::in_flight(&h.st.db, "fliks.fixture", media, None, None)
+        fliks_server::acquisition::queue::in_flight(&h.st.db, "other", media, None, None, &[])
             .await;
+    assert_eq!(others.unwrap(), vec!["fliks.fixture".to_owned()]);
+    let own = fliks_server::acquisition::queue::in_flight(
+        &h.st.db,
+        "fliks.fixture",
+        media,
+        None,
+        None,
+        &[],
+    )
+    .await;
     assert!(own.unwrap().is_empty());
 
     // The core proxies an action to the owner with the ref; no route declared, no action.
@@ -145,12 +152,12 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         setting(&h, "qaction.remove").await.unwrap(),
         json!({"ref": "a", "blocklist": true})
     );
-    // The search that follows is the action's own: nothing else is asked for one.
+    // Not asked to search the unit again: the media is asked for as by any sweep, monitored units only.
     let mut requested = || {
         std::iter::from_fn(|| domain.try_recv().ok())
             .any(|ev| matches!(&*ev, DomainEvent::MediaAcquisitionRequested { .. }))
     };
-    assert!(!requested());
+    assert!(requested());
     let (st, _) = h
         .call(
             "DELETE",

@@ -7370,12 +7370,6 @@
       "short_viewer": "Not available yet"
     },
     "none_matched": {
-      "title_one": "{{count}} release, none matches",
-      "title_other": "{{count}} releases, none match",
-      "title_viewer": "Not available yet",
-      "detail": "Rejected: {{reasons}}.",
-      "detail_noreasons": "Rejected by the quality profile.",
-      "detail_viewer": "Fliks keeps trying.",
       "line_one": "{{count}} release, none matches{{why}} · searched {{when}}",
       "line_other": "{{count}} releases, none match{{why}} · searched {{when}}",
       "line_next_one": "{{count}} release, none matches{{why}} · searched {{when}}, next {{next}}",

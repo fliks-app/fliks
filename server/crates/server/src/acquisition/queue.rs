@@ -676,17 +676,19 @@ async fn announce(st: &AppState, plugin: &str, changes: Changes) {
     }
 }
 
-/// The plugins other than `caller` with an in-flight transfer covering `(season, episode)` of the media.
+/// The plugins other than `caller` with an in-flight transfer covering `(season, episode)` of the media, the
+/// `leaving` rows aside.
 pub async fn in_flight(
     db: &PgPool,
     caller: &str,
     media: i32,
     season: Option<u32>,
     episode: Option<u32>,
+    leaving: &[i32],
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         r#"SELECT DISTINCT "pluginId" FROM acquisition_queue
-           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) AND "pluginId" <> $3
+           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) AND "pluginId" <> $3 AND id <> ALL($6)
              AND ($4::int IS NULL OR (season IS NULL OR season = $4)
                   AND ($5::int IS NULL OR episode IS NULL OR episode = $5))
            ORDER BY 1"#,
@@ -696,6 +698,7 @@ pub async fn in_flight(
     .bind(caller)
     .bind(season.map(|n| n as i32))
     .bind(episode.map(|n| n as i32))
+    .bind(leaving)
     .fetch_all(db)
     .await
 }

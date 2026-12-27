@@ -58,7 +58,7 @@ export class AcquisitionActionsService {
   async changeRelease(row: AcquisitionQueueRow): Promise<boolean> {
     if (!(await this.confirm('change_release', row))) return false;
     try {
-      await this.api.cancel(row.id, true);
+      await this.api.cancel(row.id, true, true);
     } catch (e) {
       // The error interceptor already toasted it.
       if (e instanceof HttpErrorResponse) return false;

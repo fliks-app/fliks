@@ -79,7 +79,8 @@ export class AcquisitionApiService {
     return firstValueFrom(this.http.post<void>(`/api/acquisition/queue/${queueId}/resume`, {}));
   }
 
-  cancel(queueId: number, blocklist: boolean): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`/api/acquisition/queue/${queueId}`, { params: { blocklist } }));
+  /** `search` has the server look for another release of the same unit. */
+  cancel(queueId: number, blocklist: boolean, search = false): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/acquisition/queue/${queueId}`, { params: { blocklist, search } }));
   }
 }

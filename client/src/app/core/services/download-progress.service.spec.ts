@@ -182,7 +182,7 @@ describe('DownloadProgressService: rereadOnEnd', () => {
     movie(svc, [download({ ref: 'c' })]);
     reads[0]();
     await flush();
-    expect([refs(svc), reads.length]).toEqual([['a'], 2]);
+    expect([refs(svc), reads.length]).toEqual([['b'], 2]);
     reads[1]();
     await flush();
     expect(refs(svc)).toEqual(['c']);

@@ -207,9 +207,10 @@ export class DownloadProgressService {
     await read().catch(() => undefined);
     const newest = this.held.get(e.mediaId);
     this.held.delete(e.mediaId);
+    if (!newest) return;
+    this.store(e);
     // One that came meanwhile may end more than the read knew of.
-    if (newest === e) this.store(e);
-    else if (newest) this.applyProgress(newest);
+    if (newest !== e) this.applyProgress(newest);
   }
 
   /** Whether a download held now is absent from the snapshot. */

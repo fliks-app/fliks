@@ -79,7 +79,7 @@ function createHarness() {
       { provide: MarkersApiService, useValue: {} },
       { provide: RequestsService, useValue: {} },
       { provide: DownloadManagerService, useValue: {} },
-      { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: () => () => {} } },
+      { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: vi.fn(() => () => {}) } },
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: ScrollMemoryService, useValue: { activate: vi.fn(), deactivateIf: vi.fn(), restoreSticky: vi.fn() } },
       { provide: AddToPlaylistService, useValue: {} },
@@ -126,6 +126,18 @@ describe('MediaDetailComponent: SSE events', () => {
 
     expect(mediaService.getOne).toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('rereads the page when one of its downloads ends', async () => {
+    const { fixture, mediaService } = createHarness();
+    fixture.componentInstance.media.set(MOVIE);
+    fixture.detectChanges();
+
+    const { rereadOnEnd } = TestBed.inject(DownloadProgressService) as unknown as { rereadOnEnd: ReturnType<typeof vi.fn> };
+    const [id, read] = rereadOnEnd.mock.calls.at(-1)!;
+    expect(id).toBe(MEDIA_ID);
+    await read();
+    expect(mediaService.getOne).toHaveBeenCalled();
   });
 
   it('an import followed at once by queue.updated still reloads the page', () => {

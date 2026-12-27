@@ -93,6 +93,8 @@ impl Unit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pick {
     family: Option<t::Family>,
+    /// The language of a target's want; none is any.
+    language: Option<Option<String>>,
     unit: Option<Unit>,
 }
 
@@ -105,6 +107,7 @@ impl Pick {
     ) -> Result<Self, HostError> {
         Ok(Self {
             family,
+            language: None,
             unit: Unit::of(read, unit)?,
         })
     }
@@ -112,6 +115,7 @@ impl Pick {
     /// No unit names the whole-work target only, never a series' episodes or a comic's issues.
     fn admits(&self, tg: &t::Target) -> bool {
         self.family.is_none_or(|f| f == tg.family)
+            && self.language.as_ref().is_none_or(|l| *l == tg.language)
             && Unit::of_target(tg).is_ok_and(|u| u == self.unit)
     }
 }
@@ -122,6 +126,7 @@ impl Scope {
         match Unit::of_target(tg) {
             Ok(unit) => Self::Only(vec![Pick {
                 family: Some(tg.family),
+                language: Some(tg.language.clone()),
                 unit,
             }]),
             Err(_) => Self::All,
@@ -206,7 +211,7 @@ pub struct Sweeps {
     queue: Mutex<Queue>,
     /// The targets of a media asked again at an instant: one timer per media and instant.
     wakes: Mutex<HashMap<(u32, DateTime<Utc>), Scope>>,
-    /// The queue rows a replace had their provider remove, until that provider's next snapshot.
+    /// The queue rows their provider was asked to remove, until its next snapshot: in flight no more.
     replaced: Mutex<HashSet<(String, i32)>>,
 }
 
@@ -1122,6 +1127,12 @@ mod tests {
         let ep = |n| target(t::Family::Video, Some(unit_ref(Some(1), Some(n), None)));
         let mut s = Scope::rest(&[ep(2.0)]);
         assert!(!s.admits(&ep(2.0)) && s.admits(&ep(3.0)));
+        let book = |l: &str| t::Target {
+            language: Some(l.into()),
+            ..target(t::Family::Text, None)
+        };
+        let s2 = Scope::rest(&[book("en")]);
+        assert!(!s2.admits(&book("en")) && s2.admits(&book("fr")));
         // Another ask for the media brings the unit back.
         s.merge(Scope::All);
         assert!(s.admits(&ep(2.0)));

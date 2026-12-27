@@ -164,7 +164,11 @@ impl SearchGuard {
 
     /// Lists `d` as a running search until the guard is dropped.
     pub async fn list(st: &AppState, media: i32, d: Download) -> Self {
-        let r#ref = d.r#ref.clone();
+        let guard = Self {
+            st: st.clone(),
+            media,
+            r#ref: d.r#ref.clone(),
+        };
         st.plugins
             .searching
             .0
@@ -173,11 +177,7 @@ impl SearchGuard {
             .or_default()
             .push(d);
         push_progress(st, media).await;
-        Self {
-            st: st.clone(),
-            media,
-            r#ref,
-        }
+        guard
     }
 }
 
@@ -343,8 +343,9 @@ pub async fn in_flight(
         .in_flight(media_id, plugin, season, episode)
         .into_iter()
         .collect();
+    let leaving: Vec<i32> = st.plugins.sweeps.replaced().iter().map(|r| r.1).collect();
     ids.extend(
-        crate::acquisition::queue::in_flight(&st.db, plugin, media_id, season, episode)
+        crate::acquisition::queue::in_flight(&st.db, plugin, media_id, season, episode, &leaving)
             .await
             .map_err(super::imports::db_err)?,
     );

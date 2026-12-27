@@ -26,7 +26,8 @@ describe('seriesAcquisition', () => {
   const acq = seriesAcquisition(media, viewer);
 
   it('builds a season fact with its pack scope and count', () => {
-    expect(acq.seasons.get(11)).toMatchObject({ scope: 'season', groupId: 11, seasonNumber: 1, seasonEpisodeCount: 2, hasFile: false, monitored: true });
+    expect(acq.seasons.get(11)).toMatchObject({ scope: 'season', groupId: 11, seasonNumber: 1, seasonEpisodeCount: 2, hasFile: false, incomplete: true, monitored: true });
+    expect(acq.seasons.get(12)?.incomplete).toBe(false);
   });
 
   it('builds an episode fact that reads its season and inherits its monitoring', () => {

@@ -59,7 +59,7 @@ describe('AcquisitionActionsService', () => {
 
   it('another release is one call: the server searches it', async () => {
     await service.run(action('change_release', 9), ctx);
-    expect(api.cancel).toHaveBeenCalledWith(9, true);
+    expect(api.cancel).toHaveBeenCalledWith(9, true, true);
     expect(grabs.grabBest).not.toHaveBeenCalled();
   });
 

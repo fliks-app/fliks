@@ -146,6 +146,8 @@ export interface AcquisitionInput {
   episodeNumber?: number;
   itemId?: number;
   seasonNumber?: number;
+  /** False for a season with every aired, monitored episode on disk. */
+  incomplete?: boolean;
   /** Episodes the season pack covers. */
   seasonEpisodeCount?: number;
   airDate?: string | null;
@@ -512,7 +514,7 @@ function build(
     transfer,
     percent,
     bar: flight ? (busy ? 'busy' : (percent ?? 'busy')) : null,
-    replacing: flight?.replacing || i.unit?.transfer?.kind === 'blocklisted',
+    replacing: flight?.replacing || (i.incomplete !== false && i.unit?.transfer?.kind === 'blocklisted'),
     viaPack: src.viaPack,
     compact: false,
     chip,

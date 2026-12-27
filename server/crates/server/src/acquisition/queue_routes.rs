@@ -1,6 +1,7 @@
 //! `/api/acquisition/queue` and `/api/acquisition/history` (`plugins.md` rules 73-74).
 use super::journal::{self, Kind};
 use super::sweep::{Ask, Outcome, Scope};
+use crate::events::DomainEvent;
 use crate::events::Num;
 use crate::events::event::{Download, DownloadState};
 use crate::http::{
@@ -72,6 +73,7 @@ pub struct Page {
     q: Option<String>,
     state: Option<String>,
     blocklist: Option<bool>,
+    search: Option<bool>,
     media_id: Option<i32>,
 }
 
@@ -530,24 +532,41 @@ async fn call(st: &AppState, t: &Target, body: Value) -> Result<Value, AppError>
 }
 
 /// Calls the owning provider's route for `name` (rule 74); the row changes through its next `queue.set`.
-/// `extra` holds the action's own body fields next to the `ref`.
+/// `extra` holds the action's own body fields next to the `ref`; `search` asks for the row's unit again.
 async fn act(
     st: &AppState,
     a: &impl Caller,
     id: i32,
-    name: &str,
+    name: &'static str,
     extra: Value,
+    search: bool,
 ) -> Result<StatusCode, AppError> {
     let t = find(st, a, id, name).await?;
-    let mut body = extra;
+    // The handler is dropped when its client leaves; an action under way completes.
+    tokio::spawn(carry(st.clone(), t, id, name, extra, search))
+        .await
+        .map_err(|e| AppError::internal(format!("queue action failed: {e}")))?
+}
+
+async fn carry(
+    st: AppState,
+    t: Target,
+    id: i32,
+    name: &'static str,
+    mut body: Value,
+    search: bool,
+) -> Result<StatusCode, AppError> {
     body["ref"] = json!(t.r#ref);
     let blocklist = body["blocklist"] == true;
     // Listed before the row goes, so its unit is never told idle in between.
-    let again = match blocklist {
-        true => Some(Again::begin(st, id, t.media).await?),
+    let again = match search {
+        true => Some(Again::begin(&st, id, t.media).await?),
         false => None,
     };
-    call(st, &t, body).await?;
+    call(&st, &t, body).await?;
+    if name == "remove" {
+        st.plugins.sweeps.replaced().insert((t.plugin, id));
+    }
     let kind = match (name, blocklist) {
         (_, true) => Some(Kind::Blocklisted),
         ("retry-import", _) => Some(Kind::RetryImport),
@@ -558,7 +577,12 @@ async fn act(
         journal::record_action(&st.db, id, kind).await;
     }
     if let Some(again) = again {
-        tokio::spawn(again.run(st.clone()));
+        tokio::spawn(again.run(st));
+    } else if blocklist {
+        st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {
+            media_ids: vec![i64::from(t.media)],
+            reason: "blocklisted".into(),
+        });
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -595,7 +619,9 @@ impl Again {
             .as_deref()
             .and_then(fliks_domain::media::family::Family::parse);
         let mut targets = vec![];
-        for (group, item) in units {
+        // A row whose episode or tracks are gone would name its whole season or title: the sweep decides there.
+        let of_item = episode.is_some() || !items.is_empty();
+        for (group, item) in units.into_iter().filter(|u| u.1.is_some() || !of_item) {
             let unit = (group.map(|n| n as u32), item.map(|n| n as u32));
             match super::unit_targets(st, media, wished, language.clone(), unit).await {
                 Ok(t) => targets.extend(t),
@@ -681,7 +707,7 @@ pub async fn queue_pause(
     a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "pause", json!({})).await
+    act(&st, &a, id?.0, "pause", json!({}), false).await
 }
 
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/resume", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -690,7 +716,7 @@ pub async fn queue_resume(
     a: ApiAuthed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "resume", json!({})).await
+    act(&st, &a, id?.0, "resume", json!({}), false).await
 }
 
 #[utoipa::path(post, path = "/api/acquisition/queue/{id}/retry-import", responses((status = 204)))]
@@ -699,7 +725,7 @@ pub async fn queue_retry_import(
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
 ) -> Result<StatusCode, AppError> {
-    act(&st, &a, id?.0, "retry-import", json!({})).await
+    act(&st, &a, id?.0, "retry-import", json!({}), false).await
 }
 
 #[utoipa::path(delete, path = "/api/acquisition/queue/{id}", responses((status = 204)), security(("bearerKey" = []), ("headerKey" = [])))]
@@ -715,6 +741,7 @@ pub async fn queue_remove(
         id?.0,
         "remove",
         json!({"blocklist": p.blocklist.unwrap_or(false)}),
+        p.search.unwrap_or(false),
     )
     .await
 }
@@ -753,6 +780,7 @@ pub async fn queue_manual_import(
         id?.0,
         "manual-import",
         json!({"files": body.files}),
+        false,
     )
     .await
 }
