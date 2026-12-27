@@ -52,7 +52,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
-      { provide: PlaybackSession, useValue: { output: () => (over.playing ? { snapshot: () => ({}) } : null) } },
+      { provide: PlaybackSession, useValue: { videoUp: () => !!over.playing } },
       { provide: MediaStartService, useValue: { playRow } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
@@ -88,6 +88,15 @@ describe('WatchQueueService', () => {
       await h.queue.add({ mediaId: 3 });
       expect(h.toast.success.mock.calls[0]).toHaveLength(2);
     }
+  });
+
+  it('plays nothing from a toast once a video has started', async () => {
+    const over = { playing: false };
+    const h = setup(over);
+    await h.queue.add({ mediaId: 3 });
+    over.playing = true;
+    h.toast.success.mock.calls[0][2].run();
+    expect(h.playRow).not.toHaveBeenCalled();
   });
 
   it('says a title is already queued, whether the server refuses it or skips it', async () => {

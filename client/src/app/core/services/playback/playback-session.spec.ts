@@ -191,6 +191,16 @@ describe('PlaybackSession', () => {
     expect(session.output()).toBe(remote);
   });
 
+  it('counts a video another device holds as up, not its music', () => {
+    const { session, syncSvc } = setup();
+    expect(session.videoUp()).toBe(false);
+    syncSvc.observableOwner.set('tv-1');
+    syncSvc.session.set({ item: { family: 'video' } });
+    expect(session.videoUp()).toBe(true);
+    syncSvc.session.set({ item: { family: 'audio' } });
+    expect(session.videoUp()).toBe(false);
+  });
+
   it('reads what another output plays from the metadata service, from its identity alone', async () => {
     const { session, cast, local } = setup();
     session.attachLocal(local);
