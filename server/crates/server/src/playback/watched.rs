@@ -542,8 +542,8 @@ pub async fn record_watch(
         last_chapter_start: w.last_chapter_start,
         music,
     };
-    let completed =
-        finish::finished(w.family, &standing) || (replay.is_some() && !w.external && was_completed);
+    let finished = finish::finished(w.family, &standing);
+    let completed = finished || (replay.is_some() && !w.external && was_completed);
     let watched = w.position >= 5.0 || w.progression.is_some_and(|p| p > 0.0);
     // A track keeps no resume position: the next play starts over.
     let tracked;
@@ -576,6 +576,12 @@ pub async fn record_watch(
     }
     let written = saved?;
     let played = completed && !was_completed && !stale;
+    // An offline rewatch arrives as one write on a completed row: it consumes its queue row too.
+    // Strictly newer: a resent write must not remove a title queued again since.
+    let newer = replay
+        .zip(existing.as_ref())
+        .is_some_and(|(at, e)| at > e.last_played_at);
+    let rewatched = newer && !w.external && was_completed && finished;
     if played {
         log_play(db, user, w.item, at, None).await?;
         let mut done = vec![w.item];
@@ -586,6 +592,8 @@ pub async fn record_watch(
             }
         }
         remove_watched_from_auto_playlists(db, hub, user, &done).await;
+    } else if rewatched {
+        remove_watched_from_auto_playlists(db, hub, user, &[w.item]).await;
     }
     let mut row = find_state(db, user, w.item)
         .await?

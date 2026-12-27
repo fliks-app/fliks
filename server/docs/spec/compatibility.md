@@ -15,7 +15,7 @@ What a released client may rely on, and when the server may retire a route or a 
 9. Next up (7.7.0) adds `GET /api/playback/media/{mediaId}/next-up` and the `nextUp` key of each `GET /api/home/featured` item, nothing removed: a client gates the route on `SERVER_SINCE` (rule 5) and a released client ignores the key.
 10. Download timeline (7.8.0) adds `GET /api/stream/{mediaFileId}/timeline`, nothing removed: a client gates it on `SERVER_SINCE` (rule 5), and a download on an older server keeps what it stored.
 11. Passkeys (7.8.0) add the `/api/auth/passkeys` routes, `GET`/`DELETE /api/users/{id}/passkeys` and the `passkeys` key of `GET /api/auth/oidc`, nothing removed: a client gates the lists on `SERVER_SINCE` (rule 5) and shows the rest only when that key is true.
-12. The video queue (7.9.0) adds the `queue` key of `POST /api/playlists` and of a queue `PlaylistView` (`playlists.md` rules 57-62) and the `playlist.changed` event, nothing removed: a client gates them on `SERVER_SINCE` (rule 5), an older server refuses the unknown key, and a released client lists the queue as a private playlist.
+12. The video queue (7.9.0) adds the `queue` key of `POST /api/playlists` and of a queue `PlaylistView` (`playlists.md` rules 57-62), the `collectionId` target of `POST /api/playlists/{id}/items` (rule 29) and the `playlist.changed` event, nothing removed: a client gates them on `SERVER_SINCE` (rule 5), an older server refuses the unknown key, and a released client lists the queue as a private playlist.
 
 ## Retirements waiting for the next major
 

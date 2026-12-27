@@ -819,8 +819,9 @@ pub async fn item_valid(db: &PgPool, item: &Item) -> sqlx::Result<bool> {
                AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM items e WHERE e.id = $5 AND e."mediaId" = $1
                                                AND (e.id = $3 OR ($3 IS NULL AND e."groupId" IS NULL))))
                AND ($3::int IS NOT NULL OR NOT EXISTS (SELECT 1 FROM media WHERE id = $1 AND type = ANY($4)))
-               AND (EXISTS (SELECT 1 FROM item_parts p JOIN items e ON e.id = p."itemId"
-                            WHERE (e.id = COALESCE($5, $3) OR (COALESCE($5, $3) IS NULL AND e."mediaId" = $1 AND e."groupId" IS NULL)) AND NOT EXISTS (SELECT 1 FROM item_parts q JOIN items j ON j.id = q."itemId" WHERE q."mediaFileId" = p."mediaFileId" AND j."number" < e."number")))
+               AND EXISTS (SELECT 1 FROM items e
+                           WHERE (e.id = COALESCE($5, $3) OR (COALESCE($5, $3) IS NULL AND e."mediaId" = $1 AND e."groupId" IS NULL))
+                             AND item_playable(e.id))
                AND ($5::int IS NOT NULL OR item_of($1, $3) IS NOT NULL)"#,
     )
     .bind(item.media_id)
@@ -868,7 +869,7 @@ type ProgrammeRow = (i32, Option<i32>, Option<i32>, i32, bool, Option<i32>);
 pub async fn programme_rows(db: &PgPool, party: i32) -> sqlx::Result<Vec<QueueRow>> {
     let rows: Vec<ProgrammeRow> = sqlx::query_as(
         r#"SELECT it."mediaId", i."mediaFileId", CASE WHEN it."groupId" IS NOT NULL THEN it.id END, it.id,
-                  (EXISTS (SELECT 1 FROM item_parts p JOIN items e ON e.id = p."itemId" WHERE p."itemId" = i."itemId" AND NOT EXISTS (SELECT 1 FROM item_parts q JOIN items j ON j.id = q."itemId" WHERE q."mediaFileId" = p."mediaFileId" AND j."number" < e."number"))),
+                  item_playable(i."itemId"),
                   i."addedBy"
            FROM watch_party_items i JOIN items it ON it.id = i."itemId"
            WHERE i."partyId" = $1 ORDER BY i.position"#,
@@ -921,7 +922,7 @@ pub async fn track_rows(db: &PgPool, ids: &[i32]) -> sqlx::Result<Vec<QueueRow>>
 pub async fn playlist_rows(db: &PgPool, playlist: i32) -> sqlx::Result<Vec<QueueRow>> {
     let rows: Vec<(i32, Option<i32>, i32, bool)> = sqlx::query_as(
         r#"SELECT it."mediaId", CASE WHEN it."groupId" IS NOT NULL THEN it.id END, it.id,
-                  (EXISTS (SELECT 1 FROM item_parts p JOIN items e ON e.id = p."itemId" WHERE p."itemId" = pi."itemId" AND NOT EXISTS (SELECT 1 FROM item_parts q JOIN items j ON j.id = q."itemId" WHERE q."mediaFileId" = p."mediaFileId" AND j."number" < e."number")))
+                  item_playable(pi."itemId")
            FROM playlist_items pi JOIN items it ON it.id = pi."itemId"
            WHERE pi."playlistId" = $1 ORDER BY pi.position, pi.id"#,
     )
