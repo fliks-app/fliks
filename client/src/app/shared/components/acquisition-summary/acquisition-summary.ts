@@ -8,7 +8,7 @@ import {
   type AcquisitionState,
   type AcquisitionView,
 } from '../../utils/acquisition-status';
-import { AcquisitionRowComponent, openingClass, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
+import { AcquisitionRowComponent, openingClass, stateRow, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
 
 /** Rows shown before "Show more". */
 const MAX_ROWS = 7;
@@ -120,7 +120,7 @@ export class AcquisitionSummaryComponent {
   private titleRow(episode: AcquisitionFacts): SummaryRow {
     const target: AcquisitionFacts = { ...episode, scope: 'title', groupId: null, itemId: null, seasonNumber: undefined, episodeNumber: undefined, unit: null, parent: null };
     const view = this.views.describe(target);
-    return { ...unitRow('title', acquisitionLabel(this.translate, target), this.line(view), view, target), select: null };
+    return { ...stateRow('title', this.line(view), view, target), select: null };
   }
 
   /** Episodes of a season in the same state, searched as their season: outside a search the bar is the share of the season on disk. */

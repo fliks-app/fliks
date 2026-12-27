@@ -1,10 +1,10 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { AcquisitionViewService, acquisitionLabel, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
+import { AcquisitionViewService, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import type { AcquisitionActionId } from '../../utils/acquisition-status';
-import { AcquisitionRowComponent, openingClass, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
+import { AcquisitionRowComponent, openingClass, stateRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
 
-/** The block of a title or unit without its file: what it is, where it stands, and the buttons.
+/** The block of a title or unit without its file, on its own page: where it stands, and the buttons.
  *  Renders nothing once the file exists or while an upgrade only shows the chip. */
 @Component({
   selector: 'app-acquisition-status',
@@ -30,6 +30,6 @@ export class AcquisitionStatusComponent {
   protected readonly row = computed<AcquisitionRow>(() => {
     this.translate.currentLang();
     const [v, facts] = [this.view(), this.facts()];
-    return unitRow('unit', acquisitionLabel(this.translate, facts), v.line ? renderAcquisitionText(this.translate, v.line) : '', v, facts);
+    return stateRow('unit', v.line ? renderAcquisitionText(this.translate, v.line) : '', v, facts);
   });
 }

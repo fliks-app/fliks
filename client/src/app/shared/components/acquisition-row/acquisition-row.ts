@@ -9,6 +9,8 @@ export interface AcquisitionRow {
   key: string;
   label: string;
   text: string;
+  /** The unit its page is about: the state is the label, and a phone gives the button its own line. */
+  own?: boolean;
   /** Tone and icon of the line. */
   view: AcquisitionView;
   /** Fill of the bar: the transfer's progress, or the share of the season on disk; `busy` moves with no fill, null draws none. */
@@ -23,6 +25,12 @@ export interface AcquisitionRow {
 /** The line of one unit: its transfer's progress fills the bar. */
 export function unitRow(key: string, label: string, text: string, view: AcquisitionView, target: AcquisitionFacts): AcquisitionRow {
   return { key, label, text, view, bar: view.bar, value: '', target, actions: view.actions };
+}
+
+/** The line of the unit its page is about: named already, so its state leads and the details follow. */
+export function stateRow(key: string, text: string, view: AcquisitionView, target: AcquisitionFacts): AcquisitionRow {
+  const [state, ...details] = text.split(' · ');
+  return { ...unitRow(key, state, details.join(' · '), view, target), own: true };
 }
 
 /** The class that opens a block smoothly, empty until the first paint: what a page opens with does not move. */
@@ -49,6 +57,8 @@ export class AcquisitionRowComponent {
     const { bar, tone } = this.row().view;
     return bar !== null && tone !== 'warning';
   });
+  /** Work in flight keeps one height: the details of its state sit beside it. */
+  protected readonly aside = computed(() => !!this.row().own && this.row().bar !== null);
   /** The label leads to the unit (a series' season or episode). */
   readonly selectable = input(false);
   readonly selected = output<void>();

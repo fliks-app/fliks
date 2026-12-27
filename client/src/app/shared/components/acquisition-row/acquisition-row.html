@@ -2,19 +2,24 @@
 @let end = r.bar === null ? 'sm:col-end-4' : 'sm:col-end-3';
 <div>
   <!-- A small screen gives the state its own full line under the label and the buttons. -->
-  <div class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,16rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-3">
+  <div class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,20rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-3">
     @for (state of [r.view.state]; track state) {
       <svg [lucideIcon]="icon(r.view.icon)" [class]="'acquisition-state col-start-1 row-start-1 size-5 ' + toneText[r.view.tone] + (r.view.spin ? ' animate-spin' : '')" aria-hidden="true"></svg>
     }
-    <div class="col-start-2 row-start-1 flex min-h-8 sm:min-h-0 items-center font-semibold" [class]="end">
-      @if (selectable()) {
-        <button type="button" class="text-left cursor-pointer hover:underline after:absolute after:inset-0" (click)="selected.emit()">{{ r.label }}</button>
-      } @else {
-        {{ r.label }}
-      }
-    </div>
-    @for (state of [r.view.state]; track state) {
-      <span class="acquisition-state col-start-1 col-end-4 sm:col-start-2 row-start-2 mt-2 sm:mt-0 min-h-5 text-sm text-base-content/70 break-words" [class]="end">{{ r.text }}</span>
+    @for (label of [r.label]; track label) {
+      <div class="acquisition-state col-start-2 row-start-1 flex min-h-8 items-center font-semibold" [class]="end + (r.text && !aside() ? ' sm:min-h-0' : '')">
+        @if (selectable()) {
+          <button type="button" class="text-left cursor-pointer hover:underline after:absolute after:inset-0" (click)="selected.emit()">{{ label }}</button>
+        } @else {
+          {{ label }}
+        }
+        @if (aside()) {
+          <span class="ml-3 text-sm font-normal text-base-content/70 tabular-nums">{{ r.text }}</span>
+        }
+      </div>
+    }
+    @for (state of r.text && !aside() ? [r.view.state] : []; track state) {
+      <span class="acquisition-state col-start-1 col-end-4 sm:col-start-2 row-start-2 mt-2 sm:mt-0 min-h-5 text-sm first-letter:uppercase text-base-content/70 break-words" [class]="end">{{ r.text }}</span>
     }
     @if (r.bar !== null) {
       <div class="col-span-full row-start-3 mt-2 flex items-center gap-4 sm:col-start-3 sm:row-start-1 sm:row-span-2 sm:mt-0" [class]="r.actions.length ? 'sm:col-end-4' : 'sm:col-end-5'">
@@ -25,7 +30,7 @@
       </div>
     }
     @if (r.actions.length) {
-      <app-acquisition-actions class="relative z-1 col-start-3 row-start-1 sm:col-start-4 sm:row-span-2" [actions]="r.actions" [target]="r.target" [quiet]="quiet()" (act)="act.emit($event)" />
+      <app-acquisition-actions [class.max-sm:contents]="r.own" class="relative z-1 col-start-3 row-start-1 sm:col-start-4 sm:row-span-2" [actions]="r.actions" [target]="r.target" [quiet]="quiet()" [stacked]="!!r.own" (act)="act.emit($event)" />
     }
   </div>
 </div>

@@ -6,7 +6,7 @@ import { AcquisitionActionsService } from '../../../core/acquisition/acquisition
 import type { AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import { TvService } from '../../../core/services/tv.service';
 import { HIDDEN_ACQUISITION_VIEW, type AcquisitionView } from '../../utils/acquisition-status';
-import { AcquisitionRowComponent, unitRow } from './acquisition-row';
+import { AcquisitionRowComponent, stateRow, unitRow } from './acquisition-row';
 
 const facts = { mediaId: 1, mediaType: 'movie', scope: 'title' } as AcquisitionFacts;
 const view = (o: Partial<AcquisitionView>): AcquisitionView => ({ ...HIDDEN_ACQUISITION_VIEW, tone: 'info', ...o });
@@ -41,5 +41,11 @@ describe('AcquisitionRowComponent', () => {
     expect(later.state).toBe(started.state);
     expect(later.text).toContain('20 %');
     expect(show(view({ state: 'found_none', bar: null }), '').bar).toBeNull();
+  });
+
+  it('leads with the state on the page of the unit itself, the details after it', () => {
+    const v = view({ state: 'downloading', bar: 45 });
+    expect(stateRow('unit', 'Download · 45% · 6 min left', v, facts)).toMatchObject({ label: 'Download', text: '45% · 6 min left', own: true });
+    expect(stateRow('unit', 'Not monitored', v, facts)).toMatchObject({ label: 'Not monitored', text: '' });
   });
 });

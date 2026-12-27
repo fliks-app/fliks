@@ -24,6 +24,8 @@ export class AcquisitionActionsComponent {
   readonly target = input.required<AcquisitionFacts>();
   /** Nothing waits on the viewer: every action is in the menu. */
   readonly quiet = input(false);
+  /** In a phone's grid of three columns, the button takes its own last line and the menu stays on the first. */
+  readonly stacked = input(false);
   /** A button the page runs itself. */
   readonly act = output<{ id: AcquisitionActionId }>();
 
