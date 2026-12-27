@@ -1,7 +1,7 @@
 /**
  * Drop branches of a comma-separated selector list that reference
- * pseudo-classes / pseudo-elements unknown to the Tizen 6.5 / webOS 6
- * Chromium (~85). Strict pre-Selectors-L4 parsing invalidates the whole
+ * pseudo-classes / pseudo-elements unknown to the Tizen 6.0 / webOS 6
+ * Chromium (76 / 79). Strict pre-Selectors-L4 parsing invalidates the whole
  * rule if any branch contains an unknown token — so daisyUI's
  * `button, input, …, ::file-selector-button { background: transparent }`
  * silently drops, taking `button`'s reset with it.

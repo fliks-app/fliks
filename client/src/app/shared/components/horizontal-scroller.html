@@ -21,12 +21,13 @@
     </button>
   }
 
+  <!-- Margins, not `gap`: the pitch is measured as the cards render, before TVs without flex gap get theirs. -->
   <div
     #scroller
     appTvRow
     data-tv-zone
     data-scroller
-    class="flex gap-2 lg:gap-4 tv:gap-6 overflow-x-auto scrollbar-none [scroll-behavior:smooth] py-5 -my-5 px-4 -mx-4 scroll-px-16"
+    class="flex space-x-2 lg:space-x-4 tv:space-x-6 overflow-x-auto scrollbar-none [scroll-behavior:smooth] py-5 -my-5 px-4 -mx-4 scroll-px-16"
   >
     @if (items() && itemTemplate(); as tpl) {
       @if (leadPx() > 0) {

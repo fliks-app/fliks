@@ -170,20 +170,6 @@ app-player-controls :is(select, input, [role="slider"]):focus-visible {
   box-shadow: 0 0 0 3px var(--color-primary, #7a3ff2);
 }
 
-/* Tizen's downlevel strips daisyUI's `:has()` tab dimming and ignores `color-mix()` dimming (placeholders): use opacity instead. */
-body.tv-tizen .tab:not(.tab-active) {
-  opacity: 0.5;
-}
-body.tv-tizen ::placeholder {
-  opacity: 0.5;
-}
-
-/* Chromium 85 drops daisyUI's `color-mix` badge-soft background, leaving the label painted on itself: use base-100. */
-body.tv-tizen .badge-soft {
-  background-color: var(--color-base-100);
-  border-color: var(--color-base-100);
-}
-
 /* A field inside `.input` hands its focus ring to the wrapper (the field opts out via `data-no-focus-ring`).
    `:focus-within`, not `:has()` (absent in Chromium 85), gated by modality in place of `:focus-visible`. */
 html.keyboard-modality label.input:focus-within,

@@ -287,6 +287,10 @@ openssl base64 -A -in ~/tizen-studio-data/certs/fliks/author.p12
   the result. Signing is intentionally a separate step (`tizen package
   -t wgt -s <profile>`) so the same staged bundle can be signed with
   different profiles (dev TV vs. Seller Office submission).
+- The oldest supported TV is Tizen 6.0 (Chromium 76). The staging step rewrites the
+  CSS (`client/postcss/downlevel-css.mjs`) and the JavaScript
+  (`client/scripts/lower-tv-js.mjs`) for it, and `client/src/tv-polyfills.ts` adds the
+  missing APIs. The webOS package goes through the same steps, down to webOS 6.
 - The Angular `tizen` build configuration disables
   `optimization.styles.inlineCritical`: the critters fallback uses
   an inline `onload` handler on `<link rel="stylesheet">` which the

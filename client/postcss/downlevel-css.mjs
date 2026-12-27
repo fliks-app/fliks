@@ -1,7 +1,8 @@
-// TV downlevel pass: Tizen 6.5 / webOS 6 run Chromium ~85 (no cascade layers, `:has`, `oklch()`, etc.).
+// TV downlevel pass: Tizen 6.0 runs Chromium 76 and webOS 6 runs 79 (no cascade layers, `:has`, `oklch()`, etc.).
 // One unknown token drops its whole rule, so the pipeline adds fallbacks or strips it.
 import postcss from 'postcss';
 import presetEnv from 'postcss-preset-env';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -10,6 +11,7 @@ const unwrapLayers = require('./unwrap-layers.cjs');
 const stripUnsupportedSelectors = require('./strip-unsupported-selectors.cjs');
 const tvFallbacks = require('./tv-fallbacks.cjs');
 const tvColorMixAlpha = require('./tv-color-mix-alpha.cjs');
+const tvMathFallback = require('./tv-math-fallback.cjs');
 
 const processor = postcss([
   // preset-env skips any colour with a `none` component (Tailwind's greys); outside
@@ -29,7 +31,7 @@ const processor = postcss([
   // up the wide-gamut original.
   presetEnv({
     stage: 2,
-    browsers: 'chrome 85',
+    browsers: 'chrome 76',
     preserve: false,
     features: {
       'cascade-layers': true,
@@ -46,14 +48,16 @@ const processor = postcss([
       'color-mix': { preserve: true },
       'color-functional-notation': true,
       'hexadecimal-alpha-notation': true,
+      // Its output still needs `max(min())`; `tvMathFallback` covers all three.
+      clamp: false,
     },
   }),
   // After preset-env, any leftover `@layer` wrappers (preset-env keeps
   // them when `cascade-layers.preserve` defaults to true at certain
-  // stages) must go: Chromium 85 ignores `@layer` and drops the body.
+  // stages) must go: Chromium 76 ignores `@layer` and drops the body.
   unwrapLayers(),
   // Splits selector lists and drops branches that reference pseudos
-  // unknown to Chromium 85 (`:has`, `:focus-visible`,
+  // unknown to Chromium 76 (`:has`, `:focus-visible`,
   // `::file-selector-button`, `::marker`, …). Strict pre-Selectors-L4
   // parsing on the TV would invalidate the whole rule on a single
   // unknown token; keeping only the surviving siblings (e.g. plain
@@ -66,10 +70,13 @@ const processor = postcss([
   // Rebuild the alpha on Tailwind's `/NN` colour variants. Last, and after
   // preset-env, which is what leaves the `rgb()` theme values it reads.
   tvColorMixAlpha(),
+  tvMathFallback(),
 ]);
 
+const legacyRules = readFileSync(new URL('./tv-legacy.css', import.meta.url), 'utf8');
+
 export const downlevelCss = async (css, from) => {
-  const result = await processor.process(css, { from, to: from, map: false });
+  const result = await processor.process(css + legacyRules, { from, to: from, map: false });
   return result.css;
 };
 
@@ -86,16 +93,21 @@ const UNSAFE_TOKENS = [
   [/(?<!\\)@starting-style[\s{]/, '@starting-style'],
   [/\d(?:cqi|cqw|cqh|cqb)\b/, 'container-query length unit'],
   [/:where\(/, ':where()'],
+  [/@supports[^{]*-webkit-hyphens/, "Tailwind's `@property` defaults behind a query old Chromium fails"],
+  [/:[^;{}]*\b(?:min|max|clamp)\([^;{}]*[;}]/, 'min() / max() / clamp() without a plain fallback'],
   [/\binfinity\b/, "`infinity` in calc: `rounded-full` should have folded to a finite length"],
 ];
 
-/** Throws when Chromium-85-unsafe CSS survived `downlevelCss`, so a broken TV package never ships. */
+const MATH_SUPPORTS = /@supports \(width:max\(1px,1px\)\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
+
+/** Throws when Chromium-76-unsafe CSS survived `downlevelCss`, so a broken TV package never ships. */
 export const assertDownlevelled = (css, file) => {
+  const bare = css.replace(MATH_SUPPORTS, '');
   for (const [re, label] of UNSAFE_TOKENS) {
-    const m = css.match(re);
+    const m = bare.match(re);
     if (m) {
-      const ctx = css.slice(Math.max(0, m.index - 50), m.index + 60);
-      throw new Error(`Chromium-85-unsafe CSS survived downlevel in ${file}: ${label}\n  …${ctx}…`);
+      const ctx = bare.slice(Math.max(0, m.index - 50), m.index + 60);
+      throw new Error(`Chromium-76-unsafe CSS survived downlevel in ${file}: ${label}\n  …${ctx}…`);
     }
   }
 };

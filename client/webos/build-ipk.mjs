@@ -12,6 +12,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, relative } from 'node:path';
 import { downlevelCss, assertDownlevelled } from '../postcss/downlevel-css.mjs';
+import { lowerTvJs } from '../scripts/lower-tv-js.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientRoot = resolve(here, '..');
@@ -28,6 +29,7 @@ if (!existsSync(distBrowser)) {
 const stage = resolve(clientRoot, 'dist/webos-stage');
 execSync(`rm -rf "${stage}" && mkdir -p "${stage}"`, { stdio: 'inherit' });
 execSync(`cp -R "${distBrowser}/." "${stage}/"`, { stdio: 'inherit' });
+await lowerTvJs(stage);
 
 // TVs older than Chromium 111 (webOS 6 to 24) can't parse the modern sheet: give them the Tizen
 // downlevel. `document.write` keeps the link parser-inserted, so it still blocks the first render.

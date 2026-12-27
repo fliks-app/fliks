@@ -1,4 +1,6 @@
-/** The TV floor is Chromium 76 (Tizen 6.5); TV browsers lack builtins that `BROWSERSLIST` can't lower; Angular core calls `Object.hasOwn` on every binding,
+import './tv-flex-gap';
+
+/** The TV floor is Chromium 76 (Tizen 6.0); TV browsers lack builtins that `BROWSERSLIST` can't lower; Angular core calls `Object.hasOwn` on every binding,
  *  so without this polyfill the app dies before first paint. */
 
 if (!Object.hasOwn) {
@@ -35,9 +37,18 @@ for (const proto of [Element.prototype, Document.prototype, DocumentFragment.pro
   }
 }
 
+if (!String.prototype.replaceAll) {
+  Object.defineProperty(String.prototype, 'replaceAll', {
+    value: function (this: string, search: string | RegExp, replacement: string) {
+      return search instanceof RegExp ? this.replace(search, replacement) : this.split(search).join(replacement);
+    },
+    configurable: true,
+    writable: true,
+  });
+}
+
 if (typeof globalThis.structuredClone !== 'function') {
   // JSON round trip: enough for the plain rule objects the TV clones.
   globalThis.structuredClone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 }
 
-export {};
