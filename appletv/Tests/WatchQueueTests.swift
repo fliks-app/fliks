@@ -70,6 +70,32 @@ final class WatchQueueTests: XCTestCase {
         XCTAssertNil(PlaylistChanged.playlistId(in: Data("ping".utf8)))
     }
 
+    @MainActor
+    func testTheLookupAsksTwiceExceptOnA404() async throws {
+        var asked = 0
+        func run(_ errors: [APIError]) async -> Result<Int?, Error> {
+            asked = 0
+            do {
+                return .success(try await WatchQueueStore.askingTwice {
+                    asked += 1
+                    if asked <= errors.count { throw errors[asked - 1] }
+                    return 9
+                })
+            } catch { return .failure(error) }
+        }
+        let down = APIError.transport("down")
+        var found = await run([down])
+        XCTAssertEqual(try found.get(), 9)
+        found = await run([down, down])
+        XCTAssertThrowsError(try found.get())
+        XCTAssertEqual(asked, 2)
+        found = await run([.badStatus(404)])
+        XCTAssertNil(try found.get())
+        XCTAssertEqual(asked, 1)
+        found = await run([down, .badStatus(404)])
+        XCTAssertNil(try found.get())
+    }
+
     func testVersionGate() {
         XCTAssertFalse(ServerVersion.supports("7.8.0", since: WatchQueueStore.since))
         XCTAssertTrue(ServerVersion.supports("7.9.0", since: WatchQueueStore.since))
