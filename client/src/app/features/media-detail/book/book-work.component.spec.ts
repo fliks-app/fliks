@@ -9,7 +9,7 @@ import { AudioPlayerService } from '../../../core/services/audio-player/audio-pl
 import { DownloadManagerService } from '../../../core/services/download-manager.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { PlayableMediaService } from '../../../core/services/playable-media.service';
-import { PlaybackQueueService } from '../../../core/services/playback-queue.service';
+import { PlaybackList } from '../../../core/services/playback-queue.service';
 import {
   bookChaptersFixture, bookDetailFixture, bookSourcesFixture, collectionDetailFixture, personWorksFixture,
   textEditionFixture,
@@ -35,6 +35,7 @@ function bookMedia(book: Partial<BookDetail> = {}): BookMedia {
 
 describe('BookWorkComponent', () => {
   const play = vi.fn();
+  const bookQueue = new PlaybackList();
 
   async function setup(book: Partial<BookDetail> = {}, canEdit = false) {
     play.mockClear();
@@ -42,7 +43,7 @@ describe('BookWorkComponent', () => {
       providers: bookSpecProviders(
         { provide: AuthService, useValue: { user: () => null, hasPermission: (p: string) => canEdit && p === 'media.edit' } },
         { provide: SseService, useValue: sseStub() },
-        { provide: AudioPlayerService, useValue: { play } },
+        { provide: AudioPlayerService, useValue: { play, bookQueue } },
         { provide: PlayableMediaService, useValue: {} },
         { provide: StreamingApiService, useValue: {} },
         { provide: DownloadManagerService, useValue: { tasks: signal([]) } },
@@ -91,10 +92,9 @@ describe('BookWorkComponent', () => {
     await settle(fixture);
     el.querySelector<HTMLButtonElement>('[data-testid="format-button"]')!.click();
     expect(play).toHaveBeenCalledWith(expect.objectContaining({ mediaId: 1, itemId: 1001, title: 'Book One' }));
-    const queue = TestBed.inject(PlaybackQueueService);
-    expect(queue.source()).toBe('series');
-    expect(queue.current()?.mediaId).toBe(1);
-    expect(queue.autoplay()).toBe(true);
+    expect(bookQueue.source()).toBe('series');
+    expect(bookQueue.current()?.mediaId).toBe(1);
+    expect(bookQueue.autoplay()).toBe(true);
   });
 
   it('puts the family last played first, the listen button enabled and the read button a link to the reader', async () => {

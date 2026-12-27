@@ -13,6 +13,7 @@ import { CastPlayerService } from '../cast-player.service';
 import { CastService } from '../cast.service';
 import { DeviceService } from '../device.service';
 import { PartyService } from '../party/party.service';
+import { PlaybackQueueService } from '../playback-queue.service';
 import { RemotePlaybackTarget } from '../remote-playback-target';
 import { RemoteService } from '../remote.service';
 import { SessionSyncService } from '../session-sync.service';
@@ -1328,6 +1329,19 @@ describe('PlaybackSession', () => {
       party.party.set({ id: 5 });
       session.openPlayer();
       expect(router.navigate).toHaveBeenCalledWith(['/watch', 7], { queryParams: { mediaId: 3, episodeId: 9 } });
+    });
+
+    it('names the playlist, so the player that mounts keeps its next item', () => {
+      const { session, cast, router, castPlayer } = setup();
+      const queue = TestBed.inject(PlaybackQueueService);
+      queue.start([{ mediaId: 3, title: 'a' }, { mediaId: 4, title: 'b' }], 0, { source: 'playlist', sourceId: 8, autoplay: true });
+      cast.isConnected.set(true);
+      cast.item.mockReturnValue({ mediaId: 3, episodeId: undefined });
+      castPlayer.mediaFileId.set(7);
+      session.openPlayer();
+      expect(router.navigate).toHaveBeenCalledWith(['/watch', 7], { queryParams: { mediaId: 3, playlistId: 8 } });
+      queue.open({ mediaId: 3 }, { playlistId: 8 });
+      expect(queue.upNext()?.mediaId).toBe(4);
     });
 
     it('does nothing while the output is idle or the player is already open', () => {

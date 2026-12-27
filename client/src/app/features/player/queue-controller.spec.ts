@@ -67,9 +67,8 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
 
 describe('QueueController while another output plays', () => {
   it('plays the picked item on that output without opening the player route', async () => {
-    const { ctl, session, queue } = setup(false);
+    const { ctl, session } = setup(false);
     await ctl.playQueueItem(1);
-    expect(queue.index()).toBe(1);
     expect(session.play).toHaveBeenCalledWith(
       { fileId: 12, mediaId: 1, episodeId: 2 },
       { fromStart: true, expand: false },
@@ -93,17 +92,15 @@ describe('QueueController while a reload runs', () => {
 
   it('playQueueItem switches without waiting for the running reload', async () => {
     const reloadForEpisode = vi.fn(async () => true);
-    const { ctl, queue } = setupInPlace(reloadForEpisode);
+    const { ctl } = setupInPlace(reloadForEpisode);
     await ctl.playQueueItem(1);
-    expect(queue.index()).toBe(1);
     expect(reloadForEpisode).toHaveBeenCalledExactlyOnceWith(12, 1, 2);
   });
 
   it('advance switches without waiting for the running reload', async () => {
     const reloadForEpisode = vi.fn(async () => true);
-    const { ctl, queue } = setupInPlace(reloadForEpisode);
+    const { ctl } = setupInPlace(reloadForEpisode);
     await ctl.advance();
-    expect(queue.index()).toBe(1);
     expect(reloadForEpisode).toHaveBeenCalledExactlyOnceWith(12, 1, 2);
   });
 
@@ -143,6 +140,26 @@ describe('QueueController at the natural end', () => {
   it('leaves a pre-roll and a party to pick what plays next', () => {
     expect(ended({ index: 1, preRoll: true })).not.toHaveBeenCalled();
     expect(ended({ index: 1, party: true })).not.toHaveBeenCalled();
+  });
+});
+
+describe('QueueController auto-advance taken over by another item', () => {
+  it('neither closes the player nor loads the old next', async () => {
+    let resolve!: (m: null) => void;
+    TestBed.overrideProvider(MediaService, { useValue: { getOne: () => new Promise((r) => (resolve = r)) } });
+    const close = vi.fn();
+    const reloadForEpisode = vi.fn(async () => true);
+    const { ctl, queue } = setup(true, { close, mediaId: () => 0, reloadForEpisode, hasEngine: () => true });
+    queue.start([{ mediaId: 1, mediaFileId: 11, title: 'a' }, { mediaId: 2, title: 'b' }], 0, { source: 'playlist', sourceId: 1, autoplay: true });
+
+    const advancing = ctl.advance(true);
+    // Another device sends a film.
+    queue.open({ mediaId: 7 });
+    resolve(null);
+    await advancing;
+    expect(close).not.toHaveBeenCalled();
+    expect(reloadForEpisode).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
   });
 });
 

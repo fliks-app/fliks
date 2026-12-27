@@ -73,7 +73,7 @@ function setup(opts: { canControl?: boolean; urlParty?: string; joined?: number;
     start: vi.fn(),
     source: () => null as string | null,
     sourceId: () => null as number | null,
-    upNextFor: () => null,
+    upNext: () => null,
     autoplayNext: () => false,
     itemStartsUnloaded: vi.fn(async () => {}),
   };

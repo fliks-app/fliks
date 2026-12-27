@@ -3698,7 +3698,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.detachLocalOutput();
     this.savePosition();
     const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
-    const next = this.queue.upNext();
+    const next = this.queue.peekNext();
     const target = backTarget({
       origin: this.navHistory.originUrl,
       mediaId: this.mediaId,

@@ -145,11 +145,12 @@ export class QueueController {
     try {
       this.markCurrentComplete();
       const next = await this.queue.nextPlayable();
+      // What took over is neither loaded over nor closed on.
+      if (next === 'superseded') return;
       if (!next) {
         if (auto) this.host.close();
         return;
       }
-      this.queue.setIndex(next.index);
       left = await this.loadItem(next.item, next.mediaFileId);
     } finally {
       // A manual Next that opened nothing leaves the viewer here; an automatic one leaves from the end.
@@ -200,15 +201,13 @@ export class QueueController {
         this.toast.error(this.translate.instant('player.next_unavailable'));
         return;
       }
-      this.queue.setIndex(index);
       await this.loadItem(item, mediaFileId);
     } finally {
       this.advancing = false;
     }
   }
 
-  /** Loads a resolved item in place, or through a full remount for offline / Cast.
-   *  The queue cursor is expected to already point at `item`. */
+  /** Loads a resolved item in place, or through a full remount for offline / Cast. */
   private async loadItem(item: QueueItem, mediaFileId: number): Promise<boolean> {
     // Clear the end-of-stream latch so a reload that no-ops can't re-trigger auto-advance.
     this.state.ended.set(false);
