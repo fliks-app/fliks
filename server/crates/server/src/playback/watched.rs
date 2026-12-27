@@ -577,7 +577,11 @@ pub async fn record_watch(
     let written = saved?;
     let played = completed && !was_completed && !stale;
     // An offline rewatch arrives as one write on a completed row: it consumes its queue row too.
-    let rewatched = replay.is_some() && !w.external && was_completed && finished && !stale;
+    // Strictly newer: a resent write must not remove a title queued again since.
+    let newer = replay
+        .zip(existing.as_ref())
+        .is_some_and(|(at, e)| at > e.last_played_at);
+    let rewatched = newer && !w.external && was_completed && finished;
     if played {
         log_play(db, user, w.item, at, None).await?;
         let mut done = vec![w.item];
