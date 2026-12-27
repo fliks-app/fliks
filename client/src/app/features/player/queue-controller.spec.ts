@@ -286,6 +286,18 @@ describe('QueueController with a queue row', () => {
     expect(synced).toHaveBeenCalledOnce();
   });
 
+  it('leaves a title still in its credits open when nothing that follows can load', async () => {
+    const close = vi.fn();
+    const { ctl, rows } = setup(false, { mediaId: () => 1, mediaFileId: () => 11, episodeId: () => 1, engineDuration: () => undefined, duration: () => 0, close });
+    rows.set([queuedFilm]);
+    vi.spyOn(TestBed.inject(PlaybackQueueService), 'nextPlayable').mockResolvedValue(null);
+    await ctl.advance(true);
+    expect(close).not.toHaveBeenCalled();
+    TestBed.inject(PlayerStateService).ended.set(true);
+    await ctl.advance(true);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('drops a pick that another item took over', async () => {
     const { ctl, session, queue, rows } = films();
     rows.set([queuedFilm]);

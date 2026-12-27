@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, Injector, ProviderToken, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { buildSeriesQueueItems, resolvePlayableFile, seriesEpisodeLabel } from '../../shared/utils/media-play.util';
@@ -145,6 +146,9 @@ export class PlaybackQueueService extends PlaybackList {
   readonly waiting = computed(() =>
     this.accountQueue().filter((row) => !isSame(this._playing(), row) && !this.gone().has(row.queueRow!)),
   );
+  /** Rows left for another title: still listed, but they do not chain again by themselves. */
+  private readonly passed = signal<ReadonlySet<number>>(new Set());
+  private readonly chain = computed(() => this.waiting().filter((row) => !this.passed().has(row.queueRow!)));
 
   /** True while the context's cursor is what plays, not a queue row over it. */
   readonly onContext = computed(() => {
@@ -159,7 +163,7 @@ export class PlaybackQueueService extends PlaybackList {
   });
 
   /** What follows the playing item: the account queue first, then its context. */
-  readonly upNext = computed<QueueItem | null>(() => this.waiting()[0] ?? this.contextNext());
+  readonly upNext = computed<QueueItem | null>(() => this.chain()[0] ?? this.contextNext());
 
   /** The per-playlist flag for a playlist, else the global setting (series episodes). */
   private readonly contextAutoplay = computed<boolean>(() =>
@@ -168,7 +172,7 @@ export class PlaybackQueueService extends PlaybackList {
       : this.injector.get(PlayerSettingsService).settings().autoPlayNext,
   );
   /** A queued title always chains. */
-  readonly autoplayNext = computed(() => this.waiting().length > 0 || this.contextAutoplay());
+  readonly autoplayNext = computed(() => this.chain().length > 0 || this.contextAutoplay());
 
   /** Resolved on use and outside the reading computed: a service may register effects as it is built. */
   private use<T>(token: ProviderToken<T>): T {
@@ -183,8 +187,11 @@ export class PlaybackQueueService extends PlaybackList {
   private enter(item: PlayingItem): boolean {
     // The same item over the same context is a remount, whatever the queue says by then.
     const again = isSame(this._playing(), item) && this._suspended() === this._items();
+    const left = this._playing();
+    const leftRow = left && !isSame(left, item) ? this.accountQueue().find((row) => isSame(left, row)) : undefined;
+    if (leftRow) this.passed.update((ids) => new Set(ids).add(leftRow.queueRow!));
     this._playing.set({ mediaId: item.mediaId, episodeId: item.episodeId });
-    if (isSame(this.current(), item)) return false;
+    if (isSame(this.current(), item)) return again;
     const keepable = this.active() && this._source() !== 'party';
     const queued = keepable && (again || this.isQueued(item));
     // A queued episode further ahead moves its series forward; nothing else moves a context from the queue.
@@ -194,6 +201,8 @@ export class PlaybackQueueService extends PlaybackList {
       return false;
     }
     this._suspended.set(this._items());
+    // A playlist whose next row plays from the queue has played it too.
+    if (this._source() === 'playlist' && isSame(this._items()[this._index() + 1], item)) this._index.update((i) => i + 1);
     return true;
   }
 
@@ -205,7 +214,7 @@ export class PlaybackQueueService extends PlaybackList {
     this.hide(row.itemId);
     return (loaded) => {
       if (loaded) void store.remove(row, { silent: true });
-      else this.gone.update((ids) => new Set([...ids].filter((id) => id !== row.itemId)));
+      else if (isSame(this._playing(), item)) this.gone.update((ids) => new Set([...ids].filter((id) => id !== row.itemId)));
     };
   }
 
@@ -213,8 +222,11 @@ export class PlaybackQueueService extends PlaybackList {
     this.gone.update((ids) => new Set(ids).add(rowId));
   }
 
-  /** The viewer closed the player: its context does not come back under a later title. */
+  /** The viewer closed the player: the context and what was left there are forgotten. */
   playerClosed(): void {
+    this._playing.set(null);
+    this.gone.set(new Set());
+    this.passed.set(new Set());
     if (this._source() !== 'party') this.clear();
   }
 
@@ -280,11 +292,16 @@ export class PlaybackQueueService extends PlaybackList {
     }
   }
 
-  /** Series items carry their file id; playlist items resolve it lazily from the media. */
-  async resolveFileId(item: QueueItem): Promise<number | null> {
+  /** Series items carry their file id; playlist items resolve it lazily from the media.
+   *  Null when there is no file, undefined when the server did not answer. */
+  async resolveFileId(item: QueueItem): Promise<number | null | undefined> {
     if (item.mediaFileId != null) return item.mediaFileId;
-    const media = await this.injector.get(MediaService).getOne(item.mediaId, { silent: true }).catch(() => null);
-    return media ? (resolvePlayableFile(media, item.episodeId)?.id ?? null) : null;
+    try {
+      const media = await this.injector.get(MediaService).getOne(item.mediaId, { silent: true });
+      return resolvePlayableFile(media, item.episodeId)?.id ?? null;
+    } catch (err) {
+      return (err as HttpErrorResponse).status === 404 ? null : undefined;
+    }
   }
 
   /** The first waiting row, else context item, with a playable file; {@link itemStarts} moves the cursor to it.
@@ -294,7 +311,7 @@ export class PlaybackQueueService extends PlaybackList {
     const superseded = () => this._items() !== items || this._index() !== index || this._playing() !== playing;
     // An automatic chain that fell past the queue keeps the context's own rule.
     const context = this.contextNext() && (!auto || this.contextAutoplay()) ? items.slice(index + 1) : [];
-    const candidates = [...this.waiting(), ...context];
+    const candidates = [...this.chain(), ...context];
     let skippedRow = false;
     for (const item of candidates) {
       const mediaFileId = await this.resolveFileId(item);
@@ -302,7 +319,7 @@ export class PlaybackQueueService extends PlaybackList {
       if (mediaFileId == null) {
         if (item.queueRow != null) {
           skippedRow = true;
-          this.hide(item.queueRow);
+          if (mediaFileId === null) this.hide(item.queueRow);
         }
         continue;
       }
