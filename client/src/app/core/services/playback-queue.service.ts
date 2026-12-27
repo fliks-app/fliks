@@ -1,11 +1,14 @@
-import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, ProviderToken, computed, inject, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { buildSeriesQueueItems, resolvePlayableFile } from '../../shared/utils/media-play.util';
+import { buildSeriesQueueItems, resolvePlayableFile, seriesEpisodeLabel } from '../../shared/utils/media-play.util';
 import { Media, MediaService } from './api/media.service';
+import type { PlaylistItem } from './api/playlists-api.service';
+import { NetworkService } from './network.service';
 import { DeviceLibraryService } from './device-library.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { PartyService } from './party/party.service';
 import { ToastService } from './toast.service';
+import { WatchQueueService } from './watch-queue.service';
 
 /** An entry the player can navigate to; `mediaFileId` is resolved lazily (playlist items lack it), so it may be absent until load. */
 export interface QueueItem {
@@ -16,6 +19,8 @@ export interface QueueItem {
   episodeTitle?: string;
   fanartUrl?: string | null;
   stillUrl?: string | null;
+  /** Set on a row of the account queue: its entry id there. */
+  queueRow?: number;
 }
 
 /** Where the active queue came from: an explicit playlist, the episodes of the series currently playing
@@ -27,6 +32,18 @@ export type PlayingItem = Pick<QueueItem, 'mediaId' | 'episodeId'>;
 
 function isSame(a: PlayingItem | null, b: PlayingItem): boolean {
   return !!a && a.mediaId === b.mediaId && (a.episodeId ?? null) === (b.episodeId ?? null);
+}
+
+function queueRowItem({ itemId, media, episode }: PlaylistItem): QueueItem {
+  return {
+    queueRow: itemId,
+    mediaId: media.id,
+    episodeId: episode?.id,
+    title: media.title,
+    episodeTitle: episode ? seriesEpisodeLabel(episode.season?.seasonNumber ?? 0, episode.episodeNumber, episode.title) : undefined,
+    fanartUrl: media.fanartUrl,
+    stillUrl: episode?.stillUrl,
+  };
 }
 
 /** An ordered list and a cursor on it. The audio player keeps its own for book volumes. */
@@ -110,28 +127,72 @@ export class PlaybackQueueService extends PlaybackList {
   // Resolved on use, so the service stays cheap to inject.
   private readonly injector = inject(Injector);
   private readonly _playing = signal<PlayingItem | null>(null);
+  readonly playing = this._playing.asReadonly();
+  /** The context a queue row plays over, to resume after the queue. */
+  private readonly _suspended = signal<QueueItem[] | null>(null);
 
-  /** What follows the playing item; null when nothing does. */
-  readonly upNext = computed<QueueItem | null>(() => {
+  /** The account queue; empty while a party drives, and offline. */
+  private readonly accountQueue = computed<QueueItem[]>(() => {
+    if (this.use(PartyService).drives() || !this.use(NetworkService).isOnline()) return [];
+    return this.use(WatchQueueService).rows().map(queueRowItem);
+  });
+  /** Its rows still to play: the playing one stays listed until it is finished or skipped. */
+  readonly waiting = computed(() => this.accountQueue().filter((row) => !isSame(this._playing(), row)));
+
+  /** True while the context's cursor is what plays, not a queue row over it. */
+  readonly onContext = computed(() => {
     const playing = this._playing();
+    return !playing || isSame(this.current(), playing);
+  });
+
+  private readonly contextNext = computed<QueueItem | null>(() => {
     // A list registered ahead of its first load says nothing of the item still playing.
-    if (playing && this._source() !== 'party' && !isSame(this.current(), playing)) return null;
+    if (!this.onContext() && this._source() !== 'party' && this._suspended() !== this._items()) return null;
     return this.peekNext();
   });
 
+  /** What follows the playing item: the account queue first, then its context. */
+  readonly upNext = computed<QueueItem | null>(() => this.waiting()[0] ?? this.contextNext());
+
   /** The per-playlist flag for a playlist, else the global setting (series episodes). */
-  readonly autoplayNext = computed<boolean>(() =>
+  private readonly contextAutoplay = computed<boolean>(() =>
     this._source() === 'playlist'
       ? this._autoplay()
       : this.injector.get(PlayerSettingsService).settings().autoPlayNext,
   );
+  /** A queued title always chains. */
+  readonly autoplayNext = computed(() => this.waiting().length > 0 || this.contextAutoplay());
+
+  /** Resolved on use and outside the reading computed: a service may register effects as it is built. */
+  private use<T>(token: ProviderToken<T>): T {
+    return untracked(() => this.injector.get(token));
+  }
+
+  private isQueued(item: PlayingItem): boolean {
+    return this.accountQueue().some((row) => isSame(item, row));
+  }
+
+  /** Re-aligns on `item` and keeps the context, suspended when `item` is a queue row outside it. */
+  private keep(item: PlayingItem): void {
+    this.syncTo(item.mediaId, item.episodeId);
+    if (!isSame(this.current(), item) && this.isQueued(item)) this._suspended.set(this._items());
+  }
+
+  /** Takes `item` off the account queue: moving on from it is a skip. */
+  leave(item: PlayingItem | null): void {
+    const store = this.use(WatchQueueService);
+    const row = store.rows().find((r) => isSame(item, queueRowItem(r)));
+    if (row) void store.remove(row);
+  }
 
   /** A player opens on `item`: only the context its launcher named survives. */
   open(item: PlayingItem, from: { playlistId?: number; partyId?: number } = {}): void {
     this._playing.set({ mediaId: item.mediaId, episodeId: item.episodeId });
     const source = this._source();
     const named = source === 'playlist' ? from.playlistId : source === 'party' ? from.partyId : undefined;
-    if (named && named === this._sourceId()) this.syncTo(item.mediaId, item.episodeId);
+    // A queue row opened through a remount keeps the context it plays over.
+    const overContext = source !== 'party' && this.active() && this.isQueued(item);
+    if ((named && named === this._sourceId()) || overContext) this.keep(item);
     else this.clear();
   }
 
@@ -164,11 +225,13 @@ export class PlaybackQueueService extends PlaybackList {
   /** True when the playlist or party the context came from keeps it, so there is nothing to build. */
   private follow(item: PlayingItem): boolean {
     this._playing.set({ mediaId: item.mediaId, episodeId: item.episodeId });
-    this.syncTo(item.mediaId, item.episodeId);
+    this.keep(item);
     const source = this._source();
-    if ((source === 'playlist' || source === 'party') && isSame(this.current(), item)) return true;
+    const held = isSame(this.current(), item);
+    if ((source === 'playlist' || source === 'party') && held) return true;
     // A live party's programme is the server's, even before it lists the item.
-    return source === 'party' && this.injector.get(PartyService).active();
+    if (source === 'party') return this.injector.get(PartyService).active();
+    return !held && this.active() && this.isQueued(item);
   }
 
   /** Runs a launch that changes the context; one that throws leaves the item still playing its own. */
@@ -197,19 +260,30 @@ export class PlaybackQueueService extends PlaybackList {
     return media ? (resolvePlayableFile(media, item.episodeId)?.id ?? null) : null;
   }
 
-  /** The first item after the cursor with a playable file; {@link itemStarts} moves the cursor to it.
+  /** The first waiting row, else context item, with a playable file; {@link itemStarts} moves the cursor to it.
    *  Null (with a toast) when none is left to play, 'superseded' when another item took over meanwhile. */
-  async nextPlayable(): Promise<{ item: QueueItem; mediaFileId: number } | 'superseded' | null> {
+  async nextPlayable(auto = false): Promise<{ item: QueueItem; mediaFileId: number } | 'superseded' | null> {
     const [items, index, playing] = [this._items(), this._index(), this._playing()];
     const superseded = () => this._items() !== items || this._index() !== index || this._playing() !== playing;
-    for (const item of items.slice(index + 1)) {
+    // An automatic chain that fell past the queue keeps the context's own rule.
+    const context = this.contextNext() && (!auto || this.contextAutoplay()) ? items.slice(index + 1) : [];
+    const candidates = [...this.waiting(), ...context];
+    let skippedRow = false;
+    for (const item of candidates) {
       const mediaFileId = await this.resolveFileId(item);
       if (superseded()) return 'superseded';
-      if (mediaFileId != null) return { item, mediaFileId };
+      if (mediaFileId == null) {
+        skippedRow ||= item.queueRow != null;
+        continue;
+      }
+      if (skippedRow) this.tellUnavailable();
+      return { item, mediaFileId };
     }
-    if (index + 1 < items.length) {
-      this.injector.get(ToastService).error(this.injector.get(TranslateService).instant('player.next_unavailable'));
-    }
+    if (candidates.length) this.tellUnavailable();
     return null;
+  }
+
+  private tellUnavailable(): void {
+    this.injector.get(ToastService).error(this.injector.get(TranslateService).instant('player.next_unavailable'));
   }
 }

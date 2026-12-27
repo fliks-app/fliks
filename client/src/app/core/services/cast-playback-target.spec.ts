@@ -13,6 +13,7 @@ import { PartyService } from './party/party.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { CastSettingsService } from './cast-settings.service';
 import { PlaybackQueueService } from './playback-queue.service';
+import { WatchQueueService } from './watch-queue.service';
 
 function setup(autoPlayNext = true, partyActive = false) {
   const cast = { ended: signal(false), isConnected: signal(true), resumedState: signal(null), isPaused: signal(true), buffering: signal(false), currentTime: signal(12), setTextTrackStyle: vi.fn(async () => {}), duration: signal(0), nextRequested$: new Subject<void>(), sendFliks: vi.fn(), seek: vi.fn(), play: vi.fn(), pause: vi.fn() };
@@ -28,8 +29,11 @@ function setup(autoPlayNext = true, partyActive = false) {
   };
   const castStyle = { size: 'normal', color: 'white', shadow: 'drop', background: 'transparent' };
   const castSettings = { settings: signal({ subtitleStyle: castStyle, hdr: false }), get: () => castSettings.settings(), save: vi.fn((s) => castSettings.settings.set(s)) };
+  const rows = signal<unknown[]>([]);
+  const remove = vi.fn();
   TestBed.configureTestingModule({
     providers: [
+      { provide: WatchQueueService, useValue: { rows, remove } },
       provideZonelessChangeDetection(),
       { provide: CastService, useValue: cast },
       { provide: CastPlayerService, useValue: cp },
@@ -43,7 +47,7 @@ function setup(autoPlayNext = true, partyActive = false) {
     ],
   });
   const target = TestBed.inject(CastPlaybackTarget);
-  return { cast, cp, target, quickStart, timeline, castSettings, queue: TestBed.inject(PlaybackQueueService) };
+  return { cast, cp, target, quickStart, timeline, castSettings, rows, remove, queue: TestBed.inject(PlaybackQueueService) };
 }
 
 describe('CastPlaybackTarget auto-next', () => {
@@ -91,6 +95,18 @@ describe('CastPlaybackTarget context', () => {
     cast.ended.set(true);
     TestBed.tick();
     await vi.waitFor(() => expect(quickStart).toHaveBeenCalledWith(expect.objectContaining({ mediaFileId: 9, mediaId: 2 })));
+  });
+
+  it('loads a queued title where it was left, and takes a skipped one off the queue', async () => {
+    const { target, queue, rows, remove, quickStart } = setup();
+    const current = { itemId: 1, media: { id: 1, title: 'q' }, episode: { id: 10, episodeNumber: 1 } };
+    rows.set([current, { itemId: 2, media: { id: 1, title: 'q' }, episode: { id: 11, episodeNumber: 2 } }]);
+    TestBed.tick();
+    // The series context has settled.
+    await vi.waitFor(() => expect(queue.active()).toBe(true));
+    target.playNext();
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(current));
+    expect(quickStart).toHaveBeenCalledWith(expect.objectContaining({ mediaFileId: 6, startTime: undefined }));
   });
 
   it('drops a pending next once the receiver is stopped', async () => {

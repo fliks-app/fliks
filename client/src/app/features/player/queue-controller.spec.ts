@@ -2,8 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaService } from '../../core/services/api/media.service';
+import { NetworkService } from '../../core/services/network.service';
+import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { CastService } from '../../core/services/cast.service';
 import { DeviceService } from '../../core/services/device.service';
@@ -23,6 +25,7 @@ import { QueueController } from './queue-controller';
 function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
   const session = { partyActive: signal(false), isLocal: () => isLocal, output: () => undefined, play: vi.fn(async () => 'cast') };
   const stub = (token: unknown) => ({ provide: token, useValue: {} });
+  const rows = signal<unknown[]>([]);
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -30,7 +33,9 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
       PlaybackQueueService,
       PlayerStateService,
       { provide: PlaybackSession, useValue: session },
-      { provide: PartyService, useValue: { party: () => null, drives: () => false } },
+      { provide: PartyService, useValue: { party: () => null, active: () => false, drives: () => false } },
+      { provide: NetworkService, useValue: { isOnline: () => true } },
+      { provide: WatchQueueService, useValue: { rows, remove: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn(async () => true) } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
       stub(PlayerSettingsService),
@@ -62,7 +67,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
     0,
     { source: 'series', sourceId: 1, autoplay: false },
   );
-  return { ctl, session, queue };
+  return { ctl, session, queue, rows };
 }
 
 describe('QueueController while another output plays', () => {
@@ -229,5 +234,48 @@ describe('QueueController marking the item watched', () => {
     TestBed.inject(ToastService).error = vi.fn();
     await ctl.advance();
     expect(TestBed.inject(PlaybackHeartbeat).releaseWatched).toHaveBeenCalledTimes(1);
+  });
+});
+
+const queuedFilm = { itemId: 8, media: { id: 4, title: 'q', fanartUrl: null }, episode: null };
+
+describe('QueueController with a queue row', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const films = () => {
+    TestBed.overrideProvider(MediaService, { useValue: { getOne: vi.fn(async () => ({ id: 4, files: [{ id: 44 }] })) } });
+    TestBed.overrideProvider(PlayerSettingsService, { useValue: { settings: () => ({ autoPlayNext: true }) } });
+    return setup(false, { mediaId: () => 1, episodeId: () => 1, engineDuration: () => undefined, duration: () => 0 });
+  };
+
+  it('lists the waiting rows before the context', () => {
+    const { ctl, rows } = films();
+    rows.set([queuedFilm]);
+    expect(ctl.queueItems().map((i) => i.mediaId)).toEqual([4, 1, 1]);
+    expect(ctl.queueIndex()).toBe(1);
+  });
+
+  it('plays a picked row from where it was left', async () => {
+    const { ctl, session, rows } = films();
+    rows.set([queuedFilm]);
+    await ctl.playQueueItem(0);
+    expect(session.play).toHaveBeenCalledWith(expect.objectContaining({ fileId: 44, mediaId: 4 }), { fromStart: false, expand: false });
+  });
+
+  it('takes a skipped row off the queue', async () => {
+    const { ctl, queue, rows } = films();
+    rows.set([queuedFilm]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    await ctl.advance();
+    expect(TestBed.inject(WatchQueueService).remove).toHaveBeenCalledExactlyOnceWith(queuedFilm);
+  });
+
+  it('drops a pick that another item took over', async () => {
+    const { ctl, session, queue, rows } = films();
+    rows.set([queuedFilm]);
+    const picking = ctl.playQueueItem(0);
+    queue.open({ mediaId: 7 });
+    await picking;
+    expect(session.play).not.toHaveBeenCalled();
   });
 });
