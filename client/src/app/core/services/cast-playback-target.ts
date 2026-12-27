@@ -209,7 +209,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
     const item = this.item();
     void this.queue.nextPlayable(auto).then(async (next) => {
       // Stopped, disconnected or moved on while the file was looked up.
-      if (!next || next === 'superseded' || this.item() !== item) return;
+      if (!next || next === 'superseded' || this.item() !== item || !this.cast.isConnected()) return;
       const settle = this.queue.leaving(item);
       let loaded = false;
       try {

@@ -122,6 +122,19 @@ describe('CastPlaybackTarget context', () => {
     expect(quickStart).not.toHaveBeenCalled();
   });
 
+  it('loads nothing here when the Cast link drops during the lookup', async () => {
+    const { cast, target, queue, quickStart } = setup();
+    let found!: (next: unknown) => void;
+    queue.nextPlayable = () => new Promise((resolve) => (found = resolve as (next: unknown) => void));
+    TestBed.tick();
+    await vi.waitFor(() => expect(target.canPlayNext()).toBe(true));
+    target.playNext();
+    cast.isConnected.set(false);
+    found({ item: { mediaId: 1, episodeId: 11 }, mediaFileId: 6 });
+    await Promise.resolve();
+    expect(quickStart).not.toHaveBeenCalled();
+  });
+
   it('rebuilds the series when the same episode is played again', async () => {
     const { cp, target, queue } = setup();
     TestBed.tick();

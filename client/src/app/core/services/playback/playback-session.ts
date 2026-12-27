@@ -124,6 +124,15 @@ export class PlaybackSession {
     return kind ? (playsInAudioPlayer(kind) ? 'audio' : 'video') : null;
   });
 
+  /** A video plays: in the open player, on the Cast receiver, or on the remote or observed device. */
+  readonly videoPlaying = computed(() => {
+    if (this.fullPlayer.open() === 'video') return true;
+    if (this.kind() === 'cast') return !!this.playing();
+    if (this.kind() === 'local' && !this.injector.get(RemotePlaybackTarget).isObserving()) return false;
+    const media = this.remoteSvc().targetState()?.mediaType;
+    return !!media && !playsInAudioPlayer(media);
+  });
+
   /** What the open video route on another device does once that device moves on: `audio` hands over to the audio player,
    *  `none` closes; null follows the item. */
   readonly viewEnd = computed<'audio' | 'none' | null>(() => {
