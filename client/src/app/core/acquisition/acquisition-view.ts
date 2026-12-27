@@ -4,6 +4,7 @@ import { icons } from '../../shared/icons';
 import {
   describeAcquisition,
   HIDDEN_ACQUISITION_VIEW,
+  unitWant,
   type AcquisitionAction,
   type AcquisitionActionId,
   type AcquisitionInput,
@@ -12,7 +13,6 @@ import {
 } from '../../shared/utils/acquisition-status';
 import { collectScopedLeaves } from '../../shared/utils/download-format';
 import type { MediaType } from '../enums/media-type.enum';
-import type { WantAcquisition } from '../services/api/acquisition.model';
 import type { Media } from '../services/api/media.service';
 import { kindOf } from '../media-kinds';
 import { translatePlural } from '../pipes/translate-plural.pipe';
@@ -78,10 +78,7 @@ export function acquisitionLeaves(progress: MediaDownloadProgress | undefined, f
 export function acquisitionActionContext(facts: AcquisitionFacts): AcquisitionActionContext {
   const level = facts.scope === 'title' || facts.scope === 'want' ? 'work' : facts.scope === 'season' ? 'group' : 'item';
   const base: AcquisitionBase = { mediaId: facts.mediaId, kind: facts.mediaType, level, groupId: facts.groupId ?? null, itemId: facts.itemId ?? null };
-  const transfers = [facts.unit?.transfer, (facts.scope === 'episode' || facts.scope === 'item') ? facts.parent?.transfer : null].filter((t) => !!t);
-  const transfer = transfers.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
-  const want = facts.unit && 'family' in facts.unit ? (facts.unit as WantAcquisition) : null;
-  return { base, seasonNumber: facts.seasonNumber, episodeNumber: facts.episodeNumber, transfer, want: want && { family: want.family, language: want.language } };
+  return { base, seasonNumber: facts.seasonNumber, episodeNumber: facts.episodeNumber };
 }
 
 export function renderAcquisitionText(translate: TranslateService, t: AcquisitionText): string {
@@ -141,7 +138,7 @@ export class AcquisitionViewService {
   private profiled(facts: AcquisitionFacts): boolean | undefined {
     const wants = this.wants.wantsOf(facts.mediaId);
     if (!wants.length) return undefined;
-    const own = facts.unit && 'family' in facts.unit ? (facts.unit as WantAcquisition) : null;
+    const own = unitWant(facts.unit);
     if (!own) return acquirable(wants);
     const want = wants.find((w) => w.family === own.family && (w.language ?? null) === (own.language ?? null));
     return want ? want.qualityProfileId != null : undefined;

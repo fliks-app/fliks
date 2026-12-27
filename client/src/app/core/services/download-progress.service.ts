@@ -5,6 +5,7 @@ import { MediaType } from '../enums/media-type.enum';
 import { DownloadProgressState, ProgressPhase } from '../enums/download-progress-state.enum';
 import { foldLeaves } from '../../shared/utils/download-format';
 import { kindOf } from '../media-kinds';
+import type { DownloadWant } from './api/acquisition.model';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 
 /** Identifies one download within a season: `ref:<r>` is the reporter's identity (two releases of one episode stay two leaves),
@@ -27,6 +28,9 @@ export interface DownloadLeaf {
   size?: number | null;
   /** The items this download covers (album tracks); absent means the whole media. */
   itemIds?: number[];
+  /** The queue row behind it, null while none is; absent from a server before 7.9.0. */
+  queueId?: number | null;
+  want?: DownloadWant;
 }
 
 export interface SeasonProgress {
@@ -58,6 +62,8 @@ export interface DownloadProgressItem {
   size?: number | null;
   state: DownloadProgressState;
   itemIds?: number[];
+  queueId?: number | null;
+  want?: DownloadWant;
 }
 
 /** Payload of `download.progress`: every download in flight for one media, as a replacement, never a delta.
@@ -98,7 +104,9 @@ function toLeaf(d: DownloadProgressItem): DownloadLeaf {
     episodeNumber: d.episodeNumber,
     dlspeed: d.dlspeed,
     eta: d.eta,
+    queueId: d.queueId,
     ...(d.itemIds ? { itemIds: d.itemIds } : {}),
+    ...(d.want ? { want: d.want } : {}),
   };
 }
 

@@ -281,6 +281,18 @@ fn merge(offers: Vec<Offer>) -> Vec<(String, Value)> {
     all
 }
 
+/// The want a book's target serves, `(family, language)` with `""` for any language; none for another kind.
+fn book_want(tg: &t::Target) -> Option<(String, String)> {
+    (tg.kind == "book").then(|| {
+        (
+            fliks_domain::media::family::Family::from(tg.family)
+                .as_str()
+                .to_owned(),
+            tg.language.clone().unwrap_or_default(),
+        )
+    })
+}
+
 fn level(tg: &t::Target) -> &'static str {
     match tg.scope.first() {
         None => "work",
@@ -555,8 +567,16 @@ impl Plugins {
             .first()
             .map_or((None, None), |u| (u.group_id, u.item_id));
         if searching.is_none() {
-            *searching =
-                Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+            *searching = Some(
+                events::SearchGuard::begin(
+                    app,
+                    tg.media_id as i32,
+                    ids,
+                    numbers,
+                    book_want(tg).map(Into::into),
+                )
+                .await,
+            );
         }
         let mut query = vec![(
             "family".to_owned(),
@@ -723,16 +743,10 @@ impl Plugins {
                     items: u.item_id.map(|i| i as i32).into_iter().collect(),
                     want: None,
                 },
-                _ if tg.kind == "book" => Grab {
+                _ => Grab {
                     items: vec![],
-                    want: Some((
-                        fliks_domain::media::family::Family::from(tg.family)
-                            .as_str()
-                            .to_owned(),
-                        tg.language.clone().unwrap_or_default(),
-                    )),
+                    want: book_want(tg),
                 },
-                _ => Grab::default(),
             };
             let media = tg.media_id as i32;
             let holds = !held.is_empty();

@@ -385,8 +385,8 @@ async fn deleted_history_stays_deleted_and_a_returning_transfer_reuses_its_row()
     s.finish().await;
 }
 
-/// The `itemIds` of the first download of `media` in `GET /api/acquisition/progress`.
-async fn progress_items(h: &H, media: i32) -> Value {
+/// The first download of `media` in `GET /api/acquisition/progress`.
+async fn progress_entry(h: &H, media: i32) -> Value {
     let (s, v) = h
         .call("GET", "/api/acquisition/progress", Some(&h.admin), None)
         .await;
@@ -397,7 +397,39 @@ async fn progress_items(h: &H, media: i32) -> Value {
         .iter()
         .find(|m| m["mediaId"] == media)
         .unwrap();
-    m["downloads"][0]["itemIds"].clone()
+    m["downloads"][0].clone()
+}
+
+async fn progress_items(h: &H, media: i32) -> Value {
+    progress_entry(h, media).await["itemIds"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_in_flight_names_its_queue_row_and_its_book_want() {
+    let Some(s) = Scratch::create("queue_target").await else {
+        return;
+    };
+    let h = harness(&s, "queue_target", |_| {}).await;
+    let media = 720_050;
+    add_media(&h, media, "book").await;
+    h.st.plugins.item_claims.claim(
+        "target.plugin",
+        media,
+        queue::Grab {
+            items: vec![],
+            want: Some(("audio".to_owned(), String::new())),
+        },
+    );
+    queue_set(&h, "target.plugin", media as u32, &["x"]).await;
+    let id: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = 'x'"#)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    let d = progress_entry(&h, media).await;
+    assert_eq!(d["queueId"], id);
+    assert_eq!(d["want"], json!({"family": "audio", "language": null}));
+    h.finish().await;
+    s.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

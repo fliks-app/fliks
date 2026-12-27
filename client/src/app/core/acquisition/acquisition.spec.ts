@@ -1,6 +1,7 @@
 import { aimedWants, acquirable, acquisitionWhen, targetFor } from './acquisition';
 import type { Want } from '../services/api/wants-api.service';
-import { acquisitionActionContext, type AcquisitionFacts } from './acquisition-view';
+import type { WantAcquisition } from '../services/api/acquisition.model';
+import { unitWant } from '../../shared/utils/acquisition-status';
 
 const want = (o: Partial<Want>): Want =>
   ({ id: 1, family: 'text', language: null, qualityProfileId: 1, folderId: null, satisfied: false, ...o }) as Want;
@@ -32,13 +33,9 @@ describe('acquisition context', () => {
   });
 
   it('names the book want a unit stands for, none for any other unit', () => {
-    const facts = (unit: object) => ({ scope: 'want', mediaId: 4, mediaType: 'book', unit }) as unknown as AcquisitionFacts;
-    const transfer = { kind: 'active', at: '2026-01-01T00:00:00Z', queueId: 9 };
-    expect(acquisitionActionContext(facts({ lastSearch: null, transfer, family: 'audio', language: 'fr', hasFile: false })).want).toEqual({
-      family: 'audio',
-      language: 'fr',
-    });
-    expect(acquisitionActionContext(facts({ lastSearch: null, transfer })).want).toBeFalsy();
+    const unit = { lastSearch: null, transfer: null };
+    expect(unitWant({ ...unit, family: 'audio', language: 'fr', hasFile: false } as WantAcquisition)).toEqual({ family: 'audio', language: 'fr' });
+    expect(unitWant(unit)).toBeNull();
   });
 
   it('never filters a group or an item on its work satisfaction', () => {

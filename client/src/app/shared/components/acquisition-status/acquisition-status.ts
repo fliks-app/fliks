@@ -53,10 +53,10 @@ export class AcquisitionStatusComponent {
     return v.state !== 'available' && !v.compact;
   });
   /** The release of the season's pack, for those who may see queue rows; loaded once per queue row. */
-  private readonly queueId = computed(() => (this.variant() === 'banner' && this.views.canGrab() ? (this.facts().unit?.transfer?.queueId ?? null) : null));
+  private readonly queueId = computed(() => (this.variant() === 'banner' && this.views.canGrab() ? (this.view().transfer?.queueId ?? null) : null));
   protected readonly releaseName = resource({
     params: () => this.queueId() ?? undefined,
-    loader: async () => (await this.actions.rowOf(this.facts().mediaId, this.facts().unit?.transfer))?.sourceTitle ?? null,
+    loader: async ({ params: queueId }) => (await this.actions.rowOf(this.facts().mediaId, queueId))?.sourceTitle ?? null,
   }).value;
 
   /** The banner shows the stepper to admins only; the hero shows it to everyone. */

@@ -33,7 +33,7 @@ const fmt: AcquisitionFormat = {
 const search = (o: Partial<LastSearch> = {}): LastSearch => ({ at: at(-3), outcome: 'none', found: 0, eligible: 0, rejections: [], nextAt: null, ...o });
 const transfer = (kind: TransferKind, hoursAgo = 1): Transfer => ({ kind, at: at(-hoursAgo), queueId: 1 });
 const unit = (o: Partial<UnitAcquisition> = {}): UnitAcquisition => ({ lastSearch: null, transfer: null, ...o });
-const leaf = (o: Partial<DownloadLeaf> = {}): DownloadLeaf => ({ percent: 45, state: 'active', ...o });
+const leaf = (o: Partial<DownloadLeaf> = {}): DownloadLeaf => ({ percent: 45, state: 'active', queueId: 5, ...o });
 const input = (o: Partial<AcquisitionInput> = {}): AcquisitionInput => ({ scope: 'title', canGrab: true, canManageQueue: true, canMonitor: true, canEditProfile: true, hasFile: false, monitored: true, unit: null, leaves: [], now: NOW, ...o });
 const view = (o: Partial<AcquisitionInput> = {}): AcquisitionView => describeAcquisition(input(o), fmt);
 const ids = (v: AcquisitionView) => v.actions.map((a) => a.id);
@@ -377,7 +377,7 @@ describe('describeAcquisition: scopes', () => {
     expect(v).toMatchObject({ viaPack: false, percent: 80 });
     expect(v.title.key).toBe('acquisition.downloading.title');
     expect(ids(v)).toEqual(['search', 'manual_search', 'details', 'cancel']);
-    expect(v.actions.filter((a) => a.replaces).map((a) => a.id)).toEqual(['search', 'manual_search']);
+    expect(v.actions.map((a) => a.transfer?.queueId)).toEqual([5, 5, 5, 5]);
   });
 
   it('offers the replacing searches only to who may both grab and manage the queue', () => {
@@ -496,13 +496,46 @@ describe('describeAcquisition: actions', () => {
     }
   });
 
+  it('admin, no queue row yet: queued, with nothing that needs a transfer whatever the last one was', () => {
+    const pending = leaf({ state: 'queued', queueId: null });
+    const u = unit({ transfer: transfer('removed') });
+    expect(view({ scope: 'season', leaves: [pending], unit: u })).toMatchObject({ state: 'queued', actions: [], transfer: null });
+    expect(ids(view({ scope: 'episode', episodeNumber: 3, leaves: [pending] }))).toEqual(['view_season']);
+  });
+
+  it('acts on the transfer in flight, not on the last one the title was loaded with', () => {
+    const v = view({ leaves: [leaf({ state: 'queued', queueId: 9 })], unit: unit({ transfer: transfer('removed') }) });
+    expect(v.actions.map((a) => a.transfer?.queueId)).toEqual([9, 9, 9, 9]);
+  });
+
+  it('acts on the download whose state shows, the newest of several', () => {
+    const leaves = [leaf({ queueId: 1 }), leaf({ state: 'stalled', queueId: 2 }), leaf({ state: 'stalled', queueId: 3 }), leaf({ queueId: 4 })];
+    expect(view({ leaves })).toMatchObject({ state: 'stalled', transfer: { queueId: 3 } });
+  });
+
+  it('a server that names no queue row: the newest transfer of the unit or its season stands in', () => {
+    const old = leaf({ queueId: undefined });
+    expect(view({ leaves: [old], unit: unit({ transfer: transfer('grabbed') }) }).transfer).toEqual({ queueId: 1, want: null });
+    const parent = unit({ transfer: { ...transfer('grabbed', 1), queueId: 8 } });
+    expect(view({ scope: 'episode', episodeNumber: 3, leaves: [old], unit: unit({ transfer: transfer('failed', 5) }), parent }).transfer?.queueId).toBe(8);
+    expect(view({ leaves: [old] }).actions).toEqual([]);
+  });
+
+  it('a book want reads its own downloads and carries its want to the action', () => {
+    const w = (family: string): UnitAcquisition => ({ ...unit(), family, language: null }) as UnitAcquisition;
+    const leaves = [leaf({ queueId: 7, want: { family: 'audio', language: null } })];
+    expect(view({ scope: 'want', unit: w('audio'), leaves }).actions[0].transfer).toEqual({ queueId: 7, want: { family: 'audio', language: null } });
+    expect(view({ scope: 'want', unit: w('text'), leaves }).state).toBe('never');
+  });
+
   it('admin, stalled, failed, import failed', () => {
     expect(ids(view({ leaves: [leaf({ state: 'stalled' })] }))).toEqual(['change_release', 'details']);
     const failed = view({ unit: unit({ transfer: transfer('failed') }) });
-    expect(ids(failed)).toEqual(['search', 'details', 'manual_search', 'history']);
+    expect(ids(failed)).toEqual(['search', 'import_detail', 'manual_search', 'history']);
+    expect(failed.actions.map((a) => a.transfer?.queueId)).toEqual([undefined, 1, undefined, undefined]);
     expect(failed.actions[0]).toMatchObject({ lead: true, labelKey: 'acquisition.action.search_other' });
     const imp = view({ unit: unit({ transfer: transfer('import_failed') }) });
-    expect(ids(imp)).toEqual(['retry_import', 'details', 'manual_import', 'change_release']);
+    expect(ids(imp)).toEqual(['retry_import', 'import_detail', 'manual_import', 'change_release']);
     expect(imp.actions[0].lead).toBe(true);
     expect(imp.actions[3].labelKey).toBe('acquisition.action.blocklist');
   });

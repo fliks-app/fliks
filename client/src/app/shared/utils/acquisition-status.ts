@@ -1,4 +1,4 @@
-import type { LastSearch, Transfer, UnitAcquisition } from '../../core/services/api/acquisition.model';
+import type { DownloadWant, LastSearch, Transfer, UnitAcquisition, WantAcquisition } from '../../core/services/api/acquisition.model';
 import type { DownloadLeaf } from '../../core/services/download-progress.service';
 import { foldLeaves, qbStateBadgeClass, qbStateLabelKey } from './download-format';
 
@@ -37,6 +37,7 @@ export type AcquisitionActionId =
   | 'notify'
   | 'approve'
   | 'details'
+  | 'import_detail'
   | 'cancel'
   | 'cancel_pack'
   | 'view_season'
@@ -44,6 +45,12 @@ export type AcquisitionActionId =
   | 'history'
   | 'retry_import'
   | 'manual_import';
+
+/** The queue row a state stands on, and the book want it serves. */
+export interface TransferTarget {
+  queueId: number;
+  want: DownloadWant | null;
+}
 
 export interface AcquisitionAction {
   id: AcquisitionActionId;
@@ -53,8 +60,8 @@ export interface AcquisitionAction {
   /** Key of the `icons` registry. */
   icon: string;
   params?: Record<string, unknown>;
-  /** The grab it leads to is made in place of the unit's transfer in flight. */
-  replaces?: boolean;
+  /** The transfer it acts on; the grab of a search is made in its place. */
+  transfer?: TransferTarget;
 }
 
 export interface AcquisitionText {
@@ -89,6 +96,8 @@ export interface AcquisitionView {
   /** The state in a few words, for cards. */
   short: AcquisitionText | null;
   actions: AcquisitionAction[];
+  /** The transfer the state stands on: in flight or failed, null when none. */
+  transfer: TransferTarget | null;
   /** Percent of the transfer in flight, null when none or unknown. */
   percent: number | null;
   /** Comes with the season it belongs to (an episode inside a pack). */
@@ -213,6 +222,7 @@ export const HIDDEN_ACQUISITION_VIEW: AcquisitionView = {
   line: null,
   short: null,
   actions: [],
+  transfer: null,
   percent: null,
   viaPack: false,
   compact: false,
@@ -223,6 +233,13 @@ export const HIDDEN_ACQUISITION_VIEW: AcquisitionView = {
 function time(iso: string | null | undefined): number {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(t) ? -Infinity : t;
+}
+
+/** The book want a unit stands for, null for any other unit. */
+export function unitWant(unit: UnitAcquisition | null | undefined): DownloadWant | null {
+  if (!unit || !('family' in unit)) return null;
+  const { family, language } = unit as WantAcquisition;
+  return { family, language };
 }
 
 /** The leaves that belong to this unit: an episode's own and its season's pack, a season's pack, an item's own. */
@@ -237,7 +254,19 @@ function inScope(i: AcquisitionInput): { own: DownloadLeaf[]; pack: DownloadLeaf
     const mine = i.leaves.filter((l) => l.itemIds?.includes(i.itemId ?? -1) || !l.itemIds?.length);
     return { own: mine, pack: [] };
   }
-  return { own: [...i.leaves], pack: [] };
+  const want = i.scope === 'want' ? unitWant(i.unit) : null;
+  return { own: i.leaves.filter((l) => !want || !l.want || (l.want.family === want.family && l.want.language === want.language)), pack: [] };
+}
+
+/** The transfer behind the state the leaves fold into; null while a search or a grab has no queue row yet. */
+function transferOf(leaves: DownloadLeaf[], state: DownloadLeaf['state'] | '', i: AcquisitionInput): TransferTarget | null {
+  const leaf = leaves.filter((l) => l.state === state && l.queueId != null).at(-1);
+  if (leaf) return { queueId: leaf.queueId!, want: leaf.want ?? null };
+  // A server before 7.9.0 names no queue row on its progress: the unit's newest transfer stands in.
+  if (state === 'searching' || !leaves.some((l) => l.queueId === undefined)) return null;
+  const units = i.scope === 'episode' || i.scope === 'item' ? [i.unit, i.parent] : [i.unit];
+  const newest = units.flatMap((u) => u?.transfer ?? []).sort((a, b) => time(b.at) - time(a.at))[0];
+  return newest?.queueId != null ? { queueId: newest.queueId, want: unitWant(i.unit) } : null;
 }
 
 interface Latest {
@@ -278,7 +307,7 @@ function latestEvent(i: AcquisitionInput): Latest | null {
   return lastEvent ? { state: 'never', at: lastEvent.at, search: null, transfer: null, lastSearch, viaPack: lastEvent.viaPack } : null;
 }
 
-function leafState(leaves: DownloadLeaf[]): { state: AcquisitionState; percent: number | null; size: number | null; speed: number; eta: number } | null {
+function leafState(leaves: DownloadLeaf[], i: AcquisitionInput): { state: AcquisitionState; transfer: TransferTarget | null; percent: number | null; size: number | null; speed: number; eta: number } | null {
   if (!leaves.length) return null;
   const fold = foldLeaves(leaves);
   const state: AcquisitionState =
@@ -295,6 +324,7 @@ function leafState(leaves: DownloadLeaf[]): { state: AcquisitionState; percent: 
   const size = sizes.every((s) => s > 0) ? sizes.reduce((a, s) => a + s, 0) : null;
   return {
     state,
+    transfer: transferOf(leaves, fold.state, i),
     percent: fold.percent,
     size,
     speed: leaves.reduce((a, l) => a + (l.dlspeed ?? 0), 0),
@@ -306,9 +336,11 @@ const text = (key: string, params: Record<string, unknown> = {}, count: number |
 const k = (state: string, part: string, admin: boolean, variant = '') => `acquisition.${state}.${part}${variant}${admin ? '' : '_viewer'}`;
 
 const GRAB_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['search', 'manual_search', 'view_releases', 'details', 'history']);
+/** On a transfer, these both read the release and act on the queue. */
+const GRAB_AND_QUEUE_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['search', 'manual_search', 'import_detail']);
 const QUEUE_ACTIONS: ReadonlySet<AcquisitionActionId> = new Set(['cancel', 'cancel_pack', 'change_release', 'retry_import', 'manual_import']);
 
-function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack: boolean; found: number }): AcquisitionAction[] {
+function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack: boolean; found: number; transfer: TransferTarget | null }): AcquisitionAction[] {
   if (i.interactive === false) return [];
   const a = (id: AcquisitionActionId, lead: boolean, icon: string, labelKey = `acquisition.action.${id}`, params?: Record<string, unknown>): AcquisitionAction => ({
     id,
@@ -317,10 +349,12 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
     labelKey,
     ...(params ? { params } : {}),
   });
+  /** A button that needs the state's transfer: none without it. */
+  const on = (...args: Parameters<typeof a>): AcquisitionAction[] => (ctx.transfer ? [{ ...a(...args), transfer: ctx.transfer }] : []);
   const unit = i.scope === 'episode' || i.scope === 'season' || i.scope === 'item' || i.editableProfile === false;
   const { canGrab: grab, canManageQueue: manage } = i;
   const keep = (list: AcquisitionAction[]) =>
-    list.filter((x) => (x.replaces ? grab && manage : QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
+    list.filter((x) => (x.transfer && GRAB_AND_QUEUE_ACTIONS.has(x.id) ? grab && manage : QUEUE_ACTIONS.has(x.id) ? manage : GRAB_ACTIONS.has(x.id) ? grab : x.id === 'monitor' ? i.canMonitor : x.id === 'edit_profile' ? i.canEditProfile : true));
   const scoped = i.scope === 'episode' ? 'acquisition.action.search_episode' : i.scope === 'season' ? 'acquisition.action.search_season' : null;
   const search = a('search', true, 'Zap', scoped ?? 'acquisition.action.search_again');
   if (state === 'requested' && i.canApprove) return [a('approve', true, 'Check')];
@@ -344,20 +378,26 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
       return [a('view_releases', true, 'List', 'acquisition.action.view_releases', { count: ctx.found }), ...(unit ? [] : [a('edit_profile', false, 'Gem')])];
     case 'queued':
     case 'downloading': {
-      const pack = a('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
-      if (ctx.viaPack) return [a('view_season', false, 'Layers'), a('details', false, 'Info'), pack];
-      const replace = [
-        { ...a('search', false, 'Zap', 'acquisition.action.search_replace'), replaces: true },
-        { ...a('manual_search', false, 'List'), replaces: true },
+      const pack = on('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
+      if (ctx.viaPack) return [a('view_season', false, 'Layers'), ...on('details', false, 'Info'), ...pack];
+      return [
+        ...on('search', false, 'Zap', 'acquisition.action.search_replace'),
+        ...on('manual_search', false, 'List'),
+        ...on('details', false, 'Info'),
+        ...(i.scope === 'season' ? pack : on('cancel', false, 'CircleX')),
       ];
-      return [...replace, a('details', false, 'Info'), i.scope === 'season' ? pack : a('cancel', false, 'CircleX')];
     }
     case 'stalled':
-      return [a('change_release', false, 'RefreshCw'), a('details', false, 'Info')];
+      return [...on('change_release', false, 'RefreshCw'), ...on('details', false, 'Info')];
     case 'failed':
-      return [a('search', true, 'Zap', 'acquisition.action.search_other'), a('details', false, 'Info'), a('manual_search', false, 'List'), a('history', false, 'History')];
+      return [a('search', true, 'Zap', 'acquisition.action.search_other'), ...on('import_detail', false, 'Info', 'acquisition.action.details'), a('manual_search', false, 'List'), a('history', false, 'History')];
     case 'import_failed':
-      return [a('retry_import', true, 'RefreshCw'), a('details', false, 'Info'), a('manual_import', false, 'FolderOpen'), a('change_release', false, 'Ban', 'acquisition.action.blocklist')];
+      return [
+        ...on('retry_import', true, 'RefreshCw'),
+        ...(manage ? on('import_detail', false, 'Info', 'acquisition.action.details') : on('details', false, 'Info')),
+        ...on('manual_import', false, 'FolderOpen'),
+        ...on('change_release', false, 'Ban', 'acquisition.action.blocklist'),
+      ];
     default:
       return [];
   }
@@ -370,7 +410,7 @@ export function describeAcquisition(i: AcquisitionInput, fmt: AcquisitionFormat)
   const now = i.now ?? Date.now();
   const { own, pack } = inScope(i);
   const leaves = own.length ? own : pack;
-  const flight = leafState(leaves);
+  const flight = leafState(leaves, i);
 
   if (i.hasFile) {
     // An upgrade in flight keeps the chip; a search or a stale transfer says nothing about a unit that has its file.
@@ -405,6 +445,8 @@ function build(
   const layout = LAYOUT[state];
   const { flight, latest } = src;
   const search = latest?.search ?? null;
+  const failed = latest?.transfer?.queueId;
+  const transfer = flight ? flight.transfer : failed != null ? { queueId: failed, want: unitWant(i.unit) } : null;
   const when = latest && Number.isFinite(latest.at) ? fmt.when(new Date(latest.at).toISOString()) : '';
   const scheduled = (search ?? latest?.lastSearch)?.nextAt;
   const nextAt = scheduled && Date.parse(scheduled) > now ? scheduled : null;
@@ -476,7 +518,8 @@ function build(
     detail,
     line,
     short,
-    actions: actionsOf(state, i, { viaPack: src.viaPack, found: search?.found ?? 0 }),
+    actions: actionsOf(state, i, { viaPack: src.viaPack, found: search?.found ?? 0, transfer }),
+    transfer,
     percent,
     viaPack: src.viaPack,
     compact: false,

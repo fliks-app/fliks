@@ -6,6 +6,7 @@ import { translatePlural } from '../pipes/translate-plural.pipe';
 import { ToastService } from './toast.service';
 import { ServerConfigService } from './server-config.service';
 import { AuthService } from './auth.service';
+import type { DownloadWant } from './api/acquisition.model';
 import { DownloadProgressService } from './download-progress.service';
 import { NetworkService } from './network.service';
 import { isUnreachable } from '../interceptors/error.interceptor';
@@ -690,7 +691,9 @@ export class SseService implements OnDestroy {
               eta: Number(d['eta'] ?? 0),
               state: (d['state'] as DownloadProgressState | undefined) ?? 'active',
               size: (d['size'] as number | null | undefined) ?? null,
+              queueId: d['queueId'] as number | null | undefined,
               ...(Array.isArray(d['itemIds']) ? { itemIds: d['itemIds'] as number[] } : {}),
+              ...(d['want'] ? { want: d['want'] as DownloadWant } : {}),
             }),
           ),
         });

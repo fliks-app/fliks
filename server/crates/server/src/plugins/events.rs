@@ -1,7 +1,7 @@
 //! What host imports emit on a plugin's behalf (`plugins.md` rule 33).
 use super::runtime::{HostError, fliks::plugin::types as t};
 use super::units;
-use crate::events::event::{Download, DownloadState};
+use crate::events::event::{Download, DownloadState, DownloadWant};
 use crate::events::{DomainEvent, Num, SseEvent};
 use crate::state::AppState;
 use crate::sync::MutexExt;
@@ -143,6 +143,7 @@ impl SearchGuard {
         media: i32,
         (group, item): (Option<u32>, Option<u32>),
         (season, episode): (Option<i64>, Option<i64>),
+        want: Option<DownloadWant>,
     ) -> Self {
         let id = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
         let r#ref = format!("search:{}:{}", id(group), id(item));
@@ -156,6 +157,8 @@ impl SearchGuard {
             eta: Num(0.0),
             state: DownloadState::Searching,
             size: None,
+            queue_id: None,
+            want,
         };
         st.plugins
             .searching
@@ -406,6 +409,7 @@ pub async fn publish(
                 if matches!(claim, Some((_, true))) {
                     continue;
                 }
+                let grab = claim.map(|(grab, _)| grab).unwrap_or_default();
                 let placeholder = Download {
                     r#ref: match Family::from(g.family) {
                         Family::Video => format!(
@@ -417,12 +421,14 @@ pub async fn publish(
                     },
                     season_number: season,
                     episode_number: episode,
-                    item_ids: claim.map(|(items, _)| items).unwrap_or_default(),
+                    item_ids: grab.items.into_iter().map(i64::from).collect(),
                     progress: Num(0.0),
                     dlspeed: Num(0.0),
                     eta: Num(0.0),
                     state: DownloadState::Queued,
                     size: None,
+                    queue_id: None,
+                    want: grab.want.map(DownloadWant::from),
                 };
                 st.plugins
                     .progress
@@ -507,6 +513,8 @@ mod tests {
             eta: Num(0.0),
             state: DownloadState::Active,
             size: None,
+            queue_id: None,
+            want: None,
         }
     }
 
