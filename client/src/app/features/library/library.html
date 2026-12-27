@@ -420,6 +420,7 @@
                 [titlePosterUrl]="item.posterUrl"
                 [playlistMediaId]="item.mediaId"
                 [playlistEpisodeId]="item.episodeId"
+                [kind]="item.episodeId ? null : item.mediaType"
                 [playable]="true"
                 [clickIntent]="'play'"
                 (clicked)="playContinueWatching(item)"

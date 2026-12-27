@@ -29,19 +29,26 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       return QUEUE;
     }),
     addItem: vi.fn(async () => ({ added: 1 })),
+    remove: vi.fn(async () => {
+      lists = [{ id: 1 }];
+    }),
   };
   const events = new Subject<{ type: string; playlistId: number }>();
   const toast = { success: vi.fn(), info: vi.fn(), error: vi.fn() };
   const playRow = vi.fn();
+  const connected = signal(false);
+  const resume$ = new Subject<void>();
+  const user = signal<{ id: number } | null>({ id: 1 });
+  const online = signal(true);
   TestBed.configureTestingModule({
     providers: [
       { provide: PlaylistsApiService, useValue: api },
-      { provide: AuthService, useValue: { user: signal({ id: 1 }) } },
-      { provide: NetworkService, useValue: { isOnline: signal(true) } },
+      { provide: AuthService, useValue: { user } },
+      { provide: NetworkService, useValue: { isOnline: online } },
       { provide: RemoteService, useValue: { observedTarget: signal(over.owner ? { ownerUsername: over.owner } : null) } },
       { provide: ServerVersionService, useValue: { supports: () => over.supported ?? true } },
-      { provide: SseService, useValue: { on: () => events } },
-      { provide: AppResumeService, useValue: { resume$: new Subject<void>() } },
+      { provide: SseService, useValue: { on: () => events, connected } },
+      { provide: AppResumeService, useValue: { resume$ } },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
       { provide: PlaybackSession, useValue: { output: () => (over.playing ? { snapshot: () => ({}) } : null) } },
@@ -51,7 +58,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
   });
   const queue = TestBed.inject(WatchQueueService);
   TestBed.tick();
-  return { queue, api, events, toast, playRow, setLists: (next: unknown[]) => (lists = next) };
+  return { queue, api, events, toast, playRow, connected, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
 }
 
 describe('WatchQueueService', () => {
@@ -102,7 +109,74 @@ describe('WatchQueueService', () => {
     events.next({ type: 'playlist.changed', playlistId: 7 });
     await vi.waitFor(() => expect(queue.rows()).toHaveLength(1));
     events.next({ type: 'playlist.changed', playlistId: 7 });
+    await vi.waitFor(() => expect(api.items).toHaveBeenCalledTimes(2));
+    expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('serves a write and its event with one read of the rows', async () => {
+    const { queue, api, events } = setup();
+    await queue.add({ mediaId: 3 });
+    const [lists, items] = [api.list.mock.calls.length, api.items.mock.calls.length];
+    const added = queue.add({ mediaId: 4 });
+    events.next({ type: 'playlist.changed', playlistId: 7 });
+    await added;
+    expect([api.list.mock.calls.length, api.items.mock.calls.length]).toEqual([lists, items + 1]);
+  });
+
+  it('reads again on the first stream connection only, and on resume', async () => {
+    const { api, connected, resume$ } = setup();
+    await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
+    connected.set(true);
+    await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    connected.set(false);
+    TestBed.tick();
+    connected.set(true);
+    TestBed.tick();
+    resume$.next();
     await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(3));
+  });
+
+  it('drops an answer that lands after a logout, and reads the next account', async () => {
+    const { queue, api, user, setLists } = setup();
+    setLists([QUEUE]);
+    let answer!: (rows: { itemId: number }[]) => void;
+    api.items.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const read = queue.refresh();
+    await vi.waitFor(() => expect(api.items).toHaveBeenCalled());
+    user.set(null);
+    TestBed.tick();
+    answer([{ itemId: 1 }]);
+    await read;
+    expect(queue.playlist()).toBeNull();
+    user.set({ id: 2 });
+    TestBed.tick();
+    await vi.waitFor(() => expect(queue.rows()).toHaveLength(1));
+  });
+
+  it('is not offered offline', () => {
+    const { queue, online } = setup();
+    online.set(false);
+    expect(queue.offered()).toBe(false);
+  });
+
+  it('empties as soon as a clear succeeds', async () => {
+    const { queue } = setup();
+    await queue.add({ mediaId: 3 });
+    const cleared = queue.clear();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([queue.playlist(), queue.rows()]).toEqual([null, []]);
+    await cleared;
+  });
+
+  it('adds to a new queue when the known one was just cleared', async () => {
+    const { queue, api, toast } = setup();
+    await queue.add({ mediaId: 3 });
+    api.addItem.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    await queue.add({ mediaId: 4 });
+    expect(api.create).toHaveBeenCalledTimes(2);
+    expect(api.addItem).toHaveBeenCalledTimes(3);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('asks nothing of a server without the queue', async () => {
