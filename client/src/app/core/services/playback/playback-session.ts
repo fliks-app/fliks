@@ -128,7 +128,12 @@ export class PlaybackSession {
   readonly videoPlaying = computed(() => {
     if (this.fullPlayer.open() === 'video') return true;
     if (this.kind() === 'cast') return !!this.playing();
-    if (this.kind() === 'local' && !this.injector.get(RemotePlaybackTarget).isObserving()) return false;
+    if (this.kind() === 'local' && !this.injector.get(RemotePlaybackTarget).isObserving()) {
+      // Not observed while this device plays outside the shared session, yet Play would replace it there.
+      const sync = this.sync();
+      const held = sync.session();
+      return !!held && !!sync.observableOwner() && !sync.isAudio(held) && !sync.isReading(held);
+    }
     const media = this.remoteSvc().targetState()?.mediaType;
     return !!media && !playsInAudioPlayer(media);
   });
