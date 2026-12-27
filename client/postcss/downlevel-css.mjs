@@ -2,6 +2,7 @@
 // One unknown token drops its whole rule, so the pipeline adds fallbacks or strips it.
 import postcss from 'postcss';
 import presetEnv from 'postcss-preset-env';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -72,8 +73,10 @@ const processor = postcss([
   tvMathFallback(),
 ]);
 
+const legacyRules = readFileSync(new URL('./tv-legacy.css', import.meta.url), 'utf8');
+
 export const downlevelCss = async (css, from) => {
-  const result = await processor.process(css, { from, to: from, map: false });
+  const result = await processor.process(css + legacyRules, { from, to: from, map: false });
   return result.css;
 };
 
@@ -90,6 +93,7 @@ const UNSAFE_TOKENS = [
   [/(?<!\\)@starting-style[\s{]/, '@starting-style'],
   [/\d(?:cqi|cqw|cqh|cqb)\b/, 'container-query length unit'],
   [/:where\(/, ':where()'],
+  [/@supports[^{]*-webkit-hyphens/, "Tailwind's `@property` defaults behind a query old Chromium fails"],
   [/:[^;{}]*\b(?:min|max|clamp)\([^;{}]*[;}]/, 'min() / max() / clamp() without a plain fallback'],
   [/\binfinity\b/, "`infinity` in calc: `rounded-full` should have folded to a finite length"],
 ];

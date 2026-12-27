@@ -1,0 +1,10 @@
+/* Only in the downlevelled sheet: what the pipeline loses with `:has()` and `color-mix()`. */
+body.tv .tab:not(.tab-active),
+body.tv ::placeholder {
+  opacity: 0.5;
+}
+/* daisyUI's soft background is a `color-mix()`: without it the label is painted on its own colour. */
+body.tv .badge-soft {
+  background-color: var(--color-base-100);
+  border-color: var(--color-base-100);
+}

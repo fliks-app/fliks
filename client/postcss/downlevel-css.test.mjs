@@ -15,3 +15,11 @@ test('math functions get a plain value, the original only behind @supports', asy
 test('the guard refuses a math function without a fallback', () => {
   assert.throws(() => assertDownlevelled('.a{width:min(1px,2px)}', 'a.css'), /min\(\)/);
 });
+
+test("Tailwind's defaults reach a Chromium without @property", async () => {
+  const css = await downlevelCss(
+    '@supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))){*{--tw-translate-x:0}}',
+    'a.css',
+  );
+  assert.match(css, /@supports not \(content-visibility: visible\)\{\*\{--tw-translate-x:0\}\}/);
+});

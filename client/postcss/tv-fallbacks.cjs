@@ -215,6 +215,11 @@ module.exports = () => ({
       else atRule.remove();
     },
     'starting-style': (atRule) => atRule.remove(),
+    // Tailwind's defaults for engines without `@property` sit behind a Safari / Firefox test;
+    // `content-visibility` came with `@property` in Chromium 85.
+    supports: (atRule) => {
+      if (atRule.params.includes('-webkit-hyphens')) atRule.params = 'not (content-visibility: visible)';
+    },
   },
   Declaration: (decl) => {
     if (DROP_PROPS.has(decl.prop)) {
