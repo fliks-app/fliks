@@ -7325,7 +7325,7 @@
       "cancelled": "Download abgebrochen",
       "retry_import": "Import-Wiederholung gestartet",
       "manual_import": "Import neu gestartet",
-      "no_transfer": "Für dieses Element läuft keine Übertragung",
+      "no_transfer": "Dieser Download läuft nicht mehr",
       "change_release": "Release gesperrt, neue Suche",
       "not_allowed": "Dazu fehlt die Berechtigung"
     },

@@ -7325,7 +7325,7 @@
       "cancelled": "Download cancelled",
       "retry_import": "Import retry started",
       "manual_import": "Import restarted",
-      "no_transfer": "No transfer in progress for this item",
+      "no_transfer": "This download is no longer in progress",
       "change_release": "Release blocklisted, searching again",
       "not_allowed": "You are not allowed to do this"
     },

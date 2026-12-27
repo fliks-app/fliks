@@ -1,4 +1,6 @@
 import { aimedWants, acquirable, acquisitionWhen, targetFor } from './acquisition';
+import { acquisitionLeaves, type AcquisitionFacts } from './acquisition-view';
+import type { DownloadLeaf, MediaDownloadProgress } from '../services/download-progress.service';
 import type { Want } from '../services/api/wants-api.service';
 import type { WantAcquisition } from '../services/api/acquisition.model';
 import { unitWant } from '../../shared/utils/acquisition-status';
@@ -30,6 +32,15 @@ describe('acquisition context', () => {
     expect(aimedWants({ level: 'work', wants: [text, want({ id: 2, family: 'audio', satisfied: true })] }, { family: 'audio', language: null })).toEqual([
       want({ id: 2, family: 'audio', satisfied: true }),
     ]);
+  });
+
+  it('gives an episode the downloads of its own season, the specials (season 0) included', () => {
+    const leaf: DownloadLeaf = { ref: 'a', percent: 46, state: 'active', episodeNumber: 1 };
+    const progress = { seasons: new Map([[1, { leaves: new Map([['ref:a', leaf]]) }]]) } as unknown as MediaDownloadProgress;
+    const leaves = (facts: Partial<AcquisitionFacts>) => acquisitionLeaves(progress, facts as AcquisitionFacts);
+    expect(leaves({ scope: 'episode', seasonNumber: 1, episodeNumber: 1 })).toEqual([leaf]);
+    expect(leaves({ scope: 'episode', seasonNumber: 0, episodeNumber: 1 })).toEqual([]);
+    expect(leaves({ scope: 'title' })).toEqual([leaf]);
   });
 
   it('names the book want a unit stands for, none for any other unit', () => {

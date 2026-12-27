@@ -7,6 +7,7 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { DataTableComponent } from './data-table';
+import { AppResumeService } from '../../../core/services/app-resume.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -716,6 +717,17 @@ describe('DataTableComponent — refreshing', () => {
       expect(get.mock.calls.length).toBe(before + 2);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('rereads a live table once back from background or offline, and leaves the others alone', async () => {
+    for (const [refreshOn, reads] of [[['queue.updated'], 1], [[], 0]] as const) {
+      TestBed.resetTestingModule();
+      const get = vi.fn(() => of([{ id: 1 }]));
+      await createComponent({ http: { get }, refreshOn: [...refreshOn] });
+      const before = get.mock.calls.length;
+      TestBed.inject(AppResumeService).refresh();
+      expect(get.mock.calls.length).toBe(before + reads);
     }
   });
 

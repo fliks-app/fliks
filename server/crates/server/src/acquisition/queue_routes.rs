@@ -372,6 +372,11 @@ struct Target {
     route: String,
 }
 
+/// The row closed since the client read it: the refusal the user reads.
+fn gone() -> AppError {
+    AppError::not_found("Queue entry not found").keyed("acquisition.toast.no_transfer", json!({}))
+}
+
 /// Looks up the row (404, also for a library the caller cannot open), checks the action's states (409) and the
 /// provider's route (409). The diagnosis and the manual import also see a closed row, so a refusal is a 409.
 async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Target, AppError> {
@@ -390,11 +395,7 @@ async fn find(st: &AppState, a: &impl Caller, id: i32, name: &str) -> Result<Tar
     .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
-    target(
-        st,
-        name,
-        row.ok_or_else(|| AppError::not_found("Queue entry not found"))?,
-    )
+    target(st, name, row.ok_or_else(gone)?)
 }
 
 /// The provider route of `name` for a row in one of the action's states.
@@ -431,7 +432,7 @@ pub(crate) async fn replaceable(
 ) -> Result<(), AppError> {
     let t = find(st, a, id, "remove").await?;
     if t.media != media {
-        return Err(AppError::not_found("Queue entry not found"));
+        return Err(gone());
     }
     if t.state == "importing" {
         return Err(AppError::conflict("Cannot replace an importing entry"));

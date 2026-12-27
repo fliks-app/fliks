@@ -178,7 +178,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 409, "resume needs a paused entry");
-    let (st, _) = h
+    let (st, gone) = h
         .call(
             "POST",
             "/api/acquisition/queue/999999/pause",
@@ -187,6 +187,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 404);
+    assert_eq!(gone["key"], "acquisition.toast.no_transfer");
     let (st, _) = h
         .call(
             "POST",

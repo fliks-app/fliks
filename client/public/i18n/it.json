@@ -7325,7 +7325,7 @@
       "cancelled": "Download annullato",
       "retry_import": "Nuovo tentativo di importazione avviato",
       "manual_import": "Importazione riavviata",
-      "no_transfer": "Nessun trasferimento in corso per questo elemento",
+      "no_transfer": "Questo download non è più in corso",
       "change_release": "Release in lista nera, nuova ricerca",
       "not_allowed": "Non hai il permesso di farlo"
     },

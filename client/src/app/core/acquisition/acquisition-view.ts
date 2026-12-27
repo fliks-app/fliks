@@ -70,7 +70,7 @@ export function acquisitionInput(facts: AcquisitionFacts, leaves: readonly Downl
 export function acquisitionLeaves(progress: MediaDownloadProgress | undefined, facts: AcquisitionFacts): DownloadLeaf[] {
   if (!progress) return [];
   if (!progress.seasons) return progress.leaves ?? [];
-  const seasons = facts.scope !== 'title' && facts.seasonNumber ? [facts.seasonNumber] : undefined;
+  const seasons = facts.scope !== 'title' && facts.seasonNumber != null ? [facts.seasonNumber] : undefined;
   return collectScopedLeaves(progress, seasons).map((s) => s.leaf);
 }
 

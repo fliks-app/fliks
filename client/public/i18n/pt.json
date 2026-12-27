@@ -7325,7 +7325,7 @@
       "cancelled": "Transferência cancelada",
       "retry_import": "Nova tentativa de importação iniciada",
       "manual_import": "Importação reiniciada",
-      "no_transfer": "Nenhuma transferência em curso para este elemento",
+      "no_transfer": "Esta transferência já não está em curso",
       "change_release": "Release na lista negra, nova pesquisa",
       "not_allowed": "Não tens permissão para fazer isto"
     },

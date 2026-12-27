@@ -5,12 +5,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, merge } from 'rxjs';
 import { AcquisitionActionsService, type AcquisitionActionContext } from '../../core/acquisition/acquisition-actions.service';
 import { AcquisitionFormatService } from '../../core/acquisition/acquisition-format';
 import { AcquisitionModalsService } from '../../core/acquisition/acquisition-modals.service';
 import { isMediaKind, mediaDetailLink } from '../../core/media-kinds';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
+import { AppResumeService } from '../../core/services/app-resume.service';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../../core/services/api/acquisition-api.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { SseService } from '../../core/services/sse.service';
@@ -74,7 +75,10 @@ export class QueueListComponent {
   protected readonly waiting = computed(() => this.rows().filter((r) => !ATTENTION.includes(r.state) && !ACTIVE.includes(r.state)));
   protected readonly totalSpeed = computed(() => this.moving().reduce((n, r) => n + (r.bytesPerSecond ?? 0), 0));
 
-  protected readonly menuRow = signal<QueueRow | null>(null);
+  private readonly menuId = signal<number | null>(null);
+  /** The open menu's row as the list has it: the menu closes with its row. */
+  protected readonly menuRow = computed(() => this.rows().find((r) => r.id === this.menuId()) ?? null);
+  private loadSeq = 0;
   protected readonly menuAnchor = signal<HTMLElement | null>(null);
 
   constructor() {
@@ -82,7 +86,10 @@ export class QueueListComponent {
       this.mediaId();
       untracked(() => void this.load());
     });
-    this.sse.on('queue.updated').pipe(takeUntilDestroyed()).subscribe(() => void this.load());
+    // Events missed while away or offline are not replayed: `resume$` stands for them.
+    merge(this.sse.on('queue.updated'), inject(AppResumeService).resume$)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => void this.load());
     // A provider's report patches rows in place; one without rows (many changes) reloads.
     this.sse.queueEvents.pipe(takeUntilDestroyed()).subscribe((e) => {
       const patch = (e['payload'] as { rows?: unknown } | undefined)?.rows;
@@ -93,15 +100,18 @@ export class QueueListComponent {
   }
 
   private async load(): Promise<void> {
+    // Only the newest answer may write: an older one can still list a row closed since.
+    const seq = ++this.loadSeq;
     const id = this.mediaId();
     // ponytail: the first 100 open rows (the route's page cap); page it if a queue ever grows past that.
     const params: Record<string, string | number> = { pageSize: 100, ...(id ? { mediaId: id } : {}) };
     try {
       const res = await firstValueFrom(this.http.get<{ data: QueueRow[] }>(QUEUE_URL, { params }));
+      if (seq !== this.loadSeq) return;
       this.rows.set(res.data);
       this.failed.set(false);
     } catch {
-      this.failed.set(true);
+      if (seq === this.loadSeq) this.failed.set(true);
     } finally {
       this.loading.set(false);
     }
@@ -141,11 +151,11 @@ export class QueueListComponent {
 
   protected openMenu(r: QueueRow, anchor: HTMLElement): void {
     this.menuAnchor.set(anchor);
-    this.menuRow.set(r);
+    this.menuId.set(r.id);
   }
 
   protected closeMenu(): void {
-    this.menuRow.set(null);
+    this.menuId.set(null);
   }
 
   protected openMedia(r: QueueRow): void {
@@ -206,11 +216,12 @@ export class QueueListComponent {
     this.busy.update((s) => new Set(s).add(r.id));
     try {
       await call();
-      await this.load();
     } catch (e) {
       // The error interceptor already toasted a failed request.
       if (!(e instanceof HttpErrorResponse)) throw e;
     } finally {
+      // A refusal too: the row it names is no longer what the list shows.
+      await this.load();
       this.busy.update((s) => {
         const next = new Set(s);
         next.delete(r.id);

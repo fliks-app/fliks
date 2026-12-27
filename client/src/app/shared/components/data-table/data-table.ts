@@ -26,6 +26,7 @@ import { translatedServerMessage } from '../../../core/utils/server-message';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { SKIP_ERROR_TOAST } from '../../../core/interceptors/error.interceptor';
 import { ToastService } from '../../../core/services/toast.service';
+import { AppResumeService } from '../../../core/services/app-resume.service';
 import { SseService } from '../../../core/services/sse.service';
 import { TvService } from '../../../core/services/tv.service';
 import { DeviceService } from '../../../core/services/device.service';
@@ -193,6 +194,10 @@ export class DataTableComponent implements OnInit {
     const sse = inject(SseService);
     sse.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (this.refreshOn().includes(event.type)) this.requestRefresh();
+    });
+    // Events missed while away or offline are not replayed: `resume$` stands for them.
+    inject(AppResumeService).resume$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.refreshOn().length || this.rowPatches()) this.requestRefresh();
     });
     effect(() => {
       const fixed = JSON.stringify(this.fixedParams());
