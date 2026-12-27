@@ -1,12 +1,10 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { AcquisitionFormatService } from '../../../core/acquisition/acquisition-format';
 import { AcquisitionViewService, renderAcquisitionText, type AcquisitionFacts } from '../../../core/acquisition/acquisition-view';
 import {
   packWorth,
   worthSummary,
   type AcquisitionActionId,
-  type AcquisitionFormat,
   type AcquisitionState,
   type AcquisitionView,
 } from '../../utils/acquisition-status';
@@ -52,7 +50,6 @@ export function episodeRanges(numbers: readonly number[]): string {
 export class AcquisitionSummaryComponent {
   private readonly translate = inject(TranslateService);
   private readonly views = inject(AcquisitionViewService);
-  private readonly format = inject(AcquisitionFormatService);
 
   /** Season facts (scope `season`) and episode facts (scope `episode`) in display order. */
   readonly facts = input.required<readonly AcquisitionFacts[]>();
@@ -64,7 +61,6 @@ export class AcquisitionSummaryComponent {
 
   protected readonly rows = computed<SummaryRow[]>(() => {
     this.translate.currentLang();
-    const fmt = this.format.format;
     const facts = this.facts();
     const seasons = new Map(facts.filter((f) => f.scope === 'season').map((f) => [f.groupId, f]));
     const missing = new Map<number | null | undefined, number>();
@@ -78,10 +74,10 @@ export class AcquisitionSummaryComponent {
       if (f.scope === 'season') {
         if (packWorth(view)) {
           packRows.add(f.groupId);
-          out.push(this.unit(f, view, this.seasonLabel(f), fmt));
+          out.push(this.unit(f, view, this.packLabel(f)));
         }
       } else if (worthSummary(view) && !(view.viaPack && packRows.has(f.groupId))) {
-        if (IN_FLIGHT.has(view.state)) out.push(this.unit(f, view, this.episodeLabel(f), fmt));
+        if (IN_FLIGHT.has(view.state)) out.push(this.unit(f, view, this.episodeLabel(f)));
         else {
           const key = `${f.groupId}:${view.state}`;
           const group = failing.get(key) ?? { view, episodes: [] };
@@ -98,22 +94,22 @@ export class AcquisitionSummaryComponent {
     // Season order, the specials last.
     const order = (r: SummaryRow) => r.target.seasonNumber || Number.MAX_SAFE_INTEGER;
     out.sort((a, b) => order(a) - order(b));
-    return blocked ? [this.titleRow(blocked, fmt), ...out] : out;
+    return blocked ? [this.titleRow(blocked), ...out] : out;
   });
 
   protected readonly shown = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MAX_ROWS)));
   protected readonly hidden = computed(() => Math.max(0, this.rows().length - MAX_ROWS));
 
-  private unit(f: AcquisitionFacts, view: AcquisitionView, label: string, fmt: AcquisitionFormat): SummaryRow {
-    const row = unitRow(`${f.groupId}:${f.itemId ?? ''}`, label, this.line(view), view, f, fmt);
+  private unit(f: AcquisitionFacts, view: AcquisitionView, label: string): SummaryRow {
+    const row = unitRow(`${f.groupId}:${f.itemId ?? ''}`, label, this.short(view), view, f);
     return { ...row, actions: row.actions.filter((a) => a.id !== 'view_season'), select: { seasonId: f.groupId!, episodeId: f.itemId ?? null } };
   }
 
-  private titleRow(episode: AcquisitionFacts, fmt: AcquisitionFormat): SummaryRow {
+  private titleRow(episode: AcquisitionFacts): SummaryRow {
     const target: AcquisitionFacts = { ...episode, scope: 'title', groupId: null, itemId: null, seasonNumber: undefined, episodeNumber: undefined, unit: null, parent: null };
     const view = this.views.describe(target);
     const detail = view.detail ? renderAcquisitionText(this.translate, view.detail) : '';
-    return { ...unitRow('title', renderAcquisitionText(this.translate, view.title), detail, view, target, fmt), select: null };
+    return { ...unitRow('title', renderAcquisitionText(this.translate, view.title), detail, view, target), select: null };
   }
 
   /** A season's episodes failing alike: the bar is the share of the season on disk. One keeps its own buttons, several are searched as their season. */
@@ -122,12 +118,11 @@ export class AcquisitionSummaryComponent {
     const group = episodes.length > 1 ? season : undefined;
     const total = first.seasonEpisodeCount ?? 0;
     const held = total - (missing.get(first.groupId) ?? 0);
-    const short = view.short ? renderAcquisitionText(this.translate, view.short) : '';
     const list = this.translate.instant('acquisition.summary.episodes', { list: episodeRanges(episodes.map((e) => e.episodeNumber ?? 0)) });
     return {
       key: `${first.groupId}:${view.state}`,
       label: episodes.length === 1 ? this.episodeLabel(first) : this.seasonLabel(first),
-      text: episodes.length === 1 ? this.line(view) : `${list} · ${short}`,
+      text: episodes.length === 1 ? this.line(view) : `${list} · ${this.short(view)}`,
       view,
       bar: total ? Math.round((100 * held) / total) : null,
       value: `${held} / ${total}`,
@@ -141,8 +136,16 @@ export class AcquisitionSummaryComponent {
     return view.line ? renderAcquisitionText(this.translate, view.line) : '';
   }
 
+  private short(view: AcquisitionView): string {
+    return view.short ? renderAcquisitionText(this.translate, view.short) : '';
+  }
+
   private seasonLabel(f: AcquisitionFacts): string {
     return this.translate.instant('media_detail.season_number', { number: f.seasonNumber });
+  }
+
+  private packLabel(f: AcquisitionFacts): string {
+    return this.translate.instant('acquisition.summary.season_pack', { season: f.seasonNumber });
   }
 
   private episodeLabel(f: AcquisitionFacts): string {

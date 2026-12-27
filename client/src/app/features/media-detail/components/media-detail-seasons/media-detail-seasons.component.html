@@ -552,7 +552,9 @@
 </app-detail-section>
 
 <ng-template #seasonMarker let-marker>
-  @if (marker.kind === 'pack') {
+  @if (marker.kind === 'pack' && marker.percent === null) {
+    <span class="loading loading-spinner loading-xs text-info shrink-0" role="img" [attr.aria-label]="marker.title" [attr.title]="marker.title"></span>
+  } @else if (marker.kind === 'pack') {
     <div
       class="radial-progress text-info shrink-0"
       style="--size: 1.25rem; --thickness: 2px"

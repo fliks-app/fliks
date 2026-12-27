@@ -243,13 +243,13 @@ describe('describeAcquisition: layout', () => {
 });
 
 describe('describeAcquisition: facts of a transfer', () => {
-  it('gives the percent, the progress, the speed and the time left', () => {
-    const v = view({ leaves: [leaf({ percent: 50, size: 8000, dlspeed: 100, eta: 360 })] });
+  it('gives the percent, the speed and the time left', () => {
+    const v = view({ leaves: [leaf({ percent: 50, dlspeed: 100, eta: 360 })] });
     expect(v.percent).toBe(50);
     expect(v.title.params).toMatchObject({
       percent: '50%',
       pct: ' · 50%',
-      facts: '4000B / 8000B · 100B/s · 360s left',
+      facts: '100B/s · 360s left',
       eta: '360s',
       left: ' · 360s left',
     });
@@ -259,7 +259,13 @@ describe('describeAcquisition: facts of a transfer', () => {
   it('leaves out what is unknown', () => {
     const v = view({ leaves: [leaf({ percent: 50 })] });
     expect(v.title.params).toMatchObject({ facts: '', eta: '', left: '' });
-    expect(view({ leaves: [leaf({ percent: 50, size: 100 }), leaf({ percent: 50 })] }).title.params['facts']).toBe('');
+  });
+
+  it('leaves out the detail a title already says', () => {
+    for (const state of ['queued', 'searching', 'importing'] as const) expect(view({ leaves: [leaf({ state })] }).detail).toBeNull();
+    const failed = { unit: unit({ transfer: transfer('import_failed') }) };
+    expect(view(failed).detail).toBeNull();
+    expect(view({ ...failed, canGrab: false, canManageQueue: false }).detail?.key).toBe('acquisition.import_failed.detail_viewer');
   });
 
   it('ignores an absurd ETA', () => {
@@ -271,9 +277,9 @@ describe('describeAcquisition: facts of a transfer', () => {
     expect(view({ leaves: [leaf({ percent: 100 })] }).percent).toBeNull();
   });
 
-  it('sums the sizes and the speeds of several leaves', () => {
-    const v = view({ leaves: [leaf({ percent: 50, size: 100, dlspeed: 5 }), leaf({ percent: 50, size: 300, dlspeed: 7 })] });
-    expect(v.title.params['facts']).toBe('200B / 400B · 12B/s');
+  it('sums the speeds of several leaves', () => {
+    const v = view({ leaves: [leaf({ dlspeed: 5 }), leaf({ dlspeed: 7 })] });
+    expect(v.title.params['facts']).toBe('12B/s');
   });
 });
 
@@ -376,14 +382,14 @@ describe('describeAcquisition: scopes', () => {
     const v = view({ ...ep, leaves: [leaf({ percent: 80, episodeNumber: 3 }), leaf({ percent: 10 })] });
     expect(v).toMatchObject({ viaPack: false, percent: 80 });
     expect(v.title.key).toBe('acquisition.downloading.title');
-    expect(ids(v)).toEqual(['search', 'manual_search', 'details', 'cancel']);
+    expect(ids(v)).toEqual(['details', 'search', 'manual_search', 'cancel']);
     expect(v.actions.map((a) => a.transfer?.queueId)).toEqual([5, 5, 5, 5]);
   });
 
   it('offers the replacing searches only to who may both grab and manage the queue', () => {
     const own = { ...ep, leaves: [leaf({ episodeNumber: 3 })] };
     expect(ids(view({ ...own, canManageQueue: false }))).toEqual(['details']);
-    expect(ids(view({ scope: 'season', seasonNumber: 2, seasonEpisodeCount: 8, leaves: [leaf()] }))).toEqual(['search', 'manual_search', 'details', 'cancel_pack']);
+    expect(ids(view({ scope: 'season', seasonNumber: 2, seasonEpisodeCount: 8, leaves: [leaf()] }))).toEqual(['details', 'search', 'manual_search', 'cancel_pack']);
   });
 
   it('an episode reads its season unit when its own says nothing', () => {
@@ -415,7 +421,7 @@ describe('describeAcquisition: scopes', () => {
     expect(v.detail?.key).toBe('acquisition.season_pack.detail');
     expect(v.line?.key).toBe('acquisition.season_pack.line');
     expect(v.short?.key).toBe('acquisition.season_pack.short');
-    expect(ids(view({ scope: 'season', leaves: [leaf()] }))).toEqual(['search', 'manual_search', 'details', 'cancel_pack']);
+    expect(ids(view({ scope: 'season', leaves: [leaf()] }))).toEqual(['details', 'search', 'manual_search', 'cancel_pack']);
     expect(view({ scope: 'season', leaves: [leaf({ episodeNumber: 3 })] }).state).toBe('never');
   });
 
@@ -488,10 +494,10 @@ describe('describeAcquisition: actions', () => {
     expect(ids(view({ ...none({ found: 34 }), scope: 'episode' }))).toEqual(['view_releases']);
   });
 
-  it('admin, in flight: no lead, the replacing searches, details and cancel', () => {
+  it('admin, in flight: no lead, details, the replacing searches and cancel', () => {
     for (const state of ['active', 'queued'] as const) {
       const v = view({ leaves: [leaf({ state })] });
-      expect(ids(v)).toEqual(['search', 'manual_search', 'details', 'cancel']);
+      expect(ids(v)).toEqual(['details', 'search', 'manual_search', 'cancel']);
       expect(v.actions.some((a) => a.lead)).toBe(false);
     }
   });
@@ -654,7 +660,6 @@ describe('describeAcquisition: every emitted text and icon exists', () => {
                     if (!textExists(t)) missing.push(t.key);
                   }
                   if (!v.title || !v.line || !v.short) missing.push(`empty part of ${v.state}`);
-                  if (v.state !== 'upcoming' && !v.detail) missing.push(`no detail for ${v.state}`);
                   if (!(v.icon in icons)) missing.push(`icon ${v.icon}`);
                   for (const a of v.actions) {
                     const n = a.params?.['count'];

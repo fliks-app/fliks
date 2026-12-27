@@ -1,12 +1,29 @@
-<div appTvRow class="flex flex-wrap justify-end gap-2">
-  @for (a of actions(); track a.id) {
+<ng-template #glyph let-a>
+  @if (runner.busy(a, target())) {
+    <span class="loading loading-spinner loading-xs"></span>
+  } @else {
+    <svg [lucideIcon]="icon(a.icon)" class="size-4 shrink-0" aria-hidden="true"></svg>
+  }
+</ng-template>
+
+<div appTvRow class="flex flex-wrap items-center justify-end gap-2">
+  @for (a of shown(); track a.id) {
     <button type="button" class="btn btn-sm gap-1.5" [class.btn-primary]="a.lead" [disabled]="runner.busy(a, target())" (click)="runner.run(a, target())">
-      @if (runner.busy(a, target())) {
-        <span class="loading loading-spinner loading-xs"></span>
-      } @else {
-        <svg [lucideIcon]="icon(a.icon)" class="size-4" aria-hidden="true"></svg>
-      }
+      <ng-container [ngTemplateOutlet]="glyph" [ngTemplateOutletContext]="{ $implicit: a }" />
       {{ label(a) }}
     </button>
+  }
+  @if (menu().length) {
+    <button #more type="button" class="btn btn-sm btn-ghost btn-square" aria-haspopup="menu" [attr.aria-label]="'common.more' | translate" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(true)">
+      <svg [lucideIcon]="moreIcon" class="size-5" aria-hidden="true"></svg>
+    </button>
+    <app-popover-menu [open]="menuOpen()" [anchor]="more" (closed)="menuOpen.set(false)">
+      @for (a of menu(); track a.id) {
+        <button type="button" class="dropdown-item" [class.text-error]="a.id === 'cancel' || a.id === 'cancel_pack'" [disabled]="runner.busy(a, target())" (click)="menuOpen.set(false); runner.run(a, target())">
+          <ng-container [ngTemplateOutlet]="glyph" [ngTemplateOutletContext]="{ $implicit: a }" />
+          <span class="flex-1 text-left">{{ label(a) }}</span>
+        </button>
+      }
+    </app-popover-menu>
   }
 </div>

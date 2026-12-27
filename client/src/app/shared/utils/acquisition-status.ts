@@ -175,6 +175,9 @@ const TRANSFER_STATE: Partial<Record<Transfer['kind'], AcquisitionState>> = {
   failed: 'failed',
 };
 
+/** States whose title says it all. */
+const NO_DETAIL: ReadonlySet<AcquisitionState> = new Set(['upcoming', 'searching', 'awaiting_metadata', 'queued', 'importing']);
+
 const LAYOUT: Record<AcquisitionState, { step: AcquisitionView['step']; stepState: StepState; tone: AcquisitionTone; icon: string; spin?: boolean }> = {
   available: { step: 3, stepState: 'done', tone: 'success', icon: 'CircleCheck' },
   unmonitored: { step: 0, stepState: 'idle', tone: 'neutral', icon: 'BookmarkOff' },
@@ -307,7 +310,7 @@ function latestEvent(i: AcquisitionInput): Latest | null {
   return lastEvent ? { state: 'never', at: lastEvent.at, search: null, transfer: null, lastSearch, viaPack: lastEvent.viaPack } : null;
 }
 
-function leafState(leaves: DownloadLeaf[], i: AcquisitionInput): { state: AcquisitionState; transfer: TransferTarget | null; percent: number | null; size: number | null; speed: number; eta: number } | null {
+function leafState(leaves: DownloadLeaf[], i: AcquisitionInput): { state: AcquisitionState; transfer: TransferTarget | null; percent: number | null; speed: number; eta: number } | null {
   if (!leaves.length) return null;
   const fold = foldLeaves(leaves);
   const state: AcquisitionState =
@@ -320,13 +323,10 @@ function leafState(leaves: DownloadLeaf[], i: AcquisitionInput): { state: Acquis
           : fold.state === 'queued' || fold.state === 'paused'
             ? 'queued'
             : 'downloading';
-  const sizes = leaves.map((l) => l.size ?? 0);
-  const size = sizes.every((s) => s > 0) ? sizes.reduce((a, s) => a + s, 0) : null;
   return {
     state,
     transfer: transferOf(leaves, fold.state, i),
     percent: fold.percent,
-    size,
     speed: leaves.reduce((a, l) => a + (l.dlspeed ?? 0), 0),
     eta: leaves.reduce((a, l) => Math.max(a, l.eta ?? 0), 0),
   };
@@ -381,9 +381,9 @@ function actionsOf(state: AcquisitionState, i: AcquisitionInput, ctx: { viaPack:
       const pack = on('cancel_pack', false, 'CircleX', 'acquisition.action.cancel_pack', { count: i.seasonEpisodeCount ?? 0 });
       if (ctx.viaPack) return [a('view_season', false, 'Layers'), ...on('details', false, 'Info'), ...pack];
       return [
+        ...on('details', false, 'Info'),
         ...on('search', false, 'Zap', 'acquisition.action.search_replace'),
         ...on('manual_search', false, 'List'),
-        ...on('details', false, 'Info'),
         ...(i.scope === 'season' ? pack : on('cancel', false, 'CircleX')),
       ];
     }
@@ -454,8 +454,7 @@ function build(
   const reasons = search?.rejections.length ? fmt.reasons(search.rejections) : '';
   const percent = flight?.percent ?? null;
   const etaS = flight && flight.eta > 0 && flight.eta < 8640000 ? flight.eta : 0;
-  const progress = flight?.size && percent != null ? `${fmt.bytes(Math.round((flight.size * percent) / 100))} / ${fmt.bytes(flight.size)}` : '';
-  const facts = [progress, flight && flight.speed > 0 ? fmt.speed(flight.speed) : '', etaS ? fmt.left(etaS) : ''].filter(Boolean).join(' · ');
+  const facts = [flight && flight.speed > 0 ? fmt.speed(flight.speed) : '', etaS ? fmt.left(etaS) : ''].filter(Boolean).join(' · ');
   const percentText = percent != null ? fmt.percent(percent) : '';
   const params: Record<string, unknown> = {
     percent: percentText,
@@ -493,7 +492,7 @@ function build(
   // Only the admin's none_matched title and line say how many releases were rejected.
   const found = state === 'none_matched' && admin ? (search?.found ?? 0) : null;
   const title = text(k(family, 'title', admin, variant('title')), params, found);
-  const detail = state === 'upcoming' ? null : text(k(family, 'detail', admin, variant('detail')), params);
+  const detail = NO_DETAIL.has(state) || (state === 'import_failed' && admin) ? null : text(k(family, 'detail', admin, variant('detail')), params);
   const line = text(k(family, 'line', admin, variant('line')), params, found);
   const short = text(k(family, 'short', admin, variant('short')), params);
 

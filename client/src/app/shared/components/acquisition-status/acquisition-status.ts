@@ -1,15 +1,13 @@
-import { Component, computed, inject, input, output, resource } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { TranslateService } from '@ngx-translate/core';
-import { AcquisitionActionsService } from '../../../core/acquisition/acquisition-actions.service';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   AcquisitionViewService,
   acquisitionIcon,
   renderAcquisitionText,
   type AcquisitionFacts,
 } from '../../../core/acquisition/acquisition-view';
-import { TONE_TEXT, type AcquisitionActionId, type AcquisitionTone } from '../../utils/acquisition-status';
-import { AcquisitionFormatService } from '../../../core/acquisition/acquisition-format';
+import { TONE_TEXT, type AcquisitionActionId, type AcquisitionText, type AcquisitionTone } from '../../utils/acquisition-status';
 import { AcquisitionStepperComponent } from '../acquisition-stepper/acquisition-stepper';
 import { AcquisitionRowComponent, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
 import { AcquisitionActionsComponent } from '../acquisition-actions/acquisition-actions';
@@ -23,10 +21,10 @@ const BANNER: Record<AcquisitionTone, string> = {
 };
 
 /** The block of a title or unit without its file: stepper, the one sentence that says where it stands, and the buttons.
- *  `banner` is the boxed form above a season's episodes. Renders nothing once the file exists or while an upgrade only shows the chip. */
+ *  `banner` is the boxed form of a season's pack, above its episodes. Renders nothing once the file exists or while an upgrade only shows the chip. */
 @Component({
   selector: 'app-acquisition-status',
-  imports: [AcquisitionActionsComponent, LucideDynamicIcon, AcquisitionStepperComponent, AcquisitionRowComponent],
+  imports: [AcquisitionActionsComponent, LucideDynamicIcon, AcquisitionStepperComponent, AcquisitionRowComponent, TranslatePipe],
   templateUrl: './acquisition-status.html',
   host: { class: 'block' },
 })
@@ -36,9 +34,7 @@ export class AcquisitionStatusComponent {
   protected readonly icon = acquisitionIcon;
 
   private readonly translate = inject(TranslateService);
-  private readonly actions = inject(AcquisitionActionsService);
   private readonly views = inject(AcquisitionViewService);
-  private readonly format = inject(AcquisitionFormatService);
 
   readonly facts = input.required<AcquisitionFacts>();
   /** The hero's desktop tree: left aligned; the mobile one is centered. */
@@ -52,28 +48,25 @@ export class AcquisitionStatusComponent {
     const v = this.view();
     return v.state !== 'available' && !v.compact;
   });
-  /** The release of the season's pack, for those who may see queue rows; loaded once per queue row. */
-  private readonly queueId = computed(() => (this.variant() === 'banner' && this.views.canGrab() ? (this.view().transfer?.queueId ?? null) : null));
-  protected readonly releaseName = resource({
-    params: () => this.queueId() ?? undefined,
-    loader: async ({ params: queueId }) => (await this.actions.rowOf(this.facts().mediaId, queueId))?.sourceTitle ?? null,
-  }).value;
-
   /** The banner shows the stepper to admins only; the hero shows it to everyone. */
   protected readonly stepper = computed(() => this.view().showStepper && (this.variant() === 'hero' || this.views.canGrab()));
 
-  protected readonly row = computed<AcquisitionRow>(() => unitRow('unit', this.title(), this.detail(), this.view(), this.facts(), this.format.format));
+  protected readonly row = computed<AcquisitionRow>(() => unitRow('unit', this.title(), this.detail(), this.view(), this.facts()));
 
   protected title(): string {
-    this.translate.currentLang();
-    return renderAcquisitionText(this.translate, this.view().title);
+    return this.render(this.view().title);
   }
 
   protected detail(): string {
-    this.translate.currentLang();
-    const d = this.view().detail;
-    return d ? renderAcquisitionText(this.translate, d) : '';
+    return this.render(this.view().detail);
   }
 
+  protected short(): string {
+    return this.render(this.view().short);
+  }
 
+  private render(text: AcquisitionText | null): string {
+    this.translate.currentLang();
+    return text ? renderAcquisitionText(this.translate, text) : '';
+  }
 }

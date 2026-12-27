@@ -42,6 +42,7 @@ describe('AcquisitionSummaryComponent', () => {
     const [e1, e2] = [episode(1), episode(2)];
     const rows = rowsFor(new Map([[season, view('downloading', false)], [e1, view('downloading', true)], [e2, view('downloading', true)]]));
     expect(rows.map((r) => r.key)).toEqual(['7:']);
+    expect(rows[0].label).toBe('acquisition.summary.season_pack');
   });
 
   it('stands for every season held back by a missing profile with one title row', () => {
