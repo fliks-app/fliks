@@ -35,7 +35,8 @@ struct WatchQueueEntry: Equatable {
 
     func refresh() async {
         guard AuthService.shared.currentUser != nil else { return }
-        if ServerVersion.shared.value == nil { await ServerVersion.shared.refresh() }
+        // Also when the version known is an older server's: nothing else asks again after a server switch.
+        if !offered { await ServerVersion.shared.refresh() }
         guard offered else { return }
         generation += 1
         let asked = generation

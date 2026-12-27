@@ -8,7 +8,8 @@ enum NextItem: Equatable {
     /// A party decides for itself: the queue waits.
     static func after(mediaId: Int, episodeId: Int?, queue: [WatchQueueEntry], series: SeriesContext?,
                       partyDriven: Bool) -> NextItem? {
-        if !partyDriven, let head = queue.first(where: { !$0.isTitle(mediaId, episodeId) }) { return .queued(head) }
+        if partyDriven { return nil }
+        if let head = queue.first(where: { !$0.isTitle(mediaId, episodeId) }) { return .queued(head) }
         return series?.next
     }
 
@@ -22,20 +23,23 @@ enum NextItem: Equatable {
 /// The series the viewer is in, which a queued title suspends.
 struct SeriesContext: Equatable {
     let mediaId: Int
+    let episodeId: Int
     /// The episode after the one the context is on; nil after the last.
     let next: NextItem?
 
     init?(_ media: Media, episodeId: Int?) {
         guard media.type.hasChildren, let episodeId else { return nil }
         mediaId = media.id
+        self.episodeId = episodeId
         next = media.episodeAfter(episodeId).map {
             .episode(mediaId: media.id, mediaFileId: $0.mediaFileId, episodeId: $0.episodeId)
         }
     }
 
-    /// The context once `media` starts: its own series moves it, a queued title leaves it, anything else replaces it.
+    /// The context once `media` starts. A queued title leaves it, unless it is further ahead in the same series.
     static func starting(_ media: Media, episodeId: Int?, queued: Bool, from context: SeriesContext?) -> SeriesContext? {
-        if queued, let context, context.mediaId != media.id { return context }
+        if queued, let context,
+           context.mediaId != media.id || !media.isEpisode(episodeId, after: context.episodeId) { return context }
         return SeriesContext(media, episodeId: episodeId)
     }
 }

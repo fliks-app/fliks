@@ -44,6 +44,8 @@ struct RemoteAck: Encodable, Equatable {
                            _ tracks: LaunchTracks) -> Void)?
     /// The on-screen player, if any. Every action but `load` needs one.
     weak var activeCoordinator: PlayerCoordinator?
+    /// What a remote load takes from the player it replaces.
+    var handoffSeries: SeriesContext?
 
     private var supersededGate = SupersededGate()
 
@@ -195,6 +197,7 @@ struct RemoteAck: Encodable, Equatable {
                 return
             }
             settle(cmd.cmdId)
+            handoffSeries = activeCoordinator?.series
             onLoadRequested?(mediaFileId, mediaId, cmd.episodeId, cmd.positionSeconds, cmd.paused ?? false,
                              cmd.launchTracks)
             return
