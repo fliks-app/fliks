@@ -1,7 +1,7 @@
 //! What host imports emit on a plugin's behalf (`plugins.md` rule 33).
 use super::runtime::{HostError, fliks::plugin::types as t};
 use super::units;
-use crate::events::event::{Download, DownloadState};
+use crate::events::event::{Download, DownloadState, DownloadWant};
 use crate::events::{DomainEvent, Num, SseEvent};
 use crate::state::AppState;
 use crate::sync::MutexExt;
@@ -137,17 +137,17 @@ pub struct SearchGuard {
 }
 
 impl SearchGuard {
-    /// Lists the search of `unit` (`group`, `item` ids and the numbers a series' unit carries) and pushes it.
+    /// Lists the search of a unit (`group`, `item` ids and the numbers a series' unit carries) and pushes it.
     pub async fn begin(
         st: &AppState,
         media: i32,
         (group, item): (Option<u32>, Option<u32>),
         (season, episode): (Option<i64>, Option<i64>),
+        want: Option<DownloadWant>,
     ) -> Self {
         let id = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
-        let r#ref = format!("search:{}:{}", id(group), id(item));
         let d = Download {
-            r#ref: r#ref.clone(),
+            r#ref: format!("search:{}:{}", id(group), id(item)),
             season_number: season,
             episode_number: episode,
             item_ids: item.map(|i| vec![i64::from(i)]).unwrap_or_default(),
@@ -156,6 +156,18 @@ impl SearchGuard {
             eta: Num(0.0),
             state: DownloadState::Searching,
             size: None,
+            queue_id: None,
+            want,
+        };
+        Self::list(st, media, d).await
+    }
+
+    /// Lists `d` as a running search until the guard is dropped.
+    pub async fn list(st: &AppState, media: i32, d: Download) -> Self {
+        let guard = Self {
+            st: st.clone(),
+            media,
+            r#ref: d.r#ref.clone(),
         };
         st.plugins
             .searching
@@ -165,11 +177,7 @@ impl SearchGuard {
             .or_default()
             .push(d);
         push_progress(st, media).await;
-        Self {
-            st: st.clone(),
-            media,
-            r#ref,
-        }
+        guard
     }
 }
 
@@ -335,8 +343,9 @@ pub async fn in_flight(
         .in_flight(media_id, plugin, season, episode)
         .into_iter()
         .collect();
+    let leaving: Vec<i32> = st.plugins.sweeps.replaced().iter().map(|r| r.1).collect();
     ids.extend(
-        crate::acquisition::queue::in_flight(&st.db, plugin, media_id, season, episode)
+        crate::acquisition::queue::in_flight(&st.db, plugin, media_id, season, episode, &leaving)
             .await
             .map_err(super::imports::db_err)?,
     );
@@ -406,6 +415,7 @@ pub async fn publish(
                 if matches!(claim, Some((_, true))) {
                     continue;
                 }
+                let grab = claim.map(|(grab, _)| grab).unwrap_or_default();
                 let placeholder = Download {
                     r#ref: match Family::from(g.family) {
                         Family::Video => format!(
@@ -417,12 +427,14 @@ pub async fn publish(
                     },
                     season_number: season,
                     episode_number: episode,
-                    item_ids: claim.map(|(items, _)| items).unwrap_or_default(),
+                    item_ids: grab.items.into_iter().map(i64::from).collect(),
                     progress: Num(0.0),
                     dlspeed: Num(0.0),
                     eta: Num(0.0),
                     state: DownloadState::Queued,
                     size: None,
+                    queue_id: None,
+                    want: grab.want.map(DownloadWant::from),
                 };
                 st.plugins
                     .progress
@@ -507,6 +519,8 @@ mod tests {
             eta: Num(0.0),
             state: DownloadState::Active,
             size: None,
+            queue_id: None,
+            want: None,
         }
     }
 

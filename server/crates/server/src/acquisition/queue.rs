@@ -68,12 +68,10 @@ impl Claims {
         self.map().retain(|(p, _), _| p != plugin);
     }
 
-    /// The tracks held for `plugin` on `media`, as the wire carries them, and whether a queue row took them.
-    pub fn claimed(&self, plugin: &str, media: i32) -> Option<(Vec<i64>, bool)> {
+    /// The grab held for `plugin` on `media`, and whether a queue row took it.
+    pub fn claimed(&self, plugin: &str, media: i32) -> Option<(Grab, bool)> {
         match self.map().get(&(plugin.to_owned(), media)) {
-            Some((g, at, taken)) if at.elapsed() < CLAIM_TTL => {
-                Some((g.items.iter().map(|i| i64::from(*i)).collect(), *taken))
-            }
+            Some((g, at, taken)) if at.elapsed() < CLAIM_TTL => Some((g.clone(), *taken)),
             _ => None,
         }
     }
@@ -678,17 +676,19 @@ async fn announce(st: &AppState, plugin: &str, changes: Changes) {
     }
 }
 
-/// The plugins other than `caller` with an in-flight transfer covering `(season, episode)` of the media.
+/// The plugins other than `caller` with an in-flight transfer covering `(season, episode)` of the media, the
+/// `leaving` rows aside.
 pub async fn in_flight(
     db: &PgPool,
     caller: &str,
     media: i32,
     season: Option<u32>,
     episode: Option<u32>,
+    leaving: &[i32],
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         r#"SELECT DISTINCT "pluginId" FROM acquisition_queue
-           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) AND "pluginId" <> $3
+           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) AND "pluginId" <> $3 AND id <> ALL($6)
              AND ($4::int IS NULL OR (season IS NULL OR season = $4)
                   AND ($5::int IS NULL OR episode IS NULL OR episode = $5))
            ORDER BY 1"#,
@@ -698,6 +698,7 @@ pub async fn in_flight(
     .bind(caller)
     .bind(season.map(|n| n as i32))
     .bind(episode.map(|n| n as i32))
+    .bind(leaving)
     .fetch_all(db)
     .await
 }
@@ -713,51 +714,52 @@ fn download_state(s: &str) -> Option<DownloadState> {
     })
 }
 
-/// `(ref, season, episode, items, progress, speed, eta, state)` of an open row.
-type Progress7 = (
-    String,
-    Option<i32>,
-    Option<i32>,
-    Option<Vec<i32>>,
-    f64,
-    Option<f64>,
-    Option<f64>,
-    String,
-    Option<i64>,
-);
+#[derive(FromRow)]
+struct InFlight {
+    id: i32,
+    r#ref: String,
+    season: Option<i32>,
+    episode: Option<i32>,
+    #[sqlx(rename = "itemIds")]
+    items: Option<Vec<i32>>,
+    family: Option<String>,
+    language: Option<String>,
+    progress: f64,
+    #[sqlx(rename = "bytesPerSecond")]
+    bytes_per_second: Option<f64>,
+    eta: Option<f64>,
+    state: String,
+    size: Option<i64>,
+}
 
 /// The in-flight transfers of a media as a `download.progress` set.
 pub async fn downloads(db: &PgPool, media: i32) -> Vec<Download> {
-    let rows: Vec<Progress7> =
-        sqlx::query_as(
-            r#"SELECT "ref", season, episode, "itemIds", progress, "bytesPerSecond", eta, state, size FROM acquisition_queue
-               WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) ORDER BY "pluginId", id"#,
-        )
-        .bind(media)
-        .bind(IN_FLIGHT.map(String::from).to_vec())
-        .fetch_all(db)
-        .await
-        .unwrap_or_default();
+    let rows: Vec<InFlight> = sqlx::query_as(
+        r#"SELECT id, "ref", season, episode, "itemIds", family, language, progress, "bytesPerSecond", eta, state, size
+           FROM acquisition_queue
+           WHERE "mediaId" = $1 AND "finishedAt" IS NULL AND state = ANY($2) ORDER BY "pluginId", id"#,
+    )
+    .bind(media)
+    .bind(IN_FLIGHT.map(String::from).to_vec())
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
     rows.into_iter()
-        .filter_map(
-            |(r#ref, season, episode, items, progress, speed, eta, state, size)| {
-                Some(Download {
-                    r#ref,
-                    season_number: season.map(i64::from),
-                    episode_number: episode.map(i64::from),
-                    item_ids: items
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(i64::from)
-                        .collect(),
-                    progress: Num(progress),
-                    dlspeed: Num(speed.unwrap_or(0.0)),
-                    eta: Num(eta.unwrap_or(0.0)),
-                    state: download_state(&state)?,
-                    size: size.filter(|n| *n > 0),
-                })
-            },
-        )
+        .filter_map(|r| {
+            Some(Download {
+                state: download_state(&r.state)?,
+                r#ref: r.r#ref,
+                season_number: r.season.map(i64::from),
+                episode_number: r.episode.map(i64::from),
+                item_ids: r.items.into_iter().flatten().map(i64::from).collect(),
+                progress: Num(r.progress),
+                dlspeed: Num(r.bytes_per_second.unwrap_or(0.0)),
+                eta: Num(r.eta.unwrap_or(0.0)),
+                size: r.size.filter(|n| *n > 0),
+                queue_id: Some(r.id.into()),
+                want: r.family.map(|f| (f, r.language.unwrap_or_default()).into()),
+            })
+        })
         .collect()
 }
 
@@ -776,9 +778,10 @@ mod tests {
                 want: None,
             },
         );
-        assert_eq!(c.claimed("p", 1), Some((vec![7], false)));
+        let claimed = |plugin| c.claimed(plugin, 1).map(|(g, taken)| (g.items, taken));
+        assert_eq!(claimed("p"), Some((vec![7], false)));
         assert_eq!(c.take("p", 1).map(|g| g.items), Some(vec![7]));
-        assert_eq!(c.claimed("p", 1), Some((vec![7], true)));
+        assert_eq!(claimed("p"), Some((vec![7], true)));
         assert!(c.take("p", 1).is_none());
     }
 
@@ -891,7 +894,7 @@ mod tests {
         );
         c.forget("a");
         assert!(c.claimed("a", 1).is_none());
-        assert_eq!(c.claimed("b", 1), Some((vec![6], false)));
+        assert_eq!(c.claimed("b", 1).map(|(g, _)| g.items), Some(vec![6]));
     }
 
     #[sqlx::test(migrations = false)]

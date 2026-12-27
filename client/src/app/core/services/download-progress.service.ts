@@ -5,6 +5,7 @@ import { MediaType } from '../enums/media-type.enum';
 import { DownloadProgressState, ProgressPhase } from '../enums/download-progress-state.enum';
 import { foldLeaves } from '../../shared/utils/download-format';
 import { kindOf } from '../media-kinds';
+import type { DownloadWant } from './api/acquisition.model';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 
 /** Identifies one download within a season: `ref:<r>` is the reporter's identity (two releases of one episode stay two leaves),
@@ -27,6 +28,9 @@ export interface DownloadLeaf {
   size?: number | null;
   /** The items this download covers (album tracks); absent means the whole media. */
   itemIds?: number[];
+  /** The queue row behind it, null while none is; absent from a server before 7.9.0. */
+  queueId?: number | null;
+  want?: DownloadWant;
 }
 
 export interface SeasonProgress {
@@ -58,6 +62,8 @@ export interface DownloadProgressItem {
   size?: number | null;
   state: DownloadProgressState;
   itemIds?: number[];
+  queueId?: number | null;
+  want?: DownloadWant;
 }
 
 /** Payload of `download.progress`: every download in flight for one media, as a replacement, never a delta.
@@ -98,7 +104,9 @@ function toLeaf(d: DownloadProgressItem): DownloadLeaf {
     episodeNumber: d.episodeNumber,
     dlspeed: d.dlspeed,
     eta: d.eta,
+    queueId: d.queueId,
     ...(d.itemIds ? { itemIds: d.itemIds } : {}),
+    ...(d.want ? { want: d.want } : {}),
   };
 }
 
@@ -150,12 +158,25 @@ export class DownloadProgressService {
   private readonly serverVersion = inject(ServerVersionService);
   /** Media a snapshot arrived for since the stream connected: a later read of the server's state must not replace them. */
   private readonly touched = new Set<number>();
+  /** Reread the media of an open page, by media id. */
+  private readonly readers = new Map<number, () => Promise<unknown>>();
+  /** Snapshots waiting for their page's reread, the newest per media. */
+  private readonly held = new Map<number, DownloadProgressEvent>();
 
   /** Drop everything, for the SSE connect snapshot: `hydrate` re-states whatever is still in flight,
    *  and anything that ended while the stream was down never will. */
   reset(): void {
     if (this.reported().size) this.reported.set(new Map());
     this.touched.clear();
+    this.held.clear();
+  }
+
+  /** Has a snapshot that ends one of this media's downloads wait for `read`: the end and what the server says of the unit show together. */
+  rereadOnEnd(mediaId: number, read: () => Promise<unknown>): () => void {
+    this.readers.set(mediaId, read);
+    return () => {
+      if (this.readers.get(mediaId) === read) this.readers.delete(mediaId);
+    };
   }
 
   /** Reads what is in flight now: snapshots are pushed on change only, so a client that connects late learns the rest here. */
@@ -175,6 +196,32 @@ export class DownloadProgressService {
   /** Apply one media's snapshot, replacing whatever was held for it. */
   applyProgress(e: DownloadProgressEvent): void {
     this.touched.add(e.mediaId);
+    const read = this.readers.get(e.mediaId);
+    if (this.held.has(e.mediaId)) this.held.set(e.mediaId, e);
+    else if (read && this.ends(e)) void this.holdFor(read, e);
+    else this.store(e);
+  }
+
+  private async holdFor(read: () => Promise<unknown>, e: DownloadProgressEvent): Promise<void> {
+    this.held.set(e.mediaId, e);
+    await read().catch(() => undefined);
+    const newest = this.held.get(e.mediaId);
+    this.held.delete(e.mediaId);
+    if (!newest) return;
+    this.store(e);
+    // One that came meanwhile may end more than the read knew of.
+    if (newest !== e) this.applyProgress(newest);
+  }
+
+  /** Whether a download held now is absent from the snapshot. */
+  private ends(e: DownloadProgressEvent): boolean {
+    const cur = this.reported().get(e.mediaId);
+    const leaves = cur?.seasons ? [...cur.seasons.values()].flatMap((s) => [...s.leaves.values()]) : (cur?.leaves ?? []);
+    const kept = new Set(e.downloads.map((d) => d.ref));
+    return leaves.some((l) => !kept.has(l.ref!));
+  }
+
+  private store(e: DownloadProgressEvent): void {
     const entry = toEntry(e);
 
     this.reported.update((prev) => {
@@ -185,36 +232,6 @@ export class DownloadProgressService {
         return next;
       }
       return new Map(prev).set(e.mediaId, entry);
-    });
-  }
-
-  /** Retires progress for a finished import ahead of the next snapshot: one episode's leaf, a whole season, or the whole media. */
-  clearMedia(mediaId: number, seasonNumber?: number, episodeNumber?: number): void {
-    this.reported.update((prev) => {
-      const cur = prev.get(mediaId);
-      if (!cur) return prev;
-      const next = new Map(prev);
-
-      if (seasonNumber == null || !cur.seasons) {
-        next.delete(mediaId);
-        return next;
-      }
-      const seasons = new Map(cur.seasons);
-      const sp = seasons.get(seasonNumber);
-      if (sp) {
-        if (episodeNumber != null) {
-          // Narrower than the scope filter used for rendering: a leaf naming no episode is a
-          // pack, which one episode's import does not finish.
-          const leaves = new Map([...sp.leaves].filter(([, l]) => l.episodeNumber !== episodeNumber));
-          if (leaves.size === 0) seasons.delete(seasonNumber);
-          else seasons.set(seasonNumber, { leaves });
-        } else {
-          seasons.delete(seasonNumber);
-        }
-      }
-      if (seasons.size === 0) next.delete(mediaId);
-      else next.set(mediaId, { ...cur, seasons, ...rollupSeasons(seasons) });
-      return next;
     });
   }
 }

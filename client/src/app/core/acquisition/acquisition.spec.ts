@@ -1,6 +1,9 @@
 import { aimedWants, acquirable, acquisitionWhen, targetFor } from './acquisition';
+import { acquisitionLeaves, type AcquisitionFacts } from './acquisition-view';
+import type { DownloadLeaf, MediaDownloadProgress } from '../services/download-progress.service';
 import type { Want } from '../services/api/wants-api.service';
-import { acquisitionActionContext, type AcquisitionFacts } from './acquisition-view';
+import type { WantAcquisition } from '../services/api/acquisition.model';
+import { unitWant } from '../../shared/utils/acquisition-status';
 
 const want = (o: Partial<Want>): Want =>
   ({ id: 1, family: 'text', language: null, qualityProfileId: 1, folderId: null, satisfied: false, ...o }) as Want;
@@ -31,14 +34,19 @@ describe('acquisition context', () => {
     ]);
   });
 
+  it('gives an episode the downloads of its own season, the specials (season 0) included', () => {
+    const leaf: DownloadLeaf = { ref: 'a', percent: 46, state: 'active', episodeNumber: 1 };
+    const progress = { seasons: new Map([[1, { leaves: new Map([['ref:a', leaf]]) }]]) } as unknown as MediaDownloadProgress;
+    const leaves = (facts: Partial<AcquisitionFacts>) => acquisitionLeaves(progress, facts as AcquisitionFacts);
+    expect(leaves({ scope: 'episode', seasonNumber: 1, episodeNumber: 1 })).toEqual([leaf]);
+    expect(leaves({ scope: 'episode', seasonNumber: 0, episodeNumber: 1 })).toEqual([]);
+    expect(leaves({ scope: 'title' })).toEqual([leaf]);
+  });
+
   it('names the book want a unit stands for, none for any other unit', () => {
-    const facts = (unit: object) => ({ scope: 'want', mediaId: 4, mediaType: 'book', unit }) as unknown as AcquisitionFacts;
-    const transfer = { kind: 'active', at: '2026-01-01T00:00:00Z', queueId: 9 };
-    expect(acquisitionActionContext(facts({ lastSearch: null, transfer, family: 'audio', language: 'fr', hasFile: false })).want).toEqual({
-      family: 'audio',
-      language: 'fr',
-    });
-    expect(acquisitionActionContext(facts({ lastSearch: null, transfer })).want).toBeFalsy();
+    const unit = { lastSearch: null, transfer: null };
+    expect(unitWant({ ...unit, family: 'audio', language: 'fr', hasFile: false } as WantAcquisition)).toEqual({ family: 'audio', language: 'fr' });
+    expect(unitWant(unit)).toBeNull();
   });
 
   it('never filters a group or an item on its work satisfaction', () => {

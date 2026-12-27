@@ -1,7 +1,7 @@
 import { videoProfiled, type AcquisitionFacts } from '../../core/acquisition/acquisition-view';
 import type { Media } from '../../core/services/api/media.service';
 
-/** The facts of each season and episode of a series, built once for the summary, the season markers, the pack banner and the episode rows. */
+/** The facts of each season and episode of a series, built once for the summary, the season markers and the episode rows. */
 export interface SeriesAcquisition {
   seasons: ReadonlyMap<number, AcquisitionFacts>;
   episodes: ReadonlyMap<number, AcquisitionFacts>;
@@ -30,6 +30,7 @@ export function seriesAcquisition(m: Media, viewer: SeriesViewer): SeriesAcquisi
       unit: s.acquisition,
       monitored: s.monitored,
       hasFile: s.episodes.length > 0 && s.episodes.every((e) => e.hasFile),
+      incomplete: s.episodes.some((e) => !e.hasFile && e.monitored && !!e.airDate && Date.parse(e.airDate) <= Date.now()),
     };
     seasons.set(s.id, season);
     summary.push(season);

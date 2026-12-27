@@ -1,26 +1,36 @@
 @let r = row();
-<div class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-  <ng-template #who>
-    <svg [lucideIcon]="icon(r.view.icon)" [class]="'size-5 shrink-0 mt-0.5 ' + toneText[r.view.tone] + (r.view.spin ? ' animate-spin' : '')" aria-hidden="true"></svg>
-    <span class="min-w-0">
-      <span class="block font-semibold">{{ r.label }}</span>
-      @if (r.text) {
-        <span class="block text-sm text-base-content/70 break-words">{{ r.text }}</span>
-      }
-    </span>
-  </ng-template>
-  @if (selectable()) {
-    <button type="button" class="flex items-start gap-3 text-left min-w-0 basis-full sm:basis-72 cursor-pointer hover:underline" [class.sm:flex-1]="r.bar === null" (click)="selected.emit()">
-      <ng-container [ngTemplateOutlet]="who" />
-    </button>
-  } @else {
-    <div class="flex items-start gap-3 min-w-0 basis-full sm:basis-72" [class.sm:flex-1]="r.bar === null"><ng-container [ngTemplateOutlet]="who" /></div>
-  }
-  @if (r.bar !== null) {
-    <progress class="progress flex-1 min-w-32" [class]="toneProgress[r.view.tone]" [value]="r.bar" max="100"></progress>
-    <span class="w-16 text-right text-sm font-semibold tabular-nums" [class]="toneText[r.view.tone]">{{ r.value }}</span>
-  }
-  @if (r.actions.length) {
-    <app-acquisition-actions [actions]="r.actions" [target]="r.target" (act)="act.emit($event)" />
-  }
+@let end = r.bar === null ? 'sm:col-end-4' : 'sm:col-end-3';
+<div>
+  <!-- A small screen gives the state, the bar and the button a full line each. -->
+  <div class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,20rem)_minmax(0,1fr)_auto] items-center gap-x-3 py-3">
+    @for (state of [r.view.state]; track state) {
+      <svg [lucideIcon]="icon(r.view.icon)" [class]="'acquisition-state col-start-1 row-start-1 size-5 ' + toneText[r.view.tone] + (r.view.spin ? ' animate-spin' : '')" aria-hidden="true"></svg>
+    }
+    @for (label of [r.label]; track label) {
+      <div class="acquisition-state col-start-2 row-start-1 flex min-h-8 items-center font-semibold" [class]="end + (r.text && !aside() ? ' sm:min-h-0' : '')">
+        @if (selectable()) {
+          <button type="button" class="text-left cursor-pointer hover:underline after:absolute after:inset-0" (click)="selected.emit()">{{ label }}</button>
+        } @else {
+          {{ label }}
+        }
+        @if (aside()) {
+          <span class="ml-3 text-sm font-normal text-base-content/70 tabular-nums">{{ r.text }}</span>
+        }
+      </div>
+    }
+    @for (state of r.text && !aside() ? [r.view.state] : []; track state) {
+      <span class="acquisition-state col-start-1 col-end-4 sm:col-start-2 row-start-2 mt-2 sm:mt-0 min-h-5 text-sm first-letter:uppercase text-base-content/70 break-words" [class]="end">{{ r.text }}</span>
+    }
+    @if (r.bar !== null) {
+      <div class="col-span-full row-start-3 mt-2 flex items-center gap-4 sm:col-start-3 sm:row-start-1 sm:row-span-2 sm:mt-0" [class]="r.actions.length ? 'sm:col-end-4' : 'sm:col-end-5'">
+        <progress class="progress flex-1 min-w-32 transition-colors" [class]="toneProgress[r.view.tone]" [attr.value]="r.bar === 'busy' ? null : r.bar" max="100" [attr.aria-label]="r.label"></progress>
+        @if (r.value) {
+          <span class="w-16 text-right text-sm font-semibold tabular-nums" [class]="toneText[r.view.tone]">{{ r.value }}</span>
+        }
+      </div>
+    }
+    @if (r.actions.length) {
+      <app-acquisition-actions class="max-sm:contents sm:col-start-4 sm:row-start-1 sm:row-span-2" [actions]="r.actions" [target]="r.target" [quiet]="quiet()" [stacked]="true" (act)="act.emit($event)" />
+    }
+  </div>
 </div>

@@ -1,34 +1,9 @@
 @if (shown()) {
-  @let v = view();
-  @if (variant() === 'banner') {
-    <div class="rounded-box border p-4" [class]="bannerTone[v.tone]">
-      <div class="flex items-start gap-3">
-        <span class="grid place-items-center size-9 rounded-full shrink-0 bg-base-100/60" [class]="toneText[v.tone]">
-          <svg [lucideIcon]="icon(v.icon)" [class]="v.spin ? 'size-5 animate-spin' : 'size-5'" aria-hidden="true"></svg>
-        </span>
-        <div class="min-w-0 flex-1">
-          <p class="font-semibold m-0" [class]="toneText[v.tone]">{{ title() }}</p>
-          @if (detail(); as d) {
-            <p class="text-sm text-base-content/80 m-0 mt-0.5">{{ d }}</p>
-          }
-          @if (releaseName(); as release) {
-            <p class="text-sm text-base-content/70 m-0 mt-0.5 break-all">{{ release }}</p>
-          }
-        </div>
+  <div [animate.enter]="opening()" animate.leave="acquisition-leave">
+    <div class="flow-root">
+      <div class="mt-5 acquisition-card px-4">
+        <app-acquisition-row [row]="row()" (act)="act.emit($event)" />
       </div>
-      @if (stepper()) {
-        <app-acquisition-stepper class="mt-3" [view]="v" />
-      }
-      @if (v.actions.length) {
-        <app-acquisition-actions class="block mt-3" [actions]="v.actions" [target]="facts()" (act)="act.emit($event)" />
-      }
     </div>
-  } @else {
-    <div class="mt-5 acquisition-card px-4">
-      @if (stepper()) {
-        <app-acquisition-stepper class="block w-full sm:w-96 pt-4 pb-3" [view]="v" [desktop]="desktop()" />
-      }
-      <app-acquisition-row [class.border-t]="stepper()" class="border-base-content/10" [row]="row()" (act)="act.emit($event)" />
-    </div>
-  }
+  </div>
 }

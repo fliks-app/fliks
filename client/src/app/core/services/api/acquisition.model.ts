@@ -38,11 +38,15 @@ export interface UnitAcquisition {
   transfer: Transfer | null;
 }
 
-/** One want of a book: a family and a language have their own status. */
-export interface WantAcquisition extends UnitAcquisition {
+/** The book want a download serves. */
+export interface DownloadWant {
   family: string;
   /** Null means any language. */
   language: string | null;
+}
+
+/** One want of a book: a family and a language have their own status. */
+export interface WantAcquisition extends UnitAcquisition, DownloadWant {
   hasFile: boolean;
 }
 

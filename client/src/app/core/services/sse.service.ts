@@ -6,6 +6,7 @@ import { translatePlural } from '../pipes/translate-plural.pipe';
 import { ToastService } from './toast.service';
 import { ServerConfigService } from './server-config.service';
 import { AuthService } from './auth.service';
+import type { DownloadWant } from './api/acquisition.model';
 import { DownloadProgressService } from './download-progress.service';
 import { NetworkService } from './network.service';
 import { isUnreachable } from '../interceptors/error.interceptor';
@@ -690,25 +691,19 @@ export class SseService implements OnDestroy {
               eta: Number(d['eta'] ?? 0),
               state: (d['state'] as DownloadProgressState | undefined) ?? 'active',
               size: (d['size'] as number | null | undefined) ?? null,
+              queueId: d['queueId'] as number | null | undefined,
               ...(Array.isArray(d['itemIds']) ? { itemIds: d['itemIds'] as number[] } : {}),
+              ...(d['want'] ? { want: d['want'] as DownloadWant } : {}),
             }),
           ),
         });
         break;
       }
       case 'import.complete':
-        // The download finished → retire its live progress (just the imported
-        // season for a series; the whole entry otherwise).
-        this.downloadProgress.clearMedia(
-          Number(event['mediaId']),
-          event['seasonNumber'] as number | undefined,
-          event['episodeNumber'] as number | undefined,
-        );
         // A file landed with no client mutation behind it, so the cached media
         // body still says the episode has none.
         void invalidateResource('/api/media');
-        // Import always finishes unattended (completion is polled by
-        // a scheduler) — no toast, just retire the live progress above.
+        // An import finishes unattended: no toast, and its progress ends with the next snapshot.
         break;
       case 'import.failed':
         this.toast.error(

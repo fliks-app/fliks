@@ -34,7 +34,7 @@ describe('AcquisitionSummaryComponent', () => {
   it('keeps the episodes of a season search that has no pack row', () => {
     const [e1, e2] = [episode(1), episode(2)];
     const rows = rowsFor(new Map([[season, view('found_none', false)], [e1, view('found_none', true)], [e2, view('found_none', true)]]));
-    expect(rows.map((r) => r.key)).toEqual(['7:found_none']);
+    expect(rows.map((r) => r.key)).toEqual(['7:episodes']);
     expect(rows[0].target).toBe(season);
   });
 
@@ -42,6 +42,7 @@ describe('AcquisitionSummaryComponent', () => {
     const [e1, e2] = [episode(1), episode(2)];
     const rows = rowsFor(new Map([[season, view('downloading', false)], [e1, view('downloading', true)], [e2, view('downloading', true)]]));
     expect(rows.map((r) => r.key)).toEqual(['7:']);
+    expect(rows[0].label).toBe('acquisition.summary.season_pack');
   });
 
   it('stands for every season held back by a missing profile with one title row', () => {
@@ -50,5 +51,19 @@ describe('AcquisitionSummaryComponent', () => {
     const rows = rowsFor(new Map([[season, view('never', false)], [episode(1), view('unprofiled', false)], [other, view('never', false)], [e2, view('unprofiled', false)]]));
     expect(rows.map((r) => r.key)).toEqual(['title']);
     expect(rows[0].target.scope).toBe('title');
+  });
+
+  it('gives a unit one key from its search to its import, and a season search one row', () => {
+    const e1 = episode(1);
+    const states: AcquisitionState[] = ['searching', 'queued', 'downloading', 'paused', 'importing', 'found_none'];
+    const keys = states.map((state) => {
+      TestBed.resetTestingModule();
+      return rowsFor(new Map([[season, view('never', false)], [e1, view(state, false)]])).map((r) => r.key);
+    });
+    expect(keys).toEqual(states.map(() => ['7:71']));
+    TestBed.resetTestingModule();
+    const [a, b] = [episode(1), episode(2)];
+    const rows = rowsFor(new Map([[season, view('searching', false)], [a, view('searching', true)], [b, view('searching', true)]]));
+    expect(rows.map((r) => r.key)).toEqual(['7:episodes']);
   });
 });

@@ -252,7 +252,7 @@ pub(super) async fn record_search(db: &PgPool, e: Event<'_>) {
 }
 
 /// The units a transfer covers: its tracks, else its episode, season or the whole title.
-async fn units_of(
+pub(super) async fn units_of(
     tx: &mut PgConnection,
     media: i32,
     season: Option<i32>,

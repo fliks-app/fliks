@@ -142,43 +142,60 @@ describe('DownloadProgressService — a snapshot replaces', () => {
   });
 });
 
-/** `import.complete` retires a finished download ahead of the publisher's next snapshot. */
-describe('DownloadProgressService — clearMedia', () => {
-  const twoEpisodes = (svc: DownloadProgressService) =>
-    series(svc, [
-      download({ ref: 'aaa', seasonNumber: 1, episodeNumber: 7 }),
-      download({ ref: 'bbb', seasonNumber: 1, episodeNumber: 8 }),
-    ]);
+/** An open page rereads its media before one of its downloads ends. */
+describe('DownloadProgressService: rereadOnEnd', () => {
+  const refs = (svc: DownloadProgressService) => svc.progress().get(1)?.leaves?.map((l) => l.ref) ?? [];
+  const flush = () => new Promise((r) => setTimeout(r));
 
-  it('drops only the imported episode, leaving its siblings advancing', () => {
+  function withReader() {
     const svc = make();
-    twoEpisodes(svc);
-    svc.clearMedia(1, 1, 8);
-    expect(leafKeys(svc)).toEqual(['ref:aaa']);
+    const reads: (() => void)[] = [];
+    const stop = svc.rereadOnEnd(1, () => new Promise<void>((done) => reads.push(done)));
+    movie(svc, [download({ ref: 'a' })]);
+    return { svc, reads, stop };
+  }
+
+  it('shows a tick or a new download at once', () => {
+    const { svc, reads } = withReader();
+    movie(svc, [download({ ref: 'a', progress: 0.9 }), download({ ref: 'b' })]);
+    expect([refs(svc), reads.length]).toEqual([['a', 'b'], 0]);
   });
 
-  it('a season import drops the whole season, pack included', () => {
-    const svc = make();
-    twoEpisodes(svc);
-    svc.clearMedia(1, 1);
-    expect(svc.progress().has(1)).toBe(false);
+  it('keeps an ended download until the media is reread, even when the read fails', async () => {
+    const { svc, reads, stop } = withReader();
+    movie(svc, []);
+    expect([refs(svc), reads.length]).toEqual([['a'], 1]);
+    reads[0]();
+    await flush();
+    expect(refs(svc)).toEqual([]);
+    stop();
+    svc.rereadOnEnd(1, () => Promise.reject(new Error('offline')));
+    movie(svc, [download({ ref: 'a' })]);
+    movie(svc, []);
+    await flush();
+    expect(refs(svc)).toEqual([]);
   });
 
-  it('keeps a pack an episode import does not finish', () => {
-    const svc = make();
-    series(svc, [
-      download({ ref: 'pack', seasonNumber: 1 }),
-      download({ ref: 'bbb', seasonNumber: 1, episodeNumber: 8 }),
-    ]);
-    svc.clearMedia(1, 1, 8);
-    expect(leafKeys(svc)).toEqual(['ref:pack']);
+  it('ends on the newest snapshot, reread again when it ends more', async () => {
+    const { svc, reads } = withReader();
+    movie(svc, [download({ ref: 'b' })]);
+    movie(svc, [download({ ref: 'c' })]);
+    reads[0]();
+    await flush();
+    expect([refs(svc), reads.length]).toEqual([['b'], 2]);
+    reads[1]();
+    await flush();
+    expect(refs(svc)).toEqual(['c']);
   });
 
-  it('with no season it drops the media', () => {
-    const svc = make();
-    movie(svc, [download()]);
-    svc.clearMedia(1);
-    expect(svc.progress().has(1)).toBe(false);
+  it('waits for no page once it is gone, and for none of another media', () => {
+    const { svc, reads, stop } = withReader();
+    movie(svc, [download()], 2);
+    movie(svc, [], 2);
+    expect(svc.progress().has(2)).toBe(false);
+    stop();
+    movie(svc, []);
+    expect([refs(svc), reads.length]).toEqual([[], 0]);
   });
 });
 

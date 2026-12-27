@@ -177,8 +177,7 @@
       >
         <svg
           [lucideIcon]="icons.Heart"
-          class="h-5 w-5"
-          [class.text-error]="isSeasonLiked(selSeason.id)"
+          [class]="isSeasonLiked(selSeason.id) ? 'h-5 w-5 text-error' : 'h-5 w-5'"
           [attr.fill]="isSeasonLiked(selSeason.id) ? 'currentColor' : 'none'"
         ></svg>
       </button>
@@ -235,8 +234,7 @@
         >
           <svg
             [lucideIcon]="icons.Heart"
-            class="h-5 w-5 shrink-0 opacity-80"
-            [class.text-error]="isSeasonLiked(selSeason.id)"
+            [class]="isSeasonLiked(selSeason.id) ? 'h-5 w-5 shrink-0 opacity-80 text-error' : 'h-5 w-5 shrink-0 opacity-80'"
             [attr.fill]="isSeasonLiked(selSeason.id) ? 'currentColor' : 'none'"
           ></svg>
           <span class="flex-1">{{
@@ -384,9 +382,6 @@
   }
 
   @if (selSeason && isSeasonTabVisible(selSeason)) {
-    @if (!hideControls() && packFacts(); as pack) {
-      <app-acquisition-status variant="banner" [facts]="pack" />
-    }
     @if (!hideControls() && selSeason.overview) {
       <app-synopsis
         [text]="selSeason.overview"
@@ -554,7 +549,9 @@
 </app-detail-section>
 
 <ng-template #seasonMarker let-marker>
-  @if (marker.kind === 'pack') {
+  @if (marker.kind === 'pack' && marker.percent === null) {
+    <span class="loading loading-spinner loading-xs text-info shrink-0" role="img" [attr.aria-label]="marker.title" [attr.title]="marker.title"></span>
+  } @else if (marker.kind === 'pack') {
     <div
       class="radial-progress text-info shrink-0"
       style="--size: 1.25rem; --thickness: 2px"

@@ -77,6 +77,23 @@ const dialogName = {
   },
 };
 
+/** `svg[lucideIcon]` rewrites its class attribute from its `class` input: one binding holds every class, the others are dropped. */
+const lucideClass = {
+  create(context) {
+    return {
+      Element(node) {
+        const inputs = node.inputs ?? [];
+        if (!inputs.some((i) => i.name === 'lucideIcon')) return;
+        const bound = inputs.some((i) => i.name === 'class');
+        const toggled = inputs.some((i) => i.keySpan?.details?.startsWith('class.'));
+        if (toggled || (bound && node.attributes.some((a) => a.name === 'class'))) {
+          context.report({ node, message: 'A lucideIcon takes one [class] binding with every class: a static class or [class.x] beside it is dropped.' });
+        }
+      },
+    };
+  },
+};
+
 const RESTRICTED_SYNTAX = [
         ...[
           'ConditionalExpression[test.left.value=/^(movie|series)$/]',
@@ -138,8 +155,8 @@ export default [
   {
     files: ['src/**/*.html'],
     languageOptions: { parser: angular.templateParser },
-    plugins: { fence: { rules: { 'dialog-name': dialogName } } },
-    rules: { 'fence/dialog-name': 'error' },
+    plugins: { fence: { rules: { 'dialog-name': dialogName, 'lucide-class': lucideClass } } },
+    rules: { 'fence/dialog-name': 'error', 'fence/lucide-class': 'error' },
   },
   {
     files: ['src/**/*.spec.ts'],

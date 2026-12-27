@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import type { Transfer, WantAcquisition } from '../services/api/acquisition.model';
+import type { DownloadWant } from '../services/api/acquisition.model';
 import type { AcquisitionAction, AcquisitionActionId } from '../../shared/utils/acquisition-status';
 import { ReleaseGrabController } from '../../features/media-detail/release-grab-controller';
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
@@ -17,17 +17,9 @@ export interface AcquisitionActionContext {
   base: AcquisitionBase;
   seasonNumber?: number;
   episodeNumber?: number;
-  /** The unit's newest transfer (an episode inside a pack passes its season's): the queue row actions act on. */
-  transfer?: Transfer | null;
   /** Names the unit in the modals ("S03E05", an album title). */
   title?: string;
-  /** The book want the unit stands for, whose transfer a replace names. */
-  want?: Pick<WantAcquisition, 'family' | 'language'> | null;
 }
-
-const OPEN = ['queued', 'active', 'stalled', 'paused', 'importing', 'import_failed'] as const;
-const IMPORT_FAILED = ['import_failed'] as const;
-const FAILED_KINDS: readonly string[] = ['failed', 'import_failed'];
 
 /** Runs the buttons of `app-acquisition-status`: release search and grab, queue actions, the history and import-detail modals.
  *  `monitor`, `request`, `notify`, `view_season` and `edit_profile` belong to the page and are never run here.
@@ -43,10 +35,9 @@ export class AcquisitionActionsService {
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
-  /** `replace`: the grab is made in place of the unit's transfer in flight, whose queue row it names. */
-  async run(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace = false): Promise<void> {
+  async run(action: AcquisitionAction, ctx: AcquisitionActionContext): Promise<void> {
     try {
-      await this.dispatch(id, ctx, replace);
+      await this.dispatch(action, ctx);
     } catch (e) {
       // The error interceptor already toasted a failed request.
       if (!(e instanceof HttpErrorResponse)) throw e;
@@ -63,27 +54,28 @@ export class AcquisitionActionsService {
     }
   }
 
-  /** Blocklists the row's release and searches the unit again; false when the user declines. */
-  async changeRelease(row: AcquisitionQueueRow, base: AcquisitionBase): Promise<boolean> {
+  /** Blocklists the row's release, which the server searches again; false when the user declines. */
+  async changeRelease(row: AcquisitionQueueRow): Promise<boolean> {
     if (!(await this.confirm('change_release', row))) return false;
     try {
-      await this.api.cancel(row.id, true);
+      await this.api.cancel(row.id, true, true);
     } catch (e) {
       // The error interceptor already toasted it.
       if (e instanceof HttpErrorResponse) return false;
       throw e;
     }
     this.toast.success(this.translate.instant('acquisition.toast.change_release'));
-    await this.grabs?.grabBest(base, this.aimed(base));
     return true;
   }
 
-  private async dispatch(id: AcquisitionActionId, ctx: AcquisitionActionContext, replace: boolean): Promise<void> {
+  private async dispatch({ id, transfer }: AcquisitionAction, ctx: AcquisitionActionContext): Promise<void> {
     const { base } = ctx;
-    const row = replace ? await this.rowFor(ctx, OPEN) : null;
-    if (replace && !row) return this.noTransfer();
+    const row = transfer ? await this.rowOf(base.mediaId, transfer.queueId) : null;
+    // A failed transfer's row is closed: its details need its id alone.
+    if (id === 'import_detail') return transfer && this.modals.openImportDetail(ctx, transfer.queueId, row);
+    if (transfer && !row) return this.noTransfer();
     // A replace acts for its transfer's want only.
-    const wants = () => this.aimed(base, row ? ctx.want : null);
+    const wants = () => this.aimed(base, transfer?.want);
     switch (id) {
       case 'search':
         if (row && !(await this.confirmReplace(row))) return;
@@ -95,47 +87,29 @@ export class AcquisitionActionsService {
         return;
       case 'history':
         return this.modals.openHistory(ctx);
-      case 'details': {
-        const t = ctx.transfer;
-        if (t?.queueId != null && FAILED_KINDS.includes(t.kind) && this.auth.hasPermission('queue.manage')) {
-          return this.modals.openImportDetail(ctx, t.queueId, await this.rowOf(ctx.base.mediaId, t));
-        }
-        const row = await this.rowFor(ctx, OPEN);
-        return row ? this.modals.openTransfer(row) : this.noTransfer();
-      }
+      case 'details':
+        return row ? this.modals.openTransfer(row) : undefined;
       case 'cancel':
       case 'cancel_pack': {
-        if (!this.canManage()) return;
-        const row = await this.rowFor(ctx, OPEN);
-        if (!row) return this.noTransfer();
-        if (!(await this.confirm(id, row))) return;
+        if (!row || !this.canManage() || !(await this.confirm(id, row))) return;
         await this.api.cancel(row.id, false);
         this.toast.success(this.translate.instant('acquisition.toast.cancelled'));
         return;
       }
       case 'change_release': {
-        if (!this.canManage()) return;
-        const row = await this.rowFor(ctx, OPEN);
-        if (!row) return this.noTransfer();
-        await this.changeRelease(row, base);
+        if (row && this.canManage()) await this.changeRelease(row);
         return;
       }
-      case 'retry_import': {
-        if (!this.canManage()) return;
-        const row = await this.rowFor(ctx, IMPORT_FAILED);
-        return row ? this.retryImport(row) : this.noTransfer();
-      }
-      case 'manual_import': {
-        if (!this.canManage()) return;
-        const row = await this.rowFor(ctx, IMPORT_FAILED);
-        return row ? this.modals.openImportDetail(ctx, row.id, row, true) : this.noTransfer();
-      }
+      case 'retry_import':
+        return row && this.canManage() ? this.retryImport(row) : undefined;
+      case 'manual_import':
+        return row && this.canManage() ? this.modals.openImportDetail(ctx, row.id, row, true) : undefined;
       default:
         return;
     }
   }
 
-  private aimed(base: AcquisitionBase, own?: Pick<WantAcquisition, 'family' | 'language'> | null) {
+  private aimed(base: AcquisitionBase, own?: DownloadWant | null) {
     return aimedWants({ level: base.level, wants: this.wants.wantsOf(base.mediaId) }, own ?? undefined);
   }
 
@@ -169,17 +143,10 @@ export class AcquisitionActionsService {
     return false;
   }
 
-  /** The transfer's queue row among the media's open rows; null when there is none or the caller lacks `media.grab`. */
-  async rowOf(mediaId: number, transfer: Transfer | null | undefined): Promise<AcquisitionQueueRow | null> {
-    const id = transfer?.queueId;
-    if (id == null || !this.auth.hasPermission('media.grab')) return null;
-    return (await this.api.queue(mediaId)).find((r) => r.id === id) ?? null;
-  }
-
-  /** The open queue row of the unit's transfer, in one of `states`. */
-  private async rowFor(ctx: AcquisitionActionContext, states: readonly string[]): Promise<AcquisitionQueueRow | null> {
-    const row = await this.rowOf(ctx.base.mediaId, ctx.transfer);
-    return row && states.includes(row.state) ? row : null;
+  /** The queue row among the media's open rows; null once it is closed or when the caller lacks `media.grab`. */
+  async rowOf(mediaId: number, queueId: number): Promise<AcquisitionQueueRow | null> {
+    if (!this.auth.hasPermission('media.grab')) return null;
+    return (await this.api.queue(mediaId)).find((r) => r.id === queueId) ?? null;
   }
 }
 
@@ -196,7 +163,7 @@ export function acquisitionRunner(page?: (id: AcquisitionActionId) => void) {
       if (running().has(k)) return;
       running.update((s) => new Set(s).add(k));
       try {
-        await service.run(a.id, acquisitionActionContext(f), a.replaces);
+        await service.run(a, acquisitionActionContext(f));
       } finally {
         running.update((s) => {
           const next = new Set(s);

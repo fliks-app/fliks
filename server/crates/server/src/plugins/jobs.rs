@@ -24,18 +24,24 @@ pub async fn run(st: &AppState, id: &str, name: &str, tick: bool) {
         } else {
             "previous run still in flight"
         };
+        // A job that fires every few seconds is expected to meet its own previous run.
+        if tick && !st.jobs.is_restoring() {
+            tracing::debug!("skipping job \"{name}\" for plugin \"{id}\": {why}");
+            return;
+        }
         tracing::warn!("skipping job \"{name}\" for plugin \"{id}\" — {why}");
         return;
     };
     run_claimed(st, id, name, claim, tick).await;
 }
 
-async fn run_claimed(st: &AppState, id: &str, name: &str, claim: super::Claim, _tick: bool) {
+async fn run_claimed(st: &AppState, id: &str, name: &str, claim: super::Claim, tick: bool) {
     let Some(rt) = st.plugins.rt(id).filter(|r| r.state() == State::Ready) else {
         tracing::warn!("skipping job \"{name}\" for plugin \"{id}\" — process is not ready");
         return;
     };
     match rt.job(name, None).await {
+        Ok(()) if tick => tracing::debug!("job \"{name}\" for plugin \"{id}\" completed"),
         Ok(()) => tracing::info!("job \"{name}\" for plugin \"{id}\" completed"),
         Err(e) => {
             let msg = match e {

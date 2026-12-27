@@ -125,6 +125,28 @@ pub struct Download {
     pub state: DownloadState,
     /// Bytes of the release, null while unknown.
     pub size: Option<i64>,
+    /// The queue row behind it, null for a search and for a grab no provider reported yet.
+    pub queue_id: Option<i64>,
+    /// The book want it serves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub want: Option<DownloadWant>,
+}
+
+/// One want of a book; a null language is any.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DownloadWant {
+    pub family: String,
+    pub language: Option<String>,
+}
+
+/// From the stored pair, whose `""` is any language.
+impl From<(String, String)> for DownloadWant {
+    fn from((family, language): (String, String)) -> Self {
+        Self {
+            family,
+            language: Some(language).filter(|l| !l.is_empty()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1077,7 +1099,7 @@ mod tests {
             ImportComplete => json!({"type":"import.complete","mediaId":1,"title":"t","seasonNumber":1}),
             ImportFailed => json!({"type":"import.failed","mediaId":1,"title":"t","error":"e"}),
             DownloadProgress => json!({"type":"download.progress","mediaId":1,"mediaType":"series","downloads":[
-                {"ref":"r","episodeNumber":3,"progress":0.5,"dlspeed":10,"eta":60,"state":"active","size":1000}]}),
+                {"ref":"r","episodeNumber":3,"progress":0.5,"dlspeed":10,"eta":60,"state":"active","size":1000,"queueId":7}]}),
             StalledRemoved => json!({"type":"stalled.removed","title":"t"}),
             QueueUpdated => json!({"type":"queue.updated"}),
             ActivityChanged => json!({"type":"activity.changed"}),

@@ -1,14 +1,18 @@
 @if (rows().length) {
-  <div class="mt-5 acquisition-card px-4">
-    @for (r of shown(); track r.key; let first = $first) {
-      <app-acquisition-row [class.border-t]="!first" class="border-base-content/10" [row]="r" [selectable]="!!r.select" (selected)="selected.emit(r.select!)" (act)="act.emit($event)" />
-    }
-    @if (hidden() > 0) {
-      <div class="flex justify-center py-2 border-t border-base-content/10">
-        <button type="button" class="btn btn-sm btn-ghost" (click)="expanded.set(!expanded())">
-          {{ (expanded() ? 'common.show_less' : 'common.show_more') | translate }}
-        </button>
+  <div [animate.enter]="opening()" animate.leave="acquisition-leave">
+    <div class="flow-root">
+      <div class="mt-5 acquisition-card px-4">
+        @for (r of shown(); track r.key; let first = $first) {
+          <app-acquisition-row [class.border-t]="!first" class="border-base-content/10" [animate.enter]="opening()" animate.leave="acquisition-leave" [row]="r" [selectable]="!!r.select" (selected)="selected.emit(r.select!)" (act)="act.emit($event)" />
+        }
+        @if (hidden() > 0) {
+          <div class="flex justify-center py-2 border-t border-base-content/10">
+            <button type="button" class="btn btn-sm btn-ghost" (click)="expanded.set(!expanded())">
+              {{ (expanded() ? 'common.show_less' : 'common.show_more') | translate }}
+            </button>
+          </div>
+        }
       </div>
-    }
+    </div>
   </div>
 }

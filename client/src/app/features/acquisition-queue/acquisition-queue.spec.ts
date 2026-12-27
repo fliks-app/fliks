@@ -7,6 +7,7 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { By } from '@angular/platform-browser';
+import { AppResumeService } from '../../core/services/app-resume.service';
 import { SseService } from '../../core/services/sse.service';
 import { AcquisitionQueueComponent } from './acquisition-queue';
 import { QueueListComponent } from './queue-list';
@@ -103,5 +104,42 @@ describe('AcquisitionQueueComponent', () => {
     http.verify();
     sse.queueEvents.next({ type: 'acquisition.queue', payload: { rows: null } });
     http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [], total: 0, page: 1, pageSize: 25 });
+  });
+
+  it('rereads the queue once back from background or offline: missed events are not replayed', async () => {
+    const { fixture, http } = setup('queue');
+    http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [{ id: 1, title: 't1', state: 'stalled', progress: 10 }], total: 1, page: 1, pageSize: 100 });
+    await fixture.whenStable();
+    const list = fixture.debugElement.query(By.directive(QueueListComponent)).componentInstance as QueueListComponent;
+    list['openMenu'](list['rows']()[0], document.body);
+    expect(list['menuRow']()?.id).toBe(1);
+
+    TestBed.inject(AppResumeService).refresh();
+    http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [{ id: 2, title: 't2', state: 'active', progress: 1 }], total: 1, page: 1, pageSize: 100 });
+    await fixture.whenStable();
+    expect(list['rows']().map((r) => r.id)).toEqual([2]);
+    expect(list['menuRow']()).toBeNull();
+  });
+
+  it('rereads the queue when the server refuses an action on a row closed since', async () => {
+    const { fixture, http } = setup('queue');
+    http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [{ id: 1, title: 't1', state: 'stalled', progress: 10 }], total: 1, page: 1, pageSize: 100 });
+    await fixture.whenStable();
+    const list = fixture.debugElement.query(By.directive(QueueListComponent)).componentInstance as QueueListComponent;
+    void list['pause'](list['rows']()[0]);
+    http.expectOne('/api/acquisition/queue/1/pause').flush({ message: 'Queue entry not found' }, { status: 404, statusText: 'Not Found' });
+    await vi.waitFor(() => http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [], total: 0, page: 1, pageSize: 100 }));
+    await vi.waitFor(() => expect(list['rows']()).toEqual([]));
+  });
+
+  it('keeps the newest answer when two reads cross', async () => {
+    const { fixture, http } = setup('queue');
+    const older = http.expectOne((r) => r.url === '/api/acquisition/queue');
+    TestBed.inject(AppResumeService).refresh();
+    http.expectOne((r) => r.url === '/api/acquisition/queue').flush({ data: [], total: 0, page: 1, pageSize: 100 });
+    older.flush({ data: [{ id: 1, title: 't1', state: 'stalled', progress: 10 }], total: 1, page: 1, pageSize: 100 });
+    await fixture.whenStable();
+    const list = fixture.debugElement.query(By.directive(QueueListComponent)).componentInstance as QueueListComponent;
+    expect(list['rows']()).toEqual([]);
   });
 });

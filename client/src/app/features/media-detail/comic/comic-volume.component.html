@@ -22,7 +22,7 @@
     </a>
   }
   <app-provider-attribution [providers]="m.providers" />
-  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #issueRows let-issues let-kind="kind">

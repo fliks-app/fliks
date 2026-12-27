@@ -5,6 +5,7 @@ import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { MediaCardComponent } from './media-card';
+import { DownloadProgressService } from '../../../core/services/download-progress.service';
 import { DisplaySettingsService } from '../../../core/services/display-settings.service';
 import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
 import { Media, MediaService } from '../../../core/services/api/media.service';
@@ -245,6 +246,20 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     const el = h.fixture.nativeElement as HTMLElement;
     expect(el.querySelector('figure app-acquisition-line svg.lucide-search-x')).not.toBeNull();
     expect(el.querySelector('figure svg.lucide-circle-x')).toBeNull();
+  });
+
+  it('turns the icon of a search under way', async () => {
+    const media = makeMedia({ id: 5, files: [], releaseDate: '2020-01-01' } as Partial<Media>);
+    const h = await createFixture(FULL_MEMBER, { media, status: null });
+    TestBed.inject(DownloadProgressService).applyProgress({
+      mediaId: 5,
+      mediaType: media.type,
+      downloads: [{ ref: 'search::', progress: 0, dlspeed: 0, eta: 0, state: 'searching' }],
+    });
+    h.fixture.detectChanges();
+    const svg = (h.fixture.nativeElement as HTMLElement).querySelector('figure app-acquisition-line svg')!;
+    expect(svg.classList).toContain('animate-spin');
+    expect(svg.classList).toContain('size-5');
   });
 
   it('draws no acquisition icon on a title that has its file', async () => {

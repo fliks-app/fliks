@@ -38,7 +38,7 @@
     (likeToggled)="like.toggle()"
   >
     @if (focusedEpisodeFacts(); as facts) {
-      <app-acquisition-status heroAcquisition [facts]="facts" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
+      <app-acquisition-status heroAcquisition [facts]="facts" (act)="onAcquisitionAct($event.id)" />
     }
   </app-detail-hero>
 

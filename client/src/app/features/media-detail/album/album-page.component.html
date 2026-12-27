@@ -57,7 +57,7 @@
       </div>
     }
   </ng-container>
-  <app-acquisition-status heroAcquisition [facts]="titleFacts()" [desktop]="desktop()" (act)="onAcquisitionAct($event.id)" />
+  <app-acquisition-status heroAcquisition [facts]="titleFacts()" (act)="onAcquisitionAct($event.id)" />
 </app-detail-hero>
 
 <ng-template #addAll let-compact="compact">

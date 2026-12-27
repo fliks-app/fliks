@@ -33,8 +33,7 @@
             >
               <svg
                 [lucideIcon]="icons.ChevronRight"
-                class="h-4 w-4 shrink-0 transition-transform duration-200"
-                [class.rotate-90]="open"
+                [class]="open ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"
               ></svg>
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="flex items-center gap-2 font-medium">
@@ -173,8 +172,7 @@
               >
                 <svg
                   [lucideIcon]="icons.ChevronRight"
-                  class="h-4 w-4 shrink-0 transition-transform duration-200"
-                  [class.rotate-90]="expanded().has('t' + t.id)"
+                  [class]="expanded().has('t' + t.id) ? 'h-4 w-4 shrink-0 transition-transform duration-200 rotate-90' : 'h-4 w-4 shrink-0 transition-transform duration-200'"
                 ></svg>
                 <span class="flex min-w-0 flex-col">
                   <span class="font-medium truncate">{{ t.name }}</span>

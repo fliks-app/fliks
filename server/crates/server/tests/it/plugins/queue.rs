@@ -112,11 +112,18 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
 
     // The table feeds the in-flight read (a plugin never sees itself).
     let others =
-        fliks_server::acquisition::queue::in_flight(&h.st.db, "other", media, None, None).await;
-    assert_eq!(others.unwrap(), vec!["fliks.fixture".to_owned()]);
-    let own =
-        fliks_server::acquisition::queue::in_flight(&h.st.db, "fliks.fixture", media, None, None)
+        fliks_server::acquisition::queue::in_flight(&h.st.db, "other", media, None, None, &[])
             .await;
+    assert_eq!(others.unwrap(), vec!["fliks.fixture".to_owned()]);
+    let own = fliks_server::acquisition::queue::in_flight(
+        &h.st.db,
+        "fliks.fixture",
+        media,
+        None,
+        None,
+        &[],
+    )
+    .await;
     assert!(own.unwrap().is_empty());
 
     // The core proxies an action to the owner with the ref; no route declared, no action.
@@ -145,20 +152,12 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         setting(&h, "qaction.remove").await.unwrap(),
         json!({"ref": "a", "blocklist": true})
     );
-    // A blocklisted removal searches again; a plain one does not.
-    let requested = |rx: &mut tokio::sync::broadcast::Receiver<std::sync::Arc<DomainEvent>>| {
-        let mut out = vec![];
-        while let Ok(ev) = rx.try_recv() {
-            if let DomainEvent::MediaAcquisitionRequested { media_ids, reason } = &*ev {
-                out.push((media_ids.clone(), reason.clone()));
-            }
-        }
-        out
+    // Not asked to search the unit again: the media is asked for as by any sweep, monitored units only.
+    let mut requested = || {
+        std::iter::from_fn(|| domain.try_recv().ok())
+            .any(|ev| matches!(&*ev, DomainEvent::MediaAcquisitionRequested { .. }))
     };
-    assert_eq!(
-        requested(&mut domain),
-        [(vec![i64::from(media)], "blocklisted".to_owned())]
-    );
+    assert!(requested());
     let (st, _) = h
         .call(
             "DELETE",
@@ -168,7 +167,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 204);
-    assert!(requested(&mut domain).is_empty());
+    assert!(!requested());
     let (st, _) = h
         .call(
             "POST",
@@ -178,7 +177,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 409, "resume needs a paused entry");
-    let (st, _) = h
+    let (st, gone) = h
         .call(
             "POST",
             "/api/acquisition/queue/999999/pause",
@@ -187,6 +186,7 @@ async fn a_provider_reports_its_queue_and_the_core_proxies_actions() {
         )
         .await;
     assert_eq!(st, 404);
+    assert_eq!(gone["key"], "acquisition.toast.no_transfer");
     let (st, _) = h
         .call(
             "POST",
@@ -385,8 +385,8 @@ async fn deleted_history_stays_deleted_and_a_returning_transfer_reuses_its_row()
     s.finish().await;
 }
 
-/// The `itemIds` of the first download of `media` in `GET /api/acquisition/progress`.
-async fn progress_items(h: &H, media: i32) -> Value {
+/// The first download of `media` in `GET /api/acquisition/progress`.
+async fn progress_entry(h: &H, media: i32) -> Value {
     let (s, v) = h
         .call("GET", "/api/acquisition/progress", Some(&h.admin), None)
         .await;
@@ -397,7 +397,39 @@ async fn progress_items(h: &H, media: i32) -> Value {
         .iter()
         .find(|m| m["mediaId"] == media)
         .unwrap();
-    m["downloads"][0]["itemIds"].clone()
+    m["downloads"][0].clone()
+}
+
+async fn progress_items(h: &H, media: i32) -> Value {
+    progress_entry(h, media).await["itemIds"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_in_flight_names_its_queue_row_and_its_book_want() {
+    let Some(s) = Scratch::create("queue_target").await else {
+        return;
+    };
+    let h = harness(&s, "queue_target", |_| {}).await;
+    let media = 720_050;
+    add_media(&h, media, "book").await;
+    h.st.plugins.item_claims.claim(
+        "target.plugin",
+        media,
+        queue::Grab {
+            items: vec![],
+            want: Some(("audio".to_owned(), String::new())),
+        },
+    );
+    queue_set(&h, "target.plugin", media as u32, &["x"]).await;
+    let id: i32 = sqlx::query_scalar(r#"SELECT id FROM acquisition_queue WHERE "ref" = 'x'"#)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+    let d = progress_entry(&h, media).await;
+    assert_eq!(d["queueId"], id);
+    assert_eq!(d["want"], json!({"family": "audio", "language": null}));
+    h.finish().await;
+    s.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -36,6 +36,8 @@ pub enum Scope {
     #[default]
     All,
     Only(Vec<Pick>),
+    /// Every wanted target but these, asked for on their own.
+    Except(Vec<Pick>),
 }
 
 /// A unit as the core reads it: a video season and episode, a comic issue's kind and number, or an
@@ -91,6 +93,8 @@ impl Unit {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pick {
     family: Option<t::Family>,
+    /// The language of a target's want; none is any.
+    language: Option<Option<String>>,
     unit: Option<Unit>,
 }
 
@@ -103,6 +107,7 @@ impl Pick {
     ) -> Result<Self, HostError> {
         Ok(Self {
             family,
+            language: None,
             unit: Unit::of(read, unit)?,
         })
     }
@@ -110,6 +115,7 @@ impl Pick {
     /// No unit names the whole-work target only, never a series' episodes or a comic's issues.
     fn admits(&self, tg: &t::Target) -> bool {
         self.family.is_none_or(|f| f == tg.family)
+            && self.language.as_ref().is_none_or(|l| *l == tg.language)
             && Unit::of_target(tg).is_ok_and(|u| u == self.unit)
     }
 }
@@ -120,16 +126,27 @@ impl Scope {
         match Unit::of_target(tg) {
             Ok(unit) => Self::Only(vec![Pick {
                 family: Some(tg.family),
+                language: Some(tg.language.clone()),
                 unit,
             }]),
             Err(_) => Self::All,
         }
     }
 
+    /// Every target of the media but `asked`.
+    pub(super) fn rest(asked: &[t::Target]) -> Self {
+        let mut picks = vec![];
+        for tg in asked {
+            match Self::target(tg) {
+                Self::Only(p) => picks.extend(p),
+                _ => return Self::Only(vec![]),
+            }
+        }
+        Self::Except(picks)
+    }
+
     fn merge(&mut self, other: Scope) {
         match (&mut *self, other) {
-            (Scope::All, _) => {}
-            (s, Scope::All) => *s = Scope::All,
             (Scope::Only(a), Scope::Only(b)) => {
                 for p in b {
                     if !a.contains(&p) {
@@ -137,6 +154,7 @@ impl Scope {
                     }
                 }
             }
+            (s, _) => *s = Scope::All,
         }
     }
 
@@ -144,6 +162,7 @@ impl Scope {
         match self {
             Scope::All => true,
             Scope::Only(picks) => picks.iter().any(|p| p.admits(tg)),
+            Scope::Except(picks) => !picks.iter().any(|p| p.admits(tg)),
         }
     }
 }
@@ -192,7 +211,7 @@ pub struct Sweeps {
     queue: Mutex<Queue>,
     /// The targets of a media asked again at an instant: one timer per media and instant.
     wakes: Mutex<HashMap<(u32, DateTime<Utc>), Scope>>,
-    /// The queue rows a replace had their provider remove, until that provider's next snapshot.
+    /// The queue rows their provider was asked to remove, until its next snapshot: in flight no more.
     replaced: Mutex<HashSet<(String, i32)>>,
 }
 
@@ -279,6 +298,18 @@ fn merge(offers: Vec<Offer>) -> Vec<(String, Value)> {
     };
     all.sort_by_key(|(_, r)| std::cmp::Reverse(key(r)));
     all
+}
+
+/// The want a book's target serves, `(family, language)` with `""` for any language; none for another kind.
+fn book_want(tg: &t::Target) -> Option<(String, String)> {
+    (tg.kind == "book").then(|| {
+        (
+            fliks_domain::media::family::Family::from(tg.family)
+                .as_str()
+                .to_owned(),
+            tg.language.clone().unwrap_or_default(),
+        )
+    })
 }
 
 fn level(tg: &t::Target) -> &'static str {
@@ -555,8 +586,16 @@ impl Plugins {
             .first()
             .map_or((None, None), |u| (u.group_id, u.item_id));
         if searching.is_none() {
-            *searching =
-                Some(events::SearchGuard::begin(app, tg.media_id as i32, ids, numbers).await);
+            *searching = Some(
+                events::SearchGuard::begin(
+                    app,
+                    tg.media_id as i32,
+                    ids,
+                    numbers,
+                    book_want(tg).map(Into::into),
+                )
+                .await,
+            );
         }
         let mut query = vec![(
             "family".to_owned(),
@@ -723,16 +762,10 @@ impl Plugins {
                     items: u.item_id.map(|i| i as i32).into_iter().collect(),
                     want: None,
                 },
-                _ if tg.kind == "book" => Grab {
+                _ => Grab {
                     items: vec![],
-                    want: Some((
-                        fliks_domain::media::family::Family::from(tg.family)
-                            .as_str()
-                            .to_owned(),
-                        tg.language.clone().unwrap_or_default(),
-                    )),
+                    want: book_want(tg),
                 },
-                _ => Grab::default(),
             };
             let media = tg.media_id as i32;
             let holds = !held.is_empty();
@@ -1087,6 +1120,22 @@ mod tests {
         let mut s = Scope::Only(vec![a.clone().unwrap()]);
         s.merge(Scope::Only(vec![a.unwrap()]));
         assert!(matches!(s, Scope::Only(p) if p.len() == 1));
+    }
+
+    #[test]
+    fn the_rest_of_a_media_leaves_out_what_was_just_searched() {
+        let ep = |n| target(t::Family::Video, Some(unit_ref(Some(1), Some(n), None)));
+        let mut s = Scope::rest(&[ep(2.0)]);
+        assert!(!s.admits(&ep(2.0)) && s.admits(&ep(3.0)));
+        let book = |l: &str| t::Target {
+            language: Some(l.into()),
+            ..target(t::Family::Text, None)
+        };
+        let s2 = Scope::rest(&[book("en")]);
+        assert!(!s2.admits(&book("en")) && s2.admits(&book("fr")));
+        // Another ask for the media brings the unit back.
+        s.merge(Scope::All);
+        assert!(s.admits(&ep(2.0)));
     }
 
     #[test]

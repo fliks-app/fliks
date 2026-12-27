@@ -1,5 +1,6 @@
 //! The candidates read of rule 31: the wanted targets of the monitored library, paged by keyset.
 use super::*;
+use crate::http::AppError;
 
 pub(super) fn want(m: &MediaRow, d: Option<Decision>, files: &Files) -> Option<t::Want> {
     let Some(Decision::Window { mode, .. }) = d else {
@@ -522,6 +523,28 @@ pub(super) async fn media_batch(
     .bind(BATCH as i64)
     .fetch_all(db)
     .await
+}
+
+/// What a search asked for `(group, item)` of the media is for: the unit itself, or each open target of a whole album.
+pub async fn unit_targets(
+    st: &AppState,
+    id: i32,
+    family: Option<Family>,
+    language: Option<String>,
+    (group, item): (Option<u32>, Option<u32>),
+) -> Result<Vec<t::Target>, AppError> {
+    let is_album: bool = sqlx::query_scalar("SELECT type = 'album' FROM media WHERE id = $1")
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+    if is_album && item.is_none() && group.is_none() {
+        return Ok(album_targets(&st.db, id).await?);
+    }
+    Ok(context(st, id as u32, family, language, group, item)
+        .await
+        .map_err(|e| AppError::bad_request(e.message))?
+        .into_iter()
+        .collect())
 }
 
 /// The open targets of one album: one per open track of every edition, or the album itself.
