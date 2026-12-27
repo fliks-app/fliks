@@ -10,6 +10,7 @@ import { SseService } from '../../core/services/sse.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import type { CollectionDetail } from '../../core/services/api/books.models';
 import { volumeBadge } from '../../core/utils/volume-badge';
+import { injectCollectionActions } from '../../core/services/collection-actions';
 import { mediaDetailLink, kindOf } from '../../core/media-kinds';
 import { FollowToggleComponent } from '../../shared/components/follow-toggle/follow-toggle';
 import { MediaCardComponent } from '../../shared/components/media-card/media-card';
@@ -57,6 +58,11 @@ export class CollectionDetailComponent {
         .filter((e) => kindOf(e.media.type).families.includes('video'))
         .map((e) => e.media.id) ?? [],
   );
+
+  private readonly collectionActions = injectCollectionActions();
+  // A collection add takes films only.
+  private readonly hasFilm = computed(() => this.detail()?.entries.some((e) => e.media.type === 'movie') ?? false);
+  readonly addActions = computed(() => (this.hasFilm() ? this.collectionActions(this.id) : []));
 
   readonly canOptimize = computed(() => this.auth.hasPermission('settings.access') && this.videoIds().length > 0);
 

@@ -2549,7 +2549,8 @@
     "remove_series_confirm": "Rimuovere i {{count}} episodi di « {{title}} » dalla playlist?",
     "episodes_count": "{{count}} episodi",
     "added_toast": "Aggiunto alla playlist",
-    "created_and_added_toast": "Playlist creata e titolo aggiunto"
+    "created_and_added_toast": "Playlist creata e titolo aggiunto",
+    "already_toast": "Già nella playlist"
   },
   "downloads": {
     "title": "Download",
@@ -7990,6 +7991,7 @@
     "title": "Coda",
     "remove": "Rimuovi dalla coda",
     "clear": "Svuota la coda",
-    "clear_confirm": "Svuotare la coda?"
+    "clear_confirm": "Svuotare la coda?",
+    "nothing": "Niente da riprodurre"
   }
 }

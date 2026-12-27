@@ -11,6 +11,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import {
+  AddItemResult,
   AddToPlaylistBody,
   Playlist,
   PlaylistsApiService,
@@ -77,12 +78,12 @@ export class AddToPlaylistModalComponent {
     if (!target || this.busyId() !== null) return;
     this.busyId.set(playlist.id);
     try {
-      await this.api.addItem(playlist.id, target);
-      this.toast.success(this.translate.instant('playlists.added_toast'));
+      const result = await this.api.addItem(playlist.id, target);
+      this.report(result, 'playlists.added_toast');
       this.added.emit();
       this.close();
       // Fetch the new item straight away when the target playlist auto-downloads.
-      if (this.autoDownload.isAutoDownload(playlist.id)) {
+      if (result.added && this.autoDownload.isAutoDownload(playlist.id)) {
         void this.autoDownload.reconcile('add');
       }
     } catch {
@@ -92,6 +93,11 @@ export class AddToPlaylistModalComponent {
     }
   }
 
+  private report({ added, playable }: AddItemResult, done: string): void {
+    if (added) this.toast.success(this.translate.instant(done));
+    else this.toast.info(this.translate.instant(playable === 0 ? 'queue.nothing' : 'playlists.already_toast'));
+  }
+
   async createAndAdd(): Promise<void> {
     const target = this.target();
     const name = this.newName().trim();
@@ -99,8 +105,7 @@ export class AddToPlaylistModalComponent {
     this.creating.set(true);
     try {
       const created = await this.api.create({ name });
-      await this.api.addItem(created.id, target);
-      this.toast.success(this.translate.instant('playlists.created_and_added_toast'));
+      this.report(await this.api.addItem(created.id, target), 'playlists.created_and_added_toast');
       this.added.emit();
       this.close();
     } catch {

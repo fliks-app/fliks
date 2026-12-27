@@ -2549,7 +2549,8 @@
     "remove_series_confirm": "Die {{count}} Folgen von „{{title}}“ aus der Liste entfernen?",
     "episodes_count": "{{count}} Folgen",
     "added_toast": "Zur Liste hinzugefügt",
-    "created_and_added_toast": "Liste erstellt und Titel hinzugefügt"
+    "created_and_added_toast": "Liste erstellt und Titel hinzugefügt",
+    "already_toast": "Bereits in der Playlist"
   },
   "downloads": {
     "title": "Downloads",
@@ -7990,6 +7991,7 @@
     "title": "Warteschlange",
     "remove": "Aus der Warteschlange entfernen",
     "clear": "Warteschlange leeren",
-    "clear_confirm": "Warteschlange leeren?"
+    "clear_confirm": "Warteschlange leeren?",
+    "nothing": "Nichts abspielbar"
   }
 }
