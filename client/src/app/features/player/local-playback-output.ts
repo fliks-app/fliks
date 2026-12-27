@@ -1,6 +1,7 @@
 import { computed, Signal } from '@angular/core';
 import type { PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { LocalOutput, VideoHandoff, PlaybackOption, PlaybackOutput, PlaybackSnapshot, PlaybackTimeline } from '../../core/services/playback/playback-output';
+import type { PlayItem } from '../../core/services/playback/playback-session';
 import type { PlayerStateService } from '../../core/services/player-state.service';
 import { parseAudioIndex, type SpriteMetadata } from '../../core/utils/player.utils';
 
@@ -40,6 +41,7 @@ export interface LocalOutputHost {
   release(): Promise<VideoHandoff | null>;
   stepAside(): void;
   resume(snapshot: PlaybackSnapshot): Promise<void>;
+  open(item: PlayItem): boolean;
 }
 
 /** This device's player engine as a playback output. */
@@ -153,6 +155,7 @@ export class LocalPlaybackOutput implements LocalOutput {
   release = () => this.host.release();
   stepAside = () => this.host.stepAside();
   resume = (snapshot: PlaybackSnapshot) => this.host.resume(snapshot);
+  open = (item: PlayItem) => this.host.open(item);
   stopPlayback = () => this.host.onBack();
   disconnect = () => this.host.onBack();
 }

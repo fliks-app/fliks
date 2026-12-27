@@ -14,7 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BrandingService } from '../../core/services/branding.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -27,7 +27,7 @@ import { SseService } from '../../core/services/sse.service';
 import { RemoteService } from '../../core/services/remote.service';
 import { SessionSyncService } from '../../core/services/session-sync.service';
 import { backTarget } from './back-target';
-import { PlaybackSession } from '../../core/services/playback/playback-session';
+import { PlaybackSession, type PlayItem } from '../../core/services/playback/playback-session';
 import { LocalPlaybackOutput } from './local-playback-output';
 import { PlayerLoader, isLoadSuperseded, type LoadOp, type LoadOutcome, type ReloadRequest } from './player-loader';
 import type { CastStart, PlaybackOutput, PlaybackSnapshot, VideoHandoff } from '../../core/services/playback/playback-output';
@@ -101,6 +101,14 @@ const RELOAD_NEGOTIATE_TIMEOUT_MS = 15_000;
 const LAUNCH_NEGOTIATE_TIMEOUT_MS = 30_000;
 /** A seek the engine never reports landed frees the bar after this long. */
 const SEEK_LOCK_CAP_MS = 30_000;
+
+/** How a switch opens its item; without `at` the server's resume point applies, unless `noResumeLookup`. */
+interface SwitchOptions {
+  at?: number;
+  paused?: boolean;
+  tracks?: LaunchTracks;
+  noResumeLookup?: boolean;
+}
 
 interface PipPlugin {
   isAvailable(): Promise<{ available: boolean }>;
@@ -1283,10 +1291,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (video) this.detachAirPlay = this.airPlay.attachVideo(video);
 
     // Eager backdrop from router state, set before any await so the loading screen renders on the first tick.
-    const navState = (this.router.getCurrentNavigation()?.extras?.state ?? history.state) as { backdropUrl?: string | null; tracks?: LaunchTracks | null; snapshot?: PlaybackSnapshot | null; paused?: boolean } | null;
-    const launch = navState?.snapshot;
-    const launchPaused = launch?.paused ?? navState?.paused ?? false;
-    this.launchTracks = launch?.tracks ?? navState?.tracks ?? null;
+    const navState = (this.router.getCurrentNavigation()?.extras?.state ?? history.state) as { backdropUrl?: string | null; tracks?: LaunchTracks | null; paused?: boolean } | null;
+    const launchPaused = navState?.paused ?? false;
+    this.launchTracks = navState?.tracks ?? null;
     if (navState?.backdropUrl) this.showBackdrop(navState.backdropUrl);
 
     const qp = this.route.snapshot.queryParams;
@@ -2314,6 +2321,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       stepAside: () => this.stepAside(),
       snapshot: () => this.snapshot(),
       resume: (snapshot) => this.resumeLocal(snapshot),
+      open: (item) => this.openInPlace(item),
     },
     this.state,
   );
@@ -2495,7 +2503,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     mediaFileId: number,
     mediaId: number,
     episodeId: number | undefined,
-    opts: { noResumeLookup?: boolean } = {},
+    opts: SwitchOptions = {},
   ): Promise<boolean> {
     if (!this.engine || mediaFileId === this.mediaFileId) return false;
     // The outgoing item's last beat is up to 10 s old and a switch closes the saves: bank it first.
@@ -2509,7 +2517,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     mediaFileId: number,
     mediaId: number,
     episodeId: number | undefined,
-    opts: { noResumeLookup?: boolean },
+    opts: SwitchOptions,
   ): Promise<boolean> {
     const engine = this.engine!;
     engine.resetRecoveryGuard();
@@ -2517,9 +2525,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.qoe.setStalled(false, { sessionId: previousSessionId, position: engine.currentTime });
     this.qoe.onTeardown(previousSessionId);
     this.qoe.flushKeepalive(previousSessionId);
-    let startTime: number | undefined;
+    let startTime = opts.at;
     // A handoff before the new item is named still carries the old one, whose clock goes with its stream.
     this.pendingStartTime = engine.currentTime;
+    this.resumePaused = opts.paused === true;
+    if (opts.tracks) this.launchTracks = opts.tracks;
     try {
       // Surface the loading backdrop (set to the new episode's still below)
       // over the outgoing frame and rewind the playhead UI to the start.
@@ -2535,7 +2545,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       if (this.isNativeEngine()) await op.wait(engine.unload().catch(() => {}));
 
       this.setItem({ fileId: mediaFileId, episodeId });
-      this.pendingStartTime = 0;
+      this.pendingStartTime = opts.at ?? 0;
       // Same series → media is unchanged; reload it only if the id differs
       // (a queue can cross media). Refresh the title/logo when it does.
       if (mediaId && mediaId !== this.mediaId) {
@@ -2556,9 +2566,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       // The new file's token goes into its own playback-info call.
       await op.wait(this.requireStreamToken());
       await this.negotiateAndLoad(op, {
+        negotiateAt: opts.at,
         start: (pi) => {
           // Skipped for a pre-roll transition: the ids stay on the main film, so it would seek a trailer.
-          if (!opts.noResumeLookup) startTime = pi.startAtSeconds || undefined;
+          startTime = opts.at ?? (opts.noResumeLookup ? undefined : pi.startAtSeconds || undefined);
           this.pendingStartTime = startTime ?? 0;
           startTime = op.start(this.edlStartTime(startTime));
           this.pendingStartTime = startTime ?? 0;
@@ -2573,8 +2584,40 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.recovery.fail({ thrown: e });
       }
     } finally {
-      if (!op.stale()) this.state.loading.set(false);
+      if (!op.stale()) {
+        this.resumePaused = false;
+        this.state.loading.set(false);
+      }
     }
+    return true;
+  }
+
+  /** An item sent to this device replaces the one playing; false when only a new mount can open it: no settled engine,
+   *  a pre-roll, or a copy on the device on either side. */
+  private openInPlace(item: PlayItem): boolean {
+    if (!this.engine || !this.postLoadDone || !item.mediaId || this.preRollActive() || !this.source.served) return false;
+    if (downloadFor(this.dlCache.load(), item.fileId, false)) return false;
+    const sameFile = item.fileId === this.mediaFileId;
+    if (sameFile && (this.state.error() || item.episodeId !== this.episodeId)) return false;
+    this.state.ended.set(false);
+    // The item comes with no queue of its own; a series one is rebuilt with its media.
+    this.queue.clear();
+    if (sameFile) {
+      this.queueCtl.syncSeriesQueue();
+      void this.resumeLocal({
+        item,
+        position: item.positionSeconds ?? this.engine.currentTime,
+        paused: item.paused === true,
+        tracks: item.tracks ?? { fileId: item.fileId },
+      });
+      return true;
+    }
+    this.followItemInUrl(item, {});
+    void this.reloadForEpisode(item.fileId, item.mediaId, item.episodeId, {
+      at: item.positionSeconds,
+      paused: item.paused,
+      tracks: item.tracks,
+    });
     return true;
   }
 
@@ -3276,7 +3319,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Post-load steps for an episode switch, run after its own load or its copy fallback. */
   private async completeEpisodeSwitchSetup(): Promise<void> {
     if (!this.session.isLocal()) return;
-    if (!this.isNativeEngine() && !this.loadedPaused) this.engine?.play().catch(() => this.autoplayBlocked.set(true));
+    if (this.loadedPaused) void this.pausePlayback();
+    else if (!this.isNativeEngine()) this.engine?.play().catch(() => this.autoplayBlocked.set(true));
     this.subs.availableSubtitles.set(await this.itemSubtitles());
     this.loadAudioTracks();
     await this.autoSelectSubtitle();
@@ -3540,8 +3584,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Route reuse keeps the player mounted; replaceUrl keeps the old item out of history. */
-  private followItemInUrl(item: { fileId: number; mediaId: number; episodeId?: number }): void {
-    const { episodeId: _prev, ...rest } = this.route.snapshot.queryParams;
+  private followItemInUrl(item: { fileId: number; mediaId: number; episodeId?: number }, params: Params = this.route.snapshot.queryParams): void {
+    const { episodeId: _prev, ...rest } = params;
     const queryParams = { ...rest, mediaId: item.mediaId, ...(item.episodeId ? { episodeId: item.episodeId } : {}) };
     this.navbar.markAsBackNavigation();
     void this.router.navigate(['/watch', item.fileId], { queryParams, replaceUrl: true });

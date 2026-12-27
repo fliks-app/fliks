@@ -61,7 +61,7 @@ export interface LiveReport {
   durationSeconds: number;
 }
 
-/** Starts `session` on this device at `positionSeconds`, one per family of kind; the video one is registered by the player module. */
+/** Starts `session` on this device at `positionSeconds`, one per family of kind. */
 export type SessionResumer = (session: AccountSession, positionSeconds: number) => Promise<void>;
 
 const HANDLED_MAX = 32;
@@ -205,19 +205,6 @@ export class SessionSyncService {
       if (this._session()?.state !== 'playing' || this.role() !== 'observer') return;
       const timer = setInterval(() => this.tick.update((n) => n + 1), 1000);
       onCleanup(() => clearInterval(timer));
-    });
-
-    this.registerResumer('video', async (s, positionSeconds) => {
-      if (!s.item.mediaFileId) return;
-      const episode = s.item.episodeId ? { episodeId: s.item.episodeId } : {};
-      // A mounted player reuses its route: leave /watch first so it remounts on the new file.
-      const overPlayer = this.router.url.startsWith('/watch');
-      if (overPlayer) await this.router.navigateByUrl('/', { skipLocationChange: true });
-      await this.router.navigate(['/watch', s.item.mediaFileId], {
-        replaceUrl: overPlayer,
-        queryParams: { mediaId: s.item.mediaId, ...episode, t: Math.floor(positionSeconds) },
-        state: { paused: !s.playing },
-      });
     });
 
     const reader: SessionResumer = async (s) => {

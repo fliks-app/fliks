@@ -16,6 +16,8 @@ import { MediaService } from '../api/media.service';
 import { PlayerSettingsService } from '../player-settings.service';
 import { PlaybackSession } from '../playback/playback-session';
 import { MusicCastOutput } from '../audio-player/music-cast-output';
+import { RemoteService } from '../remote.service';
+import { SessionSyncService } from '../session-sync.service';
 import { RemotePlaybackTarget } from '../remote-playback-target';
 import { ToastService } from '../toast.service';
 import { LocalPlaybackOutput, type LocalOutputHost } from '../../../features/player/local-playback-output';
@@ -116,6 +118,8 @@ function setup(opts: { canControl?: boolean; urlParty?: string; joined?: number;
       { provide: CastPlayerService, useValue: { timeline: signal({ intro: null, outro: null, chapters: [], edl: [] }), mediaFileId: signal(10), hasMedia: signal(true), reloading: signal(false), mediaId: signal(1), episodeId: signal(undefined), itemId: signal(undefined), availableQualities: signal([]), activeAudioStreamIndex: signal(undefined), activeSubtitleId: signal(null) } },
       CastPlaybackTarget,
       { provide: RemotePlaybackTarget, useValue: { isConnected: signal(false), isObserving: signal(false) } },
+      { provide: RemoteService, useValue: { registerLoader: vi.fn() } },
+      { provide: SessionSyncService, useValue: { registerResumer: vi.fn() } },
       { provide: MediaService, useValue: { getOne: vi.fn().mockRejectedValue(new Error('x')) } },
       { provide: MusicApiService, useValue: { trackRequests: vi.fn().mockResolvedValue([]) } },
       { provide: PlayerSettingsService, useValue: { settings: () => ({ autoPlayNext: false }) } },
