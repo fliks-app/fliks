@@ -313,16 +313,28 @@ struct Episode: Codable, Identifiable, Hashable {
 }
 
 extension Media {
-    /// The episode after `episodeId` among those with a file, in season and episode order, specials left out:
-    /// the rule of the web client's `resolveNextEpisodeItem`.
-    func episodeAfter(_ episodeId: Int) -> (mediaFileId: Int, episodeId: Int)? {
-        let playable = (seasons ?? [])
+    /// Episodes with a file, in season and episode order, specials left out: the rule of the web client's
+    /// `resolveNextEpisodeItem`.
+    private var playableEpisodes: [(mediaFileId: Int, episodeId: Int)] {
+        (seasons ?? [])
             .filter { $0.seasonNumber > 0 }
             .sorted { $0.seasonNumber < $1.seasonNumber }
             .flatMap { $0.episodes.sorted { $0.episodeNumber < $1.episodeNumber } }
             .compactMap { episode in
                 files?.first { $0.episodeId == episode.id }.map { (mediaFileId: $0.id, episodeId: episode.id) }
             }
+    }
+
+    func isEpisode(_ episodeId: Int?, after other: Int) -> Bool {
+        let order = playableEpisodes.map(\.episodeId)
+        guard let at = order.firstIndex(where: { $0 == episodeId }), let from = order.firstIndex(of: other) else {
+            return false
+        }
+        return at > from
+    }
+
+    func episodeAfter(_ episodeId: Int) -> (mediaFileId: Int, episodeId: Int)? {
+        let playable = playableEpisodes
         guard let index = playable.firstIndex(where: { $0.episodeId == episodeId }) else { return nil }
         return playable.indices.contains(index + 1) ? playable[index + 1] : nil
     }

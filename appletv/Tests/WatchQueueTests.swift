@@ -28,10 +28,9 @@ final class WatchQueueTests: XCTestCase {
                        episode(2))
     }
 
-    func testAPartyIgnoresTheQueue() throws {
+    func testAPartyDecidesAlone() throws {
         let context = SeriesContext(try series(), episodeId: 1)
-        XCTAssertEqual(NextItem.after(mediaId: 7, episodeId: 1, queue: [film], series: context, partyDriven: true),
-                       episode(2))
+        XCTAssertNil(NextItem.after(mediaId: 7, episodeId: 1, queue: [film], series: context, partyDriven: true))
     }
 
     func testTheCurrentTitleAtTheHeadIsPassedOver() {
@@ -52,6 +51,9 @@ final class WatchQueueTests: XCTestCase {
         XCTAssertEqual(queuedFilm?.next, episode(2))
         // An episode of the same series queued further ahead moves the series to it.
         XCTAssertEqual(SeriesContext.starting(try series(), episodeId: 2, queued: true, from: context)?.next, episode(3))
+        // An earlier one leaves it where it was.
+        let atTwo = SeriesContext(try series(), episodeId: 2)
+        XCTAssertEqual(SeriesContext.starting(try series(), episodeId: 1, queued: true, from: atTwo), atTwo)
         // A title that was not queued replaces the context.
         XCTAssertNil(SeriesContext.starting(try media(20, "movie"), episodeId: nil, queued: false, from: context))
     }

@@ -68,7 +68,7 @@ struct PlaylistDetailView: View {
                                   progressPercent: item.progressPercent,
                                   mediaId: item.media.id, episodeId: item.episode?.id, kind: item.media.type,
                                   queueRow: isQueue ? item.itemId : nil, pushesBackdrop: false) {
-                            Task { await play(item) }
+                            Task { await play([item]) }
                         }
                         }
                     }
@@ -94,7 +94,9 @@ struct PlaylistDetailView: View {
 
                 if party.canCreate {
                     Button {
-                        party.openCreate(PartyCreateTarget(name: playlist?.displayName ?? "", playlistId: playlistId))
+                        // A cleared queue comes back under another id.
+                        party.openCreate(PartyCreateTarget(name: playlist?.displayName ?? "",
+                                                           playlistId: isQueue ? queue.playlistId ?? playlistId : playlistId))
                     } label: {
                         Label(tr("party.watch_together"), systemImage: "person.2.fill")
                     }
@@ -142,9 +144,8 @@ struct PlaylistDetailView: View {
     private func playAll() async {
         guard let first = rows.first else { return }
         if first.track != nil { return playTrack(first) }
-        // The queue plays from its head, watched or not.
-        let target = isQueue ? first : rows.first(where: { !$0.watched }) ?? first
-        await play(target)
+        // The queue plays from its head, watched or not, past the rows without a file.
+        await play(isQueue ? rows : [rows.first(where: { !$0.watched }) ?? first])
     }
 
     /// The playlist's tracks as a queue, started at `item`.
@@ -156,13 +157,15 @@ struct PlaylistDetailView: View {
 
     /// Resolve the file id via a fresh GET /media/:id (the item payload has no
     /// `files`) and hand off to the player, exactly like MediaDetailView.
-    private func play(_ item: PlaylistItem) async {
+    private func play(_ candidates: [PlaylistItem]) async {
         guard !resolving else { return }
         resolving = true
         defer { resolving = false }
-        guard let fileId = await queue.fileId(of: item) else {
-            return // ponytail: silent no-op outside the queue, as before
+        for item in candidates {
+            if let fileId = await queue.fileId(of: item) {
+                return onPlay(fileId, item.media.id, item.episode?.id, nil)
+            }
+            NotificationToastService.shared.show(tr("player.next_unavailable"))
         }
-        onPlay(fileId, item.media.id, item.episode?.id, nil)
     }
 }

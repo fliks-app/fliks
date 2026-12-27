@@ -235,6 +235,8 @@ private struct ContinueWatchingRow: View {
 private struct QueueRow: View {
     var onOpen: (Int) -> Void
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
+    @State private var resolving = false
+    @State private var onScreen = false
 
     var body: some View {
         let queue = WatchQueueStore.shared
@@ -244,14 +246,22 @@ private struct QueueRow: View {
                           title: row.media.title, subtitle: row.episodeCode, portrait: false,
                           progressPercent: row.progressPercent, backdropPath: row.media.fanartUrl,
                           mediaId: row.media.id, episodeId: row.episode?.id, queueRow: row.itemId) {
+                    guard !resolving else { return }
+                    resolving = true
                     Task {
-                        guard let fileId = await queue.fileId(of: row) else {
+                        defer { resolving = false }
+                        let fileId = await queue.fileId(of: row)
+                        // The viewer may have opened another page meanwhile.
+                        guard onScreen else { return }
+                        guard let fileId else {
                             return NotificationToastService.shared.show(tr("player.next_unavailable"))
                         }
                         onPlay(fileId, row.media.id, row.episode?.id)
                     }
                 }
             }
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
         }
     }
 }
