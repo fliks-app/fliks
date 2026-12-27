@@ -188,7 +188,7 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
     const cards = el.querySelectorAll<HTMLElement>(':scope > :not([data-spacer])');
     if (cards.length < 2) return;
     this.firstLeft = (el.querySelector<HTMLElement>(':scope > [data-spacer="lead"]') ?? cards[0]).offsetLeft;
-    this.gapPx = parseFloat(getComputedStyle(el).columnGap) || 0;
+    this.gapPx = parseFloat(getComputedStyle(cards[0]).marginInlineEnd) || 0;
     // Averaged: `offsetLeft` rounds to the pixel, and a spacer multiplies the error.
     this.stride.set((cards[cards.length - 1].offsetLeft - cards[0].offsetLeft) / (cards.length - 1));
   }
