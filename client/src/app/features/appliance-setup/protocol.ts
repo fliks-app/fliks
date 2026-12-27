@@ -27,7 +27,6 @@ export interface ApplianceState {
   /** The last command the appliance took. */
   id: number;
   step: 'ready' | 'joining' | 'downloading' | 'starting' | 'checking' | 'approve' | 'done';
-  check: string;
   ethernet: boolean;
   wifi?: string;
   nets: ApplianceNetwork[];

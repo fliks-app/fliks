@@ -55,7 +55,7 @@ describe('ApplianceSetupSession', () => {
     void session.choose('appliance-1');
     await second();
     appliance.dropWrites = 1;
-    await session.send(command, '4821');
+    await session.send(command);
     expect(session.phase()).toBe('working');
     await second();
     expect(appliance.written).toHaveLength(1);
@@ -77,7 +77,7 @@ describe('ApplianceSetupSession', () => {
     const { appliance, auth, session } = setup();
     void session.choose('appliance-1');
     await second();
-    await session.send({ cmd: 'setup', host: true, lang: 'fr', name: 'Salon' }, '4821');
+    await session.send({ cmd: 'setup', host: true, lang: 'fr', name: 'Salon' });
     appliance.state = { ...appliance.state, step: 'downloading', pct: 45, host: true };
     await second();
     expect(session.phase()).toBe('working');
@@ -104,17 +104,15 @@ describe('ApplianceSetupSession', () => {
     expect([session.phase(), session.error(), session.hosted()]).toEqual(['working', null, url]);
   });
 
-  it('asks for the number before an account is opened on a setup it did not start', async () => {
+  it('asks before an account is opened on a setup it did not start', async () => {
     const { appliance, auth, session } = setup();
     appliance.state = { ...appliance.state, id: 9, step: 'approve', code: '012345', url: 'http://10.0.0.5:4848', setup: '305871' };
     void session.choose('appliance-1');
     await second();
     expect(session.phase()).toBe('confirm');
     await session.openAccount('camille', 'a password');
-    await session.approve('0000');
-    expect(session.phase()).toBe('confirm');
     expect(auth.joinServer).not.toHaveBeenCalled();
-    await session.approve('4821');
+    await session.approve();
     expect(session.phase()).toBe('account');
   });
 
@@ -122,11 +120,11 @@ describe('ApplianceSetupSession', () => {
     const { appliance, session } = setup();
     void session.choose('appliance-1');
     await second();
-    await session.send(command, '4821');
+    await session.send(command);
     appliance.state = { ...appliance.state, error: 'wrong_password' };
     await second();
     expect([session.phase(), session.error()]).toEqual(['form', 'wrong_password']);
-    await session.send(command, '4821');
+    await session.send(command);
     appliance.state = { ...appliance.state, step: 'done' };
     await second();
     expect([session.phase(), session.error()]).toEqual(['done', null]);
@@ -142,36 +140,20 @@ describe('ApplianceSetupSession', () => {
     expect(session.phase()).toBe('confirm');
     expect(auth.pairingLookup).not.toHaveBeenCalled();
     auth.pairingLookup.mockRejectedValueOnce(new Error('404'));
-    await session.approve('4821');
+    await session.approve();
     await second();
     expect([session.phase(), session.error()]).toEqual(['confirm', 'approve']);
-    await session.approve('4821');
+    await session.approve();
     expect(auth.pairingApprove).toHaveBeenCalledOnce();
     session.stop();
   });
 
-  it('sends nothing once the number to compare has changed', async () => {
-    const { appliance, auth, session } = setup();
-    void session.choose('appliance-1');
-    await second();
-    appliance.dropWrites = 1;
-    await session.send(command, '4821');
-    appliance.state = { ...appliance.state, check: '0000' };
-    await second();
-    await second();
-    expect([session.phase(), appliance.written]).toEqual(['form', []]);
-    appliance.state = { ...appliance.state, step: 'approve', code: '012345' };
-    await second();
-    expect(session.phase()).toBe('confirm');
-    expect(auth.pairingLookup).not.toHaveBeenCalled();
-    session.stop();
-  });
 
   it('goes back to the form from a refused sign-in', async () => {
     const { appliance, auth, session } = setup();
     void session.choose('appliance-1');
     await second();
-    await session.send(command, '4821');
+    await session.send(command);
     auth.pairingLookup.mockRejectedValueOnce(new Error('404'));
     appliance.state = { ...appliance.state, step: 'approve', code: '012345' };
     await second();
@@ -179,31 +161,18 @@ describe('ApplianceSetupSession', () => {
     session.edit();
     await second();
     expect([session.phase(), session.error()]).toEqual(['form', null]);
-    await session.send(command, '4821');
+    await session.send(command);
     await second();
     expect(appliance.written).toHaveLength(2);
     session.stop();
   });
 
-  it('sends and approves nothing without the number on the TV', async () => {
-    const { appliance, auth, session } = setup();
-    void session.choose('appliance-1');
-    await second();
-    await session.send(command, '1234');
-    await session.send(command);
-    appliance.state = { ...appliance.state, step: 'approve', code: '012345' };
-    await second();
-    await session.approve('1234');
-    expect([appliance.written, session.phase()]).toEqual([[], 'confirm']);
-    expect(auth.pairingLookup).not.toHaveBeenCalled();
-    session.stop();
-  });
 
   it('leaves the appliance to the other phone that sent a command after ours', async () => {
     const { appliance, auth, session } = setup();
     void session.choose('appliance-1');
     await second();
-    await session.send(command, '4821');
+    await session.send(command);
     await second();
     appliance.state = { ...appliance.state, id: 7, step: 'approve', code: '012345' };
     await second();
@@ -257,7 +226,7 @@ describe('ApplianceSetupSession', () => {
     appliance.dropWrites = Infinity;
     void session.choose('appliance-1');
     await second();
-    await session.send(command, '4821');
+    await session.send(command);
     await session.search();
     appliance.dropWrites = 0;
     void session.choose('appliance-2');

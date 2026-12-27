@@ -1,6 +1,6 @@
 <!-- Sidebar pinned from `lg` (desktop and TV): an admin surface wants sections in view; below `lg` a checkbox drives a transient drawer. -->
 <div class="drawer min-h-screen lg:drawer-open">
-  <input id="settings-drawer" type="checkbox" class="drawer-toggle" />
+  <input #toggle id="settings-drawer" type="checkbox" class="drawer-toggle" />
   <div class="drawer-content flex flex-col relative min-w-0">
     <!-- Top bar and its hamburger belong to the transient drawer only: with the
          sidebar pinned they would duplicate its own title and back link. -->
@@ -69,7 +69,7 @@
               }
               @for (item of section.items; track item.id) {
                 <li>
-                  <a [routerLink]="item.route" class="rail-item"
+                  <a [routerLink]="item.route" (click)="toggle.checked = false" class="rail-item"
                      [class.rail-item-active]="item === active()" [attr.aria-current]="item === active() ? 'page' : null">
                     <span class="rail-icon">
                       @if (typeof item.icon === 'string') {

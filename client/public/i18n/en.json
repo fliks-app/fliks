@@ -7898,7 +7898,6 @@
     "done": "“{{name}}” is ready",
     "done_hint": "Continue on the TV.",
     "finish": "Done",
-    "check": "Number shown on the TV",
     "cable": "Connected by cable",
     "wifi_title": "Device Wi-Fi",
     "wifi_hint": "Networks the device sees",

@@ -45,9 +45,6 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
   private readonly picked = signal('');
   /** The network the user picked, else the one the appliance is on. */
   readonly network = computed(() => this.picked() || (this.session.state()?.wifi ?? ''));
-  /** The TV's number as typed: it proves this is the appliance in front of the user. */
-  readonly typed = signal('');
-  readonly checked = computed(() => this.typed() === this.session.state()?.check);
   readonly otherSsid = signal('');
   readonly password = signal('');
   readonly reveal = signal(false);
@@ -81,7 +78,6 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
   );
   readonly complete = computed(
     () =>
-      this.checked() &&
       this.networkReady() &&
       (this.host() || (!!this.user() && !!this.server().trim())) &&
       !!this.name().trim(),
@@ -137,7 +133,7 @@ export class ApplianceSetupComponent implements OnInit, OnDestroy {
               password: this.password() || undefined,
               hidden,
             },
-    }, this.typed());
+    });
   }
 
   pickServer(choice: string): void {

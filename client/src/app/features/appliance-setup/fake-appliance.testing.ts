@@ -7,7 +7,6 @@ export class FakeAppliance implements ApplianceTransport {
     v: VERSION,
     id: 0,
     step: 'ready',
-    check: '4821',
     ethernet: false,
     nets: [
       { ssid: 'Liveappliance-12AB', signal: 82, secure: true },

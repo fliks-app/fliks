@@ -40,8 +40,7 @@ export class ApplianceSetupSession {
   readonly hosted = signal<string | null>(null);
 
   private device: string | null = null;
-  /** `check`: the number the user typed from the TV; only an appliance showing it gets the command. */
-  private command: { id: number; value: string; check?: string; taken?: boolean } | null = null;
+  private command: { id: number; value: string; taken?: boolean } | null = null;
   private nextId = 1 + Math.floor(Math.random() * 0x7fff0000);
   /** "Set up" was pressed here: the code it leads to needs no second confirmation. */
   private confirmed = false;
@@ -123,11 +122,10 @@ export class ApplianceSetupSession {
     }
   }
 
-  /** `typed`: the TV's number, without which no setup leaves the phone. */
-  async send(command: ApplianceCommand, typed?: string): Promise<void> {
-    if (!this.device || (command.cmd === 'setup' && typed !== this.state()?.check)) return;
+  async send(command: ApplianceCommand): Promise<void> {
+    if (!this.device) return;
     const id = this.nextId++;
-    this.command = { id, value: encodeCommand(id, command), check: this.state()?.check };
+    this.command = { id, value: encodeCommand(id, command) };
     this.editing = false;
     this.error.set(null);
     if (command.cmd === 'setup') {
@@ -139,9 +137,9 @@ export class ApplianceSetupSession {
   }
 
   /** The "Sign in" button, when the code was not asked for from this screen. */
-  async approve(typed: string): Promise<void> {
+  async approve(): Promise<void> {
     const state = this.state();
-    if (!state?.code || typed !== state.check) return;
+    if (!state?.code) return;
     if (state.url) {
       this.confirmed = true;
       this.error.set(null);
@@ -191,11 +189,6 @@ export class ApplianceSetupSession {
   private async apply(state: ApplianceState, device: string): Promise<void> {
     if (state.v !== VERSION) return this.lose('version_app');
     this.state.set(state);
-    // Another number, another appliance or a restarted one: the user compares it again.
-    if (this.command && state.check !== this.command.check) {
-      this.command = null;
-      this.confirmed = false;
-    }
     // An error is about the attempt before; one of the sign-in waits for its button.
     if (state.step !== 'ready' && !SIGN_IN_ERRORS.has(this.error())) this.error.set(null);
     if (this.command && state.id !== this.command.id) {
