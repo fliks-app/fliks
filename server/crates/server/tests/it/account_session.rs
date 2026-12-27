@@ -212,7 +212,7 @@ impl Ctx {
 }
 
 /// Every event the stream has queued, by type.
-async fn drain(s: &mut axum::body::BodyDataStream) -> Vec<Value> {
+pub(crate) async fn drain(s: &mut axum::body::BodyDataStream) -> Vec<Value> {
     let mut out = vec![];
     while let Ok(Some(Ok(chunk))) = tokio::time::timeout(Duration::from_millis(200), s.next()).await
     {
@@ -228,7 +228,7 @@ async fn drain(s: &mut axum::body::BodyDataStream) -> Vec<Value> {
     out
 }
 
-fn of<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
+pub(crate) fn of<'a>(events: &'a [Value], kind: &str) -> Vec<&'a Value> {
     events.iter().filter(|e| e["type"] == kind).collect()
 }
 

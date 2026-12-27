@@ -800,6 +800,36 @@ async fn stars_ratings_and_scrobbles_land_on_likes_ratings_and_history(pool: PgP
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_video_queue_does_not_exist_for_a_subsonic_client(pool: PgPool) {
+    let c = ctx(pool).await;
+    let id: i32 = sqlx::query_scalar(
+        r#"INSERT INTO playlists (name, "ownerId", queue)
+           SELECT 'Queue', id, 'video' FROM users WHERE username = 'alice' RETURNING id"#,
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        c.alice("getPlaylists", "").await["playlists"]["playlist"],
+        serde_json::json!([])
+    );
+    for (endpoint, params) in [
+        ("getPlaylist", format!("id=pl-{id}")),
+        (
+            "createPlaylist",
+            format!("playlistId=pl-{id}&songId=tr-100"),
+        ),
+        (
+            "updatePlaylist",
+            format!("playlistId=pl-{id}&songIdToAdd=tr-100"),
+        ),
+        ("deletePlaylist", format!("id=pl-{id}")),
+    ] {
+        assert_eq!(code(&c.alice(endpoint, &params).await), 70, "{endpoint}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn playlists_follow_the_roles_of_the_playlist_spec(pool: PgPool) {
     let c = ctx(pool).await;
     let made = c

@@ -761,7 +761,7 @@ pub async fn heartbeat(
         .then_some(progression)
         .flatten()
         .filter(|_| matches!(family, Family::Text | Family::Image));
-    let saved = watched::record_watch(&st.db, history_user, media, &watch).await?;
+    let saved = watched::record_watch(&st.db, &st.hub, history_user, media, &watch).await?;
     let completed = saved
         .as_ref()
         .is_some_and(|s| s.row["completed"] == json!(true));

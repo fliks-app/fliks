@@ -117,7 +117,7 @@ pub async fn list_for(db: &PgPool, a: &Authed) -> Result<Vec<PlaylistView>, AppE
                   p."ownerId" AS owner_id, p."autoRemoveWatched" AS auto_remove_watched,
                   p."autoDownload" AS auto_download, p."autoPlay" AS auto_play,
                   p.visibility::text AS "visibility!", image_url(p."coverImageUrl") AS cover_image_url,
-                  p.rules AS "rules?: Json<SmartRules>",
+                  p.rules AS "rules?: Json<SmartRules>", p.queue,
                   x.role AS "role!", x.saved AS "saved!"
            FROM (
              SELECT id, 'owner' AS role, false AS saved, 1 AS prec FROM playlists WHERE "ownerId" = $1
@@ -160,6 +160,7 @@ pub async fn list_for(db: &PgPool, a: &Authed) -> Result<Vec<PlaylistView>, AppE
                 visibility: r.visibility,
                 cover_image_url: r.cover_image_url,
                 rules: r.rules,
+                queue: r.queue,
             };
             (p, role, r.saved)
         })
@@ -202,7 +203,7 @@ pub async fn visible_for_owner(
                   "autoRemoveWatched" AS auto_remove_watched, "autoDownload" AS auto_download,
                   "autoPlay" AS auto_play, visibility::text AS "visibility!",
                   image_url("coverImageUrl") AS cover_image_url,
-                  rules AS "rules?: Json<SmartRules>"
+                  rules AS "rules?: Json<SmartRules>", queue
            FROM playlists WHERE "ownerId" = $1 AND visibility::text = ANY($2)"#,
         owner,
         visibilities as &[&str]

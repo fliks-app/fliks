@@ -5517,6 +5517,7 @@
         ],
         "operationId": "create",
         "responses": {
+          "200": {},
           "201": {}
         }
       }

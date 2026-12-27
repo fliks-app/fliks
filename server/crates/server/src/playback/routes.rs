@@ -390,6 +390,7 @@ pub async fn toggle_watched(
     let vis = visibility(&st.db, &a).await?;
     let saved = watched::toggle_watched(
         &st.db,
+        &st.hub,
         a.user.id,
         media,
         body.media_file_id,
@@ -408,7 +409,7 @@ pub async fn toggle_series_watched(
     PathParams(media): PathParams<i32>,
     ValidJson(body): ValidJson<WatchedBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    watched::toggle_series_watched(&st.db, a.user.id, media, body.on()).await?;
+    watched::toggle_series_watched(&st.db, &st.hub, a.user.id, media, body.on()).await?;
     Ok((StatusCode::CREATED, Json(json!({"watched": body.on()}))))
 }
 
@@ -428,6 +429,6 @@ pub async fn toggle_season_watched(
     {
         return Err(AppError::not_found("not_found"));
     }
-    watched::toggle_season_watched(&st.db, a.user.id, media, season, body.on()).await?;
+    watched::toggle_season_watched(&st.db, &st.hub, a.user.id, media, season, body.on()).await?;
     Ok((StatusCode::CREATED, Json(json!({"watched": body.on()}))))
 }

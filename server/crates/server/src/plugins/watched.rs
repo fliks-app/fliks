@@ -237,7 +237,7 @@ pub async fn set(
     let source = format!("plugin:{plugin}");
     let mut changed = false;
     for item in resolve(&st.db, &play, &vis).await? {
-        changed |= crate::playback::complete_synced(&st.db, user, item, at, &source)
+        changed |= crate::playback::complete_synced(&st.db, &st.hub, user, item, at, &source)
             .await
             .map_err(db_err)?;
     }
