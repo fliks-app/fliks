@@ -231,6 +231,7 @@ export class CastPlaybackTarget implements PlaybackOutput {
     // The receiver must keep a stream for the party to drive: stopping leaves the cast instead.
     if (this.party.drives()) return this.disconnect();
     this.cp.stop();
+    this.queue.playerClosed();
   }
 
   /** Leave the device. Ends the Cast session, which stops the receiver with it. */

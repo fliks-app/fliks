@@ -279,12 +279,59 @@ describe('PlaybackQueueService with the account queue', () => {
     const { queue, rows, remove } = setup();
     const row = queued(1, 4);
     rows.set([row]);
+    queue.itemStarts({ mediaId: 4 }, null);
     queue.leaving({ mediaId: 2 })(true);
     const failed = queue.leaving({ mediaId: 4 });
     expect(queue.upNext()).toBeNull();
     failed(false);
-    expect(queue.upNext()?.mediaId).toBe(4);
+    queue.itemStarts({ mediaId: 8 }, null);
+    expect(queue.waiting().map((r) => r.mediaId)).toEqual([4]);
     queue.leaving({ mediaId: 4 })(true);
     expect([queue.upNext(), remove.mock.calls]).toEqual([null, [[row, { silent: true }]]]);
+  });
+
+  it('hides a row the server says has no file, not one it did not answer for', async () => {
+    const { queue, rows, media } = setup();
+    queue.itemStarts(episode(10), series);
+    rows.set([queued(1, 4)]);
+    media.getOne.mockRejectedValueOnce({ status: 500 });
+    await queue.nextPlayable();
+    expect(queue.upNext()?.mediaId).toBe(4);
+    media.getOne.mockRejectedValueOnce({ status: 404 });
+    await queue.nextPlayable();
+    expect(queue.upNext()?.episodeId).toBe(11);
+  });
+
+  it('moves a playlist past the next row once the queue has played it', () => {
+    const { queue, rows } = setup();
+    queue.start([{ mediaId: 2, title: 'a' }, { mediaId: 6, title: 'b' }, { mediaId: 7, title: 'c' }], 0, playlist);
+    queue.itemStarts({ mediaId: 2 }, null);
+    rows.set([queued(1, 6)]);
+    queue.open({ mediaId: 6 });
+    queue.itemStarts({ mediaId: 6 }, null);
+    rows.set([]);
+    queue.open({ mediaId: 6 });
+    queue.itemStarts({ mediaId: 6 }, null);
+    expect(queue.upNext()?.mediaId).toBe(7);
+  });
+
+  it('keeps a row left for another title listed, without chaining back to it until the player closes', () => {
+    const { queue, rows } = setup();
+    rows.set([queued(1, 4)]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    queue.itemStarts({ mediaId: 8 }, null);
+    expect([queue.upNext(), queue.waiting().map((r) => r.mediaId)]).toEqual([null, [4]]);
+    queue.playerClosed();
+    expect(queue.upNext()?.mediaId).toBe(4);
+  });
+
+  it('does not put a skipped row back once another title took over', () => {
+    const { queue, rows } = setup();
+    rows.set([queued(1, 4)]);
+    queue.itemStarts({ mediaId: 4 }, null);
+    const settle = queue.leaving({ mediaId: 4 });
+    queue.itemStarts({ mediaId: 8 }, null);
+    settle(false);
+    expect(queue.waiting()).toEqual([]);
   });
 });

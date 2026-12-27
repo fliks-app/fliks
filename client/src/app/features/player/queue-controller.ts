@@ -160,7 +160,8 @@ export class QueueController {
       if (next === 'superseded') return;
       if (!next) {
         // With autoplay off for what is left, the viewer stays.
-        if (auto && (this.queue.autoplayNext() || !this.upNext())) this.host.close();
+        // The credits countdown leaves a title still playing alone.
+        if (auto && this.state.ended() && (this.queue.autoplayNext() || !this.upNext())) this.host.close();
         return;
       }
       const settle = this.queue.leaving(outgoing);
@@ -218,7 +219,7 @@ export class QueueController {
       // Another item took over while the file was looked up.
       if (this.queue.playing() !== playing) return;
       if (mediaFileId == null) {
-        if (item.queueRow != null) this.queue.hide(item.queueRow);
+        if (item.queueRow != null && mediaFileId === null) this.queue.hide(item.queueRow);
         this.toast.error(this.translate.instant('player.next_unavailable'));
         return;
       }
