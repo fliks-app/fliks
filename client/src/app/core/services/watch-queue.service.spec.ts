@@ -38,6 +38,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
   const playRow = vi.fn();
   const connected = signal(false);
   const resume$ = new Subject<void>();
+  const stopped = new Subject<void>();
   const user = signal<{ id: number } | null>({ id: 1 });
   const online = signal(true);
   TestBed.configureTestingModule({
@@ -47,7 +48,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       { provide: NetworkService, useValue: { isOnline: online } },
       { provide: RemoteService, useValue: { observedTarget: signal(over.owner ? { ownerUsername: over.owner } : null) } },
       { provide: ServerVersionService, useValue: { supports: () => over.supported ?? true } },
-      { provide: SseService, useValue: { on: () => events, connected } },
+      { provide: SseService, useValue: { on: () => events, connected, stopped } },
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
@@ -58,7 +59,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
   });
   const queue = TestBed.inject(WatchQueueService);
   TestBed.tick();
-  return { queue, api, events, toast, playRow, connected, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
+  return { queue, api, events, toast, playRow, connected, stopped, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
 }
 
 describe('WatchQueueService', () => {
@@ -151,6 +152,32 @@ describe('WatchQueueService', () => {
     user.set({ id: 2 });
     TestBed.tick();
     await vi.waitFor(() => expect(queue.rows()).toHaveLength(1));
+  });
+
+  it('publishes a new list when a reorder fails, so the page drops its own order', async () => {
+    const { queue, api } = setup();
+    await queue.add({ mediaId: 3 });
+    const before = queue.rows();
+    api.items.mockRejectedValue(new Error('offline'));
+    (api as Record<string, unknown>)['reorder'] = vi.fn(async () => Promise.reject(new Error('offline')));
+    await queue.reorder([100]);
+    expect(queue.rows()).not.toBe(before);
+    expect(queue.rows()).toEqual(before);
+  });
+
+  it('rereads the rows when a playback stops, for their progress', async () => {
+    const { queue, api, stopped } = setup();
+    await queue.add({ mediaId: 3 });
+    const reads = api.items.mock.calls.length;
+    stopped.next();
+    await vi.waitFor(() => expect(api.items).toHaveBeenCalledTimes(reads + 1));
+  });
+
+  it('paints from the cache before the stream is up, and asks the network once it is', async () => {
+    const { api, connected } = setup();
+    await vi.waitFor(() => expect(api.list).toHaveBeenCalledWith({ known: true }));
+    connected.set(true);
+    await vi.waitFor(() => expect(api.list).toHaveBeenLastCalledWith({ force: true }));
   });
 
   it('is not offered offline', () => {

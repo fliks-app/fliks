@@ -6391,6 +6391,7 @@
   },
   "optimize": {
     "queue": {
+      "clear_confirm": "Limpar a fila?",
       "title": "Fila de otimização",
       "subtitle": "Trabalhos em curso e em espera, falhas e o que as otimizações pouparam.",
       "settings": "Definições",

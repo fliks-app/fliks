@@ -234,8 +234,8 @@
 
       @case ('queue') {
         @if (watchQueue.rows().length) {
-          <app-horizontal-scroller [title]="'queue.title' | translate" [titleLink]="'/playlists/' + watchQueue.playlist()?.id">
-            @for (row of watchQueue.rows(); track row.itemId) {
+          <app-horizontal-scroller [title]="'queue.title' | translate" [titleLink]="'/playlists/' + watchQueue.playlist()?.id" [items]="watchQueue.rows()" [trackBy]="queueKey">
+            <ng-template let-row>
               <app-media-card [aspect]="'landscape'"
                 [attr.data-home-focus]="'queue:' + row.itemId"
                 [imageUrl]="row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl"
@@ -252,7 +252,7 @@
                 [clickIntent]="'play'"
                 (clicked)="playQueueRow(row)"
               />
-            }
+            </ng-template>
           </app-horizontal-scroller>
         }
       }

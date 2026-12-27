@@ -136,7 +136,13 @@ export class PlaylistDetailComponent implements HeroPage {
   private readonly membersDialog = viewChild<string, ElementRef<HTMLDialogElement>>('membersDialog', { read: ElementRef });
 
   readonly loading = signal(true);
-  readonly playlist = signal<Playlist | null>(null);
+  private readonly queuePage = signal(false);
+  private readonly storeQueue = computed(() => (this.queuePage() ? this.watchQueue.playlist() : null));
+  /** The queue's page follows the store: a clear elsewhere and the next add give it a new id. */
+  readonly playlist = linkedSignal<Playlist | null, Playlist | null>({
+    source: () => this.storeQueue(),
+    computation: (queue, prev) => queue ?? prev?.value ?? null,
+  });
   /** The account's queue: rows come from its store, and it plays, reorders and clears through it. */
   readonly isQueue = computed(() => !!this.playlist()?.queue);
   private readonly queueRows = computed(() => (this.isQueue() ? this.watchQueue.rows() : null));
@@ -504,10 +510,12 @@ export class PlaylistDetailComponent implements HeroPage {
   private async load(id: number): Promise<void> {
     this.loading.set(true);
     try {
-      const [playlist, items] = await Promise.all([this.api.get(id), this.api.items(id)]);
+      // The store already holds the known queue's rows: don't read them a second time.
+      const [playlist, items] = await Promise.all([this.api.get(id), this.watchQueue.playlist()?.id === id ? null : this.api.items(id)]);
+      this.queuePage.set(!!playlist.queue);
       this.playlist.set(playlist);
       if (playlist.queue) await this.watchQueue.refresh();
-      else this.items.set(items);
+      else this.items.set(items ?? []);
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
     } finally {
@@ -710,7 +718,7 @@ export class PlaylistDetailComponent implements HeroPage {
   async clearQueue(): Promise<void> {
     const confirmed = await this.confirmation.confirm({
       title: this.translate.instant('queue.clear'),
-      message: this.translate.instant('playlists.delete_confirm', { name: this.title() }),
+      message: this.translate.instant('queue.clear_confirm'),
       confirmLabel: this.translate.instant('queue.clear'),
       variant: 'danger',
     });

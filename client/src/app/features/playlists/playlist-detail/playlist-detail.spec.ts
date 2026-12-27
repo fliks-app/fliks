@@ -69,6 +69,12 @@ describe('PlaylistDetailComponent in queue mode', () => {
     expect(page.items().map((i) => i.itemId)).toEqual([2]);
   });
 
+  it('follows the queue the next add makes after a clear elsewhere', async () => {
+    const { page, watchQueue } = await setup();
+    watchQueue.playlist.set({ ...QUEUE, id: 9 });
+    expect(page.playlist()?.id).toBe(9);
+  });
+
   it('plays a row on its own, the head for Play', async () => {
     const { page, mediaStart } = await setup();
     page.playFrom(ROWS[2] as any);

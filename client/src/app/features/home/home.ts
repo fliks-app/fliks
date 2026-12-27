@@ -750,6 +750,8 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     void this.mediaStart.start({ id: item.mediaId, type: 'movie' });
   }
 
+  protected readonly queueKey = (row: PlaylistItem) => row.itemId;
+
   playQueueRow(row: PlaylistItem): void {
     void this.mediaStart.playRow(row);
   }
