@@ -7,6 +7,9 @@
       @if (nextUp(); as next) {
         <a class="btn btn-primary btn-sm" [routerLink]="next">{{ 'books_people.continue' | translate }}</a>
       }
+      @for (a of addActions(); track a.labelKey) {
+        <button type="button" class="btn btn-outline btn-sm" (click)="a.run()">{{ a.labelKey! | translate }}</button>
+      }
       @if (canOptimize()) {
         <button type="button" class="btn btn-outline btn-sm" (click)="optimize()">
           {{ 'optimize.action.menu' | translate }}
