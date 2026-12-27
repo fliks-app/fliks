@@ -172,10 +172,12 @@ export class WatchQueueService {
 
   /** Play on the "added" toast, unless a video already plays or a TV remote would have to reach it. */
   private playAction(): ToastAction[] {
-    if (this.tv.isTv() || this.injector.get(PlaybackSession).output()?.snapshot()) return [];
+    const session = this.injector.get(PlaybackSession);
+    if (this.tv.isTv() || session.videoUp()) return [];
     const run = () => {
+      // A video may have started since the toast appeared.
       const head = this._rows()[0];
-      if (head) void this.injector.get(MediaStartService).playRow(head);
+      if (head && !session.videoUp()) void this.injector.get(MediaStartService).playRow(head);
     };
     return [{ label: this.translate.instant('player.play'), run }];
   }

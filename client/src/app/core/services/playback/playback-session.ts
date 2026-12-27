@@ -226,6 +226,13 @@ export class PlaybackSession {
     return this.isLocal() ? this.local()?.snapshot()?.item.fileId : undefined;
   }
 
+  /** A video is up: on this device's output, or on the device holding the account's session. */
+  videoUp(): boolean {
+    if (this.output()?.snapshot()) return true;
+    const s = this.sync().session();
+    return !!s && !!this.sync().observableOwner() && !this.sync().isAudio(s);
+  }
+
   /** The party sync registers how it takes commands; the disposer only clears its own registration. */
   setPartyRouter(router: PartyRouter): () => void {
     this.partyRouter.set(router);
