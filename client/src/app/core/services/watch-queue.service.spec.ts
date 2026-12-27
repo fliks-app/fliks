@@ -52,7 +52,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
-      { provide: PlaybackSession, useValue: { videoUp: () => !!over.playing } },
+      { provide: PlaybackSession, useValue: { videoPlaying: () => !!over.playing } },
       { provide: MediaStartService, useValue: { playRow } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
