@@ -60,7 +60,9 @@ export class CollectionDetailComponent {
   );
 
   private readonly collectionActions = injectCollectionActions();
-  readonly addActions = computed(() => (this.videoIds().length ? this.collectionActions(this.id) : []));
+  // A collection add takes films only.
+  private readonly hasFilm = computed(() => this.detail()?.entries.some((e) => e.media.type === 'movie') ?? false);
+  readonly addActions = computed(() => (this.hasFilm() ? this.collectionActions(this.id) : []));
 
   readonly canOptimize = computed(() => this.auth.hasPermission('settings.access') && this.videoIds().length > 0);
 

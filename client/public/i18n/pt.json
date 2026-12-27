@@ -2549,7 +2549,8 @@
     "remove_series_confirm": "Remover os {{count}} episódios de «{{title}}» da lista?",
     "episodes_count": "{{count}} episódios",
     "added_toast": "Adicionado à lista",
-    "created_and_added_toast": "Lista criada e título adicionado"
+    "created_and_added_toast": "Lista criada e título adicionado",
+    "already_toast": "Já está na lista"
   },
   "downloads": {
     "title": "Transferências",
@@ -7991,6 +7992,7 @@
     "title": "Fila",
     "remove": "Remover da fila",
     "clear": "Limpar a fila",
-    "clear_confirm": "Limpar a fila?"
+    "clear_confirm": "Limpar a fila?",
+    "nothing": "Nada para reproduzir"
   }
 }
