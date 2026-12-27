@@ -105,12 +105,20 @@ export interface CreatePlaylistBody {
 
 export type UpdatePlaylistBody = Partial<CreatePlaylistBody>;
 
-/** Scope of an add: a movie/series (`mediaId`), a single `episodeId`, or a
+export interface AddItemResult {
+  added: number;
+  /** Titles with a file, duplicates included; absent from a server older than the field. */
+  playable?: number;
+}
+
+/** Scope of an add: a movie/series (`mediaId`), a single `episodeId`, a whole `collectionId`, or a
  *  whole `seasonId`. Season/series expand to episodes server-side. */
 export interface AddToPlaylistBody {
   mediaId?: number;
   episodeId?: number;
   seasonId?: number;
+  /** A collection's films, in its order. */
+  collectionId?: number;
   /** A track of an album. */
   itemId?: number;
 }
@@ -161,7 +169,7 @@ export class PlaylistsApiService {
 
   addItem(id: number, body: AddToPlaylistBody, context?: HttpContext) {
     return firstValueFrom(
-      this.http.post<{ added: number }>(`/api/playlists/${id}/items`, body, { context }),
+      this.http.post<AddItemResult>(`/api/playlists/${id}/items`, body, { context }),
     );
   }
 

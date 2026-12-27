@@ -2549,7 +2549,8 @@
     "remove_series_confirm": "Retirer les {{count}} épisodes de « {{title}} » de la liste ?",
     "episodes_count": "{{count}} épisodes",
     "added_toast": "Ajouté à la liste",
-    "created_and_added_toast": "Liste créée et titre ajouté"
+    "created_and_added_toast": "Liste créée et titre ajouté",
+    "already_toast": "Déjà dans la liste"
   },
   "downloads": {
     "title": "Téléchargements",
@@ -7990,6 +7991,7 @@
     "title": "File d'attente",
     "remove": "Retirer de la file",
     "clear": "Vider la file",
-    "clear_confirm": "Vider la file d'attente ?"
+    "clear_confirm": "Vider la file d'attente ?",
+    "nothing": "Rien à lire"
   }
 }

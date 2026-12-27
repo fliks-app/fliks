@@ -26,6 +26,8 @@ import { NavbarService } from '../../core/services/navbar.service';
 import { CachingReuseStrategy } from '../../core/services/route-reuse.strategy';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { AppResumeService } from '../../core/services/app-resume.service';
+import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
+import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 
 const OWN_KEY = 'library-route::name=films';
@@ -154,6 +156,8 @@ function createHarness(remembered?: number) {
       },
       { provide: AppResumeService, useValue: { resume$: EMPTY } },
       { provide: MediaStartService, useValue: { resume: vi.fn() } },
+      { provide: WatchQueueService, useValue: { offered: () => false } },
+      { provide: AddToPlaylistService, useValue: { open: vi.fn() } },
       { provide: ServerVersionService, useValue: { supports: () => serverHasFeatured() } },
     ],
   });

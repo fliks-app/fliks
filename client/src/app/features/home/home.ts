@@ -405,7 +405,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     }
   }
 
-  protected mediaLike(m: { id: number; type: MediaType; title: string; posterUrl: string | null; fanartUrl: string | null }): LikedItem {
+  protected mediaLike(m: { id: number; type: MediaType; title: string; posterUrl: string | null; fanartUrl: string | null; available?: boolean; files?: unknown[] }): LikedItem {
     return {
       mediaId: m.id,
       mediaType: m.type,
@@ -416,13 +416,14 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       episodeId: null,
       label: null,
       stillUrl: null,
+      available: m.available ?? !!m.files?.length,
     };
   }
 
   protected continueWatchingLike(item: ContinueWatchingItem): LikedItem {
     const { mediaId: id, mediaType: type, mediaTitle: title, posterUrl, fanartUrl } = item;
     return {
-      ...this.mediaLike({ id, type, title, posterUrl, fanartUrl }),
+      ...this.mediaLike({ id, type, title, posterUrl, fanartUrl, available: true }),
       episodeId: item.episodeId,
       label: item.episodeLabel,
       stillUrl: item.stillUrl,
@@ -430,7 +431,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   }
 
   protected calendarLike(entry: CalendarEntry): LikedItem {
-    return this.mediaLike({ ...entry, id: entry.mediaId });
+    return this.mediaLike({ ...entry, id: entry.mediaId, available: entry.hasFile });
   }
 
   /** Cards actually rendered by each zone, for the layout snapshot. */

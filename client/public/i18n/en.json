@@ -2549,7 +2549,8 @@
     "remove_series_confirm": "Remove the {{count}} episodes of \"{{title}}\" from the playlist?",
     "episodes_count": "{{count}} episodes",
     "added_toast": "Added to the playlist",
-    "created_and_added_toast": "Playlist created and title added"
+    "created_and_added_toast": "Playlist created and title added",
+    "already_toast": "Already in the playlist"
   },
   "downloads": {
     "title": "Downloads",
@@ -7990,6 +7991,7 @@
     "title": "Queue",
     "remove": "Remove from queue",
     "clear": "Clear queue",
-    "clear_confirm": "Clear the queue?"
+    "clear_confirm": "Clear the queue?",
+    "nothing": "Nothing to play"
   }
 }

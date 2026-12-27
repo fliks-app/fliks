@@ -100,6 +100,13 @@ describe('WatchQueueService', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it('says there is nothing to play when no added title has a file', async () => {
+    const { queue, api, toast } = setup();
+    api.addItem.mockResolvedValueOnce({ added: 0, playable: 0 } as any);
+    await queue.add({ collectionId: 1 });
+    expect(toast.info.mock.calls).toEqual([['queue.nothing']]);
+  });
+
   it('refetches on an event for the queue or for an id it does not know, not for another playlist', async () => {
     const { queue, api, events, setLists } = setup();
     await vi.waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
