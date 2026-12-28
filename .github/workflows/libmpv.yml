@@ -49,14 +49,19 @@ jobs:
         with: { name: macos, path: dist }
 
   windows:
-    runs-on: windows-2025
+    strategy:
+      matrix:
+        include:
+          - { runner: windows-2025, msystem: ucrt64, arch: x86_64, lock: MPV_WINDOWS_X86_64 }
+          - { runner: windows-11-arm, msystem: clangarm64, arch: arm64, lock: MPV_WINDOWS_ARM64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
-          msystem: ucrt64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: git
           pacboy: >-
@@ -68,10 +73,10 @@ jobs:
         run: |
           mkdir dist && (cd desktop/native/vendor && 7z a -mx=9 ../../../dist/win.7z . >/dev/null)
           sha=$(sha256sum dist/win.7z | cut -d' ' -f1)
-          mv dist/win.7z "dist/mpv-windows-x86_64-${sha:0:8}.7z"
-          echo "MPV_WINDOWS_X86_64=$sha" > dist/windows.lock
+          mv dist/win.7z "dist/mpv-windows-${{ matrix.arch }}-${sha:0:8}.7z"
+          echo "${{ matrix.lock }}=$sha" > "dist/windows-${{ matrix.arch }}.lock"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: windows, path: dist }
+        with: { name: 'windows-${{ matrix.arch }}', path: dist }
 
   publish:
     needs: [linux, macos, windows]
@@ -90,4 +95,4 @@ jobs:
           gh release view libmpv >/dev/null 2>&1 || gh release create libmpv --prerelease --latest=false \
             --title "libmpv builds" --notes "mpv builds of the desktop app, pinned by desktop/libmpv.lock."
           gh release upload libmpv --clobber $(ls dist/* | grep -v '\.lock$')
-          { echo '```'; cat dist/linux.lock dist/macos.lock dist/windows.lock; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat dist/linux.lock dist/macos.lock dist/windows-*.lock; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
