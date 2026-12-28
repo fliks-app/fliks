@@ -73,7 +73,7 @@ jobs:
               desktop/release/setup/*-Setup.exe
           - os: windows-11-arm
             label: exe-arm64
-            dist_script: dist:win
+            dist_script: dist:win:arm64
             arch: arm64
             channel: win-arm64
             unpacked: win-arm64-unpacked
@@ -323,7 +323,6 @@ jobs:
             version=${version%%-*}
             extra=(-c.mas.bundleVersion="$(git rev-list --count HEAD)")
           fi
-          [[ "${{ matrix.arch }}" == arm64 ]] && extra+=(--arm64)
           # release-please marks a suffixed version as a pre-release; electron-builder skips a type mismatch.
           [[ "$version" == *-* ]] && type=prerelease || type=release
           npm run ${{ matrix.dist_script }} -- --publish "$publish" -c.extraMetadata.version="$version" -c.publish.releaseType="$type" \
