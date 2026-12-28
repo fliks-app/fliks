@@ -101,8 +101,10 @@ if (Test-Path (Join-Path $pgsql 'bin\postgres.exe')) {
 # bundling the runtime beside each exe makes it load the correct version.
 $vcDlls = @(
     'MSVCP140.dll', 'MSVCP140_1.dll', 'MSVCP140_2.dll', 'MSVCP140_atomic_wait.dll',
-    'VCRUNTIME140.dll', 'VCRUNTIME140_1.dll', 'CONCRT140.dll'
+    'VCRUNTIME140.dll', 'CONCRT140.dll'
 )
+# x64 only: ARM64 binaries never import it, and ARM64 Windows ships just the x64 one.
+if (-not $arm) { $vcDlls += 'VCRUNTIME140_1.dll' }
 foreach ($dll in $vcDlls) {
     $src = Join-Path $env:SystemRoot "System32\$dll"
     $dst = Join-Path $pgsql "bin\$dll"
