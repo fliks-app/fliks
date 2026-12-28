@@ -281,8 +281,8 @@ export class PlaybackSession {
 
   /** The viewer ends what plays on `o`; a move to another device leaves it through {@link leave}. */
   end(o: PlaybackOutput): void {
-    // Ending a Cast is closing its player: nothing left there comes back.
-    if (o === this.injector.get(CastPlaybackTarget)) this.injector.get(PlaybackQueueService).playerClosed();
+    // An open player takes the title back with its context; with none, the Cast was the playback.
+    if (o === this.injector.get(CastPlaybackTarget) && !this.local()) this.injector.get(PlaybackQueueService).playerClosed();
     o.disconnect();
   }
 

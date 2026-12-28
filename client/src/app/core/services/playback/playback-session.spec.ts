@@ -1115,16 +1115,27 @@ describe('PlaybackSession', () => {
       expect(session.videoPlaying()).toBe(false);
     });
 
-    it('forgets the queue context when the viewer ends a Cast, not when playback moves off it', async () => {
+    it('keeps the series when a Cast is disconnected over an open player, and forgets it with none', () => {
+      TestBed.overrideProvider(WatchQueueService, { useValue: { rows: signal([]) } });
       const { session, cast, local } = setup();
-      const closed = vi.spyOn(TestBed.inject(PlaybackQueueService), 'playerClosed');
-      session.attachLocal(local);
+      const queue = TestBed.inject(PlaybackQueueService);
+      const series = {
+        id: 1,
+        type: 'series',
+        title: 'T',
+        seasons: [{ seasonNumber: 1, episodes: [{ id: 10, episodeNumber: 1 }, { id: 11, episodeNumber: 2 }] }],
+        files: [{ id: 5, episodeId: 10 }, { id: 6, episodeId: 11 }],
+      } as never;
+      const detach = session.attachLocal(local);
+      queue.itemStarts({ mediaId: 1, episodeId: 10 }, series);
       cast.isConnected.set(true);
-      await session.moveTo('local');
-      expect(closed).not.toHaveBeenCalled();
+      session.end(session.output()!);
+      cast.isConnected.set(false);
+      expect(queue.upNext()?.episodeId).toBe(11);
+      detach();
       cast.isConnected.set(true);
-      session.stop();
-      expect(closed).toHaveBeenCalledOnce();
+      session.end(session.output()!);
+      expect(queue.active()).toBe(false);
     });
 
     it('ignores an open audio player', () => {
