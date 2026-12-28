@@ -40,21 +40,6 @@ describe('ApplianceSetupComponent', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('enables "Set up" only with the number shown on the TV', async () => {
-    const { appliance, fixture, page, root, press } = await open();
-    await press('appliance_setup.configure');
-    page.pickNetwork('Café');
-    fixture.detectChanges();
-    const submit = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
-    expect(submit().disabled).toBe(true);
-    page.typed.set('1234');
-    await second();
-    expect(submit().disabled).toBe(true);
-    page.typed.set('4821');
-    await second();
-    expect(submit().disabled).toBe(false);
-    expect(appliance.written).toEqual([]);
-  });
 
   it('offers the appliance as the server only when it can be one', async () => {
     for (const host of [false, true]) {
@@ -65,7 +50,6 @@ describe('ApplianceSetupComponent', () => {
       fixture.detectChanges();
       expect(root.querySelector('option[value=host]') !== null).toBe(host);
       page.pickServer('host');
-      page.typed.set('4821');
       page.submit();
       expect(appliance.written[0]['host']).toBe(host || undefined);
       expect(appliance.written[0]['server']).toBe(host ? undefined : 'https://fliks.example.org');
@@ -78,7 +62,6 @@ describe('ApplianceSetupComponent', () => {
       const { fixture, page, press } = await open(false, host);
       await press('appliance_setup.configure');
       page.pickNetwork('Café');
-      page.typed.set('4821');
       fixture.detectChanges();
       expect(page.complete()).toBe(host);
     }
@@ -96,7 +79,6 @@ describe('ApplianceSetupComponent', () => {
     await press('appliance_setup.configure');
     page.pickNetwork('Liveappliance-12AB');
     page.password.set('wrong');
-    page.typed.set('4821');
     page.submit();
     appliance.state = { ...appliance.state, wifi: 'Café', error: 'wrong_password' };
     await second();

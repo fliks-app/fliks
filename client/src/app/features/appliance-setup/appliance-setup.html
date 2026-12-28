@@ -76,9 +76,13 @@
       </div>
     }
     @case ('connecting') {
-      <div class="flex items-center gap-3" role="status">
-        <span class="loading loading-spinner"></span>
-        <p>{{ 'appliance_setup.connecting' | translate }}</p>
+      <div class="flex flex-col items-center gap-4 text-center py-6">
+        <img src="fliks-box.svg" alt="" class="w-full max-w-xs" />
+        <p class="text-lg font-semibold">{{ session.chosen()?.name }}</p>
+        <p class="flex items-center gap-3 text-base-content/60" role="status">
+          <span class="loading loading-spinner loading-sm"></span>
+          {{ 'appliance_setup.connecting' | translate }}
+        </p>
       </div>
     }
     @case ('lost') {
@@ -180,7 +184,6 @@
                 {{ 'appliance_setup.account' | translate: { name: user()?.username } }}
               </p>
             }
-            <app-input-field inputmode="numeric" [(value)]="typed" [label]="'appliance_setup.check' | translate" />
             <button type="submit" class="btn btn-primary" [disabled]="!complete()">
               {{ 'appliance_setup.submit' | translate }}
             </button>
@@ -206,8 +209,7 @@
       <p class="text-sm text-base-content/60">{{ 'appliance_setup.stay_close' | translate }}</p>
     }
     @case ('confirm') {
-      <app-input-field inputmode="numeric" [(value)]="typed" [label]="'appliance_setup.check' | translate" />
-      <button type="button" class="btn btn-primary" [disabled]="!checked()" (click)="session.approve(typed())">
+      <button type="button" class="btn btn-primary" (click)="session.approve()">
         {{ 'appliance_setup.sign_in' | translate }}
       </button>
       <button type="button" class="btn btn-ghost" (click)="session.edit()">

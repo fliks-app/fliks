@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { BleClient } from '@capacitor-community/bluetooth-le';
+import { PairingWindow } from '../../core/plugins/pairing-window.plugin';
 import { COMMAND, SERVICE, STATE } from './protocol';
 import type { NearbyAppliance, ApplianceTransport } from './appliance-transport';
 
@@ -19,7 +21,8 @@ export class BleTransport implements ApplianceTransport {
     return BleClient.stopLEScan();
   }
 
-  connect(id: string): Promise<void> {
+  async connect(id: string): Promise<void> {
+    if (Capacitor.getPlatform() === 'android') await PairingWindow.allow();
     return BleClient.connect(id, undefined, { timeout: TIMEOUT });
   }
 
