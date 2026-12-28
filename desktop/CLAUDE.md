@@ -140,7 +140,8 @@ GPL/nonfree FFmpeg; `verify-minos-mac.sh` rejects a Mach-O that needs a newer ma
 `mac.minimumSystemVersion`.
 
 **Windows**: `native/vendor/mpv.exe` and its DLLs, built by `scripts/build-mpv-windows.sh` in an
-MSYS2 UCRT64 shell (CI only).
+MSYS2 UCRT64 (x64) or CLANGARM64 (ARM64) shell. Each architecture has its lock line, its CI leg
+and its Velopack channel (`win`, `win-arm64`); ARM64 packages with `npm run dist:win:arm64`.
 
 ## Build
 
@@ -161,8 +162,8 @@ compound command (a bare `cd` between tool calls can prompt for permission).
    ```
    Output: `native/build/Release/fliks_compositor.node` (Linux) or
    `fliks_player_mac.node` (macOS).
-   Windows builds `fliks_smtc_win.node` (System Media Transport Controls, C++/WinRT; CI only, no
-   Windows machine here) the same way with `--arch=x64`; its `binding.gyp` target is `OS=='win'`.
+   Windows builds `fliks_smtc_win.node` (System Media Transport Controls, C++/WinRT) the same way
+   with `--arch=x64` or `--arch=arm64`; its `binding.gyp` target is `OS=='win'`.
 
 2. **Main + preload bundle** (after editing `src/main/**` or `src/preload/**`):
    ```bash

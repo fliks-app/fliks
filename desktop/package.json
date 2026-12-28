@@ -19,7 +19,8 @@
     "dist:linux": "electron-builder --linux AppImage deb",
     "dist:mac": "electron-builder --mac dmg zip",
     "dist:mas": "electron-builder --mac mas --arm64",
-    "dist:win": "electron-builder --win dir"
+    "dist:win": "electron-builder --win dir",
+    "dist:win:arm64": "electron-builder --win dir --arm64 \"-c.win.files=!node_modules/velopack/lib/native/*_{osx,linux_*,win_x64_msvc,win_x86_msvc}.node\""
   },
   "engines": {
     "node": ">=20"

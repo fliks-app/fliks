@@ -7,7 +7,11 @@ cd "$(dirname "$0")/../native"
 case "$(uname -s)" in
   Linux) sha=$LIBMPV_LINUX_X86_64 name=libmpv-linux-x86_64-${sha:0:8}.so.2 ;;
   Darwin) sha=$LIBMPV_MACOS_ARM64 name=libmpv-macos-arm64-${sha:0:8}.tar.xz ;;
-  MINGW*|MSYS*|CYGWIN*) sha=$MPV_WINDOWS_X86_64 name=mpv-windows-x86_64-${sha:0:8}.7z ;;
+  # Node's arch, not uname's: the MSYS shells are x64 programs on ARM64 too.
+  MINGW*|MSYS*|CYGWIN*)
+    if [ "$(node -p process.arch)" = arm64 ]; then sha=$MPV_WINDOWS_ARM64 arch=arm64
+    else sha=$MPV_WINDOWS_X86_64 arch=x86_64; fi
+    name=mpv-windows-$arch-${sha:0:8}.7z ;;
 esac
 file="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/$name"
 curl -fsSL -o "$file" "https://github.com/${GITHUB_REPOSITORY:-fliks-app/fliks}/releases/download/libmpv/$name"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build desktop/native/vendor/mpv.exe and the DLLs it loads, in an MSYS2 UCRT64 shell with the
+# Build desktop/native/vendor/mpv.exe and the DLLs it loads, in an MSYS2 UCRT64 (x64) or
+# CLANGARM64 (ARM64) shell with the
 # packages libmpv.yml installs. Counterpart of build-libmpv-{linux,mac}.sh; GPL like MSYS2's FFmpeg.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
