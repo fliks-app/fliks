@@ -83,15 +83,10 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
   private observeId = 0;
   private readonly pending = new Map<number, Pending>();
   private buf = '';
-  private sawFirstFrame = false;
+  /** Armed as `loadfile` is sent: mpv writes an earlier file's events before it reads that command. */
+  private awaitingFirstFrame = false;
   private readonly firstFrameGate = new FirstFrameGate();
   private readonly seekGate = new FirstFrameGate();
-  /** `playback-restart` seen for the current load — one of the two signals
-   *  {@link maybeEmitFirstFrame} waits on before emitting `firstFrame`. */
-  private sawPlaybackRestart = false;
-  /** mpv's `vo-configured` property last reported true for the current load —
-   *  the other signal {@link maybeEmitFirstFrame} waits on. */
-  private sawVoConfigured = false;
   /** One-shot per load: `--keep-open=yes` makes mpv pause on the last frame and
    *  set `eof-reached` instead of firing an `end-file`(eof) event, so the stream
    *  end is detected from that property. Guards against mpv re-sending the
@@ -281,9 +276,11 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
         // A frame is playing again: whatever errorLog held was either resolved
         // or belongs to the segment/seek that just succeeded.
         this.errorLog.reset();
-        this.sawPlaybackRestart = true;
         this.seekGate.release();
-        this.maybeEmitFirstFrame();
+        if (this.awaitingFirstFrame) {
+          this.awaitingFirstFrame = false;
+          this.emit('firstFrame');
+        }
         break;
       case 'end-file':
         if (msg.reason === 'eof') this.emit('stateChanged', { state: 'ended' });
@@ -307,10 +304,6 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
           duration: this.duration,
           buffered: this.cacheEnd,
         } satisfies DesktopPositionInfo);
-        break;
-      case 'vo-configured':
-        this.sawVoConfigured = !!data;
-        this.maybeEmitFirstFrame();
         break;
       case 'duration':
         this.duration = typeof data === 'number' ? data : 0;
@@ -375,16 +368,6 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     if (atEnd !== true && change === this.pauseChanges) this.emit('stateChanged', { state: 'paused' });
   }
 
-  /** Emits `firstFrame` once for the current load, once mpv has both resumed
-   *  playback and configured a video output — either alone can fire before a
-   *  frame is actually on screen (e.g. an HLS variant reopen resumes playback
-   *  before the new VO configures). */
-  private maybeEmitFirstFrame(): void {
-    if (this.sawFirstFrame || !this.sawPlaybackRestart || !this.sawVoConfigured) return;
-    this.sawFirstFrame = true;
-    this.emit('firstFrame');
-  }
-
   private async setupObservers(): Promise<void> {
     for (const prop of [
       'time-pos',
@@ -394,7 +377,6 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
       'paused-for-cache',
       'eof-reached',
       'track-list',
-      'vo-configured',
     ]) {
       await this.command(['observe_property', ++this.observeId, prop]);
     }
@@ -450,9 +432,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
   async load(opts: DesktopLoadOptions): Promise<void> {
     this.qoe.reset();
     this.seekGate.release();
-    this.sawFirstFrame = false;
-    this.sawPlaybackRestart = false;
-    this.sawVoConfigured = false;
+    this.awaitingFirstFrame = false;
     this.sawEof = false;
     this.duration = 0;
     this.cacheEnd = 0;
@@ -487,6 +467,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     if (this.forcedDemuxFormat) fileOpts.push(`demuxer-lavf-format=${this.forcedDemuxFormat}`);
     // Armed before loadfile so a fast first frame can't slip past the wait below.
     const opened = this.firstFrameGate.wait();
+    this.awaitingFirstFrame = true;
     await this.command(['loadfile', opts.url, 'replace', 0, fileOpts.join(',')]);
     if (gen !== this.loadGen) return;
     // The persistent mpv keeps its pause state across loads: set it per load. The JS side
@@ -532,9 +513,7 @@ export class MpvPlayer extends TypedEmitter<PlayerBackendEvents> implements Play
     this.seekGate.release();
     // Reset baselines so the persistent player can't replay a stale first-frame
     // / position into the next session after a back-navigation.
-    this.sawFirstFrame = false;
-    this.sawPlaybackRestart = false;
-    this.sawVoConfigured = false;
+    this.awaitingFirstFrame = false;
     this.sawEof = false;
     this.duration = 0;
     this.cacheEnd = 0;
