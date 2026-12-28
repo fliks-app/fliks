@@ -17,7 +17,13 @@ use std::{
 /// The release this server pins, embedded at build time (the Docker build stage and the dev mount copy it
 /// to the same relative place).
 const LOCK: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engine.lock"));
-const PLATFORMS: [&str; 4] = ["linux-x64", "linux-arm64", "darwin-arm64", "windows-x64"];
+const PLATFORMS: [&str; 5] = [
+    "linux-x64",
+    "linux-arm64",
+    "darwin-arm64",
+    "windows-x64",
+    "windows-arm64",
+];
 const TOKEN_PREFIX: &str = "fkn_";
 const SETTINGS_KEYS: [&str; 8] = [
     "ffmpegSlots",
@@ -379,7 +385,8 @@ mod tests {
     }
 
     const TEST_LOCK: &str = "version=1.39.0\nsha256_linux_x64=aa\nsha256_windows_x64=bb\n\
-        sha256_tools_windows_x64=cc\nsha256_karaoke_windows_x64=dd\nsha256_darwin_arm64=ee\n";
+        sha256_tools_windows_x64=cc\nsha256_karaoke_windows_x64=dd\nsha256_darwin_arm64=ee\n\
+        sha256_windows_arm64=ff\n";
 
     #[test]
     fn the_offer_follows_the_lock_the_platform_and_the_pack() {
@@ -398,6 +405,10 @@ mod tests {
         assert_eq!(
             (u.tools_sha256.as_deref(), u.karaoke_sha256.as_deref()),
             (Some("cc"), Some("dd"))
+        );
+        assert_eq!(
+            o("1.39.0", Some("windows-arm64"), &[]).unwrap().sha256,
+            "ff"
         );
         assert_eq!(
             o("1.40.0", Some("linux-x64"), &[]).unwrap_err(),

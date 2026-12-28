@@ -25,14 +25,17 @@ done
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 gh release download "v$v" -R fliks-app/engine -p 'fliks-engine-*.sha256' -D "$tmp"
-for p in linux-x64 linux-arm64 darwin-arm64 windows-x64; do
-    f="$tmp/fliks-engine-$p"; [ "$p" = windows-x64 ] && f="$f.exe"
+for p in linux-x64 linux-arm64 darwin-arm64 windows-x64 windows-arm64; do
+    f="$tmp/fliks-engine-$p"; [[ $p == windows-* ]] && f="$f.exe"
     want="$(awk '{print $1}' "$f.sha256")"
     have="$(sed -n "s/^sha256_${p//-/_}=//p" engine.lock)"
     [ "$have" = "$want" ] || fail "engine.lock sha256_${p//-/_} is $have, the release has $want"
 done
 for pack in karaoke tools; do
-    for p in darwin-arm64 windows-x64; do
+    platforms="darwin-arm64 windows-x64"
+    # No karaoke pack is built for Windows on ARM.
+    [ "$pack" = tools ] && platforms="$platforms windows-arm64"
+    for p in $platforms; do
         want="$(awk '{print $1}' "$tmp/fliks-engine-$pack-$p".*.sha256)"
         have="$(sed -n "s/^sha256_${pack}_${p//-/_}=//p" engine.lock)"
         [ "$have" = "$want" ] || fail "engine.lock sha256_${pack}_${p//-/_} is $have, the release has $want"
