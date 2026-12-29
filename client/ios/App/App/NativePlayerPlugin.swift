@@ -369,12 +369,8 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         let asset = AVURLAsset(url: url, options: assetOptions)
         if #available(iOS 18.0, *) { asset.resourceLoader.sendsCommonMediaClientDataAsHTTPHeaders = true }
-        // Preload `playable`/`tracks`/`duration` so `.readyToPlay` fires
-        // without a second round-trip after the asset header arrives.
-        let item = AVPlayerItem(
-            asset: asset,
-            automaticallyLoadedAssetKeys: ["playable", "tracks", "duration"]
-        )
+        // No `automaticallyLoadedAssetKeys`: preloading `tracks` fails the item (-11800) when its video moves to AirPlay.
+        let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
         return item
     }
