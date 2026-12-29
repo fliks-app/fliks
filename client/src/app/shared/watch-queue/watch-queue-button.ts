@@ -1,5 +1,4 @@
 import { Component, computed, inject, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import type { PlaylistItem } from '../../core/services/api/playlists-api.service';
@@ -14,7 +13,7 @@ import { WatchQueueListComponent } from './watch-queue-list';
 /** Top-bar entry to the account's video queue; hidden while nothing waits. */
 @Component({
   selector: 'app-watch-queue-button',
-  imports: [RouterLink, TranslatePipe, LucideDynamicIcon, DropdownMenuComponent, TopBarButtonComponent, WatchQueueListComponent],
+  imports: [TranslatePipe, LucideDynamicIcon, DropdownMenuComponent, TopBarButtonComponent, WatchQueueListComponent],
   templateUrl: './watch-queue-button.html',
 })
 export class WatchQueueButtonComponent {

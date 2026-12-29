@@ -19,7 +19,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../icons';
 import { TvRowDirective } from '../directives/tv-row.directive';
@@ -52,7 +52,7 @@ export function builtRange(total: number, built: CardRange | null, anchor: numbe
 
 @Component({
   selector: 'app-horizontal-scroller',
-  imports: [RouterLink, TvRowDirective, LucideDynamicIcon, NgTemplateOutlet],
+  imports: [TvRowDirective, LucideDynamicIcon, NgTemplateOutlet],
   templateUrl: './horizontal-scroller.html',
   styleUrl: './horizontal-scroller.css',
 })
@@ -65,8 +65,6 @@ export class HorizontalScrollerComponent<T = unknown> implements AfterViewInit, 
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   readonly title = input('');
-  /** Makes the title open a page. */
-  readonly titleLink = input<string | null>(null);
   /** With items, cards are built from the projected `<ng-template let-item>` as the rail nears them; built ones stay. */
   readonly items = input<readonly T[] | null>(null);
   readonly trackBy = input<(item: T) => unknown>((item) => item);

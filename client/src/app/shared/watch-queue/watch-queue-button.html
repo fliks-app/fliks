@@ -7,10 +7,7 @@
     @if (menu.built()) {
       <div [class.w-96]="menu.useDropdown()">
         <div class="mb-1 flex items-center justify-between gap-4 border-b border-white/10 px-3 py-2">
-          <a class="flex items-center gap-1 font-semibold" [routerLink]="['/playlists', queue.playlist()?.id]">
-            {{ 'queue.title' | translate }}
-            <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
-          </a>
+          <span class="font-semibold">{{ 'queue.title' | translate }}</span>
           @if (count()) {
             <button type="button" class="btn btn-ghost btn-sm" (click)="clear()">{{ 'queue.clear' | translate }}</button>
           }
