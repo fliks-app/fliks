@@ -475,7 +475,7 @@ import UIKit
             // It keeps its resume position: the server marks it watched only if it got that far.
             playback.stop(after: playback.notifyStateChange(position: currentPosition, duration: duration, paused: true))
         } else if duration > 0 {
-            playback.markComplete(duration: duration)
+            playback.stop(after: playback.markComplete(duration: duration))
         }
         let left = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
         if let left {

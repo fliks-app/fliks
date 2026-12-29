@@ -309,9 +309,10 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     /// Explicit completion heartbeat before a manual "next episode" skip — the
     /// natural end-of-file path already crosses the backend's completion
     /// threshold via the regular tick.
-    func markComplete(duration: Double) {
-        guard duration > 0 else { return }
-        sendHeartbeat(position: duration, duration: duration, paused: true)
+    @discardableResult
+    func markComplete(duration: Double) -> Task<Void, Never>? {
+        guard duration > 0 else { return nil }
+        return sendHeartbeat(position: duration, duration: duration, paused: true)
     }
 
     @discardableResult
@@ -371,11 +372,14 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             qoe: qoeSample()
         )
         let events = takeEvents()
+        // The media the body is about: another may be playing by the time it is sent.
+        let mediaId = self.mediaId
         return Task {
             await postEvents(events, sid: sid)
             guard let res: Response = try? await api.put("/api/playback/media/\(mediaId)/state", body: body) else { return }
             if res.superseded == true { await RemoteControlService.shared.sessionSuperseded(sessionId: sid) }
-            else if res.sessionLost == true { await recover(position: position, reason: "session_lost") }
+            // A late answer about a session already left says nothing about the one playing now.
+            else if res.sessionLost == true, sid == sessionId { await recover(position: position, reason: "session_lost") }
         }
     }
 
