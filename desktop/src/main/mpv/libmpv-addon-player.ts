@@ -9,21 +9,22 @@ import type {
   DesktopSubtitleStyle,
   DesktopSubtitleTrack,
 } from '../../shared/contract';
-import { mpvStreamOptions } from './stream-options';
-import { muteFilterCommands } from './edl-filter';
-import { FirstFrameGate, SEEK_TIMEOUT_MS } from './first-frame-gate';
-import { mpvLoadRequest, type MpvLoadRequest } from './load-options';
-import { assOverride, mpvSubtitleProps } from './subtitle-style';
-import { mapTrackList, parseTracks, type MpvTrack } from './tracks';
-import { QoeReader } from './qoe';
-import { MpvErrorLog } from './error-log';
-import { isPrematureEof } from './eof-guard';
-import { TypedEmitter } from './typed-emitter';
+import { mpvStreamOptions } from './stream-options.ts';
+import { muteFilterCommands } from './edl-filter.ts';
+import { FirstFrameGate, SEEK_TIMEOUT_MS } from './first-frame-gate.ts';
+import { mpvLoadRequest, type MpvLoadRequest } from './load-options.ts';
+import { assOverride, mpvSubtitleProps } from './subtitle-style.ts';
+import { mapTrackList, parseTracks, type MpvTrack } from './tracks.ts';
+import { QoeReader } from './qoe.ts';
+import { MpvErrorLog } from './error-log.ts';
+import { isPrematureEof } from './eof-guard.ts';
+import { TypedEmitter } from './typed-emitter.ts';
 
 /** What the macOS and Linux libmpv addons share: mpv in-process, JSON events out, properties and commands in. */
 export interface LibmpvAddon {
   onEvent(cb: (json: string) => void): void;
-  load(o: MpvLoadRequest): void;
+  /** Returns the id that the `firstFrame` and `error` events of its file carry as `load`. */
+  load(o: MpvLoadRequest): number;
   command(args: string[]): void;
   getProperty(name: string): string | null;
   setProperty(name: string, value: string): void;
@@ -42,6 +43,7 @@ export interface LibmpvPlatform {
 
 type AddonEvent = {
   type?: string;
+  load?: number;
   active?: boolean;
   state?: DesktopPlayerState;
   position?: number;
@@ -60,17 +62,20 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
   private readonly firstFrameGate = new FirstFrameGate();
   private readonly seekGate = new FirstFrameGate();
   private readonly errorLog = new MpvErrorLog();
+  /** The addon's id for the current load, 0 once stopped. */
+  private currentLoad = 0;
   private sawFirstFrame = false;
   private muteRanges: DesktopMuteRange[] = [];
   private muteFilterCount = 0;
   /** Last position pushed by the addon's event thread, so reads never block the main thread on mpv's core lock. */
   private last: DesktopPositionInfo = { position: 0, duration: 0, buffered: 0 };
+  private readonly addon: LibmpvAddon;
+  private readonly platform: LibmpvPlatform;
 
-  constructor(
-    private readonly addon: LibmpvAddon,
-    private readonly platform: LibmpvPlatform,
-  ) {
+  constructor(addon: LibmpvAddon, platform: LibmpvPlatform) {
     super();
+    this.addon = addon;
+    this.platform = platform;
   }
 
   async start(): Promise<this> {
@@ -87,6 +92,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     } catch {
       return;
     }
+    if (raw.load !== undefined && raw.load !== this.currentLoad) return;
     switch (raw.type) {
       case 'timeUpdate':
         this.last = { position: raw.position ?? 0, duration: raw.duration ?? 0, buffered: raw.buffered ?? 0 };
@@ -138,7 +144,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
     this.addon.setProperty('video-crop', opts.videoCrop ?? '');
     this.addon.setProperty('speed', '1');
     this.applyMuteRanges();
-    this.addon.load(mpvLoadRequest(opts));
+    this.currentLoad = this.addon.load(mpvLoadRequest(opts));
     await this.firstFrameGate.wait();
   }
 
@@ -160,7 +166,7 @@ export class LibmpvAddonPlayer extends TypedEmitter<PlayerBackendEvents> impleme
   async stop(): Promise<void> {
     this.firstFrameGate.release();
     this.seekGate.release();
-    this.sawFirstFrame = false;
+    this.currentLoad = 0;
     this.last = { position: 0, duration: 0, buffered: 0 };
     const { commands } = muteFilterCommands([], this.muteFilterCount);
     this.muteFilterCount = 0;
