@@ -320,34 +320,34 @@ pub(crate) async fn fold(db: &PgPool, q: &str) -> Result<String, sqlx::Error> {
 /// `q` is already folded. Titles are indexed unstemmed and the overview stemmed, so a word is tried in both configs.
 fn push_tsquery(qb: &mut QueryBuilder<Postgres>, q: &str) {
     let tsq = prefix_tsquery(q);
-    qb.push("(");
-    for (i, config) in ["simple", "french"].into_iter().enumerate() {
-        if i > 0 {
-            qb.push(" || ");
-        }
-        if tsq.is_empty() {
-            qb.push(format!("plainto_tsquery('{config}', "))
-                .push_bind(q.to_owned());
-        } else {
-            qb.push(format!("to_tsquery('{config}', "))
-                .push_bind(tsq.clone());
-        }
-        qb.push(")");
+    if tsq.is_empty() {
+        qb.push("(plainto_tsquery('simple', ")
+            .push_bind(q.to_owned());
+    } else {
+        qb.push("(to_tsquery('simple', ").push_bind(tsq);
     }
-    qb.push(")");
+    // No prefix on a stem: `sens` stems to `sen`, which would match `sentir` or `senior`.
+    qb.push(") || plainto_tsquery('french', ")
+        .push_bind(q.to_owned())
+        .push("))");
+}
+
+/// The titles holding `q` (already folded) as typed.
+fn push_title_contains(qb: &mut QueryBuilder<Postgres>, q: &str) {
+    let like = fliks_domain::media::search::contains_pattern(q);
+    qb.push("f_unaccent(media.title) ILIKE f_unaccent(")
+        .push_bind(like.clone())
+        .push(") OR f_unaccent(media.\"originalTitle\") ILIKE f_unaccent(")
+        .push_bind(like)
+        .push(")");
 }
 
 /// The `q` clause, `q` already folded.
 fn push_search(qb: &mut QueryBuilder<Postgres>, q: &str) {
     qb.push(" AND (media.\"searchVector\" @@ ");
     push_tsquery(qb, q);
-    let like = fliks_domain::media::search::contains_pattern(q);
-    qb.push(" OR f_unaccent(media.title) ILIKE f_unaccent(")
-        .push_bind(like.clone())
-        .push(")");
-    qb.push(" OR f_unaccent(media.\"originalTitle\") ILIKE f_unaccent(")
-        .push_bind(like)
-        .push(")");
+    qb.push(" OR ");
+    push_title_contains(qb, q);
     // `%` (threshold 0.3) lets the trigram index serve the branch; the 0.8 cut stays exact.
     qb.push(" OR (f_unaccent(media.title) % f_unaccent(")
         .push_bind(q.to_owned())
@@ -479,7 +479,10 @@ async fn select_ids(
     }
     match (query, p.sort_by.is_some()) {
         (Some(q), false) => {
-            qb.push(" ORDER BY ts_rank(media.\"searchVector\", ");
+            // `IS TRUE`: a missing original title makes the test null, which would sort first.
+            qb.push(" ORDER BY (");
+            push_title_contains(&mut qb, q);
+            qb.push(") IS TRUE DESC, ts_rank(media.\"searchVector\", ");
             push_tsquery(&mut qb, q);
             qb.push(") DESC NULLS LAST, media.title ASC, media.id ASC");
         }

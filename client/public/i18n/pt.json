@@ -1286,6 +1286,7 @@
     "filter_downloaded": "Transferidos",
     "filter_missing": "Em falta",
     "filter_cutoff_unmet": "Cutoff não atingido",
+    "sort_relevance": "Relevância",
     "sort_title": "Título",
     "sort_year": "Data de estreia",
     "sort_added": "Data de adição",
