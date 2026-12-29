@@ -166,7 +166,7 @@ struct MediaDetailView: View {
     @ViewBuilder
     private func seasonPicker(_ seasons: [Season]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
+            HStack(spacing: 24) {
                 ForEach(seasons.sorted(by: { $0.seasonNumber < $1.seasonNumber })) { season in
                     seasonButton(season)
                 }
