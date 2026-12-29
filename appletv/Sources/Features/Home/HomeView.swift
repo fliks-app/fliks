@@ -18,6 +18,7 @@ struct HomeView: View {
     var onSelectEpisode: (_ mediaId: Int, _ episodeId: Int) -> Void
     var onSelectLibrary: (Int) -> Void
     var onSelectPlaylist: (Int) -> Void
+    var onOpenQueue: () -> Void
     var onSelectParty: (Int) -> Void
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     var onCustomize: () -> Void
@@ -75,6 +76,7 @@ struct HomeView: View {
                             onSelectEpisode: onSelectEpisode,
                             onSelectLibrary: onSelectLibrary,
                             onSelectPlaylist: onSelectPlaylist,
+                            onOpenQueue: onOpenQueue,
                             onSelectParty: onSelectParty,
                             onPlay: onPlay,
                             featuredIds: heroShown ? Set(featured.items.map(\.id)) : []

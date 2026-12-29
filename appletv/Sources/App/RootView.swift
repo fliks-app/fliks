@@ -19,6 +19,11 @@ struct RootView: View {
     @State private var remote = RemoteControlService.shared
     @State private var toasts = NotificationToastService.shared
     @State private var path: [Route] = []
+    @State private var queueOpen = false
+    /// Closing the panel then lands on the page, not back on the open rail.
+    @State private var queueFromRail = false
+    /// Runs once the queue panel is gone: the party sheet cannot present over it.
+    @State private var afterQueue: (() -> Void)?
     /// Raised when a player replaces the stack: one on top keeps its identity, and would not load the new file.
     @State private var playerReplacements = 0
     /// A Top Shelf link waiting for the session to be restored.
@@ -108,6 +113,24 @@ struct RootView: View {
                     }
                 }
             }
+            .fullScreenCover(isPresented: $queueOpen, onDismiss: {
+                // An emptied queue took its opener with it, so tvOS would fall to the rail.
+                if let afterQueue { afterQueue() } else if queueFromRail || WatchQueueStore.shared.rows.isEmpty { leaveRail() }
+                afterQueue = nil
+                queueFromRail = false
+            }) {
+                QueuePanel(
+                    onPlay: { mediaFileId, mediaId, episodeId in
+                        closeQueue {
+                            path.append(Route.player(mediaFileId: mediaFileId, mediaId: mediaId,
+                                                      episodeId: episodeId, startAt: nil))
+                        }
+                    },
+                    onWatchTogether: { target in closeQueue { party.openCreate(target) } }
+                )
+            }
+            // A remote load or a party moving on takes the page from under the panel.
+            .onChange(of: path) { _, _ in queueOpen = false }
             .sheet(item: Binding(get: { playlistPicker.target },
                                  set: { playlistPicker.target = $0 })) { target in
                 AddToPlaylistSheet(target: target) { playlistPicker.target = nil }
@@ -139,6 +162,11 @@ struct RootView: View {
             .environment(playlistPicker)
             .environment(party)
             .id(locale.lang)
+    }
+
+    private func closeQueue(then action: @escaping () -> Void) {
+        afterQueue = action
+        queueOpen = false
     }
 
     /// What the player about to be replaced leaves; while it has not loaded, what its own request brought.
@@ -230,6 +258,7 @@ struct RootView: View {
                         onSelectEpisode: { path.append(Route.episodeDetail(mediaId: $0, episodeId: $1)) },
                         onSelectLibrary: { path.append(Route.library(id: $0)) },
                         onSelectPlaylist: { path.append(Route.playlistDetail(id: $0)) },
+                        onOpenQueue: { queueOpen = true },
                         onSelectParty: { path.append(Route.partyDetail(id: $0)) },
                         onPlay: { path.append(Route.player(mediaFileId: $0, mediaId: $1, episodeId: $2, startAt: nil)) },
                         onCustomize: { path.append(Route.homeLayout) }
@@ -324,7 +353,8 @@ struct RootView: View {
                 }
                 if railShown {
                     NavRail(path: $path, focus: $railFocus,
-                            onPage: { Task { await handFocusToPage(after: .milliseconds(500)) } })
+                            onPage: { Task { await handFocusToPage(after: .milliseconds(500)) } },
+                            onQueue: { queueFromRail = true; queueOpen = true })
                         .disabled(!railEnabled)
                         // The open rail covers the page's left edge, so Right never finds it on its own.
                         .onMoveCommand { if $0 == .right { leaveRail() } }

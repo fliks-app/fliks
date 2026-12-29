@@ -166,7 +166,7 @@ struct MediaDetailView: View {
     @ViewBuilder
     private func seasonPicker(_ seasons: [Season]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
+            HStack(spacing: 24) {
                 ForEach(seasons.sorted(by: { $0.seasonNumber < $1.seasonNumber })) { season in
                     seasonButton(season)
                 }
@@ -180,6 +180,15 @@ struct MediaDetailView: View {
     private func seasonButton(_ season: Season) -> some View {
         Button(Self.seasonLabel(season)) { activeSeasonId = season.id }
             .selectableButtonStyle(activeSeasonId == season.id)
+            .contextMenu {
+                if WatchQueueStore.shared.offered {
+                    Button {
+                        Task { await WatchQueueStore.shared.add(seasonId: season.id) }
+                    } label: {
+                        Label(tr("queue.add"), systemImage: QueueButton.symbol)
+                    }
+                }
+            }
     }
 
     static func seasonLabel(_ season: Season) -> String {

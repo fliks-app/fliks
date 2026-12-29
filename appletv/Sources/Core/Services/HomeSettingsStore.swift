@@ -57,8 +57,8 @@ struct ResolvedHomeSection: Identifiable {
         "recommendations", "likes", "recently-added", "playlists", "coming-soon",
     ]
     private static let defaultSettings = HomeSettings(
-        // The sidebar lists the libraries: their zone shows once a layout asks for it.
-        order: builtinOrder.map { HomeSectionPref(key: $0, visible: $0 != "libraries") },
+        // The sidebar lists the libraries and opens the queue: their zones show once a layout asks for them.
+        order: builtinOrder.map { HomeSectionPref(key: $0, visible: $0 != "libraries" && $0 != "queue") },
         recentlyAddedMode: .file
     )
 
@@ -133,7 +133,7 @@ struct ResolvedHomeSection: Identifiable {
         }
         // A saved layout predating the queue gets it where the default has it.
         if queueSupported, !seen.contains("queue"), let at = merged.firstIndex(where: { $0.key == "continue-watching" }) {
-            merged.insert(HomeSectionPref(key: "queue", visible: true), at: at + 1)
+            merged.insert(HomeSectionPref(key: "queue", visible: false), at: at + 1)
             seen.insert("queue")
         }
         for key in builtins where !seen.contains(key) {

@@ -96,6 +96,53 @@ final class WatchQueueTests: XCTestCase {
         XCTAssertNil(try found.get())
     }
 
+    func testMovingARowKeepsTheHiddenOnesInPlace() {
+        // 2 plays: it is not shown, and 3 moving up jumps over it.
+        XCTAssertEqual(WatchQueueStore.moved([1, 2, 3], 3, by: -1, among: [1, 3]), [3, 2, 1])
+        XCTAssertEqual(WatchQueueStore.moved([1, 2, 3], 1, by: 1, among: [1, 2, 3]), [2, 1, 3])
+        XCTAssertNil(WatchQueueStore.moved([1, 2, 3], 1, by: -1, among: [1, 2, 3]))
+        XCTAssertNil(WatchQueueStore.moved([1, 2, 3], 3, by: 1, among: [1, 3]))
+    }
+
+    private func queued(_ ids: Int...) throws -> [PlaylistItem] {
+        try ids.map { id in
+            let media = #"{"id":\#(id),"title":"t","type":"movie","additionalFanartUrls":[],"files":[]}"#
+            let json = #"{"itemId":\#(id),"media":\#(media),"progressPercent":0,"watched":false}"#
+            return try JSONDecoder.fliks.decode(PlaylistItem.self, from: Data(json.utf8))
+        }
+    }
+
+    @MainActor
+    func testARefusedMoveGoesBackToTheServersOrder() async throws {
+        // A signed-in simulator would reread its real queue after the failure.
+        try XCTSkipIf(AuthService.shared.currentUser != nil)
+        let store = WatchQueueStore()
+        var pending: [CheckedContinuation<Void, Error>] = []
+        let send: (Int, [Int]) async throws -> Void = { _, _ in
+            try await withCheckedThrowingContinuation { pending.append($0) }
+        }
+        func move(_ shown: [Int]) async -> Task<Void, Never> {
+            let sent = pending.count
+            let task = Task { await store.move(itemId: 1, by: 1, shown: shown, send: send) }
+            while pending.count == sent { await Task.yield() }
+            return task
+        }
+        store.adopt(try queued(1, 2, 3), of: 9)
+
+        let first = await move([1, 2, 3])
+        let second = await move([2, 1, 3])
+        pending.forEach { $0.resume(throwing: APIError.transport("down")) }
+        await first.value
+        await second.value
+        XCTAssertEqual(store.rows.map(\.itemId), [1, 2, 3])
+
+        let late = await move([1, 2, 3])
+        store.reset()
+        pending.last?.resume(throwing: APIError.transport("down"))
+        await late.value
+        XCTAssertEqual(store.rows.map(\.itemId), [])
+    }
+
     func testVersionGate() {
         XCTAssertFalse(ServerVersion.supports("7.8.0", since: WatchQueueStore.since))
         XCTAssertTrue(ServerVersion.supports("7.9.0", since: WatchQueueStore.since))

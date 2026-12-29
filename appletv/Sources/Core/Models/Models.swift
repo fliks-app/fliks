@@ -605,11 +605,8 @@ struct Playlist: Codable, Identifiable {
     let posters: [String]
     /// Present for a smart playlist, whose entries follow its rules.
     let rules: SmartRules?
-    /// Present on the account's queue only.
+    /// Present on the account's queue only, which is never listed as a playlist.
     let queue: String?
-
-    /// The queue is named in the viewer's language, not by its stored name.
-    @MainActor var displayName: String { queue == nil ? name : tr("queue.title") }
 }
 
 /// The rules of a smart playlist: only their presence matters here.
@@ -630,6 +627,8 @@ struct PlaylistItem: Codable, Identifiable {
     let track: PlaylistTrack?
 
     var id: Int { itemId }
+
+    var entry: WatchQueueEntry { WatchQueueEntry(itemId: itemId, mediaId: media.id, episodeId: episode?.id) }
 
     /// "S2E7" of an episode row.
     var episodeCode: String? {
@@ -656,6 +655,7 @@ struct PlaylistEpisodeSeason: Codable, Hashable {
 /// key mirroring the Angular `@for` track expression.
 struct LikedItem: Codable {
     let mediaId: Int
+    let mediaType: MediaKind?
     let title: String
     let posterUrl: String?
     let fanartUrl: String?
