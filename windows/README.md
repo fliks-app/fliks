@@ -1,8 +1,8 @@
 # Fliks — Windows Native Server
 
 A lightweight system-tray app that runs the Fliks media server natively on
-Windows with **hardware transcoding** (Intel QSV · AMD AMF · NVIDIA NVENC,
-auto-detected at startup).
+Windows with **hardware transcoding** (Intel QSV · AMD AMF · NVIDIA NVENC ·
+Media Foundation on ARM64, auto-detected at startup).
 
 The server runs in the background; the UI is accessed through your browser at
 `http://localhost:4848`. This is the Windows counterpart of the macOS menu-bar
@@ -21,7 +21,8 @@ mechanisms.
 
 ## Prerequisites (build machine)
 
-- **Windows 10/11 x64**
+- **Windows 10/11 x64**, or **Windows 11 ARM64**: each builds its own architecture. ARM64 also
+  needs clang from the Visual Studio Build Tools on `PATH` (the Rust crate `ring`).
 - **.NET 8 SDK**
 - **Node.js** (for building the client)
 - **Rust toolchain** (cargo, for `fliks-server`)
@@ -53,7 +54,8 @@ vendored binaries and the repo's `client/dist` and `server/public`; `fliks-engin
 1. **PostgreSQL 18** initializes (first run only) and starts on port **5433**.
 2. **fliks-engine** listens on port **4848** and runs **fliks-server** behind it on 4849.
 3. On first launch, your browser opens to `http://localhost:4848` for setup.
-4. Hardware transcoding is auto-detected: **QSV → AMF → NVENC → CPU**.
+4. Hardware transcoding is auto-detected: **QSV → AMF → NVENC → CPU** (ARM64 ends on
+   **Media Foundation** before the CPU: H.264 and HEVC in 8 bit, HDR tone-mapped, no karaoke).
    NVENC needs a recent NVIDIA driver (**≥ 570**); on older drivers NVENC is
    skipped and NVIDIA falls back to CPU. AMD runs a full-GPU pipeline
    (D3D11 decode → `scale_d3d11` → AMF encode) on the bundled FFmpeg 8.1.
@@ -105,7 +107,7 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Fliks Server"
 
 [`.github/workflows/windows-installer.yml`](../.github/workflows/windows-installer.yml)
 builds on `windows-latest` for PRs, manual dispatch and `v*` tags; tags attach the
-Velopack files (`win-server` channel) to the release. Provide `WINDOWS_CERT_PFX_BASE64`
+Velopack files (`win-server` channel, `win-server-arm64` on ARM64) to the release. Provide `WINDOWS_CERT_PFX_BASE64`
 + `WINDOWS_CERT_PASSWORD` secrets to Authenticode-sign; without them it ships unsigned
 (SmartScreen warns on download).
 
@@ -115,6 +117,6 @@ This bundle can't be built or exercised on the Linux dev box. Before shipping,
 validate on real Windows hardware:
 
 - QSV / AMF / NVENC transcode + HDR→SDR paths per GPU vendor.
-- EDB PostgreSQL binaries URL/version (`fetch-vendored.ps1` `$PgVersion`).
+- PostgreSQL pins (`fetch-vendored.ps1`): `$PgVersion` on x64, `$PgArmPackages` on ARM64.
 - OpenCL tonemap device selection (`FLIKS_OPENCL_DEVICE` — see the engine).
 - Drop a real `fliks.ico` into `Fliks.Tray/Resources/`.

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Fliks.Tray.Utilities;
 
 /// <summary>
@@ -47,7 +49,8 @@ internal static class AppPaths
     /// <summary>PostgreSQL bin dir (initdb.exe, pg_ctl.exe, …).</summary>
     public static string PgBinDir => ResolveDir(
         Path.Combine(BaseDir, "pgsql", "bin"),
-        RepoRoot is null ? null : Path.Combine(RepoRoot, "windows", "Vendored", "pgsql", "bin"));
+        RepoRoot is null ? null : Path.Combine(RepoRoot, "windows", "Vendored",
+            RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "pgsql-arm64" : "pgsql", "bin"));
 
     /// <summary>Tools pack dir: ffmpeg, ffprobe, fpcalc, mkvmerge (front of PATH for the engine's spawns).</summary>
     public static string ToolsDir => ResolveDir(

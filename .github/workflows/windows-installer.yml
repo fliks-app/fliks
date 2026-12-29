@@ -1,4 +1,5 @@
-# Windows server installer (Velopack `win-server` channel, the desktop client owns `win`); signing: windows/README.md.
+# Windows server installers (Velopack `win-server` and `win-server-arm64` channels, the desktop client owns `win`);
+# signing: windows/README.md.
 # Release tags also build a delta and upload the files the tray updater reads. Keep in sync with macos-server-dmg.yml.
 name: Build Windows server
 
@@ -32,7 +33,13 @@ jobs:
       attestations: write
     # Release PRs only bump versions; the tag build covers them.
     if: ${{ !startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft }}
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest, channel: win-server, suffix: '' }
+          - { arch: arm64, runner: windows-11-arm, channel: win-server-arm64, suffix: '-arm64' }
+    runs-on: ${{ matrix.runner }}
     env:
       IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
     steps:
@@ -72,7 +79,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: windows/Vendored
-          key: win-vendored-${{ hashFiles('windows/Scripts/fetch-vendored.ps1') }}
+          key: win-vendored-${{ matrix.arch }}-${{ hashFiles('windows/Scripts/fetch-vendored.ps1') }}
 
       # Client build output, keyed on every client file that can reach it (public/, i18n, ngsw-config...).
       # A change touching only windows/** (the tray) hits this cache and skips
@@ -108,7 +115,7 @@ jobs:
         if: env.IS_TAG == 'true'
         continue-on-error: true
         working-directory: windows
-        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel win-server --outputDir build\Releases
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ github.token }} --channel ${{ matrix.channel }} --outputDir build\Releases
 
       - name: Make setup
         working-directory: windows
@@ -124,7 +131,7 @@ jobs:
       - name: Upload setup artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: FliksServer-${{ steps.version.outputs.version }}-Setup
+          name: FliksServer-${{ steps.version.outputs.version }}${{ matrix.suffix }}-Setup
           path: windows/build/Setup/*-Setup.exe
           if-no-files-found: error
           # Already compressed: zipping it again only costs time.
@@ -150,5 +157,5 @@ jobs:
           $files = Get-ChildItem windows/build/Releases -File |
             Where-Object { ($_.Extension -ne '.nupkg' -or $_.Name -like "*-$env:VERSION-*") -and $_.Name -notlike '*-Setup.exe' } |
             ForEach-Object FullName
-          $files += "windows/build/Setup/Fliks-Server-$env:VERSION-Setup.exe"
+          $files += "windows/build/Setup/Fliks-Server-$env:VERSION${{ matrix.suffix }}-Setup.exe"
           gh release upload "${{ github.ref_name }}" @files --clobber

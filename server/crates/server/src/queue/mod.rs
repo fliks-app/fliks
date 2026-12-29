@@ -315,7 +315,15 @@ impl Shared {
                 encodable.push(t);
             }
         }
-        let hw = ["cuvid", "nvdec", "qsv", "vaapi", "amf", "videotoolbox"];
+        let hw = [
+            "cuvid",
+            "nvdec",
+            "qsv",
+            "vaapi",
+            "d3d11va",
+            "amf",
+            "videotoolbox",
+        ];
         let main_decodes_av1_hw = g.iter().any(|w| {
             w.devices.iter().any(|d| {
                 d.decoders.iter().any(|n| {
