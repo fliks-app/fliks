@@ -1,0 +1,26 @@
+@if (!device.isTv()) {
+  <app-connection-chip />
+}
+@if (appUpdate.available()) {
+  <button appTopBarButton [dot]="true" [attr.aria-label]="'update.title' | translate" (click)="updateRequested.emit()">
+    <svg [lucideIcon]="icons.Rocket"></svg>
+  </button>
+}
+<app-watch-queue-button />
+@if (tvRemote.tv()) {
+  <button appTopBarButton [attr.aria-label]="'tv_remote.title' | translate" (click)="tvRemote.openRemote()">
+    <!-- Lucide has no remote control. -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <rect x="7" y="2" width="10" height="20" rx="3" />
+      <circle cx="12" cy="8" r="2" />
+      <path d="M10.5 14h.01M13.5 14h.01M10.5 17.5h.01M13.5 17.5h.01" />
+    </svg>
+  </button>
+}
+@if (chip(); as title) {
+  <button appTopBarButton [label]="title" (click)="session.openPlayer()">
+    <svg [lucideIcon]="icons.Cast" class="text-info"></svg>
+  </button>
+} @else {
+  <app-remote-picker [label]="pickerLabel()" />
+}

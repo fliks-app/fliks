@@ -232,31 +232,6 @@
         }
       }
 
-      @case ('queue') {
-        @if (watchQueue.rows().length) {
-          <app-horizontal-scroller [title]="'queue.title' | translate" [titleLink]="'/playlists/' + watchQueue.playlist()?.id" [items]="watchQueue.rows()" [trackBy]="queueKey">
-            <ng-template let-row>
-              <app-media-card [aspect]="'landscape'"
-                [attr.data-home-focus]="'queue:' + row.itemId"
-                [imageUrl]="row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl"
-                [fanartUrl]="row.media.fanartUrl"
-                [title]="row.media.title"
-                [subtitle]="episodeLine(row)"
-                [progressPercent]="row.progressPercent"
-                [playable]="true"
-                [link]="row.episode ? ['/series', '' + row.media.id, 'episode', '' + row.episode.id] : (row.media.type | mediaLink: row.media.id)"
-                [playlistMediaId]="row.media.id"
-                [playlistEpisodeId]="row.episode?.id ?? null"
-                [titleLink]="row.episode ? (row.media.type | mediaLink: row.media.id) : null"
-                [titlePosterUrl]="row.media.posterUrl"
-                [clickIntent]="'play'"
-                (clicked)="playQueueRow(row)"
-              />
-            </ng-template>
-          </app-horizontal-scroller>
-        }
-      }
-
       <!-- Recently modified playlists -->
       @case ('playlists') {
         @if (playlists().length) {

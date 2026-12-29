@@ -35,7 +35,9 @@ import {
   BOTTOM_MARGIN_OPTIONS,
   TOP_MARGIN_OPTIONS,
 } from '../../playback-settings/playback-options';
+import type { PlaylistItem } from '../../../core/services/api/playlists-api.service';
 import { QueueItem } from '../../../core/services/playback-queue.service';
+import { WatchQueueListComponent } from '../../../shared/watch-queue/watch-queue-list';
 import { NgTemplateOutlet } from '@angular/common';
 import { DeviceChipComponent } from '../../../shared/device-chip/device-chip';
 import { PlaybackDevice } from '../../../core/services/playback-device.service';
@@ -106,6 +108,7 @@ const NO_TIME = signal(0).asReadonly();
     BottomSheetComponent,
     SeekbarComponent,
     TimeLabelComponent,
+    WatchQueueListComponent,
     ResolveUrlPipe, LucideDynamicIcon,
   ],
   templateUrl: './player-controls.html',
@@ -282,6 +285,9 @@ export class PlayerControlsComponent {
    *  drives the "File d'attente" menu (empty for standalone / series playback). */
   readonly queueItems = input<QueueItem[]>([]);
   readonly queueIndex = input(0);
+  /** The account queue's rows come first in {@link queueItems}, the playing item's own list after them. */
+  protected readonly queueRowIds = computed(() => this.queueItems().flatMap((q) => q.queueRow ?? []));
+  protected readonly contextItems = computed(() => this.queueItems().filter((q) => q.queueRow == null));
   /** Anything upcoming; an index of -1 means the playing item is not in the list. */
   protected readonly showQueue = computed(() => this.queueItems().length > (this.queueIndex() < 0 ? 0 : 1));
   protected readonly queueCount = computed(() =>
@@ -528,6 +534,11 @@ export class PlayerControlsComponent {
     const from = this.subtitlesPanel();
     this.subtitlesPanel.set(panel);
     this.enterPanel(from);
+  }
+
+  protected pickQueueRow(row: PlaylistItem): void {
+    const index = this.queueItems().findIndex((q) => q.queueRow === row.itemId);
+    if (index >= 0) this.selectQueueItem.emit(index);
   }
 
   /** Same as {@link openSubtitlesPanel} for the settings menu. */

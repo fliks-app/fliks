@@ -1,0 +1,30 @@
+@if (shown()) {
+  <app-dropdown-menu #menu placement="bottom-end">
+    <button trigger appTopBarButton [attr.aria-label]="'queue.title' | translate">
+      <!-- This glyph is drawn 1.5/24 below its box's centre. -->
+      <svg [lucideIcon]="icons.ListEnd" class="-translate-y-[6.25%]"></svg>
+    </button>
+    @if (menu.built()) {
+      <div [class.w-96]="menu.useDropdown()">
+        <div class="mb-1 flex items-center justify-between gap-4 border-b border-white/10 px-3 py-2">
+          <a class="flex items-center gap-1 font-semibold" [routerLink]="['/playlists', queue.playlist()?.id]">
+            {{ 'queue.title' | translate }}
+            <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4"></svg>
+          </a>
+          @if (count()) {
+            <button type="button" class="btn btn-ghost btn-sm" (click)="clear()">{{ 'queue.clear' | translate }}</button>
+          }
+        </div>
+        <app-watch-queue-list (picked)="play($event)" />
+        @if (queue.rows()[0]; as head) {
+          <div class="p-2">
+            <button type="button" class="btn btn-primary btn-sm btn-block" (click)="play(head)">
+              <svg [lucideIcon]="icons.Play" class="h-4 w-4" fill="currentColor"></svg>
+              {{ 'player.play' | translate }}
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </app-dropdown-menu>
+}

@@ -1,0 +1,7 @@
+<ng-content />
+@if (label()) {
+  <span class="max-w-24 truncate text-sm font-medium md:max-w-32">{{ label() }}</span>
+}
+@if (dot()) {
+  <span class="badge badge-xs badge-primary absolute top-0.5 right-0.5"></span>
+}

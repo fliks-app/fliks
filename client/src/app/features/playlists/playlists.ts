@@ -69,7 +69,8 @@ export class PlaylistsComponent implements OnInit {
     this.loading.set(true);
     try {
       const rows = await this.api.list({ force }).catch(() => null);
-      if (rows) this.playlists.set([...rows].sort((a, b) => Number(!!b.queue) - Number(!!a.queue)));
+      // The queue has its own entry, in the top bar.
+      if (rows) this.playlists.set(rows.filter((p) => !p.queue));
     } finally {
       this.loading.set(false);
     }

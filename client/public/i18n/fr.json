@@ -5151,7 +5151,6 @@
     "sections_title": "Zones de l'accueil",
     "sections_hint": "Choisissez les zones à afficher et leur ordre. Glissez pour réordonner, ou utilisez les flèches.",
     "section": {
-      "queue": "File d'attente",
       "hero_carousel": "Carrousel à la une",
       "watch_parties": "Séances",
       "libraries": "Bibliothèques",

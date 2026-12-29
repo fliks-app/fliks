@@ -40,11 +40,11 @@ import { DownloadManagerService } from '../../core/services/download-manager.ser
 import { isActive } from '../../core/services/download-status';
 import { OfflineViewService } from '../../core/services/offline-view.service';
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
-import { ConnectionChipComponent } from '../connection-signal/connection-chip';
 import { ConnectionSignalComponent } from '../connection-signal/connection-signal';
 import { PageScrollerService } from '../../core/services/page-scroller.service';
 import { keepRouteFresh } from '../../core/services/keep-route-fresh';
 import { CardActionsPanelComponent } from '../components/card-actions-panel/card-actions-panel';
+import { TopBarActionsComponent } from '../top-bar/top-bar-actions';
 import { UserMenuComponent } from '../components/user-menu';
 import { CastOverlayComponent } from '../cast-overlay/cast-overlay';
 import { PlaybackSurface } from '../../core/services/playback/playback-surface';
@@ -60,7 +60,6 @@ import { WhatsNewModalComponent } from '../components/whats-new-modal/whats-new-
 import { AddToPlaylistModalComponent } from '../components/add-to-playlist-modal/add-to-playlist-modal.component';
 import { RecommendModalComponent } from '../components/recommend-modal/recommend-modal.component';
 import { AppUpdateModalComponent } from '../components/app-update-modal/app-update-modal';
-import { AppUpdateService } from '../../core/services/app-update.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { IdentifyModalService } from '../../core/services/identify-modal.service';
@@ -78,11 +77,7 @@ import { NavIconComponent } from './nav-icon';
 import { libraryColorVar, libraryIcon, libraryUrl } from '../../core/constants/library-appearance';
 import { BottomSheetComponent } from '../components/bottom-sheet';
 import { CachedSrcDirective } from '../directives/cached-src.directive';
-import { PlaybackSession } from '../../core/services/playback/playback-session';
-import { RemotePickerComponent } from '../remote-picker/remote-picker';
-import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { TvRemoteService } from '../../core/services/tv-remote.service';
-import { TvRemoteButtonComponent } from '../tv-remote/tv-remote-button';
 import { TvRemoteSheetComponent } from '../tv-remote/tv-remote-sheet';
 import { TvTextSheetComponent } from '../tv-remote/tv-text-sheet';
 import { LucideDynamicIcon } from '@lucide/angular';
@@ -101,8 +96,7 @@ const PAIRING_TTL_MS = 600_000;
     SeasonalOverlayComponent,
     SeasonBadgeComponent,
     RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe,
-    RemotePickerComponent,
-    TvRemoteButtonComponent,
+    TopBarActionsComponent,
     TvRemoteSheetComponent,
     TvTextSheetComponent,
     CastOverlayComponent,
@@ -125,7 +119,7 @@ const PAIRING_TTL_MS = 600_000;
     BottomSheetComponent,
     TvRowDirective,
     ResolveUrlPipe, LucideDynamicIcon,
-    ConnectionChipComponent, ConnectionSignalComponent,
+    ConnectionSignalComponent,
   ],
   templateUrl: './layout.html',
 })
@@ -179,17 +173,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private readonly searchState = inject(SearchStateService);
   readonly tv = inject(TvService);
   readonly device = inject(DeviceService);
-  private readonly session = inject(PlaybackSession);
   private readonly surface = inject(PlaybackSurface);
-  private readonly playingDevice = inject(PlaybackDevice);
-  /** What plays on another device, when there is something to open; an idle device only offers the picker. */
-  protected readonly chip = computed(() => {
-    if (!this.session.playingAway()) return null;
-    const title = this.session.kind() === 'cast' ? this.session.nowPlaying()?.title : null;
-    return title || this.playingDevice.name();
-  });
-  protected readonly pickerLabel = computed(() => (this.session.kind() === 'remote' ? (this.playingDevice.name() ?? '') : ''));
-  readonly appUpdate = inject(AppUpdateService);
   private readonly updateModal = viewChild<AppUpdateModalComponent>('updateModal');
   protected readonly updateModalRequested = signal(false);
   // The modal is a lazy chunk: open it once its @defer block has rendered.
@@ -611,10 +595,5 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   goBack() {
     this.navbar.goBack();
-  }
-
-  /** The chip of a cast or an already selected remote target opens the player on it, not the device picker. */
-  openCastPlayer() {
-    this.session.openPlayer();
   }
 }
