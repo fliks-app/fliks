@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
+import { initialOverlayFocus } from '../../core/services/focusable.constants';
 import { TvService } from '../../core/services/tv.service';
 import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { WatchQueueListComponent } from './watch-queue-list';
@@ -57,6 +58,11 @@ describe('WatchQueueListComponent', () => {
     await press(fixture, 'playlists.move_down', 0);
     expect(queue.reorder).toHaveBeenCalledWith([3, 2, 1]);
     expect(titles(fixture)).toEqual(['C', 'A']);
+  });
+
+  it('opens on the first title, not on its disabled arrow', async () => {
+    const { fixture } = await setup();
+    expect(initialOverlayFocus(fixture.nativeElement)?.textContent).toContain('A');
   });
 
   it('ignores a move past either end', async () => {

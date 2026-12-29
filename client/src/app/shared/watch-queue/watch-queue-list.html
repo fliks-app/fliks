@@ -1,7 +1,8 @@
 <ol cdkDropList (cdkDropListDropped)="drop($event)" class="flex flex-col">
   @for (row of rows(); track row.itemId; let i = $index) {
     <li cdkDrag [cdkDragDisabled]="isTv()" class="queue-row drag-empty-slot flex items-center gap-1 rounded-lg hover:bg-white/5">
-      <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left" (click)="picked.emit(row)">
+      <!-- Else the panel would open on the first row's disabled "move up", read as the current choice. -->
+      <button type="button" [attr.autofocus]="i === 0 ? '' : null" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left" (click)="picked.emit(row)">
         <span class="relative aspect-video h-10 shrink-0 overflow-hidden rounded bg-base-300">
           @if (row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl | resolveUrl: 'thumb'; as thumb) {
             <img [cachedSrc]="thumb" alt="" class="h-full w-full object-cover" />
