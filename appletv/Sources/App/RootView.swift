@@ -114,7 +114,8 @@ struct RootView: View {
                 }
             }
             .fullScreenCover(isPresented: $queueOpen, onDismiss: {
-                if let afterQueue { afterQueue() } else if queueFromRail { leaveRail() }
+                // An emptied queue took its opener with it, so tvOS would fall to the rail.
+                if let afterQueue { afterQueue() } else if queueFromRail || WatchQueueStore.shared.rows.isEmpty { leaveRail() }
                 afterQueue = nil
                 queueFromRail = false
             }) {
