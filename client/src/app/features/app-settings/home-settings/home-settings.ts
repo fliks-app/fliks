@@ -88,7 +88,6 @@ export class HomeSettingsPageComponent implements OnInit {
     'received-recommendations': 'home_settings.section.received_recommendations',
     libraries: 'home_settings.section.libraries',
     'continue-watching': 'home_settings.section.continue_watching',
-    queue: 'home_settings.section.queue',
     'recently-played': 'home_settings.section.recently_played',
     recommendations: 'home_settings.section.recommendations',
     likes: 'home_settings.section.likes',

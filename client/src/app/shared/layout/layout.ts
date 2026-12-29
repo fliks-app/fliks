@@ -82,6 +82,7 @@ import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { RemotePickerComponent } from '../remote-picker/remote-picker';
 import { PlaybackDevice } from '../../core/services/playback-device.service';
 import { TvRemoteService } from '../../core/services/tv-remote.service';
+import { WatchQueueButtonComponent } from '../watch-queue/watch-queue-button';
 import { TvRemoteButtonComponent } from '../tv-remote/tv-remote-button';
 import { TvRemoteSheetComponent } from '../tv-remote/tv-remote-sheet';
 import { TvTextSheetComponent } from '../tv-remote/tv-text-sheet';
@@ -102,6 +103,7 @@ const PAIRING_TTL_MS = 600_000;
     SeasonBadgeComponent,
     RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe,
     RemotePickerComponent,
+    WatchQueueButtonComponent,
     TvRemoteButtonComponent,
     TvRemoteSheetComponent,
     TvTextSheetComponent,

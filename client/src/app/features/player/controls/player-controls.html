@@ -546,9 +546,13 @@
       </button>
       <div class="divider my-0 before:bg-white/10 after:bg-white/10"></div>
       <!-- No inner scroller: the sheet scrolls itself so its drag-to-dismiss (keyed off its scrollTop) doesn't fight a nested one. -->
-      @for (q of queueItems(); track $index; let i = $index) {
+      @if (queueRowIds().length || !contextItems().length) {
+        <app-watch-queue-list class="py-1 text-white" [only]="queueRowIds()" (picked)="pickQueueRow($event); closeSheet()" />
+      }
+      @for (q of contextItems(); track $index; let n = $index) {
+        @let i = n + queueRowIds().length;
         <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm text-white active:bg-white/10" [attr.aria-current]="queueIndex() === i ? 'true' : null" (click)="selectQueueItem.emit(i); closeSheet()">
-          <span class="w-5 shrink-0 text-white/40 text-sm">{{ i + 1 }}</span>
+          <span class="w-5 shrink-0 text-white/40 text-sm">{{ n + 1 }}</span>
           <span class="flex-1 text-left min-w-0">
             <span class="block truncate">{{ q.episodeTitle || q.title }}</span>
             @if (q.episodeTitle) { <span class="block truncate text-white/50 text-sm">{{ q.title }}</span> }
@@ -669,13 +673,17 @@
         </button>
         <div class="divider my-0 before:bg-white/10 after:bg-white/10"></div>
         <div class="max-h-[38vh] overflow-y-auto scroll-ring-safe">
-          @for (q of queueItems(); track $index; let i = $index) {
+          @if (queueRowIds().length || !contextItems().length) {
+            <app-watch-queue-list class="w-80 max-w-full py-1 text-sm text-white" [only]="queueRowIds()" (picked)="pickQueueRow($event); closeDropdown()" />
+          }
+          @for (q of contextItems(); track $index; let n = $index) {
+            @let i = n + queueRowIds().length;
             <button
               class="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm text-white hover:bg-white/10"
               [appSelectedOption]="queueIndex() === i"
               (click)="selectQueueItem.emit(i); closeDropdown($event)"
             >
-              <span class="w-5 shrink-0 text-white/40 text-sm">{{ i + 1 }}</span>
+              <span class="w-5 shrink-0 text-white/40 text-sm">{{ n + 1 }}</span>
               <span class="flex-1 text-left min-w-0">
                 <span class="block truncate">{{ q.episodeTitle || q.title }}</span>
                 @if (q.episodeTitle) { <span class="block truncate text-white/50 text-sm">{{ q.title }}</span> }
