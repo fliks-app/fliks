@@ -8,12 +8,13 @@ import { MediaStartService } from '../../core/services/media-start.service';
 import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { DropdownMenuComponent } from '../components/dropdown-menu';
 import { icons } from '../icons';
+import { TopBarButtonComponent } from '../top-bar/top-bar-button';
 import { WatchQueueListComponent } from './watch-queue-list';
 
 /** Top-bar entry to the account's video queue; hidden while nothing waits. */
 @Component({
   selector: 'app-watch-queue-button',
-  imports: [RouterLink, TranslatePipe, LucideDynamicIcon, DropdownMenuComponent, WatchQueueListComponent],
+  imports: [RouterLink, TranslatePipe, LucideDynamicIcon, DropdownMenuComponent, TopBarButtonComponent, WatchQueueListComponent],
   templateUrl: './watch-queue-button.html',
 })
 export class WatchQueueButtonComponent {

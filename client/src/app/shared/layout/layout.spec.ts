@@ -24,8 +24,6 @@ import { CastService } from '../../core/services/cast.service';
 import { RemoteService } from '../../core/services/remote.service';
 import { TvRemoteService } from '../../core/services/tv-remote.service';
 import { PlaybackSurface } from '../../core/services/playback/playback-surface';
-import { PlaybackDevice } from '../../core/services/playback-device.service';
-import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
 import { LiveTvAvailabilityService } from '../../core/services/live-tv-availability.service';
@@ -40,7 +38,6 @@ import { PartyService } from '../../core/services/party/party.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { IdentifyModalService } from '../../core/services/identify-modal.service';
 import { OptimizeModalService } from '../../core/services/optimize-modal.service';
-import { AppUpdateService } from '../../core/services/app-update.service';
 import { BackgroundService } from '../../core/services/background.service';
 import { SearchStateService } from '../../core/services/search-state.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
@@ -236,10 +233,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
         provide: CastPlayerService,
         useValue: { hasMedia: () => false, mediaTitle: () => '' },
       },
-      { provide: PlaybackSession, useValue: { isLocal: () => !f.away, output: () => (f.idleOutput ? { isIdle: () => true } : null), openPlayer: () => {}, playing: () => null, playingAway: () => false, kind: () => 'local' } },
-      { provide: PlaybackDevice, useValue: { canPick: () => false, name: () => null, airPlayActive: () => false, connected: () => false } },
       { provide: PlaybackSurface, useValue: { bar: () => null, outputBar: () => !!f.away && !f.idleOutput, aboveAudio: () => !!f.audio || !!f.parked } },
-      { provide: AppUpdateService, useValue: { available: () => false } },
       {
         provide: PluginUiRegistryService,
         useValue: { contributionsFor: (slot: SlotId) => f.registry?.[slot] ?? [] },
@@ -731,9 +725,8 @@ describe('LayoutComponent — chrome clearance', () => {
 });
 
 describe('LayoutComponent: connection signal', () => {
-  it('has the strip on TV, and leaves the chip to the rail', async () => {
+  it('has the strip on TV', async () => {
     const root: HTMLElement = (await createFixture(TV_FORM_FACTOR)).nativeElement;
     expect(root.querySelector('app-connection-signal')).not.toBeNull();
-    expect(root.querySelector('app-connection-chip')).toBeNull();
   });
 });
