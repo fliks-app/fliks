@@ -5151,6 +5151,7 @@
     "sections_title": "Home sections",
     "sections_hint": "Choose which sections to show and their order. Drag to reorder, or use the arrows.",
     "section": {
+      "queue": "Queue",
       "hero_carousel": "Featured carousel",
       "watch_parties": "Watch parties",
       "libraries": "Libraries",
