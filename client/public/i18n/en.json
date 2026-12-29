@@ -1286,6 +1286,7 @@
     "filter_downloaded": "Downloaded",
     "filter_missing": "Missing",
     "filter_cutoff_unmet": "Cutoff unmet",
+    "sort_relevance": "Relevance",
     "sort_title": "Title",
     "sort_year": "Release date",
     "sort_added": "Date added",

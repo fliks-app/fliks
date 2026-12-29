@@ -82,22 +82,24 @@
         </button>
         <app-popover-menu [open]="sortOpen()" [anchor]="sortButton" placement="bottom-end" [heading]="'playlists.sort_by' | translate" (closed)="sortOpen.set(false)">
           @for (o of sortOptions(); track o.value) {
-            <button type="button" class="dropdown-item" [class.text-primary]="o.value === sortBy()" [class.text-white]="o.value !== sortBy()" (click)="onSortByChange(o.value)">
+            <button type="button" class="dropdown-item" [class.text-primary]="o.value === activeSort()" [class.text-white]="o.value !== activeSort()" (click)="onSortByChange(o.value)">
               <span class="flex-1">{{ o.labelKey | translate }}</span>
-              @if (o.value === sortBy()) {
+              @if (o.value === activeSort()) {
                 <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
               }
             </button>
           }
-          <div class="border-t border-base-content/10 my-1"></div>
-          @for (order of sortOrders; track order.value) {
-            <button type="button" class="dropdown-item" [class.text-primary]="order.value === sortOrder()" [class.text-white]="order.value !== sortOrder()" (click)="order.value !== sortOrder() ? toggleSortOrder() : sortOpen.set(false)">
-              <svg [lucideIcon]="order.icon" class="h-5 w-5 shrink-0 opacity-80"></svg>
-              <span class="flex-1">{{ order.labelKey | translate }}</span>
-              @if (order.value === sortOrder()) {
-                <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
-              }
-            </button>
+          @if (!byRelevance()) {
+            <div class="border-t border-base-content/10 my-1"></div>
+            @for (order of sortOrders; track order.value) {
+              <button type="button" class="dropdown-item" [class.text-primary]="order.value === sortOrder()" [class.text-white]="order.value !== sortOrder()" (click)="order.value !== sortOrder() ? toggleSortOrder() : sortOpen.set(false)">
+                <svg [lucideIcon]="order.icon" class="h-5 w-5 shrink-0 opacity-80"></svg>
+                <span class="flex-1">{{ order.labelKey | translate }}</span>
+                @if (order.value === sortOrder()) {
+                  <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+                }
+              </button>
+            }
           }
         </app-popover-menu>
         <!-- One element that widens, so opening and closing both animate. -->

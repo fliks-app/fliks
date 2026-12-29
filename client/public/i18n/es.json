@@ -1286,6 +1286,7 @@
     "filter_downloaded": "Descargados",
     "filter_missing": "Faltantes",
     "filter_cutoff_unmet": "Cutoff no alcanzado",
+    "sort_relevance": "Relevancia",
     "sort_title": "Título",
     "sort_year": "Fecha de estreno",
     "sort_added": "Fecha de adición",

@@ -565,6 +565,33 @@ describe('LibraryComponent: book library', () => {
     expect(sent.inProgress).toBeUndefined();
   });
 
+  it('ranks a search by relevance until a sort is picked, and goes back to the library sort after it', async () => {
+    const { component } = createHarness();
+    spyWindowScrollTo();
+    const getAll = TestBed.inject(MediaService).getAll as ReturnType<typeof vi.fn>;
+    const sent = async () => {
+      getAll.mockClear();
+      await load(component, false);
+      return getAll.mock.calls[0][0];
+    };
+    component.library.set(library(['movie']));
+    component.sortBy.set('year');
+    expect((await sent()).sortBy).toBe('year');
+
+    component.searchQuery.set('alpha');
+    expect(component.sortOptions()[0].value).toBe('relevance');
+    expect(await sent()).not.toHaveProperty('sortBy');
+
+    component.onSortByChange('rating');
+    expect(await sent()).toMatchObject({ sortBy: 'rating', sortOrder: 'DESC' });
+    component.onSortByChange('relevance');
+    expect(await sent()).not.toHaveProperty('sortBy');
+
+    component.searchQuery.set('');
+    expect(component.sortOptions().map((o) => o.value)).not.toContain('relevance');
+    expect((await sent()).sortBy).toBe('rating');
+  });
+
   it('reloads when a book filter changes', async () => {
     const { component } = createHarness();
     component.library.set(library(['book']));

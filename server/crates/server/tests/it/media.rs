@@ -125,6 +125,23 @@ async fn search_without_sort_ranks_by_relevance_then_title(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_title_holding_the_query_leads_and_a_stem_is_no_prefix(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, "alternativeTitles", overview, year, type, "libraryId", "folderName") VALUES
+          (30, 'Le Sens du quai', '[]', NULL, 2017, 'movie', 1, 'f30'),
+          (31, 'Le Dernier Sensei', '["Lebte der Lehrer", "Legend of Dust", "Leaving Dune", "Level Deux Senses", "Les Sensations du destin"]', NULL, 2001, 'movie', 1, 'f31'),
+          (32, 'Une fugue', '[]', 'Un senior commence à sentir le vent', 2002, 'movie', 1, 'f32'),
+          (33, 'Un phare', '[]', 'Il cherche un sens à sa vie', 2003, 'movie', 1, 'f33')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, r) = c.get(&c.admin, "/api/media?q=le%20sens%20du").await;
+    assert_eq!(ids(&r), [30, 31, 33]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn search_folds_accents_in_every_library_language(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     sqlx::raw_sql(

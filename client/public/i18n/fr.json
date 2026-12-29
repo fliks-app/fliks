@@ -1286,6 +1286,7 @@
     "filter_downloaded": "Téléchargés",
     "filter_missing": "Manquants",
     "filter_cutoff_unmet": "Cutoff non atteint",
+    "sort_relevance": "Pertinence",
     "sort_title": "Titre",
     "sort_year": "Date de sortie",
     "sort_added": "Date d'ajout",

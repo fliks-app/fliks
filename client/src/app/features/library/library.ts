@@ -14,6 +14,7 @@ import {
   signal,
   computed,
   effect,
+  linkedSignal,
   untracked,
   inject,
   Injector,
@@ -151,6 +152,8 @@ const KIND_STATS: Record<MediaType, (m: Media) => { key: string; labelKey: strin
   }),
 };
 
+/** Offered during a search only, and never sent: the server ranks a search that names no sort. */
+const RELEVANCE_SORT = { value: 'relevance', labelKey: 'library.sort_relevance' };
 const MEDIA_SORTS = [
   { value: 'title', labelKey: 'library.sort_title' },
   { value: 'year', labelKey: 'library.sort_year' },
@@ -390,7 +393,10 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
     const kinds = this.library()?.mediaTypes;
     return !!kinds?.length && kinds.every((k) => k === 'album');
   });
-  readonly sortOptions = computed(() => (this.bookOnly() ? BOOK_SORTS : this.musicOnly() ? MUSIC_SORTS : MEDIA_SORTS));
+  readonly sortOptions = computed(() => {
+    const sorts = this.bookOnly() ? BOOK_SORTS : this.musicOnly() ? MUSIC_SORTS : MEDIA_SORTS;
+    return this.searching() ? [RELEVANCE_SORT, ...sorts] : sorts;
+  });
   readonly tabs = computed(() => {
     const books = this.hasBooks();
     const bookOnly = this.bookOnly();
@@ -412,7 +418,12 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   readonly list = new InfiniteScrollList<Media>(520);
   readonly loading = signal(true);
   readonly searchQuery = signal('');
+  private readonly searching = computed(() => !!this.searchQuery());
   readonly sortBy = signal('title');
+  /** A sort was picked during this search; each new search starts by relevance. */
+  private readonly searchSorted = linkedSignal({ source: this.searching, computation: () => false });
+  protected readonly byRelevance = computed(() => this.searching() && !this.searchSorted());
+  protected readonly activeSort = computed(() => (this.byRelevance() ? RELEVANCE_SORT.value : this.sortBy()));
   readonly sortOrder = signal<SortOrder>('ASC');
   readonly filterMonitored = signal<FilterMonitored>('');
   readonly filterStatus = signal('');
@@ -867,7 +878,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   }
 
   protected readonly sortOpen = signal(false);
-  protected readonly sortLabelKey = computed(() => this.sortOptions().find((o) => o.value === this.sortBy())?.labelKey ?? '');
+  protected readonly sortLabelKey = computed(() => this.sortOptions().find((o) => o.value === this.activeSort())?.labelKey ?? '');
   protected readonly sortOrders = [
     { value: 'ASC', labelKey: 'library.order_asc', icon: icons.ArrowUp },
     { value: 'DESC', labelKey: 'library.order_desc', icon: icons.ArrowDown },
@@ -882,7 +893,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly searchTakeover = computed(() => this.searchShown() && this.navbar.mobileNavbarVisible());
   protected readonly heroShown = computed(() => this.showCarousel() && !this.searchTakeover());
   /** The alphabet goes with a title sort, and leaves its column to the grid while searching. */
-  protected readonly alphaShown = computed(() => this.sortBy() === 'title' && this.sortOrder() === 'ASC' && !this.searchTakeover());
+  protected readonly alphaShown = computed(() => this.activeSort() === 'title' && this.sortOrder() === 'ASC' && !this.searchTakeover());
 
   protected openSearch(): void {
     const takeover = this.navbar.mobileNavbarVisible();
@@ -960,9 +971,13 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
 
   onSortByChange(field: string) {
     this.sortOpen.set(false);
-    this.sortBy.set(field);
-    // Snap to the field's natural order; the arrow button still flips it.
-    this.sortOrder.set(NATURAL_ORDER_BY_SORT[field] ?? 'ASC');
+    const relevance = field === RELEVANCE_SORT.value;
+    this.searchSorted.set(!relevance);
+    if (!relevance) {
+      this.sortBy.set(field);
+      // Snap to the field's natural order; the arrow button still flips it.
+      this.sortOrder.set(NATURAL_ORDER_BY_SORT[field] ?? 'ASC');
+    }
     this.onFilterChange();
   }
 
@@ -1284,8 +1299,7 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
         : {}),
       libraryId,
       q: this.searchQuery() || undefined,
-      sortBy: this.sortBy(),
-      sortOrder: this.sortOrder(),
+      ...(this.byRelevance() ? {} : { sortBy: this.sortBy(), sortOrder: this.sortOrder() }),
       genre: this.selectedGenre() || undefined,
       collectionId: this.selectedCollectionId() ?? undefined,
       monitored: monitored ? monitored === 'true' : undefined,

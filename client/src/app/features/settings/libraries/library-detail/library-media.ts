@@ -96,15 +96,16 @@ export class LibraryMediaComponent implements OnInit {
     if (!libraryId) return;
     if (!silent) this.loading.set(true);
     this.loadError.set(false);
+    const q = this.search().trim() || undefined;
     try {
       const [res, unidentified] = await Promise.all([
         this.mediaService.getAll({
           libraryId,
-          q: this.search().trim() || undefined,
+          q,
           page: this.page(),
           limit: PAGE_SIZE,
-          sortBy: 'title',
-          sortOrder: 'ASC',
+          // The server ranks a search that names no sort.
+          sortBy: q ? undefined : 'title',
           unidentified: this.unidentifiedOnly() || undefined,
         }, { force: true }),
         // Background imports add rows with no client mutation to invalidate the cache.
