@@ -44,7 +44,6 @@ int (*observe_property)(mpv_handle*, uint64_t, const char*, mpv_format) = nullpt
 int (*request_log_messages)(mpv_handle*, const char*) = nullptr;
 void (*mpv_free)(void*) = nullptr;
 int (*initialize)(mpv_handle*) = nullptr;
-int (*command)(mpv_handle*, const char**) = nullptr;
 int (*command_async)(mpv_handle*, uint64_t, const char**) = nullptr;
 mpv_event* (*wait_event)(mpv_handle*, double) = nullptr;
 void (*destroy)(mpv_handle*) = nullptr;
@@ -79,7 +78,6 @@ bool Load() {
   SYM(request_log_messages, "mpv_request_log_messages")
   SYM(mpv_free, "mpv_free")
   SYM(initialize, "mpv_initialize")
-  SYM(command, "mpv_command")
   SYM(command_async, "mpv_command_async")
   SYM(wait_event, "mpv_wait_event")
   SYM(destroy, "mpv_terminate_destroy")
@@ -982,7 +980,7 @@ void SetHeaderFields(const std::vector<std::string>& fields) {
   M::set_property(g_state.mpv, "http-header-fields", MPV_FORMAT_NODE, &node);
 }
 
-// load({url, fileOptions?, headers?, subtitles?}) → the id its file's firstFrame and error events carry
+// load({url, fileOptions?, headers?, startPaused?}) → the id its file's firstFrame and error events carry
 Napi::Value Load(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (!g_state.mpv || info.Length() < 1 || !info[0].IsObject()) return env.Undefined();
@@ -1025,17 +1023,6 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
     const bool startPaused = o.Has("startPaused") && o.Get("startPaused").ToBoolean().Value();
     const char* pause[] = {"set", "pause", startPaused ? "yes" : "no", nullptr};
     M::command_async(g_state.mpv, 0, pause);
-  }
-  // sidecar subtitles
-  if (o.Has("subtitles") && o.Get("subtitles").IsArray()) {
-    Napi::Array subs = o.Get("subtitles").As<Napi::Array>();
-    for (uint32_t i = 0; i < subs.Length(); i++) {
-      Napi::Object su = subs.Get(i).As<Napi::Object>();
-      std::string surl = su.Get("url").ToString().Utf8Value();
-      std::string lang = su.Has("language") ? su.Get("language").ToString().Utf8Value() : "";
-      const char* sc[] = {"sub-add", surl.c_str(), "auto", "", lang.c_str(), nullptr};
-      M::command_async(g_state.mpv, 0, sc);
-    }
   }
   return Napi::Number::New(env, static_cast<double>(load));
 }

@@ -1052,7 +1052,7 @@ void SetHeaderFields(const std::vector<std::string>& fields) {
   M::set_property(g_state.mpv, "http-header-fields", MPV_FORMAT_NODE, &node);
 }
 
-// load({url, fileOptions?, headers?, subtitles?}) → the id its file's firstFrame and error events carry
+// load({url, fileOptions?, headers?, startPaused?}) → the id its file's firstFrame and error events carry
 Napi::Value Load(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (!g_state.mpv || info.Length() < 1 || !info[0].IsObject()) return env.Undefined();
@@ -1096,16 +1096,6 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
   // Force the next video-params event to re-apply the color config once for the
   // new stream (its class may match the previous file's).
   g_lastReconfigKey.store(~0ull);
-  if (o.Has("subtitles") && o.Get("subtitles").IsArray()) {
-    Napi::Array subs = o.Get("subtitles").As<Napi::Array>();
-    for (uint32_t i = 0; i < subs.Length(); i++) {
-      Napi::Object su = subs.Get(i).As<Napi::Object>();
-      std::string surl = su.Get("url").ToString().Utf8Value();
-      std::string lang = su.Has("language") ? su.Get("language").ToString().Utf8Value() : "";
-      const char* sc[] = {"sub-add", surl.c_str(), "auto", "", lang.c_str(), nullptr};
-      M::command_async(g_state.mpv, 0, sc);
-    }
-  }
   return Napi::Number::New(env, static_cast<double>(load));
 }
 
