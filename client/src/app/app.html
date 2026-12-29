@@ -11,6 +11,8 @@
   <app-report-problem-dialog />
 }
 <router-outlet />
+<!-- The player whose video a receiver shows, once its page is left. -->
+<div hidden inert><ng-container #offPage /></div>
 <app-blocking-overlay
   [open]="pwaAutoUpdate.installing()"
   [message]="'update.pwa_installing' | translate"

@@ -23,7 +23,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { QueueController } from './queue-controller';
 
 function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
-  const session = { partyActive: signal(false), isLocal: () => isLocal, output: () => undefined, play: vi.fn(async () => 'cast') };
+  const session = { partyActive: signal(false), isLocal: () => isLocal, offPage: signal(false), output: () => undefined, play: vi.fn(async () => 'cast') };
   const stub = (token: unknown) => ({ provide: token, useValue: {} });
   const rows = signal<unknown[]>([]);
   TestBed.configureTestingModule({
@@ -109,6 +109,15 @@ describe('QueueController while a reload runs', () => {
     const { ctl } = setupInPlace(reloadForEpisode);
     await ctl.advance();
     expect(reloadForEpisode).toHaveBeenCalledExactlyOnceWith(12, 1, 2);
+  });
+
+  it('leaves the URL alone while the player runs without its page', async () => {
+    const reloadForEpisode = vi.fn(async () => true);
+    const { ctl, session } = setupInPlace(reloadForEpisode);
+    session.offPage.set(true);
+    await ctl.advance();
+    expect(reloadForEpisode).toHaveBeenCalledOnce();
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
   });
 
   it('openPartyItem returns what the switch returns', async () => {

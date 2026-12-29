@@ -21,6 +21,7 @@ import { SessionSyncService } from '../session-sync.service';
 import { ToastService } from '../toast.service';
 import type { LocalOutput, MusicSnapshot, PlaybackSnapshot, VideoHandoff } from './playback-output';
 import { FullPlayerState } from './full-player-state';
+import { OffPagePlayer } from './off-page-player';
 import { PlaybackSession } from './playback-session';
 
 function target() {
@@ -179,6 +180,51 @@ function setup() {
 
 describe('PlaybackSession', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  describe('while its own video plays on a receiver, off its page', () => {
+    const active = signal(true);
+    function offPage() {
+      active.set(true);
+      TestBed.overrideProvider(OffPagePlayer, { useValue: { active, fileId: () => 7, close: vi.fn(() => active.set(false)) } });
+      const h = setup();
+      vi.mocked(h.local.snapshot).mockReturnValue(handoff().snapshot);
+      Object.assign(h.local, { togglePlayPause: vi.fn(), seek: vi.fn() });
+      h.session.attachLocal(h.local);
+      return { ...h, close: vi.mocked(TestBed.inject(OffPagePlayer).close) };
+    }
+
+    it('commands it and names what plays where', () => {
+      const { session, local } = offPage();
+      expect(session.command({ type: 'toggle' })).toBe(true);
+      expect(local.togglePlayPause).toHaveBeenCalled();
+      expect(session.deviceName()).toBe('remote.airplay_row');
+      expect(session.playing()?.fileId).toBe(7);
+      expect(session.videoPlaying()).toBe(true);
+    });
+
+    it('opens its page on what plays now', () => {
+      const { session, router } = offPage();
+      session.openPlayer();
+      expect(router.navigate).toHaveBeenCalledWith(['/watch', 7], expect.anything());
+    });
+
+    it('closes the player once playback moves to the cast receiver', async () => {
+      const { session, cast, castSvc, close } = offPage();
+      castSvc.requestSession.mockImplementation(async () => cast.isConnected.set(true));
+      cast.isConnected.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(close).toHaveBeenCalled());
+      expect(session.offPage()).toBe(false);
+    });
+  });
+
+  it('is silent about its own video on its page', () => {
+    const { session, local } = setup();
+    session.attachLocal(local);
+    expect(session.command({ type: 'toggle' })).toBe(false);
+    expect(session.deviceName()).toBeNull();
+    expect(session.playing()).toBeNull();
+  });
 
   it('picks the remote target, then the cast receiver, then the local output', () => {
     const { session, cast, remote, local } = setup();

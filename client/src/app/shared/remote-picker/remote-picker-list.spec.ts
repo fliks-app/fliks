@@ -33,7 +33,7 @@ function setup(
       { provide: CastService, useValue: { enumerates: false, isAvailable: signal(false), isConnected: signal(false), connecting: signal(false), discoveryBlocked: signal(false), discoveryWarning: signal(false), discoveryRefused: signal(false), canRequestSession: signal(true), castDevices: signal([]), getCastDevices: vi.fn(), enableDiscovery: vi.fn(), ...over.cast } },
       { provide: AirPlayService, useValue: { available: signal(false) } },
       { provide: CastPlaybackTarget, useValue: {} },
-      { provide: PlaybackSession, useValue: { isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
+      { provide: PlaybackSession, useValue: { offPage: () => false, isLocal: signal(false), kind: () => 'remote', observing: () => false, nowPlaying: signal({ title: 'Film' }), transfersTo: () => false, moveTo: vi.fn(), openPlayer: vi.fn(), ...over.session } },
       { provide: SessionSyncService, useValue: { session: signal(null), role: signal('none'), canPlayHere: signal(false), observedOwnerTargetId: () => null, ...over.sync } },
       { provide: DeviceService, useValue: { isTouch: () => false } },
       { provide: PlaybackSurface, useValue: { here: signal(false), open: vi.fn(), canOpen: () => true } },

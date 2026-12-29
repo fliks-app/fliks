@@ -18,7 +18,7 @@ function setup(o: { tv?: boolean; castAvailable?: boolean; blocked?: boolean; hi
       { provide: CastService, useValue: { isAvailable: signal(!!o.castAvailable), discoveryBlocked: signal(!!o.blocked), discoveryWarning: signal(!!o.blocked && !o.hidden) } },
       { provide: AirPlayService, useValue: { available: signal(!!o.airplay), routeActive: signal(!!o.airplayActive), videoActive: signal(false) } },
       { provide: RemoteService, useValue: { targets: signal((o.targets ?? []).map((targetId) => ({ targetId }))), observedCast: () => null, observedTarget: () => null } },
-      { provide: PlaybackSession, useValue: { isLocal: () => !o.away, observing: () => false, kind: () => 'local', deviceName: () => null, canMoveTo: () => o.movable ?? true } },
+      { provide: PlaybackSession, useValue: { offPage: () => false, isLocal: () => !o.away, observing: () => false, kind: () => 'local', deviceName: () => null, canMoveTo: () => o.movable ?? true } },
     ],
   });
   return TestBed.inject(PlaybackDevice);

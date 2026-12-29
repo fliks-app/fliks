@@ -69,7 +69,7 @@ describe('AudioPlayerService on the native player', () => {
       { provide: MusicApiService, useValue: { trackRequests: vi.fn(async () => []) } },
       { provide: SessionSyncService, useValue: { registerPlayer: () => () => {}, registerResumer: () => () => {}, handleSuperseded: vi.fn() } },
         provideZonelessChangeDetection(),
-        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => false } },
+        { provide: PlaybackSession, useValue: { offPage: () => false, toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => false } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         { provide: NATIVE_AUDIO, useValue: plugin },
         { provide: StreamingApiService, useValue: { getItemPlaybackInfo, updatePlaybackState, stopSession: vi.fn().mockResolvedValue(undefined), buildPlayUrl: (pi: { playUrl: string }) => pi.playUrl, positionRequest: () => ({ url: '/x', init: {} }), stopSessionRequest: () => ({ url: '/x', init: {} }) } },

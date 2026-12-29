@@ -11,6 +11,7 @@ import {
 } from '@angular/router';
 import { filter, Observable, Subject, take } from 'rxjs';
 import { DeviceService } from './device.service';
+import { OffPagePlayer } from './playback/off-page-player';
 
 /** Cap on live detached trees; a handful of libraries visited in one tab, bounding the pathological per-param leak. */
 export const MAX_CACHE_SIZE = 10;
@@ -22,6 +23,11 @@ export const REDUCED_MAX_CACHE_SIZE = 4;
 function cacheSize(device: DeviceService): number {
   if (device.isTv()) return TV_MAX_CACHE_SIZE;
   return device.reducedEffects() ? REDUCED_MAX_CACHE_SIZE : MAX_CACHE_SIZE;
+}
+
+/** The video player is never cached as a page: it is kept only while it plays on without it. */
+function isPlayer(route: ActivatedRouteSnapshot): boolean {
+  return !!route.routeConfig?.data?.['player'];
 }
 
 /** Detaches and caches the DOM of routes flagged `data: { reuse: true }`, preserving signals, scroll and focus; opt-in to bound memory and skip unstable pages.
@@ -36,6 +42,7 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
 
   private readonly injector = inject(Injector);
   private readonly device = inject(DeviceService);
+  private readonly offPage = inject(OffPagePlayer);
 
   private readonly attachedSubject = new Subject<string>();
   /** The router calls `retrieve` twice per activation; one attach is announced once. */
@@ -90,6 +97,7 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
 
   /** A page lives in its parent's outlet: under a shell that isn't cached itself, it would come back into a destroyed one. */
   shouldDetach(route: ActivatedRouteSnapshot): boolean {
+    if (isPlayer(route)) return this.offPage.keeps();
     if (!route.routeConfig?.data?.['reuse']) return false;
     for (let p = route.parent; p; p = p.parent) {
       if (p.routeConfig && p.component && !p.routeConfig.data?.['reuse']) return false;
@@ -98,6 +106,11 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
   }
 
   store(route: ActivatedRouteSnapshot, handle: DetachedRouteHandle | null): void {
+    if (isPlayer(route)) {
+      if (handle) this.offPage.hold(handle);
+      else this.offPage.release();
+      return;
+    }
     const key = this.keyFor(route);
     if (!key) return;
     if (handle) {
@@ -119,11 +132,13 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
   }
 
   shouldAttach(route: ActivatedRouteSnapshot): boolean {
+    if (isPlayer(route)) return this.offPage.holds(route);
     const key = this.keyFor(route);
     return !!key && this.cache.has(key);
   }
 
   retrieve(route: ActivatedRouteSnapshot): DetachedRouteHandle | null {
+    if (isPlayer(route)) return this.offPage.holds(route) ? this.offPage.held() : null;
     const key = this.keyFor(route);
     if (!key) return null;
     const handle = this.cache.get(key) ?? null;
@@ -173,6 +188,7 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
 
   /** Drop every cached page (call on logout / user switch). */
   clear(): void {
+    this.offPage.close();
     for (const handle of this.cache.values()) this.destroyHandle(handle);
     this.cache.clear();
   }

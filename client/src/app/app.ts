@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, untracked, OnInit, OnDestroy } from '@angular/core';
+import { Component, ViewContainerRef, computed, effect, inject, untracked, viewChild, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterOutlet } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
@@ -9,6 +9,7 @@ import { PartySync } from './core/services/party/party-sync';
 import { CastPartyRelayService } from './core/services/party/cast-party-relay.service';
 import { CastLyricsRelayService } from './core/services/cast-lyrics-relay.service';
 import { SseService } from './core/services/sse.service';
+import { OffPagePlayer } from './core/services/playback/off-page-player';
 import { PlaybackSurface } from './core/services/playback/playback-surface';
 import { PluginUiRegistryService } from './core/plugin-ui/plugin-ui-registry.service';
 import { RemoteNotificationService } from './core/services/remote-notification.service';
@@ -105,6 +106,9 @@ export class App implements OnInit, OnDestroy {
   private readonly confirmation = inject(ConfirmationService);
   private readonly pluginUi = inject(PluginUiRegistryService);
   private readonly translate = inject(TranslateService);
+  private readonly offPageSlot = viewChild.required('offPage', { read: ViewContainerRef });
+  private readonly offPagePlayer = inject(OffPagePlayer);
+  private readonly offPageMount = effect(() => this.offPagePlayer.mount(this.offPageSlot()));
   private backButtonListener?: { remove: () => Promise<void> };
   private visibilityListener?: () => void;
 

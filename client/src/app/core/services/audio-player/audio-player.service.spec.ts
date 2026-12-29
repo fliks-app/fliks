@@ -32,6 +32,8 @@ const info = {
 };
 
 const partyRouter = signal<((c: never, p: string) => boolean) | null>(null);
+const offPage = signal(false);
+const stopVideo = vi.fn();
 let traits: EngineTraits = { supportsAbr: true, supportsDirectPlay: true };
 
 describe('AudioPlayerService', () => {
@@ -40,6 +42,8 @@ describe('AudioPlayerService', () => {
   const stopSession = vi.fn();
 
   beforeEach(() => {
+    offPage.set(false);
+    stopVideo.mockClear();
     partyRouter.set(null);
     traits = { supportsAbr: true, supportsDirectPlay: true };
     localStorage.clear();
@@ -55,7 +59,7 @@ describe('AudioPlayerService', () => {
       { provide: MusicApiService, useValue: { trackRequests: vi.fn(async () => []) } },
       { provide: SessionSyncService, useValue: { registerPlayer: () => () => {}, registerResumer: () => () => {}, handleSuperseded: vi.fn() } },
         provideZonelessChangeDetection(),
-        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false } },
+        { provide: PlaybackSession, useValue: { offPage, stop: stopVideo, toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         {
           provide: StreamingApiService,
@@ -80,6 +84,16 @@ describe('AudioPlayerService', () => {
   afterEach(() => vi.restoreAllMocks());
 
   const req = { mediaId: 1, itemId: 5, title: 'Book' };
+
+  it('stops the video left on a receiver when it starts', async () => {
+    const audio = TestBed.inject(AudioPlayerService);
+    offPage.set(true);
+    TestBed.tick();
+    expect(stopVideo).not.toHaveBeenCalled();
+    await audio.play(req);
+    TestBed.tick();
+    expect(stopVideo).toHaveBeenCalled();
+  });
 
   it('offers crossfade only where tracks can Direct Play', () => {
     traits = { supportsAbr: true, supportsDirectPlay: false };

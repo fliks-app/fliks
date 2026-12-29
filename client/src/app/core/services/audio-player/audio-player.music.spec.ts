@@ -138,7 +138,7 @@ describe('AudioPlayerService music mode', () => {
       { provide: MusicApiService, useValue: { trackRequests } },
       { provide: SessionSyncService, useValue: { registerPlayer: (p: unknown) => ((player = p as { yield(): Promise<unknown> }), () => {}), registerResumer: (f: string, r: (s: unknown, at: number) => Promise<void>) => ((resumers[f] = r), () => {}), handleSuperseded: vi.fn(), observedOwnerTargetId: () => observedOwner } },
         provideZonelessChangeDetection(),
-        { provide: PlaybackSession, useValue: { toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => partyRouter() !== null } },
+        { provide: PlaybackSession, useValue: { offPage: () => false, toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => partyRouter() !== null } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         {
           provide: StreamingApiService,

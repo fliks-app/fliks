@@ -35,7 +35,7 @@ function accountSession(over: Partial<AccountSession> = {}): AccountSession {
   };
 }
 
-function setup(over: { local?: boolean; tv?: boolean; fileId?: number; account?: AccountSession | null; canPlayHere?: boolean; live?: boolean; localTrack?: number; trackMeta?: { title: string; artist: string } } = {}) {
+function setup(over: { offPage?: boolean; local?: boolean; tv?: boolean; fileId?: number; account?: AccountSession | null; canPlayHere?: boolean; live?: boolean; localTrack?: number; trackMeta?: { title: string; artist: string } } = {}) {
   const account = signal(over.account ?? null);
   const parked = signal(over.account?.state === 'parked');
   const ownedHere = computed(() => {
@@ -81,6 +81,7 @@ function setup(over: { local?: boolean; tv?: boolean; fileId?: number; account?:
   };
   const session = {
     isLocal: signal(over.local ?? false),
+    offPage: signal(over.offPage ?? false),
     output: signal(output),
     deviceName: signal('Living room'),
     nowPlaying: signal<{ title: string; fanartUrl: string | null; posterUrl: string | null } | null>({ title: 'Title', fanartUrl: '/f.jpg', posterUrl: null }),
@@ -136,6 +137,13 @@ describe('CastOverlayComponent', () => {
     expect(setup({ local: true }).el.querySelector('button')).toBeNull();
     TestBed.resetTestingModule();
     expect(setup({ tv: true }).el.querySelector('button')).toBeNull();
+  });
+
+  it('stands for the video this device left on a receiver', () => {
+    const { el, session } = setup({ local: true, offPage: true });
+    expect(el.textContent).toContain('Living room');
+    el.querySelector('button')!.click();
+    expect(session.openPlayer).toHaveBeenCalled();
   });
 
   it('opens the player on a tap, pauses and disconnects from its own buttons', () => {

@@ -11,6 +11,7 @@ import { desktopGuard } from './core/guards/desktop.guard';
 import { pluginViewGuard } from './core/guards/plugin-view.guard';
 import { FULL_ACCESS } from './core/permissions';
 import { permissionGuard } from './core/guards/permission.guard';
+import { offPagePlayerGuard } from './core/services/playback/off-page-player';
 import { SERVER_SINCE, ServerVersionService } from './core/services/server-version.service';
 import { ProfileContextService } from './features/profile/profile-context.service';
 import { loadPlayer } from './features/player/load-player';
@@ -96,7 +97,8 @@ export const routes: Routes = [
   },
   {
     path: 'watch/:mediaFileId',
-    canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
+    canActivate: [serverConfigGuard, authGuard, passwordChangeGuard, offPagePlayerGuard],
+    data: { player: true },
     loadComponent: () => loadPlayer().then((m) => m.PlayerComponent),
   },
   {
@@ -111,7 +113,7 @@ export const routes: Routes = [
   },
   {
     path: 'watch-live/:channelId',
-    canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
+    canActivate: [serverConfigGuard, authGuard, passwordChangeGuard, offPagePlayerGuard],
     loadComponent: () =>
       import('./features/live-tv/live-player/live-player').then((m) => m.LivePlayerComponent),
     // Channel up/down only moves the param on a page that keeps its own engine instance,

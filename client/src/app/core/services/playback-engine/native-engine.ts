@@ -457,6 +457,8 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
         y += el.offsetTop;
       }
       const { offsetWidth: width, offsetHeight: height } = container;
+      // Not laid out while the player runs without its page: the surface keeps its rectangle.
+      if (!width || !height) return;
       const full = x <= 0 && y <= 0 && x + width >= innerWidth && y + height >= innerHeight;
       const rect = full ? { x: 0, y: 0, width: -1, height: -1 } : { x, y, width, height };
       const key = `${rect.x},${rect.y},${rect.width},${rect.height}`;

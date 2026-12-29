@@ -353,6 +353,10 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       itemId: () => (this.routed({ type: 'drives' }) ? null : (this._track()?.itemId ?? null)),
       report: () => this.beat(),
     });
+    // One player at a time: opening the video page closes the music, and music closes the video left on a receiver.
+    effect(() => {
+      if (this._track() !== null && this.session.offPage()) untracked(() => this.session.stop());
+    });
     // Everything observers show but the position: a change beats once, whichever path made it.
     effect(() => {
       if (this.published() !== null) untracked(() => this.beat());

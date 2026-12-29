@@ -27,6 +27,7 @@ import { SseService } from '../../core/services/sse.service';
 import { RemoteService } from '../../core/services/remote.service';
 import { SessionSyncService } from '../../core/services/session-sync.service';
 import { backTarget } from './back-target';
+import { OffPagePlayer } from '../../core/services/playback/off-page-player';
 import { PlaybackSession, type PlayItem } from '../../core/services/playback/playback-session';
 import { LocalPlaybackOutput } from './local-playback-output';
 import { PlayerLoader, isLoadSuperseded, type LoadOp, type LoadOutcome, type ReloadRequest } from './player-loader';
@@ -68,6 +69,7 @@ import {
   createEngineSurface,
   preloadShakaEngine,
   releaseEngineSurface,
+  showEngineSurface,
   type EngineSurfaceKind,
 } from '../../core/services/playback-engine/engine-surface';
 import { NativeEngine } from '../../core/services/playback-engine/native-engine';
@@ -101,6 +103,8 @@ const RELOAD_NEGOTIATE_TIMEOUT_MS = 15_000;
 const LAUNCH_NEGOTIATE_TIMEOUT_MS = 30_000;
 /** A seek the engine never reports landed frees the bar after this long. */
 const SEEK_LOCK_CAP_MS = 30_000;
+/** A receiver drops out for a moment when the item under it is replaced: longer than that, it let go. */
+const RECEIVER_GONE_MS = 3_000;
 
 /** How a switch opens its item; without `at` the server's resume point applies, unless `noResumeLookup`. */
 interface SwitchOptions {
@@ -332,10 +336,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private detachAirPlay: () => void = () => {};
   private readonly castPlayerService = inject(CastPlayerService);
   protected readonly session = inject(PlaybackSession);
+  private readonly offPage = inject(OffPagePlayer);
   private readonly pipWired = signal(false);
   /** Leaving the app auto-enters PiP only while the picture is local: a cast has nothing to shrink. */
   private readonly pipAutoEffect = effect(() => {
-    if (this.pipWired()) Pip.setAutoEnter({ enabled: this.session.isLocal() }).catch(() => {});
+    if (this.pipWired()) Pip.setAutoEnter({ enabled: this.session.isLocal() && !this.offPage.active() }).catch(() => {});
   });
   private readonly serverConfig = inject(ServerConfigService);
   private readonly images = inject(ImageUrls);
@@ -367,6 +372,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Set the tab title from the loaded media (the player route is outside the layout's title effect); keeps the
    *  previous title until the name resolves so the tab doesn't flicker. */
   private readonly tabTitleEffect = effect(() => {
+    if (this.offPage.active()) return;
     const media = this.mediaTitle();
     const episode = this.episodeTitle();
     const main = episode ? (media ? `${media} - ${episode}` : episode) : media;
@@ -610,7 +616,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     setBackdropUrl: (url) => this.showBackdrop(url),
     reloadForEpisode: (fileId, mediaId, episodeId) => this.reloadForEpisode(fileId, mediaId, episodeId),
     // Nothing takes the app out of Android PiP: closing would leave the origin page in the PiP window.
-    close: () => { if (!this.inPipMode()) this.onBack(); },
+    close: () => { if (!this.inPipMode()) this.closePlayer(); },
   }), null);
   readonly webCrop = inject(WebVideoCropController);
 
@@ -660,7 +666,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     native: this.serverConfig.isNative,
     landscapeOnOpen: !this.device.isTv() && this.playerSettings.get().landscapeOnOpen,
     immersiveInPortrait: () => !this.paused() && !this.chrome.visible(),
-    suspended: () => this.inPipMode(),
+    suspended: () => this.inPipMode() || this.offPage.active(),
     casting: () => !this.session.isLocal(),
     onRotate: () => {
       if (this.isNativeEngine() && this.engine) this.applyNativeSubtitleStyle();
@@ -819,7 +825,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       // Before the post-load step it plays by itself; after it, nothing else will.
       if (this.postLoadDone) void this.engine?.play().catch(() => this.autoplayBlocked.set(true));
     },
-    onBack: () => this.onBack(),
+    onBack: () => this.closePlayer(),
   });
 
   // Sync play/pause state to PiP action button
@@ -1273,13 +1279,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   async ngAfterViewInit() {
     void this.audioPlayer.close();
     this.session.beginRoute();
-    void this.keyboardOverlay.enter();
     this.state.reset();
     this.qoe.reset();
     this.recovery.clearEpisode();
     this.firstLoadSetupDone = false;
 
-    this.screen.open();
+    this.enterScreen();
 
     this.webCrop.init();
     const video = this.videoEl()?.nativeElement;
@@ -1553,9 +1558,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private registerListeners(): void {
-    // Keyboard shortcuts
-    document.addEventListener('keydown', this.keyboard.onKeyDown);
-
     // Best-effort cleanup on unload; `pagehide` too because iOS Safari/WebView often skips `beforeunload`
     // (bfcache, backgrounding), which would leave the ffmpeg session until its idle GC.
     window.addEventListener('beforeunload', this.onBeforeUnload);
@@ -1574,9 +1576,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         else this.appPauseListener = h;
       });
     }
-    // app.ts dispatches 'app:playerBack' on hardware/gesture back while on /watch, so it takes the same
-    // onBack() path as the back arrow (replaceUrl to media detail).
-    window.addEventListener('app:playerBack', this.onPlayerBackEvent);
     // The desktop shell's OS media controls ask for a seek here, so a transcode seek renegotiates like a scrub.
     this.stopDesktopSeekRequests = window.fliksDesktop?.on((e) => {
       if (e.type === 'seekRequest') this.onSeek(e.payload.position);
@@ -1590,7 +1589,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.loader.abort();
     this.unregisterSession();
     this.stopDesktopSeekRequests?.();
-    this.keyboardOverlay.leave();
+    this.leaveScreen();
+    this.detachOffPage();
     this.edl.clear();
     this.webCrop.destroy();
     this.detachAirPlay();
@@ -1598,7 +1598,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.detachParty();
     this.detachLocalOutput();
     // A remount detours through `/` without changing the location; any other leave is the viewer's.
-    if (this.session.isLocal() && !this.router.getCurrentNavigation()?.extras.skipLocationChange) this.queue.playerClosed();
+    if (this.session.isLocal() && !this.offPage.replaced && !this.router.getCurrentNavigation()?.extras.skipLocationChange) this.queue.playerClosed();
     const saved = this.heartbeat.bank();
     this.unregisterHeartbeat();
     this.qoe.setStalled(false, { sessionId: this.activeSessionId(), position: this.engine?.currentTime ?? 0 });
@@ -1633,12 +1633,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (this.statsInterval) clearInterval(this.statsInterval);
     if (this.playheadInterval) clearInterval(this.playheadInterval);
     this.recovery.dispose();
-    document.removeEventListener('keydown', this.keyboard.onKeyDown);
     window.removeEventListener('beforeunload', this.onBeforeUnload);
     window.removeEventListener('pagehide', this.onBeforeUnload);
     document.removeEventListener('visibilitychange', this.onTvVisibility);
-    window.removeEventListener('app:playerBack', this.onPlayerBackEvent);
-    this.screen.close();
     if (this.isNative) {
       Pip.setAutoEnter({ enabled: false }).catch(() => {});
       window.removeEventListener('pipModeChanged', this.onPipModeChanged as EventListener);
@@ -1818,7 +1815,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         engine.onNext = () => void this.queueCtl.advance();
         engine.onPrevious = () =>
           void this.queueCtl.playPrevious();
-        engine.onStop = () => this.onBack();
+        engine.onStop = () => this.closePlayer();
         engine.onToggleLike = () => void this.queueCtl.notificationLike.toggle();
       }
     }
@@ -2305,7 +2302,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       selectSubtitle: (id) => this.subs.selectById(id),
       selectAudio: (id) => this.onSelectAudioTrack(id),
       selectQuality: (id) => this.onSelectQualityById(id),
-      onBack: () => this.onBack(),
+      onBack: () => this.closePlayer(),
       release: () => this.releaseForHandoff(),
       stepAside: () => this.stepAside(),
       snapshot: () => this.snapshot(),
@@ -3573,6 +3570,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** Route reuse keeps the player mounted; replaceUrl keeps the old item out of history. */
   private followItemInUrl(item: { fileId: number; mediaId: number; episodeId?: number }, params: Params = this.route.snapshot.queryParams): void {
+    if (this.offPage.active()) return;
     const { episodeId: _prev, ...rest } = params;
     const queryParams = { ...rest, mediaId: item.mediaId, ...(item.episodeId ? { episodeId: item.episodeId } : {}) };
     this.navbar.markAsBackNavigation();
@@ -3673,11 +3671,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       const { mediaId, mediaFileId: fileId } = this;
       if (!mediaId || !fileId) return;
       // The view needs the new owner to observe: read the session before the route commits to it.
-      if (keepOpen && this.engine && this.session.isLocal() && !this.loader.busy() && !this.preRollActive() && (await this.sessionSync.refresh(), this.sessionSync.observableOwner())) {
+      if (keepOpen && !this.offPage.active() && this.engine && this.session.isLocal() && !this.loader.busy() && !this.preRollActive() && (await this.sessionSync.refresh(), this.sessionSync.observableOwner())) {
         await this.savePosition();
         if (await this.session.yieldToView()) return;
       }
-      this.onBack();
+      this.closePlayer();
     },
   });
 
@@ -3691,9 +3689,70 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     });
   });
 
+  /** Set once playback is over, so that leaving the page closes the player whatever shows its picture. */
+  private over = false;
+
+  private readonly detachOffPage = this.offPage.attach({
+    // A remount detours through `/`: that one must destroy this player.
+    outlivesPage: () =>
+      !this.over && !this.destroyed && this.airPlay.videoActive() && this.session.isLocal() && !!this.engine && !this.error()
+      && !this.partyCtl.active() && !this.router.getCurrentNavigation()?.extras.skipLocationChange,
+    fileId: () => this.mediaFileId,
+    left: () => {
+      this.leaveScreen();
+      releaseEngineSurface();
+      this.session.endView();
+    },
+    shown: () => {
+      this.closing.set(false);
+      this.enterScreen();
+      if (this.isNativeEngine()) showEngineSurface();
+      this.session.beginRoute();
+      this.chrome.show();
+    },
+  });
+
+  /** Off its page the player shows no picture here: it comes back on an error, or once the receiver let go. */
+  private readonly returnToPageEffect = effect((onCleanup) => {
+    if (!this.offPage.active() || !this.session.isLocal()) return;
+    if (!this.error() && (this.airPlay.videoActive() || this.loading() || this.state.reloading())) return;
+    const timer = setTimeout(() => this.session.openPlayer(), this.error() ? 0 : RECEIVER_GONE_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
+
+  private onScreen = false;
+
+  /** What the player holds of the screen and the keyboard while its page shows. */
+  private enterScreen(): void {
+    this.onScreen = true;
+    this.screen.open();
+    void this.keyboardOverlay.enter();
+    document.addEventListener('keydown', this.keyboard.onKeyDown);
+    window.addEventListener('app:playerBack', this.onPlayerBackEvent);
+  }
+
+  private leaveScreen(): void {
+    if (!this.onScreen) return;
+    this.onScreen = false;
+    this.screen.close();
+    this.keyboardOverlay.leave();
+    document.removeEventListener('keydown', this.keyboard.onKeyDown);
+    window.removeEventListener('app:playerBack', this.onPlayerBackEvent);
+  }
+
+  /** Playback is over or stopped: the player goes, whether or not its page shows. */
+  private closePlayer(): void {
+    this.over = true;
+    if (this.offPage.active()) this.offPage.close();
+    else this.onBack();
+  }
+
+  /** The viewer leaves the page; a video a receiver shows plays on. */
   onBack() {
-    this.loader.abort();
-    this.detachLocalOutput();
+    if (!this.offPage.keeps()) {
+      this.loader.abort();
+      this.detachLocalOutput();
+    }
     this.savePosition();
     const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
     const next = this.queue.peekNext();
@@ -3749,7 +3808,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onOpenMedia() {
-    this.detachLocalOutput();
+    if (!this.offPage.keeps()) this.detachLocalOutput();
     this.savePosition();
     const kind = this.media?.type ?? 'movie';
     if (this.episodeId && kindOf(kind).hasSeasons) {
