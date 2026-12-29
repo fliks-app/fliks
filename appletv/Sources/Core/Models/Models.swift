@@ -605,11 +605,8 @@ struct Playlist: Codable, Identifiable {
     let posters: [String]
     /// Present for a smart playlist, whose entries follow its rules.
     let rules: SmartRules?
-    /// Present on the account's queue only.
+    /// Present on the account's queue only, which is never listed as a playlist.
     let queue: String?
-
-    /// The queue is named in the viewer's language, not by its stored name.
-    @MainActor var displayName: String { queue == nil ? name : tr("queue.title") }
 }
 
 /// The rules of a smart playlist: only their presence matters here.

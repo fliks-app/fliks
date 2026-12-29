@@ -16,6 +16,8 @@ struct NavRail: View {
     var focus: FocusState<String?>.Binding
     /// An entry opened its page: focus goes to that page's default.
     var onPage: () -> Void
+    /// The queue opens a panel over the page, not a page.
+    var onQueue: () -> Void
 
     @Environment(AuthService.self) private var auth
     @Environment(LibraryStore.self) private var libraryStore
@@ -54,6 +56,10 @@ struct NavRail: View {
                     }
                 }
                 row("playlists", tr("sidebar.playlists"), "list.and.film") { go([.playlists]) }
+                // Last of the top group: the spacer takes its height, so nothing moves when it comes and goes.
+                if !WatchQueueStore.shared.rows.isEmpty {
+                    row("queue", tr("queue.title"), QueueButton.symbol, action: onQueue)
+                }
                 Spacer(minLength: 40)
                 if let track = music.current {
                     row("nowPlaying", tr("sidebar.now_playing"), music.isPlaying ? "waveform" : "music.note") {

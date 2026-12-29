@@ -65,6 +65,7 @@ struct HomeRow: View {
     var onSelectEpisode: (_ mediaId: Int, _ episodeId: Int) -> Void
     var onSelectLibrary: (Int) -> Void
     var onSelectPlaylist: (Int) -> Void
+    var onOpenQueue: () -> Void
     var onSelectParty: (Int) -> Void
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     /// The carousel's titles leave the recommendations row so the two never repeat.
@@ -85,7 +86,7 @@ struct HomeRow: View {
         case .continueWatching:
             ContinueWatchingRow(onSelect: onSelectMedia, onSelectEpisode: onSelectEpisode)
         case .queue:
-            QueueRow(onOpen: onSelectPlaylist, onPlay: onPlay)
+            QueueRow(onOpen: onOpenQueue, onPlay: onPlay)
         case .recommendations:
             RecommendationsRow(onSelect: onSelectMedia, excluded: featuredIds)
         case .likes:
@@ -233,15 +234,15 @@ private struct ContinueWatchingRow: View {
 
 /// Absent while the queue is empty; `HomeView` reads it.
 private struct QueueRow: View {
-    var onOpen: (Int) -> Void
+    var onOpen: () -> Void
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void
     @State private var resolving = false
     @State private var onScreen = false
 
     var body: some View {
         let queue = WatchQueueStore.shared
-        if let playlistId = queue.playlistId, !queue.rows.isEmpty {
-            Rail(title: tr("queue.title"), items: queue.rows, onTitle: { onOpen(playlistId) }) { row in
+        if !queue.rows.isEmpty {
+            Rail(title: tr("queue.title"), items: queue.rows, onTitle: onOpen) { row in
                 MediaCard(imagePath: row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl,
                           title: row.media.title, subtitle: row.episodeCode, portrait: false,
                           progressPercent: row.progressPercent, backdropPath: row.media.fanartUrl,
@@ -376,7 +377,7 @@ private struct PlaylistsRow: View {
         ZoneRow(title: tr("home.playlists"), state: state, onRetry: { Task { await load() } }) { p in
             // ponytail: the first poster stands in for Angular's 4-up mosaic
             // card; swap in a real mosaic if a single poster reads as too thin.
-            MediaCard(imagePath: p.posters.first, title: p.displayName, subtitle: String(p.itemCount)) {
+            MediaCard(imagePath: p.posters.first, title: p.name, subtitle: String(p.itemCount)) {
                 onSelect(p.id)
             }
         }
@@ -386,7 +387,7 @@ private struct PlaylistsRow: View {
     private func load() async {
         await revalidateZone("playlists", apply: { state = $0 }) {
             let items: [Playlist] = try await APIClient.shared.list("/api/playlists")
-            return Array(items.sorted { $0.updatedAt > $1.updatedAt }.prefix(20))
+            return Array(items.filter { $0.queue == nil }.sorted { $0.updatedAt > $1.updatedAt }.prefix(20))
         }
     }
 }
