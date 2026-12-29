@@ -28,7 +28,7 @@ const make = (isTv = false): HomeSettingsService => {
 describe('HomeSettingsService.resolve', () => {
   beforeEach(() => localStorage.clear());
 
-  it('returns the canonical built-in order for a fresh user, libraries hidden', () => {
+  it('returns the canonical built-in order for a fresh user, libraries and queue hidden', () => {
     const svc = make();
     expect(keys(svc.resolve([]))).toEqual([
       'hero-carousel',
@@ -36,6 +36,7 @@ describe('HomeSettingsService.resolve', () => {
       'received-recommendations',
       'libraries',
       'continue-watching',
+      'queue',
       'recently-played',
       'recommendations',
       'likes',
@@ -43,7 +44,7 @@ describe('HomeSettingsService.resolve', () => {
       'playlists',
       'coming-soon',
     ]);
-    expect(svc.resolve([]).filter((s) => !s.visible).map((s) => s.key)).toEqual(['libraries']);
+    expect(svc.resolve([]).filter((s) => !s.visible).map((s) => s.key)).toEqual(['libraries', 'queue']);
   });
 
   it('honours a saved order for zones still available', () => {
@@ -65,6 +66,7 @@ describe('HomeSettingsService.resolve', () => {
       'received-recommendations',
       'watch-parties',
       'continue-watching',
+      'queue',
       'recently-played',
       'recommendations',
       'recently-added',
@@ -92,6 +94,7 @@ describe('HomeSettingsService.resolve', () => {
       'received-recommendations',
       'libraries',
       'continue-watching',
+      'queue',
       'recently-played',
       'recommendations',
       'recently-added',
@@ -99,6 +102,14 @@ describe('HomeSettingsService.resolve', () => {
       'coming-soon',
       'likes',
     ]);
+  });
+
+  it('adds the queue hidden to a saved layout that predates it, and keeps it once shown', () => {
+    const svc = make();
+    svc.setOrder([{ key: 'continue-watching', visible: true }]);
+    expect(svc.resolve([]).find((s) => s.key === 'queue')?.visible).toBe(false);
+    svc.setOrder([{ key: 'queue', visible: true }]);
+    expect(svc.resolve([]).find((s) => s.key === 'queue')?.visible).toBe(true);
   });
 
   it('unshifts received-recommendations to the front when a saved layout predates it, instead of appending it', () => {
@@ -273,6 +284,7 @@ describe('HomeSettingsService persistence', () => {
       'received-recommendations',
       'libraries',
       'continue-watching',
+      'queue',
       'recently-played',
       'recommendations',
       'likes',
@@ -280,7 +292,7 @@ describe('HomeSettingsService persistence', () => {
       'playlists',
       'coming-soon',
     ]);
-    expect(svc.resolve([]).filter((s) => !s.visible).map((s) => s.key)).toEqual(['libraries']);
+    expect(svc.resolve([]).filter((s) => !s.visible).map((s) => s.key)).toEqual(['libraries', 'queue']);
     expect(svc.settings().recentlyAddedMode).toBe('both');
   });
 });
