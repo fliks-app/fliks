@@ -2355,8 +2355,13 @@ describe('PlayerComponent over AirPlay, off its page', () => {
     airPlay.videoActive.set(false);
     airPlay.routeActive.set(true);
     expect(h.offPage.keeps()).toBe(false);
-    h.state.beginReload();
+    const end = h.state.beginReload();
     expect(h.offPage.keeps()).toBe(true);
+    end();
+    expect(h.offPage.keeps()).toBe(false);
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    expect(h.offPage.keeps()).toBe(true);
+    h.component.loader.abort();
   });
 
   it('replays from the start when the bar plays an ended item', async () => {

@@ -103,7 +103,7 @@ const RELOAD_NEGOTIATE_TIMEOUT_MS = 15_000;
 const LAUNCH_NEGOTIATE_TIMEOUT_MS = 30_000;
 /** A seek the engine never reports landed frees the bar after this long. */
 const SEEK_LOCK_CAP_MS = 30_000;
-/** A receiver drops out for a moment when the item under it is replaced: longer than that, it let go. */
+/** Nothing loads and the receiver shows no video for this long: it let go. */
 const RECEIVER_GONE_MS = 3_000;
 
 /** How a switch opens its item; without `at` the server's resume point applies, unless `noResumeLookup`. */
@@ -3695,9 +3695,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     });
   });
 
-  /** iOS may drop the receiver's flag while a reload replaces the item, the audio route still on it. */
+  /** iOS drops the receiver's flag for as long as the player holds no item, the audio route still on it. */
   private onReceiver(): boolean {
-    return this.airPlay.videoActive() || (this.airPlay.routeActive() && this.state.reloading());
+    return this.airPlay.videoActive() || (this.airPlay.routeActive() && (this.state.reloading() || this.loader.switching()));
   }
 
   /** Set once playback is over, so that leaving the page closes the player whatever shows its picture. */
