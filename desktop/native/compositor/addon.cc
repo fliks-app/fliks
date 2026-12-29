@@ -147,6 +147,7 @@ struct GlState {
   mpv_handle* mpv = nullptr;
   mpv_render_context* mpvGl = nullptr;
   double duration = 0;
+  uint64_t loadSeq = 0;  // JS thread only: the last load() asked for
   std::atomic<bool> paused{false};
   std::atomic<bool> coreIdle{false};  // mpv not rendering frames (seek/buffer/idle)
   std::atomic<bool> idleActive{true};  // no file loaded: core-idle then says nothing about buffering
@@ -831,6 +832,10 @@ void EventThreadMain(GlState* s) {
          ",\"buffered\":" + bb + "}");
   };
 
+  // mpv queues in order: the reply to `loadfile`, the START_FILE of its file, then that file's events.
+  uint64_t acceptedLoad = 0, fileLoad = 0;
+  auto loadField = [&] { return ",\"load\":" + std::to_string(fileLoad) + "}"; };
+
   while (s->run.load(std::memory_order_acquire)) {
     mpv_event* ev = M::wait_event(s->mpv, 0.1);
     if (ev && ev->event_id != MPV_EVENT_NONE) {
@@ -870,17 +875,21 @@ void EventThreadMain(GlState* s) {
           }
           break;
         }
+        case MPV_EVENT_START_FILE:
+          fileLoad = acceptedLoad;
+          break;
         case MPV_EVENT_PLAYBACK_RESTART:
           emitPosition(true);
-          Emit("{\"type\":\"firstFrame\"}");
+          Emit("{\"type\":\"firstFrame\"" + loadField());
           break;
         case MPV_EVENT_END_FILE: {
           auto* e = static_cast<mpv_event_end_file*>(ev->data);
           if (e && e->reason == MPV_END_FILE_REASON_ERROR)
-            Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + "}");
+            Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + loadField());
           break;
         }
         case MPV_EVENT_COMMAND_REPLY:
+          if (ev->reply_userdata) acceptedLoad = ev->reply_userdata;
           if (ev->error < 0)
             fprintf(stderr, "[compositor] async command failed: %s\n", M::error_string(ev->error));
           break;
@@ -973,7 +982,7 @@ void SetHeaderFields(const std::vector<std::string>& fields) {
   M::set_property(g_state.mpv, "http-header-fields", MPV_FORMAT_NODE, &node);
 }
 
-// load({url, fileOptions?, headers?, subtitles?})
+// load({url, fileOptions?, headers?, subtitles?}) → the id its file's firstFrame and error events carry
 Napi::Value Load(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (!g_state.mpv || info.Length() < 1 || !info[0].IsObject()) return env.Undefined();
@@ -1000,14 +1009,15 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
     if (i) optstr += ",";
     optstr += opts[i];
   }
+  const uint64_t load = ++g_state.loadSeq;
   if (optstr.empty()) {
     const char* cmd[] = {"loadfile", url.c_str(), nullptr};
-    M::command_async(g_state.mpv, 0, cmd);
+    M::command_async(g_state.mpv, load, cmd);
   } else {
     // mpv 0.39+ loadfile signature: <url> <flags> <index> <options>.
     // index -1 = default (ignored for "replace"); options is the 4th arg.
     const char* cmd[] = {"loadfile", url.c_str(), "replace", "-1", optstr.c_str(), nullptr};
-    M::command_async(g_state.mpv, 0, cmd);
+    M::command_async(g_state.mpv, load, cmd);
   }
   // The persistent mpv keeps its pause state across loads: set it per load. The JS side
   // never calls play() after an autoplay load, like the mobile native player.
@@ -1027,7 +1037,7 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
       M::command_async(g_state.mpv, 0, sc);
     }
   }
-  return env.Undefined();
+  return Napi::Number::New(env, static_cast<double>(load));
 }
 
 Napi::Value Command(const Napi::CallbackInfo& info) {

@@ -1,6 +1,5 @@
 import { app } from 'electron';
 import type { LibmpvAddon, LibmpvPlatform } from './libmpv-addon-player';
-import type { MpvLoadRequest } from './load-options';
 
 /** The native compositor addon: one SDL window drawing the mpv video under the UI bitmap. */
 export type CompositorAddon = LibmpvAddon & {
@@ -8,7 +7,6 @@ export type CompositorAddon = LibmpvAddon & {
   onInput(cb: (json: string) => void): void;
   /** Dirty-rect upload: `rect` holds the pixels of (x, y, w, h) inside a frameW x frameH bitmap. */
   uploadUi(rect: Buffer, frameW: number, frameH: number, x: number, y: number, w: number, h: number): void;
-  load(o: MpvLoadRequest): void;
   setFullscreen(enabled: boolean): void;
   /** Whether SDL's window is full screen right now (the state its enter/leave events report). */
   isFullscreen(): boolean;

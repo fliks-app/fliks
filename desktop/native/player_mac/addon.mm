@@ -62,7 +62,6 @@ int (*observe_property)(mpv_handle*, uint64_t, const char*, mpv_format) = nullpt
 int (*request_log_messages)(mpv_handle*, const char*) = nullptr;
 void (*mpv_free)(void*) = nullptr;
 int (*initialize)(mpv_handle*) = nullptr;
-int (*command)(mpv_handle*, const char**) = nullptr;
 // Async command dispatch: control-plane calls (pause/seek/track select/…) must
 // NOT block the Electron main thread on the mpv core lock, or a busy core (HLS
 // network stall, seek, decoder reconfig) head-of-line-blocks the NEXT UI command.
@@ -99,7 +98,6 @@ bool Load() {
   SYM(request_log_messages, "mpv_request_log_messages")
   SYM(mpv_free, "mpv_free")
   SYM(initialize, "mpv_initialize")
-  SYM(command, "mpv_command")
   SYM(command_async, "mpv_command_async")
   SYM(wait_event, "mpv_wait_event")
   SYM(destroy, "mpv_terminate_destroy")
@@ -146,6 +144,7 @@ struct State {
   std::condition_variable wakeCv;
   std::atomic<bool> wake{false};
   double duration = 0;
+  uint64_t loadSeq = 0;  // JS thread only: the last load() asked for
 };
 
 State g_state;
@@ -777,6 +776,10 @@ void EventThreadMain(State* s) {
          ",\"duration\":" + db + ",\"buffered\":" + bb + "}");
   };
 
+  // mpv queues in order: the reply to `loadfile`, the START_FILE of its file, then that file's events.
+  uint64_t acceptedLoad = 0, fileLoad = 0;
+  auto loadField = [&] { return ",\"load\":" + std::to_string(fileLoad) + "}"; };
+
   while (s->run.load(std::memory_order_acquire)) {
     mpv_event* ev = M::wait_event(s->mpv, 0.1);
     if (ev && ev->event_id != MPV_EVENT_NONE) {
@@ -827,13 +830,16 @@ void EventThreadMain(State* s) {
           }
           break;
         }
+        case MPV_EVENT_START_FILE:
+          fileLoad = acceptedLoad;
+          break;
         case MPV_EVENT_PLAYBACK_RESTART:
           // Guarantee the color config is applied once per load/seek even if the
           // typed video-params leaf observe misses its initial change (the
           // g_lastReconfigKey guard makes this a no-op when unchanged).
           ReconfigureColorForCurrentVideo();
           emitPosition(true);  // push the fresh position right after a seek / first frame
-          Emit("{\"type\":\"firstFrame\"}");
+          Emit("{\"type\":\"firstFrame\"" + loadField());
           break;
         case MPV_EVENT_END_FILE: {
           // Do NOT touch s->paused here: it must mirror ONLY mpv's pause property
@@ -842,12 +848,13 @@ void EventThreadMain(State* s) {
           // heartbeat halts on its own via the core-idle gate (idle at EOF/stop).
           auto* e = static_cast<mpv_event_end_file*>(ev->data);
           if (e && e->reason == MPV_END_FILE_REASON_ERROR)
-            Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + "}");
+            Emit("{\"type\":\"error\",\"message\":" + JsonString(M::error_string(e->error)) + loadField());
           break;
         }
         case MPV_EVENT_COMMAND_REPLY:
         case MPV_EVENT_SET_PROPERTY_REPLY:
           // Async control-plane acks. Only surface failures; success is silent.
+          if (ev->reply_userdata) acceptedLoad = ev->reply_userdata;
           if (ev->error < 0)
             fprintf(stderr, "[player-mac] async command failed: %s\n", M::error_string(ev->error));
           break;
@@ -1045,7 +1052,7 @@ void SetHeaderFields(const std::vector<std::string>& fields) {
   M::set_property(g_state.mpv, "http-header-fields", MPV_FORMAT_NODE, &node);
 }
 
-// load({url, fileOptions?, headers?, subtitles?}) — lifted from addon.cc Load.
+// load({url, fileOptions?, headers?, subtitles?}) → the id its file's firstFrame and error events carry
 Napi::Value Load(const Napi::CallbackInfo& info) {
   Napi::Env env = info.Env();
   if (!g_state.mpv || info.Length() < 1 || !info[0].IsObject()) return env.Undefined();
@@ -1072,15 +1079,17 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
     if (i) optstr += ",";
     optstr += opts[i];
   }
+  const uint64_t load = ++g_state.loadSeq;
   if (optstr.empty()) {
     const char* cmd[] = {"loadfile", url.c_str(), nullptr};
-    M::command(g_state.mpv, cmd);
+    M::command_async(g_state.mpv, load, cmd);
   } else {
     const char* cmd[] = {"loadfile", url.c_str(), "replace", "-1", optstr.c_str(), nullptr};
-    M::command(g_state.mpv, cmd);
+    M::command_async(g_state.mpv, load, cmd);
   }
   const bool startPaused = o.Has("startPaused") && o.Get("startPaused").ToBoolean().Value();
-  M::set_property_string(g_state.mpv, "pause", startPaused ? "yes" : "no");
+  const char* pause[] = {"set", "pause", startPaused ? "yes" : "no", nullptr};
+  M::command_async(g_state.mpv, 0, pause);
   // A load may not emit a pause change, so mark the state here directly: the event
   // thread's position heartbeat gates on this flag.
   g_state.paused.store(startPaused);
@@ -1094,10 +1103,10 @@ Napi::Value Load(const Napi::CallbackInfo& info) {
       std::string surl = su.Get("url").ToString().Utf8Value();
       std::string lang = su.Has("language") ? su.Get("language").ToString().Utf8Value() : "";
       const char* sc[] = {"sub-add", surl.c_str(), "auto", "", lang.c_str(), nullptr};
-      M::command(g_state.mpv, sc);
+      M::command_async(g_state.mpv, 0, sc);
     }
   }
-  return env.Undefined();
+  return Napi::Number::New(env, static_cast<double>(load));
 }
 
 // Fire an mpv command WITHOUT blocking the calling (Electron main) thread: mpv
