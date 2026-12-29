@@ -251,13 +251,7 @@ private struct QueueRow: View {
                     resolving = true
                     Task {
                         defer { resolving = false }
-                        let fileId = try? await queue.fileId(mediaId: row.media.id, episodeId: row.episode?.id)
-                        // The viewer may have opened another page meanwhile.
-                        guard onScreen else { return }
-                        guard let fileId else {
-                            return NotificationToastService.shared.show(tr("player.next_unavailable"))
-                        }
-                        onPlay(fileId, row.media.id, row.episode?.id)
+                        await queue.playFirst([row], while: { onScreen }, onPlay: onPlay)
                     }
                 }
             }

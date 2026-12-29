@@ -60,24 +60,10 @@ struct QueuePanel: View {
         .focusSection()
     }
 
-    /// Plays the first of `candidates` that has a file.
     private func play(_ candidates: [PlaylistItem]) async {
         guard !resolving else { return }
         resolving = true
         defer { resolving = false }
-        for item in candidates {
-            let found: Int?
-            do {
-                found = try await queue.fileId(mediaId: item.media.id, episodeId: item.episode?.id)
-            } catch {
-                // The server cannot be asked: the rows after would fail the same way.
-                if onScreen { NotificationToastService.shared.show(tr("player.next_unavailable")) }
-                return
-            }
-            // The viewer may have closed the panel meanwhile.
-            guard onScreen else { return }
-            if let fileId = found { return onPlay(fileId, item.media.id, item.episode?.id) }
-            NotificationToastService.shared.show(tr("player.next_unavailable"))
-        }
+        await queue.playFirst(candidates, while: { onScreen }, onPlay: onPlay)
     }
 }
