@@ -29,9 +29,7 @@ struct WatchQueueEntry: Hashable {
 
     var offered: Bool { ServerVersion.shared.supports(Self.since) }
 
-    var entries: [WatchQueueEntry] {
-        rows.map { WatchQueueEntry(itemId: $0.itemId, mediaId: $0.media.id, episodeId: $0.episode?.id) }
-    }
+    var entries: [WatchQueueEntry] { rows.map(\.entry) }
 
     func refresh() async {
         guard AuthService.shared.currentUser != nil else { return }
@@ -60,11 +58,12 @@ struct WatchQueueEntry: Hashable {
         Task { await refresh() }
     }
 
-    func add(mediaId: Int, episodeId: Int?) async {
+    /// A title, an episode or a whole season.
+    func add(mediaId: Int? = nil, episodeId: Int? = nil, seasonId: Int? = nil) async {
         struct Create: Encodable { let name: String; let queue: String }
         struct Created: Decodable { let id: Int }
-        struct Body: Encodable { let mediaId: Int?; let episodeId: Int? }
-        struct Added: Decodable { let added: Int }
+        struct Body: Encodable { let mediaId: Int?; let episodeId: Int?; let seasonId: Int? }
+        struct Added: Decodable { let added: Int; let playable: Int? }
         var message: String
         do {
             var id = playlistId
@@ -75,17 +74,48 @@ struct WatchQueueEntry: Hashable {
             }
             let reply: Added = try await APIClient.shared.post(
                 "/api/playlists/\(id ?? 0)/items",
-                body: Body(mediaId: episodeId == nil ? mediaId : nil, episodeId: episodeId))
-            message = tr(reply.added > 0 ? "queue.added" : "queue.already")
+                body: Body(mediaId: episodeId == nil ? mediaId : nil, episodeId: episodeId, seasonId: seasonId))
+            message = tr(reply.added > 0 ? "queue.added" : reply.playable == 0 ? "queue.nothing" : "queue.already")
         } catch APIError.badStatus(_, "errors.media_already_in_playlist"?) {
             message = tr("queue.already")
-        } catch APIError.badStatus(_, let key?) where key.hasPrefix("errors.") {
-            message = tr(key)
         } catch {
-            message = tr("common.error")
+            message = Self.message(for: error)
         }
         NotificationToastService.shared.show(message)
         await refresh()
+    }
+
+    private static func message(for error: Error) -> String {
+        if case let APIError.badStatus(_, key?) = error, key.hasPrefix("errors.") { return tr(key) }
+        return tr("common.error")
+    }
+
+    /// Moves a row one step among the rows `shown`. A refused (stale) order shows the current one again.
+    func move(itemId: Int, by delta: Int, shown: [Int]) async {
+        let before = rows
+        guard let playlistId,
+              let order = Self.moved(before.map(\.itemId), itemId, by: delta, among: shown) else { return }
+        let byId = Dictionary(before.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
+        rows = order.compactMap { byId[$0] }
+        // A read already in flight has the old order.
+        generation += 1
+        struct Order: Encodable { let itemIds: [Int] }
+        do {
+            try await APIClient.shared.put("/api/playlists/\(playlistId)/items/order", body: Order(itemIds: order))
+        } catch {
+            rows = before
+            NotificationToastService.shared.show(Self.message(for: error))
+        }
+        await refresh()
+    }
+
+    /// The whole order with `id` swapped with its neighbour in `shown`; a row not shown keeps its place.
+    nonisolated static func moved(_ all: [Int], _ id: Int, by delta: Int, among shown: [Int]) -> [Int]? {
+        guard let from = shown.firstIndex(of: id), shown.indices.contains(from + delta),
+              let a = all.firstIndex(of: id), let b = all.firstIndex(of: shown[from + delta]) else { return nil }
+        var order = all
+        order.swapAt(a, b)
+        return order
     }
 
     func remove(itemId: Int) async {

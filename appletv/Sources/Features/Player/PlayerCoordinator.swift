@@ -2,6 +2,7 @@ import Foundation
 import os
 import AVFoundation
 import AVKit
+import SwiftUI
 import UIKit
 
 /// Owns the `AVPlayer`, the `PlaybackService` session and everything that needs the live
@@ -280,6 +281,9 @@ import UIKit
         rateObservation = nil
         player?.pause()
         player = nil
+        // The panel's view holds this coordinator.
+        playerViewController?.customInfoViewControllers = []
+        queuePanel = nil
         AppAudioSession.release(.video, by: self)
         if RemoteControlService.shared.activeCoordinator === self { RemoteControlService.shared.activeCoordinator = nil }
     }
@@ -391,43 +395,84 @@ import UIKit
                        series: series, partyDriven: partyDriven)
     }
 
-    /// Plays `upNext`, past the rows without a file. `skipped`: the viewer asked, so the title left leaves the queue.
+    /// Why the current title is left.
+    private enum Departure {
+        /// It played out, or the next one follows by itself.
+        case ended
+        /// The viewer asked for the next: the title leaves the queue.
+        case skipped
+        /// The viewer picked a queued row: this one stays queued and unfinished.
+        case picked
+    }
+
+    /// The queue as a tab of the system info panel, once something else waits in it. A party ignores the queue.
+    private func updateQueuePanel() {
+        guard !partyDriven, queuePanel == nil, let playerViewController,
+              WatchQueueStore.shared.entries.contains(where: { !$0.isTitle(mediaId, episodeId) }) else { return }
+        let panel = UIHostingController(rootView: PlayerQueuePanel(coordinator: self))
+        panel.title = tr("queue.title")
+        panel.preferredContentSize = CGSize(width: 0, height: 420)
+        queuePanel = panel
+        playerViewController.customInfoViewControllers = [panel]
+    }
+
+    private var queuePanel: UIViewController?
+
+    /// A row picked in the panel.
+    func play(_ row: PlaylistItem) async {
+        guard !advancing, !partyDriven else { return }
+        advancing = true
+        defer { advancing = false }
+        await openQueued(row.entry, leaving: .picked)
+    }
+
+    /// False for a row without a file: it is out of the rule for this player.
+    @discardableResult
+    private func openQueued(_ row: WatchQueueEntry, leaving: Departure) async -> Bool {
+        let found: Int?
+        do {
+            found = try await WatchQueueStore.shared.fileId(mediaId: row.mediaId, episodeId: row.episodeId)
+        } catch {
+            // A failed request says nothing about the file: the row stays for the next try.
+            NotificationToastService.shared.show(tr("player.next_unavailable"))
+            return true
+        }
+        guard let fileId = found else {
+            spentRows.insert(row.itemId)
+            NotificationToastService.shared.show(tr("player.next_unavailable"))
+            return false
+        }
+        // No start: a queued title resumes where it was left.
+        await advance(to: fileId, mediaId: row.mediaId, episodeId: row.episodeId, startAt: nil,
+                      queued: true, leaving: leaving)
+        return true
+    }
+
+    /// Plays `upNext`, past the rows without a file. `skipped`: the viewer asked for it.
     private func playNext(skipped: Bool) async {
         guard !advancing else { return }
         advancing = true
         defer { advancing = false }
+        let leaving: Departure = skipped ? .skipped : .ended
         while let next = upNext {
             switch next {
             case let .episode(nextMedia, fileId, nextEpisode):
                 guard skipped || AppSettingsStore.shared.autoPlayNext else { return }
                 return await advance(to: fileId, mediaId: nextMedia, episodeId: nextEpisode, startAt: 0, queued: false,
-                                     skipped: skipped)
+                                     leaving: leaving)
             case let .queued(row):
-                let found: Int?
-                do {
-                    found = try await WatchQueueStore.shared.fileId(mediaId: row.mediaId, episodeId: row.episodeId)
-                } catch {
-                    // A failed request says nothing about the file: the row stays for the next try.
-                    return NotificationToastService.shared.show(tr("player.next_unavailable"))
-                }
-                if let fileId = found {
-                    // No start: a queued title resumes where it was left.
-                    return await advance(to: fileId, mediaId: row.mediaId, episodeId: row.episodeId, startAt: nil,
-                                         queued: true, skipped: skipped)
-                }
-                spentRows.insert(row.itemId)
-                NotificationToastService.shared.show(tr("player.next_unavailable"))
+                if await openQueued(row, leaving: leaving) { return }
             }
         }
     }
 
     private func advance(to fileId: Int, mediaId newMediaId: Int, episodeId newEpisodeId: Int?, startAt: Double?,
-                         queued: Bool, skipped: Bool) async {
+                         queued: Bool, leaving: Departure) async {
         guard player != nil else { return }
         let seconds = player?.currentItem?.duration.seconds ?? 0
         let duration = seconds.isFinite ? seconds : 0
-        if skipped, episodeId == nil {
-            // A skipped film keeps its resume position: the server marks it watched only if it got that far.
+        if leaving == .picked || (leaving == .skipped && episodeId == nil) {
+            // It keeps its resume position: the server marks it watched only if it got that far.
             playback.stop(after: playback.notifyStateChange(position: currentPosition, duration: duration, paused: true))
         } else if duration > 0 {
             playback.markComplete(duration: duration)
@@ -435,7 +480,7 @@ import UIKit
         let left = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
         if let left {
             spentRows.insert(left.itemId)
-            if skipped, !partyDriven { Task { await WatchQueueStore.shared.remove(itemId: left.itemId) } }
+            if leaving == .skipped, !partyDriven { Task { await WatchQueueStore.shared.remove(itemId: left.itemId) } }
         }
         if await openItem(mediaFileId: fileId, mediaId: newMediaId, episodeId: newEpisodeId, startAt: startAt,
                           play: true, queued: queued) == .failed {
@@ -632,6 +677,7 @@ import UIKit
         updateSkipCommercial(at: time, seeked: seeked)
         updateContextualActions(time: time, duration: duration)
         updateQualityMenu()
+        updateQueuePanel()
     }
 
     /// Only once the item has played: until then the clock can read 0, inside an intro the resume is past.

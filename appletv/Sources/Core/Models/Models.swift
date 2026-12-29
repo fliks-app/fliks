@@ -631,6 +631,8 @@ struct PlaylistItem: Codable, Identifiable {
 
     var id: Int { itemId }
 
+    var entry: WatchQueueEntry { WatchQueueEntry(itemId: itemId, mediaId: media.id, episodeId: episode?.id) }
+
     /// "S2E7" of an episode row.
     var episodeCode: String? {
         episode.map { ep in ep.season.map { "S\($0.seasonNumber)E\(ep.episodeNumber)" } ?? "E\(ep.episodeNumber)" }
@@ -656,6 +658,7 @@ struct PlaylistEpisodeSeason: Codable, Hashable {
 /// key mirroring the Angular `@for` track expression.
 struct LikedItem: Codable {
     let mediaId: Int
+    let mediaType: MediaKind?
     let title: String
     let posterUrl: String?
     let fanartUrl: String?

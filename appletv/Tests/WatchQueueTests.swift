@@ -96,6 +96,14 @@ final class WatchQueueTests: XCTestCase {
         XCTAssertNil(try found.get())
     }
 
+    func testMovingARowKeepsTheHiddenOnesInPlace() {
+        // 2 plays: it is not shown, and 3 moving up jumps over it.
+        XCTAssertEqual(WatchQueueStore.moved([1, 2, 3], 3, by: -1, among: [1, 3]), [3, 2, 1])
+        XCTAssertEqual(WatchQueueStore.moved([1, 2, 3], 1, by: 1, among: [1, 2, 3]), [2, 1, 3])
+        XCTAssertNil(WatchQueueStore.moved([1, 2, 3], 1, by: -1, among: [1, 2, 3]))
+        XCTAssertNil(WatchQueueStore.moved([1, 2, 3], 3, by: 1, among: [1, 3]))
+    }
+
     func testVersionGate() {
         XCTAssertFalse(ServerVersion.supports("7.8.0", since: WatchQueueStore.since))
         XCTAssertTrue(ServerVersion.supports("7.9.0", since: WatchQueueStore.since))

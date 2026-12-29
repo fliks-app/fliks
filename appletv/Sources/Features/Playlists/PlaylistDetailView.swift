@@ -4,7 +4,7 @@ import SwiftUI
 /// playlist (position) order. "Play all" and item taps resolve the target
 /// file the same way `MediaDetailView` does — the item payload's `media`
 /// carries no `files`, so a fresh GET /api/media/:id backs the lookup.
-/// The account's queue opens here too: it can also be cleared, and a row removed.
+/// The account's queue opens here too, as a list to reorder, trim or clear.
 struct PlaylistDetailView: View {
     let playlistId: Int
     var onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?, _ startAt: Double?) -> Void
@@ -61,6 +61,8 @@ struct PlaylistDetailView: View {
                 header
                 if rows.isEmpty {
                     Text(tr("playlists.detail_empty")).foregroundStyle(.secondary)
+                } else if isQueue {
+                    WatchQueueList { row in Task { await play([row]) } }
                 } else {
                     ContentGrid(title: nil, items: rows) { item in
                         if let track = item.track {
@@ -70,7 +72,7 @@ struct PlaylistDetailView: View {
                         MediaCard(imagePath: itemImage(item), title: itemTitle(item),
                                   progressPercent: item.progressPercent,
                                   mediaId: item.media.id, episodeId: item.episode?.id, kind: item.media.type,
-                                  queueRow: isQueue ? item.itemId : nil, pushesBackdrop: false) {
+                                  pushesBackdrop: false) {
                             Task { await play([item]) }
                         }
                         }

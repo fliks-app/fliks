@@ -316,7 +316,7 @@ private struct LikesRow: View {
         ZoneRow(title: tr("home.likes"), portrait: false, state: state, onRetry: { Task { await load() } }) { item in
             MediaCard(imagePath: item.stillUrl ?? item.fanartUrl ?? item.posterUrl,
                       title: item.title, subtitle: item.label, portrait: false, backdropPath: item.fanartUrl,
-                      mediaId: item.mediaId) {
+                      mediaId: item.mediaId, episodeId: item.episodeId, kind: item.mediaType) {
                 onSelect(item.mediaId)
             }
         }
