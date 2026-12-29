@@ -10,7 +10,7 @@
     @if (castService.connecting()) {
       <span class="loading loading-spinner loading-sm"></span>
     } @else {
-      <svg [lucideIcon]="icons.Cast" [class.text-info]="label() || playing.connected()"></svg>
+      <svg [lucideIcon]="icons.Cast" [class]="label() || playing.connected() ? 'text-info' : ''"></svg>
     }
   </button>
 
