@@ -20,6 +20,8 @@ struct RootView: View {
     @State private var toasts = NotificationToastService.shared
     @State private var path: [Route] = []
     @State private var queueOpen = false
+    /// Closing the panel then lands on the page, not back on the open rail.
+    @State private var queueFromRail = false
     /// Runs once the queue panel is gone: the party sheet cannot present over it.
     @State private var afterQueue: (() -> Void)?
     /// Raised when a player replaces the stack: one on top keeps its identity, and would not load the new file.
@@ -112,8 +114,9 @@ struct RootView: View {
                 }
             }
             .fullScreenCover(isPresented: $queueOpen, onDismiss: {
-                afterQueue?()
+                if let afterQueue { afterQueue() } else if queueFromRail { leaveRail() }
                 afterQueue = nil
+                queueFromRail = false
             }) {
                 QueuePanel(
                     onPlay: { mediaFileId, mediaId, episodeId in
@@ -350,7 +353,7 @@ struct RootView: View {
                 if railShown {
                     NavRail(path: $path, focus: $railFocus,
                             onPage: { Task { await handFocusToPage(after: .milliseconds(500)) } },
-                            onQueue: { queueOpen = true })
+                            onQueue: { queueFromRail = true; queueOpen = true })
                         .disabled(!railEnabled)
                         // The open rail covers the page's left edge, so Right never finds it on its own.
                         .onMoveCommand { if $0 == .right { leaveRail() } }
