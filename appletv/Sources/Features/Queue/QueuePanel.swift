@@ -31,9 +31,10 @@ struct QueuePanel: View {
         .task { await queue.refresh() }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        // Cleared, or the last row removed: nothing left to show here.
+        .onChange(of: queue.isEmpty) { if queue.isEmpty { dismiss() } }
         .confirmationDialog(tr("queue.clear"), isPresented: $confirmClear, titleVisibility: .visible) {
-            // The button that opened the panel leaves with the last row.
-            Button(tr("queue.clear"), role: .destructive) { Task { await queue.clear(); dismiss() } }
+            Button(tr("queue.clear"), role: .destructive) { Task { await queue.clear() } }
             Button(tr("common.cancel"), role: .cancel) {}
         }
     }

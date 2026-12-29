@@ -20,16 +20,22 @@ struct WatchQueueEntry: Hashable {
 
     private(set) var playlistId: Int?
     private(set) var rows: [PlaylistItem] = []
+    /// The last list the server gave, which a refused change goes back to.
+    private var read: [PlaylistItem] = []
 
     /// Ids of the last list read: an event naming another one may be a new queue (first add, or after a clear).
     @ObservationIgnored private var known = Set<Int>()
     @ObservationIgnored private var generation = 0
 
-    private init() {}
+    /// Not private: the tests build their own.
+    init() {}
 
     var offered: Bool { ServerVersion.shared.supports(Self.since) }
 
     var entries: [WatchQueueEntry] { rows.map(\.entry) }
+
+    /// Empty on the server too, not only while a removal is on its way.
+    var isEmpty: Bool { rows.isEmpty && read.isEmpty }
 
     func refresh() async {
         guard AuthService.shared.currentUser != nil else { return }
@@ -45,11 +51,17 @@ struct WatchQueueEntry: Hashable {
             if let queue { items = try await APIClient.shared.list("/api/playlists/\(queue.id)/items") }
             guard asked == generation else { return }
             known = Set(all.map(\.id))
-            playlistId = queue?.id
-            rows = items
+            adopt(items, of: queue?.id)
         } catch {
             Log.api.error("queue refresh failed: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// Takes a list just read from the server.
+    func adopt(_ items: [PlaylistItem], of queueId: Int?) {
+        playlistId = queueId
+        read = items
+        rows = items
     }
 
     /// A server event: `playlist.changed` for the queue, or for a list not read yet.
@@ -90,23 +102,33 @@ struct WatchQueueEntry: Hashable {
         return tr("common.error")
     }
 
-    /// Moves a row one step among the rows `shown`. A refused (stale) order shows the current one again.
-    func move(itemId: Int, by delta: Int, shown: [Int]) async {
-        let before = rows
+    /// Moves a row one step among the rows `shown`. A refused (stale) order shows the server's again.
+    func move(itemId: Int, by delta: Int, shown: [Int],
+              send: (Int, [Int]) async throws -> Void = WatchQueueStore.sendOrder) async {
         guard let playlistId,
-              let order = Self.moved(before.map(\.itemId), itemId, by: delta, among: shown) else { return }
-        let byId = Dictionary(before.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
+              let order = Self.moved(rows.map(\.itemId), itemId, by: delta, among: shown) else { return }
+        let byId = Dictionary(rows.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
         rows = order.compactMap { byId[$0] }
         // A read already in flight has the old order.
         generation += 1
-        struct Order: Encodable { let itemIds: [Int] }
         do {
-            try await APIClient.shared.put("/api/playlists/\(playlistId)/items/order", body: Order(itemIds: order))
+            try await send(playlistId, order)
         } catch {
-            rows = before
-            NotificationToastService.shared.show(Self.message(for: error))
+            refused(error, on: playlistId)
         }
         await refresh()
+    }
+
+    nonisolated static func sendOrder(_ queueId: Int, _ order: [Int]) async throws {
+        struct Order: Encodable { let itemIds: [Int] }
+        try await APIClient.shared.put("/api/playlists/\(queueId)/items/order", body: Order(itemIds: order))
+    }
+
+    /// Nothing to say once the account or the queue has changed.
+    private func refused(_ error: Error, on queueId: Int) {
+        guard queueId == playlistId else { return }
+        rows = read
+        NotificationToastService.shared.show(Self.message(for: error))
     }
 
     /// The whole order with `id` swapped with its neighbour in `shown`; a row not shown keeps its place.
@@ -122,14 +144,28 @@ struct WatchQueueEntry: Hashable {
         guard let playlistId else { return }
         // Gone at once: the next-item rule must not offer a row being removed.
         rows.removeAll { $0.itemId == itemId }
-        try? await APIClient.shared.delete("/api/playlists/\(playlistId)/items/\(itemId)")
+        // A read already in flight still has it.
+        generation += 1
+        do {
+            try await APIClient.shared.delete("/api/playlists/\(playlistId)/items/\(itemId)")
+        } catch APIError.badStatus(404, _) {
+            // Already gone, as wanted.
+        } catch {
+            refused(error, on: playlistId)
+        }
         await refresh()
     }
 
     /// The next add recreates it.
     func clear() async {
         guard let playlistId else { return }
-        try? await APIClient.shared.delete("/api/playlists/\(playlistId)")
+        do {
+            try await APIClient.shared.delete("/api/playlists/\(playlistId)")
+        } catch APIError.badStatus(404, _) {
+            // Already gone, as wanted.
+        } catch {
+            refused(error, on: playlistId)
+        }
         await refresh()
     }
 
@@ -161,6 +197,7 @@ struct WatchQueueEntry: Hashable {
         generation += 1
         known = []
         playlistId = nil
+        read = []
         rows = []
     }
 }
