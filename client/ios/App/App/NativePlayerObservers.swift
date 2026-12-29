@@ -316,11 +316,12 @@ extension NativePlayerPlugin {
     }
 
     func emitError(code: Int, message: String) {
-        let safeMsg = message.replacingOccurrences(of: "'", with: "\\'")
+        // Encoded as a JS literal: the message holds newlines when the item has an error log.
+        guard let data = try? JSONEncoder().encode(message), let text = String(data: data, encoding: .utf8) else { return }
         // Always console.error so the failure shows in Safari Web Inspector whether or not Angular surfaces the event.
         let js = """
-        console.error('[NativePlayer] error', \(code), '\(safeMsg)');
-        window.dispatchEvent(new CustomEvent('nativePlayerError', { detail: { code: \(code), message: '\(safeMsg)' } }));
+        console.error('[NativePlayer] error', \(code), \(text));
+        window.dispatchEvent(new CustomEvent('nativePlayerError', { detail: { code: \(code), message: \(text) } }));
         """
         DispatchQueue.main.async { [weak self] in
             self?.bridge?.webView?.evaluateJavaScript(js)
