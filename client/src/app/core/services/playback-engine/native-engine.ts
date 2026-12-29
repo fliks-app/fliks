@@ -128,7 +128,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
       startPaused,
       keepFrame,
       subtitles: this._preloadedSubtitles,
-      backgroundAudio: !!info,
+      backgroundAudio: this.backgroundAudio,
       title: info?.title,
       artist: info?.artist,
       artworkUrl: info?.artworkUrl,
@@ -196,7 +196,9 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
   /** Set by the player from the device profile: only builds whose plugin
    *  implements `setCrop` may receive it. */
   cropSupported = false;
-  /** Set by the player, read on every load: null keeps playback tied to the screen. */
+  /** Set by the player: playback goes on off-screen. */
+  backgroundAudio = false;
+  /** Set by the player, read on every load: what the system's media controls show. */
   mediaInfo: (() => { title: string; artist?: string; artworkUrl?: string }) | null = null;
   /** The notification's queue buttons. */
   onNext: (() => void) | null = null;

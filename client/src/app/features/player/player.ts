@@ -1804,20 +1804,19 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const { engine } = await this.createSurface(op, 'native');
     if (engine instanceof NativeEngine) {
       engine.cropSupported = this.deviceProfileService.nativeCropsBlackBars();
-      if (this.playerSettings.get().backgroundAudio) {
-        engine.mediaInfo = () => {
-          const art = this.media?.fanartUrl || this.media?.posterUrl;
-          return {
-            ...mediaSessionText(this.nowPlaying()),
-            artworkUrl: art ? this.images.resolve(art, 'medium') : undefined,
-          };
+      engine.backgroundAudio = this.playerSettings.get().backgroundAudio;
+      engine.mediaInfo = () => {
+        const art = this.media?.fanartUrl || this.media?.posterUrl;
+        return {
+          ...mediaSessionText(this.nowPlaying()),
+          artworkUrl: art ? this.images.resolve(art, 'medium') : undefined,
         };
-        engine.onNext = () => void this.queueCtl.advance();
-        engine.onPrevious = () =>
-          void this.queueCtl.playPrevious();
-        engine.onStop = () => this.closePlayer();
-        engine.onToggleLike = () => void this.queueCtl.notificationLike.toggle();
-      }
+      };
+      engine.onNext = () => void this.queueCtl.advance();
+      engine.onPrevious = () =>
+        void this.queueCtl.playPrevious();
+      engine.onStop = () => this.closePlayer();
+      engine.onToggleLike = () => void this.queueCtl.notificationLike.toggle();
     }
     this.wireNativePlayerEngine(engine);
   }

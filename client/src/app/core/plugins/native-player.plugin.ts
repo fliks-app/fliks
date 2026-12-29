@@ -99,7 +99,7 @@ export interface NativePlayerPlugin {
     offline?: boolean;
     /** Keep playing off-screen behind lock-screen media controls (Android, iOS). */
     backgroundAudio?: boolean;
-    /** Notification metadata. */
+    /** What the media controls show; iOS also shows them while the video is on an AirPlay receiver. */
     title?: string;
     artist?: string;
     artworkUrl?: string;
