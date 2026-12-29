@@ -185,18 +185,40 @@ describe('PlaybackSession', () => {
     const active = signal(true);
     function offPage() {
       active.set(true);
-      TestBed.overrideProvider(OffPagePlayer, { useValue: { active, fileId: () => 7, close: vi.fn(() => active.set(false)) } });
+      TestBed.overrideProvider(OffPagePlayer, { useValue: { active, fileId: () => 7, close: vi.fn((_replaced?: boolean) => active.set(false)) } });
       const h = setup();
       vi.mocked(h.local.snapshot).mockReturnValue(handoff().snapshot);
-      Object.assign(h.local, { togglePlayPause: vi.fn(), seek: vi.fn() });
       h.session.attachLocal(h.local);
       return { ...h, close: vi.mocked(TestBed.inject(OffPagePlayer).close) };
     }
 
-    it('commands it and names what plays where', () => {
-      const { session, local } = offPage();
-      expect(session.command({ type: 'toggle' })).toBe(true);
-      expect(local.togglePlayPause).toHaveBeenCalled();
+    it('leaves its commands to the player, which bounds and refuses them', () => {
+      const { session } = offPage();
+      expect(session.command({ type: 'seek', at: 5 })).toBe(false);
+    });
+
+    it('gives its page back when picked again, without loading it', async () => {
+      const { session, local, close, router } = offPage();
+      await session.play({ fileId: 7, mediaId: 3, episodeId: 9 });
+      expect(local.open).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledOnce();
+    });
+
+    it('starts over in place, or in a new player when it cannot', async () => {
+      const { session, local, close, router } = offPage();
+      const item = { fileId: 7, mediaId: 3, episodeId: 9 };
+      await session.play(item, { fromStart: true });
+      expect(local.open).toHaveBeenCalledWith(expect.objectContaining({ positionSeconds: 0 }));
+      expect(close).not.toHaveBeenCalled();
+      vi.mocked(local.open).mockReturnValue(false);
+      await session.play(item, { fromStart: true });
+      expect(close).toHaveBeenCalledWith(true);
+      expect(router.navigate).toHaveBeenLastCalledWith(['/watch', 7], expect.objectContaining({ queryParams: expect.objectContaining({ t: 0 }) }));
+    });
+
+    it('names what plays where', () => {
+      const { session } = offPage();
       expect(session.deviceName()).toBe('remote.airplay_row');
       expect(session.playing()?.fileId).toBe(7);
       expect(session.videoPlaying()).toBe(true);

@@ -2340,11 +2340,40 @@ describe('PlayerComponent over AirPlay, off its page', () => {
     expect(playing()?.fileId).toBe(2);
   });
 
-  it.each(['a remount', 'an error', 'the end'])('is not kept for %s', async (why) => {
+  it('stays closed once leaving decided so, even if the receiver comes back', async () => {
+    const h = await airplaying();
+    const airPlay = TestBed.inject(AirPlayService);
+    airPlay.videoActive.set(false);
+    h.component.onBack();
+    airPlay.videoActive.set(true);
+    expect(h.offPage.keeps()).toBe(false);
+  });
+
+  it('is kept through the drop of a reload, while the route stays on the receiver', async () => {
+    const h = await airplaying();
+    const airPlay = TestBed.inject(AirPlayService);
+    airPlay.videoActive.set(false);
+    airPlay.routeActive.set(true);
+    expect(h.offPage.keeps()).toBe(false);
+    h.state.beginReload();
+    expect(h.offPage.keeps()).toBe(true);
+  });
+
+  it('replays from the start when the bar plays an ended item', async () => {
+    const h = await airplaying();
+    h.leave();
+    const seek = vi.spyOn(h.component, 'seekInternal').mockImplementation(() => {});
+    h.state.ended.set(true);
+    TestBed.inject(PlaybackSession).output()!.togglePlayPause();
+    expect(seek).toHaveBeenCalledWith(0);
+  });
+
+  it.each(['a remount', 'an error', 'the end', 'a signed-out account'])('is not kept for %s', async (why) => {
     const h = await airplaying();
     if (why === 'a remount') (h.router as any).getCurrentNavigation = () => ({ extras: { skipLocationChange: true } });
     if (why === 'an error') h.component.error.set('x');
     if (why === 'the end') h.component.closePlayer();
+    if (why === 'a signed-out account') (TestBed.inject(AuthService) as any).user = () => null;
     expect(h.offPage.keeps()).toBe(false);
   });
 

@@ -120,6 +120,15 @@ describe('QueueController while a reload runs', () => {
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
   });
 
+  it('opens the next page over the current one when a download cannot switch in place', async () => {
+    const { ctl, session } = setup(true, { ...inPlace(vi.fn()), served: () => false });
+    session.offPage.set(true);
+    await ctl.advance();
+    const router = TestBed.inject(Router);
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(vi.mocked(router.navigate).mock.calls[0][1]).not.toHaveProperty('replaceUrl');
+  });
+
   it('openPartyItem returns what the switch returns', async () => {
     const item = { mediaId: 1, mediaFileId: 12, episodeId: 2 };
     const ok = setupInPlace(async () => true);

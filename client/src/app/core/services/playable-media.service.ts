@@ -58,9 +58,11 @@ export class PlayableMediaService {
     };
     // A standalone play drops the context, except a queued title sent over what Cast plays.
     const overCast = this.session.kind() === 'cast' && !!this.session.output()?.snapshot() && this.queue.isQueued(item);
+    // What already plays here only gets its page back.
+    const reopens = this.session.playsOffPage(item.fileId);
     const kind = await this.queue.launching(
       () => {
-        if (!overCast) this.queue.clear();
+        if (!overCast && !reopens) this.queue.clear();
       },
       () => this.session.play(item, { fromStart }),
     );

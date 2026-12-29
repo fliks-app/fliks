@@ -7,6 +7,7 @@ import { CastPlayerService } from './cast-player.service';
 import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService } from './api/media.service';
 import { PlaybackQueueService } from './playback-queue.service';
+import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
 import { SessionSyncService } from './session-sync.service';
 import { PartyService } from './party/party.service';
@@ -50,6 +51,16 @@ describe('PlayableMediaService.play', () => {
     const { service, navigate } = setup();
     await service.play(ctx, false);
     expect(navigate.mock.calls[0][1].state.tracks).toEqual(tracks);
+  });
+
+  it('keeps the queue of what plays off its page when it is picked again', async () => {
+    const { service, queue } = setup();
+    vi.spyOn(TestBed.inject(PlaybackSession), 'playsOffPage').mockImplementation((id) => id === 7);
+    vi.spyOn(TestBed.inject(PlaybackSession), 'play').mockResolvedValue('local');
+    await service.play({ ...ctx, tracks: undefined }, false);
+    expect(queue.clear).not.toHaveBeenCalled();
+    await service.play({ ...ctx, fileId: 8 }, false);
+    expect(queue.clear).toHaveBeenCalledOnce();
   });
 
   it('hands the picks to the Cast quick start', async () => {

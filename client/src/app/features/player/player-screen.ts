@@ -3,6 +3,10 @@ import { Capacitor } from '@capacitor/core';
 import { Immersive } from '../../core/plugins/immersive.plugin';
 import { Orientation, releasePlayerOrientation } from '../../core/plugins/orientation.plugin';
 
+function isLandscape(): boolean {
+  return screen.orientation?.type?.startsWith('landscape') ?? false;
+}
+
 export interface PlayerScreenHost {
   native: boolean;
   landscapeOnOpen: boolean;
@@ -19,7 +23,7 @@ export interface PlayerScreenHost {
 export class PlayerScreen {
   readonly canLock = Capacitor.getPlatform() === 'ios';
   readonly locked = signal(false);
-  private readonly landscape = signal(screen.orientation?.type?.startsWith('landscape') ?? false);
+  private readonly landscape = signal(isLandscape());
 
   constructor(private readonly host: PlayerScreenHost) {
     effect(() => {
@@ -37,6 +41,7 @@ export class PlayerScreen {
 
   open(): void {
     if (!this.host.native) return;
+    this.landscape.set(isLandscape());
     screen.orientation?.addEventListener('change', this.onChange);
     if (!this.host.casting?.()) this.applyLandscapeOnOpen();
   }
@@ -44,6 +49,7 @@ export class PlayerScreen {
   close(): void {
     if (!this.host.native) return;
     screen.orientation?.removeEventListener('change', this.onChange);
+    this.locked.set(false);
     Orientation.unlock().catch(() => {});
     Immersive.exit().catch(() => {});
     document.body.classList.remove('immersive');
@@ -68,7 +74,7 @@ export class PlayerScreen {
   }
 
   private readonly onChange = (): void => {
-    this.landscape.set(screen.orientation?.type?.startsWith('landscape') ?? false);
+    this.landscape.set(isLandscape());
     // iOS WKWebView sometimes leaves fixed elements unreflowed after a rotation.
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     document.documentElement.style.setProperty('--vh', `${window.innerHeight}px`);

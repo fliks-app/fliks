@@ -77,6 +77,7 @@ function setup(over: { offPage?: boolean; local?: boolean; tv?: boolean; fileId?
     isIdle: signal(false),
     targetOffline: signal(false),
     uiPaused: signal(false),
+    togglePlayPause: vi.fn(),
     disconnect: vi.fn(),
   };
   const session = {
@@ -140,10 +141,13 @@ describe('CastOverlayComponent', () => {
   });
 
   it('stands for the video this device left on a receiver', () => {
-    const { el, session } = setup({ local: true, offPage: true });
+    const { el, session, output } = setup({ local: true, offPage: true });
     expect(el.textContent).toContain('Living room');
-    el.querySelector('button')!.click();
+    const [open, play] = Array.from(el.querySelectorAll('button'));
+    open.click();
+    play.click();
     expect(session.openPlayer).toHaveBeenCalled();
+    expect(output.togglePlayPause).toHaveBeenCalled();
   });
 
   it('opens the player on a tap, pauses and disconnects from its own buttons', () => {

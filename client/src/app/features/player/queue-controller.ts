@@ -274,6 +274,12 @@ export class QueueController {
       return this.host.reloadForEpisode(mediaFileId, item.mediaId, item.episodeId);
     }
 
+    // Off its page the player's route opens anew, and Back returns to the page it covers.
+    if (this.session.offPage()) {
+      void this.router.navigate(['/watch', mediaFileId], { queryParams: qp });
+      return true;
+    }
+
     // Local copy / Cast fallback: detour through `/` to force a remount, as the router would reuse the component.
     void this.router
       .navigateByUrl('/', { skipLocationChange: true })

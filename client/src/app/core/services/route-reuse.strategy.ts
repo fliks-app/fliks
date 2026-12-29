@@ -107,8 +107,10 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
 
   store(route: ActivatedRouteSnapshot, handle: DetachedRouteHandle | null): void {
     if (isPlayer(route)) {
-      if (handle) this.offPage.hold(handle);
-      else this.offPage.release();
+      if (!handle) return this.offPage.release();
+      this.closeOpenDialogs(handle);
+      this.offPage.hold(handle);
+      this.detachedSubject.next(this.keyFor(route)!);
       return;
     }
     const key = this.keyFor(route);
@@ -132,13 +134,14 @@ export class CachingReuseStrategy implements RouteReuseStrategy {
   }
 
   shouldAttach(route: ActivatedRouteSnapshot): boolean {
-    if (isPlayer(route)) return this.offPage.holds(route);
+    // Its guard closed a player that `route` does not open.
+    if (isPlayer(route)) return !!this.offPage.held();
     const key = this.keyFor(route);
     return !!key && this.cache.has(key);
   }
 
   retrieve(route: ActivatedRouteSnapshot): DetachedRouteHandle | null {
-    if (isPlayer(route)) return this.offPage.holds(route) ? this.offPage.held() : null;
+    if (isPlayer(route)) return this.offPage.held();
     const key = this.keyFor(route);
     if (!key) return null;
     const handle = this.cache.get(key) ?? null;

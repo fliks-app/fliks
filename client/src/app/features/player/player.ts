@@ -2008,6 +2008,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     }
     if (!this.engine) return;
     if (!this.subs.subtitleSyncOpen() && this.session.command({ type: 'toggle' })) return;
+    this.togglePlayHere();
+  }
+
+  private togglePlayHere(): void {
+    if (!this.engine) return;
     // Coalesce rapid taps: a second toggle inside this window is dropped so play()/pause() can't interleave
     // with an in-flight MSE append and desync A/V.
     const now = Date.now();
@@ -2276,6 +2281,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       seekTo: (t) => this.seekInternal(t),
       pausePlayback: () => this.pausePlayback(),
       playLocal: () => this.playPlayback(),
+      togglePlay: () => this.togglePlayHere(),
       position: () => (this.state.seekLocked() ? this.state.currentTime() : (this.engine?.currentTime ?? 0)),
       spriteUrl: this.spriteUrl,
       spriteMetadata: this.spriteMetadata,
@@ -3473,7 +3479,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  the loader's held sid, which would race the heartbeat fallback and flash a reload. */
   private async resumeLocal(s: PlaybackSnapshot): Promise<void> {
     if (this.destroyed) return;
-    this.screen.applyLandscapeOnOpen();
+    if (this.onScreen) this.screen.applyLandscapeOnOpen();
     const adopted = this.itemAdopted;
     this.itemAdopted = false;
     // A launch that ended before its first load settled left no engine: that one reopens through `startLocal`.
@@ -3689,13 +3695,18 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     });
   });
 
+  /** iOS may drop the receiver's flag while a reload replaces the item, the audio route still on it. */
+  private onReceiver(): boolean {
+    return this.airPlay.videoActive() || (this.airPlay.routeActive() && this.state.reloading());
+  }
+
   /** Set once playback is over, so that leaving the page closes the player whatever shows its picture. */
   private over = false;
 
   private readonly detachOffPage = this.offPage.attach({
     // A remount detours through `/`: that one must destroy this player.
     outlivesPage: () =>
-      !this.over && !this.destroyed && this.airPlay.videoActive() && this.session.isLocal() && !!this.engine && !this.error()
+      !this.over && !this.destroyed && this.onReceiver() && this.session.isLocal() && !!this.engine && !this.error() && !!this.authService.user()
       && !this.partyCtl.active() && !this.router.getCurrentNavigation()?.extras.skipLocationChange,
     fileId: () => this.mediaFileId,
     left: () => {
@@ -3750,6 +3761,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The viewer leaves the page; a video a receiver shows plays on. */
   onBack() {
     if (!this.offPage.keeps()) {
+      this.over = true;
       this.loader.abort();
       this.detachLocalOutput();
     }
@@ -3808,7 +3820,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onOpenMedia() {
-    if (!this.offPage.keeps()) this.detachLocalOutput();
+    if (!this.offPage.keeps()) {
+      this.over = true;
+      this.detachLocalOutput();
+    }
     this.savePosition();
     const kind = this.media?.type ?? 'movie';
     if (this.episodeId && kindOf(kind).hasSeasons) {

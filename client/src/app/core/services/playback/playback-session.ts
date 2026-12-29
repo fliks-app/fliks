@@ -248,6 +248,11 @@ export class PlaybackSession {
     return this.isLocal() ? this.local()?.snapshot()?.item.fileId : undefined;
   }
 
+  /** This device plays `fileId` with its page left. */
+  playsOffPage(fileId: number): boolean {
+    return this.offPage() && this.offPagePlayer.fileId() === fileId;
+  }
+
   /** The party sync registers how it takes commands; the disposer only clears its own registration. */
   setPartyRouter(router: PartyRouter): () => void {
     this.partyRouter.set(router);
@@ -263,7 +268,7 @@ export class PlaybackSession {
   command(c: PlaybackCommand): boolean {
     if (this.partyActive() && this.toParty(c, 'video')) return true;
     const o = this.output();
-    if (!o || (o === this.local() && !this.offPage())) return false;
+    if (!o || o === this.local()) return false;
     switch (c.type) {
       case 'toggle':
         o.togglePlayPause();
@@ -410,11 +415,10 @@ export class PlaybackSession {
         tracks: item.tracks,
         autoplay: !item.paused,
       });
-    } else if (this.offPage() && this.playingHereFileId() === item.fileId) {
-      // Picked again while it plays off its page: only a new start or new tracks load it again.
-      if (opts.fromStart || item.tracks) this.local()?.open({ ...item, positionSeconds: startAt });
+    } else if (this.playsOffPage(item.fileId) && (!(opts.fromStart || item.tracks) || this.local()?.open({ ...item, positionSeconds: startAt }))) {
       this.openPlayer();
     } else if (kind === 'local') {
+      this.offPagePlayer.close(true);
       const query: Record<string, number> = { mediaId: item.mediaId, ...opts.query };
       if (item.episodeId) query['episodeId'] = item.episodeId;
       if (opts.fromStart) query['t'] = 0;
@@ -432,6 +436,7 @@ export class PlaybackSession {
   /** Opens a video sent to this device: in the player already open when it can switch, else through a new mount of its route. */
   private async openHere(item: PlayItem): Promise<void> {
     if (this.isLocal() && !this.partyActive() && this.local()?.open(item)) return;
+    this.offPagePlayer.close(true);
     const router = this.router();
     // The router reuses a mounted player: leaving its route first makes it mount again.
     const overPlayer = router.url.startsWith('/watch');

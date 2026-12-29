@@ -104,10 +104,10 @@ describe('OffPagePlayer', () => {
     expect(players[0].destroyed).toBe(false);
   });
 
-  it.each(['/watch/9', '/watch-live/1', '/watch/7?party=3'])('closes for %s', async (url) => {
+  it.each([['/watch/9', true], ['/watch-live/1', false], ['/watch/7?party=3', true]])('closes for %s', async (url, replaced) => {
     await router.navigateByUrl(url);
     expect(players[0].destroyed).toBe(true);
-    expect(players[0].replaced).toBe(true);
+    expect(players[0].replaced).toBe(replaced);
     expect(offPage.active()).toBe(false);
   });
 

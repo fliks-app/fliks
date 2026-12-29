@@ -89,6 +89,7 @@ function viewOf(handle: DetachedRouteHandle) {
 /** Last guard of every player route: one video plays at a time, so another title closes the one left playing. */
 export const offPagePlayerGuard: CanActivateFn = (route) => {
   const offPage = inject(OffPagePlayer);
-  if (!offPage.holds(route)) offPage.close(true);
+  // Live TV has no queue of its own to keep.
+  if (!offPage.holds(route)) offPage.close(!!route.data['player']);
   return true;
 };

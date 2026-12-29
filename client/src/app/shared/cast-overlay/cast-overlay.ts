@@ -104,7 +104,7 @@ export class CastOverlayComponent {
   }
 
   protected togglePlay(): void {
-    this.session.command({ type: 'toggle' });
+    if (!this.session.command({ type: 'toggle' })) this.output()?.togglePlayPause();
   }
 
   /** Read from the session too: the owner may not have reported since this device started following it. */
