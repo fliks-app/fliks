@@ -1,8 +1,8 @@
 # Fliks' mpv: the upstream release plus the fixes carried until mpv ships them
 # (branch `fliks` of the fork, one tag per revision). Sourced by every build-*mpv* script.
 MPV_REPO=https://github.com/clementdelestre/mpv.git
-MPV_VERSION=0.42.0-1
-MPV_COMMIT=e7fcdb5268adad20b1527b520171f0e213df991c
+MPV_VERSION=0.42.0-4
+MPV_COMMIT=9607386369b183af67ac8d00d06a009ccb794490
 
 # Shallow checkout of the tag into $1, held to the pinned commit.
 mpv_checkout() {
