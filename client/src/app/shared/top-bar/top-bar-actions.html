@@ -2,7 +2,7 @@
   <app-connection-chip />
 }
 @if (appUpdate.available()) {
-  <button appTopBarButton [badge]="true" [attr.aria-label]="'update.title' | translate" (click)="updateRequested.emit()">
+  <button appTopBarButton [dot]="true" [attr.aria-label]="'update.title' | translate" (click)="updateRequested.emit()">
     <svg [lucideIcon]="icons.Rocket"></svg>
   </button>
 }

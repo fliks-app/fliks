@@ -47,11 +47,11 @@ describe('TopBarActionsComponent', () => {
     expect(openPlayer).toHaveBeenCalled();
   });
 
-  it('marks an available update with a bare dot and asks for its dialog', async () => {
+  it('marks an available update with a dot and asks for its dialog', async () => {
     const { fixture, root } = await setup({ update: true });
     const asked = vi.fn();
     fixture.componentInstance.updateRequested.subscribe(asked);
-    expect(root.querySelector('.badge')!.textContent!.trim()).toBe('');
+    expect(root.querySelector('.badge')).not.toBeNull();
     root.querySelector('button')!.click();
     expect(asked).toHaveBeenCalled();
   });

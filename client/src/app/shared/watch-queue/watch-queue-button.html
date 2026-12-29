@@ -1,6 +1,6 @@
 @if (shown()) {
   <app-dropdown-menu #menu placement="bottom-end">
-    <button trigger appTopBarButton [badge]="count()" [attr.aria-label]="('queue.title' | translate) + ' (' + count() + ')'">
+    <button trigger appTopBarButton [attr.aria-label]="'queue.title' | translate">
       <!-- This glyph is drawn 1.5/24 below its box's centre. -->
       <svg [lucideIcon]="icons.ListEnd" class="-translate-y-[6.25%]"></svg>
     </button>

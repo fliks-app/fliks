@@ -13,6 +13,5 @@ import { Component, input } from '@angular/core';
 })
 export class TopBarButtonComponent {
   readonly label = input('');
-  /** A count, or `true` for a bare dot. */
-  readonly badge = input<number | boolean>(false);
+  readonly dot = input(false);
 }
