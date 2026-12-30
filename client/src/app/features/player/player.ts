@@ -567,16 +567,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isLoading: () => this.state.loading(),
     reloadInFlight: () => this.loader.busy(),
     lastSeekOrReloadAt: () => Math.max(this.lastSeekAt, this.lastReloadAt),
-    resumePosition: () => {
-      // engine.currentTime can read 0 right after an error (e.g. Tizen AVPlay): use the mirrored position.
-      const pos = this.engine?.currentTime ?? 0;
-      return pos > 1 ? pos : this.state.currentTime();
-    },
+    resumePosition: () => this.resumePosition(),
     setRecovering: (on) => this.state.setRecovering(on),
     isAdvancing: () => this.state.advancing() && this.frozenSince() === 0,
     hasError: () => !!this.state.error(),
     isDeadEnd: () => this.copyIsDead(),
     showFailure: (f) => {
+      this.pendingStartTime = this.resumePosition() || this.pendingStartTime;
       if (this.copyIsDead()) this.state.setError(this.translate.instant('player.offline_not_found'), { source: 'session' });
       else if ('engine' in f) this.state.failWithEngineError(f.engine);
       else this.state.failWith(f.thrown, { dolbyVision: this.isDolbyVisionPassthrough(), source: f.source, code: f.code });
@@ -3154,6 +3151,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private targetAudioLanguage(): string | undefined {
     const idx = this.activeAudioStreamIndex;
     return idx == null ? undefined : this.audioStreamInfo()[idx]?.language;
+  }
+
+  /** engine.currentTime can read 0 right after an error (e.g. Tizen AVPlay): use the mirrored position. */
+  private resumePosition(): number {
+    const pos = this.engine?.currentTime ?? 0;
+    return pos > 1 ? pos : this.state.currentTime();
   }
 
   /** `startAt` for a reload: the live position, including 0; never omitted,

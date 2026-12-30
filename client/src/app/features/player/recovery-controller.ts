@@ -451,8 +451,9 @@ export class RecoveryController {
     this.episode = null;
     this.host.setRecovering(false);
     this.host.abandonReload();
-    void this.host.playhead()?.unload();
+    // Before the unload, which resets the position the host keeps for the next load.
     this.host.showFailure(failure ?? this.lastFailure ?? { source: 'session', code: 0 });
+    void this.host.playhead()?.unload();
     this.lastFailure = null;
   }
 }

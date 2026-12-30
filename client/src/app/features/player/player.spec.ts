@@ -4423,6 +4423,22 @@ describe('PlayerComponent review fixes', () => {
     h.component.loader.abort();
   });
 
+  it('reloads where playback failed, though the failure emptied the engine', async () => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    h.engine.unload.mockImplementation(async () => {
+      h.engine.currentTime = 0;
+    });
+    h.component.recovery.fail();
+    await flush();
+    expect(h.state.error()).toBeTruthy();
+    vi.mocked(h.engine.load).mockClear();
+
+    await h.component.reloadStream(undefined, { reason: 'quality' });
+
+    expect(vi.mocked(h.engine.load).mock.calls[0][1]).toBe(95);
+  });
+
   it('hands off the old item at its own position while its native stream unloads', async () => {
     const h = await createHarness();
     h.component.isNativeEngine.set(true);
