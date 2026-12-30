@@ -213,6 +213,35 @@ pub struct ReqRef {
     pub media: Option<(i32, MediaKind)>,
 }
 
+fn decide(request: i32) -> Vec<ActionSpec> {
+    vec![
+        ActionSpec::Call {
+            id: "approve",
+            action: "request.approve",
+            target: request,
+        },
+        ActionSpec::Call {
+            id: "decline",
+            action: "request.decline",
+            target: request,
+        },
+    ]
+}
+
+/// The import of a request `by` approved failed after the answer: the request waits for a decision again.
+pub fn approval_failed(st: &AppState, by: i32, request: i32, title: &str) {
+    let mut n = Notification::core(
+        "requests",
+        "request_approval_failed",
+        &params(json!({"title": title})),
+        "/requests?status=pending".into(),
+        DAY,
+    );
+    n.always = true;
+    n.actions = decide(request);
+    notify(st, vec![by], n);
+}
+
 /// The user notifications behind the admin events of `requests::services::notify`.
 pub fn request_event(st: &AppState, event: &'static str, payload: &Map<String, Value>, r: ReqRef) {
     let title = payload.get("title").cloned().unwrap_or(Value::Null);
@@ -274,18 +303,7 @@ pub fn request_event(st: &AppState, event: &'static str, payload: &Map<String, V
                     "/requests?status=pending".into(),
                     DAY,
                 );
-                n.actions = vec![
-                    ActionSpec::Call {
-                        id: "approve",
-                        action: "request.approve",
-                        target: r.id,
-                    },
-                    ActionSpec::Call {
-                        id: "decline",
-                        action: "request.decline",
-                        target: r.id,
-                    },
-                ];
+                n.actions = decide(r.id);
                 let library =
                     sqlx::query_scalar(r#"SELECT "libraryId" FROM requests WHERE id = $1"#)
                         .bind(r.id)

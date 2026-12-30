@@ -116,7 +116,10 @@ export class VideoPreviewComponent implements OnInit, OnDestroy {
   private readonly declineModal = viewChild(RequestDeclineModalComponent);
   private readonly editModal = viewChild(RequestEditModalComponent);
   /** Pending requests on this title, for a manager. */
-  readonly pending = new PendingRequestsFlow(() => this.type(), () => this.declineModal(), () => this.editModal(), () => this.libraries(), () => this.refreshPendingRequests());
+  readonly pending = new PendingRequestsFlow(() => this.type(), () => this.declineModal(), () => this.editModal(), () => this.libraries(), () => {
+    this.refreshExistingRequests();
+    this.refreshPendingRequests();
+  });
   private readonly trailerDialog = viewChild(TrailerDialogComponent);
 
   // Guards navbar/navigate writes from a slow await that outlives the component.

@@ -7041,6 +7041,10 @@
       "title": "New request",
       "body": "{{user}} requested \"{{title}}\"."
     },
+    "request_approval_failed": {
+      "title": "{{title}}",
+      "body": "Could not be added, the request is pending again."
+    },
     "problem_created": {
       "title": "New problem report",
       "body": "{{user}} reported a problem with \"{{title}}\"."

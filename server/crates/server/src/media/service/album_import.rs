@@ -465,6 +465,8 @@ pub async fn import_album_for_request(
     (added_by, readable): (Option<i32>, &Visibility),
 ) -> Result<(i32, bool), AppError> {
     let ns = Namespace::MUSICBRAINZ;
+    // two requests of one album: the second finds it with its tracks written
+    let _importing = st.ingest.releases.lock(format!("{ns}:{release}")).await;
     let held = async || external_ids::find(&st.db, MediaKind::Album, ns, release).await;
     let add_to = async |id: i32| {
         let own: Option<Option<i32>> =

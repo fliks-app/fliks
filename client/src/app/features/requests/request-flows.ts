@@ -1,7 +1,9 @@
 import { DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { RequestsService, type ApproveBody, type FliksRequestRow, type TitleKey } from '../../core/services/api/requests.service';
+import { SseService } from '../../core/services/sse.service';
 import { NavbarService } from '../../core/services/navbar.service';
 import { ToastService } from '../../core/services/toast.service';
 import type { MediaType } from '../../core/enums/media-type.enum';
@@ -115,6 +117,8 @@ export class PendingRequestsFlow {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private destroyed = false;
+  /** The request approved here whose title is being imported. */
+  private importing: number | null = null;
 
   readonly rows = signal<FliksRequestRow[]>([]);
   readonly busyId = signal<number | null>(null);
@@ -129,7 +133,10 @@ export class PendingRequestsFlow {
     libraries: () => LibrarySummary[],
     private readonly reload: () => void,
   ) {
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => (this.destroyed = true));
+    inject(SseService).on('request.changed').pipe(takeUntilDestroyed(destroyRef))
+      .subscribe((e) => { if (e['requestId'] === this.importing) void this.follow(); });
     this.decline = new RequestDeclineFlow(declineModal);
     this.edit = new RequestEditFlow(editModal, libraries);
   }
@@ -144,21 +151,36 @@ export class PendingRequestsFlow {
     }
   }
 
-  /** Approval imports the title, so the "not in the library yet" page is stale: replace it, so Back can't return to it. */
+  /** The import runs after the answer, so the title's page opens once `request.changed` brings its media. */
   async approve(id: number): Promise<void> {
     this.busyId.set(id);
+    this.importing = id;
     try {
       const approved = await this.requests.approve(id);
-      if (this.destroyed) return;
-      const mediaId = approved.media?.id;
-      if (mediaId == null) return this.reload();
-      this.navbar.markAsBackNavigation();
-      void this.router.navigate(mediaDetailLink(approved.mediaType, mediaId), { replaceUrl: true });
+      if (!this.open(approved)) this.reload();
     } catch {
-      /* surfaced by the global HTTP error interceptor */
+      this.importing = null; // surfaced by the global HTTP error interceptor
     } finally {
       this.busyId.set(null);
     }
+  }
+
+  private async follow(): Promise<void> {
+    const row = await this.requests.get(this.importing!).catch(() => null);
+    if (!row || row.id !== this.importing || this.open(row) || row.status !== 'pending') return;
+    this.importing = null;
+    this.reload();
+  }
+
+  /** The "not in the library yet" page is stale once the title is imported: replace it, so Back can't return to it. False while there is no media. */
+  private open(row: FliksRequestRow): boolean {
+    if (this.destroyed || this.importing === null) return true;
+    const mediaId = row.media?.id;
+    if (mediaId == null) return false;
+    this.importing = null;
+    this.navbar.markAsBackNavigation();
+    void this.router.navigate(mediaDetailLink(row.mediaType, mediaId), { replaceUrl: true });
+    return true;
   }
 
   async submitDecline(): Promise<void> {

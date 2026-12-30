@@ -89,6 +89,7 @@ async fn slow_ctx(pool: PgPool, delay: Duration) -> Ctx {
 
 impl Ctx {
     async fn call(&self, tok: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let rx = self.st.hub.subscribe_domain();
         let req = Request::builder()
             .method(method)
             .uri(uri)
@@ -102,7 +103,11 @@ impl Ctx {
         let b = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
-        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+        let body = serde_json::from_slice(&b).unwrap_or_default();
+        if status == 201 && uri.ends_with("/approve") {
+            return (status, super::tests::approved(&self.st, rx, &body).await);
+        }
+        (status, body)
     }
 
     async fn request(&self, tok: &str, work: &str, wants: Value) -> (u16, Value) {
@@ -656,31 +661,25 @@ async fn an_approved_request_without_media_returns_to_pending_after_an_hour(pool
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_approval_holds_no_title_lock_while_the_provider_answers(pool: PgPool) {
+async fn an_approval_answers_before_the_provider_and_holds_no_title_lock(pool: PgPool) {
     let c = slow_ctx(pool, Duration::from_secs(3)).await;
     let (_, r) = c
         .request(&c.user, "OL2W", json!([want("text", Some("fr"))]))
         .await;
-    let slow = {
-        let (app, tok, uri) = (
-            c.app.clone(),
-            c.manager.clone(),
-            format!("/api/requests/{}/approve", r["id"]),
-        );
-        tokio::spawn(async move {
-            let req = Request::builder()
-                .method("POST")
-                .uri(uri)
-                .header("content-type", "application/json")
-                .header("x-fliks-kinds", "movie,series,book,comic,album")
-                .header("authorization", format!("Bearer {tok}"))
-                .body(Body::empty())
-                .unwrap();
-            app.oneshot(req).await.unwrap().status().as_u16()
-        })
-    };
-    decided(&c.pool).await;
-    let t = Instant::now();
+    let (rx, t) = (c.st.hub.subscribe_domain(), Instant::now());
+    let manager = crate::http::auth::Authed::load(&c.pool, 3)
+        .await
+        .unwrap()
+        .unwrap();
+    let id = r["id"].as_i64().unwrap() as i32;
+    let answer = super::flow::approve(&c.st, &manager, id, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        (&answer["status"], &answer["media"]),
+        (&json!("approved"), &Value::Null),
+        "{answer}"
+    );
     let (s, other) = c
         .request(&c.user, "OL2W", json!([want("text", Some("fr"))]))
         .await;
@@ -689,7 +688,8 @@ async fn an_approval_holds_no_title_lock_while_the_provider_answers(pool: PgPool
         "the approved row answers the duplicate guard: {other}"
     );
     assert!(t.elapsed() < Duration::from_secs(2));
-    assert_eq!(slow.await.unwrap(), 201);
+    let row = super::tests::approved(&c.st, rx, &answer).await;
+    assert!(row["mediaId"].is_i64(), "the import followed: {row}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -980,13 +980,14 @@ async fn a_matching_rule_approves_the_row_on_join(pool: PgPool) {
     let id = pending(&c).await;
     assert_eq!(watch(&c, &c.reader, id, "POST").await, 403);
     assert_eq!(watch(&c, &tok, id, "POST").await, 201);
-    let (st, by): (String, Option<i32>) =
-        sqlx::query_as(r#"SELECT status::text, "approvedById" FROM requests WHERE id = $1"#)
-            .bind(id as i32)
-            .fetch_one(&c.pool)
-            .await
-            .unwrap();
-    assert_eq!((st.as_str(), by), ("approved", Some(5)));
+    let (st, by, imported): (String, Option<i32>, bool) = sqlx::query_as(
+        r#"SELECT status::text, "approvedById", "mediaId" IS NOT NULL FROM requests WHERE id = $1"#,
+    )
+    .bind(id as i32)
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    assert_eq!((st.as_str(), by, imported), ("approved", Some(5), true));
 }
 
 #[sqlx::test(migrations = false)]

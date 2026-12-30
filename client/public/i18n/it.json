@@ -7041,6 +7041,10 @@
       "title": "Nuova richiesta",
       "body": "{{user}} ha richiesto «{{title}}»."
     },
+    "request_approval_failed": {
+      "title": "{{title}}",
+      "body": "Impossibile aggiungerlo, la richiesta è di nuovo in attesa."
+    },
     "problem_created": {
       "title": "Nuova segnalazione",
       "body": "{{user}} ha segnalato un problema con «{{title}}»."

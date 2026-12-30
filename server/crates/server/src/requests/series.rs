@@ -845,7 +845,8 @@ pub async fn is_parent(st: &AppState, row: &db::Req) -> sqlx::Result<bool> {
         .await
 }
 
-/// Rule 59: the approval of a `pending` parent takes its `pending` children with it, then runs the import.
+/// Rule 59: the approval of a `pending` parent takes its `pending` children with it, then answers; the
+/// collection and the import follow.
 pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> Res<Value> {
     let st = &st;
     let children: Vec<db::Req> = {
@@ -895,39 +896,40 @@ pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> R
     let parent = db::find(&st.db, row.id)
         .await?
         .ok_or_else(|| flow::not_found(row.id))?;
-    let ready = async {
-        let first = match ids.first() {
-            Some(id) => db::find(&st.db, *id).await?,
-            None => None,
-        }
-        .ok_or_else(|| flow::not_found(row.id))?;
-        let collection = prepare(st, &parent, &first.external_id).await?;
-        watch(st, &parent, collection).await?;
-        Res::Ok(collection)
-    }
-    .await;
-    let collection = match ready {
-        Ok(c) => c,
-        Err(e) => {
-            if let Err(d) = give_back(st, row.id, &ids, by).await {
-                tracing::warn!("Request #{}: failed approval left its rows: {d}", row.id);
+    let answer = flow::row_json(st, row.id).await;
+    let st = st.clone();
+    tokio::spawn(async move {
+        if let Err(e) = flow::caught(start(&st, &parent, &ids, by)).await {
+            if let Err(d) = give_back(&st, parent.id, &ids, by).await {
+                tracing::warn!("Request #{}: failed approval left its rows: {d}", parent.id);
             }
-            services::announce(st, &moved).await;
-            return Err(e);
+            services::announce(&st, &moved).await;
+            services::approval_failed(&st, by, parent.id, &parent.title, &e).await;
         }
-    };
+    });
+    Ok(Value::Object(answer?))
+}
+
+/// The collection of an approved parent, its follow, then the import of its `children`.
+async fn start(st: &AppState, parent: &db::Req, children: &[i32], by: i32) -> Res<()> {
+    let first = match children.first() {
+        Some(id) => db::find(&st.db, *id).await?,
+        None => None,
+    }
+    .ok_or_else(|| flow::not_found(parent.id))?;
+    let collection = prepare(st, parent, &first.external_id).await?;
+    watch(st, parent, collection).await?;
     let user = crate::push::ReqRef {
-        id: row.id,
-        requester: Some(row.user_id),
+        id: parent.id,
+        requester: Some(parent.user_id),
         media: None,
     };
-    launch(st, &parent, collection, by, Some(user)).await;
-    Ok(Value::Object(flow::row_json(st, row.id).await?))
+    launch(st, parent, collection, by, Some(user)).await;
+    Ok(())
 }
 
 /// Puts a parent and its children that `by` approved back to `pending`.
 async fn give_back(st: &AppState, parent: i32, children: &[i32], by: i32) -> sqlx::Result<()> {
-    db::rollback_to_pending(&st.db, parent, by).await?;
     sqlx::query(
         r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
            WHERE id = ANY($1) AND status = 'approved' AND "approvedById" = $2"#,
@@ -936,7 +938,7 @@ async fn give_back(st: &AppState, parent: i32, children: &[i32], by: i32) -> sql
     .bind(by)
     .execute(&st.db)
     .await?;
-    Ok(())
+    db::rollback_to_pending(&st.db, parent, by).await
 }
 
 /// Rule 61: a declined parent declines its `pending` children with the same reason.

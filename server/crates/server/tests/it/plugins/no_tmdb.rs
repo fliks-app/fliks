@@ -89,8 +89,19 @@ async fn with_no_provider_lists_and_search_answer_empty_and_a_request_waits() {
             None,
         )
         .await;
-    assert_eq!(st, 503, "a missing provider is not a client error: {r}");
-    assert_eq!(r["message"], "The tmdb provider is not available");
+    assert_eq!(st, 201, "{r}");
+    let mut row = json!(null);
+    for _ in 0..200 {
+        (_, row) = get(&h, &format!("/api/requests/{id}")).await;
+        if row["status"] == "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        row["status"], "pending",
+        "no provider to import from: {row}"
+    );
     h.finish().await;
     s.finish().await;
 }
@@ -209,13 +220,20 @@ async fn a_third_party_provider_serves_search_and_requests_without_tmdb() {
         )
         .await;
     assert_eq!(st, 201, "{r}");
-    let held: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM media_external_ids WHERE provider = $1 AND value = '1'",
-    )
-    .bind(NS)
-    .fetch_one(&h.st.db)
-    .await
-    .unwrap();
+    let mut held: i64 = 0;
+    for _ in 0..500 {
+        held = sqlx::query_scalar(
+            "SELECT count(*) FROM media_external_ids WHERE provider = $1 AND value = '1'",
+        )
+        .bind(NS)
+        .fetch_one(&h.st.db)
+        .await
+        .unwrap();
+        if held > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     assert_eq!(
         held, 1,
         "the approval imported the title under its own namespace"

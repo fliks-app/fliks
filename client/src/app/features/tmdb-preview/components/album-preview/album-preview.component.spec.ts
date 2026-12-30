@@ -13,8 +13,10 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { NavbarService } from '../../../../core/services/navbar.service';
 import { DeviceService } from '../../../../core/services/device.service';
 import { PushService } from '../../../../core/services/push.service';
+import { SseService } from '../../../../core/services/sse.service';
 import { ServerVersionService } from '../../../../core/services/server-version.service';
 import { ToastService } from '../../../../core/services/toast.service';
+import { sseStub } from '../../../../testing/sse.stub';
 import { PREVIEW_HOST } from '../../preview-host';
 
 const preview = (o: object = {}) => ({
@@ -37,6 +39,7 @@ function setup(track?: string) {
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       provideRouter([]),
       ...(track ? [{ provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ track }) } } }] : []),
+      { provide: SseService, useValue: sseStub() },
       { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
       { provide: AuthService, useValue: { hasPermission: (p: string) => holdsPermission(['media.create'], p), user: () => null } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
