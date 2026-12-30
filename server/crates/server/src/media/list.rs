@@ -354,7 +354,7 @@ fn push_tsquery(qb: &mut QueryBuilder<Postgres>, q: &str) {
     qb.push(")");
 }
 
-/// Whether the title or the original title matches; `IS TRUE` as a missing original title is null.
+/// Whether the title or the original title matches: null on a missing original title.
 fn push_title_test(qb: &mut QueryBuilder<Postgres>, op: &str, pattern: String) {
     qb.push(format!("(f_unaccent(media.title) {op} f_unaccent("))
         .push_bind(pattern.clone())
@@ -362,7 +362,7 @@ fn push_title_test(qb: &mut QueryBuilder<Postgres>, op: &str, pattern: String) {
             ") OR f_unaccent(media.\"originalTitle\") {op} f_unaccent("
         ))
         .push_bind(pattern)
-        .push(")) IS TRUE");
+        .push("))");
 }
 
 /// The `q` clause, `q` already folded.
@@ -505,9 +505,9 @@ async fn select_ids(
             let (exact, word_start) = title_patterns(q);
             qb.push(" ORDER BY ");
             push_title_test(&mut qb, "~*", exact);
-            qb.push(" DESC, ");
+            qb.push(" IS TRUE DESC, ");
             push_title_test(&mut qb, "~*", word_start);
-            qb.push(" DESC, ts_rank(media.\"searchVector\", ");
+            qb.push(" IS TRUE DESC, ts_rank(media.\"searchVector\", ");
             push_tsquery(&mut qb, q);
             qb.push(") DESC NULLS LAST, media.title ASC, media.id ASC");
         }
