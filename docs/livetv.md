@@ -160,6 +160,21 @@ built-in pattern, covering the app's six languages (whole-word: `xxx`, `sex`/`se
 newly-seen match to the restricted list. Unchecking one by hand keeps it exempt from then on: the
 next sync won't restrict it again unless you recheck it yourself in the Access tab.
 
+## Recording
+
+**Live TV > Guide**, select a program, then **Record** or **Record the series**. Anyone with the Live TV
+permission can record, once an admin has chosen a **Series library** and a **Movie library** in
+**Settings > Live TV > Settings**. A channel of a restricted group only records into the **Library for
+restricted channels**.
+
+- A recording lands in its library as an ordinary title. For a series, **Options** limits the episodes
+  kept and can delete them once watched.
+- It uses one provider connection. When none is free, it takes one from a viewer; recordings that
+  exceed the source's **Max simultaneous streams** show as conflicts in the **Recordings** tab.
+- Files are written to `.fliks-recordings` in the library's default folder until they are added to the library.
+
+The full rules: [livetv-recordings.md](../server/docs/spec/livetv-recordings.md).
+
 ## Settings
 
 **Settings > Live TV > Settings** exposes most of these tuning values directly. They're still just
@@ -180,6 +195,8 @@ PUT  /api/settings/<key>          body: { "value": "<string>" }
 | `livetv_probe_seconds` | `3` (seconds) | How wide a window ffmpeg gets to probe a new stream before Fliks gives up on it. | Raise it for a slow provider or a stream with a wide GOP — too narrow a probe and Fliks reports a working channel as dead. |
 | `livetv_stale_stream_days` | `7` (days) | A stream absent from a sync for longer than this is deleted, along with anything only it fed. | Lower it if a flaky provider leaves stale entries you want cleared faster; raise it if a provider's sync drops channels that reappear a few days later. |
 | `livetv_slot_release_seconds` | `15` (seconds) | How long a just-closed upstream connection still counts against the source's own **Max simultaneous streams** limit. | Raise it if you keep hitting "at capacity" errors right after closing a stream — it means the provider takes longer than this to actually free the slot. |
+| `livetv_recording_series_library` / `livetv_recording_movie_library` / `livetv_recording_restricted_library` | unset | The id of the library recordings go to. | Set the first two to turn recording on. |
+| `livetv_recording_pad_before` / `livetv_recording_pad_after` | `2` / `5` (minutes) | The margins of a new recording. | Raise the second if your channels run late. |
 | `livetv_restricted_groups` | `[]` (JSON array) | The same list the access-control endpoints above read and write. | Read-only from here: a direct write is refused (`400`) since it would skip grant cleanup and exemption bookkeeping — use those endpoints instead. |
 | `livetv_fast_zap` | unset | `"true"`/`"false"` override. Unset, Fliks only prefers a fast transcode start over a byte-exact copy where hardware encoding is actually available on the server, since that's the only case where it's free. | Set it explicitly to force one behavior regardless of hardware. |
 

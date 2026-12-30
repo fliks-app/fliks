@@ -55,6 +55,8 @@ create, no subscription, and nothing leaves the house.
   so it's only done once.
 - **Subtitle appearance** per user: size, colour, shadow, background
   opacity, margins.
+- **A queue for the evening**: line up films and episodes, reorder them, and
+  they play one after the other. It is the same queue on every device.
 - **Skip intro, next episode, chapter markers** and thumbnail previews
   when you scrub.
 - **Commercials skipped, cuts and mutes honoured**: drop an `.edl`
@@ -64,7 +66,8 @@ create, no subscription, and nothing leaves the house.
 - **Live TV**, from your own IPTV subscription: add an M3U playlist or
   an Xtream account and channels line up next to your library, with a
   program guide and a rewind buffer to pause live and jump back a few
-  minutes. Setting one up: [docs/livetv.md](docs/livetv.md).
+  minutes. Record a program or a whole series, straight into your
+  library. Setting one up: [docs/livetv.md](docs/livetv.md).
 
 ### Browsing
 
@@ -123,6 +126,8 @@ create, no subscription, and nothing leaves the house.
   approve the request from the Login requests page on your phone.
 - **Live transcode dashboard** for admins: who's watching what, at which
   quality, on which hardware path, and why a transcode was needed.
+- **Small servers welcome**: cap video conversion at 1080p, 720p or 480p, or
+  turn it off. Files a device plays as they are still work.
 - **Why is it stuttering?** Every client reports how its playback is
   going, and each session gets a verdict: the network, a device too weak
   for the stream, a transcode that can't keep up, or a playback error.
@@ -202,7 +207,7 @@ Or from the Snap Store: `sudo snap install fliks`.
 | How you run it | Platforms | Hardware transcoding | Ships with |
 |---|---|---|---|
 | **Docker** *(recommended)* | `linux/amd64`, `linux/arm64` | Intel QSV · VAAPI · NVIDIA NVENC · AMD | server, web client, FFmpeg |
-| **Windows** (tray app, NSIS installer) | Windows x64 | Intel QSV · AMD AMF · NVIDIA NVENC, auto-detected | everything, no dependencies |
+| **Windows** (tray app, NSIS installer) | Windows x64, ARM64 | Intel QSV · AMD AMF · NVIDIA NVENC · Media Foundation (ARM64), auto-detected | everything, no dependencies |
 | **macOS** (menu-bar app, `.dmg`) | macOS 13 Ventura+, Apple Silicon | VideoToolbox | everything, no dependencies |
 | **From source** | anywhere Rust and Node (client build) run | whatever your FFmpeg exposes | nothing |
 
@@ -237,8 +242,8 @@ need is a folder with your videos and about two minutes.
 ### Windows
 
 Download the installer from the
-[latest release](https://github.com/fliks-app/fliks/releases) and run it.
-Fliks sits in the system tray and starts with the machine. Nothing else
+[latest release](https://github.com/fliks-app/fliks/releases) and run it
+(the `-arm64` one on an ARM PC). Fliks sits in the system tray and starts with the machine. Nothing else
 to install. Details in [`windows/`](windows/).
 
 ### macOS
