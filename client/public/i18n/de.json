@@ -2389,7 +2389,8 @@
     "secret_will_clear": "Der gespeicherte Wert wird beim Speichern entfernt.",
     "label_colon": "{{label}}:",
     "back": "Zurück",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "show_password": "Passwort anzeigen"
   },
   "connectivity": {
     "leave_offline_mode": "Offline-Modus beenden",
@@ -5589,7 +5590,9 @@
         "no_library": "Keine Bibliothek",
         "restricted": "Eingeschränkter Sender"
       },
-      "other_user": "Von anderem Konto"
+      "other_user": "Von anderem Konto",
+      "remove_keep_file": "Entfernen, Datei behalten",
+      "remove": "Aus Liste entfernen"
     }
   },
   "cleanup": {
@@ -7912,7 +7915,6 @@
     "other_network": "Anderes Netzwerk",
     "ssid": "Netzwerkname",
     "password": "WLAN-Passwort",
-    "show_password": "Passwort anzeigen",
     "continue": "Weiter",
     "verify_title": "Prüfen",
     "name": "Name",
@@ -7955,7 +7957,8 @@
       "other_network": "Verbinden Sie Ihr Telefon mit dem Netzwerk des Geräts",
       "out_of_range": "Gerät außer Reichweite",
       "bluetooth": "Bluetooth einschalten und Fliks erlauben",
-      "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen"
+      "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen",
+      "location": "Standort einschalten"
     },
     "edit": "Einstellungen ändern"
   },

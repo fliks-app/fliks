@@ -132,13 +132,7 @@
             @if (network() === OTHER) {
               <app-input-field [(value)]="otherSsid" [label]="'appliance_setup.ssid' | translate" />
             }
-            <div class="flex items-end gap-2">
-              <app-input-field class="grow" [type]="reveal() ? 'text' : 'password'" [(value)]="password" [label]="'appliance_setup.password' | translate" />
-              <button type="button" class="btn btn-square btn-ghost" (click)="reveal.set(!reveal())"
-                      [attr.aria-label]="'appliance_setup.show_password' | translate" [attr.aria-pressed]="reveal()">
-                <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
-              </button>
-            </div>
+            <app-input-field type="password" [revealable]="true" [(value)]="password" [label]="'appliance_setup.password' | translate" />
             @if (error) {
               <p class="text-sm text-error" role="alert">{{ 'appliance_setup.error.' + error | translate }}</p>
             }
@@ -219,13 +213,7 @@
     @case ('account') {
       <form class="flex flex-col gap-4" (submit)="openAccount($event)">
         <app-input-field [(value)]="username" [label]="'create_admin.username' | translate" />
-        <div class="flex items-end gap-2">
-          <app-input-field class="grow" [type]="reveal() ? 'text' : 'password'" [(value)]="accountPassword" [label]="'create_admin.password' | translate" />
-          <button type="button" class="btn btn-square btn-ghost" (click)="reveal.set(!reveal())"
-                  [attr.aria-label]="'appliance_setup.show_password' | translate" [attr.aria-pressed]="reveal()">
-            <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
-          </button>
-        </div>
+        <app-input-field type="password" [revealable]="true" [(value)]="accountPassword" [label]="'create_admin.password' | translate" />
         @if (session.state()?.setup) {
           <p class="text-sm text-base-content/60">{{ 'create_admin.password_hint' | translate }}</p>
         }

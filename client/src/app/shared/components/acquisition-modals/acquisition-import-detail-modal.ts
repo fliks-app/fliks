@@ -140,7 +140,7 @@ export class AcquisitionImportDetailModalComponent implements OnInit {
 
   protected async blocklist(): Promise<void> {
     this.busy.set(true);
-    if (await this.actions.changeRelease(this.row()!)) this.modals.close();
+    if (await this.actions.changeRelease(this.row()!, this.ctx().base)) this.modals.close();
     else this.busy.set(false);
   }
 

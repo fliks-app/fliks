@@ -2389,7 +2389,8 @@
     "secret_will_clear": "Il valore salvato verrà rimosso al salvataggio.",
     "label_colon": "{{label}}:",
     "back": "Indietro",
-    "undo": "Annulla"
+    "undo": "Annulla",
+    "show_password": "Mostra password"
   },
   "connectivity": {
     "leave_offline_mode": "Esci dalla modalità offline",
@@ -5589,7 +5590,9 @@
         "no_library": "Nessuna libreria",
         "restricted": "Canale con restrizioni"
       },
-      "other_user": "Di un altro utente"
+      "other_user": "Di un altro utente",
+      "remove_keep_file": "Rimuovi, tieni il file",
+      "remove": "Rimuovi dalla lista"
     }
   },
   "cleanup": {
@@ -7912,7 +7915,6 @@
     "other_network": "Altra rete",
     "ssid": "Nome della rete",
     "password": "Password Wi-Fi",
-    "show_password": "Mostra password",
     "continue": "Continua",
     "verify_title": "Controlla",
     "name": "Nome",
@@ -7955,7 +7957,8 @@
       "other_network": "Collega il telefono alla stessa rete del dispositivo",
       "out_of_range": "Dispositivo fuori portata",
       "bluetooth": "Attiva il Bluetooth e autorizza Fliks",
-      "pairing": "Associazione non riuscita. Già configurato? Rimuovi il dispositivo nelle impostazioni Bluetooth"
+      "pairing": "Associazione non riuscita. Già configurato? Rimuovi il dispositivo nelle impostazioni Bluetooth",
+      "location": "Attiva la posizione"
     },
     "edit": "Modifica impostazioni"
   },

@@ -1,18 +1,26 @@
-<label class="form-control w-full">
-  <div class="label"><span class="label-text font-medium">{{ label() }}</span></div>
-  <input
-    [type]="type()"
-    [attr.inputmode]="inputmode()"
-    class="input input-bordered w-full"
-    [class.input-sm]="size() === 'sm'"
-    [placeholder]="placeholder()"
-    [ngModel]="value()"
-    (ngModelChange)="value.set($event)"
-    [disabled]="disabled()"
-  />
-  @if (hint()) {
-    <div class="label">
-      <span class="label-text-alt text-base-content/60">{{ hint() }}</span>
-    </div>
+<div class="flex items-end gap-2">
+  <label class="form-control w-full">
+    <div class="label"><span class="label-text font-medium">{{ label() }}</span></div>
+    <input
+      [type]="revealed() ? 'text' : type()"
+      [attr.inputmode]="inputmode()"
+      class="input input-bordered w-full"
+      [class.input-sm]="size() === 'sm'"
+      [placeholder]="placeholder()"
+      [ngModel]="value()"
+      (ngModelChange)="value.set($event)"
+      [disabled]="disabled()"
+    />
+    @if (hint()) {
+      <div class="label">
+        <span class="label-text-alt text-base-content/60">{{ hint() }}</span>
+      </div>
+    }
+  </label>
+  @if (revealable()) {
+    <button type="button" class="btn btn-square btn-ghost" [class.btn-sm]="size() === 'sm'" (click)="revealed.set(!revealed())"
+            [attr.aria-label]="'common.show_password' | translate" [attr.aria-pressed]="revealed()">
+      <svg [lucideIcon]="revealed() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
+    </button>
   }
-</label>
+</div>

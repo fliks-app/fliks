@@ -29,41 +29,44 @@
     @if (posters().length) {
       <app-poster-mosaic [posters]="posters()" [gridFrom]="2" />
     } @else if (_img() && !imgFailed()) {
-      @if (squareCover() && !albumCover()) {
+      <!-- A recycled card must not keep painting the previous title's poster while the next one loads. -->
+      @for (url of [_img()!]; track url) {
+        @if (squareCover() && !albumCover()) {
+          <img
+            [cachedSrc]="url | resolveUrl:'thumb'"
+            alt=""
+            aria-hidden="true"
+            class="absolute inset-0 w-full h-full object-cover blur-xl reduced-effects:filter-none scale-125 opacity-70 select-none"
+            draggable="false"
+            loading="lazy"
+            decoding="async"
+          />
+        }
+        <!-- Concentric with the figure's clip (which loses the border width when highlighted); bound because the view transition snapshots this img out of that clip. -->
         <img
-          [cachedSrc]="_img()! | resolveUrl:'thumb'"
-          alt=""
-          aria-hidden="true"
-          class="absolute inset-0 w-full h-full object-cover blur-xl reduced-effects:filter-none scale-125 opacity-70 select-none"
+          #cardImg
+          [cachedSrc]="url | resolveUrl:'thumb'"
+          [alt]="_title()"
+          class="w-full h-full select-none"
+          [class.object-cover]="!squareCover() || albumCover()"
+          [class.object-contain]="squareCover() && !albumCover()"
+          [class.relative]="squareCover() && !albumCover()"
+          style="-webkit-user-drag: none; user-drag: none;"
           draggable="false"
+          [appSpoiler]="spoiler()"
+          #spoilerImg="spoiler"
+          [class.rounded-lg]="!highlighted()"
+          [class.rounded-md]="highlighted()"
+          [class.scale-110]="spoilerImg.masked()"
+          [class.grayscale]="grayscale()"
+          [class.opacity-0]="!imgLoaded()"
+          [class.card-img-reveal]="imgLoaded() && !imgKnown()"
           loading="lazy"
           decoding="async"
+          (load)="imgShown()"
+          (error)="imgFailed.set(true)"
         />
       }
-      <!-- Concentric with the figure's clip (which loses the border width when highlighted); bound because the view transition snapshots this img out of that clip. -->
-      <img
-        #cardImg
-        [cachedSrc]="_img()! | resolveUrl:'thumb'"
-        [alt]="_title()"
-        class="w-full h-full select-none"
-        [class.object-cover]="!squareCover() || albumCover()"
-        [class.object-contain]="squareCover() && !albumCover()"
-        [class.relative]="squareCover() && !albumCover()"
-        style="-webkit-user-drag: none; user-drag: none;"
-        draggable="false"
-        [appSpoiler]="spoiler()"
-        #spoilerImg="spoiler"
-        [class.rounded-lg]="!highlighted()"
-        [class.rounded-md]="highlighted()"
-        [class.scale-110]="spoilerImg.masked()"
-        [class.grayscale]="grayscale()"
-        [class.opacity-0]="!imgLoaded()"
-        [class.card-img-reveal]="imgLoaded() && !imgKnown()"
-        loading="lazy"
-        decoding="async"
-        (load)="imgShown()"
-        (error)="imgFailed.set(true)"
-      />
     }
     @if ((!imgLoaded() || imgFailed()) && !posters().length) {
       <div class="absolute inset-0 flex items-center justify-center bg-base-300 text-base-content/20">

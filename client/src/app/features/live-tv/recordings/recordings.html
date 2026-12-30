@@ -78,7 +78,11 @@
               @if (r.can.delete) {
                 <button type="button" class="btn btn-ghost btn-sm"
                         (click)="group.id === 'finished' || group.id === 'failed' ? recordings.remove(r) : recordings.cancel(r)">
-                  {{ (group.id === 'finished' || group.id === 'failed' ? 'common.delete' : 'liveTv.recordings.cancel') | translate }}
+                  @switch (group.id) {
+                    @case ('finished') { {{ (r.mediaFileId ? 'liveTv.recordings.remove_keep_file' : 'liveTv.recordings.remove') | translate }} }
+                    @case ('failed') { {{ 'common.delete' | translate }} }
+                    @default { {{ 'liveTv.recordings.cancel' | translate }} }
+                  }
                 </button>
               }
             </div>

@@ -7,6 +7,7 @@ import { ReleaseGrabController } from '../../features/media-detail/release-grab-
 import { AcquisitionApiService, type AcquisitionQueueRow } from '../services/api/acquisition-api.service';
 import { AuthService } from '../services/auth.service';
 import { ConfirmationService } from '../services/confirmation.service';
+import { SERVER_SINCE, ServerVersionService } from '../services/server-version.service';
 import { ToastService } from '../services/toast.service';
 import { WantsStore, aimedWants, type AcquisitionBase } from './acquisition';
 import { AcquisitionModalsService } from './acquisition-modals.service';
@@ -32,6 +33,7 @@ export class AcquisitionActionsService {
   private readonly modals = inject(AcquisitionModalsService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
+  private readonly serverVersion = inject(ServerVersionService);
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
 
@@ -55,7 +57,7 @@ export class AcquisitionActionsService {
   }
 
   /** Blocklists the row's release, which the server searches again; false when the user declines. */
-  async changeRelease(row: AcquisitionQueueRow): Promise<boolean> {
+  async changeRelease(row: AcquisitionQueueRow, base?: AcquisitionBase): Promise<boolean> {
     if (!(await this.confirm('change_release', row))) return false;
     try {
       await this.api.cancel(row.id, true, true);
@@ -65,6 +67,8 @@ export class AcquisitionActionsService {
       throw e;
     }
     this.toast.success(this.translate.instant('acquisition.toast.change_release'));
+    // An older server ignores `search=true` and only searches monitored units.
+    if (base && !this.serverVersion.supports(SERVER_SINCE.removalSearches)) await this.grabs?.grabBest(base, this.aimed(base));
     return true;
   }
 
@@ -97,7 +101,7 @@ export class AcquisitionActionsService {
         return;
       }
       case 'change_release': {
-        if (row && this.canManage()) await this.changeRelease(row);
+        if (row && this.canManage()) await this.changeRelease(row, base);
         return;
       }
       case 'retry_import':
