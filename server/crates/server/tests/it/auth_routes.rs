@@ -618,8 +618,10 @@ async fn pairing_wrong_codes_are_throttled_per_user(pool: PgPool) {
     )
     .await;
     let own = Some(json!({"code": r["code"]}));
-    for _ in 0..4 {
-        let (s, _, _) = call(&c, "POST", "/api/auth/pairing/lookup", &auth, wrong.clone()).await;
+    for i in 0..4 {
+        let ip = format!("9.9.9.{i}");
+        let from = [auth[0], ("x-forwarded-for", ip.as_str())];
+        let (s, _, _) = call(&c, "POST", "/api/auth/pairing/lookup", &from, wrong.clone()).await;
         assert_eq!(s, 404);
     }
     let (s, _, _) = call(&c, "POST", "/api/auth/pairing/lookup", &auth, own).await;

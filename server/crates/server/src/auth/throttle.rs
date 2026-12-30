@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 const MAX_FAILS: u32 = 5;
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 const MAX_KEYS: usize = 10_000;
+const MAX_LOCKED: usize = MAX_KEYS / 10 * 9;
 /// Attempts per address across every username: a household behind one NAT stays well under it.
 const ADDRESS_MAX: u32 = 30;
 
@@ -15,7 +16,14 @@ type Key = (String, String);
 
 #[derive(Default)]
 pub struct LoginThrottle {
-    fails: Mutex<HashMap<Key, (u32, Instant)>>,
+    fails: Mutex<HashMap<Key, Entry>>,
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    count: u32,
+    since: Instant,
+    max: u32,
 }
 
 /// An IPv6 client owns a whole /64, so it is keyed by that prefix.
@@ -81,33 +89,47 @@ impl LoginThrottle {
         )
     }
 
-    fn bump(m: &mut HashMap<Key, (u32, Instant)>, k: Key, max: u32) -> bool {
+    fn bump(m: &mut HashMap<Key, Entry>, k: Key, max: u32) -> bool {
         if !m.contains_key(&k) && m.len() >= MAX_KEYS {
-            m.retain(|_, (_, since)| since.elapsed() < WINDOW);
-            // Evict the least-failed, then oldest, so a flood of one-off keys never frees a locked one.
-            if m.len() >= MAX_KEYS
-                && let Some(victim) = m
-                    .iter()
-                    .min_by_key(|(_, (n, since))| (*n, *since))
-                    .map(|(k, _)| k.clone())
-            {
-                m.remove(&victim);
+            m.retain(|_, e| e.since.elapsed() < WINDOW);
+            if m.len() >= MAX_KEYS {
+                Self::evict(m);
             }
         }
-        let e = m.entry(k).or_insert((0, Instant::now()));
-        if e.1.elapsed() >= WINDOW {
-            *e = (0, Instant::now());
+        let new = Entry {
+            count: 0,
+            since: Instant::now(),
+            max,
+        };
+        let e = m.entry(k).or_insert(new);
+        if e.since.elapsed() >= WINDOW {
+            *e = new;
         }
-        if e.0 >= max {
+        e.max = max;
+        if e.count >= max {
             return false;
         }
-        e.0 += 1;
+        e.count += 1;
         true
     }
 
-    fn give_back(m: &mut HashMap<Key, (u32, Instant)>, k: &Key) {
+    /// Drops the oldest key under its limit; once `MAX_LOCKED` are at theirs, the oldest of those,
+    /// so new keys are still counted and nobody is refused for lack of room.
+    fn evict(m: &mut HashMap<Key, Entry>) {
+        let locked = |e: &Entry| e.count >= e.max;
+        let drop_locked = m.values().filter(|e| locked(e)).count() >= MAX_LOCKED;
+        let victim = m
+            .iter()
+            .min_by_key(|(_, e)| (locked(e) != drop_locked, e.since))
+            .map(|(k, _)| k.clone());
+        if let Some(victim) = victim {
+            m.remove(&victim);
+        }
+    }
+
+    fn give_back(m: &mut HashMap<Key, Entry>, k: &Key) {
         if let Some(e) = m.get_mut(k) {
-            e.0 = e.0.saturating_sub(1);
+            e.count = e.count.saturating_sub(1);
         }
     }
 
@@ -116,12 +138,12 @@ impl LoginThrottle {
         self.fails
             .lock_clean()
             .get(&key(ip, username))
-            .is_some_and(|(n, since)| *n >= max && since.elapsed() < WINDOW)
+            .is_some_and(|e| e.count >= max && e.since.elapsed() < WINDOW)
     }
 
-    /// Counts one failure.
-    pub fn fail(&self, ip: Option<IpAddr>, username: &str) {
-        Self::bump(&mut self.fails.lock_clean(), key(ip, username), u32::MAX);
+    /// Counts one failure of a pair that `blocked` refuses at `max`.
+    pub fn fail(&self, ip: Option<IpAddr>, username: &str, max: u32) {
+        Self::bump(&mut self.fails.lock_clean(), key(ip, username), max);
     }
 
     /// Gives back one attempt that turned out not to be a failure; unlike `clear` it cannot reset
@@ -130,6 +152,11 @@ impl LoginThrottle {
         let mut m = self.fails.lock_clean();
         Self::give_back(&mut m, &key(ip, username));
         Self::give_back(&mut m, &address_key(ip));
+    }
+
+    /// `refund` for an `attempt_key` use.
+    pub fn refund_key(&self, who: &str) {
+        Self::give_back(&mut self.fails.lock_clean(), &(String::new(), who.into()));
     }
 
     /// A success of an `attempt_with` key: the pair is forgotten.
@@ -141,10 +168,10 @@ impl LoginThrottle {
     /// which no success can reset beyond its own pair.
     pub fn clear(&self, ip: Option<IpAddr>, username: &str) {
         let mut m = self.fails.lock_clean();
-        if let Some((n, _)) = m.remove(&key(ip, username))
+        if let Some(gone) = m.remove(&key(ip, username))
             && let Some(e) = m.get_mut(&address_key(ip))
         {
-            e.0 = e.0.saturating_sub(n);
+            e.count = e.count.saturating_sub(gone.count);
         }
     }
 }
@@ -191,7 +218,7 @@ mod tests {
             assert!(!t.blocked(ip("1.1.1.1"), "bob", 3));
         }
         for _ in 0..3 {
-            t.fail(ip("1.1.1.1"), "Bob");
+            t.fail(ip("1.1.1.1"), "Bob", 3);
         }
         assert!(t.blocked(ip("1.1.1.1"), "bob", 3));
         assert!(!t.blocked(ip("1.1.1.1"), "alice", 3));
@@ -214,9 +241,14 @@ mod tests {
         let old = Instant::now()
             .checked_sub(WINDOW + Duration::from_secs(1))
             .unwrap();
-        t.fails
-            .lock_clean()
-            .insert(key(ip("1.1.1.1"), "bob"), (MAX_FAILS, old));
+        t.fails.lock_clean().insert(
+            key(ip("1.1.1.1"), "bob"),
+            Entry {
+                count: MAX_FAILS,
+                since: old,
+                max: MAX_FAILS,
+            },
+        );
         assert!(t.attempt(ip("1.1.1.1"), "bob"));
     }
 
@@ -227,7 +259,7 @@ mod tests {
             t.attempt(ip("1.1.1.1"), "victim");
         }
         for i in 0..MAX_KEYS + 50 {
-            t.fail(ip("9.9.9.9"), &format!("u{i}"));
+            t.fail(ip("9.9.9.9"), &format!("u{i}"), MAX_FAILS);
         }
         assert!(!t.attempt(ip("1.1.1.1"), "victim"));
         assert!(t.fails.lock_clean().len() <= MAX_KEYS);
@@ -240,9 +272,26 @@ mod tests {
             assert!(t.attempt_key("total", 10));
         }
         for i in 0..=MAX_KEYS as u32 {
-            t.fail(Some(IpAddr::V4(i.into())), "bob");
+            for _ in 0..11 {
+                t.fail(Some(IpAddr::V4(i.into())), "bob", 60);
+            }
         }
         assert!(!t.attempt_key("total", 10));
+    }
+
+    #[test]
+    fn a_map_full_of_locked_keys_stays_bounded_and_still_counts_new_ones() {
+        let t = LoginThrottle::default();
+        for i in 0..MAX_KEYS + 50 {
+            t.fail(ip("9.9.9.9"), &format!("u{i}"), 1);
+        }
+        for _ in 0..MAX_FAILS {
+            assert!(t.attempt(ip("1.1.1.1"), "alice"));
+            assert!(t.attempt(ip("2.2.2.2"), "bob"));
+        }
+        assert!(!t.attempt(ip("1.1.1.1"), "alice"));
+        assert!(!t.attempt(ip("2.2.2.2"), "bob"));
+        assert!(t.fails.lock_clean().len() <= MAX_KEYS);
     }
 
     #[test]

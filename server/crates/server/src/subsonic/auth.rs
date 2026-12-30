@@ -62,7 +62,7 @@ pub async fn authenticate(
         ));
     }
     let fail = |e: SubError| {
-        st.login_throttle.fail(ip, bucket);
+        st.login_throttle.fail(ip, bucket, MAX_FAILS);
         e
     };
     let (row, owner_name) = match (key, user) {
@@ -143,7 +143,7 @@ mod tests {
         let t = LoginThrottle::default();
         for u in ["kosync", "opds", "kobo", "subsonic", "bob"] {
             for _ in 0..MAX_FAILS {
-                t.fail(None, &bucket(Some(u)));
+                t.fail(None, &bucket(Some(u)), MAX_FAILS);
             }
             assert!(t.attempt(None, &format!("\0{u}")), "{u}");
             assert!(t.attempt(None, u), "{u}");
