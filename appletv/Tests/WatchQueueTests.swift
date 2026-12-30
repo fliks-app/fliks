@@ -143,6 +143,48 @@ final class WatchQueueTests: XCTestCase {
         XCTAssertEqual(store.rows.map(\.itemId), [])
     }
 
+    @MainActor
+    func testAListReadDuringAWriteIsNotTaken() async throws {
+        // A signed-in simulator would reread its real queue after the write.
+        try XCTSkipIf(AuthService.shared.currentUser != nil)
+        let store = WatchQueueStore()
+        var pending: CheckedContinuation<Void, Never>?
+        store.adopt(try queued(1, 2), of: 9)
+        let write = Task {
+            await store.move(itemId: 1, by: 1, shown: [1, 2], send: { _, _ in
+                await withCheckedContinuation { pending = $0 }
+            })
+        }
+        while pending == nil { await Task.yield() }
+        store.adopt(try queued(1, 2), of: 9)
+        XCTAssertEqual(store.rows.map(\.itemId), [2, 1])
+        pending?.resume()
+        await write.value
+        store.adopt(try queued(1), of: 9)
+        XCTAssertEqual(store.rows.map(\.itemId), [1])
+    }
+
+    @MainActor
+    func testAQueueClearedElsewhereIsOpenedAgain() async throws {
+        var posted: [Int] = []
+        func add(to id: Int?, failing status: Int? = nil) async throws {
+            posted = []
+            try await WatchQueueStore.posting(to: id, open: { 9 }, post: {
+                posted.append($0)
+                if let status, $0 == id { throw APIError.badStatus(status) }
+            })
+        }
+        try await add(to: 4, failing: 404)
+        XCTAssertEqual(posted, [4, 9])
+        try await add(to: nil)
+        XCTAssertEqual(posted, [9])
+        do {
+            try await add(to: 4, failing: 500)
+            XCTFail("a 500 is not retried")
+        } catch {}
+        XCTAssertEqual(posted, [4])
+    }
+
     func testVersionGate() {
         XCTAssertFalse(ServerVersion.supports("7.8.0", since: WatchQueueStore.since))
         XCTAssertTrue(ServerVersion.supports("7.9.0", since: WatchQueueStore.since))

@@ -144,10 +144,6 @@ struct PlaylistDetailView: View {
         guard !resolving else { return }
         resolving = true
         defer { resolving = false }
-        let found = try? await WatchQueueStore.shared.fileId(mediaId: item.media.id, episodeId: item.episode?.id)
-        // The viewer may have opened another page meanwhile.
-        guard onScreen else { return }
-        guard let fileId = found else { return NotificationToastService.shared.show(tr("player.next_unavailable")) }
-        onPlay(fileId, item.media.id, item.episode?.id, nil)
+        await WatchQueueStore.shared.playFirst([item], while: { onScreen }) { onPlay($0, $1, $2, nil) }
     }
 }

@@ -26,6 +26,7 @@ struct WatchQueueEntry: Hashable {
     /// Ids of the last list read: an event naming another one may be a new queue (first add, or after a clear).
     @ObservationIgnored private var known = Set<Int>()
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var writing = 0
 
     /// Not private: the tests build their own.
     init() {}
@@ -57,8 +58,9 @@ struct WatchQueueEntry: Hashable {
         }
     }
 
-    /// Takes a list just read from the server.
+    /// Takes a list just read from the server, unless a write is on its way: it may predate it.
     func adopt(_ items: [PlaylistItem], of queueId: Int?) {
+        guard writing == 0 else { return }
         playlistId = queueId
         read = items
         rows = items
@@ -76,24 +78,42 @@ struct WatchQueueEntry: Hashable {
         struct Created: Decodable { let id: Int }
         struct Body: Encodable { let mediaId: Int?; let episodeId: Int?; let seasonId: Int? }
         struct Added: Decodable { let added: Int; let playable: Int? }
-        var message: String
-        do {
-            var id = playlistId
-            if id == nil {
-                let created: Created = try await APIClient.shared.post(
-                    "/api/playlists", body: Create(name: tr("queue.title"), queue: "video"))
-                id = created.id
+        await write {
+            var message: String
+            do {
+                let reply: Added = try await Self.posting(to: playlistId, open: {
+                    let created: Created = try await APIClient.shared.post(
+                        "/api/playlists", body: Create(name: tr("queue.title"), queue: "video"))
+                    return created.id
+                }, post: { id in
+                    try await APIClient.shared.post(
+                        "/api/playlists/\(id)/items",
+                        body: Body(mediaId: episodeId == nil ? mediaId : nil, episodeId: episodeId, seasonId: seasonId))
+                })
+                message = tr(reply.added > 0 ? "queue.added" : reply.playable == 0 ? "queue.nothing" : "queue.already")
+            } catch APIError.badStatus(_, "errors.media_already_in_playlist"?) {
+                message = tr("queue.already")
+            } catch {
+                message = Self.message(for: error)
             }
-            let reply: Added = try await APIClient.shared.post(
-                "/api/playlists/\(id ?? 0)/items",
-                body: Body(mediaId: episodeId == nil ? mediaId : nil, episodeId: episodeId, seasonId: seasonId))
-            message = tr(reply.added > 0 ? "queue.added" : reply.playable == 0 ? "queue.nothing" : "queue.already")
-        } catch APIError.badStatus(_, "errors.media_already_in_playlist"?) {
-            message = tr("queue.already")
-        } catch {
-            message = Self.message(for: error)
+            NotificationToastService.shared.show(message)
         }
-        NotificationToastService.shared.show(message)
+    }
+
+    /// Posts to the queue, opened first when there is none or when it was cleared elsewhere (404).
+    static func posting<T>(to id: Int?, open: () async throws -> Int, post: (Int) async throws -> T) async throws -> T {
+        if let id {
+            do { return try await post(id) } catch APIError.badStatus(404, _) {}
+        }
+        let opened = try await open()
+        return try await post(opened)
+    }
+
+    /// No list is taken while a write is on its way; the last one to end reads what they all left.
+    private func write(_ change: () async -> Void) async {
+        writing += 1
+        await change()
+        writing -= 1
         await refresh()
     }
 
@@ -109,14 +129,13 @@ struct WatchQueueEntry: Hashable {
               let order = Self.moved(rows.map(\.itemId), itemId, by: delta, among: shown) else { return }
         let byId = Dictionary(rows.map { ($0.itemId, $0) }, uniquingKeysWith: { first, _ in first })
         rows = order.compactMap { byId[$0] }
-        // A read already in flight has the old order.
-        generation += 1
-        do {
-            try await send(playlistId, order)
-        } catch {
-            refused(error, on: playlistId)
+        await write {
+            do {
+                try await send(playlistId, order)
+            } catch {
+                refused(error, on: playlistId)
+            }
         }
-        await refresh()
     }
 
     nonisolated static func sendOrder(_ queueId: Int, _ order: [Int]) async throws {
@@ -144,29 +163,48 @@ struct WatchQueueEntry: Hashable {
         guard let playlistId else { return }
         // Gone at once: the next-item rule must not offer a row being removed.
         rows.removeAll { $0.itemId == itemId }
-        // A read already in flight still has it.
-        generation += 1
-        do {
-            try await APIClient.shared.delete("/api/playlists/\(playlistId)/items/\(itemId)")
-        } catch APIError.badStatus(404, _) {
-            // Already gone, as wanted.
-        } catch {
-            refused(error, on: playlistId)
+        await write {
+            do {
+                try await APIClient.shared.delete("/api/playlists/\(playlistId)/items/\(itemId)")
+            } catch APIError.badStatus(404, _) {
+                // Already gone, as wanted.
+            } catch {
+                refused(error, on: playlistId)
+            }
         }
-        await refresh()
     }
 
     /// The next add recreates it.
     func clear() async {
         guard let playlistId else { return }
-        do {
-            try await APIClient.shared.delete("/api/playlists/\(playlistId)")
-        } catch APIError.badStatus(404, _) {
-            // Already gone, as wanted.
-        } catch {
-            refused(error, on: playlistId)
+        await write {
+            do {
+                try await APIClient.shared.delete("/api/playlists/\(playlistId)")
+            } catch APIError.badStatus(404, _) {
+                // Already gone, as wanted.
+            } catch {
+                refused(error, on: playlistId)
+            }
         }
-        await refresh()
+    }
+
+    /// Plays the first of `candidates` that has a file, unless the page that asked is gone.
+    func playFirst(_ candidates: [PlaylistItem], while onScreen: () -> Bool,
+                   onPlay: (_ mediaFileId: Int, _ mediaId: Int, _ episodeId: Int?) -> Void) async {
+        for item in candidates {
+            let found: Int?
+            do {
+                found = try await fileId(mediaId: item.media.id, episodeId: item.episode?.id)
+            } catch {
+                // The server cannot be asked: the rows after would fail the same way.
+                if onScreen() { NotificationToastService.shared.show(tr("player.next_unavailable")) }
+                return
+            }
+            // The viewer may have left meanwhile.
+            guard onScreen() else { return }
+            if let found { return onPlay(found, item.media.id, item.episode?.id) }
+            NotificationToastService.shared.show(tr("player.next_unavailable"))
+        }
     }
 
     /// The file a queued title plays, nil without one or once deleted. Throws when the server could not say.

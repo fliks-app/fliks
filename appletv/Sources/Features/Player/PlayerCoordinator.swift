@@ -197,11 +197,7 @@ import UIKit
         applyMetadata(to: item)
         player.replaceCurrentItem(with: item)
         let target = edlStart(position, duration: edlDuration(item))
-        if target != position {
-            player.seek(to: Self.seekTime(target), toleranceBefore: .zero, toleranceAfter: .zero)
-        } else {
-            player.seek(to: Self.seekTime(position))
-        }
+        place(item, at: target, exact: target != position)
         attachItemObservers(item)
         armEdl()
         applyPreferredSubtitle(to: item, player: player)
@@ -325,9 +321,57 @@ import UIKit
     private var launchTracks: LaunchTracks?
     /// The handoff's audio pick applies to the first item only: a reload keeps what the viewer chose since.
     private var launchAudioApplied = false
-    private var initialSeekPending = false
+    /// Where an item just opened starts, until it is ready there: a skip on the remote before that would start from 0.
+    private var placing: (item: AVPlayerItem, seconds: Double, exact: Bool)? {
+        didSet {
+            playerViewController?.requiresLinearPlayback = initialSeekPending
+            placingPlayPause.isEnabled = initialSeekPending
+        }
+    }
+    var initialSeekPending: Bool { placing != nil }
+
+    /// `requiresLinearPlayback` also takes Play/Pause away from AVKit until the item is ready.
+    @ObservationIgnored private(set) lazy var placingPlayPause: UITapGestureRecognizer = {
+        let press = UITapGestureRecognizer(target: self, action: #selector(playPauseWhilePlacing))
+        press.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
+        press.isEnabled = initialSeekPending
+        return press
+    }()
+
+    @objc private func playPauseWhilePlacing() {
+        guard initialSeekPending, let player else { return }
+        prerollOnReady = player.rate != 0
+        if prerollOnReady { player.pause() } else { player.play() }
+    }
+
+    private func place(_ item: AVPlayerItem, at seconds: Double, exact: Bool) {
+        placing = (item, seconds, exact)
+        seekToPlace {}
+    }
+
+    private func seekToPlace(then landed: @escaping @MainActor () -> Void) {
+        guard let placing, let player else { return }
+        let tolerance = placing.exact ? CMTime.zero : .positiveInfinity
+        player.seek(to: Self.seekTime(placing.seconds), toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in
+            Task { @MainActor in landed() }
+        }
+    }
+
+    /// A seek made before the item is ready completes at once, and a press of the remote can still undo it.
+    private func settle(_ item: AVPlayerItem) {
+        guard let placing, placing.item === item, let player else { return }
+        let done = { [weak self] in
+            guard let self, self.placing?.item === item else { return }
+            self.placing = nil
+            self.prerollIfOpenedPaused()
+        }
+        // An inexact seek lands on a keyframe, a few seconds off.
+        if abs(player.currentTime().seconds - placing.seconds) > 15 { seekToPlace(then: done) } else { done() }
+    }
+
     private func prerollIfOpenedPaused() {
-        guard prerollOnReady, !initialSeekPending, player?.currentItem?.status == .readyToPlay else { return }
+        // Before the item can keep up, a play does not start and AVKit keeps its spinner.
+        guard prerollOnReady, !initialSeekPending, player?.currentItem?.isPlaybackLikelyToKeepUp == true else { return }
         prerollOnReady = false
         Task {
             await preroll()
@@ -343,6 +387,7 @@ import UIKit
     /// Moves to `seconds` exactly and waits for the seek to land.
     func partySeek(to seconds: Double) async {
         guard let player else { return }
+        placing?.seconds = seconds
         _ = await player.seek(to: Self.seekTime(seconds), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -475,7 +520,7 @@ import UIKit
             // It keeps its resume position: the server marks it watched only if it got that far.
             playback.stop(after: playback.notifyStateChange(position: currentPosition, duration: duration, paused: true))
         } else if duration > 0 {
-            playback.markComplete(duration: duration)
+            playback.stop(after: playback.markComplete(duration: duration))
         }
         let left = WatchQueueStore.shared.entries.first { $0.isTitle(mediaId, episodeId) }
         if let left {
@@ -545,21 +590,7 @@ import UIKit
     // MARK: - Observers
 
     private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double, exact: Bool) {
-        if initialSeek > 0 {
-            initialSeekPending = true
-            let landed: (Bool) -> Void = { [weak self] _ in
-                Task { @MainActor in
-                    self?.initialSeekPending = false
-                    self?.prerollIfOpenedPaused()
-                }
-            }
-            if exact {
-                player.seek(to: Self.seekTime(initialSeek), toleranceBefore: .zero, toleranceAfter: .zero,
-                            completionHandler: landed)
-            } else {
-                player.seek(to: Self.seekTime(initialSeek), completionHandler: landed)
-            }
-        }
+        place(item, at: initialSeek, exact: exact)
         // A periodic time observer stops while the picture is frozen; the watchdog and heartbeat must not.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -645,7 +676,8 @@ import UIKit
         ) { [weak self] _ in
             Task { @MainActor in self?.onEnded() }
         }
-        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            if item.status == .readyToPlay { Task { @MainActor in self?.settle(item) } }
             guard item.status == .failed else { return }
             Task { @MainActor in
                 let position = self?.player?.currentTime().seconds ?? 0
@@ -665,8 +697,8 @@ import UIKit
             trackingSelection = true
             lastAudio = currentAudioTrackIndex()
             lastLegible = currentLegibleChoice()
-            prerollIfOpenedPaused()
         }
+        prerollIfOpenedPaused()
         selectionDidChange() // backup for a missed notification
 
         // A jump larger than normal playback advance is a seek — re-arm cues.
@@ -799,6 +831,7 @@ import UIKit
         case .seek(let to, let action):
             showEdlNotice(action)
             showSkipCommercial = false
+            placing?.seconds = to
             player.seek(to: Self.seekTime(to),
                         toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
                 Task { @MainActor in
@@ -1095,6 +1128,7 @@ import UIKit
                 refused = "bad_args"
                 break
             }
+            placing?.seconds = seconds
             player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         case "volume":
             guard let level = cmd.level else {
