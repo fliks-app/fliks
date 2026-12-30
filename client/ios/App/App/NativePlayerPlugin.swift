@@ -307,18 +307,12 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     func ensureAudioSessionActive() {
+        // WebKit's GPU process records for the mic in its own PlayAndRecord session: ours must stay a mixable
+        // playback one, as a second recording or non-mixable session is interrupted by it.
         let session = AVAudioSession.sharedInstance()
-        do {
-            // WebKit's GPU process records for the mic in its own PlayAndRecord session: ours must stay a mixable
-            // playback one, as a second recording or non-mixable session is interrupted by it.
-            let options: AVAudioSession.CategoryOptions = voiceActive ? [.mixWithOthers, .allowAirPlay, .allowBluetoothA2DP] : [.allowAirPlay, .allowBluetoothA2DP]
-            if session.category != .playback || session.categoryOptions != options {
-                try session.setCategory(.playback, mode: voiceActive ? .default : .moviePlayback, options: options)
-            }
-            try session.setActive(true)
-        } catch {
-            // Best effort: degraded audio beats a hard load failure.
-        }
+        if voiceActive { return session.activatePlayback(mode: .default, mixing: true) }
+        // Without the long-form policy iOS drops the AirPlay receiver when a new item starts on it.
+        session.activatePlayback(mode: .moviePlayback, policy: .longFormVideo)
     }
 
     @objc func setVoiceActive(_ call: CAPPluginCall) {
