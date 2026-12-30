@@ -90,6 +90,7 @@ pub(crate) async fn ctx(pool: PgPool) -> Ctx {
 
 impl Ctx {
     async fn call(&self, tok: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let rx = self.st.hub.subscribe_domain();
         let req = Request::builder()
             .method(method)
             .uri(uri)
@@ -103,7 +104,11 @@ impl Ctx {
         let b = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
-        (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
+        let body = serde_json::from_slice(&b).unwrap_or_default();
+        if status == 201 && uri.ends_with("/approve") {
+            return (status, super::tests::approved(&self.st, rx, &body).await);
+        }
+        (status, body)
     }
 
     async fn ask(&self, tok: &str, recordings: Option<Value>) -> (u16, Value) {
@@ -272,7 +277,7 @@ async fn a_recording_the_release_lacks_refuses_the_whole_approval(pool: PgPool) 
     let c = ctx(pool).await;
     let (_, r) = c.ask(&c.user, Some(json!([ONE, THREE]))).await;
     let (s, r) = approve(&c, r["id"].as_i64().unwrap()).await;
-    assert_eq!(s, 404, "{r}");
+    assert_eq!((s, &r["status"]), (201, &json!("pending")), "{r}");
     assert!(c.monitored().await.is_empty(), "all or nothing");
 }
 
@@ -336,8 +341,8 @@ async fn albums(c: &Ctx) -> i64 {
 async fn a_refused_approval_deletes_only_the_album_it_created(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.ask(&c.user, Some(json!([ONE, THREE]))).await;
-    let (s, _) = approve(&c, r["id"].as_i64().unwrap()).await;
-    assert_eq!(s, 404);
+    let (s, r) = approve(&c, r["id"].as_i64().unwrap()).await;
+    assert_eq!((s, &r["status"]), (201, &json!("pending")), "{r}");
     assert_eq!(albums(&c).await, 0);
     hold_album(&c).await;
     let (_, r) = c.ask(&c.user, Some(json!([TWO]))).await;
@@ -348,8 +353,8 @@ async fn a_refused_approval_deletes_only_the_album_it_created(pool: PgPool) {
     .execute(&c.pool)
     .await
     .unwrap();
-    let (s, _) = approve(&c, r["id"].as_i64().unwrap()).await;
-    assert_eq!(s, 404);
+    let (s, r) = approve(&c, r["id"].as_i64().unwrap()).await;
+    assert_eq!((s, &r["status"]), (201, &json!("pending")), "{r}");
     assert_eq!(albums(&c).await, 1, "the album the library held stays");
 }
 

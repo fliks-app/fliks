@@ -7041,6 +7041,10 @@
       "title": "Novo pedido",
       "body": "{{user}} pediu «{{title}}»."
     },
+    "request_approval_failed": {
+      "title": "{{title}}",
+      "body": "Não foi possível adicionar, o pedido está de novo pendente."
+    },
     "problem_created": {
       "title": "Novo relato de problema",
       "body": "{{user}} relatou um problema em «{{title}}»."

@@ -296,6 +296,14 @@ pub fn notify(
     notifications::dispatch(&st.db, event, payload);
 }
 
+/// Tells `by` that the import of the request they approved failed (rule 23 step 7), once it is `pending` again.
+pub(super) async fn approval_failed(st: &AppState, by: i32, id: i32, title: &str, e: &AppError) {
+    tracing::warn!("Request #{id}: approval of \"{title}\" failed: {e}");
+    if matches!(super::flow::status_of(&st.db, id).await, Ok(Some(s)) if s == "pending") {
+        crate::push::approval_failed(st, by, id, title);
+    }
+}
+
 /// `request.changed` for each row (`requests.md` rule 54), the status read after the write; the parents of
 /// the volume requests among `ids` are recomputed first (rule 61).
 pub async fn announce(st: &AppState, ids: &[i32]) {

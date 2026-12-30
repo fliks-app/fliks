@@ -24,9 +24,10 @@ use fliks_domain::{
     acl::{Action, Subject},
     media::{kind::MediaKind, wants::WantSpec},
 };
+use futures_util::FutureExt;
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
-use std::{sync::LazyLock, time::Duration};
+use std::{panic::AssertUnwindSafe, sync::LazyLock, time::Duration};
 
 pub type Res<T> = Result<T, AppError>;
 
@@ -1697,6 +1698,7 @@ pub async fn watch(st: &AppState, a: &Authed, id: i32) -> Res<Value> {
             row,
             false,
             db::Edits::default(),
+            true,
         )))
         .await
         {
@@ -1818,18 +1820,20 @@ pub async fn approve(st: &AppState, a: &Authed, id: i32, body: dto::Approve) -> 
         row,
         body.whole,
         body.edits,
+        false,
     )))
     .await
 }
 
 /// Rule 23 steps 5-6: the title lock covers the claim and its edits only, not the import. In a task so a
-/// client that leaves cannot strand the claimed row.
+/// client that leaves cannot strand the claimed row. What needs a provider follows the answer unless `wait`.
 async fn approve_add(
     st: AppState,
     by: i32,
     row: db::Req,
     whole: bool,
     mut edits: db::Edits,
+    wait: bool,
 ) -> Res<Value> {
     let st = &st;
     let (id, key) = (row.id, row.key());
@@ -1868,13 +1872,50 @@ async fn approve_add(
     lock.commit().await?;
     services::announce(st, &[id]).await;
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
-    finish_approve(st, by, row, whole).await?;
-    Ok(Value::Object(row_json(st, id).await?))
+    // a held album may be named by its group, which only the provider resolves
+    if wait || (existing.is_some() && row.media_type != MediaKind::Album) {
+        finish_approve(st, by, row, whole).await?;
+        return Ok(Value::Object(row_json(st, id).await?));
+    }
+    let answer = row_json(st, id).await;
+    let st = st.clone();
+    tokio::spawn(async move {
+        let title = row.title.clone();
+        if let Err(e) = finish_approve(&st, by, row, whole).await {
+            services::approval_failed(&st, by, id, &title, &e).await;
+        }
+    });
+    Ok(Value::Object(answer?))
 }
 
-/// Rule 23 steps 7-10 of a claimed row: import or link, events, notification; a failure gives it back to
-/// `pending`. `widen` makes a track request of an album whole.
-async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -> Res<Option<i32>> {
+/// A panic of `work` as an error, so its caller still gives the claim back.
+pub(super) async fn caught<T>(work: impl Future<Output = Res<T>>) -> Res<T> {
+    AssertUnwindSafe(work)
+        .catch_unwind()
+        .await
+        .unwrap_or_else(|_| Err(AppError::internal("request task panicked")))
+}
+
+/// Rule 23 steps 7-10 of a claimed row; a failure that left it without media gives it back to `pending`.
+/// `widen` makes a track request of an album whole.
+async fn finish_approve(st: &AppState, by: i32, row: db::Req, widen: bool) -> Res<Option<i32>> {
+    let id = row.id;
+    let done = caught(import_approved(st, by, row, widen)).await;
+    if done.is_err() && adopted(st, id).await.is_none() {
+        if let Err(d) = db::rollback_to_pending(&st.db, id, by).await {
+            tracing::warn!("Request #{id}: failed approval left its row: {d}");
+        }
+        services::announce(st, &[id]).await;
+    }
+    done
+}
+
+async fn import_approved(
+    st: &AppState,
+    by: i32,
+    mut row: db::Req,
+    widen: bool,
+) -> Res<Option<i32>> {
     let (id, key) = (row.id, row.key());
     let sing = !widen
         && crate::karaoke::requests::is_sing_track(st, id, row.user_id, row.recordings.as_deref())
@@ -1893,16 +1934,7 @@ async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -
     };
     let media = match ensure_media(st, spec, (Some(row.user_id), by)).await {
         Ok(m) => m,
-        Err(e) => match adopted(st, id).await {
-            Some(m) => Some(m),
-            None => {
-                if let Err(d) = db::rollback_to_pending(&st.db, id, by).await {
-                    tracing::warn!("Request #{id}: failed approval left its row: {d}");
-                }
-                services::announce(st, &[id]).await;
-                return Err(e);
-            }
-        },
+        Err(e) => Some(adopted(st, id).await.ok_or(e)?),
     };
     if db::find(&st.db, id).await?.is_none() {
         return Err(not_found(id));
@@ -1912,6 +1944,7 @@ async fn finish_approve(st: &AppState, by: i32, mut row: db::Req, widen: bool) -
     }
     if let Some(m) = media {
         db::link_if_unlinked(&st.db, id, m).await?;
+        services::announce(st, &[id]).await;
     }
     if let Some(m) = media.filter(|_| !sing) {
         st.hub.emit_domain(DomainEvent::MediaAcquisitionRequested {

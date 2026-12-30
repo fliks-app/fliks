@@ -14,7 +14,7 @@ use fliks_server::sync::MutexExt;
 use fliks_server::{
     app,
     config::Config,
-    events::{Bus, DomainEvent, SseEvent},
+    events::{Bus, DomainEvent, Identity, SseEvent},
     requests::{Lifecycle, MediaRef, TitleFacts},
     state::AppState,
 };
@@ -239,7 +239,37 @@ async fn ctx_with_key(pool: PgPool, tmdb_key: bool) -> Ctx {
     }
 }
 
+/// `send`, then for an approval the row once the import that follows its answer has ended.
 async fn call(c: &Ctx, method: &str, uri: &str, tok: &str, body: Value) -> (u16, Value) {
+    let mut rx = c.st.hub.subscribe_domain();
+    let (status, answer) = send(c, method, uri, tok, body).await;
+    if status != 201 || !uri.ends_with("/approve") || answer["kind"] == "delete" {
+        return (status, answer);
+    }
+    let id = rid(&answer);
+    for _ in 0..2000 {
+        let mut done = false;
+        while let Ok(e) = rx.try_recv() {
+            done |=
+                matches!(&*e, DomainEvent::RequestApproved { request_id, .. } if *request_id == id);
+        }
+        let (_, row) = send(
+            c,
+            "GET",
+            &format!("/api/requests/{id}"),
+            &c.admin,
+            json!(null),
+        )
+        .await;
+        if done || row["status"] == "pending" {
+            return (status, row);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the approval of request {id} never ended");
+}
+
+async fn send(c: &Ctx, method: &str, uri: &str, tok: &str, body: Value) -> (u16, Value) {
     let mut req = Request::builder()
         .method(method)
         .uri(uri)
@@ -1235,32 +1265,38 @@ async fn a_request_change_skips_managers_who_cannot_read_its_library(pool: PgPoo
 }
 
 #[sqlx::test(migrations = false)]
-async fn approve_rolls_back_on_an_import_error(pool: PgPool) {
+async fn a_failed_import_gives_the_request_back_and_tells_the_approver_alone(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, a) = call(&c, "POST", "/api/requests", &c.user, movie(81)).await;
     let id = rid(&a);
     c.tmdb.down.lock_clean().insert(81);
-    let (s, _) = call(
-        &c,
-        "POST",
-        &format!("/api/requests/{id}/approve"),
-        &c.admin,
-        json!(null),
+    let mut conns = vec![];
+    for name in ["admin", "validator", "user"] {
+        let user = i32::try_from(uid(&c, name).await).unwrap();
+        conns.push(c.st.hub.connect(user, Identity::default()));
+    }
+    q(
+        &c.pool(),
+        r#"UPDATE users SET "pushMuted" = '{requests}' WHERE username = 'admin'"#,
     )
     .await;
-    assert_eq!(s, 503);
-    let (_, r) = call(
-        &c,
-        "GET",
-        &format!("/api/requests/{id}"),
-        &c.admin,
-        json!(null),
-    )
-    .await;
+    let mut bus = c.st.hub.subscribe();
+    let uri = format!("/api/requests/{id}/approve");
+    let (s, r) = call(&c, "POST", &uri, &c.admin, json!(null)).await;
     assert_eq!(
-        (r["status"].clone(), r["approvedById"].clone()),
-        (json!("pending"), Value::Null)
+        (s, r["status"].clone(), r["approvedById"].clone()),
+        (201, json!("pending"), Value::Null)
     );
+    let mut told = vec![];
+    while let Ok(ev) = tokio::time::timeout(Duration::from_secs(2), bus.recv()).await {
+        // the create notifies from its own task, possibly after the subscription
+        if let Bus::Sse(SseEvent::Notification { title, actions, .. }) = &*ev.unwrap()
+            && title != "New request"
+        {
+            told.push((title.clone(), json!(actions).as_array().map_or(0, Vec::len)));
+        }
+    }
+    assert_eq!(told, [("Movie 81".to_owned(), 2)]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -2325,7 +2361,7 @@ async fn approve_with_edits_rolls_back_to_pending_when_the_import_fails(pool: Pg
     c.tmdb.down.lock_clean().insert(93);
     let uri = format!("/api/requests/{}/approve", rid(&asked));
     let (s, r) = call(&c, "POST", &uri, &c.admin, json!({"qualityProfileId": 2})).await;
-    assert_eq!(s, 503, "{r}");
+    assert_eq!(s, 201, "{r}");
     let (status, by, quality, _) = row(&c, rid(&asked)).await;
     assert_eq!((status.as_str(), by, quality), ("pending", None, Some(2)));
 }

@@ -107,6 +107,7 @@ async fn ctx_with(pool: PgPool, fakes: Vec<Fake>) -> Ctx {
 
 impl Ctx {
     async fn call(&self, tok: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let rx = self.st.hub.subscribe_domain();
         let req = Request::builder()
             .method(method)
             .uri(uri)
@@ -120,7 +121,11 @@ impl Ctx {
         let b = axum::body::to_bytes(res.into_body(), usize::MAX)
             .await
             .unwrap();
-        (status, serde_json::from_slice(&b).unwrap_or_default())
+        let body = serde_json::from_slice(&b).unwrap_or_default();
+        if status == 201 && uri.ends_with("/approve") {
+            return (status, super::tests::approved(&self.st, rx, &body).await);
+        }
+        (status, body)
     }
 
     async fn series(
@@ -713,6 +718,27 @@ async fn the_guard_bridges_keys_through_the_holder(pool: PgPool) {
     );
     let (s, _) = c.series(&c.other, "9", &["3"], false).await;
     assert_eq!(s, 409, "a pending child of another user holds its key");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_series_approval_that_fails_gives_the_parent_and_its_volumes_back(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], true).await;
+    let parent = id(&r);
+    sqlx::query("ALTER TABLE collections ADD CONSTRAINT closed CHECK (false) NOT VALID")
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (s, a) = approve(&c, parent).await;
+    assert_eq!((s, a["status"].as_str()), (201, Some("pending")), "{a}");
+    let kids = c.children(parent).await;
+    assert!(kids.iter().all(|k| k.2 == "pending"), "{kids:?}");
+    sqlx::query("ALTER TABLE collections DROP CONSTRAINT closed")
+        .execute(&c.pool)
+        .await
+        .unwrap();
+    let (s, a) = approve(&c, parent).await;
+    assert_eq!((s, a["status"].as_str()), (201, Some("approved")), "{a}");
 }
 
 #[sqlx::test(migrations = false)]

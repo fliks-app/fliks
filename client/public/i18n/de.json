@@ -7041,6 +7041,10 @@
       "title": "Neue Anfrage",
       "body": "{{user}} hat „{{title}}“ angefragt."
     },
+    "request_approval_failed": {
+      "title": "{{title}}",
+      "body": "Konnte nicht hinzugefügt werden, die Anfrage ist wieder offen."
+    },
     "problem_created": {
       "title": "Neue Problemmeldung",
       "body": "{{user}} hat ein Problem mit „{{title}}“ gemeldet."

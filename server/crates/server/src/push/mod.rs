@@ -11,8 +11,8 @@ mod webpush;
 
 pub use act::{ACTIONS, Grant, mint as mint_action};
 pub use catalogue::{
-    ProblemRef, ReqRef, approvers, flush_pending, health_event, media_url, poster, problem_event,
-    request_event, request_recipients,
+    ProblemRef, ReqRef, approval_failed, approvers, flush_pending, health_event, media_url, poster,
+    problem_event, request_event, request_recipients,
 };
 pub use routes::{
     __path_act, __path_config, __path_pending_drop, __path_status, __path_subscribe, __path_test,
@@ -73,7 +73,7 @@ pub struct Notification {
     pub ttl: u32,
     pub urgent: bool,
     pub tag: Option<String>,
-    /// A security notice: muting its category does not stop it.
+    /// A security notice or the failure of the user's own action: muting its category does not stop it.
     pub always: bool,
 }
 

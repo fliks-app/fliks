@@ -5,7 +5,36 @@ use super::{
     rules::{Ctx, matches, reads_metadata},
 };
 use fliks_domain::media::{family::Family, kind::MediaKind, wants::WantSpec};
-use serde_json::json;
+use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
+
+/// The row of `POST /api/requests/{id}/approve` once the import that follows its answer has ended; `rx` was
+/// subscribed before the call.
+pub(crate) async fn approved(
+    st: &crate::state::AppState,
+    mut rx: Receiver<std::sync::Arc<crate::events::DomainEvent>>,
+    answer: &Value,
+) -> Value {
+    let id = answer["id"].as_i64().unwrap();
+    for _ in 0..2000 {
+        while let Ok(e) = rx.try_recv() {
+            if matches!(&*e, crate::events::DomainEvent::RequestApproved { request_id, .. } if *request_id == id)
+            {
+                return row(st, id).await;
+            }
+        }
+        let r = row(st, id).await;
+        if r["status"] == "pending" {
+            return r;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the approval of request {id} never ended");
+}
+
+async fn row(st: &crate::state::AppState, id: i64) -> Value {
+    Value::Object(super::flow::row_json(st, id as i32).await.unwrap())
+}
 
 fn ctx() -> Ctx {
     Ctx {

@@ -15,6 +15,8 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { TvService } from '../../../../core/services/tv.service';
 import { NavbarService } from '../../../../core/services/navbar.service';
 import { AuthService } from '../../../../core/services/auth.service';
+import { SseService } from '../../../../core/services/sse.service';
+import { sseStub } from '../../../../testing/sse.stub';
 
 const FAKE_DETAILS = { tmdbId: 1, title: 'Test Title', logoUrl: null } as MetadataDetails;
 
@@ -31,8 +33,7 @@ const FAKE_EDIT_ROW = {
   libraryId: 1,
 } as FliksRequestRow;
 
-/** Approving a request imports the title with a server-side await that can
- *  outlive the page (e.g. the user navigates back to Discover first). */
+/** The answer to an approval and the import that follows it can both outlive the page. */
 function createHarness(allowed: string[] = []) {
   const navigate = vi.fn();
   const getDetails = vi.fn(async () => FAKE_DETAILS);
@@ -44,6 +45,8 @@ function createHarness(allowed: string[] = []) {
   const toast = { success: vi.fn() };
   const host = { setTitle: vi.fn(), setBackground: vi.fn() };
   const navbar = { markAsBackNavigation: vi.fn() };
+  const get = vi.fn(async () => FAKE_APPROVED);
+  const sse = sseStub();
 
   TestBed.configureTestingModule({
     providers: [
@@ -62,8 +65,9 @@ function createHarness(allowed: string[] = []) {
       { provide: LibrariesApiService, useValue: { listMine: async () => [] } },
       {
         provide: RequestsService,
-        useValue: { approve, update, decline, list, getTitleState, canAdd: signal(allowed.includes('requests.create')), autoKinds: signal(new Set()) },
+        useValue: { approve, get, update, decline, list, getTitleState, canAdd: signal(allowed.includes('requests.create')), autoKinds: signal(new Set()) },
       },
+      { provide: SseService, useValue: sse },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => false } },
       { provide: NavbarService, useValue: navbar },
@@ -79,7 +83,7 @@ function createHarness(allowed: string[] = []) {
   fixture.componentRef.setInput('provider', 'tmdb');
   fixture.componentRef.setInput('externalId', '1');
 
-  return { fixture, navigate, approve, update, decline, list, getTitleState, getDetails, toast, host };
+  return { fixture, navigate, approve, get, sse, update, decline, list, getTitleState, getDetails, toast, host };
 }
 
 describe('VideoPreviewComponent.approveRequest', () => {
@@ -103,6 +107,47 @@ describe('VideoPreviewComponent.approveRequest', () => {
     await fixture.componentInstance.pending.approve(7);
 
     expect(navigate).toHaveBeenCalledWith(['/movies', '99'], { replaceUrl: true });
+  });
+
+  it('opens the media once the import that follows the answer has ended', async () => {
+    const { fixture, navigate, approve, get, sse } = createHarness();
+    approve.mockResolvedValue({ ...FAKE_APPROVED, media: null } as FliksRequestRow);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.pending.approve(7);
+    expect(navigate).not.toHaveBeenCalled();
+    sse.deliver({ type: 'request.changed', requestId: 8 });
+    expect(get).not.toHaveBeenCalled();
+    sse.deliver({ type: 'request.changed', requestId: 7 });
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/movies', '99'], { replaceUrl: true }));
+  });
+
+  it('reads the title state again while the import runs, so the page offers no second approval', async () => {
+    const { fixture, approve, getTitleState } = createHarness();
+    approve.mockResolvedValue({ ...FAKE_APPROVED, media: null } as FliksRequestRow);
+    await fixture.componentInstance.ngOnInit();
+    getTitleState.mockClear();
+
+    await fixture.componentInstance.pending.approve(7);
+
+    expect(getTitleState).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on the page when the import gives the request back', async () => {
+    const { fixture, navigate, approve, get, sse } = createHarness();
+    approve.mockResolvedValue({ ...FAKE_APPROVED, media: null } as FliksRequestRow);
+    get.mockResolvedValueOnce({ ...FAKE_APPROVED, status: 'pending', media: null } as FliksRequestRow);
+    fixture.detectChanges();
+
+    await fixture.componentInstance.pending.approve(7);
+    sse.deliver({ type: 'request.changed', requestId: 7 });
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    sse.deliver({ type: 'request.changed', requestId: 7 });
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
 
