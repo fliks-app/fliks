@@ -1222,15 +1222,14 @@ describe('detail hero: meta line', () => {
     expect(fixture.componentInstance.metaLine()).toBe(line);
   });
 
-  it('switches file from the video dropdown', async () => {
+  it('switches file from the video select', async () => {
     const files = [{ id: 7, label: '1080p' }, { id: 8, label: '2160p' }] as never;
     const fixture = await createFixture(OWNER, { mediaType: 'movie', selectedFileId: 7, monitored: true, qualityProfileName: null, files });
     const picked: number[] = [];
     fixture.componentInstance.selectedFileIdChange.subscribe((id) => picked.push(id));
-    const el = fixture.nativeElement as HTMLElement;
-    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === '1080p')!.click();
-    fixture.detectChanges();
-    [...document.querySelectorAll<HTMLElement>('app-dropdown-option')].find((o) => o.textContent?.includes('2160p'))!.click();
+    const select = (fixture.nativeElement as HTMLElement).querySelector('select')!;
+    select.selectedIndex = [...select.options].findIndex((o) => o.text.includes('2160p'));
+    select.dispatchEvent(new Event('change'));
     expect(picked).toEqual([8]);
   });
 });

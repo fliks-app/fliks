@@ -2,6 +2,7 @@ import { Component, InjectionToken, computed, effect, inject, Injector, input, o
 import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { FormsModule } from '@angular/forms';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { BrowserDeviceProfileService } from '../../../core/services/browser-device-profile.service';
@@ -47,6 +48,7 @@ import type { MediaType } from '../../../core/enums/media-type.enum';
 import type { CoreMediaActionId, MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
 import type { ResolvedMenuRow } from '../../../core/plugin-ui/resolve-menu-contributions';
 import { TvRowDirective } from '../../directives/tv-row.directive';
+import { TvSelectDirective } from '../../directives/tv-select.directive';
 import { MediaActionsController } from '../../utils/media-actions-controller';
 import { openMediaMenu } from '../../utils/media-menu';
 import { DropdownMenuComponent } from '../dropdown-menu';
@@ -126,7 +128,9 @@ interface AudioTrack {
     DownloadStatusComponent,
     ProgressBadgeComponent,
     TvRowDirective,
+    TvSelectDirective,
     NgTemplateOutlet,
+    FormsModule,
     TranslatePipe, LucideDynamicIcon],
   templateUrl: './detail-hero.html',
   host: { class: 'block' },
