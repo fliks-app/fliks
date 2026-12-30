@@ -221,7 +221,7 @@ PostgreSQL container sits beside it (the example Compose pins 18.3).
 Which hardware path is available depends on the machine, not on Fliks:
 it probes at startup and falls back to CPU when nothing else answers.
 
-| Codec | CPU | Intel QSV | VAAPI | NVIDIA NVENC | AMD AMF | VideoToolbox | Media Foundation |
+| Codec | CPU | Intel QSV | VAAPI | NVIDIA NVENC | AMD AMF | VideoToolbox | Media Foundation<br>(Windows ARM64) |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | H.264 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | HEVC | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
