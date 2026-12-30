@@ -71,6 +71,15 @@ impl Debounce {
         self.flush_reading((key, None), now, pos, dur, state_changed, None)
     }
 
+    /// Whether `pos` differs from the last write of `key` (of `sid` when there is one).
+    fn moved(&self, (key, sid): (&str, Option<&str>), pos: f64) -> bool {
+        let key = sid.map_or_else(|| key.to_owned(), |s| format!("{key}#{s}"));
+        self.0
+            .lock_clean()
+            .get(&key)
+            .is_none_or(|(_, p, _)| (pos - p).abs() > STILL_SECONDS)
+    }
+
     /// `flush`, also writing when `reading` differs from the one of the last write. A beat with a
     /// sid is compared with that sid's own last write only, and skipped while it stands still.
     fn flush_reading(
@@ -704,6 +713,9 @@ pub async fn heartbeat(
         .get("locator")
         .filter(|l| l.is_object() && l.to_string().len() <= LOCATOR_MAX)
         .cloned();
+    // Paused, a position only moves by a jump or is the last one of an item being left.
+    let moved_while_paused =
+        play_state(&body) == Some(PlayState::Paused) && st.debounce.moved((&key, sid), pos);
     let text_done = progression.is_some_and(|p| p >= fliks_domain::media::finish::TEXT_SHARE);
     if client_played_at.is_none()
         && !st.debounce.flush_reading(
@@ -711,7 +723,7 @@ pub async fn heartbeat(
             now_ms() as i64,
             pos,
             dur,
-            state_changed || text_done,
+            state_changed || text_done || moved_while_paused,
             (progression.is_some() || locator.is_some()).then(|| Reading {
                 progression,
                 locator: locator.clone(),
