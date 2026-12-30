@@ -4,7 +4,7 @@ import MediaPlayer
 import UIKit
 
 /// Lock screen / Control Center presence for the AVPlayer of NativePlayerPlugin.
-/// Active only while background playback is on; every entry point runs on the main thread.
+/// Its owner decides when it is active; every entry point runs on the main thread.
 final class NowPlayingController {
     private let emitEvent: (String) -> Void
     private let didSeek: () -> Void
@@ -21,7 +21,7 @@ final class NowPlayingController {
 
     private weak var player: AVPlayer?
     private var durationObserver: NSKeyValueObservation?
-    private var active = false
+    private(set) var active = false
     private var title = ""
     private var artist: String?
     private var artwork: MPMediaItemArtwork?

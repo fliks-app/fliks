@@ -41,6 +41,7 @@ extension NativePlayerPlugin {
             switch item.status {
             case .readyToPlay:
                 self?.emitTracksChanged()
+                DispatchQueue.main.async { self?.syncControls() }
                 // `.readyToPlay` often precedes the alternate-audio playlists, leaving the `.audible` group empty: re-emit,
                 // or the client's `audioTracksChanged` guard rejects the short list and every language switch reloads (#378).
                 self?.ensureMediaSelectionPopulated()
@@ -111,6 +112,7 @@ extension NativePlayerPlugin {
                 guard let self = self else { return }
                 UIApplication.shared.isIdleTimerDisabled = player.timeControlStatus != .paused && !active
                 self.setExternalPlayback(active)
+                self.syncControls()
             }
         }
 

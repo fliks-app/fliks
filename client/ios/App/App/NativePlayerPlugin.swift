@@ -90,6 +90,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// (the synchronous asset accessor is gone since iOS 16) so call sites stay synchronous.
     var audibleGroup: AVMediaSelectionGroup?
     var legibleGroup: AVMediaSelectionGroup?
+    var backgroundAudio = false
+    /// Puts the title and artwork of the latest load in the system's media controls.
+    var showControls: () -> Void = {}
     lazy var nowPlaying: NowPlayingController = {
         let controller = NowPlayingController(emitEvent: { [weak self] name in self?.emitWindowEvent(name) })
         controller.seekPlayer = { [weak self] player, seconds, done in self?.seekPlayer(player, to: seconds, then: done) }
@@ -252,7 +255,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             // `.automatic` rather than `.pauses`: an explicit pause-on-background policy
             // is not documented as exempting auto-PiP from inline.
             player.audiovisualBackgroundPlaybackPolicy = backgroundAudio ? .continuesIfPossible : .automatic
-            if backgroundAudio {
+            self.backgroundAudio = backgroundAudio
+            self.showControls = { [weak self] in
+                guard let self = self, let player = self.player else { return }
                 self.nowPlaying.activate(
                     player: player,
                     title: title,
@@ -261,11 +266,22 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                     headers: headers,
                     streamHost: url.host
                 )
-            } else {
-                self.nowPlaying.deactivate(releaseSession: false)
             }
+            if self.nowPlaying.active { self.showControls() }
+            self.syncControls()
 
             call.resolve()
+        }
+    }
+
+    /// The controls are up while playback outlives the screen: `backgroundAudio`, or the video on a receiver.
+    func syncControls() {
+        guard let player = player else { return }
+        if backgroundAudio || player.isExternalPlaybackActive {
+            if !nowPlaying.active { showControls() }
+        } else if let item = player.currentItem, item.status != .unknown {
+            // A swapped-in item reaches the receiver before it is ready: only a ready one tells the video is back.
+            nowPlaying.deactivate(releaseSession: false)
         }
     }
 
