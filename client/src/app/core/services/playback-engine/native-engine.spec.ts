@@ -78,6 +78,16 @@ describe('NativeEngine.setCrop', () => {
     expect(plugin.setCrop).toHaveBeenCalledWith({ ...rect, sourceWidth: 1920, sourceHeight: 1080 });
   });
 
+  it('names what it plays even when playback is tied to the screen', async () => {
+    const engine = new NativeEngine();
+    engine.mediaInfo = () => ({ title: 'Film' });
+    await engine.load('u');
+    expect(plugin.load).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Film', backgroundAudio: false }));
+    engine.backgroundAudio = true;
+    await engine.load('u');
+    expect(plugin.load).toHaveBeenLastCalledWith(expect.objectContaining({ backgroundAudio: true }));
+  });
+
   it('reports 1x after a load', async () => {
     const engine = new NativeEngine();
     (engine as unknown as { _playbackRate: number })._playbackRate = 0.95;

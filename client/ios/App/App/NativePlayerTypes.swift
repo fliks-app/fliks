@@ -123,3 +123,22 @@ final class PositionHeartbeat {
         URLSession.shared.dataTask(with: request).resume()
     }
 }
+
+extension AVAudioSession {
+    /// Playback already reaches AirPlay and Bluetooth: `setCategory` fails when their options are named.
+    func activatePlayback(mode: Mode, policy: RouteSharingPolicy = .default, mixing: Bool = false) {
+        let options: CategoryOptions = mixing ? .mixWithOthers : []
+        do {
+            if category != .playback || self.mode != mode || categoryOptions != options || routeSharingPolicy != policy {
+                try setCategory(.playback, mode: mode, policy: policy, options: options)
+            }
+        } catch {
+            NSLog("[AudioSession] category refused: \(error)")
+        }
+        do {
+            try setActive(true)
+        } catch {
+            NSLog("[AudioSession] activation refused: \(error)")
+        }
+    }
+}

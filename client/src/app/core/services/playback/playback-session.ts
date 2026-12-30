@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import type { MusicTrackRequest } from '../audio-player/music-queue';
 import { StreamingApiService } from '../api/streaming-api.service';
+import { AirPlayService } from '../airplay.service';
 import { AudioPlayerService } from '../audio-player/audio-player.service';
 import { MusicCastOutput, type MusicCastState } from '../audio-player/music-cast-output';
 import { CastPlaybackTarget } from '../cast-playback-target';
@@ -12,6 +13,7 @@ import { DeviceService } from '../device.service';
 import { PartyService } from '../party/party.service';
 import { PlaybackQueueService } from '../playback-queue.service';
 import { FullPlayerState } from './full-player-state';
+import { OffPagePlayer } from './off-page-player';
 import { NowPlayingMetadataService } from './now-playing-metadata.service';
 import type { Media } from '../api/media.service';
 import { SessionSyncService } from '../session-sync.service';
@@ -108,6 +110,9 @@ export class PlaybackSession {
   });
 
   private readonly fullPlayer = inject(FullPlayerState);
+  private readonly offPagePlayer = inject(OffPagePlayer);
+  /** This device's own video plays on a receiver, its page left: a bar stands for it. */
+  readonly offPage = this.offPagePlayer.active;
   /** The video player is open on the account session's owner, with no device selected. */
   readonly viewing = computed(() => this.fullPlayer.open() === 'video' && this.fullPlayer.remote());
 
@@ -126,7 +131,7 @@ export class PlaybackSession {
 
   /** A video plays: in the open player, on the Cast receiver, or on the remote or observed device. */
   readonly videoPlaying = computed(() => {
-    if (this.fullPlayer.open() === 'video') return true;
+    if (this.fullPlayer.open() === 'video' || this.offPage()) return true;
     if (this.kind() === 'cast') return !!this.playing();
     if (this.kind() === 'local' && !this.injector.get(RemotePlaybackTarget).isObserving()) {
       // Not observed while this device plays outside the shared session, yet Play would replace it there.
@@ -155,23 +160,26 @@ export class PlaybackSession {
   /** Following the account session's owner while this device plays nothing itself or elsewhere. */
   readonly observing = computed(() => this.kind() === 'local' && this.injector.get(RemotePlaybackTarget).isObserving());
 
-  /** Display metadata of what the cast, remote or observed output plays; null while local or loading. */
+  /** Display metadata of what the cast, remote or observed output plays, or this device off its page; null otherwise or while loading. */
   readonly nowPlaying = inject(NowPlayingMetadataService).track(() => {
     const observing = this.observing();
-    if (this.kind() === 'local' && !observing) return null;
+    if (this.kind() === 'local' && !observing && !this.offPage()) return null;
     const music = this.musicCast();
     const playing = !observing && music.active() ? music.current() : null;
     if (playing) return { mediaId: playing.mediaId, itemId: playing.itemId };
-    const { mediaId, episodeId, itemId } = (observing ? this.injector.get(RemotePlaybackTarget) : this.output()!).item();
+    const { mediaId, episodeId, itemId } = (observing ? this.injector.get(RemotePlaybackTarget) : this.output())?.item() ?? {};
     return mediaId ? { mediaId, episodeId, itemId } : null;
   });
 
-  /** Name of the device playing, null while local and not observing one. */
+  /** Name of the device playing, null while local on its page and not observing one. */
   readonly deviceName = computed<string | null>(() => {
     const kind = this.kind();
     const translate = this.injector.get(TranslateService);
     if (kind === 'cast') {
       return this.castSvc().deviceName();
+    }
+    if (kind === 'local' && this.offPage()) {
+      return this.injector.get(AirPlayService).deviceName() ?? translate.instant('remote.airplay_row');
     }
     if (kind !== 'remote' && !this.observing()) return null;
     const cast = this.remoteSvc().observedCast();
@@ -238,6 +246,11 @@ export class PlaybackSession {
   /** The file this device itself is playing: none while another device has the playback. */
   playingHereFileId(): number | undefined {
     return this.isLocal() ? this.local()?.snapshot()?.item.fileId : undefined;
+  }
+
+  /** This device plays `fileId` with its page left. */
+  playsOffPage(fileId: number): boolean {
+    return this.offPage() && this.offPagePlayer.fileId() === fileId;
   }
 
   /** The party sync registers how it takes commands; the disposer only clears its own registration. */
@@ -352,9 +365,17 @@ export class PlaybackSession {
         console.error('[playback-session] moveTo failed', kind, err);
         return false;
       })
-      .finally(() => (this.moving = null));
+      .finally(() => {
+        this.moving = null;
+        this.closeOffPage();
+      });
     this.moving = settled;
     return settled;
+  }
+
+  /** Playback moved to another output: nothing is left to play on without its page. */
+  private closeOffPage(): void {
+    if (this.offPage() && !this.isLocal()) this.offPagePlayer.close();
   }
 
   /** The device `play` loads on (`RemoteService.playTarget`); a party plays on this device or the output it drives. */
@@ -394,7 +415,10 @@ export class PlaybackSession {
         tracks: item.tracks,
         autoplay: !item.paused,
       });
+    } else if (this.playsOffPage(item.fileId) && (!(opts.fromStart || item.tracks) || this.local()?.open({ ...item, positionSeconds: startAt }))) {
+      this.openPlayer();
     } else if (kind === 'local') {
+      this.offPagePlayer.close(true);
       const query: Record<string, number> = { mediaId: item.mediaId, ...opts.query };
       if (item.episodeId) query['episodeId'] = item.episodeId;
       if (opts.fromStart) query['t'] = 0;
@@ -412,6 +436,7 @@ export class PlaybackSession {
   /** Opens a video sent to this device: in the player already open when it can switch, else through a new mount of its route. */
   private async openHere(item: PlayItem): Promise<void> {
     if (this.isLocal() && !this.partyActive() && this.local()?.open(item)) return;
+    this.offPagePlayer.close(true);
     const router = this.router();
     // The router reuses a mounted player: leaving its route first makes it mount again.
     const overPlayer = router.url.startsWith('/watch');
@@ -455,7 +480,7 @@ export class PlaybackSession {
     if (!item && this.remoteFamily() === 'audio') return this.fullPlayer.show('audio', true);
     const target = item ?? this.playing();
     if (!target?.fileId || this.router().url.startsWith('/watch')) return;
-    this.opened = target.fileId;
+    if (!this.isLocal()) this.opened = target.fileId;
     const query: Record<string, number> = { mediaId: target.mediaId };
     if (target.episodeId) query['episodeId'] = target.episodeId;
     const party = this.party();
@@ -473,11 +498,12 @@ export class PlaybackSession {
     return held;
   }
 
-  /** What the cast receiver or remote target is playing, with the file the route needs. */
+  /** What the cast receiver, the remote target or this device off its page is playing, with the file the route needs. */
   readonly playing = computed<{ fileId: number; mediaId: number; episodeId?: number } | null>(() => {
     const kind = this.kind();
-    if (kind === 'local') return null;
+    if (kind === 'local' && !this.offPage()) return null;
     const { mediaId, episodeId } = this.output()!.item();
+    if (kind === 'local') return { fileId: this.offPagePlayer.fileId(), mediaId, episodeId };
     const held = this.sync().session();
     const observed = held?.item.mediaId === mediaId ? (held.item.mediaFileId ?? 0) : 0;
     const fileId = kind === 'cast' ? this.castPlayer().mediaFileId() : (this.remoteSvc().targetState()?.mediaFileId || observed);
@@ -693,8 +719,10 @@ export class PlaybackSession {
     const local = this.activeLocal();
     if (this.moving || !local.holds()) return;
     // A receiver that already plays keeps its media: only this device falls silent.
-    if (this.receiverBusy()) local.stepAside();
-    else void this.moveTo('cast');
+    if (this.receiverBusy()) {
+      local.stepAside();
+      this.closeOffPage();
+    } else void this.moveTo('cast');
   }
 
   /** Any way back to this device that `moveTo` did not take (receiver lost, the mini-bar's

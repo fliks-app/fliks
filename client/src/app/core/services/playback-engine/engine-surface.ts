@@ -49,11 +49,16 @@ export function applySurfaceContract(
 ): HTMLElement {
   if (!usesNativeSurface(kind)) return video;
   video.style.display = 'none';
-  document.documentElement.classList.add('native-player-active');
+  showEngineSurface();
   return container ?? video.parentElement!;
 }
 
-/** Undoes what {@link applySurfaceContract} set on the document. */
+/** Clears the page over the decoder's plane. */
+export function showEngineSurface(): void {
+  document.documentElement.classList.add('native-player-active');
+}
+
+/** Undoes {@link showEngineSurface}. */
 export function releaseEngineSurface(): void {
   document.documentElement.classList.remove('native-player-active');
 }

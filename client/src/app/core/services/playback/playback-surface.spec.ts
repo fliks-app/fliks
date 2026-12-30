@@ -49,7 +49,7 @@ function setup(role: 'owner' | 'observer' = 'observer', holdsPlayer = false, ser
           observedOwnerTargetId: () => (observed ? 'tv' : null),
         },
       },
-      { provide: PlaybackSession, useValue: { isLocal: () => true, partyActive: () => false, viewObserved } },
+      { provide: PlaybackSession, useValue: { offPage: () => false, isLocal: () => true, partyActive: () => false, viewObserved } },
       { provide: RemoteAudioOutput, useValue: { expand: audioExpand } },
       { provide: DeviceService, useValue: { isTv: () => false } },
       { provide: AudioPlayerService, useValue: { track: () => null, active: () => false } },

@@ -272,7 +272,7 @@ export class RemotePickerListComponent {
       return;
     }
     // The account session moves to the device with its queue, instead of a second device being selected.
-    if (row.kind === 'remote' && this.canTransfer(row)) {
+    if (row.kind === 'remote' && (this.canTransfer(row) || this.session.offPage())) {
       void this.session.moveTo('remote', row.id);
       return;
     }

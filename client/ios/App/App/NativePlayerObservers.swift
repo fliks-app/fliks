@@ -41,6 +41,7 @@ extension NativePlayerPlugin {
             switch item.status {
             case .readyToPlay:
                 self?.emitTracksChanged()
+                DispatchQueue.main.async { self?.syncControls() }
                 // `.readyToPlay` often precedes the alternate-audio playlists, leaving the `.audible` group empty: re-emit,
                 // or the client's `audioTracksChanged` guard rejects the short list and every language switch reloads (#378).
                 self?.ensureMediaSelectionPopulated()
@@ -111,6 +112,7 @@ extension NativePlayerPlugin {
                 guard let self = self else { return }
                 UIApplication.shared.isIdleTimerDisabled = player.timeControlStatus != .paused && !active
                 self.setExternalPlayback(active)
+                self.syncControls()
             }
         }
 
@@ -177,6 +179,7 @@ extension NativePlayerPlugin {
         let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            self.refusalCheck?.cancel()
             if reason != .audioSessionInterrupted, reason != .setRateFailed, let player = self.player { self.intendedPlaying = player.rate != 0 }
             // WebKit's GPU process opens its own session for the mic and the system interrupts ours, dropping the
             // rate to 0 with no interruption notification the app receives: play again when that was not the intent.
@@ -194,7 +197,13 @@ extension NativePlayerPlugin {
                   let player = self.player, player.rate == 0,
                   reason == nil || reason == .setRateFailed,
                   !self.atEnd(player) else { return }
-            self.emitExternalPlaybackFailed(reason: "rate dropped to 0 (\(reason?.rawValue ?? "no reason"))")
+            // An item swap drops the rate the same way and recovers within about a second: only a lasting drop is a refusal.
+            let check = DispatchWorkItem { [weak self] in
+                guard let self = self, self.externalPlaybackActive, self.player?.currentItem != nil else { return }
+                self.emitExternalPlaybackFailed(reason: "rate dropped to 0 (\(reason?.rawValue ?? "no reason"))")
+            }
+            self.refusalCheck = check
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: check)
         }
     }
 
@@ -238,8 +247,8 @@ extension NativePlayerPlugin {
         player?.pause()
         player = nil
         DownloadPlugin.playing(nil)
-        externalPlaybackBeforeMute = nil
         muteRanges = []
+        refusalCheck?.cancel()
         nowPlaying.deactivate(releaseSession: true)
         heartbeat.clear()
         pipPhase = .inactive
@@ -316,11 +325,12 @@ extension NativePlayerPlugin {
     }
 
     func emitError(code: Int, message: String) {
-        let safeMsg = message.replacingOccurrences(of: "'", with: "\\'")
+        // Encoded as a JS literal: the message holds newlines when the item has an error log.
+        guard let data = try? JSONEncoder().encode(message), let text = String(data: data, encoding: .utf8) else { return }
         // Always console.error so the failure shows in Safari Web Inspector whether or not Angular surfaces the event.
         let js = """
-        console.error('[NativePlayer] error', \(code), '\(safeMsg)');
-        window.dispatchEvent(new CustomEvent('nativePlayerError', { detail: { code: \(code), message: '\(safeMsg)' } }));
+        console.error('[NativePlayer] error', \(code), \(text));
+        window.dispatchEvent(new CustomEvent('nativePlayerError', { detail: { code: \(code), message: \(text) } }));
         """
         DispatchQueue.main.async { [weak self] in
             self?.bridge?.webView?.evaluateJavaScript(js)

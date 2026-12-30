@@ -40,8 +40,10 @@ export class CastOverlayComponent {
     return meta?.fanartUrl ?? meta?.posterUrl ?? null;
   });
 
-  /** The cast or remote output; null on a TV, which never casts, and while playing locally. */
-  protected readonly output = computed(() => (this.device.isTv() || this.session.isLocal() ? null : this.session.output()));
+  /** The cast or remote output, or this device's own off its page; null on a TV, which never casts, and while playing here. */
+  protected readonly output = computed(() =>
+    this.device.isTv() || (this.session.isLocal() && !this.session.offPage()) ? null : this.session.output(),
+  );
 
   protected readonly audioView = inject(RemoteAudioOutput);
 
@@ -102,7 +104,7 @@ export class CastOverlayComponent {
   }
 
   protected togglePlay(): void {
-    this.session.command({ type: 'toggle' });
+    if (!this.session.command({ type: 'toggle' })) this.output()?.togglePlayPause();
   }
 
   /** Read from the session too: the owner may not have reported since this device started following it. */

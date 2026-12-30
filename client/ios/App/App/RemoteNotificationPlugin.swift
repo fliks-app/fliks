@@ -152,9 +152,7 @@ public class RemoteNotificationPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Keeps the player across a failed restart: the next report retries, so a player that is not playing is never taken for a running loop.
     private func startLoop() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        try? session.setActive(true)
+        AVAudioSession.sharedInstance().activatePlayback(mode: .moviePlayback)
         if silence == nil, let player = try? AVAudioPlayer(data: Self.silentWav) {
             player.numberOfLoops = -1
             silence = player

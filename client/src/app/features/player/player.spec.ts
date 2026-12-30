@@ -9,6 +9,9 @@ import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
 import { Capacitor } from '@capacitor/core';
 import { EMPTY, of, Subject } from 'rxjs';
 import { vi, afterEach, describe, it, expect } from 'vitest';
+import { AirPlayService } from '../../core/services/airplay.service';
+import { OffPagePlayer } from '../../core/services/playback/off-page-player';
+import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PlayerComponent } from './player';
 import { PlayerStateService } from '../../core/services/player-state.service';
 import { StreamingApiService, PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
@@ -288,6 +291,11 @@ async function createHarness(opts: {
           markApplied: vi.fn(),
           lastAppliedCmdId: () => null,
           lastCmdRefused: () => null,
+          isRemoting: () => false,
+          selectedTargetId: () => null,
+          playTarget: () => null,
+          observedTargetId: () => null,
+          targetState: () => null,
         },
       },
       {
@@ -2300,6 +2308,119 @@ describe('PlayerComponent: native PiP bypasses the crop on iOS only', () => {
   });
 });
 
+describe('PlayerComponent over AirPlay, off its page', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+
+  async function airplaying() {
+    const h = await createHarness();
+    const slot = { insert: vi.fn(), detach: vi.fn(), indexOf: () => 0 };
+    const offPage = TestBed.inject(OffPagePlayer);
+    offPage.mount(slot as never);
+    TestBed.inject(AirPlayService).videoActive.set(true);
+    const leave = () => {
+      h.component.onBack();
+      if (offPage.keeps()) offPage.hold({ componentRef: { hostView: {}, destroy: () => h.fixture.destroy() } } as never);
+    };
+    return { ...h, offPage, leave };
+  }
+
+  it('keeps playing when the viewer leaves', async () => {
+    const h = await airplaying();
+    h.leave();
+    expect(h.offPage.active()).toBe(true);
+    await vi.waitFor(() => expect(h.router.navigateByUrl).toHaveBeenCalled());
+    expect(h.engine.destroy).not.toHaveBeenCalled();
+    const { playing } = TestBed.inject(PlaybackSession);
+    expect(playing()?.fileId).toBe(MAIN_FILE_ID);
+    h.component.setItem({ fileId: 2 });
+    expect(playing()?.fileId).toBe(2);
+  });
+
+  it('stays closed once leaving decided so, even if the receiver comes back', async () => {
+    const h = await airplaying();
+    const airPlay = TestBed.inject(AirPlayService);
+    airPlay.videoActive.set(false);
+    h.component.onBack();
+    airPlay.videoActive.set(true);
+    expect(h.offPage.keeps()).toBe(false);
+  });
+
+  it('is kept through the drop of a reload, while the route stays on the receiver', async () => {
+    const h = await airplaying();
+    const airPlay = TestBed.inject(AirPlayService);
+    airPlay.videoActive.set(false);
+    airPlay.routeActive.set(true);
+    expect(h.offPage.keeps()).toBe(false);
+    const end = h.state.beginReload();
+    expect(h.offPage.keeps()).toBe(true);
+    end();
+    expect(h.offPage.keeps()).toBe(false);
+    void h.component.loader.run('switch', () => new Promise<void>(() => {}));
+    expect(h.offPage.keeps()).toBe(true);
+    h.component.loader.abort();
+  });
+
+  it('replays from the start when the bar plays an ended item', async () => {
+    const h = await airplaying();
+    h.leave();
+    const seek = vi.spyOn(h.component, 'seekInternal').mockImplementation(() => {});
+    h.state.ended.set(true);
+    TestBed.inject(PlaybackSession).output()!.togglePlayPause();
+    expect(seek).toHaveBeenCalledWith(0);
+  });
+
+  it.each(['a remount', 'an error', 'the end', 'a signed-out account'])('is not kept for %s', async (why) => {
+    const h = await airplaying();
+    if (why === 'a remount') (h.router as any).getCurrentNavigation = () => ({ extras: { skipLocationChange: true } });
+    if (why === 'an error') h.component.error.set('x');
+    if (why === 'the end') h.component.closePlayer();
+    if (why === 'a signed-out account') (TestBed.inject(AuthService) as any).user = () => null;
+    expect(h.offPage.keeps()).toBe(false);
+  });
+
+  it('stops from the bar: engine, position and server session, with no navigation', async () => {
+    const h = await airplaying();
+    h.leave();
+    await vi.waitFor(() => expect(h.router.navigateByUrl).toHaveBeenCalled());
+    h.router.navigateByUrl.mockClear();
+    h.engine.currentTime = 50;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    TestBed.inject(PlaybackSession).stop();
+    expect(h.engine.destroy).toHaveBeenCalled();
+    expect(h.offPage.active()).toBe(false);
+    await flush();
+    expect(h.router.navigateByUrl).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(h.streamingApi.stopSessionRequest).toHaveBeenCalled());
+  });
+
+  it('comes back once the receiver let go, not on a short drop', async () => {
+    await TestBed.overrideTemplate(PlayerComponent, '').compileComponents();
+    vi.spyOn(PlayerComponent.prototype, 'ngAfterViewInit').mockResolvedValue();
+    const h = await airplaying();
+    h.state.loading.set(false);
+    h.fixture.detectChanges();
+    h.leave();
+    vi.useFakeTimers();
+    const open = vi.spyOn(TestBed.inject(PlaybackSession), 'openPlayer').mockImplementation(() => {});
+    const shows = (active: boolean) => {
+      TestBed.inject(AirPlayService).videoActive.set(active);
+      h.fixture.detectChanges();
+    };
+    shows(false);
+    vi.advanceTimersByTime(1_000);
+    shows(true);
+    vi.advanceTimersByTime(10_000);
+    expect(open).not.toHaveBeenCalled();
+    shows(false);
+    vi.advanceTimersByTime(3_000);
+    expect(open).toHaveBeenCalledOnce();
+  });
+});
+
 describe('PlayerComponent startup', () => {
   afterEach(() => {
     localStorage.clear();
@@ -4300,6 +4421,22 @@ describe('PlayerComponent review fixes', () => {
 
     expect(h.component.snapshot().position).toBe(40);
     h.component.loader.abort();
+  });
+
+  it('reloads where playback failed, though the failure emptied the engine', async () => {
+    const h = await createHarness();
+    h.engine.currentTime = 95;
+    h.engine.unload.mockImplementation(async () => {
+      h.engine.currentTime = 0;
+    });
+    h.component.recovery.fail();
+    await flush();
+    expect(h.state.error()).toBeTruthy();
+    vi.mocked(h.engine.load).mockClear();
+
+    await h.component.reloadStream(undefined, { reason: 'quality' });
+
+    expect(vi.mocked(h.engine.load).mock.calls[0][1]).toBe(95);
   });
 
   it('hands off the old item at its own position while its native stream unloads', async () => {

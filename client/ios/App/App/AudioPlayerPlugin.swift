@@ -882,12 +882,14 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Voice chat makes the session mixable, which hides the lock-screen controls: both ends set it again.
+    func voiceChanged() {
+        if !entries.isEmpty { activateSession() }
+    }
+
     private func activateSession() {
-        let session = AVAudioSession.sharedInstance()
         let voice = (bridge?.plugin(withName: "NativePlayer") as? NativePlayerPlugin)?.voiceActive ?? false
-        let options: AVAudioSession.CategoryOptions = voice ? [.mixWithOthers, .allowAirPlay, .allowBluetoothA2DP] : [.allowAirPlay, .allowBluetoothA2DP]
-        try? session.setCategory(.playback, mode: .default, options: options)
-        try? session.setActive(true)
+        AVAudioSession.sharedInstance().activatePlayback(mode: .default, policy: voice ? .default : .longFormAudio, mixing: voice)
     }
 
     // MARK: - Events

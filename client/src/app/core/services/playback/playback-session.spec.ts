@@ -21,6 +21,7 @@ import { SessionSyncService } from '../session-sync.service';
 import { ToastService } from '../toast.service';
 import type { LocalOutput, MusicSnapshot, PlaybackSnapshot, VideoHandoff } from './playback-output';
 import { FullPlayerState } from './full-player-state';
+import { OffPagePlayer } from './off-page-player';
 import { PlaybackSession } from './playback-session';
 
 function target() {
@@ -179,6 +180,73 @@ function setup() {
 
 describe('PlaybackSession', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  describe('while its own video plays on a receiver, off its page', () => {
+    const active = signal(true);
+    function offPage() {
+      active.set(true);
+      TestBed.overrideProvider(OffPagePlayer, { useValue: { active, fileId: () => 7, close: vi.fn((_replaced?: boolean) => active.set(false)) } });
+      const h = setup();
+      vi.mocked(h.local.snapshot).mockReturnValue(handoff().snapshot);
+      h.session.attachLocal(h.local);
+      return { ...h, close: vi.mocked(TestBed.inject(OffPagePlayer).close) };
+    }
+
+    it('leaves its commands to the player, which bounds and refuses them', () => {
+      const { session } = offPage();
+      expect(session.command({ type: 'seek', at: 5 })).toBe(false);
+    });
+
+    it('gives its page back when picked again, without loading it', async () => {
+      const { session, local, close, router } = offPage();
+      await session.play({ fileId: 7, mediaId: 3, episodeId: 9 });
+      expect(local.open).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledOnce();
+    });
+
+    it('starts over in place, or in a new player when it cannot', async () => {
+      const { session, local, close, router } = offPage();
+      const item = { fileId: 7, mediaId: 3, episodeId: 9 };
+      await session.play(item, { fromStart: true });
+      expect(local.open).toHaveBeenCalledWith(expect.objectContaining({ positionSeconds: 0 }));
+      expect(close).not.toHaveBeenCalled();
+      vi.mocked(local.open).mockReturnValue(false);
+      await session.play(item, { fromStart: true });
+      expect(close).toHaveBeenCalledWith(true);
+      expect(router.navigate).toHaveBeenLastCalledWith(['/watch', 7], expect.objectContaining({ queryParams: expect.objectContaining({ t: 0 }) }));
+    });
+
+    it('names what plays where', () => {
+      const { session } = offPage();
+      expect(session.deviceName()).toBe('remote.airplay_row');
+      expect(session.playing()?.fileId).toBe(7);
+      expect(session.videoPlaying()).toBe(true);
+    });
+
+    it('opens its page on what plays now', () => {
+      const { session, router } = offPage();
+      session.openPlayer();
+      expect(router.navigate).toHaveBeenCalledWith(['/watch', 7], expect.anything());
+    });
+
+    it('closes the player once playback moves to the cast receiver', async () => {
+      const { session, cast, castSvc, close } = offPage();
+      castSvc.requestSession.mockImplementation(async () => cast.isConnected.set(true));
+      cast.isConnected.set(true);
+      TestBed.tick();
+      await vi.waitFor(() => expect(close).toHaveBeenCalled());
+      expect(session.offPage()).toBe(false);
+    });
+  });
+
+  it('is silent about its own video on its page', () => {
+    const { session, local } = setup();
+    session.attachLocal(local);
+    expect(session.command({ type: 'toggle' })).toBe(false);
+    expect(session.deviceName()).toBeNull();
+    expect(session.playing()).toBeNull();
+  });
 
   it('picks the remote target, then the cast receiver, then the local output', () => {
     const { session, cast, remote, local } = setup();

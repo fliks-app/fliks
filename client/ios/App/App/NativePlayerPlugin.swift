@@ -51,14 +51,14 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `isMuted`, so the gate owns it outright.
     var muteRanges: [(start: Double, end: Double)] = []
     var muteBoundaryObserver: Any?
-    /// `allowsExternalPlayback` before the gate disabled it (nil = not engaged).
-    var externalPlaybackBeforeMute: Bool?
     var statusObserver: NSKeyValueObservation?
     var timeControlObserver: NSKeyValueObservation?
     var firstFrameObserver: NSKeyValueObservation?
     var presentationSizeObserver: NSKeyValueObservation?
     var externalPlaybackObserver: NSKeyValueObservation?
     var externalPlaybackActive = false
+    /// Reports a receiver that refused the stream, unless the rate changes again first.
+    var refusalCheck: DispatchWorkItem?
     enum PipPhase { case inactive, active, exiting }
     var pipPhase = PipPhase.inactive
     /// Language the item opens on, set by `configure` before `load`; empty means the container's default.
@@ -90,6 +90,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// (the synchronous asset accessor is gone since iOS 16) so call sites stay synchronous.
     var audibleGroup: AVMediaSelectionGroup?
     var legibleGroup: AVMediaSelectionGroup?
+    var backgroundAudio = false
+    /// Puts the title and artwork of the latest load in the system's media controls.
+    var showControls: () -> Void = {}
     lazy var nowPlaying: NowPlayingController = {
         let controller = NowPlayingController(emitEvent: { [weak self] name in self?.emitWindowEvent(name) })
         controller.seekPlayer = { [weak self] player, seconds, done in self?.seekPlayer(player, to: seconds, then: done) }
@@ -252,7 +255,9 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             // `.automatic` rather than `.pauses`: an explicit pause-on-background policy
             // is not documented as exempting auto-PiP from inline.
             player.audiovisualBackgroundPlaybackPolicy = backgroundAudio ? .continuesIfPossible : .automatic
-            if backgroundAudio {
+            self.backgroundAudio = backgroundAudio
+            self.showControls = { [weak self] in
+                guard let self = self, let player = self.player else { return }
                 self.nowPlaying.activate(
                     player: player,
                     title: title,
@@ -261,11 +266,22 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
                     headers: headers,
                     streamHost: url.host
                 )
-            } else {
-                self.nowPlaying.deactivate(releaseSession: false)
             }
+            if self.nowPlaying.active { self.showControls() }
+            self.syncControls()
 
             call.resolve()
+        }
+    }
+
+    /// The controls are up while playback outlives the screen: `backgroundAudio`, or the video on a receiver.
+    func syncControls() {
+        guard let player = player else { return }
+        if backgroundAudio || player.isExternalPlaybackActive {
+            if !nowPlaying.active { showControls() }
+        } else if let item = player.currentItem, item.status != .unknown {
+            // A swapped-in item reaches the receiver before it is ready: only a ready one tells the video is back.
+            nowPlaying.deactivate(releaseSession: false)
         }
     }
 
@@ -307,18 +323,12 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     func ensureAudioSessionActive() {
+        // WebKit's GPU process records for the mic in its own PlayAndRecord session: ours must stay a mixable
+        // playback one, as a second recording or non-mixable session is interrupted by it.
         let session = AVAudioSession.sharedInstance()
-        do {
-            // WebKit's GPU process records for the mic in its own PlayAndRecord session: ours must stay a mixable
-            // playback one, as a second recording or non-mixable session is interrupted by it.
-            let options: AVAudioSession.CategoryOptions = voiceActive ? [.mixWithOthers, .allowAirPlay, .allowBluetoothA2DP] : [.allowAirPlay, .allowBluetoothA2DP]
-            if session.category != .playback || session.categoryOptions != options {
-                try session.setCategory(.playback, mode: voiceActive ? .default : .moviePlayback, options: options)
-            }
-            try session.setActive(true)
-        } catch {
-            // Best effort: degraded audio beats a hard load failure.
-        }
+        if voiceActive { return session.activatePlayback(mode: .default, mixing: true) }
+        // Without the long-form policy iOS drops the AirPlay receiver when a new item starts on it.
+        session.activatePlayback(mode: .moviePlayback, policy: .longFormVideo)
     }
 
     @objc func setVoiceActive(_ call: CAPPluginCall) {
@@ -328,8 +338,11 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             // A repeat would re-activate the session and interrupt WebKit's mic capture.
             guard active != self.voiceActive else { call.resolve(); return }
             self.voiceActive = active
-            guard self.player != nil else { call.resolve(); return }
-            self.ensureAudioSessionActive()
+            if self.player != nil {
+                self.ensureAudioSessionActive()
+            } else {
+                (self.bridge?.plugin(withName: "AudioPlayer") as? AudioPlayerPlugin)?.voiceChanged()
+            }
             call.resolve()
         }
     }
@@ -369,12 +382,8 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         let asset = AVURLAsset(url: url, options: assetOptions)
         if #available(iOS 18.0, *) { asset.resourceLoader.sendsCommonMediaClientDataAsHTTPHeaders = true }
-        // Preload `playable`/`tracks`/`duration` so `.readyToPlay` fires
-        // without a second round-trip after the asset header arrives.
-        let item = AVPlayerItem(
-            asset: asset,
-            automaticallyLoadedAssetKeys: ["playable", "tracks", "duration"]
-        )
+        // No `automaticallyLoadedAssetKeys`: preloading `tracks` fails the item (-11800) when its video moves to AirPlay.
+        let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
         return item
     }
@@ -401,7 +410,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let player = AVPlayer(playerItem: item)
         player.automaticallyWaitsToMinimizeStalling = true
-        defer { syncExternalPlaybackForMute() }
         // A mirrored screen hands the video to the receiver full screen
         // instead of mirroring the app UI around it.
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -729,7 +737,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self = self else { return }
             self.muteRanges = ranges
             self.installMuteBoundaries()
-            self.syncExternalPlaybackForMute()
             call.resolve()
         }
     }
@@ -767,21 +774,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         if let obs = muteBoundaryObserver {
             player?.removeTimeObserver(obs)
             muteBoundaryObserver = nil
-        }
-    }
-
-    /// `isMuted` may not reach an AirPlay video receiver, so the video stays on
-    /// the phone while ranges exist; the previous setting returns once cleared.
-    func syncExternalPlaybackForMute() {
-        guard let player = player else { return }
-        if muteRanges.isEmpty {
-            if let prev = externalPlaybackBeforeMute {
-                player.allowsExternalPlayback = prev
-                externalPlaybackBeforeMute = nil
-            }
-        } else if externalPlaybackBeforeMute == nil {
-            externalPlaybackBeforeMute = player.allowsExternalPlayback
-            player.allowsExternalPlayback = false
         }
     }
 

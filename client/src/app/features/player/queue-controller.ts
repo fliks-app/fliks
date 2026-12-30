@@ -266,12 +266,18 @@ export class QueueController {
       if (backdrop) this.host.setBackdropUrl(backdrop);
       // replaceUrl + markAsBackNavigation keep both histories clear of the old
       // item so Back never reopens the player. Route reuse → no remount.
-      this.navbar.markAsBackNavigation();
-      void this.router.navigate(['/watch', mediaFileId], {
-        queryParams: qp,
-        replaceUrl: true,
-      });
+      // Off its page the player leaves the URL to the page on screen.
+      if (!this.session.offPage()) {
+        this.navbar.markAsBackNavigation();
+        void this.router.navigate(['/watch', mediaFileId], { queryParams: qp, replaceUrl: true });
+      }
       return this.host.reloadForEpisode(mediaFileId, item.mediaId, item.episodeId);
+    }
+
+    // Off its page the player's route opens anew, and Back returns to the page it covers.
+    if (this.session.offPage()) {
+      void this.router.navigate(['/watch', mediaFileId], { queryParams: qp });
+      return true;
     }
 
     // Local copy / Cast fallback: detour through `/` to force a remount, as the router would reuse the component.

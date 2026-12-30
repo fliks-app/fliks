@@ -19,6 +19,7 @@ export interface LocalOutputHost {
   seekTo(time: number): void;
   pausePlayback(): Promise<void>;
   playLocal(): void;
+  togglePlay(): void;
   position(): number;
   snapshot(): PlaybackSnapshot | null;
   spriteUrl: Signal<string | null>;
@@ -122,7 +123,7 @@ export class LocalPlaybackOutput implements LocalOutput {
   seek = (time: number) => this.host.seekTo(time);
   play = () => this.host.playLocal();
   pause = () => this.host.pausePlayback();
-  togglePlayPause = () => (this.uiPaused() ? this.play() : void this.pause());
+  togglePlayPause = () => this.host.togglePlay();
   setVolume = (level: number) => {
     const engine = this.host.engine();
     if (engine) engine.volume = level;
