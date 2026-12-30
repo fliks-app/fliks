@@ -446,6 +446,40 @@ async fn a_hand_request_cleared_from_the_list_still_keeps_the_file(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_cleared_line_is_hidden_but_still_under_retention(pool: PgPool) {
+    let w = world(pool).await;
+    let rule = keep_last(&w, w.uid, 1).await;
+    let (_, admin) = viewer(&w.c, "admin", true).await;
+    let mut ids = vec![];
+    for from in [1, 40] {
+        let (id, dir) = over(&w, from, "Show", 1).await;
+        published(&dir);
+        sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'rule', "ruleId" = $2 WHERE "recordingId" = $1"#)
+            .bind(id)
+            .bind(rule)
+            .execute(&w.c.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    import::import_row(&w.c.st, ids[0], false).await.unwrap();
+    let url = format!("/api/livetv/recordings/{}", ids[0]);
+    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(w.row(ids[0]).await.media_file_id.is_some());
+    let (_, v) = call(&w.c.app, "GET", "/api/livetv/recordings", &admin, None).await;
+    let listed: Vec<_> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["id"])
+        .collect();
+    assert_eq!(listed, [ids[1]]);
+    import::import_row(&w.c.st, ids[1], false).await.unwrap();
+    assert_eq!(files(&w).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_file_already_gone_takes_no_place_in_keep_last(pool: PgPool) {
     let w = world(pool).await;
     let rule = keep_last(&w, w.uid, 2).await;

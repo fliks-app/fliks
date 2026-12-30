@@ -132,6 +132,15 @@ pub async fn library_for(
     .await
 }
 
+/// Why a row has no library to land in.
+fn no_library_reason(restricted: bool) -> &'static str {
+    if restricted {
+        "restricted"
+    } else {
+        "no_library"
+    }
+}
+
 pub async fn restricted_groups(db: &PgPool) -> sqlx::Result<HashSet<String>> {
     let raw = settings::text(db, RESTRICTED_KEY).await?;
     Ok(read_group_set(raw.as_deref())
@@ -269,14 +278,12 @@ pub async fn notify(st: &AppState, id: i32, completed: bool) -> sqlx::Result<()>
     } else {
         "livetv.recording_failed"
     };
-    let payload = serde_json::json!({
+    let payload = crate::notifications::payload!({
         "title": row.title,
         "subtitle": row.subtitle,
         "channelName": row.channel_name,
         "reason": row.reason,
     });
-    if let serde_json::Value::Object(payload) = payload {
-        crate::notifications::dispatch(&st.db, event, payload);
-    }
+    crate::notifications::dispatch(&st.db, event, payload);
     Ok(())
 }

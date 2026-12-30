@@ -1,7 +1,10 @@
 //! What gets recorded (`livetv-recordings.md`): rows against the guide, the rules, who may keep asking.
 //! Every entry point that writes holds `Shared::edit`.
-use super::{Recording, changed, is_restricted, library_for, owner, poke, restricted_groups};
+use super::{
+    Owner, Recording, changed, is_restricted, library_for, owner, poke, restricted_groups,
+};
 use crate::{
+    http::json::iso_ms,
     livetv::{
         channels::Visible,
         guide_reads::{ranked, shifted},
@@ -10,7 +13,8 @@ use crate::{
     state::AppState,
 };
 use chrono::{DateTime, Duration, Utc};
-use fliks_domain::livetv::recording::{self, Entry, episode_key, series_key};
+use fliks_domain::livetv::recording::{self, Entry, SLIDE, episode_key, series_key};
+use serde::Serialize;
 use sqlx::{FromRow, PgConnection, PgPool};
 use std::collections::{HashMap, HashSet};
 
@@ -27,16 +31,20 @@ pub struct Channel {
     pub guide_shift_minutes: i32,
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
 #[sqlx(rename_all = "camelCase")]
 pub struct Rule {
     pub id: i32,
+    #[serde(with = "iso_ms")]
     pub created_at: DateTime<Utc>,
+    #[serde(with = "iso_ms")]
     pub updated_at: DateTime<Utc>,
     pub user_id: i32,
     pub any_channel: bool,
     pub channel_id: Option<i32>,
     pub title: String,
+    #[serde(skip)]
     pub series_key: String,
     pub media_type: String,
     pub new_only: bool,
@@ -78,11 +86,18 @@ pub async fn guide_of(
             .max()
             .unwrap_or(0),
     ));
-    let rows = ranked(db, &ids, from - reach, to + reach).await?;
+    let mut rows: HashMap<String, Vec<Program>> = HashMap::new();
+    for p in ranked(db, &ids, from - reach, to + reach).await? {
+        rows.entry(p.guide_channel_id.clone()).or_default().push(p);
+    }
     Ok(channels
         .iter()
         .map(|c| {
-            let mine = shifted(&rows, c.guide_channel_id.as_deref(), c.guide_shift_minutes)
+            let guide = c.guide_channel_id.as_deref();
+            let rows = guide
+                .and_then(|g| rows.get(g))
+                .map_or(&[][..], Vec::as_slice);
+            let mine = shifted(rows, guide, c.guide_shift_minutes)
                 .into_iter()
                 .filter(|p| p.starts_at < to && p.ends_at > from)
                 .collect();
@@ -103,7 +118,8 @@ pub fn keys_of(p: &Program) -> (String, Option<String>) {
     )
 }
 
-/// The row of an airing, or the active one already there with the longer padding; `true` when new.
+/// The row of an airing, or the active one already there with the longer padding:
+/// its id, `true` when new, and the library it lands in.
 pub async fn upsert(
     c: &mut PgConnection,
     ch: &Channel,
@@ -112,7 +128,7 @@ pub async fn upsert(
     pads: (i32, i32),
     restricted: bool,
     library: i32,
-) -> sqlx::Result<(i32, bool)> {
+) -> sqlx::Result<(i32, bool, Option<i32>)> {
     let (series, episode) = keys_of(p);
     sqlx::query_as(
         r#"INSERT INTO livetv_recordings ("channelId", "channelName", "groupName", "guideChannelId", title, subtitle,
@@ -122,7 +138,7 @@ pub async fn upsert(
            ON CONFLICT ("channelId", "startsAt") WHERE state IN ('scheduled', 'recording') DO UPDATE SET
              "padBefore" = GREATEST(livetv_recordings."padBefore", EXCLUDED."padBefore"),
              "padAfter" = GREATEST(livetv_recordings."padAfter", EXCLUDED."padAfter")
-           RETURNING id, (xmax = 0)"#,
+           RETURNING id, (xmax = 0), "libraryId""#,
     )
     .bind(ch.id)
     .bind(&ch.name)
@@ -202,39 +218,52 @@ async fn on_disk(db: &PgPool, p: &Program, libraries: &[i32]) -> sqlx::Result<bo
     .await
 }
 
-/// Every channel the owner sees, and those of them the rule reads.
-async fn rule_channels(
-    db: &PgPool,
-    rule: &Rule,
-    denied: &[String],
-) -> sqlx::Result<(Vec<i32>, Vec<Channel>)> {
-    let visible = Visible::new(rule.user_id, denied);
-    let ids: Vec<i32> = visible
+/// What a rule reads: its owner, every channel they see and those of them it looks at.
+struct Scope {
+    owner: Owner,
+    seen: Vec<i32>,
+    channels: Vec<Channel>,
+}
+
+/// `None` when its owner may record nothing.
+async fn scope(db: &PgPool, rule: &Rule) -> sqlx::Result<Option<Scope>> {
+    let Some(owner) = owner(db, rule.user_id).await? else {
+        return Ok(None);
+    };
+    let visible = Visible::new(rule.user_id, &owner.denied);
+    let seen: Vec<i32> = visible
         .list(db, None)
         .await?
         .0
         .iter()
         .map(|c| c.id)
         .collect();
-    let seen = ids.clone();
     let ids: Vec<i32> = match rule.channel_id {
-        _ if rule.any_channel => ids,
-        Some(id) => ids.into_iter().filter(|i| *i == id).collect(),
+        _ if rule.any_channel => seen.clone(),
+        Some(id) => seen.iter().copied().filter(|i| *i == id).collect(),
         None => vec![],
     };
-    let mut found = channels(db, &ids).await?;
+    let mut channels = channels(db, &ids).await?;
     // The order the owner lists them in, so a repeat airs on their first one.
-    found.sort_by_key(|c| ids.iter().position(|i| *i == c.id));
-    Ok((seen, found))
+    channels.sort_by_key(|c| ids.iter().position(|i| *i == c.id));
+    Ok(Some(Scope {
+        owner,
+        seen,
+        channels,
+    }))
 }
 
-async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
-    let Some(who) = owner(&st.db, rule.user_id).await? else {
-        return Ok(false);
-    };
-    let (seen, channels) = rule_channels(&st.db, rule, &who.denied).await?;
-    let now = Utc::now();
-    let guide = guide_of(&st.db, &channels, now, now + AHEAD).await?;
+async fn expand_rule(
+    st: &AppState,
+    rule: &Rule,
+    scope: &Scope,
+    guide: &HashMap<i32, Vec<Program>>,
+) -> sqlx::Result<bool> {
+    let Scope {
+        owner: who,
+        seen,
+        channels,
+    } = scope;
     let mut airings: Vec<(&Channel, &Program)> = channels
         .iter()
         .flat_map(|c| guide.get(&c.id).into_iter().flatten().map(move |p| (c, p)))
@@ -267,7 +296,7 @@ async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
         .bind(series)
         .bind(episode)
         .bind(p.starts_at)
-        .bind(&seen)
+        .bind(seen)
         .bind(&who.libraries)
         .bind(rule.user_id)
         .bind(ch.id)
@@ -280,18 +309,10 @@ async fn expand_rule(st: &AppState, rule: &Rule) -> sqlx::Result<bool> {
             None if on_disk(&st.db, p, &who.libraries).await? => continue,
             None => {
                 let pads = (rule.pad_before, rule.pad_after);
-                let (id, new) =
+                let (id, new, joined) =
                     upsert(&mut tx, ch, p, &rule.media_type, pads, closed, library).await?;
-                if !new {
-                    let joined: Option<i32> = sqlx::query_scalar(
-                        r#"SELECT "libraryId" FROM livetv_recordings WHERE id = $1"#,
-                    )
-                    .bind(id)
-                    .fetch_one(&mut *tx)
-                    .await?;
-                    if !joined.is_some_and(|l| who.libraries.contains(&l)) {
-                        continue;
-                    }
+                if !new && !joined.is_some_and(|l| who.libraries.contains(&l)) {
+                    continue;
                 }
                 id
             }
@@ -321,9 +342,24 @@ pub async fn expand(st: &AppState, only: Option<i32>) -> sqlx::Result<bool> {
     .bind(only)
     .fetch_all(&st.db)
     .await?;
-    let mut any = false;
+    let mut scoped = vec![];
     for rule in &rules {
-        match expand_rule(st, rule).await {
+        match scope(&st.db, rule).await {
+            Ok(s) => scoped.extend(s.map(|s| (rule, s))),
+            Err(e) => tracing::warn!("recording rule #{} not expanded: {e}", rule.id),
+        }
+    }
+    let read: HashMap<i32, &Channel> = scoped
+        .iter()
+        .flat_map(|(_, s)| &s.channels)
+        .map(|c| (c.id, c))
+        .collect();
+    let read: Vec<Channel> = read.into_values().cloned().collect();
+    let now = Utc::now();
+    let guide = guide_of(&st.db, &read, now, now + AHEAD).await?;
+    let mut any = false;
+    for (rule, scope) in scoped {
+        match expand_rule(st, rule, &scope, &guide).await {
             Ok(added) => any |= added,
             Err(e) => tracing::warn!("recording rule #{} not expanded: {e}", rule.id),
         }
@@ -331,11 +367,12 @@ pub async fn expand(st: &AppState, only: Option<i32>) -> sqlx::Result<bool> {
     Ok(any)
 }
 
-fn entry<'a>(p: &'a Program, key: &'a Option<String>) -> Entry<'a> {
+fn entry<'a>(p: &'a Program, (series, episode): &'a (String, Option<String>)) -> Entry<'a> {
     Entry {
         starts: p.starts_at,
         title: &p.title,
-        episode_key: key.as_deref(),
+        series_key: series,
+        episode_key: episode.as_deref(),
     }
 }
 
@@ -413,8 +450,7 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
     let last = rows.iter().map(|r| r.ends_at).max().unwrap_or(first);
     let ids: Vec<i32> = rows.iter().filter_map(|r| r.channel_id).collect();
     let channels = channels(&st.db, &ids).await?;
-    let slide = Duration::hours(3);
-    let guide = guide_of(&st.db, &channels, first - slide, last + slide).await?;
+    let guide = guide_of(&st.db, &channels, first - SLIDE, last + SLIDE).await?;
     let by_hand: HashSet<i32> = sqlx::query_scalar(
         r#"SELECT "recordingId" FROM livetv_recording_requests WHERE kind = 'hand' AND NOT "left""#,
     )
@@ -451,7 +487,7 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
                         || (p.starts_at < row.ends_at && p.ends_at > row.starts_at)
                 })
                 .collect();
-            let keys: Vec<Option<String>> = programmes.iter().map(|p| keys_of(p).1).collect();
+            let keys: Vec<_> = programmes.iter().map(|p| keys_of(p)).collect();
             let entries: Vec<Entry> = programmes
                 .iter()
                 .zip(&keys)
@@ -471,6 +507,7 @@ async fn reconcile(st: &AppState) -> sqlx::Result<bool> {
             let me = Entry {
                 starts: row.starts_at,
                 title: &row.title,
+                series_key: &row.series_key,
                 episode_key: row.episode_key.as_deref(),
             };
             if let Some(i) = recording::find(me, &entries, &taken) {

@@ -9,23 +9,18 @@ use crate::{
     http::{
         AppError,
         auth::{Authed, SessionAuthed},
-        json::iso_ms,
         validate::{PathParams, ValidJson, int_param},
     },
     libraries::accessible_library_ids,
     livetv::{
         channels::not_found as channel_not_found,
-        dto::{Body, Opt, Query as Q},
+        dto::{Body, Opt},
         model::Program,
         session::find_playable,
     },
     state::AppState,
 };
-use axum::{
-    Json,
-    extract::{Query, State},
-    http::StatusCode,
-};
+use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Duration, Utc};
 use fliks_domain::{
     acl::{Action, Subject},
@@ -39,14 +34,6 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use std::collections::{HashMap, HashSet};
 
-const STATES: [&str; 6] = [
-    "scheduled",
-    "recording",
-    "importing",
-    "done",
-    "failed",
-    "cancelled",
-];
 const KINDS: [&str; 2] = ["movie", "series"];
 
 struct Who {
@@ -74,9 +61,8 @@ fn conflict(message: &str) -> AppError {
 #[sqlx(rename_all = "camelCase")]
 struct Request {
     recording_id: i32,
-    user_id: Option<i32>,
+    user_id: i32,
     rule_id: Option<i32>,
-    left: bool,
 }
 
 /// What the caller is to a row.
@@ -90,24 +76,25 @@ struct Stake {
 
 async fn stakes(st: &AppState, w: &Who, ids: &[i32]) -> sqlx::Result<HashMap<i32, Stake>> {
     let requests: Vec<Request> = sqlx::query_as(
-        r#"SELECT "recordingId", "userId", "ruleId", "left" FROM livetv_recording_requests
-           WHERE "recordingId" = ANY($1)"#,
+        r#"SELECT "recordingId", "userId", "ruleId" FROM livetv_recording_requests
+           WHERE "recordingId" = ANY($1) AND "userId" IS NOT NULL AND NOT "left""#,
     )
     .bind(ids)
     .fetch_all(&st.db)
     .await?;
+    let mut asking: HashMap<i32, Vec<Request>> = HashMap::new();
+    for r in requests {
+        asking.entry(r.recording_id).or_default().push(r);
+    }
     Ok(ids
         .iter()
         .map(|&id| {
-            let asking = || {
-                requests
-                    .iter()
-                    .filter(move |r| r.recording_id == id && !r.left && r.user_id.is_some())
-            };
-            let mine = asking().any(|r| r.user_id == Some(w.id));
-            let alone = mine && asking().all(|r| r.user_id == Some(w.id));
-            let rule = asking()
-                .filter(|r| r.user_id == Some(w.id))
+            let asking = asking.get(&id).map_or(&[][..], Vec::as_slice);
+            let mine = asking.iter().any(|r| r.user_id == w.id);
+            let alone = mine && asking.iter().all(|r| r.user_id == w.id);
+            let rule = asking
+                .iter()
+                .filter(|r| r.user_id == w.id)
                 .find_map(|r| r.rule_id);
             let stake = Stake {
                 mine,
@@ -146,16 +133,31 @@ async fn views(st: &AppState, w: &Who, rows: &[Recording]) -> Result<Vec<Value>,
     let slots = drive::planned(st, &active).await?;
     let ids: Vec<i32> = rows.iter().chain(&active).map(|r| r.id).collect();
     let stakes = stakes(st, w, &ids).await?;
-    Ok(render(w, rows.iter(), &active, &slots, &stakes))
+    let failed: Vec<(i32, Option<String>)> = rows
+        .iter()
+        .filter(|r| r.state == "failed")
+        .map(|r| (r.id, r.staging_dir.clone()))
+        .collect();
+    let kept: HashSet<i32> = tokio::task::spawn_blocking(move || {
+        let kept = failed
+            .into_iter()
+            .filter(|(_, dir)| drive::has_parts(dir.as_deref()));
+        kept.map(|(id, _)| id).collect()
+    })
+    .await
+    .unwrap_or_default();
+    Ok(render(w, rows.iter(), &active, &slots, &stakes, &kept))
 }
 
-/// `views` from what is already read: `active` is every planned row, `stakes` covers it and `rows`.
+/// `views` from what is already read: `active` is every planned row, `stakes` covers it and `rows`,
+/// `kept` is the failed rows that still have parts.
 fn render<'a>(
     w: &Who,
     rows: impl Iterator<Item = &'a Recording>,
     active: &[Recording],
     slots: &HashMap<i32, Slot>,
     stakes: &HashMap<i32, Stake>,
+    kept: &HashSet<i32>,
 ) -> Vec<Value> {
     let stake = |id: i32| stakes.get(&id).copied().unwrap_or_default();
     rows.filter(|r| w.admin || stake(r.id).mine)
@@ -183,7 +185,7 @@ fn render<'a>(
                 edit: row.active() && s.sole,
                 stop: row.state == "recording" && s.sole,
                 delete: row.state != "importing" && (s.mine || w.admin) && (!failed || s.sole),
-                retry: failed && s.sole && drive::has_parts(row.staging_dir.as_deref()),
+                retry: failed && s.sole && kept.contains(&row.id),
             };
             let view = View {
                 row,
@@ -221,42 +223,14 @@ fn everyone(stake: Stake) -> Result<(), AppError> {
 }
 
 #[utoipa::path(get, path = "/api/livetv/recordings", responses((status = 200)))]
-pub async fn list(
-    State(st): State<AppState>,
-    a: Authed,
-    Query(raw): Query<Vec<(String, String)>>,
-) -> Result<Json<Value>, AppError> {
+pub async fn list(State(st): State<AppState>, a: Authed) -> Result<Json<Value>, AppError> {
     let w = who(&a)?;
-    let q = Q(&raw);
-    let mut errors = q.known(&["from", "to", "state"]);
-    let mut date = |key: &str| {
-        let raw = q.get(key)?;
-        let d = DateTime::parse_from_rfc3339(raw).map(|d| d.to_utc()).ok();
-        if d.is_none() {
-            errors.push(format!("{key} must be a valid ISO 8601 date string"));
-        }
-        d
-    };
-    let (from, to) = (date("from"), date("to"));
-    let state = q.get("state");
-    if state.is_some_and(|s| !STATES.contains(&s)) {
-        errors.push(format!(
-            "state must be one of the following values: {}",
-            STATES.join(", ")
-        ));
-    }
-    if !errors.is_empty() {
-        return Err(AppError::bad_request(errors));
-    }
+    // A cancelled row or a cleared line is only there for the rules and retention.
     let rows: Vec<Recording> = sqlx::query_as(
-        r#"SELECT * FROM livetv_recordings
-           WHERE ($1::timestamptz IS NULL OR "endsAt" > $1) AND ($2::timestamptz IS NULL OR "startsAt" < $2)
-             AND ($3::text IS NULL OR state = $3)
+        r#"SELECT * FROM livetv_recordings r WHERE state <> 'cancelled' AND EXISTS
+             (SELECT 1 FROM livetv_recording_requests q WHERE q."recordingId" = r.id AND NOT q."left")
            ORDER BY "startsAt", id"#,
     )
-    .bind(from)
-    .bind(to)
-    .bind(state)
     .fetch_all(&st.db)
     .await?;
     Ok(Json(json!({"items": views(&st, &w, &rows).await?})))
@@ -382,15 +356,10 @@ pub async fn create(
     let pads = (before.unwrap_or(defaults.0), after.unwrap_or(defaults.1));
     let edit = st.livetv.recordings.edit.lock().await;
     let mut tx = st.db.begin().await?;
-    let (id, new) =
+    let (id, new, joined) =
         schedule::upsert(&mut tx, &ch, &programme, &kind, pads, restricted, library).await?;
+    // Joining: what the row lands in must be open to the caller too.
     if !new {
-        // Joining: what the row lands in must be open to the caller too.
-        let joined: Option<i32> =
-            sqlx::query_scalar(r#"SELECT "libraryId" FROM livetv_recordings WHERE id = $1"#)
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
         let open = accessible_library_ids(&st.db, &a).await?;
         if !joined.is_some_and(|l| open.contains(&l)) {
             return Err(AppError::coded(
@@ -508,40 +477,38 @@ pub async fn remove(
         "importing" => return Err(conflict("Being imported")),
         // Leaving; an administrator who did not ask for it cancels it for everyone.
         "scheduled" | "recording" => leave(&st, row.id, stake.mine.then_some(w.id)).await?,
-        state => {
-            if state == "failed" {
-                everyone(stake)?;
+        "failed" => {
+            everyone(stake)?;
+            // The row first: a Retry since it was read keeps its parts.
+            let gone =
+                sqlx::query("DELETE FROM livetv_recordings WHERE id = $1 AND state = 'failed'")
+                    .bind(row.id)
+                    .execute(&st.db)
+                    .await?;
+            if gone.rows_affected() == 0 {
+                return Err(conflict("Being imported"));
             }
-            if !stake.sole {
-                // Asked by hand stays (rule D19): clearing the line never gives the file up.
-                sqlx::query(
-                    r#"UPDATE livetv_recording_requests SET kind = 'keep'
-                       WHERE "recordingId" = $1 AND "userId" = $2 AND kind = 'hand'"#,
-                )
-                .bind(row.id)
-                .bind(w.id)
-                .execute(&st.db)
-                .await?;
-                leave(&st, row.id, Some(w.id)).await?;
-            } else {
-                // The row first: a Retry since it was read keeps its parts.
-                let gone =
-                    sqlx::query("DELETE FROM livetv_recordings WHERE id = $1 AND state = $2")
-                        .bind(row.id)
-                        .bind(state)
-                        .execute(&st.db)
-                        .await?;
-                if gone.rows_affected() == 0 {
-                    return Err(conflict("Being imported"));
+            if let Some(dir) = row.staging_dir.as_deref() {
+                // The engine may still be closing it.
+                if let Err(e) = st.engine.delete_live_recording(&row.id.to_string()).await {
+                    tracing::debug!("recording #{} not stopped: {e}", row.id);
                 }
-                if let Some(dir) = row.staging_dir.as_deref() {
-                    // The engine may still be closing a cancelled one.
-                    if let Err(e) = st.engine.delete_live_recording(&row.id.to_string()).await {
-                        tracing::debug!("recording #{} not stopped: {e}", row.id);
-                    }
-                    drive::remove_dir(dir).await;
-                }
+                drive::remove_dir(dir).await;
             }
+        }
+        // Only hidden: the rules still know the episode and retention its file.
+        _ => {
+            let user = (!stake.sole).then_some(w.id);
+            // Asked by hand stays (rule D19): clearing the line never gives the file up.
+            sqlx::query(
+                r#"UPDATE livetv_recording_requests SET kind = 'keep'
+                   WHERE "recordingId" = $1 AND ($2::int IS NULL OR "userId" = $2) AND kind = 'hand'"#,
+            )
+            .bind(row.id)
+            .bind(user)
+            .execute(&st.db)
+            .await?;
+            leave(&st, row.id, user).await?;
         }
     }
     changed(&st);
@@ -552,24 +519,10 @@ pub async fn remove(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct RuleView {
-    id: i32,
-    #[serde(with = "iso_ms")]
-    created_at: DateTime<Utc>,
-    #[serde(with = "iso_ms")]
-    updated_at: DateTime<Utc>,
-    user_id: i32,
-    any_channel: bool,
-    channel_id: Option<i32>,
+struct RuleView<'a> {
+    #[serde(flatten)]
+    rule: &'a Rule,
     channel_name: Option<String>,
-    title: String,
-    media_type: String,
-    new_only: bool,
-    pad_before: i32,
-    pad_after: i32,
-    keep_last: Option<i32>,
-    delete_watched: bool,
-    enabled: bool,
     mine: bool,
     upcoming: Vec<Value>,
 }
@@ -593,27 +546,14 @@ async fn rule_views(st: &AppState, w: &Who, rules: Vec<Rule>) -> Result<Vec<Valu
     let mut out = vec![];
     for r in rules {
         let rows = active.iter().filter(|x| asked.contains(&(r.id, x.id)));
-        let upcoming = render(w, rows, &active, &slots, &stakes);
+        let upcoming = render(w, rows, &active, &slots, &stakes, &HashSet::new());
         let channel_name = r
             .channel_id
             .and_then(|id| channels.iter().find(|c| c.id == id))
             .map(|c| c.name.clone());
         let view = RuleView {
-            id: r.id,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            user_id: r.user_id,
-            any_channel: r.any_channel,
-            channel_id: r.channel_id,
+            rule: &r,
             channel_name,
-            title: r.title,
-            media_type: r.media_type,
-            new_only: r.new_only,
-            pad_before: r.pad_before,
-            pad_after: r.pad_after,
-            keep_last: r.keep_last,
-            delete_watched: r.delete_watched,
-            enabled: r.enabled,
             mine: r.user_id == w.id,
             upcoming,
         };

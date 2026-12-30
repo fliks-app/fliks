@@ -1,9 +1,11 @@
 //! A finished recording's parts become library files (`livetv-recordings.md`, rules D13 to D16).
 //! Every step is safe to repeat.
 use super::{
-    Recording, changed, is_restricted, library_for, notify, owner, restricted_groups, retention,
+    Recording, changed, is_restricted, library_for, no_library_reason, notify, owner,
+    restricted_groups, retention,
 };
 use crate::{
+    atomic_file::write_atomic,
     engine::EngineError,
     ingest::disk::recorded::{self, Episode},
     state::AppState,
@@ -140,11 +142,7 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
     for file in ready {
         link(st, id, &dir, library, restricted, &file.path, last).await?;
         for gone in file.then_remove {
-            if let Err(e) = tokio::fs::remove_file(&gone).await
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(TaskError::Failed(format!("{}: {e}", gone.display())));
-            }
+            remove_if_there(&gone).await?;
         }
     }
     // The directory goes with `done`: nothing unaccounted for may be in it.
@@ -154,12 +152,7 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
         .find(|(_, name)| !found.empty.contains(name))
     {
         // A Retry probes what is left again; every output of the old groups is gone by now.
-        let file = dir.join(GROUPS);
-        if let Err(e) = tokio::fs::remove_file(&file).await
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(io(&file, e));
-        }
+        remove_if_there(&dir.join(GROUPS)).await?;
         return Err(TaskError::Failed(format!("{name}: not imported")));
     }
     if linked == 0
@@ -176,6 +169,13 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
     .execute(&st.db)
     .await?;
     if done.rows_affected() > 0 {
+        // From here `left` means a cleared line, which retention still counts.
+        sqlx::query(
+            r#"DELETE FROM livetv_recording_requests WHERE "recordingId" = $1 AND "left" AND kind <> 'keep'"#,
+        )
+        .bind(id)
+        .execute(&st.db)
+        .await?;
         changed(st);
         notify(st, id, true).await?;
         retention::run(st).await;
@@ -208,12 +208,7 @@ async fn target(st: &AppState, row: &Recording) -> Result<Option<(i32, bool)>, T
         .await?;
     }
     if library.is_none() {
-        let reason = if restricted {
-            "restricted"
-        } else {
-            "no_library"
-        };
-        fail(st, row.id, Some(reason)).await?;
+        fail(st, row.id, Some(no_library_reason(restricted))).await?;
     }
     Ok(library.map(|l| (l, restricted)))
 }
@@ -225,6 +220,13 @@ fn io(path: &Path, e: std::io::Error) -> TaskError {
 /// `false` only when the file is missing: an unreadable one is tried again.
 fn there(path: &Path) -> Result<bool, TaskError> {
     path.try_exists().map_err(|e| io(path, e))
+}
+
+async fn remove_if_there(path: &Path) -> Result<(), TaskError> {
+    match tokio::fs::remove_file(path).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(path, e)),
+        _ => Ok(()),
+    }
 }
 
 /// The parts on disk, in order.
@@ -314,14 +316,8 @@ async fn groups(st: &AppState, dir: &Path, give_up: bool) -> Result<Groups, Task
         last = Some(streams);
     }
     if !out.groups.is_empty() {
-        let tmp = dir.join(format!("{GROUPS}.tmp"));
         let text = serde_json::to_vec(&out).map_err(|e| TaskError::Failed(e.to_string()))?;
-        tokio::fs::write(&tmp, text)
-            .await
-            .map_err(|e| io(&tmp, e))?;
-        tokio::fs::rename(&tmp, &file)
-            .await
-            .map_err(|e| io(&file, e))?;
+        write_atomic(&file, &text).await.map_err(|e| io(&file, e))?;
     }
     Ok(out)
 }
@@ -372,11 +368,7 @@ async fn publish(
     let output = dir.join(format!("group-{number}.mkv"));
     if left.is_empty() {
         // Already linked: a regrouped Retry would take a leftover for a later part's output.
-        if let Err(e) = tokio::fs::remove_file(&output).await
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(io(&output, e));
-        }
+        remove_if_there(&output).await?;
         return Ok(vec![]);
     }
     let seconds = group.iter().map(|p| p.seconds).sum();
