@@ -197,7 +197,7 @@ import UIKit
         applyMetadata(to: item)
         player.replaceCurrentItem(with: item)
         let target = edlStart(position, duration: edlDuration(item))
-        place(player, at: target, exact: target != position)
+        place(item, at: target, exact: target != position)
         attachItemObservers(item)
         armEdl()
         applyPreferredSubtitle(to: item, player: player)
@@ -321,29 +321,35 @@ import UIKit
     private var launchTracks: LaunchTracks?
     /// The handoff's audio pick applies to the first item only: a reload keeps what the viewer chose since.
     private var launchAudioApplied = false
-    /// Until it lands, a skip on the remote would start from 0 and replace it.
-    private(set) var initialSeekPending = false {
+    /// Where an item just opened starts, until it is ready there: a skip on the remote before that would start from 0.
+    private var placing: (item: AVPlayerItem, seconds: Double, exact: Bool)? {
         didSet { playerViewController?.requiresLinearPlayback = initialSeekPending }
     }
-    private var placement = 0
+    var initialSeekPending: Bool { placing != nil }
 
-    /// The seek that puts an item just opened where it starts.
-    private func place(_ player: AVPlayer, at seconds: Double, exact: Bool) {
-        placement += 1
-        let mine = placement
-        initialSeekPending = true
-        let landed: (Bool) -> Void = { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.placement == mine else { return }
-                self.initialSeekPending = false
-                self.prerollIfOpenedPaused()
-            }
+    private func place(_ item: AVPlayerItem, at seconds: Double, exact: Bool) {
+        placing = (item, seconds, exact)
+        seekToPlace {}
+    }
+
+    private func seekToPlace(then landed: @escaping @MainActor () -> Void) {
+        guard let placing, let player else { return }
+        let tolerance = placing.exact ? CMTime.zero : .positiveInfinity
+        player.seek(to: Self.seekTime(placing.seconds), toleranceBefore: tolerance, toleranceAfter: tolerance) { _ in
+            Task { @MainActor in landed() }
         }
-        if exact {
-            player.seek(to: Self.seekTime(seconds), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: landed)
-        } else {
-            player.seek(to: Self.seekTime(seconds), completionHandler: landed)
+    }
+
+    /// A seek made before the item is ready completes at once, and a press of the remote can still undo it.
+    private func settle(_ item: AVPlayerItem) {
+        guard let placing, placing.item === item, let player else { return }
+        let done = { [weak self] in
+            guard let self, self.placing?.item === item else { return }
+            self.placing = nil
+            self.prerollIfOpenedPaused()
         }
+        // An inexact seek lands on a keyframe, a few seconds off.
+        if abs(player.currentTime().seconds - placing.seconds) > 15 { seekToPlace(then: done) } else { done() }
     }
 
     private func prerollIfOpenedPaused() {
@@ -363,6 +369,7 @@ import UIKit
     /// Moves to `seconds` exactly and waits for the seek to land.
     func partySeek(to seconds: Double) async {
         guard let player else { return }
+        placing?.seconds = seconds
         _ = await player.seek(to: Self.seekTime(seconds), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -565,7 +572,7 @@ import UIKit
     // MARK: - Observers
 
     private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double, exact: Bool) {
-        if initialSeek > 0 { place(player, at: initialSeek, exact: exact) }
+        if initialSeek > 0 { place(item, at: initialSeek, exact: exact) }
         // A periodic time observer stops while the picture is frozen; the watchdog and heartbeat must not.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -651,7 +658,8 @@ import UIKit
         ) { [weak self] _ in
             Task { @MainActor in self?.onEnded() }
         }
-        statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            if item.status == .readyToPlay { Task { @MainActor in self?.settle(item) } }
             guard item.status == .failed else { return }
             Task { @MainActor in
                 let position = self?.player?.currentTime().seconds ?? 0
@@ -805,6 +813,7 @@ import UIKit
         case .seek(let to, let action):
             showEdlNotice(action)
             showSkipCommercial = false
+            placing?.seconds = to
             player.seek(to: Self.seekTime(to),
                         toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
                 Task { @MainActor in
@@ -1101,6 +1110,7 @@ import UIKit
                 refused = "bad_args"
                 break
             }
+            placing?.seconds = seconds
             player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         case "volume":
             guard let level = cmd.level else {
