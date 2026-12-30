@@ -892,8 +892,8 @@ export class LibraryComponent implements OnInit, OnDestroy, HeroPage {
   /** On a phone an open search takes the page: no hero, no tabs. */
   protected readonly searchTakeover = computed(() => this.searchShown() && this.navbar.mobileNavbarVisible());
   protected readonly heroShown = computed(() => this.showCarousel() && !this.searchTakeover());
-  /** The alphabet goes with a title sort, and leaves its column to the grid while searching. */
-  protected readonly alphaShown = computed(() => this.activeSort() === 'title' && this.sortOrder() === 'ASC' && !this.searchTakeover());
+  /** The alphabet goes with the library's own title sort: a search only hides its letters, so the grid keeps its width. */
+  protected readonly alphaShown = computed(() => this.sortBy() === 'title' && this.sortOrder() === 'ASC' && !this.searchTakeover());
 
   protected openSearch(): void {
     const takeover = this.navbar.mobileNavbarVisible();

@@ -66,7 +66,7 @@ export class VirtualGrid<T> {
       // The flush resizes the row itself: observed on, it would be reported as a ResizeObserver loop.
       this.observer?.disconnect();
       this.flush();
-      requestAnimationFrame(() => this.row === el && this.observer?.observe(el));
+      requestAnimationFrame(() => this.row === entry.target && this.observer?.observe(entry.target));
     });
     this.observer.observe(el);
   }

@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { provideZonelessChangeDetection, signal, type WritableSignal } from '@angular/core';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
@@ -590,6 +590,18 @@ describe('LibraryComponent: book library', () => {
     component.searchQuery.set('');
     expect(component.sortOptions().map((o) => o.value)).not.toContain('relevance');
     expect((await sent()).sortBy).toBe('rating');
+  });
+
+  it('keeps the alphabet column while a search is ranked by relevance, so the grid keeps its width', () => {
+    const { component } = createHarness();
+    (TestBed.inject(NavbarService).mobileNavbarVisible as WritableSignal<boolean>).set(false);
+    const alphaShown = () => (component as unknown as { alphaShown(): boolean }).alphaShown();
+    component.library.set(library(['movie']));
+    expect(alphaShown()).toBe(true);
+    component.searchQuery.set('alpha');
+    expect(alphaShown()).toBe(true);
+    component.sortBy.set('year');
+    expect(alphaShown()).toBe(false);
   });
 
   it('reloads when a book filter changes', async () => {

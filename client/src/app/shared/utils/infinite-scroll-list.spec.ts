@@ -92,4 +92,28 @@ describe('VirtualGrid', () => {
     expect(disconnect).toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+
+  it('keeps watching a row bound after the first one once it is measured', () => {
+    let fire: (target: Element) => void = () => undefined;
+    const observe = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) {
+        fire = (target) => cb([{ target, contentRect: { width: 900 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      observe = observe;
+      disconnect() {}
+    });
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+    const grid = new VirtualGrid<number>(() => []);
+    vi.spyOn(grid, 'measure').mockReturnValue(true);
+    grid.flush = () => undefined;
+    grid.bindRow(document.createElement('div'));
+    grid.bindRow(undefined);
+    const second = document.createElement('div');
+    grid.bindRow(second);
+    observe.mockClear();
+    fire(second);
+    expect(observe).toHaveBeenCalledWith(second);
+    vi.unstubAllGlobals();
+  });
 });
