@@ -213,7 +213,7 @@ fn clash() -> AppError {
 }
 
 fn clash_or(e: sqlx::Error) -> AppError {
-    if crate::tasks::store::is_unique_violation(&e) {
+    if crate::db::is_unique_violation(&e) {
         clash()
     } else {
         e.into()

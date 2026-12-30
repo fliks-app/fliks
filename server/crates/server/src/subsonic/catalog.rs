@@ -53,7 +53,7 @@ const MAX_QUERY: usize = 200;
 
 /// `ILIKE ALL` patterns for the first `MAX_WORDS` words of a query; `None` for an empty one (rule 25).
 pub fn search_patterns(q: &str) -> Option<Vec<String>> {
-    let words: Vec<String> = q
+    let mut words: Vec<String> = q
         .chars()
         .take(MAX_QUERY)
         .collect::<String>()
@@ -62,6 +62,10 @@ pub fn search_patterns(q: &str) -> Option<Vec<String>> {
         .take(MAX_WORDS)
         .map(fliks_domain::media::search::contains_pattern)
         .collect();
+    // A lone apostrophe matches nothing: it must not empty the search of the words around it.
+    if words.iter().any(|w| !w.is_empty()) {
+        words.retain(|w| !w.is_empty());
+    }
     (!words.is_empty()).then_some(words)
 }
 
@@ -950,6 +954,8 @@ mod tests {
             vec!["%100\\%%", "%\\_x%", "%a\\\\b%"]
         );
         assert_eq!(search_patterns(&"w ".repeat(50)).unwrap().len(), MAX_WORDS);
+        assert_eq!(search_patterns("N ' Roses").unwrap(), ["%N%", "%Roses%"]);
+        assert_eq!(search_patterns("'").unwrap(), [""]);
     }
 
     #[test]

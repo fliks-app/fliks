@@ -362,10 +362,7 @@ async fn insert(
     job.in_ino = snap.ino;
     let queued = match worker::enqueue_in(&mut tx, &job).await {
         Ok(q) => q,
-        Err(TaskError::Db(d))
-            if d.as_database_error()
-                .is_some_and(|x| x.is_unique_violation()) =>
-        {
+        Err(TaskError::Db(d)) if crate::db::is_unique_violation(&d) => {
             return Ok(Inserted::Other);
         }
         Err(err) => return Err(err.to_string()),

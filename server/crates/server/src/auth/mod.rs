@@ -9,6 +9,7 @@ mod routes;
 pub(crate) mod testing;
 mod throttle;
 
+pub(crate) use db::REFRESH_LOCK;
 pub use jobs::{prune_refresh_tokens, spawn as spawn_jobs};
 pub use password::hash_password;
 pub use routes::*;

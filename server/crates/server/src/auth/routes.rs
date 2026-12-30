@@ -522,10 +522,10 @@ pub(crate) struct SetupDto {
     code: Option<String>,
 }
 
-/// No username can hold a NUL, so this bucket of the login limiter is never a user's.
-const SETUP_THROTTLE_KEY: &str = "\0setup";
 /// For everyone together: a device on the home network can claim any address.
 const SETUP_TRIES: u32 = 10;
+/// Wrong pairing codes of one account per window.
+const PAIRING_TRIES: u32 = 5;
 
 #[utoipa::path(get, path = "/api/auth/setup", responses((status = 200)))]
 pub(crate) async fn setup_status(State(st): State<AppState>) -> Result<Json<Value>, AppError> {
@@ -559,10 +559,7 @@ pub(crate) async fn setup(
         return Err(AppError::conflict("Setup already completed"));
     }
     if let Some(code) = &st.cfg.setup_code {
-        if !st
-            .login_throttle
-            .attempt_key(SETUP_THROTTLE_KEY, SETUP_TRIES)
-        {
+        if !st.setup_throttle.attempt_key("setup", SETUP_TRIES) {
             return Err(AppError::with_message(
                 StatusCode::TOO_MANY_REQUESTS,
                 "Too many failed attempts, try again later",
@@ -942,25 +939,18 @@ pub(crate) struct PairingApproveDto {
 /// Digits of the typed code; every attempt counts, a hit is refunded by the caller.
 async fn throttled_code(
     st: &AppState,
-    peer: &Option<Extension<ConnectInfo<SocketAddr>>>,
-    headers: &HeaderMap,
     user_id: i32,
     code: &str,
-) -> Result<(Option<IpAddr>, String, String), AppError> {
-    let ip = client_ip(
-        st,
-        headers,
-        peer.as_ref().map(|Extension(ConnectInfo(a))| a),
-    )
-    .await;
+) -> Result<(String, String), AppError> {
+    // Per account: the caller is signed in, and an address can be claimed.
     let key = format!("pairing:{user_id}");
-    if !st.pairing_throttle.attempt(ip, &key) {
+    if !st.pairing_throttle.attempt_key(&key, PAIRING_TRIES) {
         return Err(AppError::with_message(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many failed attempts, try again later",
         ));
     }
-    Ok((ip, key, code.chars().filter(char::is_ascii_digit).collect()))
+    Ok((key, code.chars().filter(char::is_ascii_digit).collect()))
 }
 
 #[derive(Serialize)]
@@ -977,16 +967,14 @@ pub(crate) struct PairingLookup {
 #[utoipa::path(post, path = "/api/auth/pairing/lookup", responses((status = 200)))]
 pub(crate) async fn pairing_lookup(
     State(st): State<AppState>,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
-    headers: HeaderMap,
     a: Authed,
     ValidJson(dto): ValidJson<PairingCodeDto>,
 ) -> Result<Json<PairingLookup>, AppError> {
-    let (ip, key, code) = throttled_code(&st, &peer, &headers, a.user.id, &dto.code).await?;
+    let (key, code) = throttled_code(&st, a.user.id, &dto.code).await?;
     let p = db::lookup(&st.db, &code, a.user.id, Utc::now())
         .await?
         .ok_or_else(|| AppError::not_found("No pending request with this code"))?;
-    st.pairing_throttle.refund(ip, &key);
+    st.pairing_throttle.refund_key(&key);
     Ok(Json(PairingLookup {
         pairing_id: p.public_id,
         device_name: p.device_name,
@@ -999,12 +987,10 @@ pub(crate) async fn pairing_lookup(
 #[utoipa::path(post, path = "/api/auth/pairing/approve", responses((status = 204)))]
 pub(crate) async fn pairing_approve(
     State(st): State<AppState>,
-    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
-    headers: HeaderMap,
     a: Authed,
     ValidJson(dto): ValidJson<PairingApproveDto>,
 ) -> Result<StatusCode, AppError> {
-    let (ip, key, code) = throttled_code(&st, &peer, &headers, a.user.id, &dto.code).await?;
+    let (key, code) = throttled_code(&st, a.user.id, &dto.code).await?;
     let for_user = dto.user_id.filter(|id| *id != a.user.id);
     if let Some(id) = for_user {
         // A session only: an API key must not open an account.
@@ -1028,7 +1014,7 @@ pub(crate) async fn pairing_approve(
     )
     .await?;
     if !matches!(approval, Approval::NotFound) {
-        st.pairing_throttle.refund(ip, &key);
+        st.pairing_throttle.refund_key(&key);
     }
     match approval {
         Approval::Approved => Ok(StatusCode::NO_CONTENT),

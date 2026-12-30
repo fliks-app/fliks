@@ -31,3 +31,8 @@ pub async fn server_version<'e>(db: impl sqlx::PgExecutor<'e>) -> sqlx::Result<i
         .fetch_one(db)
         .await
 }
+
+pub fn is_unique_violation(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .is_some_and(|d| d.is_unique_violation())
+}

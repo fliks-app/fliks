@@ -318,9 +318,7 @@ pub(super) async fn touch(c: &mut PgConnection, id: i32) -> Result<(), AppError>
 
 async fn save(c: &mut PgConnection, id: i32, path: &str) -> Result<(), AppError> {
     let lost = |e: sqlx::Error| {
-        if e.as_database_error()
-            .is_some_and(|d| d.is_unique_violation())
-        {
+        if crate::db::is_unique_violation(&e) {
             taken(path)
         } else {
             e.into()

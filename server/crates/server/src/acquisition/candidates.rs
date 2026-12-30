@@ -408,7 +408,7 @@ pub(super) async fn grouped_targets(
             WHERE m.monitored AND m.type = ANY($3) AND s.monitored AND ep.monitored
               AND ep."airDate" IS NOT NULL AND ep."airDate" <= $1
               AND (NOT EXISTS (SELECT 1 FROM item_parts ip WHERE ip."itemId" = ep.id)
-                   OR (item_playable(ep.id) AND qp."upgradeAllowed"))
+                   OR (qp."upgradeAllowed" AND item_playable(ep.id)))
               AND ($2::int[] IS NULL OR m.id = ANY($2))
             ORDER BY ep.id"#,
     )

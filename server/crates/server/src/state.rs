@@ -40,6 +40,8 @@ pub struct AppState {
     pub login_throttle: Arc<crate::auth::LoginThrottle>,
     /// Wrong pairing codes per approver, apart from login so no username can collide with its key.
     pub pairing_throttle: Arc<crate::auth::LoginThrottle>,
+    /// Its own map, so no client-named key shares it.
+    pub setup_throttle: Arc<crate::auth::LoginThrottle>,
     /// Problem reports created per user, apart from login so no username can collide with its key.
     pub problem_throttle: Arc<crate::auth::LoginThrottle>,
     /// OpenID Connect caches and outbound network; a test harness swaps the network.
@@ -116,6 +118,7 @@ impl AppState {
             karaoke: Arc::default(),
             login_throttle: Arc::default(),
             pairing_throttle: Arc::default(),
+            setup_throttle: Arc::default(),
             problem_throttle: Arc::default(),
             oidc: Arc::default(),
             passkeys: Arc::default(),

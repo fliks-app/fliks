@@ -427,11 +427,7 @@ impl Engine {
         let path = format!("/v1/sessions/{}", enc(sid));
         let query = [("reason", reason.map(str::to_owned))];
         let reply = self.need()?.delete(&path, &query).await?;
-        if reply.ok() {
-            Ok(())
-        } else {
-            Err(EngineError::http("DELETE session", &reply))
-        }
+        ok_status("DELETE session", &reply)
     }
 
     pub async fn list_sessions(
@@ -549,11 +545,7 @@ impl Engine {
             .need()?
             .delete(&format!("/v1/models/orphans/{}", enc(name)), &[])
             .await?;
-        if reply.ok() {
-            Ok(())
-        } else {
-            Err(EngineError::http("DELETE model orphan", &reply))
-        }
+        ok_status("DELETE model orphan", &reply)
     }
 
     pub async fn delete_model(&self, id: &str) -> Result<(), EngineError> {
@@ -561,11 +553,7 @@ impl Engine {
             .need()?
             .delete(&format!("/v1/models/{}", enc(id)), &[])
             .await?;
-        if reply.ok() {
-            Ok(())
-        } else {
-            Err(EngineError::http("DELETE model", &reply))
-        }
+        ok_status("DELETE model", &reply)
     }
 
     /// Every job the engine holds, the last ended ones included.

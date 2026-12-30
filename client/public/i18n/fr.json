@@ -2073,6 +2073,7 @@
     "restore_ok": "Sauvegarde restaurée. Redémarrez le serveur pour l'appliquer.",
     "restore_restarting": "Sauvegarde restaurée. Le serveur redémarre.",
     "restore_plugins_not_restored": "Ces plugins n'ont pas pu être restaurés et sont désactivés : {{plugins}}",
+    "restore_damaged": "Le fichier de sauvegarde est endommagé ou incomplet.",
     "restore_needs_pg17": "La restauration d'une sauvegarde demande PostgreSQL 17 ou plus récent (ce serveur utilise la version {{version}}). Migrez la base vers PostgreSQL 17 ou plus récent, puis restaurez-la là-bas.",
     "restore_schema_missing": "La sauvegarde ne contient pas les données de ce plugin (le serveur n'a pas pu les lire lors de la sauvegarde).",
     "backup_plugins_skipped": "La sauvegarde ne contient pas les données de ces plugins : {{plugins}}",
