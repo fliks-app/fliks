@@ -882,6 +882,11 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Voice chat makes the session mixable, which hides the lock-screen controls: both ends set it again.
+    func voiceChanged() {
+        if !entries.isEmpty { activateSession() }
+    }
+
     private func activateSession() {
         let voice = (bridge?.plugin(withName: "NativePlayer") as? NativePlayerPlugin)?.voiceActive ?? false
         AVAudioSession.sharedInstance().activatePlayback(mode: .default, mixing: voice)

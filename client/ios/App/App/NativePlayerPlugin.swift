@@ -322,8 +322,11 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             // A repeat would re-activate the session and interrupt WebKit's mic capture.
             guard active != self.voiceActive else { call.resolve(); return }
             self.voiceActive = active
-            guard self.player != nil else { call.resolve(); return }
-            self.ensureAudioSessionActive()
+            if self.player != nil {
+                self.ensureAudioSessionActive()
+            } else {
+                (self.bridge?.plugin(withName: "AudioPlayer") as? AudioPlayerPlugin)?.voiceChanged()
+            }
             call.resolve()
         }
     }
