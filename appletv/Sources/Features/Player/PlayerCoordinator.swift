@@ -197,11 +197,7 @@ import UIKit
         applyMetadata(to: item)
         player.replaceCurrentItem(with: item)
         let target = edlStart(position, duration: edlDuration(item))
-        if target != position {
-            player.seek(to: Self.seekTime(target), toleranceBefore: .zero, toleranceAfter: .zero)
-        } else {
-            player.seek(to: Self.seekTime(position))
-        }
+        place(player, at: target, exact: target != position)
         attachItemObservers(item)
         armEdl()
         applyPreferredSubtitle(to: item, player: player)
@@ -325,7 +321,31 @@ import UIKit
     private var launchTracks: LaunchTracks?
     /// The handoff's audio pick applies to the first item only: a reload keeps what the viewer chose since.
     private var launchAudioApplied = false
-    private var initialSeekPending = false
+    /// Until it lands, a skip on the remote would start from 0 and replace it.
+    private(set) var initialSeekPending = false {
+        didSet { playerViewController?.requiresLinearPlayback = initialSeekPending }
+    }
+    private var placement = 0
+
+    /// The seek that puts an item just opened where it starts.
+    private func place(_ player: AVPlayer, at seconds: Double, exact: Bool) {
+        placement += 1
+        let mine = placement
+        initialSeekPending = true
+        let landed: (Bool) -> Void = { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.placement == mine else { return }
+                self.initialSeekPending = false
+                self.prerollIfOpenedPaused()
+            }
+        }
+        if exact {
+            player.seek(to: Self.seekTime(seconds), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: landed)
+        } else {
+            player.seek(to: Self.seekTime(seconds), completionHandler: landed)
+        }
+    }
+
     private func prerollIfOpenedPaused() {
         guard prerollOnReady, !initialSeekPending, player?.currentItem?.status == .readyToPlay else { return }
         prerollOnReady = false
@@ -545,21 +565,7 @@ import UIKit
     // MARK: - Observers
 
     private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double, exact: Bool) {
-        if initialSeek > 0 {
-            initialSeekPending = true
-            let landed: (Bool) -> Void = { [weak self] _ in
-                Task { @MainActor in
-                    self?.initialSeekPending = false
-                    self?.prerollIfOpenedPaused()
-                }
-            }
-            if exact {
-                player.seek(to: Self.seekTime(initialSeek), toleranceBefore: .zero, toleranceAfter: .zero,
-                            completionHandler: landed)
-            } else {
-                player.seek(to: Self.seekTime(initialSeek), completionHandler: landed)
-            }
-        }
+        if initialSeek > 0 { place(player, at: initialSeek, exact: exact) }
         // A periodic time observer stops while the picture is frozen; the watchdog and heartbeat must not.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in

@@ -69,7 +69,7 @@ struct MediaCard: View {
         } else if let progress, progress > 0 {
             parts.append(trp("qoe.percent", ["value": String(Int(progress.rounded()))]))
         }
-        if missing { parts.append(tr("media_card.missing_files")) }
+        if missing { parts.append(tr("media_card.chip_missing")) }
         return parts.joined(separator: ", ")
     }
 
@@ -197,7 +197,7 @@ struct MissingBadge: View {
             .symbolRenderingMode(.palette)
             .foregroundStyle(.white, .red)
             .padding(8)
-            .accessibilityLabel(tr("media_card.missing_files"))
+            .accessibilityLabel(tr("media_card.chip_missing"))
     }
 }
 

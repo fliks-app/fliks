@@ -159,7 +159,7 @@ private struct PlayerContainer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
         vc.player = player
-        vc.requiresLinearPlayback = false
+        vc.requiresLinearPlayback = coordinator.initialSeekPending
         coordinator.playerViewController = vc
         coordinator.applyTransportMenus()
         return vc
