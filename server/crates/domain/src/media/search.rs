@@ -44,6 +44,13 @@ pub fn title_patterns(q: &str) -> (String, String) {
 
 /// The `ILIKE` pattern of a text contained anywhere: `%`, `_` and `\` literal, an apostrophe any apostrophe.
 pub fn contains_pattern(q: &str) -> String {
+    // Apostrophes alone would be bare wildcards: the empty pattern matches no text.
+    if !q.is_empty()
+        && q.chars()
+            .all(|c| APOSTROPHES.contains(&c) || c.is_whitespace())
+    {
+        return String::new();
+    }
     let mut p = String::from("%");
     for c in q.chars() {
         match c {
@@ -68,6 +75,8 @@ mod tests {
         assert_eq!(contains_pattern(r"a%b_c\d"), r"%a\%b\_c\\d%");
         assert_eq!(contains_pattern("J'ai"), "%J_ai%");
         assert_eq!(contains_pattern("J’ai"), "%J_ai%");
+        assert_eq!(contains_pattern("'"), "");
+        assert_eq!(contains_pattern(""), "%%");
     }
 
     #[test]
