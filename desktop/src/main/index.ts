@@ -46,6 +46,9 @@ app.setName('Fliks');
 // they keep hardware acceleration.
 if (process.platform === 'linux') {
   app.disableHardwareAcceleration();
+  // RenderDocument gives every reload a new offscreen view, and Electron only makes the first one
+  // of a process transparent: an opaque page would hide the video.
+  app.commandLine.appendSwitch('disable-features', 'RenderDocument');
   // The offscreen page has no Wayland surface, so it never gets the focus a Wayland
   // clipboard read or write needs. XWayland keeps it working wherever there is one.
   if (process.env.DISPLAY) app.commandLine.appendSwitch('ozone-platform', 'x11');
