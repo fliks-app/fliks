@@ -52,6 +52,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { TvService } from '../../../core/services/tv.service';
+import { DefaultFocusDirective } from '../../../shared/directives/default-focus.directive';
 import { CachedSrcDirective } from '../../../shared/directives/cached-src.directive';
 import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { mediaDetailLink } from '../../../core/media-kinds';
@@ -82,6 +83,7 @@ type PlaylistGroupedEntry =
   imports: [ModalComponent, RowSkeletonComponent, TvSelectDirective, MusicDownloadButtonComponent, TrackDownloadGlyphComponent,
     ModalFooterComponent,
     CachedSrcDirective,
+    DefaultFocusDirective,
     TranslatePipe,
     TranslatePluralPipe,
     FormsModule,

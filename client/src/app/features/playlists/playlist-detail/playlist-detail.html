@@ -1,7 +1,7 @@
 @if (loading() && !playlist()) {
   <app-row-skeleton [rows]="3" [tall]="true" />
 } @else if (playlist(); as pl) {
-  <app-hero-base [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
+  <app-hero-base appDefaultFocus="[data-hero-actions]" [title]="pl.name" mediaType="album" [posterUrl]="pl.posters[0] ?? null" [posters]="pl.posters" [viewTransitionName]="'playlist-poster-' + pl.id">
     <div heroMeta class="text-base-content/70">
       <p>
         {{
@@ -162,7 +162,7 @@
                 (click)="toggleSeries(entry.group.seriesId)"
               >
                 <ng-container [ngTemplateOutlet]="reorder" [ngTemplateOutletContext]="{ i: i }"></ng-container>
-                <div class="flex min-w-0 flex-1 items-center gap-3">
+                <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" [attr.aria-expanded]="expandedSeries().has(entry.group.seriesId)">
                   <div class="relative aspect-video h-12 md:h-14 shrink-0 overflow-hidden rounded bg-base-300">
                     <img
                       [cachedSrc]="
@@ -182,7 +182,7 @@
                       }}
                     </p>
                   </div>
-                </div>
+                </button>
                 <button #seriesMore type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center" [attr.aria-label]="'common.more' | translate" (click)="$event.stopPropagation(); openSeriesMenu(entry.group, seriesMore)">
                   <svg [lucideIcon]="icons.EllipsisVertical" class="size-5"></svg>
                 </button>
