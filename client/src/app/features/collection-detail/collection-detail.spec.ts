@@ -6,6 +6,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { CollectionDetailComponent } from './collection-detail';
+import { ClockService } from '../../core/services/party/clock.service';
 import { SseService } from '../../core/services/sse.service';
 import { sseStub } from '../../testing/sse.stub';
 import { collectionDetailFixture } from '../../testing/books.fixtures';
@@ -17,6 +18,7 @@ describe('CollectionDetailComponent', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ClockService, useValue: { serverNow: () => Date.now(), sync: () => undefined } },
         provideRouter([]),
         provideTranslateService({ loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
         { provide: SseService, useValue: sseStub() },
