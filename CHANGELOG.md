@@ -1,5 +1,93 @@
 # Changelog
 
+## [7.9.0](https://github.com/fliks-app/fliks/compare/v7.8.0...v7.9.0) (2026-12-30)
+
+
+### Features
+
+* **appletv:** give the queue its own panel, with reorder and a player list ([#3815](https://github.com/fliks-app/fliks/issues/3815)) ([b49cbe5](https://github.com/fliks-app/fliks/commit/b49cbe529c3db36e139e19dd4ff90e4c7fe51701))
+* **appletv:** play the account video queue ([#3780](https://github.com/fliks-app/fliks/issues/3780)) ([4422a2b](https://github.com/fliks-app/fliks/commit/4422a2bfa3c7689b28f5b26891e1386c3cfe4a42))
+* **box:** leave video conversion off on a Raspberry Pi 4 ([#3735](https://github.com/fliks-app/fliks/issues/3735)) ([1710541](https://github.com/fliks-app/fliks/commit/1710541ffa026ebbb97e4f834ee44a5503452e9f))
+* **box:** leave video conversion off on a Raspberry Pi 5 ([#3822](https://github.com/fliks-app/fliks/issues/3822)) ([cc69e8c](https://github.com/fliks-app/fliks/commit/cc69e8ce8863c1eacdd019abc6137aa683f216f0))
+* **client:** add a whole collection to the queue or a list ([#3785](https://github.com/fliks-app/fliks/issues/3785)) ([05def51](https://github.com/fliks-app/fliks/commit/05def5137560a0c938db809448bc28486f50cbf2))
+* **client:** add films, series and episodes to the account video queue ([#3779](https://github.com/fliks-app/fliks/issues/3779)) ([3718740](https://github.com/fliks-app/fliks/commit/37187408e759eb54aa5b3f5afdb9604f9805ec72))
+* **client:** keep the queue in its panel and restyle toast buttons ([#3825](https://github.com/fliks-app/fliks/issues/3825)) ([a337b5e](https://github.com/fliks-app/fliks/commit/a337b5e9ff3430ad0560a565255ae8e57cdc4fbf))
+* **client:** move the queue to a top bar button with its own panel ([#3812](https://github.com/fliks-app/fliks/issues/3812)) ([45af056](https://github.com/fliks-app/fliks/commit/45af056220ae9aa44d4d98b107befe24c80201de))
+* **client:** offer the queue as a home zone, hidden by default ([#3814](https://github.com/fliks-app/fliks/issues/3814)) ([d6cd301](https://github.com/fliks-app/fliks/commit/d6cd3018b04f321b344a71a25b864921daca103f))
+* **client:** play a liked film from the home row ([#3792](https://github.com/fliks-app/fliks/issues/3792)) ([9c17d18](https://github.com/fliks-app/fliks/commit/9c17d1888262d2ba0bb66f610614d2a492943495))
+* **client:** show the video queue in its playlist page and on home ([#3783](https://github.com/fliks-app/fliks/issues/3783)) ([713e688](https://github.com/fliks-app/fliks/commit/713e688464bb2026ae491035efefba4ba062bdb8))
+* **devices:** let a new device be the server, set up from the phone ([#3721](https://github.com/fliks-app/fliks/issues/3721)) ([003599b](https://github.com/fliks-app/fliks/commit/003599b57e9dee0b14fcd4ebdba756d462c7b35d))
+* **devices:** set up a new device with a single code ([#3800](https://github.com/fliks-app/fliks/issues/3800)) ([c7bc263](https://github.com/fliks-app/fliks/commit/c7bc263ed4aa6ae8198fd84cbb77d828409add5a))
+* **devices:** set up a new Fliks device from the phone over bluetooth ([#3710](https://github.com/fliks-app/fliks/issues/3710)) ([94c8160](https://github.com/fliks-app/fliks/commit/94c8160d139f579324d77345914041ef24bdac9f))
+* **livetv:** import finished recordings and apply rule retention ([#3725](https://github.com/fliks-app/fliks/issues/3725)) ([eaa6e31](https://github.com/fliks-app/fliks/commit/eaa6e3168d014fd00e42d43ad9e9429be98eacd1))
+* **livetv:** record live channels on a schedule and by rules ([#3722](https://github.com/fliks-app/fliks/issues/3722)) ([95541fe](https://github.com/fliks-app/fliks/commit/95541fe3ffd0acfbbaa144292d65b4cc26aaf0f6))
+* **livetv:** record programmes and series from the client ([#3723](https://github.com/fliks-app/fliks/issues/3723)) ([1598cd0](https://github.com/fliks-app/fliks/commit/1598cd0ab858b721310329bfa8dd5ace3a891fc8))
+* **media-detail:** replace the header badges with plain text ([#3772](https://github.com/fliks-app/fliks/issues/3772)) ([76dc097](https://github.com/fliks-app/fliks/commit/76dc09749465bf6d050b1c6c759effb4437038ca))
+* **player:** let the account queue decide what plays next ([#3786](https://github.com/fliks-app/fliks/issues/3786)) ([6ac46dd](https://github.com/fliks-app/fliks/commit/6ac46dd8d967cc6d7f06fed75e5e819d17bc70a9))
+* **player:** switch the open player when another device sends a video ([#3775](https://github.com/fliks-app/fliks/issues/3775)) ([a65f89d](https://github.com/fliks-app/fliks/commit/a65f89dd4c743a6ce82b2e7bbbff24a11a55a567))
+* **playlists:** add a collection to a playlist, keep the box's queue current ([#3789](https://github.com/fliks-app/fliks/issues/3789)) ([b4ea8ea](https://github.com/fliks-app/fliks/commit/b4ea8eaad319509b931ea3371fc9ec9b542f8d4c))
+* **playlists:** add the account video queue ([#3781](https://github.com/fliks-app/fliks/issues/3781)) ([021d51b](https://github.com/fliks-app/fliks/commit/021d51b917088a40436eb00b7f9f8ab379a54c0f))
+* **remote:** use the phone as the keyboard and remote of the TV ([#3752](https://github.com/fliks-app/fliks/issues/3752)) ([a7741f9](https://github.com/fliks-app/fliks/commit/a7741f9d5186ae8682b8ea5e0a413c39d2f91227))
+* **server:** add db-start, a setup code and a browse root ([#3716](https://github.com/fliks-app/fliks/issues/3716)) ([3ff3f1d](https://github.com/fliks-app/fliks/commit/3ff3f1d4854ec58902e26c1dc72b4077218945fd))
+* **server:** add large backdrops, held remote commands and hero fields ([#3736](https://github.com/fliks-app/fliks/issues/3736)) ([15327cb](https://github.com/fliks-app/fliks/commit/15327cb463d21074afa3e2ad84aa8791a6f3ebc6))
+* sign a TV box in for someone else and follow how it is doing ([#3738](https://github.com/fliks-app/fliks/issues/3738)) ([a3deef1](https://github.com/fliks-app/fliks/commit/a3deef12a79351494d56cab65b35a9ca58d2bf04))
+* **social:** say whether a liked title has a file ([#3791](https://github.com/fliks-app/fliks/issues/3791)) ([ab06691](https://github.com/fliks-app/fliks/commit/ab06691325e3c7c11e33585ea62d433a725c6421))
+* **streaming:** add a video conversion setting ([#3714](https://github.com/fliks-app/fliks/issues/3714)) ([52639f3](https://github.com/fliks-app/fliks/commit/52639f3b8ebb9ba5be3b70f561d5697b36f19ac7))
+* **system:** relay Fliks Box updates to the boxes of a server ([#3718](https://github.com/fliks-app/fliks/issues/3718)) ([50b3ffd](https://github.com/fliks-app/fliks/commit/50b3ffd7f22d94193c57c6b14d7191b2a667ac8b))
+* tell every download on one line, as the server does it ([#3771](https://github.com/fliks-app/fliks/issues/3771)) ([80ec96b](https://github.com/fliks-app/fliks/commit/80ec96bca1a41243003cd6d233dab76a0d01703e))
+* **whats-new:** add the 7.9.0 notes ([#3840](https://github.com/fliks-app/fliks/issues/3840)) ([d9aecf5](https://github.com/fliks-app/fliks/commit/d9aecf5da933c1ad77f0e01e31f0188022131329))
+* **windows:** build the server app for Windows on ARM ([#3810](https://github.com/fliks-app/fliks/issues/3810)) ([4a6bc0c](https://github.com/fliks-app/fliks/commit/4a6bc0cb8f5a742c913384ba2e5486cbd77b7edf))
+
+
+### Bug Fixes
+
+* **appletv:** load the new file when a remote load finds a player up ([#3790](https://github.com/fliks-app/fliks/issues/3790)) ([1fceeef](https://github.com/fliks-app/fliks/commit/1fceeefb4ba2a9001a1505c2376ba74e873222bd))
+* **appletv:** protect the next title's position and the queue's writes ([#3823](https://github.com/fliks-app/fliks/issues/3823)) ([dca3190](https://github.com/fliks-app/fliks/commit/dca319011c9ebf3df7f23672ace65f9c8b056775))
+* **auth:** give a new pair when a refresh answer was lost ([#3717](https://github.com/fliks-app/fliks/issues/3717)) ([9f89b07](https://github.com/fliks-app/fliks/commit/9f89b0752fe31da719ebaeffe7b688720b0aa7dd))
+* **boxes:** close the findings of the box sign-in review ([#3740](https://github.com/fliks-app/fliks/issues/3740)) ([4de2936](https://github.com/fliks-app/fliks/commit/4de2936ab1dd311d7134acfa54b8c7b7ea69810e))
+* **box:** give a saved database up only when it was really tried ([#3732](https://github.com/fliks-app/fliks/issues/3732)) ([22fd14f](https://github.com/fliks-app/fliks/commit/22fd14f50d6ce76047449d0ef020eb4f40b66bc8))
+* **box:** let the database of a box find localhost ([#3727](https://github.com/fliks-app/fliks/issues/3727)) ([bfbab7b](https://github.com/fliks-app/fliks/commit/bfbab7b6777242ba0b31264af685719c1e280593))
+* **client:** correct account switch leaks and client bugs since 7.7.2 ([#3757](https://github.com/fliks-app/fliks/issues/3757)) ([d5110ac](https://github.com/fliks-app/fliks/commit/d5110ac3060ccd9a13f2aa5c7ceafd44ab7c3578))
+* **client:** date saved positions in server time and close remote gaps ([#3827](https://github.com/fliks-app/fliks/issues/3827)) ([ecc1ae4](https://github.com/fliks-app/fliks/commit/ecc1ae4af1892689b02006772ebf58979b4b4efd))
+* **client:** keep where a downloaded book was left on another device ([#3763](https://github.com/fliks-app/fliks/issues/3763)) ([f5e22cc](https://github.com/fliks-app/fliks/commit/f5e22cc4513e7ff102d069079c198d2cba953fa3))
+* **client:** make the offline signal fit every screen ([#3754](https://github.com/fliks-app/fliks/issues/3754)) ([ae48091](https://github.com/fliks-app/fliks/commit/ae4809142908766599dbe878e6421144f56654c7))
+* **client:** repair queue, poster, setup and recording defects found before 7.9.0 ([#3828](https://github.com/fliks-app/fliks/issues/3828)) ([f4afc8e](https://github.com/fliks-app/fliks/commit/f4afc8edb3bfcaa7547be5f89eab5f480b61f6ed))
+* **client:** stop the audio player and reader from losing positions ([#3759](https://github.com/fliks-app/fliks/issues/3759)) ([6216ea3](https://github.com/fliks-app/fliks/commit/6216ea3dfc62fc7b53eb515e589a81f3c40f0477))
+* **desktop:** ignore a previous file's events after a load ([#3811](https://github.com/fliks-app/fliks/issues/3811)) ([146ceeb](https://github.com/fliks-app/fliks/commit/146ceeb8260f5a355f15ee7bab2bc151cc71d7ba))
+* **desktop:** keep the subtitle background with a shadow edge ([#3737](https://github.com/fliks-app/fliks/issues/3737)) ([825a840](https://github.com/fliks-app/fliks/commit/825a8403c811d9dda6d16c4da220da32ceabb4a7))
+* **desktop:** keep the video visible after a page reload on Linux ([#3832](https://github.com/fliks-app/fliks/issues/3832)) ([b06df13](https://github.com/fliks-app/fliks/commit/b06df135f43c4b9cdf106e91f05dd46fa9056e65))
+* **desktop:** stop a load from hanging on the Windows player ([#3808](https://github.com/fliks-app/fliks/issues/3808)) ([d4fecb6](https://github.com/fliks-app/fliks/commit/d4fecb6a743da3dbdc5298cdda7bfeb2b3568ec4))
+* **library:** give the tabs their room back on iOS ([#3809](https://github.com/fliks-app/fliks/issues/3809)) ([5e23af3](https://github.com/fliks-app/fliks/commit/5e23af310cafa6f91d89959b152a141e69926d0d))
+* **library:** keep the grid still when a search opens and closes ([#3824](https://github.com/fliks-app/fliks/issues/3824)) ([171a2c2](https://github.com/fliks-app/fliks/commit/171a2c27e727a83d8977e6f8d3e38a020688699c))
+* **livetv:** compare group restrictions the same way everywhere ([#3766](https://github.com/fliks-app/fliks/issues/3766)) ([7821fbe](https://github.com/fliks-app/fliks/commit/7821fbeab107de30fae1230d1d689dd694751b07))
+* **livetv:** keep cleared recordings under their rule and retention ([#3829](https://github.com/fliks-app/fliks/issues/3829)) ([606a01a](https://github.com/fliks-app/fliks/commit/606a01a72bd6be470915a963bdd4a596ae00b50c))
+* **media-detail:** restore the video, audio and subtitle selects ([#3826](https://github.com/fliks-app/fliks/issues/3826)) ([92804f0](https://github.com/fliks-app/fliks/commit/92804f0be7a0f4178711b7d27e6a82560c90028c))
+* **player:** hide the skip-intro button until the video starts ([#3770](https://github.com/fliks-app/fliks/issues/3770)) ([d058a7c](https://github.com/fliks-app/fliks/commit/d058a7cf543aec1274d06e7e1d23dbd3a5176738))
+* **player:** keep sound to the end of a film, engine 1.57.1 ([#3729](https://github.com/fliks-app/fliks/issues/3729)) ([9f8dfa9](https://github.com/fliks-app/fliks/commit/9f8dfa9aec634b82835185c582d9dbb8742b3496))
+* **player:** keep the playback position true across loads and casts ([#3760](https://github.com/fliks-app/fliks/issues/3760)) ([e869141](https://github.com/fliks-app/fliks/commit/e8691411736ccd8dd3d567113dca4c64eefc0f16))
+* **player:** make airplay start reliably and outlive the player page ([#3816](https://github.com/fliks-app/fliks/issues/3816)) ([d1204e2](https://github.com/fliks-app/fliks/commit/d1204e2d130b2210f7490b9d58b9cb23548996d1))
+* **player:** start films with subtitles right away, engine 1.58.3 ([#3838](https://github.com/fliks-app/fliks/issues/3838)) ([1d47c66](https://github.com/fliks-app/fliks/commit/1d47c663b116ac21ae17aeab92453375af6deafc))
+* **player:** turned videos upright with engine 1.56.1 ([#3728](https://github.com/fliks-app/fliks/issues/3728)) ([50dc16b](https://github.com/fliks-app/fliks/commit/50dc16b095efe672f0b44a6c2a0090a81f91811e))
+* **remote:** forget the TV of another account and ignore a wrong clock ([#3768](https://github.com/fliks-app/fliks/issues/3768)) ([2408e52](https://github.com/fliks-app/fliks/commit/2408e520cbd1f4592502abdfd618b9a4415b41a8))
+* **requests:** make the import that follows an approval reliable ([#3834](https://github.com/fliks-app/fliks/issues/3834)) ([5f034ea](https://github.com/fliks-app/fliks/commit/5f034ea8b8e10c71a1ca75b068e6475bca3dca7c))
+* **restore:** refuse a cut backup and finish a committed restore ([#3762](https://github.com/fliks-app/fliks/issues/3762)) ([2ed094b](https://github.com/fliks-app/fliks/commit/2ed094bbbb88048fa6514a3031e9ac4ef23a89e1))
+* **search:** rank a library search by relevance ([#3821](https://github.com/fliks-app/fliks/issues/3821)) ([b298518](https://github.com/fliks-app/fliks/commit/b298518a93f65c8514a8b41c5184e52de3e1ff16))
+* **server:** bound the letterboxd import and keep newer user state ([#3761](https://github.com/fliks-app/fliks/issues/3761)) ([0ff22dd](https://github.com/fliks-app/fliks/commit/0ff22dd86f16ef04424485b14df9844bf94e2ab4))
+* **server:** filter likes by library before the limit, and history by library ([#3719](https://github.com/fliks-app/fliks/issues/3719)) ([44217ed](https://github.com/fliks-app/fliks/commit/44217ed79d866175652890081e8fbecbe50b86de))
+* **server:** query the renamed item tables in two runtime statements ([#3758](https://github.com/fliks-app/fliks/issues/3758)) ([589e415](https://github.com/fliks-app/fliks/commit/589e415af18eedc1ce9df8070aa3809fe7072174))
+* **server:** rank searches by title and count codes on their own ([#3831](https://github.com/fliks-app/fliks/issues/3831)) ([440cd14](https://github.com/fliks-app/fliks/commit/440cd14360ed0c37144ca2f259624a3455286327))
+* **tasks:** lock a child task's media and file before its parent ([#3733](https://github.com/fliks-app/fliks/issues/3733)) ([40422c3](https://github.com/fliks-app/fliks/commit/40422c3d382741859c0a9bcf1439fadf6b2738f8))
+* **toast:** show a repeated success or info toast every time ([#3836](https://github.com/fliks-app/fliks/issues/3836)) ([741442f](https://github.com/fliks-app/fliks/commit/741442f3db380c83daf1ed9b29cbd0106bb3c165))
+* **tv:** run on Chromium 76 and 79 (Tizen 6.0, webOS 6) ([#3774](https://github.com/fliks-app/fliks/issues/3774)) ([a2019d7](https://github.com/fliks-app/fliks/commit/a2019d7cbfebf7404b88c2165a55ad88744df0a2))
+
+
+### Performance Improvements
+
+* **client:** keep lists and title pages smooth on slow devices ([#3773](https://github.com/fliks-app/fliks/issues/3773)) ([2c91f5f](https://github.com/fliks-app/fliks/commit/2c91f5f008114e1c6cbd35a61ffcf2668b05f609))
+* **client:** keep the icon set out of the start-up bundle ([#3765](https://github.com/fliks-app/fliks/issues/3765)) ([ffcbe91](https://github.com/fliks-app/fliks/commit/ffcbe91bc89cfccc775115b9986245d7e6091cc7))
+* **requests:** answer an approval before the title is imported ([#3830](https://github.com/fliks-app/fliks/issues/3830)) ([c92139e](https://github.com/fliks-app/fliks/commit/c92139ef373a9f91f5f18ea5b85382bd9ecfa99f))
+* **server:** make a new private database without forced writes ([#3734](https://github.com/fliks-app/fliks/issues/3734)) ([45b254b](https://github.com/fliks-app/fliks/commit/45b254be4aa628b3d9c07b8f360562948dbd79da))
+
 ## [7.8.0](https://github.com/fliks-app/fliks/compare/v7.7.2...v7.8.0) (2026-12-23)
 
 
