@@ -742,6 +742,57 @@ async fn a_series_approval_that_fails_gives_the_parent_and_its_volumes_back(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_restart_before_a_series_import_starts_gives_the_parent_and_its_volumes_back(
+    pool: PgPool,
+) {
+    let c = ctx(pool).await;
+    let (_, r) = c.series(&c.member, "9", &["1", "2"], true).await;
+    let parent = id(&r);
+    // the approval waits for its turn, as behind another import, then the server goes
+    let turn = c.st.ingest.imports.lock(plugin()).await;
+    let manager = crate::http::auth::Authed::load(&c.pool, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    super::flow::approve(&c.st, &manager, parent as i32, Default::default())
+        .await
+        .unwrap();
+    assert!(
+        c.children(parent).await.iter().all(|k| k.2 == "approved"),
+        "the volumes are claimed with their parent"
+    );
+    super::series::resume_all(&c.st).await;
+    super::Lifecycle::of(&c.st).give_back_orphans(0).await;
+    assert_eq!(c.status(parent).await, "pending");
+    let kids = c.children(parent).await;
+    assert!(
+        kids.iter().all(|k| k.2 == "pending" && k.3.is_none()),
+        "{kids:?}"
+    );
+    drop(turn);
+    drop(c.st.ingest.imports.lock(plugin()).await);
+    assert_eq!(
+        c.status(parent).await,
+        "pending",
+        "the late turn does nothing"
+    );
+    let (s, a) = approve(&c, parent).await;
+    assert_eq!((s, a["status"].as_str()), (201, Some("approved")), "{a}");
+    c.imported(parent).await;
+    super::Lifecycle::of(&c.st).give_back_orphans(0).await;
+    assert_ne!(
+        c.status(parent).await,
+        "pending",
+        "a started import is resumed"
+    );
+    let follows: i64 = sqlx::query_scalar("SELECT count(*) FROM series_watches")
+        .fetch_one(&c.pool)
+        .await
+        .unwrap();
+    assert_eq!(follows, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn approving_a_member_series_creates_the_books_and_the_follow(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.series(&c.member, "9", &["1", "2"], true).await;
@@ -1143,6 +1194,7 @@ async fn a_lost_creation_race_adds_the_wants_to_the_book_in_the_target_library(p
                 &[w],
                 (Some(1), None),
                 (Some(3), &crate::libraries::Visibility::in_libs(vec![1])),
+                fliks_domain::metadata::limiter::Priority::Interactive,
             )
             .await
             .map_err(|e| e.status())
@@ -1199,6 +1251,7 @@ async fn a_work_held_in_another_library_is_not_taken_for_the_target_one(pool: Pg
                     Some(3),
                     &crate::libraries::Visibility::in_libs(readable.to_vec()),
                 ),
+                fliks_domain::metadata::limiter::Priority::Interactive,
             )
             .await
             .map_err(|e| e.status().as_u16())

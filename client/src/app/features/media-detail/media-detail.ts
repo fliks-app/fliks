@@ -245,6 +245,13 @@ export class MediaDetailComponent implements OnInit, OnDestroy, MediaDetailHost,
       }
     });
 
+  private readonly requestEvents = this.sse
+    .on('request.changed')
+    .pipe(takeUntilDestroyed())
+    .subscribe((event) => {
+      if (!this.parked()) void this.requestFlow.changed(event['requestId'] as number);
+    });
+
   /** A download that ends leaves no event of its own: its unit's server status is reread with it. */
   private readonly rereadOnEnd = effect((onCleanup) => {
     const id = this.media()?.id;

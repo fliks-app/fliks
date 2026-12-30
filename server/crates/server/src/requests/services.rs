@@ -199,12 +199,12 @@ async fn reaches_all(st: &AppState, user: i32) -> Result<Option<bool>, sqlx::Err
 }
 
 /// `importFromTmdb`, or the book import of a book request (it calls `Lifecycle::on_media_imported` itself
-/// for a video title); answers the media id and whether an album import created it.
+/// for a video title); answers the media id.
 pub async fn import_title(
     st: &AppState,
     spec: ImportSpec,
     (added_by, approver): (Option<i32>, i32),
-) -> Result<(i32, bool), PortError> {
+) -> Result<i32, PortError> {
     if spec.title.media_type == MediaKind::Album {
         let readable = visibility_of_user(st, added_by.filter(|u| *u != 0).unwrap_or(approver))
             .await
@@ -213,11 +213,13 @@ pub async fn import_title(
             st,
             &spec.title.external_id,
             spec.wants.as_deref().unwrap_or_default(),
-            spec.recordings.is_some(),
+            spec.recordings.as_deref(),
             (spec.library_id, spec.folder_id),
             (added_by, &readable),
+            spec.prio,
         )
         .await
+        .map(|(id, _)| id)
         .map_err(port);
     }
     if spec.title.media_type == MediaKind::Book {
@@ -230,9 +232,9 @@ pub async fn import_title(
             spec.wants.as_deref().unwrap_or_default(),
             (spec.library_id, spec.folder_id),
             (added_by, &readable),
+            spec.prio,
         )
         .await
-        .map(|id| (id, false))
         .map_err(port);
     }
     let seasons = spec.seasons.map(|s| {
@@ -246,11 +248,10 @@ pub async fn import_title(
         (spec.title.provider, &spec.title.external_id),
         (spec.quality_profile_id, spec.language_profile_id),
         (spec.library_id, spec.folder_id),
-        added_by,
+        (added_by, spec.prio),
         (seasons, spec.monitor_new_seasons, vec![]),
     )
     .await
-    .map(|id| (id, false))
     .map_err(port)
 }
 

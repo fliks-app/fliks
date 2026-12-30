@@ -210,11 +210,17 @@ pub(crate) async fn create_album_or_held(
     c: &Creation<'_>,
     monitored: bool,
 ) -> Result<Created, AppError> {
+    let (src, lang) = read_release(st, c).await?;
+    create_from(st, c, &src, &lang, monitored).await
+}
+
+/// The release `c.id` names, in the language of the library of `c.target`.
+async fn read_release(st: &AppState, c: &Creation<'_>) -> Result<(Source, Resolved), AppError> {
     let (ns, id) = c.id;
     let lang = crate::metadata::library_language(st, c.target.id).await?;
     let profile = crate::libraries::metadata_profile(&st.db, c.target.id).await?;
     let src = resolve(st, ns, id, &lang, &profile, c.prio).await?;
-    create_from(st, c, &src, &lang, monitored).await
+    Ok((src, lang))
 }
 
 /// The album of `library` that already is the release `src` (its id or an alias, or a same-group twin by recordings).
@@ -454,19 +460,36 @@ pub(crate) async fn create_from(
     Ok(Created::New(media))
 }
 
+/// The lock of the release `src`, so an import that names it by its id and one that names it by its group exclude
+/// each other; `None` when `asked`, which the caller holds, is that release.
+async fn release_turn(
+    st: &AppState,
+    (ns, asked): (Namespace, &str),
+    src: &Source,
+) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+    if asked == src.release() {
+        return None;
+    }
+    let key = format!("{ns}:{}", src.release());
+    Some(st.ingest.releases.lock(key).await)
+}
+
 /// The album of a request, and whether this call created it: the release in the request's library, or the
-/// held album (403 outside `readable`) given the want. `scoped` creates it with every track unmonitored.
+/// held album (403 outside `readable`) given the want. `recordings` wants only those tracks, all or none: a
+/// refusal deletes the album this call made.
 pub async fn import_album_for_request(
     st: &AppState,
     release: &str,
     wants: &[WantSpec],
-    scoped: bool,
+    recordings: Option<&[String]>,
     (library, folder): (Option<i32>, Option<i32>),
     (added_by, readable): (Option<i32>, &Visibility),
+    prio: Priority,
 ) -> Result<(i32, bool), AppError> {
     let ns = Namespace::MUSICBRAINZ;
-    // two requests of one album: the second finds it with its tracks written
+    // held until the tracks are wanted: a second request finds the album written, and never one about to go
     let _importing = st.ingest.releases.lock(format!("{ns}:{release}")).await;
+    let mut _release = None;
     let held = async || external_ids::find(&st.db, MediaKind::Album, ns, release).await;
     let add_to = async |id: i32| {
         let own: Option<Option<i32>> =
@@ -486,38 +509,47 @@ pub async fn import_album_for_request(
         tx.commit().await?;
         Ok((id, false))
     };
-    if let Some(id) = held().await? {
-        return add_to(id).await;
+    let (id, created) = match held().await? {
+        Some(id) => add_to(id).await?,
+        None => {
+            let all = super::all_library_ids(&st.db).await?;
+            let target = resolve_target_in(st, &all, MediaKind::Album, library, folder).await?;
+            let c = Creation {
+                monitored: true,
+                kind: MediaKind::Album,
+                id: (ns, release),
+                target: &target,
+                profiles: (None, None),
+                user: added_by.filter(|u| *u != 0),
+                links: vec![],
+                seasons: None,
+                follow_new_seasons: None,
+                wants: Some(wants),
+                prio,
+            };
+            let (src, lang) = read_release(st, &c).await?;
+            _release = release_turn(st, c.id, &src).await;
+            match create_from(st, &c, &src, &lang, recordings.is_none()).await {
+                Ok(Created::New(id)) => (id, true),
+                Ok(Created::Held(id)) => add_to(id).await?,
+                Err(e) if e.status() == StatusCode::CONFLICT => match held().await? {
+                    Some(id) => add_to(id).await?,
+                    None => return Err(e),
+                },
+                Err(e) => return Err(e),
+            }
+        }
+    };
+    if let Some(recordings) = recordings {
+        let refs: Vec<Recording> = recordings.iter().map(|r| Recording::Mbid(r)).collect();
+        if let Err(refused) = want::want_many(st, id, &refs, !created).await {
+            if created {
+                discard(st, id, MediaKind::Album).await;
+            }
+            return Err(refused.app_error());
+        }
     }
-    let all = super::all_library_ids(&st.db).await?;
-    let target = resolve_target_in(st, &all, MediaKind::Album, library, folder).await?;
-    let created = create_album_or_held(
-        st,
-        &Creation {
-            monitored: true,
-            kind: MediaKind::Album,
-            id: (ns, release),
-            target: &target,
-            profiles: (None, None),
-            user: added_by.filter(|u| *u != 0),
-            links: vec![],
-            seasons: None,
-            follow_new_seasons: None,
-            wants: Some(wants),
-            prio: Priority::Interactive,
-        },
-        !scoped,
-    )
-    .await;
-    match created {
-        Ok(Created::New(id)) => Ok((id, true)),
-        Ok(Created::Held(id)) => add_to(id).await,
-        Err(e) if e.status() == StatusCode::CONFLICT => match held().await? {
-            Some(id) => add_to(id).await,
-            None => Err(e),
-        },
-        Err(e) => Err(e),
-    }
+    Ok((id, created))
 }
 
 const WANT_FIELDS: [&str; 6] = [
@@ -641,6 +673,7 @@ pub(crate) async fn want_new(
     let src = asked
         .pick(st, ns, &lang, &profile, among.as_deref(), c.prio)
         .await?;
+    let _release = release_turn(st, c.id, &src).await;
     let (media, existed) = match create_from(st, c, &src, &lang, false).await? {
         Created::New(media) => (media, false),
         Created::Held(media) => (media, true),

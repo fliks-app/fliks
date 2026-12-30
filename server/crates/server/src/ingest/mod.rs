@@ -131,6 +131,8 @@ pub struct Shared {
     pub covers: KeyedLocks<i32>,
     /// One want of an album release at a time, so a second want finds the tracks of the first.
     pub releases: KeyedLocks<String>,
+    /// The imports of approved requests that nobody waits for, by provider.
+    pub imports: KeyedLocks<fliks_domain::external_id::Namespace>,
     pub unmatched_holders: Mutex<HashMap<i32, usize>>,
     pub queue: post_import::Queue,
     pub settle: post_import::Settle,

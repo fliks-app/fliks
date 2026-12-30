@@ -89,7 +89,7 @@ Scope: the push pipeline (`push::notify`), the relay client, the identity file, 
     | `requests` | request declined | the requester | `request_declined` | 1 day | poster | open |
     | `requests` | request available | the requester | `request_available` | 1 day | poster | open |
     | `requests` | request created | users who can approve (`requests.manage`, `manage:all`) and reach the request's library (a library-scoped manager only for its libraries), minus the requester | `request_created` | 1 day | poster | Approve, Decline (`call`); opens `/requests?status=pending` |
-    | `requests` | the import of an approved request failed after the answer (`requests.md` rule 23 step 7) | the approver alone, even with the category muted | `request_approval_failed` | 1 day | none | Approve, Decline (`call`); opens `/requests?status=pending` |
+    | `requests` | the import of an approved request failed after the answer (`requests.md` rule 23 step 7) or was cut short by a restart (rule 44) | the approver alone, even with the category muted | `request_approval_failed` | 1 day | none | Approve, Decline (`call`); opens `/requests?status=pending` |
     | `requests` | problem report created or reopened | users who can manage requests and read the library, minus the reporter | `problem_created` | 1 day | poster | open (`/requests?view=problems&status=active`) |
     | `requests` | problem report fixed | the reporter | `problem_resolved` | 1 day | poster | open (the title) |
     | `requests` | manager reply on a problem report | the reporter | `problem_replied` | 1 day | poster | none (opens `/requests?view=problems`) |

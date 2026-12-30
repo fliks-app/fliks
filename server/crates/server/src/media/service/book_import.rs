@@ -786,6 +786,7 @@ pub async fn import_book_for_request(
     wants: &[WantSpec],
     (library, folder): (Option<i32>, Option<i32>),
     (added_by, readable): (Option<i32>, &Visibility),
+    prio: Priority,
 ) -> Result<i32, AppError> {
     if let Some(id) = add_to_existing(st, (ns, work), wants, readable).await? {
         return Ok(id);
@@ -805,7 +806,7 @@ pub async fn import_book_for_request(
             seasons: None,
             follow_new_seasons: None,
             wants: Some(wants),
-            prio: Priority::Interactive,
+            prio,
         },
     )
     .await;

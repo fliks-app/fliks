@@ -7,7 +7,10 @@ use crate::{
     state::AppState,
 };
 use axum::{Router, body::Body, http::Request};
-use fliks_domain::media::{family::Family, wants::WantSpec};
+use fliks_domain::{
+    media::{family::Family, wants::WantSpec},
+    metadata::limiter::Priority,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::time::{Duration, Instant};
@@ -396,6 +399,7 @@ async fn concurrent_approvals_of_one_work_keep_every_edition_wished(pool: PgPool
                 &[w],
                 (Some(1), None),
                 (Some(2), &crate::libraries::Visibility::in_libs(vec![1])),
+                Priority::Interactive,
             )
             .await
             .map_err(|e| e.status())
@@ -624,7 +628,7 @@ async fn an_approved_request_without_media_returns_to_pending_after_an_hour(pool
         .request(&c.user, "OL2W", json!([want("text", None)]))
         .await;
     let id = r["id"].as_i64().unwrap() as i32;
-    let age = async |hours: i32| {
+    let approved_ago = async |hours: i32| {
         sqlx::query(
             "UPDATE requests SET status = 'approved', \"approvedById\" = 3, \"mediaId\" = NULL WHERE id = $1",
         )
@@ -648,10 +652,18 @@ async fn an_approved_request_without_media_returns_to_pending_after_an_hour(pool
             .execute(&c.pool)
             .await
             .unwrap();
-        super::db::reset_orphans(&c.pool).await.unwrap().len()
     };
-    assert_eq!(age(0).await, 0, "an import may still be running");
-    assert_eq!(age(2).await, 1);
+    let reset = async |hours: i32| super::db::reset_orphans(&c.pool, hours).await.unwrap();
+    approved_ago(0).await;
+    assert!(reset(1).await.is_empty(), "an import may still be running");
+    let back = reset(0).await;
+    assert_eq!(
+        (back[0].id, back[0].by, back[0].library),
+        (id, Some(3), Some(1)),
+        "no import is alive at startup"
+    );
+    approved_ago(2).await;
+    assert_eq!(reset(1).await.len(), 1);
     let status: String = sqlx::query_scalar("SELECT status::text FROM requests WHERE id = $1")
         .bind(id)
         .fetch_one(&c.pool)

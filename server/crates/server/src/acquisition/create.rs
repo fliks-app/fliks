@@ -5,7 +5,7 @@ use crate::metadata::books::ANCHOR;
 use crate::plugins::imports::{db_err, host_err};
 use crate::plugins::runtime::HostError;
 use crate::requests::{TitleKey, lock_titles};
-use fliks_domain::external_id::Namespace;
+use fliks_domain::{external_id::Namespace, metadata::limiter::Priority};
 
 /// The media of the work `ids` name, imported when the library has none.
 pub async fn resolve_or_create(
@@ -152,7 +152,7 @@ async fn create(
         (ns, value),
         (None, None),
         (library, folder),
-        None,
+        (None, Priority::Interactive),
         (None, None, links),
     )
     .await;

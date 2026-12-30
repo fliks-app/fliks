@@ -269,7 +269,7 @@ async fn boot(
     party::boot(&state).await?;
     party::spawn(&state);
     requests::spawn(&state);
-    requests::spawn_reconcile(&state);
+    requests::spawn_reconcile(&state).await;
     problems::spawn(&state);
     health::spawn(&state);
     system::egress::spawn(&state);
