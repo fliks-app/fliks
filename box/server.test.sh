@@ -1,11 +1,11 @@
 #!/bin/sh
-# What `server` does with a dump to put back and on a Pi 4, with a scripted database: box/server.test.sh
+# What `server` does with a dump to put back and on a Raspberry Pi, with a scripted database: box/server.test.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 mkdir "$t/bin"
-sed -e "s#/data#$t/data#g" -e "s#/proc/device-tree/model#$t/model#" -e "s#^export PATH=.*#export PATH=$t/bin:/usr/bin:/bin#" "$here/server" > "$t/server"
+sed -e "s#/data#$t/data#g" -e "s#/proc/device-tree/compatible#$t/compatible#" -e "s#^export PATH=.*#export PATH=$t/bin:/usr/bin:/bin#" "$here/server" > "$t/server"
 # Each call takes the next answer of its list; the last one stays.
 cat > "$t/bin/next" <<S
 #!/bin/sh
@@ -33,10 +33,10 @@ check "put back at the second" 0 "1 0" "started 2"
 check "refused twice: put aside" 0 1 "started restore.failed.dump 2"
 check "no database: kept, not tried" 1 0 "stopped restore.dump 0"
 check "the database goes away: kept" "0 1" 1 "stopped restore.dump 2"
-for model in "Raspberry Pi 4 Model B Rev 1.1:yes" "Some other board:no" ":no"; do
-	rm -rf "$t/sql" "$t/data"; mkdir "$t/data"; printf '%s\0' "${model%:*}" > "$t/model"
+for board in "raspberrypi,4-model-b brcm,bcm2711:yes" "raspberrypi,5-model-b brcm,bcm2712:yes" "raspberrypi,3-model-b brcm,bcm2837:no" ":no"; do
+	rm -rf "$t/sql" "$t/data"; mkdir "$t/data"; printf '%s\0' ${board%:*} > "$t/compatible"
 	sh "$t/server" > /dev/null
 	got=no; ! grep -qs "conversion_max', 'off') ON CONFLICT (key) DO NOTHING" "$t/sql" || got=yes
-	[ "$got" = "${model##*:}" ] || { echo "FAIL: no conversion on '${model%:*}': $got"; exit 1; }
-	echo "ok: no conversion on '${model%:*}': $got"
+	[ "$got" = "${board##*:}" ] || { echo "FAIL: no conversion on '${board%:*}': $got"; exit 1; }
+	echo "ok: no conversion on '${board%:*}': $got"
 done
