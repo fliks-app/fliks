@@ -302,11 +302,16 @@ async fn expand_rule(
         .bind(ch.id)
         .fetch_optional(&st.db)
         .await?;
-        let mut tx = st.db.begin().await?;
-        let id = match known {
-            Some((id, state)) if state == "scheduled" || state == "recording" => id,
+        // Read before the transaction: it needs a second connection.
+        let joined = match known {
+            Some((id, state)) if state == "scheduled" || state == "recording" => Some(id),
             Some(_) => continue,
             None if on_disk(&st.db, p, &who.libraries).await? => continue,
+            None => None,
+        };
+        let mut tx = st.db.begin().await?;
+        let id = match joined {
+            Some(id) => id,
             None => {
                 let pads = (rule.pad_before, rule.pad_after);
                 let (id, new, joined) =
