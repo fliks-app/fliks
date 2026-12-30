@@ -203,6 +203,14 @@ describe('PlaybackHeartbeat payload and handling', () => {
     expect(t.streamingApi.updatePlaybackState).toHaveBeenCalledTimes(2);
   });
 
+  it('reports an item being left as paused, so the server saves its position at once', async () => {
+    t.hb.register(source(1), 'page');
+    await t.hb.beat();
+    await t.hb.bank();
+    const states = t.streamingApi.updatePlaybackState.mock.calls.map((c) => (c[1] as { state: string }).state);
+    expect(states).toEqual(['playing', 'paused']);
+  });
+
   it('coalesces forced beats fired together into one trailing beat, never dropping the last', async () => {
     vi.useFakeTimers();
     t.hb.register(source(1), 'page');

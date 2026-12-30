@@ -134,26 +134,27 @@ export class PlaybackHeartbeat {
     if (Date.now() - this.lastSaveAt >= HEARTBEAT_MS) void this.beat();
   }
 
-  /** A forced beat that skips the coalescing: the outgoing item's last state before a switch closes the saves. */
+  /** The last beat of an item being left, never coalesced. Sent as paused: the server saves a change of state at
+   *  once, but a playing position only every 30 s. */
   bank(): Promise<void> {
     this.lastForcedSaveAt = 0;
-    return this.beat(true);
+    return this.beat(true, true);
   }
 
   private pending: Promise<void> | null = null;
 
   /** `force` bypasses only the 2 s throttle: after a remote command, its ack arrives in ~1 s, not 10 s. */
-  beat(force = false): Promise<void> {
+  beat(force = false, last = false): Promise<void> {
     // A beat still awaiting its token or PUT is not stacked on: a stalled network would queue one per tick.
     if (!force && this.pending) return this.pending;
-    const run = this.send(force).finally(() => {
+    const run = this.send(force, last).finally(() => {
       if (this.pending === run) this.pending = null;
     });
     this.pending = run;
     return run;
   }
 
-  private async send(force: boolean): Promise<void> {
+  private async send(force: boolean, last: boolean): Promise<void> {
     const source = this.winner();
     if (!source) return;
     if (force) {
@@ -200,7 +201,7 @@ export class PlaybackHeartbeat {
     };
     if (sessionId) {
       payload.sessionId = sessionId;
-      payload.state = out.buffering() ? 'buffering' : out.uiPaused() ? 'paused' : 'playing';
+      payload.state = last ? 'paused' : out.buffering() ? 'buffering' : out.uiPaused() ? 'paused' : 'playing';
       payload.volume = out.volume();
       payload.muted = out.muted();
       const lastCmdId = this.remote.lastAppliedCmdId();
