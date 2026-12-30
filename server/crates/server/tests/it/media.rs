@@ -115,7 +115,8 @@ async fn cutoff_unmet_is_filtered_before_pagination(pool: PgPool) {
 async fn search_without_sort_ranks_by_relevance_then_title(pool: PgPool) {
     let c = ctx(pool).await;
     let (_, r) = c.get(&c.admin, "/api/media?q=alpha").await;
-    assert_eq!(ids(&r), vec![1, 2, 3]);
+    // 2 has the exact original title.
+    assert_eq!(ids(&r), vec![2, 1, 3]);
     let (_, by_title) = c.get(&c.admin, "/api/media?q=alpha&sortBy=title").await;
     assert_eq!(ids(&by_title), vec![3, 1, 2]);
     let (_, desc) = c
@@ -139,6 +140,40 @@ async fn a_title_holding_the_query_leads_and_a_stem_is_no_prefix(pool: PgPool) {
     .unwrap();
     let (_, r) = c.get(&c.admin, "/api/media?q=le%20sens%20du").await;
     assert_eq!(ids(&r), [30, 31, 33]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn search_ranks_the_exact_title_then_a_word_start(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO media (id, title, "originalTitle", "alternativeTitles", overview, type, "libraryId", "folderName") VALUES
+          (40, 'Aliens', NULL, '["Alien 2"]', 'alien alien alien', 'movie', 1, 'f40'),
+          (41, 'Alien', NULL, '[]', NULL, 'movie', 1, 'f41'),
+          (42, 'Spring Tide', NULL, '[]', NULL, 'movie', 1, 'f42'),
+          (43, 'Lord of the Rings', NULL, '[]', NULL, 'movie', 1, 'f43'),
+          (44, 'Le Cercle', NULL, '["The Ring"]', NULL, 'movie', 1, 'f44'),
+          (45, 'Dune Drifter', NULL, '[]', 'dune dune', 'movie', 1, 'f45'),
+          (46, 'Dune', NULL, '[]', NULL, 'movie', 1, 'f46'),
+          (47, '[REC] 2', NULL, '[]', NULL, 'movie', 1, 'f47'),
+          (48, 'Zz', '[REC]', '[]', NULL, 'movie', 1, 'f48'),
+          (49, '千と千尋の神隠し', NULL, '[]', NULL, 'movie', 1, 'f49'),
+          (50, 'Aa', NULL, '["千尋"]', NULL, 'movie', 1, 'f50'),
+          (51, 'Une nuit', NULL, '[]', 'Des vampires chez Dracula', 'movie', 1, 'f51')"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (q, want) in [
+        ("alien", &[41, 40][..]),
+        ("ring", &[43, 44, 42]),
+        ("dune%20", &[46, 45]),
+        ("%5Brec%5D", &[48, 47]),
+        ("%E5%8D%83%E5%B0%8B", &[49, 50]),
+        ("vampires%20dracu", &[51]),
+    ] {
+        let (_, r) = c.get(&c.admin, &format!("/api/media?q={q}")).await;
+        assert_eq!(ids(&r), want, "{q}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

@@ -9,8 +9,12 @@ use super::{
 use crate::{http::kinds::Kinds, libraries::Visibility};
 use chrono::{NaiveDate, Utc};
 use fliks_domain::{
+    js,
     language::language_aliases,
-    media::{kind::MediaKind, search::prefix_tsquery},
+    media::{
+        kind::MediaKind,
+        search::{contains_pattern, prefix_tsquery, title_patterns},
+    },
     release::parsing::quality::{APP_QUALITIES, rank_from_quality_string},
 };
 use serde_json::{Value, json};
@@ -329,17 +333,36 @@ fn push_tsquery(qb: &mut QueryBuilder<Postgres>, q: &str) {
     // No prefix on a stem: `sens` stems to `sen`, which would match `sentir` or `senior`.
     qb.push(") || plainto_tsquery('french', ")
         .push_bind(q.to_owned())
-        .push("))");
+        .push(")");
+    // Each word as a prefix or a stem, for a last word still being typed.
+    let words: Vec<_> = q
+        .split(js::is_ws)
+        .map(|w| (prefix_tsquery(w), w))
+        .filter(|(prefix, _)| !prefix.is_empty())
+        .collect();
+    if words.len() > 1 {
+        for (i, (prefix, word)) in words.into_iter().enumerate() {
+            qb.push(if i == 0 { " || ((" } else { " && (" });
+            qb.push("to_tsquery('simple', ")
+                .push_bind(prefix)
+                .push(") || plainto_tsquery('french', ")
+                .push_bind(word.to_owned())
+                .push("))");
+        }
+        qb.push(")");
+    }
+    qb.push(")");
 }
 
-/// The titles holding `q` (already folded) as typed.
-fn push_title_contains(qb: &mut QueryBuilder<Postgres>, q: &str) {
-    let like = fliks_domain::media::search::contains_pattern(q);
-    qb.push("f_unaccent(media.title) ILIKE f_unaccent(")
-        .push_bind(like.clone())
-        .push(") OR f_unaccent(media.\"originalTitle\") ILIKE f_unaccent(")
-        .push_bind(like)
-        .push(")");
+/// Whether the title or the original title matches; `IS TRUE` as a missing original title is null.
+fn push_title_test(qb: &mut QueryBuilder<Postgres>, op: &str, pattern: String) {
+    qb.push(format!("(f_unaccent(media.title) {op} f_unaccent("))
+        .push_bind(pattern.clone())
+        .push(format!(
+            ") OR f_unaccent(media.\"originalTitle\") {op} f_unaccent("
+        ))
+        .push_bind(pattern)
+        .push(")) IS TRUE");
 }
 
 /// The `q` clause, `q` already folded.
@@ -347,7 +370,7 @@ fn push_search(qb: &mut QueryBuilder<Postgres>, q: &str) {
     qb.push(" AND (media.\"searchVector\" @@ ");
     push_tsquery(qb, q);
     qb.push(" OR ");
-    push_title_contains(qb, q);
+    push_title_test(qb, "ILIKE", contains_pattern(q));
     // `%` (threshold 0.3) lets the trigram index serve the branch; the 0.8 cut stays exact.
     qb.push(" OR (f_unaccent(media.title) % f_unaccent(")
         .push_bind(q.to_owned())
@@ -466,7 +489,7 @@ async fn select_ids(
         None
     };
     let paging = p.paging().ok().flatten();
-    let query = match p.q.as_deref().filter(|q| !q.is_empty()) {
+    let query = match p.q.as_deref().map(js::trim).filter(|q| !q.is_empty()) {
         Some(q) => Some(fold(db, q).await?),
         None => None,
     };
@@ -479,10 +502,12 @@ async fn select_ids(
     }
     match (query, p.sort_by.is_some()) {
         (Some(q), false) => {
-            // `IS TRUE`: a missing original title makes the test null, which would sort first.
-            qb.push(" ORDER BY (");
-            push_title_contains(&mut qb, q);
-            qb.push(") IS TRUE DESC, ts_rank(media.\"searchVector\", ");
+            let (exact, word_start) = title_patterns(q);
+            qb.push(" ORDER BY ");
+            push_title_test(&mut qb, "~*", exact);
+            qb.push(" DESC, ");
+            push_title_test(&mut qb, "~*", word_start);
+            qb.push(" DESC, ts_rank(media.\"searchVector\", ");
             push_tsquery(&mut qb, q);
             qb.push(") DESC NULLS LAST, media.title ASC, media.id ASC");
         }
