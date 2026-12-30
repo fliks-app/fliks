@@ -51,11 +51,8 @@ pub struct Recording {
     pub channel_id: Option<i32>,
     pub channel_name: String,
     pub group_name: Option<String>,
-    pub guide_channel_id: Option<String>,
     pub title: String,
     pub subtitle: Option<String>,
-    pub description: Option<String>,
-    pub icon_url: Option<String>,
     pub season_number: Option<i32>,
     pub episode_number: Option<i32>,
     pub series_key: String,
@@ -75,7 +72,6 @@ pub struct Recording {
     pub library_id: Option<i32>,
     #[serde(skip)]
     pub staging_dir: Option<String>,
-    pub bytes: i64,
     pub media_id: Option<i32>,
     pub media_file_id: Option<i32>,
 }
