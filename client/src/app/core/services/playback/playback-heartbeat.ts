@@ -176,6 +176,7 @@ export class PlaybackHeartbeat {
 
     const { mediaId, fileId, episodeId } = source.item();
     const read = { position: out.position(), duration: out.duration() };
+    const readAt = this.offlineSync.now();
     if (this.watched && (this.watched.fileId !== fileId || this.watched.episodeId !== episodeId)) this.watched = undefined;
     const end = this.watched?.end;
     const { position, duration } = end ? { position: end, duration: end } : (source.reading?.(read) ?? read);
@@ -226,7 +227,7 @@ export class PlaybackHeartbeat {
     if (background instanceof Promise) await background;
 
     // The offline queue persists position only; heartbeat fields are pointless once the backend session expired.
-    const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0 };
+    const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0, updatedAt: readAt };
     if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
     // Another account by now: kept for this one, not sent as the next.
     if (this.offlineSync.owner() !== owner) return void this.offlineSync.queue(offlinePayload, owner);

@@ -7,6 +7,7 @@ import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
+import { ClockService } from './party/clock.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 
 /** Resolve every already-queued microtask, including chained flush passes. */
@@ -20,6 +21,8 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
   const resume$ = new Subject<void>();
   const reconcile = vi.fn(async () => {});
   const account = signal('srv::1');
+  /** How far the server's clock is ahead of this device's. */
+  const skew = { ms: 0 };
   localStorage.clear();
 
   TestBed.resetTestingModule();
@@ -32,10 +35,11 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
       { provide: StorageScopeService, useValue: { scope: account, suffix: () => untracked(account), canPersist: () => true } },
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: AutoDownloadService, useValue: { reconcile } },
+      { provide: ClockService, useValue: { serverNow: () => Date.now() + skew.ms, sync: vi.fn() } },
     ],
   });
   const svc = TestBed.inject(OfflinePlaybackSyncService);
-  return { svc, online, account, updatePlaybackState, getContinueWatching, getPlaybackState, reconcile };
+  return { svc, online, account, skew, updatePlaybackState, getContinueWatching, getPlaybackState, reconcile };
 }
 
 const update = (positionSeconds: number) => ({
@@ -74,6 +78,31 @@ describe('OfflinePlaybackSyncService', () => {
     await svc.pullResumePoints();
     expect(svc.resumePositionFor(7)?.positionSeconds).toBe(120);
     expect(svc.pending()).toHaveLength(1);
+  });
+
+  it('dates positions in server time, so a late device clock does not lose them', () => {
+    const { svc, skew } = setup();
+    skew.ms = 30 * 60_000;
+    svc.record({ ...update(100), updatedAt: Date.now() + skew.ms - 5 * 60_000 });
+    svc.queue(update(300));
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(300);
+    expect(svc.pending()[0].updatedAt).toBeGreaterThanOrEqual(Date.now() + skew.ms - 1000);
+  });
+
+  it('keeps a newer position over an older read that failed late', () => {
+    const { svc } = setup();
+    const before = Date.now() - 20_000;
+    svc.record(update(3000));
+    svc.queue({ ...update(100), updatedAt: before });
+    expect(svc.pending()).toEqual([]);
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(3000);
+  });
+
+  it('lets a position dated by a fast clock be replaced', () => {
+    const { svc } = setup();
+    svc.record({ ...update(100), updatedAt: Date.now() + 3600_000 });
+    svc.queue(update(300));
+    expect(svc.resumePositionFor(7)?.positionSeconds).toBe(300);
   });
 
   it('reads them on reconnection, once the queue is sent', async () => {

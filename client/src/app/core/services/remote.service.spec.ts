@@ -45,6 +45,8 @@ function frame(over: Partial<RemoteState> = {}): RemoteState {
 }
 
 function setup(opts: { selected?: string | null; held?: { targetId: string; mediaFileId: number }; family?: string; castOn?: string } = {}) {
+  // The clock offset of an earlier test.
+  localStorage.removeItem('fliks.offline.clockOffset');
   const owner = signal<string | null>(null);
   /** A local player is busy: this device watches no owner. */
   const busy = signal(false);

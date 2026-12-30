@@ -107,7 +107,7 @@ export class ReaderApiService {
 
   /** A report dated, and given to its account, when the page was read. */
   stamp(target: ReaderTarget, progress: ReaderProgress): ProgressSave {
-    return { target, progress, at: Date.now(), owner: this.sync.owner() };
+    return { target, progress, at: this.sync.now(), owner: this.sync.owner() };
   }
 
   /** Queued on the device before anything is sent: a hung or killed request loses nothing. */

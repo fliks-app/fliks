@@ -149,7 +149,7 @@ function setup(over: { autoSelect?: (subs: SubtitleOption[]) => SubtitleOption |
       { provide: SseService, useValue: sseStub() },
       { provide: SessionSyncService, useValue: { registerPlayer: (p: SessionPlayer) => (players.push(p), () => {}), handleSuperseded: vi.fn() } },
       { provide: RemoteService, useValue: { lastAppliedCmdId: () => null, lastCmdRefused: () => null } },
-      { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn(), record: vi.fn(), owner: () => 'a', owesWatched: () => false } },
+      { provide: OfflinePlaybackSyncService, useValue: { queue: vi.fn(), record: vi.fn(), owner: () => 'a', now: () => Date.now(), owesWatched: () => false } },
       { provide: AutoDownloadService, useValue: { onItemCompleted: vi.fn() } },
       { provide: PlaybackSession, useValue: { kind: () => 'cast', nowPlaying: () => null } },
       {

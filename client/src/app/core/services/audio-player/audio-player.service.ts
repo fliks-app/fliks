@@ -2008,7 +2008,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (queue) b.payload.queue = queue;
     const ack = this.remote.lastAppliedCmdId();
     if (ack) b.payload.lastCmdId = ack;
-    const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds };
+    const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds, updatedAt: this.sync.now() };
     const music = this._musicMode();
     if (!this.network.isOnline()) return music ? undefined : void this.sync.queue(saved);
     const owner = this.sync.owner();

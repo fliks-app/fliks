@@ -19,7 +19,7 @@ function setup(realNetwork = false) {
   const online = { value: true };
   const kind = { value: 'local' };
   const streamingApi = { updatePlaybackState: vi.fn(async (..._a: unknown[]): Promise<object | null> => ({})) };
-  const offlineSync = { queue: vi.fn(), record: vi.fn(), owner: vi.fn(() => 'a'), owesWatched: vi.fn(() => false), flush: vi.fn(async () => {}) };
+  const offlineSync = { queue: vi.fn(), record: vi.fn(), owner: vi.fn(() => 'a'), now: vi.fn(() => Date.now()), owesWatched: vi.fn(() => false), flush: vi.fn(async () => {}) };
   const qoe = { flush: vi.fn() };
   const sessionSync = { handleSuperseded: vi.fn() };
   const autoDownload = { onItemCompleted: vi.fn() };
@@ -244,7 +244,7 @@ describe('PlaybackHeartbeat payload and handling', () => {
     t.streamingApi.updatePlaybackState.mockResolvedValueOnce({ state: { completed: true } });
     t.hb.register(source(1), 'page');
     await t.hb.beat();
-    expect(t.offlineSync.record).toHaveBeenCalledWith({ mediaId: 1, mediaFileId: 10, episodeId: undefined, positionSeconds: 30, durationSeconds: 100 }, 'a');
+    expect(t.offlineSync.record).toHaveBeenCalledWith({ mediaId: 1, mediaFileId: 10, episodeId: undefined, positionSeconds: 30, durationSeconds: 100, updatedAt: expect.any(Number) }, 'a');
     expect(t.autoDownload.onItemCompleted).toHaveBeenCalledWith(10);
   });
 
