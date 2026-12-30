@@ -503,6 +503,21 @@ async fn run(c: &Ctx, c_old: &Ctx, pool: &PgPool, old_pool: &PgPool, role: &str,
     )
     .await;
     assert_eq!(s, 400, "{}", json_of(&b));
+    // the same cut in an archive is refused too, not a server fault
+    let whole = std::fs::read(&file).unwrap();
+    std::fs::write(c.dir.join("cut.dump"), &whole[..whole.len() / 2]).unwrap();
+    let (s, _, b) = call(
+        c,
+        "POST",
+        "/api/system/restore",
+        &c.admin,
+        json!({"filename": "cut.dump"}),
+    )
+    .await;
+    assert_eq!(
+        (s, json_of(&b)["key"].clone()),
+        (400, json!("system.restore_damaged"))
+    );
     // corrupt dump: 500 with the tool's last line, database unchanged (single transaction)
     let corrupt = c.dir.join("corrupt.sql");
     let shell = "COPY public._sqlx_migrations (version) FROM stdin;\n1789000001590\n\\.\n\

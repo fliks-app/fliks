@@ -306,6 +306,15 @@ fn why(f: ToolFail) -> String {
         .map_or(f.message, str::to_owned)
 }
 
+/// `pg_restore` ran and rejected the archive: the file is at fault, unless the disk filled up.
+fn damaged(f: ToolFail) -> AppError {
+    if f.stderr.is_empty() || f.stderr.contains("No space left") {
+        return tool(f);
+    }
+    AppError::bad_request("This backup is damaged or incomplete")
+        .keyed("system.restore_damaged", json!({}))
+}
+
 /// The archive's table of contents.
 async fn toc(archive: &Path) -> Result<String, AppError> {
     let out = exec(
@@ -315,7 +324,7 @@ async fn toc(archive: &Path) -> Result<String, AppError> {
         Stdio::piped(),
     )
     .await
-    .map_err(tool)?;
+    .map_err(damaged)?;
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
@@ -550,7 +559,7 @@ struct Prepared {
 
 /// Rules 22-24, 39: every refusal that needs no database (plugin data in a plain file, a meta-command,
 /// a newer migration), so a refused file stops nothing.
-async fn prepare(cfg: &Config, db: &PgPool, path: &Path) -> Result<Prepared, AppError> {
+async fn prepare(db: &PgPool, path: &Path) -> Result<Prepared, AppError> {
     let mut scratch = Scratch::new()?;
     if !path.extension().is_some_and(|e| e == "dump") {
         let scan = screen(path).await?;
@@ -585,7 +594,9 @@ async fn prepare(cfg: &Config, db: &PgPool, path: &Path) -> Result<Prepared, App
         args.extend(["-N".to_owned(), schema.clone()]);
     }
     args.push(s(path));
-    run_tool(cfg, "pg_restore", &args, Stdio::null()).await?;
+    exec("pg_restore", &args, "", Stdio::null())
+        .await
+        .map_err(damaged)?;
     require_whole(&screen(&script).await?)?;
     Ok(Prepared {
         plan: Plan::Archive {
@@ -721,7 +732,7 @@ pub async fn restore(
     let busy = || AppError::conflict("A command is running");
     // The claim closes the task gate for as long as it lives.
     let _claim = st.jobs.claim(RESTORE).ok_or_else(busy)?;
-    let prepared = prepare(cfg, db, path).await?;
+    let prepared = prepare(db, path).await?;
     quiesce(st, &st.tasks.gate(), confirm_stop).await?;
     tracing::warn!("Restoring backup: {name}");
     plugins.stop_all().await;
@@ -748,7 +759,7 @@ pub async fn restore(
 /// `fliks-server restore <file>`: the same passes with the server stopped. It never migrates, so
 /// an older image still boots after a rollback; the next boot of whichever image does.
 pub async fn offline(cfg: &Config, db: &PgPool, path: &Path) -> Result<Vec<NotRestored>, AppError> {
-    let prepared = prepare(cfg, db, path).await?;
+    let prepared = prepare(db, path).await?;
     tracing::warn!("Restoring backup: {}", path.display());
     let failed = apply(cfg, db, path, None, prepared).await?;
     tracing::info!("Backup restored: {}", path.display());
