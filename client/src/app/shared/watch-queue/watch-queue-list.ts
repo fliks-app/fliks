@@ -9,7 +9,7 @@ import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../directives/cached-src.directive';
 import { DropListSettleDirective } from '../directives/drop-list-settle.directive';
 import { icons } from '../icons';
-import { seriesEpisodeLabel } from '../utils/media-play.util';
+import { playlistEpisodeLabel } from '../utils/media-play.util';
 
 /** The account queue's rows, to play, reorder or remove, without a surface: the top bar and the player each wrap it. */
 @Component({
@@ -36,9 +36,7 @@ export class WatchQueueListComponent {
   });
   private readonly removeButtons = viewChildren<ElementRef<HTMLElement>>('removeButton');
 
-  protected subtitle({ episode: ep }: PlaylistItem): string | null {
-    return ep ? seriesEpisodeLabel(ep.season?.seasonNumber ?? 0, ep.episodeNumber, ep.title) : null;
-  }
+  protected readonly subtitle = playlistEpisodeLabel;
 
   protected drop(e: CdkDragDrop<unknown>): void {
     this.move(e.previousIndex, e.currentIndex);

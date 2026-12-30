@@ -129,6 +129,7 @@ final class MusicCatalog {
                 JSONArray lists = api.getArray("/api/playlists");
                 for (int i = 0; i < lists.length(); i++) {
                     JSONObject p = lists.getJSONObject(i);
+                    if (!p.isNull("queue")) continue; // the video queue, not a music playlist
                     out.add(folder("playlist:" + p.getInt("id"), p.optString("name"), null,
                             url(p, "coverImageUrl"), MediaMetadata.MEDIA_TYPE_PLAYLIST));
                 }

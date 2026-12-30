@@ -165,6 +165,13 @@ export class CastPlaybackTarget implements PlaybackOutput {
     });
   });
 
+  private held = false;
+  private readonly goneEffect = effect(() => {
+    const has = this.cp.hasMedia();
+    if (this.held && !has) untracked(() => this.session.castMediaGone());
+    this.held = has;
+  });
+
   /** Solo auto-next; a party host's end goes through the party's `ended` intent. */
   private readonly endedEffect = effect(() => {
     if (!this.cast.ended()) return;

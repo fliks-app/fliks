@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, Injector, ProviderToken, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { buildSeriesQueueItems, resolvePlayableFile, seriesEpisodeLabel } from '../../shared/utils/media-play.util';
+import { buildSeriesQueueItems, playlistQueueItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
 import { Media, MediaService } from './api/media.service';
 import type { PlaylistItem } from './api/playlists-api.service';
 import { NetworkService } from './network.service';
@@ -35,16 +35,8 @@ function isSame(a: PlayingItem | null, b: PlayingItem): boolean {
   return !!a && a.mediaId === b.mediaId && (a.episodeId ?? null) === (b.episodeId ?? null);
 }
 
-function queueRowItem({ itemId, media, episode }: PlaylistItem): QueueItem {
-  return {
-    queueRow: itemId,
-    mediaId: media.id,
-    episodeId: episode?.id,
-    title: media.title,
-    episodeTitle: episode ? seriesEpisodeLabel(episode.season?.seasonNumber ?? 0, episode.episodeNumber, episode.title) : undefined,
-    fanartUrl: media.fanartUrl,
-    stillUrl: episode?.stillUrl,
-  };
+function queueRowItem(row: PlaylistItem): QueueItem {
+  return { ...playlistQueueItem(row), queueRow: row.itemId };
 }
 
 /** An ordered list and a cursor on it. The audio player keeps its own for book volumes. */

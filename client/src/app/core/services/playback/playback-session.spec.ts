@@ -1115,9 +1115,9 @@ describe('PlaybackSession', () => {
       expect(session.videoPlaying()).toBe(false);
     });
 
-    it('keeps the series when a Cast is disconnected over an open player, and forgets it with none', () => {
+    it('keeps the series when a receiver drops its media over an open player, and forgets it with none', () => {
       TestBed.overrideProvider(WatchQueueService, { useValue: { rows: signal([]) } });
-      const { session, cast, local } = setup();
+      const { session, local } = setup();
       const queue = TestBed.inject(PlaybackQueueService);
       const series = {
         id: 1,
@@ -1128,13 +1128,10 @@ describe('PlaybackSession', () => {
       } as never;
       const detach = session.attachLocal(local);
       queue.itemStarts({ mediaId: 1, episodeId: 10 }, series);
-      cast.isConnected.set(true);
-      session.end(session.output()!);
-      cast.isConnected.set(false);
+      session.castMediaGone();
       expect(queue.upNext()?.episodeId).toBe(11);
       detach();
-      cast.isConnected.set(true);
-      session.end(session.output()!);
+      session.castMediaGone();
       expect(queue.active()).toBe(false);
     });
 

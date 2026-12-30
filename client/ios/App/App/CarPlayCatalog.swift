@@ -37,7 +37,8 @@ struct CarPlayCatalog {
             return Self.tracks(rows)
         case "playlists":
             guard let rows = await json("/api/playlists") as? [[String: Any]] else { return nil }
-            return CarListing(rows: rows.compactMap { p in
+            // The video queue is not a music playlist.
+            return CarListing(rows: rows.filter { !($0["queue"] is String) }.compactMap { p in
                 (p["id"] as? Int).map { CarRow(folder: "playlist:\($0)", title: p["name"] as? String ?? "", artwork: Self.text(p["coverImageUrl"])) }
             })
         case "albums":

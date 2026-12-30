@@ -1,8 +1,7 @@
 import { Component, computed, inject, viewChild } from '@angular/core';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import type { PlaylistItem } from '../../core/services/api/playlists-api.service';
-import { ConfirmationService } from '../../core/services/confirmation.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { DropdownMenuComponent } from '../components/dropdown-menu';
@@ -20,8 +19,6 @@ export class WatchQueueButtonComponent {
   protected readonly icons = icons;
   protected readonly queue = inject(WatchQueueService);
   private readonly mediaStart = inject(MediaStartService);
-  private readonly confirmation = inject(ConfirmationService);
-  private readonly translate = inject(TranslateService);
   private readonly menu = viewChild(DropdownMenuComponent);
 
   protected readonly count = computed(() => this.queue.rows().length);
@@ -32,13 +29,7 @@ export class WatchQueueButtonComponent {
     void this.mediaStart.playRow(row);
   }
 
-  protected async clear(): Promise<void> {
-    const confirmed = await this.confirmation.confirm({
-      title: this.translate.instant('queue.clear'),
-      message: this.translate.instant('queue.clear_confirm'),
-      confirmLabel: this.translate.instant('queue.clear'),
-      variant: 'danger',
-    });
-    if (confirmed) await this.queue.clear();
+  protected clear(): void {
+    void this.queue.clear();
   }
 }

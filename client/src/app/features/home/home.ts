@@ -32,7 +32,7 @@ import {
 import { DownloadDetailModalComponent } from '../../shared/components/download-detail-modal/download-detail-modal';
 import { ProfilesService } from '../../core/services/api/profiles.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
-import { seriesEpisodeLabel } from '../../shared/utils/media-play.util';
+import { playlistEpisodeLabel } from '../../shared/utils/media-play.util';
 import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { MediaStartService } from '../../core/services/media-start.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
@@ -743,9 +743,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     }
   }
 
-  protected episodeLine({ episode: ep }: PlaylistItem): string | undefined {
-    return ep ? seriesEpisodeLabel(ep.season?.seasonNumber ?? 0, ep.episodeNumber, ep.title) : undefined;
-  }
+  protected readonly episodeLine = playlistEpisodeLabel;
 
   playLiked(item: LikedItem): void {
     void this.mediaStart.start({ id: item.mediaId, type: 'movie' });

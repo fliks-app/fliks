@@ -98,13 +98,15 @@ export class QueueController {
   autoAdvance(): void {
     if (!this.state.ended()) return;
     if (this.state.error()) return;
-    if (!this.upNext()) {
-      // A pre-roll chains to the main item, a party's server picks what plays next, and a switch in flight ends on its own.
-      if (!this.advancing && !this.host.preRollActive() && !this.session.partyActive()) untracked(() => this.host.close());
-      return;
-    }
-    if (!this.queue.autoplayNext()) return;
-    void this.advance(true);
+    // Acted on once per end: a queue that changes afterwards must not start anything.
+    untracked(() => {
+      if (!this.upNext()) {
+        // A pre-roll chains to the main item, a party's server picks what plays next, and a switch in flight ends on its own.
+        if (!this.advancing && !this.host.preRollActive() && !this.session.partyActive()) this.host.close();
+        return;
+      }
+      if (this.queue.autoplayNext()) void this.advance(true);
+    });
   }
 
   /** Hands the playing item to the queue, which follows it or builds its series context. */
