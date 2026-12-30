@@ -5586,6 +5586,7 @@
         "disk_full": "Festplatte voll",
         "channel_gone": "Sender entfernt",
         "channel_unavailable": "Sender nicht verfügbar",
+        "no_folder": "Film hat keinen eigenen Ordner",
         "no_library": "Keine Bibliothek",
         "restricted": "Eingeschränkter Sender"
       },

@@ -64,8 +64,8 @@ fn dto(i: &Import<'_>) -> RelinkDto {
     }
 }
 
-/// Links one file into the library; `(media, media file)`.
-pub async fn import(st: &AppState, i: Import<'_>) -> Result<(i32, i32), AppError> {
+/// Links one file into the library; `(media, media file)`, `None` when its title has no folder.
+pub async fn import(st: &AppState, i: Import<'_>) -> Result<Option<(i32, i32)>, AppError> {
     let mut d = dto(&i);
     d.recorded = i.episode;
     if d.media_id.is_none() {
@@ -73,20 +73,27 @@ pub async fn import(st: &AppState, i: Import<'_>) -> Result<(i32, i32), AppError
         placed(st, &mut d, i.restricted, i.visible).await?;
     }
     match earlier(st, d.library_id, Path::new(i.path)).await? {
-        Some(Earlier::Linked(media, file)) => return Ok((media, file)),
+        Some(Earlier::Linked(media, file)) => return Ok(Some((media, file))),
         Some(Earlier::Loose(path)) => d.files[0].path = path,
         None => {}
     }
     let mut ids = vec![];
     let out = relink_core(st, None, i.user, d, &mut ids).await?;
     let media = out["mediaId"].as_i64().and_then(|m| i32::try_from(m).ok());
-    match media.zip(ids.first()) {
-        Some((media, file)) => Ok((media, *file)),
-        None => Err(AppError::bad_request(format!(
-            "Not linked: {}",
-            out["errors"]
-        ))),
+    if let Some((media, file)) = media.zip(ids.first()) {
+        return Ok(Some((media, *file)));
     }
+    if let Some(id) = media
+        && load_media(&st.db, id)
+            .await?
+            .is_some_and(|m| !m.has_folder())
+    {
+        return Ok(None);
+    }
+    Err(AppError::bad_request(format!(
+        "Not linked: {}",
+        out["errors"]
+    )))
 }
 
 /// What an attempt that stopped half way left of `source` in the library.

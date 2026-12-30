@@ -140,7 +140,11 @@ pub(super) async fn import_row(st: &AppState, id: i32, last: bool) -> Result<usi
     ready.sort_by(|a, b| b.seconds.total_cmp(&a.seconds));
     let linked = ready.len();
     for file in ready {
-        link(st, id, &dir, library, restricted, &file.path, last).await?;
+        // Trying again changes nothing until the title has a folder: fail now, parts kept.
+        if !link(st, id, &dir, library, restricted, &file.path, last).await? {
+            fail(st, id, Some("no_folder")).await?;
+            return Ok(0);
+        }
         for gone in file.then_remove {
             remove_if_there(&gone).await?;
         }
@@ -464,7 +468,7 @@ async fn link(
     restricted: bool,
     path: &Path,
     last: bool,
-) -> Result<(), TaskError> {
+) -> Result<bool, TaskError> {
     let Some(row) = super::find(&st.db, id).await? else {
         return Err(TaskError::Cancelled);
     };
@@ -499,7 +503,7 @@ async fn link(
         aired,
     });
     let (user, visible) = requesters(st, id).await?;
-    let (media, file) = recorded::import(
+    let linked = recorded::import(
         st,
         recorded::Import {
             path: &path.to_string_lossy(),
@@ -518,6 +522,9 @@ async fn link(
     )
     .await
     .map_err(|e| TaskError::Failed(e.text().to_string()))?;
+    let Some((media, file)) = linked else {
+        return Ok(false);
+    };
     sqlx::query(
         r#"UPDATE livetv_recordings SET
              "mediaFileId" = CASE WHEN "mediaId" IS DISTINCT FROM $2 THEN $3 ELSE COALESCE("mediaFileId", $3) END,
@@ -530,5 +537,5 @@ async fn link(
     .bind(file)
     .execute(&st.db)
     .await?;
-    Ok(())
+    Ok(true)
 }

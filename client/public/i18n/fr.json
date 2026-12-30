@@ -5586,6 +5586,7 @@
         "disk_full": "Disque plein",
         "channel_gone": "Chaîne disparue",
         "channel_unavailable": "Chaîne indisponible",
+        "no_folder": "Ce film n'a pas son propre dossier",
         "no_library": "Aucune bibliothèque",
         "restricted": "Chaîne restreinte"
       },

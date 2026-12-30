@@ -158,6 +158,11 @@ pub struct MediaRow {
 }
 
 impl MediaRow {
+    /// Without a folder of its own, nothing may be placed for it.
+    pub fn has_folder(&self) -> bool {
+        self.folder_name.as_deref().is_some_and(|f| !f.is_empty())
+    }
+
     pub fn has_seasons(&self) -> bool {
         self.media_type.has_seasons()
     }
