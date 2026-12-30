@@ -22,7 +22,9 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use fliks_domain::{
     acl::{Action, Subject},
+    external_id::Namespace,
     media::{kind::MediaKind, wants::WantSpec},
+    metadata::limiter::Priority,
 };
 use futures_util::FutureExt;
 use serde_json::{Map, Value, json};
@@ -541,10 +543,8 @@ pub async fn ensure_media(
     spec: ImportSpec,
     (added_by, approver): (Option<i32>, i32),
 ) -> Res<Option<i32>> {
-    let (media_id, created) = match services::import_title(st, spec.clone(), (added_by, approver))
-        .await
-    {
-        Ok(imported) => imported,
+    let media_id = match services::import_title(st, spec.clone(), (added_by, approver)).await {
+        Ok(id) => id,
         Err(e) if e.status != 409 || super::is_work(spec.title.media_type) => {
             return Err(e.into());
         }
@@ -572,25 +572,15 @@ pub async fn ensure_media(
                     "This title is already in the library with a different profile and can't satisfy the request — decline it or update the library media's profiles.",
                 ));
             }
-            (existing.id, false)
+            existing.id
         }
     };
     let seasons = spec
         .seasons
         .as_deref()
         .filter(|_| spec.title.media_type.has_seasons());
-    let album = spec.title.media_type == MediaKind::Album;
-    if !(album && spec.recordings.is_some()) {
+    if !(spec.title.media_type == MediaKind::Album && spec.recordings.is_some()) {
         db::monitor_scope(st, media_id, seasons, spec.monitor_new_seasons).await?;
-    }
-    if album
-        && let Some(recordings) = spec.recordings.as_deref()
-        && let Err(e) = want_tracks(st, media_id, recordings, !created).await
-    {
-        if created {
-            crate::media::service::discard(st, media_id, MediaKind::Album).await;
-        }
-        return Err(e);
     }
     Ok(Some(media_id))
 }
@@ -921,7 +911,7 @@ async fn after_create(st: AppState, by: i32, after: After) -> Res<Option<i32>> {
     }
     for id in &after.absorbed {
         let done = match db::find(&st.db, *id).await {
-            Ok(Some(row)) => finish_approve(&st, by, row, false).await,
+            Ok(Some(row)) => finish_approve(&st, by, row, false, Priority::Interactive).await,
             Ok(None) => continue,
             Err(e) => Err(e.into()),
         };
@@ -1276,6 +1266,7 @@ pub async fn create(st: &AppState, a: &Authed, mut dto: CreateRequest) -> Res<Va
             wants: dto.wants.clone(),
             recordings: dto.recordings.clone(),
             monitor_new_seasons: dto.monitor_new_seasons,
+            prio: Priority::Interactive,
         });
         let added = Added {
             id,
@@ -1874,18 +1865,36 @@ async fn approve_add(
     let row = db::find(&st.db, id).await?.ok_or_else(|| not_found(id))?;
     // a held album may be named by its group, which only the provider resolves
     if wait || (existing.is_some() && row.media_type != MediaKind::Album) {
-        finish_approve(st, by, row, whole).await?;
+        finish_approve(st, by, row, whole, Priority::Interactive).await?;
         return Ok(Value::Object(row_json(st, id).await?));
     }
     let answer = row_json(st, id).await;
     let st = st.clone();
     tokio::spawn(async move {
+        let Some(_turn) = import_turn(&st, row.provider, id).await else {
+            return;
+        };
         let title = row.title.clone();
-        if let Err(e) = finish_approve(&st, by, row, whole).await {
+        if let Err(e) = finish_approve(&st, by, row, whole, Priority::Background).await {
             services::approval_failed(&st, by, id, &title, &e).await;
         }
     });
     Ok(Value::Object(answer?))
+}
+
+/// The imports that follow an answer run one at a time per provider, so approving many titles at once stays
+/// within its rate limit. `None` when request `id` is no longer approved once its turn comes.
+pub(super) async fn import_turn(
+    st: &AppState,
+    provider: Namespace,
+    id: i32,
+) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+    let key = st.metadata.plugin_of(provider).unwrap_or(provider);
+    let turn = st.ingest.imports.lock(key).await;
+    match status_of(&st.db, id).await {
+        Ok(s) if s.as_deref() != Some("approved") => None,
+        _ => Some(turn),
+    }
 }
 
 /// A panic of `work` as an error, so its caller still gives the claim back.
@@ -1898,9 +1907,15 @@ pub(super) async fn caught<T>(work: impl Future<Output = Res<T>>) -> Res<T> {
 
 /// Rule 23 steps 7-10 of a claimed row; a failure that left it without media gives it back to `pending`.
 /// `widen` makes a track request of an album whole.
-async fn finish_approve(st: &AppState, by: i32, row: db::Req, widen: bool) -> Res<Option<i32>> {
+async fn finish_approve(
+    st: &AppState,
+    by: i32,
+    row: db::Req,
+    widen: bool,
+    prio: Priority,
+) -> Res<Option<i32>> {
     let id = row.id;
-    let done = caught(import_approved(st, by, row, widen)).await;
+    let done = caught(import_approved(st, by, row, widen, prio)).await;
     if done.is_err() && adopted(st, id).await.is_none() {
         if let Err(d) = db::rollback_to_pending(&st.db, id, by).await {
             tracing::warn!("Request #{id}: failed approval left its row: {d}");
@@ -1915,6 +1930,7 @@ async fn import_approved(
     by: i32,
     mut row: db::Req,
     widen: bool,
+    prio: Priority,
 ) -> Res<Option<i32>> {
     let (id, key) = (row.id, row.key());
     let sing = !widen
@@ -1931,6 +1947,7 @@ async fn import_approved(
         wants: row.wants.as_ref().map(|w| w.0.clone()),
         recordings: row.recordings.clone(),
         monitor_new_seasons: row.monitor_new_seasons,
+        prio,
     };
     let media = match ensure_media(st, spec, (Some(row.user_id), by)).await {
         Ok(m) => m,

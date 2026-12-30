@@ -6897,9 +6897,10 @@ mod music_ingest {
             &c.st,
             GROUP,
             &[],
-            false,
+            None,
             (Some(l), None),
             (None, &seen),
+            fliks_domain::metadata::limiter::Priority::Interactive,
         )
         .await
         .unwrap();

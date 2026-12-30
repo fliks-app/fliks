@@ -80,3 +80,20 @@ describe('RequestFlowController on a plugin-only title', () => {
     });
   });
 });
+
+describe('RequestFlowController approving', () => {
+  it('re-reads the page again when the import of a request it approved ends', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const done = vi.fn();
+    const c = new RequestFlowController(
+      { media: () => null, addDialog: () => undefined, approveDialog: () => ({ approve: async () => true }) as never, reload },
+      {} as never,
+    );
+    await c.approve([7], done);
+    await c.changed(8);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await c.changed(7);
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(done).toHaveBeenCalledTimes(2);
+  });
+});

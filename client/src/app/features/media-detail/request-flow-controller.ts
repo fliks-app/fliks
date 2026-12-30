@@ -80,6 +80,9 @@ export class RequestFlowController {
    *  user). Gates the season-level Demander entry and pre-fed to the modal. */
   readonly requestedSeasons = computed<number[]>(() => this.titleState()?.requestedSeasons ?? []);
 
+  /** What to re-read when a request approved here changes: its import may end after the answer. */
+  private readonly approved = new Map<number, () => void>();
+
   constructor(
     private readonly host: RequestFlowHost,
     private readonly deps: RequestFlowDeps,
@@ -205,6 +208,15 @@ export class RequestFlowController {
     } catch {
       return; // the global interceptor toasts
     }
+    for (const id of ids) this.approved.set(id, done);
+    await this.host.reload();
+    done();
+  }
+
+  /** `request.changed` of the server: re-reads the page when it was approved here. */
+  async changed(requestId: number): Promise<void> {
+    const done = this.approved.get(requestId);
+    if (!done) return;
     await this.host.reload();
     done();
   }

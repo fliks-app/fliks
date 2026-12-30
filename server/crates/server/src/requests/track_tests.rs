@@ -4,6 +4,7 @@ use crate::metadata::music::tests::{GROUP, MusicFake, RELEASE};
 use crate::sync::MutexExt;
 use crate::{config::Config, media, state::AppState};
 use axum::{Router, body::Body, http::Request};
+use fliks_domain::{external_id::Namespace, metadata::limiter::Priority};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ pub(crate) struct Ctx {
     pub(crate) pool: PgPool,
     pub(crate) admin: String,
     pub(crate) user: String,
+    fake: Arc<MusicFake>,
 }
 
 pub(crate) async fn ctx(pool: PgPool) -> Ctx {
@@ -62,7 +64,8 @@ pub(crate) async fn ctx(pool: PgPool) -> Ctx {
             {"title": "One", "discNumber": 1, "position": 1, "number": 1, "durationMs": 100000, "recordingId": ONE},
             {"title": "Two", "discNumber": 1, "position": 2, "number": 2, "durationMs": 50000, "recordingId": TWO}]}),
     );
-    st.metadata.add_plugin(Arc::new(fake));
+    let fake = Arc::new(fake);
+    st.metadata.add_plugin(fake.clone());
     sqlx::raw_sql(
         r#"
         INSERT INTO roles (id, name, permissions, "isDefault") VALUES
@@ -78,6 +81,7 @@ pub(crate) async fn ctx(pool: PgPool) -> Ctx {
     .await
     .unwrap();
     Ctx {
+        fake,
         admin: session::token(&st, 1, "admin").await,
         user: session::token(&st, 2, "user").await,
         app: media::router()
@@ -465,4 +469,64 @@ async fn a_user_completes_a_held_album_with_its_missing_tracks(pool: PgPool) {
     assert_eq!(s, 201, "{r}");
     let (s, r) = c.ask(&c.user, Some(json!([ONE]))).await;
     assert_eq!(s, 409, "a track the library holds: {r}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_refused_import_never_deletes_the_album_another_one_joined(pool: PgPool) {
+    let c = ctx(pool).await;
+    let seen = crate::libraries::Visibility::in_libs(vec![1]);
+    let import = async |named: &str, recording: &str| {
+        media::service::import_album_for_request(
+            &c.st,
+            named,
+            &[],
+            Some(&[recording.to_owned()]),
+            (Some(1), None),
+            (None, &seen),
+            Priority::Interactive,
+        )
+        .await
+        .map_err(|e| e.status().as_u16())
+    };
+    // the two names of one album, whichever import comes first
+    for (refused, kept) in [(RELEASE, GROUP), (GROUP, RELEASE), (RELEASE, RELEASE)] {
+        let (a, b) = tokio::join!(import(refused, LOST), import(kept, ONE));
+        assert_eq!(a.err(), Some(404), "{refused}");
+        assert!(b.is_ok(), "{kept}: {b:?}");
+        assert_eq!(
+            (albums(&c).await, c.monitored().await),
+            (1, vec![ONE.into()])
+        );
+        sqlx::query("DELETE FROM media")
+            .execute(&c.pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_approval_imports_in_the_background_one_title_at_a_time(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (_, r) = c.ask(&c.user, Some(json!([ONE]))).await;
+    let id = r["id"].as_i64().unwrap();
+    let manager = crate::http::auth::Authed::load(&c.pool, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    let turn = c.st.ingest.imports.lock(Namespace::MUSICBRAINZ).await;
+    c.fake.priorities.lock_clean().clear();
+    let rx = c.st.hub.subscribe_domain();
+    let answer = super::flow::approve(&c.st, &manager, id as i32, Default::default())
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(albums(&c).await, 0, "another import has the turn");
+    drop(turn);
+    let row = super::tests::approved(&c.st, rx, &answer).await;
+    assert!(row["mediaId"].is_i64(), "{row}");
+    let asked = c.fake.priorities.lock_clean().clone();
+    assert!(
+        !asked.is_empty() && asked.iter().all(|p| *p == Priority::Background),
+        "{asked:?}"
+    );
 }

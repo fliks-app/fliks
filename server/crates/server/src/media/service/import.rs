@@ -479,7 +479,7 @@ pub async fn import_in(
     (ns, value): (Namespace, &str),
     profiles: (Option<i32>, Option<i32>),
     (library_id, folder_id): (Option<i32>, Option<i32>),
-    added_by: Option<i32>,
+    (added_by, prio): (Option<i32>, Priority),
     (seasons, follow_new_seasons, links): Monitoring,
 ) -> Result<i32, AppError> {
     if matches!(ns, Namespace::TMDB | Namespace::TVDB) && !media_type.is_video() {
@@ -502,7 +502,7 @@ pub async fn import_in(
             seasons,
             follow_new_seasons,
             wants: None,
-            prio: Priority::Interactive,
+            prio,
         },
     )
     .await

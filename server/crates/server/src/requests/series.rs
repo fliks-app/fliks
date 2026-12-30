@@ -256,7 +256,7 @@ pub async fn create(st: &AppState, a: &Authed, dto: CreateRequest) -> Res<Value>
         ..row.clone()
     };
     let ready = async {
-        let collection = prepare(st, &row, &first).await?;
+        let collection = prepare(st, &row, &first, Priority::Interactive).await?;
         watch(st, &asked, collection).await?;
         Res::Ok(collection)
     }
@@ -445,7 +445,7 @@ fn new_row<'a>(
 
 /// Step 1: the collection that holds the series, found by id, by name and author, else created; a first
 /// volume the plugin cannot read names it after the request.
-async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str) -> Res<i32> {
+async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str, prio: Priority) -> Res<i32> {
     let plugin = st
         .metadata
         .plugin_of(parent.provider)
@@ -456,13 +456,7 @@ async fn prepare(st: &AppState, parent: &db::Req, first_volume: &str) -> Res<i32
     let lang = library_language(st, parent.library_id.unwrap_or_default()).await?;
     let record = match st
         .metadata
-        .work(
-            plugin,
-            MediaKind::Book,
-            first_volume,
-            &lang,
-            Priority::Interactive,
-        )
+        .work(plugin, MediaKind::Book, first_volume, &lang, prio)
         .await
     {
         Ok(r) => r,
@@ -707,12 +701,12 @@ async fn decline_child(st: &AppState, id: i32, reason: &str) -> Res<()> {
     Ok(())
 }
 
-/// Rule 60: the parents with a child still to import, resumed by `reconcile`.
+/// Rule 60: the parents whose import started and has a child left, resumed by `reconcile`.
 pub async fn resume_all(st: &AppState) {
     let parents: Vec<i32> = match sqlx::query_scalar(
         r#"SELECT DISTINCT p.id FROM requests p JOIN requests c ON c."parentId" = p.id
            WHERE p.status IN ('approved', 'processing', 'available') AND c.status = 'approved'
-             AND c."mediaId" IS NULL ORDER BY p.id"#,
+             AND c."mediaId" IS NULL AND c."decidedAt" IS NOT NULL ORDER BY p.id"#,
     )
     .fetch_all(&st.db)
     .await
@@ -735,7 +729,7 @@ pub async fn resume(st: &AppState, id: i32) -> Res<()> {
     let Some(first) = open_children(st, id).await?.into_iter().next() else {
         return Ok(());
     };
-    let collection = prepare(st, &parent, &first.external_id).await?;
+    let collection = prepare(st, &parent, &first.external_id, Priority::Background).await?;
     let known = st.namespaces();
     let global = st.metadata.lang.resolve(None).await?;
     let plugin = st
@@ -876,8 +870,9 @@ pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> R
     if !db::claim_edited(&mut *tx, row.id, by, &edits).await? {
         return Err(AppError::conflict("Request is not pending"));
     }
+    // no `decidedAt` until `start` is done: a restart before that gives the request back (`reset_orphans`)
     let mut ids: Vec<i32> = sqlx::query_scalar(
-        r#"UPDATE requests SET status = 'approved', "approvedById" = $2, "decidedAt" = now(),
+        r#"UPDATE requests SET status = 'approved', "approvedById" = $2,
            "libraryId" = COALESCE($3, "libraryId"),
            "folderId" = CASE WHEN $4::int IS NOT NULL THEN $4 WHEN $3::int IS NOT NULL THEN NULL ELSE "folderId" END
            WHERE "parentId" = $1 AND status = 'pending' RETURNING id"#,
@@ -899,6 +894,9 @@ pub async fn approve(st: AppState, by: i32, row: db::Req, edits: db::Edits) -> R
     let answer = flow::row_json(st, row.id).await;
     let st = st.clone();
     tokio::spawn(async move {
+        let Some(_turn) = flow::import_turn(&st, parent.provider, parent.id).await else {
+            return;
+        };
         if let Err(e) = flow::caught(start(&st, &parent, &ids, by)).await {
             if let Err(d) = give_back(&st, parent.id, &ids, by).await {
                 tracing::warn!("Request #{}: failed approval left its rows: {d}", parent.id);
@@ -917,8 +915,14 @@ async fn start(st: &AppState, parent: &db::Req, children: &[i32], by: i32) -> Re
         None => None,
     }
     .ok_or_else(|| flow::not_found(parent.id))?;
-    let collection = prepare(st, parent, &first.external_id).await?;
+    let collection = prepare(st, parent, &first.external_id, Priority::Background).await?;
     watch(st, parent, collection).await?;
+    sqlx::query(
+        r#"UPDATE requests SET "decidedAt" = now() WHERE id = ANY($1) AND status = 'approved'"#,
+    )
+    .bind(children)
+    .execute(&st.db)
+    .await?;
     let user = crate::push::ReqRef {
         id: parent.id,
         requester: Some(parent.user_id),

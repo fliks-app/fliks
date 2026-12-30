@@ -98,6 +98,8 @@ pub struct ImportSpec {
     pub recordings: Option<Vec<String>>,
     /// A series request's "follow new seasons"; `None` derives it (rule 33).
     pub monitor_new_seasons: Option<bool>,
+    /// `Background` once the answer is gone: the provider's rate limit is then waited out.
+    pub prio: fliks_domain::metadata::limiter::Priority,
 }
 
 /// The media a delete request removed: its title, the folder to purge when it has one, and the media

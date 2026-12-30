@@ -885,14 +885,37 @@ pub async fn delete_claimed(db: &PgPool, id: i32, by: i32) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Gives back the approved ADD rows that never got a media within the hour: an import cut short by a restart.
-pub async fn reset_orphans(db: &PgPool) -> sqlx::Result<Vec<i32>> {
-    sqlx::query_scalar(
-        r#"UPDATE requests SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL
-           WHERE kind = 'add' AND status = 'approved' AND "mediaId" IS NULL AND "parentId" IS NULL
-             AND NOT EXISTS (SELECT 1 FROM requests c WHERE c."parentId" = requests.id)
-             AND "updatedAt" < now() - interval '1 hour' RETURNING id"#,
+/// An approval whose import a restart cut short, given back to `pending`.
+#[derive(sqlx::FromRow)]
+pub struct Orphan {
+    pub id: i32,
+    pub title: String,
+    #[sqlx(rename = "libraryId")]
+    pub library: Option<i32>,
+    /// Who had approved it.
+    pub by: Option<i32>,
+}
+
+/// Gives back the approved ADD rows without a media for `hours`; a series request only while its import never
+/// started (`approve` leaves its volumes without a `decidedAt` until then), with those volumes.
+pub async fn reset_orphans(db: &PgPool, hours: i32) -> sqlx::Result<Vec<Orphan>> {
+    sqlx::query_as(
+        r#"WITH cut AS (
+             SELECT p.id, p."approvedById" AS by FROM requests p
+              WHERE p.kind = 'add' AND p.status = 'approved' AND p."mediaId" IS NULL AND p."parentId" IS NULL
+                AND p."updatedAt" < now() - make_interval(hours => $1)
+                AND (NOT EXISTS (SELECT 1 FROM requests c WHERE c."parentId" = p.id)
+                  OR EXISTS (SELECT 1 FROM requests c WHERE c."parentId" = p.id AND c.status = 'approved'
+                              AND c."mediaId" IS NULL AND c."decidedAt" IS NULL))
+              FOR UPDATE),
+           volumes AS (
+             UPDATE requests c SET status = 'pending', "approvedById" = NULL FROM cut
+              WHERE c."parentId" = cut.id AND c.status = 'approved' AND c."mediaId" IS NULL
+                AND c."decidedAt" IS NULL)
+           UPDATE requests r SET status = 'pending', "approvedById" = NULL, "decidedAt" = NULL FROM cut
+            WHERE r.id = cut.id RETURNING r.id, r.title, r."libraryId", cut.by"#,
     )
+    .bind(hours)
     .fetch_all(db)
     .await
 }

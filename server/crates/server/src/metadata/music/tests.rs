@@ -50,6 +50,8 @@ pub(crate) struct MusicFake {
     pub targeted: Mutex<Vec<Value>>,
     /// Declares no `work`: a search-only provider.
     pub no_work: std::sync::atomic::AtomicBool,
+    /// The priority of each `fetch_work`.
+    pub priorities: Mutex<Vec<Priority>>,
 }
 
 impl MusicFake {
@@ -198,9 +200,10 @@ impl MetadataProvider for MusicFake {
         _: MediaKind,
         id: &'a str,
         _: &'a Resolved,
-        _: Priority,
+        prio: Priority,
     ) -> Call<'a, Value> {
         self.calls.lock_clean().push(format!("work {id}"));
+        self.priorities.lock_clean().push(prio);
         match self.works.lock_clean().get(id).cloned() {
             Some(v) => Box::pin(async move { Ok(v) }),
             None => missing(),

@@ -206,19 +206,39 @@ impl Lifecycle {
         Ok(())
     }
 
-    /// Rule 43: `on_import_complete` over every media with an open request, for events that never arrived.
-    pub async fn reconcile(&self) {
-        match db::reset_orphans(&self.st.db).await {
-            Ok(ids) if ids.is_empty() => {}
-            Ok(ids) => {
-                tracing::warn!(
-                    "request reconcile: {} approved request(s) without media back to pending",
-                    ids.len()
-                );
-                services::announce(&self.st, &ids).await;
+    /// Rule 44: the approvals left without a media for `hours` go back to `pending`, their approver told.
+    pub(super) async fn give_back_orphans(&self, hours: i32) {
+        let orphans = match db::reset_orphans(&self.st.db, hours).await {
+            Ok(o) if o.is_empty() => return,
+            Ok(o) => o,
+            Err(e) => return tracing::warn!("request reconcile failed to reset orphans: {e}"),
+        };
+        tracing::warn!(
+            "request reconcile: {} approved request(s) without media back to pending",
+            orphans.len()
+        );
+        let ids: Vec<i32> = orphans.iter().map(|o| o.id).collect();
+        services::announce(&self.st, &ids).await;
+        let cut = AppError::internal("import cut short by a restart");
+        for o in orphans {
+            // an auto-approved requester cannot decide it again
+            if let Some(by) = o.by
+                && crate::push::approvers(&self.st, o.library)
+                    .await
+                    .contains(&by)
+            {
+                services::approval_failed(&self.st, by, o.id, &o.title, &cut).await;
             }
-            Err(e) => tracing::warn!("request reconcile failed to reset orphans: {e}"),
         }
+    }
+
+    /// Rule 44: `on_import_complete` over every media with an open request, for events that never arrived.
+    pub async fn reconcile(&self) {
+        self.give_back_orphans(1).await;
+        self.complete_open().await;
+    }
+
+    async fn complete_open(&self) {
         let st = self.st.clone();
         tokio::spawn(async move { super::series::resume_all(&st).await });
         let ids = match db::media_with_open_adds(&self.st.db).await {
@@ -313,11 +333,13 @@ pub(super) fn scope_covered(scope: Option<&[i64]>, eps: &[db::Ep]) -> bool {
     checked
 }
 
-/// One reconcile at startup, then hourly (rule 43); the cron timer dies with the runtime.
-pub fn spawn_reconcile(st: &AppState) {
+/// One reconcile at startup, then hourly (rule 44); the cron timer dies with the runtime. Awaited before the
+/// server listens: no import is alive yet, so the age of an approval does not matter.
+pub async fn spawn_reconcile(st: &AppState) {
     let (lc, st) = (Lifecycle::of(st), st.clone());
     let first = lc.clone();
-    tokio::spawn(async move { first.reconcile().await });
+    first.give_back_orphans(0).await;
+    tokio::spawn(async move { first.complete_open().await });
     crate::problems::reconcile(&st);
     crate::jobs::spawn_cron(
         "0 * * * *",
