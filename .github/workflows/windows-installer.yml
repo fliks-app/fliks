@@ -46,6 +46,7 @@ jobs:
       # Real-time scanning of every file written (npm ci, the bundle copy, vpk's zip) is a
       # large share of the Windows build time; the runner is throwaway.
       - name: Disable Defender real-time scanning
+        continue-on-error: true
         run: Set-MpPreference -DisableRealtimeMonitoring $true
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
