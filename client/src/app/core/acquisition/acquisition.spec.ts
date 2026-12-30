@@ -1,3 +1,7 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
+import { vi } from 'vitest';
+import { AcquisitionFormatService } from './acquisition-format';
 import { aimedWants, acquirable, acquisitionWhen, targetFor } from './acquisition';
 import { acquisitionLeaves, type AcquisitionFacts } from './acquisition-view';
 import type { DownloadLeaf, MediaDownloadProgress } from '../services/download-progress.service';
@@ -65,5 +69,18 @@ describe('acquisition context', () => {
   it('aims a base at one want by its family and language', () => {
     const base = { mediaId: 4, kind: 'book' as const, level: 'work' as const };
     expect(targetFor(base, want({ family: 'audio', language: 'fr' }))).toEqual({ ...base, family: 'audio', language: 'fr' });
+  });
+});
+
+describe('AcquisitionFormatService', () => {
+  it('writes a duration where Intl has no unit style (Chromium 76)', () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: TranslateService, useValue: { currentLang: () => 'en', instant: (k: string, p: object) => `${k} ${JSON.stringify(p)}` } }],
+    });
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function () {
+      throw new RangeError();
+    } as never);
+    expect(TestBed.inject(AcquisitionFormatService).format.duration(120)).toBe('acquisition.duration_minute {"n":2}');
+    vi.restoreAllMocks();
   });
 });

@@ -144,7 +144,7 @@ export class HeroCarouselComponent {
   protected leave(e: AnimationCallbackEvent): void {
     e.target.setAttribute('inert', '');
     e.target.classList.add('hc-out');
-    void Promise.allSettled(e.target.getAnimations().map((a) => a.finished)).then(() => e.animationComplete());
+    void Promise.allSettled((e.target.getAnimations?.() ?? []).map((a) => a.finished)).then(() => e.animationComplete());
   }
 
   protected onVisibility(): void {

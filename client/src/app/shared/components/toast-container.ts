@@ -21,7 +21,8 @@ import { shellIcons } from '../shell-icons';
         top: calc(env(safe-area-inset-top, 0px) + 1rem);
         right: calc(env(safe-area-inset-right, 0px) + 1rem);
         align-items: flex-end;
-        width: min(100vw - 2rem, 26rem);
+        width: 26rem;
+        max-width: calc(100vw - 2rem);
         pointer-events: none;
         --toast-from: translateY(-0.75rem);
       }

@@ -7249,6 +7249,10 @@
     "requested_by_count_other": "{{count}} personas lo han solicitado"
   },
   "acquisition": {
+    "duration_day": "{{n}} d",
+    "duration_hour": "{{n}} h",
+    "duration_minute": "{{n}} min",
+    "duration_second": "{{n}} s",
     "history": {
       "title": "Historial de adquisición",
       "empty": "Sin eventos.",
