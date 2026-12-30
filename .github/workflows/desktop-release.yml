@@ -84,6 +84,7 @@ jobs:
       # Real-time scanning of every file written (npm ci, electron-builder, vpk's zip) is a
       # large share of the Windows build time; the runner is throwaway.
       - name: Disable Defender real-time scanning
+        continue-on-error: true
         if: runner.os == 'Windows'
         shell: pwsh
         run: Set-MpPreference -DisableRealtimeMonitoring $true
