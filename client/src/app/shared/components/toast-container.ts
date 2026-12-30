@@ -65,6 +65,54 @@ import { shellIcons } from '../shell-icons';
         padding: 0.875rem 0.75rem 0.875rem 1rem;
         border-radius: 1rem;
       }
+      .alert-success .toast-action {
+        background-color: color-mix(in oklab, var(--color-success) 50%, black);
+        border-color: transparent;
+        color: white;
+      }
+      .alert-info .toast-action {
+        background-color: color-mix(in oklab, var(--color-info) 50%, black);
+        border-color: transparent;
+        color: white;
+      }
+      /* A grid, so the answers span the toast under its icon, text and close button. */
+      .toast-pill--answers {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        grid-auto-flow: row;
+        justify-items: stretch;
+        padding-bottom: 0;
+      }
+      .toast-answers {
+        grid-column: 1 / -1;
+        display: flex;
+        margin: 0.25rem -0.75rem 0 -1rem;
+      }
+      .toast-answer {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        min-height: 2.75rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+        background-color: color-mix(in oklab, var(--color-info) 42%, black);
+      }
+      .toast-answer:hover {
+        background-color: color-mix(in oklab, var(--color-info) 34%, black);
+      }
+      .toast-answer + .toast-answer {
+        border-left: 1px solid rgb(255 255 255 / 0.18);
+      }
+      /* Rounded here and not clipped by the toast, which would cut the focus ring. */
+      .toast-answer:first-child {
+        border-bottom-left-radius: 1rem;
+      }
+      .toast-answer:last-child {
+        border-bottom-right-radius: 1rem;
+      }
       @media (prefers-reduced-motion: no-preference) {
         .toast-in {
           animation: toast-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2);

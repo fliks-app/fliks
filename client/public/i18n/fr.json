@@ -6610,7 +6610,7 @@
     "unfavourite": "Retirer des favoris",
     "play_track": "Lire {{title}}",
     "play_next": "Lire ensuite",
-    "add_to_queue": "Ajouter à la file",
+    "add_to_queue": "Ajouter à la file d'attente",
     "country": "Pays",
     "media": "Support",
     "label": "Label",
@@ -7986,11 +7986,11 @@
     }
   },
   "queue": {
-    "add": "Ajouter à la file",
-    "added": "Ajouté à la file",
-    "already": "Déjà dans la file",
+    "add": "Ajouter à la file d'attente",
+    "added": "Ajouté à la file d'attente",
+    "already": "Déjà dans la file d'attente",
     "title": "File d'attente",
-    "remove": "Retirer de la file",
+    "remove": "Retirer de la file d'attente",
     "clear": "Vider la file",
     "clear_confirm": "Vider la file d'attente ?",
     "nothing": "Rien à lire"

@@ -234,7 +234,7 @@
 
       @case ('queue') {
         @if (watchQueue.rows().length) {
-          <app-horizontal-scroller [title]="'queue.title' | translate" [titleLink]="'/playlists/' + watchQueue.playlist()?.id" [items]="watchQueue.rows()" [trackBy]="queueKey">
+          <app-horizontal-scroller [title]="'queue.title' | translate" [items]="watchQueue.rows()" [trackBy]="queueKey">
             <ng-template let-row>
               <app-media-card [aspect]="'landscape'"
                 [attr.data-home-focus]="'queue:' + row.itemId"

@@ -1,8 +1,10 @@
 <div #popover popover="manual" class="toast z-[9999]" aria-live="polite">
   @for (toast of toastService.toasts(); track toast.id) {
+    @let stacked = !!toast.title || toast.actions.length > 1;
     <div
       class="alert toast-pill"
-      [class.toast-pill--tall]="toast.title || toast.actions.length"
+      [class.toast-pill--tall]="stacked"
+      [class.toast-pill--answers]="stacked && toast.actions.length"
       [class.alert-success]="toast.type === 'success'"
       [class.alert-error]="toast.type === 'error'"
       [class.alert-warning]="toast.type === 'warning'"
@@ -29,20 +31,13 @@
           }
         }
       }
-      <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <div class="flex min-w-0 flex-1" [class]="stacked ? 'flex-col gap-2' : 'items-center gap-4'">
         @if (toast.title) {
           <span class="text-sm font-semibold">{{ toast.title }}</span>
         }
-        <span class="text-sm font-medium">{{ toast.message }}</span>
-        @if (toast.actions.length) {
-          <div class="flex gap-2">
-            @for (action of toast.actions; track $index) {
-              <button
-                class="btn btn-sm"
-                (click)="action.run(); toastService.dismiss(toast.id)"
-              >{{ action.label }}</button>
-            }
-          </div>
+        <span class="min-w-0 text-sm font-medium">{{ toast.message }}</span>
+        @if (!stacked && toast.actions[0]; as action) {
+          <button type="button" class="btn btn-sm toast-action" (click)="action.run(); toastService.dismiss(toast.id)">{{ action.label }}</button>
         }
       </div>
       @if (!toast.tv) {
@@ -53,6 +48,23 @@
         >
           <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
         </button>
+      }
+      @if (stacked && toast.actions.length) {
+        <div class="toast-answers">
+          @for (action of toast.actions; track $index) {
+            <button
+              type="button"
+              class="toast-answer"
+              [class]="action.tone === 'success' ? 'text-success' : action.tone === 'error' ? 'text-error' : 'text-info'"
+              (click)="action.run(); toastService.dismiss(toast.id)"
+            >
+              @if (action.tone) {
+                <svg [lucideIcon]="action.tone === 'success' ? icons.Check : icons.X" class="h-4 w-4"></svg>
+              }
+              {{ action.label }}
+            </button>
+          }
+        </div>
       }
     </div>
   }
