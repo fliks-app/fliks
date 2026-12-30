@@ -2549,7 +2549,8 @@
     "remove_item_action": "Remove",
     "remove_series_title": "Remove series",
     "remove_series_confirm": "Remove the {{count}} episodes of \"{{title}}\" from the playlist?",
-    "episodes_count": "{{count}} episodes",
+    "episodes_count_one": "{{count}} episode",
+    "episodes_count_other": "{{count}} episodes",
     "added_toast": "Added to the playlist",
     "created_and_added_toast": "Playlist created and title added",
     "already_toast": "Already in the playlist"
@@ -3227,6 +3228,16 @@
           "recording_failed": {
             "label": "Recording failed",
             "hint": "A recording could not be made."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problem reported",
+            "hint": "Someone reported a problem with a title."
+          },
+          "resolved": {
+            "label": "Problem fixed",
+            "hint": "A reported problem was marked as fixed."
           }
         },
         "health": {

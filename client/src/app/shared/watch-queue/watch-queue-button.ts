@@ -29,6 +29,10 @@ export class WatchQueueButtonComponent {
     void this.mediaStart.playRow(row);
   }
 
+  protected playAll(): void {
+    void this.mediaStart.playFirst(this.queue.rows());
+  }
+
   protected clear(): void {
     void this.queue.clear();
   }

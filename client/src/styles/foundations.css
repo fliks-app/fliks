@@ -18,6 +18,14 @@
 /* `reduced-effects:` variant (body.reduced-effects, set by DeviceService on TV and low-memory devices). */
 @custom-variant reduced-effects (body.reduced-effects &);
 
+/* What the player controls clear; a player that already avoids the cutout zeroes them. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 /* Touch browsers paint a box over every tapped link or button; the app draws its own pressed states. */
 html {
   -webkit-tap-highlight-color: transparent;

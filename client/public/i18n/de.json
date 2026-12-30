@@ -2549,7 +2549,8 @@
     "remove_item_action": "Entfernen",
     "remove_series_title": "Serie entfernen",
     "remove_series_confirm": "Die {{count}} Folgen von „{{title}}“ aus der Liste entfernen?",
-    "episodes_count": "{{count}} Folgen",
+    "episodes_count_one": "{{count}} Folge",
+    "episodes_count_other": "{{count}} Folgen",
     "added_toast": "Zur Liste hinzugefügt",
     "created_and_added_toast": "Liste erstellt und Titel hinzugefügt",
     "already_toast": "Bereits in der Playlist"
@@ -3227,6 +3228,16 @@
           "recording_failed": {
             "label": "Aufnahme fehlgeschlagen",
             "hint": "Eine Aufnahme war nicht möglich."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problem gemeldet",
+            "hint": "Jemand hat ein Problem mit einem Titel gemeldet."
+          },
+          "resolved": {
+            "label": "Problem behoben",
+            "hint": "Ein gemeldetes Problem wurde als behoben markiert."
           }
         },
         "health": {

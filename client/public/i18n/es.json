@@ -2549,7 +2549,8 @@
     "remove_item_action": "Retirar",
     "remove_series_title": "Retirar la serie",
     "remove_series_confirm": "¿Retirar los {{count}} episodios de «{{title}}» de la lista?",
-    "episodes_count": "{{count}} episodios",
+    "episodes_count_one": "{{count}} episodio",
+    "episodes_count_other": "{{count}} episodios",
     "added_toast": "Añadido a la lista",
     "created_and_added_toast": "Lista creada y título añadido",
     "already_toast": "Ya está en la lista"
@@ -3227,6 +3228,16 @@
           "recording_failed": {
             "label": "Grabación fallida",
             "hint": "No se pudo hacer una grabación."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problema informado",
+            "hint": "Alguien informó de un problema con un título."
+          },
+          "resolved": {
+            "label": "Problema corregido",
+            "hint": "Un problema informado se marcó como corregido."
           }
         },
         "health": {

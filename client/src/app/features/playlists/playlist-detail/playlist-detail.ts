@@ -16,6 +16,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import {
   CdkDrag,
   CdkDragDrop,
@@ -82,6 +83,7 @@ type PlaylistGroupedEntry =
     ModalFooterComponent,
     CachedSrcDirective,
     TranslatePipe,
+    TranslatePluralPipe,
     FormsModule,
     NgTemplateOutlet,
     CdkDropList,
@@ -318,7 +320,7 @@ export class PlaylistDetailComponent implements HeroPage {
       { labelKey: 'playlists.view_details', icon: 'info', route: mediaDetailLink(group.media.type, group.seriesId).join('/'), run: () => undefined },
       ...(this.canEditItems() ? [{ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeSeries(group) }] : []),
     ];
-    const subtitle = this.translate.instant('playlists.episodes_count', { count: group.episodes.length });
+    const subtitle = translatePlural(this.translate, 'playlists.episodes_count', group.episodes.length);
     this.cardActions.register({ actions, anchor, placement: 'button', title: group.media.title, subtitle, imageUrl: group.media.fanartUrl ?? group.media.posterUrl, imageAspect: 'landscape' });
     this.cardActions.show();
   }

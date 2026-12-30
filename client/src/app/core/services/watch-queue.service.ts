@@ -180,8 +180,8 @@ export class WatchQueueService {
     if (this.tv.isTv() || session.videoPlaying()) return [];
     const run = () => {
       // A video may have started since the toast appeared.
-      const head = this._rows()[0];
-      if (head && !session.videoPlaying()) void this.injector.get(MediaStartService).playRow(head);
+      const rows = this._rows();
+      if (rows.length && !session.videoPlaying()) void this.injector.get(MediaStartService).playFirst(rows);
     };
     return [{ label: this.translate.instant('player.play'), run }];
   }

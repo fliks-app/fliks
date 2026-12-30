@@ -178,7 +178,7 @@
                     <p class="truncate font-medium">{{ entry.group.media.title }}</p>
                     <p class="truncate text-sm text-base-content/60">
                       {{
-                        'playlists.episodes_count' | translate: { count: entry.group.episodes.length }
+                        'playlists.episodes_count' | translatePlural: entry.group.episodes.length
                       }}
                     </p>
                   </div>

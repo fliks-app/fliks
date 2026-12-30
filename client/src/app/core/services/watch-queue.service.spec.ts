@@ -36,7 +36,7 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
   };
   const events = new Subject<{ type: string; playlistId: number }>();
   const toast = { success: vi.fn(), info: vi.fn(), error: vi.fn() };
-  const playRow = vi.fn();
+  const playFirst = vi.fn();
   const connected = signal(false);
   const resume$ = new Subject<void>();
   const stopped = new Subject<{ targetId: string }>();
@@ -56,13 +56,13 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
       { provide: PlaybackSession, useValue: { videoPlaying: () => !!over.playing } },
-      { provide: MediaStartService, useValue: { playRow } },
+      { provide: MediaStartService, useValue: { playFirst } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
   });
   const queue = TestBed.inject(WatchQueueService);
   TestBed.tick();
-  return { queue, api, events, toast, playRow, connected, stopped, confirm, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
+  return { queue, api, events, toast, playFirst, connected, stopped, confirm, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
 }
 
 describe('WatchQueueService', () => {
@@ -83,7 +83,7 @@ describe('WatchQueueService', () => {
     const idle = setup();
     await idle.queue.add({ mediaId: 3 });
     idle.toast.success.mock.calls[0][2].run();
-    expect(idle.playRow).toHaveBeenCalledWith({ itemId: 100 });
+    expect(idle.playFirst).toHaveBeenCalledWith([{ itemId: 100 }]);
 
     for (const over of [{ tv: true }, { playing: true }]) {
       TestBed.resetTestingModule();
@@ -99,7 +99,7 @@ describe('WatchQueueService', () => {
     await h.queue.add({ mediaId: 3 });
     over.playing = true;
     h.toast.success.mock.calls[0][2].run();
-    expect(h.playRow).not.toHaveBeenCalled();
+    expect(h.playFirst).not.toHaveBeenCalled();
   });
 
   it('says a title is already queued, whether the server refuses it or skips it', async () => {

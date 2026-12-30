@@ -13,9 +13,9 @@
           }
         </div>
         <app-watch-queue-list (picked)="play($event)" />
-        @if (queue.rows()[0]; as head) {
+        @if (count()) {
           <div class="p-2">
-            <button type="button" class="btn btn-primary btn-sm btn-block" (click)="play(head)">
+            <button type="button" class="btn btn-primary btn-sm btn-block" (click)="playAll()">
               <svg [lucideIcon]="icons.Play" class="h-4 w-4" fill="currentColor"></svg>
               {{ 'player.play' | translate }}
             </button>
