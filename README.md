@@ -227,8 +227,9 @@ it probes at startup and falls back to CPU when nothing else answers.
 | HEVC | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | AV1 | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 
-HDR10, HLG and Dolby Vision are tone-mapped to SDR when the receiving
-device can't render them.
+On a screen without HDR, HDR10, HLG and Dolby Vision are tone-mapped
+to SDR. On an HDR screen without Dolby Vision, a Dolby Vision file plays
+in HDR10 or HLG when the file or the server allows it, in SDR otherwise.
 
 ---
 
