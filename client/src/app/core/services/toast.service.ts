@@ -37,6 +37,8 @@ const NOTIFICATION_TV_MS = 6_000;
 
 const CLOSED_QUIET_MS = 30_000;
 
+const isFailure = (type: ToastType) => type === 'error' || type === 'warning';
+
 @Injectable({ providedIn: 'root' })
 export class ToastService {
   private nextId = 0;
@@ -70,10 +72,10 @@ export class ToastService {
     setTimeout(() => this.dismiss(id), toast.duration);
   }
 
-  /** A message the user closed by hand stays quiet for a while, so a repeating error does not reopen it. */
+  /** An error or warning the user closed by hand stays quiet for a while, so a repeating one does not reopen it. */
   close(id: number) {
     const t = this.toasts().find((x) => x.id === id);
-    if (t) this.closedAt.set(t.message, Date.now());
+    if (t && isFailure(t.type)) this.closedAt.set(t.message, Date.now());
     this.dismiss(id);
   }
 
@@ -82,12 +84,15 @@ export class ToastService {
   }
 
   private add(message: string, type: ToastType, duration: number, actions: ToastAction[] = []) {
-    // A burst of identical failures (parallel calls on a dead server) shows once.
     const same = this.toasts().find((t) => t.message === message && t.type === type);
-    if (same) return same.id;
-    if (Date.now() - (this.closedAt.get(message) ?? 0) < CLOSED_QUIET_MS) return -1;
+    // A burst of identical failures (parallel calls on a dead server) shows once.
+    if (isFailure(type)) {
+      if (same) return same.id;
+      if (Date.now() - (this.closedAt.get(message) ?? 0) < CLOSED_QUIET_MS) return -1;
+    }
     const id = this.nextId++;
-    this.toasts.update((list) => [...list, { id, message, type, duration, actions }]);
+    // Any other repeat answers a new action: it replaces the one shown, with its own duration and buttons.
+    this.toasts.update((list) => [...list.filter((t) => t !== same), { id, message, type, duration, actions }]);
 
     if (duration > 0) {
       setTimeout(() => this.dismiss(id), duration);
