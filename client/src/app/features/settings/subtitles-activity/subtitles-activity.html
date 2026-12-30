@@ -53,7 +53,7 @@
                 <p class="text-sm font-normal text-base-content/60 truncate" [title]="episodeLabel(entry)">
                   @if (entry.episodeId != null) {
                     <a
-                      [routerLink]="['/series', entry.mediaId, 'episode', entry.episodeId]"
+                      [routerLink]="'series' | mediaLink: entry.mediaId : entry.episodeId"
                       class="link link-hover"
                     >{{ episodeLabel(entry) }}</a>
                   } @else {

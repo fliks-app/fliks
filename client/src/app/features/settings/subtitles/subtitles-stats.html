@@ -68,7 +68,7 @@
                     <td>
                       @if (row.episodeId) {
                         <a class="link link-hover text-sm"
-                          [routerLink]="['/series', row.mediaId, 'episode', row.episodeId]">
+                          [routerLink]="'series' | mediaLink: row.mediaId : row.episodeId">
                           {{ row.mediaTitle }} <span class="text-base-content/60">- {{ row.episodeLabel }}</span>
                         </a>
                       } @else {

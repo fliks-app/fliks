@@ -19,5 +19,5 @@ export function subjectMediaLink(subject: MediaProgressSubject): unknown[] | nul
 
 export function subjectEpisodeLink(subject: MediaProgressSubject): unknown[] | null {
   if (subject.mediaId == null || subject.episodeId == null) return null;
-  return ['/series', subject.mediaId, 'episode', subject.episodeId];
+  return mediaDetailLink('series', subject.mediaId, subject.episodeId);
 }

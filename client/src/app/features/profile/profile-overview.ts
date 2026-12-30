@@ -86,10 +86,7 @@ export class ProfileOverviewComponent {
   /** Route to a liked item: the episode page when it targets an episode,
    *  otherwise the movie or series detail page. */
   likeLink(item: { mediaType: MediaType; mediaId: number; episodeId: number | null }): string[] {
-    if (item.episodeId) {
-      return ['/series', String(item.mediaId), 'episode', String(item.episodeId)];
-    }
-    return this.mediaLink(item.mediaType, item.mediaId);
+    return mediaDetailLink(item.mediaType, item.mediaId, item.episodeId);
   }
 
   /** True when at least one visible section has something to show. */

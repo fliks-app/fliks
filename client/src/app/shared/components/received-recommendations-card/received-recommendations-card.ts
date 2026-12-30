@@ -86,10 +86,7 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
   }
 
   mediaLink(item: ReceivedRecommendation): string[] {
-    if (item.episodeId) {
-      return ['/series', String(item.mediaId), 'episode', String(item.episodeId)];
-    }
-    return mediaDetailLink(item.mediaType, item.mediaId);
+    return mediaDetailLink(item.mediaType, item.mediaId, item.episodeId);
   }
 
   private async load(): Promise<void> {

@@ -5,16 +5,12 @@ import {
   packWorth,
   worthSummary,
   type AcquisitionActionId,
-  type AcquisitionState,
   type AcquisitionView,
 } from '../../utils/acquisition-status';
 import { AcquisitionRowComponent, openingClass, stateRow, unitRow, type AcquisitionRow } from '../acquisition-row/acquisition-row';
 
 /** Rows shown before "Show more". */
 const MAX_ROWS = 7;
-
-/** States a unit is on its way in: one row each, with its progress. */
-const IN_FLIGHT: ReadonlySet<AcquisitionState> = new Set(['searching', 'queued', 'downloading', 'paused', 'stalled', 'importing']);
 
 /** The unit a summary row stands for: its season, and its episode when it is one. */
 export interface AcquisitionSummarySelection {
@@ -79,7 +75,8 @@ export class AcquisitionSummaryComponent {
         }
       } else if (worthSummary(view) && !(view.viaPack && packRows.has(f.groupId))) {
         // The search of a whole season is one row, not one per episode.
-        if (IN_FLIGHT.has(view.state) && !view.viaPack) out.push(this.unit(f, view));
+        // A unit on its way in keeps its own row, with its progress.
+        if (view.bar !== null && !view.viaPack) out.push(this.unit(f, view));
         else {
           const key = `${f.groupId}:${view.state}`;
           const group = failing.get(key) ?? { view, episodes: [] };
