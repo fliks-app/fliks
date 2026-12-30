@@ -143,11 +143,6 @@ fn summary_of(state: TaskState, stopped: bool, counts: &HashMap<String, i64>) ->
     }
 }
 
-pub fn is_unique_violation(e: &sqlx::Error) -> bool {
-    e.as_database_error()
-        .is_some_and(|d| d.is_unique_violation())
-}
-
 /// The parent of a child being inserted, share-locked: a stop marks it under the same lock order.
 async fn get_in(tx: &mut Tx<'_>, id: i64, child: &NewTask) -> sqlx::Result<Option<TaskRow>> {
     // A delete of the media or file locks it before the tasks it clears: same order here.
@@ -174,7 +169,7 @@ pub async fn insert(db: &PgPool, new: NewTask, entry: Entry) -> Result<Enqueued,
                 tx.commit().await?;
                 return Ok(out);
             }
-            Err(TaskError::Db(e)) if is_unique_violation(&e) => continue,
+            Err(TaskError::Db(e)) if crate::db::is_unique_violation(&e) => continue,
             Err(e) => return Err(e),
         }
     }

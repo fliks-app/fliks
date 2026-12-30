@@ -108,7 +108,7 @@ pub async fn enqueue_in(
                 return Ok(Some(out));
             }
             Err(TaskError::Cancelled) => return Ok(None),
-            Err(TaskError::Db(e)) if tasks::store::is_unique_violation(&e) => {}
+            Err(TaskError::Db(e)) if crate::db::is_unique_violation(&e) => {}
             Err(e) => return Err(e),
         }
     }

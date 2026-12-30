@@ -398,11 +398,12 @@ pub async fn revoke_other_sessions(
     let mut tx = db.begin().await?;
     // Waits out the refreshes of these sessions (`auth::db::lock_session`), in id order.
     sqlx::query(
-        r#"SELECT pg_advisory_xact_lock(hashtext('refresh'), id) FROM sessions
+        r#"SELECT pg_advisory_xact_lock(hashtext($3), id) FROM sessions
            WHERE "userId" = $1 AND "revokedAt" IS NULL AND ($2::int IS NULL OR id <> $2) ORDER BY id"#,
     )
     .bind(user_id)
     .bind(keep)
+    .bind(crate::auth::REFRESH_LOCK)
     .execute(&mut *tx)
     .await?;
     sqlx::query!(

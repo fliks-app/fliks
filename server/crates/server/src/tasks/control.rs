@@ -297,10 +297,7 @@ pub async fn retry(st: &AppState, id: i64, user: Option<i32>) -> Result<i64, Con
                 return Ok(id);
             }
             Ok(_) => {}
-            Err(e)
-                if e.as_database_error()
-                    .is_some_and(|d| d.is_unique_violation()) =>
-            {
+            Err(e) if crate::db::is_unique_violation(&e) => {
                 return Err(ControlError::Conflict("tasks.error.cannot_retry"));
             }
             Err(e) => return Err(e.into()),

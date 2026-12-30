@@ -415,7 +415,7 @@ pub(crate) async fn move_user_rows(c: &mut PgConnection, from: i32, to: i32) -> 
         .await;
         match bulk {
             Ok(_) => {}
-            Err(e) if crate::tasks::store::is_unique_violation(&e) => {
+            Err(e) if crate::db::is_unique_violation(&e) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT move_rows")
                     .execute(&mut *c)
                     .await?;
@@ -455,7 +455,7 @@ async fn move_rows_apart(
         .await;
         match moved {
             Ok(_) => {}
-            Err(e) if crate::tasks::store::is_unique_violation(&e) => {
+            Err(e) if crate::db::is_unique_violation(&e) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT move_row")
                     .execute(&mut *c)
                     .await?;

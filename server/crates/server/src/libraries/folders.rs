@@ -107,9 +107,7 @@ async fn checked(
 }
 
 fn lost_race(e: sqlx::Error) -> AppError {
-    if e.as_database_error()
-        .is_some_and(|d| d.is_unique_violation())
-    {
+    if crate::db::is_unique_violation(&e) {
         AppError::conflict(OVERLAP)
     } else {
         e.into()

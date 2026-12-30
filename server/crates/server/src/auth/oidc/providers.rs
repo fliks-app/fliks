@@ -464,10 +464,11 @@ pub(crate) async fn remove(
     .await?;
     // Waits out the refreshes of these sessions (`auth::db::lock_session`); the rows go with the provider.
     sqlx::query(
-        r#"SELECT pg_advisory_xact_lock(hashtext('refresh'), id) FROM sessions
+        r#"SELECT pg_advisory_xact_lock(hashtext($2), id) FROM sessions
            WHERE "providerId" = $1 ORDER BY id"#,
     )
     .bind(id)
+    .bind(crate::auth::db::REFRESH_LOCK)
     .execute(&mut *tx)
     .await?;
     sqlx::query!(

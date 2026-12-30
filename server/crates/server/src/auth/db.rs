@@ -137,9 +137,13 @@ pub enum Refreshed {
     Disabled,
 }
 
+/// First key of the `lock_session` advisory lock, bound by every statement that takes it.
+pub const REFRESH_LOCK: &str = "refresh";
+
 /// The refreshes and revocations of one session take turns: they read and revoke its tokens.
 pub async fn lock_session(conn: &mut PgConnection, session_id: i32) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('refresh'), $1)")
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1), $2)")
+        .bind(REFRESH_LOCK)
         .bind(session_id)
         .execute(conn)
         .await?;

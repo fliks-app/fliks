@@ -128,7 +128,7 @@ pub async fn enqueue(st: &AppState, job: NewWorkerJob) -> Result<EnqueuedJob, Ta
                 woke(st);
                 return Ok(out);
             }
-            Err(TaskError::Db(e)) if store::is_unique_violation(&e) => {}
+            Err(TaskError::Db(e)) if crate::db::is_unique_violation(&e) => {}
             Err(e) => return Err(e),
         }
     }
@@ -416,7 +416,7 @@ pub async fn retry(
     let made = match enqueue_in(&mut tx, &job).await {
         Ok(m) if !m.joined => m,
         Ok(_) => return Ok(None),
-        Err(TaskError::Db(e)) if store::is_unique_violation(&e) => return Ok(None),
+        Err(TaskError::Db(e)) if crate::db::is_unique_violation(&e) => return Ok(None),
         Err(e) => return Err(e),
     };
     sqlx::query(r#"UPDATE tasks SET "retriedBy" = $2 WHERE id = $1"#)
