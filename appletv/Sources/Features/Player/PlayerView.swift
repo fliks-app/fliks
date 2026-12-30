@@ -160,6 +160,7 @@ private struct PlayerContainer: UIViewControllerRepresentable {
         let vc = AVPlayerViewController()
         vc.player = player
         vc.requiresLinearPlayback = coordinator.initialSeekPending
+        vc.view.addGestureRecognizer(coordinator.placingPlayPause)
         coordinator.playerViewController = vc
         coordinator.applyTransportMenus()
         return vc

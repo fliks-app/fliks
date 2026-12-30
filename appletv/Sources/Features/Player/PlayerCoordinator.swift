@@ -323,9 +323,26 @@ import UIKit
     private var launchAudioApplied = false
     /// Where an item just opened starts, until it is ready there: a skip on the remote before that would start from 0.
     private var placing: (item: AVPlayerItem, seconds: Double, exact: Bool)? {
-        didSet { playerViewController?.requiresLinearPlayback = initialSeekPending }
+        didSet {
+            playerViewController?.requiresLinearPlayback = initialSeekPending
+            placingPlayPause.isEnabled = initialSeekPending
+        }
     }
     var initialSeekPending: Bool { placing != nil }
+
+    /// `requiresLinearPlayback` also takes Play/Pause away from AVKit until the item is ready.
+    @ObservationIgnored private(set) lazy var placingPlayPause: UITapGestureRecognizer = {
+        let press = UITapGestureRecognizer(target: self, action: #selector(playPauseWhilePlacing))
+        press.allowedPressTypes = [NSNumber(value: UIPress.PressType.playPause.rawValue)]
+        press.isEnabled = initialSeekPending
+        return press
+    }()
+
+    @objc private func playPauseWhilePlacing() {
+        guard initialSeekPending, let player else { return }
+        prerollOnReady = player.rate != 0
+        if prerollOnReady { player.pause() } else { player.play() }
+    }
 
     private func place(_ item: AVPlayerItem, at seconds: Double, exact: Bool) {
         placing = (item, seconds, exact)
@@ -353,7 +370,8 @@ import UIKit
     }
 
     private func prerollIfOpenedPaused() {
-        guard prerollOnReady, !initialSeekPending, player?.currentItem?.status == .readyToPlay else { return }
+        // Before the item can keep up, a play does not start and AVKit keeps its spinner.
+        guard prerollOnReady, !initialSeekPending, player?.currentItem?.isPlaybackLikelyToKeepUp == true else { return }
         prerollOnReady = false
         Task {
             await preroll()
@@ -572,7 +590,7 @@ import UIKit
     // MARK: - Observers
 
     private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double, exact: Bool) {
-        if initialSeek > 0 { place(item, at: initialSeek, exact: exact) }
+        place(item, at: initialSeek, exact: exact)
         // A periodic time observer stops while the picture is frozen; the watchdog and heartbeat must not.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -679,8 +697,8 @@ import UIKit
             trackingSelection = true
             lastAudio = currentAudioTrackIndex()
             lastLegible = currentLegibleChoice()
-            prerollIfOpenedPaused()
         }
+        prerollIfOpenedPaused()
         selectionDidChange() // backup for a missed notification
 
         // A jump larger than normal playback advance is a seek — re-arm cues.
