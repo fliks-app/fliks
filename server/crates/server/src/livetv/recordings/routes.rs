@@ -268,13 +268,13 @@ async fn airing(
     Ok((ch, programme))
 }
 
-/// The library the caller's recording lands in, or why it cannot be asked for.
+/// The library the caller's recording lands in and all those open to them, or why it cannot be asked for.
 async fn target(
     st: &AppState,
     a: &Authed,
     ch: &Channel,
     kind: &str,
-) -> Result<(bool, i32), AppError> {
+) -> Result<(bool, i32, Vec<i32>), AppError> {
     let restricted = is_restricted(&restricted_groups(&st.db).await?, ch.group_name.as_deref());
     let refused = |code| AppError::coded(StatusCode::CONFLICT, code, json!({}));
     let Some(library) = library_for(&st.db, restricted, kind).await? else {
@@ -284,10 +284,11 @@ async fn target(
             "livetv_recording_no_library"
         }));
     };
-    if !accessible_library_ids(&st.db, a).await?.contains(&library) {
+    let open = accessible_library_ids(&st.db, a).await?;
+    if !open.contains(&library) {
         return Err(refused("livetv_recording_no_access"));
     }
-    Ok((restricted, library))
+    Ok((restricted, library, open))
 }
 
 fn guess(p: &Program) -> &'static str {
@@ -351,7 +352,7 @@ pub async fn create(
     };
     let (ch, programme) = airing(&st, &a, channel, starts).await?;
     let kind = kind.unwrap_or_else(|| guess(&programme).to_owned());
-    let (restricted, library) = target(&st, &a, &ch, &kind).await?;
+    let (restricted, library, open) = target(&st, &a, &ch, &kind).await?;
     let defaults = padding(&st.db).await?;
     let pads = (before.unwrap_or(defaults.0), after.unwrap_or(defaults.1));
     let edit = st.livetv.recordings.edit.lock().await;
@@ -359,15 +360,12 @@ pub async fn create(
     let (id, new, joined) =
         schedule::upsert(&mut tx, &ch, &programme, &kind, pads, restricted, library).await?;
     // Joining: what the row lands in must be open to the caller too.
-    if !new {
-        let open = accessible_library_ids(&st.db, &a).await?;
-        if !joined.is_some_and(|l| open.contains(&l)) {
-            return Err(AppError::coded(
-                StatusCode::CONFLICT,
-                "livetv_recording_no_access",
-                json!({}),
-            ));
-        }
+    if !new && !joined.is_some_and(|l| open.contains(&l)) {
+        return Err(AppError::coded(
+            StatusCode::CONFLICT,
+            "livetv_recording_no_access",
+            json!({}),
+        ));
     }
     schedule::request_by_hand(&mut tx, id, w.id).await?;
     tx.commit().await?;

@@ -25,13 +25,13 @@ From `server/`:
 export CARGO_BUILD_JOBS=4
 export CARGO_TARGET_DIR=$HOME/Documents/clement/code/fliks/server/target   # main checkout only; worktrees: see below
 cargo test -p fliks_domain -- --test-threads=4 2>&1 | tail -30
-../scripts/with-test-postgres.sh cargo test -p fliks-server -- --test-threads=4 2>&1 | tail -30
+../scripts/with-test-postgres.sh cargo test -p fliks-server 2>&1 | tail -30
 cargo clippy --all-targets -- -D warnings 2>&1 | tail -30
 ```
 
 Name the test binary: `--lib <module>::` for unit tests, `--test it <module>::` for integration tests. A bare `<module>::` builds both, and the unit-test binary alone is half of a cold build.
 
-DB tests run against a throwaway PostgreSQL (`scripts/with-test-postgres.sh`), so concurrent runs never share `#[sqlx::test]` databases. One Rust build at a time across agents (`fliks-heavy`). Quiet: pipe test/clippy output through `tail -30`.
+DB tests run against a throwaway PostgreSQL (`scripts/with-test-postgres.sh`), so concurrent runs never share `#[sqlx::test]` databases. It runs at most 3 tests of a binary at once: more can starve each other of connections, so do not pass `--test-threads`. One Rust build at a time across agents (`fliks-heavy`). Quiet: pipe test/clippy output through `tail -30`.
 
 `cargo sqlx prepare --workspace -- --all-targets` regenerates `.sqlx` (run it on a database migrated to HEAD after any `query!` or migration change). Never edit `.sqlx` by hand.
 

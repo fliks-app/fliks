@@ -30,4 +30,6 @@ fi
 # Every test database is a copy of template1: migrating it once spares each test the replay. Nothing may connect to it afterwards.
 sqlx migrate run --source "$(dirname "$0")/../server/migrations" --database-url "$migrate_url" >/dev/null
 export DATABASE_URL="$url" S8_PG_ADMIN_URL="$base/postgres" FLIKS_HARNESS_PG_URL="$base/postgres" SQLX_OFFLINE=true FLIKS_DATA_DIR="$data"
+# sqlx shares 20 connections between the tests of a binary: each may hold 5 and needs one more to drop its database, so 4 at once can block.
+export RUST_TEST_THREADS="${RUST_TEST_THREADS:-3}"
 "$@"
