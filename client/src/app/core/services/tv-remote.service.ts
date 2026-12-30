@@ -6,6 +6,7 @@ import { DeviceService } from './device.service';
 import { DismissableStackService } from './dismissable-stack.service';
 import { FullPlayerState } from './playback/full-player-state';
 import { deviceLabelText } from '../utils/format-device-label';
+import { ToastService } from './toast.service';
 
 const TEXT_COALESCE_MS = 120;
 
@@ -20,6 +21,7 @@ export class TvRemoteService {
   private readonly fullPlayer = inject(FullPlayerState);
   private readonly dismissables = inject(DismissableStackService);
   private readonly translate = inject(TranslateService);
+  private readonly toast = inject(ToastService);
 
   private readonly tvs = computed(() =>
     this.device.isTv() ? [] : this.remote.targets().filter((t) => !t.ownerUsername && t.screen?.active && t.actions?.includes('key')),
@@ -148,7 +150,9 @@ export class TvRemoteService {
     while (this.nextText && !this.textTimer) {
       const { targetId, ...command } = this.nextText;
       this.nextText = null;
-      await this.remote.post(targetId, { action: 'text', ...command });
+      const sent = await this.remote.post(targetId, { action: 'text', ...command });
+      // OK already closed the sheet: nothing else says the text was lost.
+      if (!sent && command.submit) this.toast.error(this.translate.instant('remote.error_command_failed'));
     }
     this.sendingText = false;
   }
