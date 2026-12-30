@@ -21,7 +21,13 @@ export class AcquisitionFormatService {
     const lang = this.translate.currentLang() || 'en';
     const duration = (s: number) => {
       const [size, unit] = UNITS.find(([n]) => s >= n) ?? UNITS[3];
-      return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 0 }).format(Math.round(s / size));
+      const n = Math.round(s / size);
+      try {
+        return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 0 }).format(n);
+      } catch {
+        // Chromium 76 (Tizen 6.0) has no unit style.
+        return this.translate.instant(`acquisition.duration_${unit}`, { n });
+      }
     };
     return {
       when: (iso) => formatRelativeTime(iso, lang),

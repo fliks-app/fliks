@@ -8,6 +8,7 @@ import { RemoteService, type RemoteField, type RemoteTarget } from './remote.ser
 import { DeviceService } from './device.service';
 import { DismissableStackService } from './dismissable-stack.service';
 import { FullPlayerState } from './playback/full-player-state';
+import { ToastService } from './toast.service';
 
 const field = (id: string): RemoteField => ({ id, kind: 'search', secret: false, text: '' });
 
@@ -24,10 +25,10 @@ function setup(rows: RemoteTarget[] = [], touch = true) {
   const targets = signal(rows);
   const selectedTargetId = signal<string | null>(null);
   const sent: { text?: string; submit?: boolean }[] = [];
-  const answers: (() => void)[] = [];
+  const answers: ((sent: boolean) => void)[] = [];
   const post = vi.fn((_: string, input: { text?: string; submit?: boolean }) => {
     sent.push(input);
-    return new Promise<void>((done) => answers.push(done));
+    return new Promise<boolean>((done) => answers.push(done));
   });
   TestBed.configureTestingModule({
     providers: [
@@ -121,12 +122,12 @@ describe('TvRemoteService', () => {
       void service.press('ok');
       await vi.advanceTimersByTimeAsync(50);
       expect(sent).toMatchObject([{ key: 'right' }]);
-      answers[0]();
+      answers[0](true);
       await vi.advanceTimersByTimeAsync(0);
       expect(sent).toMatchObject([{ key: 'right' }, { key: 'ok' }]);
       void service.press('down');
       await vi.advanceTimersByTimeAsync(2_000);
-      answers[1]();
+      answers[1](true);
       await vi.advanceTimersByTimeAsync(0);
       expect(sent).toHaveLength(2);
     } finally {
@@ -172,12 +173,21 @@ describe('TvRemoteService', () => {
       service.type('abcd');
       service.submit('abcde');
       expect(sent).toHaveLength(1);
-      answers[0]();
+      answers[0](true);
       await vi.advanceTimersByTimeAsync(200);
       expect(sent.map((c) => c.text)).toEqual(['ab', 'abcde']);
       expect(sent[1].submit).toBe(true);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says so when the text sent by OK is not accepted', async () => {
+    const { service, answers } = setup([tv('a', {}, { field: field('1') })]);
+    const toast = vi.spyOn(TestBed.inject(ToastService), 'error');
+    service.submit('hunter2');
+    answers[0](false);
+    await new Promise((r) => setTimeout(r));
+    expect(toast).toHaveBeenCalledWith('remote.error_command_failed');
   });
 });

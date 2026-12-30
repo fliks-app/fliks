@@ -1629,14 +1629,16 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private startAt(el: HTMLAudioElement, seconds: number, autoplay: boolean): void {
     this.resumeSeek = true;
     this.startAbort?.abort();
-    this.startAbort = new AbortController();
+    const abort = (this.startAbort = new AbortController());
     el.addEventListener(
       'loadedmetadata',
       () => {
+        // Chromium below 90 (older TVs) ignores the `signal` option.
+        if (abort.signal.aborted) return;
         if (seconds > 0 && this.resumeSeek) el.currentTime = seconds;
         if (this.autoplays(autoplay)) void el.play().catch(() => undefined);
       },
-      { once: true, signal: this.startAbort.signal },
+      { once: true, signal: abort.signal },
     );
   }
 
@@ -2008,7 +2010,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     if (queue) b.payload.queue = queue;
     const ack = this.remote.lastAppliedCmdId();
     if (ack) b.payload.lastCmdId = ack;
-    const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds };
+    const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds, updatedAt: this.sync.now() };
     const music = this._musicMode();
     if (!this.network.isOnline()) return music ? undefined : void this.sync.queue(saved);
     const owner = this.sync.owner();

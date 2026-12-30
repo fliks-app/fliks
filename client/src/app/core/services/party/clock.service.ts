@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import { readDurable, writeDurable } from '../../utils/preference-storage';
 
 export interface ClockSample {
   offset: number;
@@ -12,6 +13,8 @@ const KEEP = 8;
 const BURST = 3;
 const BURST_GAP_MS = 1000;
 const STEADY_MS = 60_000;
+/** The last offset, for a start without the server. */
+const OFFSET_KEY = 'fliks.offline.clockOffset';
 
 /** NTP exchange: t0/t3 are local send/receive, t1/t2 the server's reception/reply. */
 export function ntpSample(t0: number, t1: number, t2: number, t3: number): ClockSample {
@@ -32,7 +35,7 @@ export class ClockService {
   private running = false;
   private syncing: Promise<number> | null = null;
 
-  readonly offsetMs = signal(0);
+  readonly offsetMs = signal(Number(readDurable(OFFSET_KEY)) || 0);
   readonly rttMs = signal(0);
 
   serverNow(): number {
@@ -91,6 +94,7 @@ export class ClockService {
     this.samples = [...this.samples, sample].slice(-KEEP);
     const best = bestSample(this.samples)!;
     this.offsetMs.set(best.offset);
+    writeDurable(OFFSET_KEY, String(best.offset));
     this.rttMs.set(Math.max(0, Math.round(best.delay)));
   }
 }

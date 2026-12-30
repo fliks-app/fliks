@@ -218,6 +218,21 @@ describe('AudioPlayerService', () => {
     expect(audio.position()).toBe(expected);
   });
 
+  it('never applies it where the engine ignores the listener signal', async () => {
+    getItemPlaybackInfo.mockResolvedValueOnce({ ...info, startAtSeconds: 8 });
+    const audio = TestBed.inject(AudioPlayerService);
+    const listen = EventTarget.prototype.addEventListener;
+    // Chromium below 90.
+    const spy = vi.spyOn(HTMLMediaElement.prototype, 'addEventListener').mockImplementation(function (this: HTMLMediaElement, type: string, fn: EventListenerOrEventListenerObject) {
+      listen.call(this, type, fn, { once: true });
+    });
+    await audio.play(req);
+    await audio.play({ ...req, itemId: 6 });
+    element(audio).dispatchEvent(new Event('loadedmetadata'));
+    spy.mockRestore();
+    expect(element(audio).currentTime).toBe(0);
+  });
+
   it('never applies the resume point of an unfinished load to the next item', async () => {
     getItemPlaybackInfo.mockResolvedValueOnce({ ...info, startAtSeconds: 8 });
     const audio = TestBed.inject(AudioPlayerService);

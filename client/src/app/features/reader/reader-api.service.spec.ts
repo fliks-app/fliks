@@ -18,7 +18,7 @@ describe('ReaderApiService, progress', () => {
   const setup = () => {
     const sent = new Subject<void>();
     const scope = signal('a');
-    const sync = { owner: () => scope(), queue: vi.fn(), record: vi.fn(), flush: vi.fn(async () => {}), queuedPositionFor: () => null, resumePositionFor: vi.fn((): object | null => null), pullItem: vi.fn(async (): Promise<object | null> => null) };
+    const sync = { owner: () => scope(), now: () => Date.now(), queue: vi.fn(), record: vi.fn(), flush: vi.fn(async () => {}), queuedPositionFor: () => null, resumePositionFor: vi.fn((): object | null => null), pullItem: vi.fn(async (): Promise<object | null> => null) };
     const toast = { error: vi.fn() };
     const http = { put: vi.fn(() => sent) };
     TestBed.configureTestingModule({

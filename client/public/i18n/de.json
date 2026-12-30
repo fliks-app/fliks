@@ -7254,6 +7254,10 @@
     "requested_by_count_other": "{{count}} Personen haben das angefragt"
   },
   "acquisition": {
+    "duration_day": "{{n}} T",
+    "duration_hour": "{{n}} Std.",
+    "duration_minute": "{{n}} Min.",
+    "duration_second": "{{n}} Sek.",
     "history": {
       "title": "Beschaffungsverlauf",
       "empty": "Keine Ereignisse.",

@@ -1604,7 +1604,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.detachLocalOutput();
     // A remount detours through `/` without changing the location; any other leave is the viewer's.
     if (this.session.isLocal() && !this.router.getCurrentNavigation()?.extras.skipLocationChange) this.queue.playerClosed();
-    void this.savePosition();
+    const saved = this.heartbeat.bank();
     this.unregisterHeartbeat();
     this.qoe.setStalled(false, { sessionId: this.activeSessionId(), position: this.engine?.currentTime ?? 0 });
     if (this.session.isLocal()) {
@@ -1614,7 +1614,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // Stopping the session kills the server's streams: Shaka must have aborted its requests first, or a failing one
     // reaches the torn-down parser. keepalive fetch (not HttpClient) so the stop survives a page unload.
     const sid = this.session.isLocal() ? this.activeSessionId() : undefined;
-    const stopSession = () => this.fireAndForgetStopSessions(sid);
+    // After the last save, which the server ignores once the session is gone.
+    const stopSession = () => void saved.finally(() => this.fireAndForgetStopSessions(sid));
     if (this.engine) {
       if (this.isNativeEngine()) {
         releaseEngineSurface();
@@ -1746,7 +1747,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Remount on the main item with `noPreRoll=1` so the fresh mount doesn't
    *  retry a pre-roll that died before it could be advanced in place. */
   private remountWithoutPreRoll(): void {
-    // The gate stays on until this component dies: teardown calls savePosition, and with it
+    // The gate stays on until this component dies: teardown sends a last beat, and with it
     // cleared the trailer's playhead would land on the main film's row.
     const qp = { ...this.route.snapshot.queryParams, noPreRoll: '1' };
     void this.router

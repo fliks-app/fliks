@@ -727,8 +727,8 @@ export class RemoteService {
     await this.post(targetId, { ...input, action: 'browse' }, retry);
   }
 
-  /** Fire-and-forget, never rejects: no ack to await, and a failure neither flips `targetOffline` nor toasts. */
-  async post(targetId: string, input: RemoteCommandInput, retry = true): Promise<void> {
+  /** Never rejects, false when not accepted: no ack to await, and a failure neither flips `targetOffline` nor toasts. */
+  async post(targetId: string, input: RemoteCommandInput, retry = true): Promise<boolean> {
     try {
       await firstValueFrom(
         this.http.post<{ cmdId: string }>(
@@ -737,6 +737,7 @@ export class RemoteService {
           { context: new HttpContext().set(SKIP_ERROR_TOAST, true).set(API_TIMEOUT_MS, input.action === 'key' ? KEY_LIFE_MS : 15_000) },
         ),
       );
+      return true;
     } catch (err) {
       if (retry && err instanceof HttpErrorResponse && err.status === 404) {
         await this.refreshTargets();
@@ -745,6 +746,7 @@ export class RemoteService {
         }
       }
       console.warn('[remote] command failed', input.action, targetId, err);
+      return false;
     }
   }
 

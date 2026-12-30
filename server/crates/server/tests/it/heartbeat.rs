@@ -327,6 +327,24 @@ async fn an_unknown_session_is_lost_with_and_without_a_write(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_paused_beat_that_moved_is_written_even_after_its_session_ended(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.st.presence.create(c.live("s1", None));
+    let beat = |pos: u32, state: &str| {
+        c.beat(json!({"sessionId": "s1", "positionSeconds": pos, "state": state}))
+    };
+    beat(100, "paused").await;
+    let (_, b) = beat(120, "paused").await;
+    assert_eq!(b["state"]["positionSeconds"], json!(120.0), "a paused jump");
+    beat(120, "playing").await;
+    assert_eq!(beat(130, "playing").await.1, Value::Null);
+    c.st.presence.stop("s1");
+    let (_, b) = beat(135, "paused").await;
+    assert_eq!(b["sessionLost"], json!(true));
+    assert_eq!(b["state"]["positionSeconds"], json!(135.0), "the last beat");
+}
+
+#[sqlx::test(migrations = false)]
 async fn presence_beats_update_emit_every_time_and_a_state_change_flushes(pool: PgPool) {
     let c = ctx(pool).await;
     let conn = c.st.hub.connect(

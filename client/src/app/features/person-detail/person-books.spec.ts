@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { PersonBooksComponent } from './person-books';
+import { ClockService } from '../../core/services/party/clock.service';
 import { personWorksFixture } from '../../testing/books.fixtures';
 
 describe('PersonBooksComponent', () => {
@@ -15,6 +16,7 @@ describe('PersonBooksComponent', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ClockService, useValue: { serverNow: () => Date.now(), sync: () => undefined } },
         provideRouter([]),
         provideTranslateService({ loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       ],
@@ -38,6 +40,7 @@ describe('PersonBooksComponent', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ClockService, useValue: { serverNow: () => Date.now(), sync: () => undefined } },
         provideRouter([]),
         provideTranslateService({ loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       ],

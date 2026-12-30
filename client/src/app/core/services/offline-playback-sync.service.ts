@@ -5,6 +5,7 @@ import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
+import { ClockService } from './party/clock.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { invalidateResource } from '../interceptors/cache.interceptor';
 import { isUnreachable } from '../interceptors/error.interceptor';
@@ -22,8 +23,8 @@ export interface PendingUpdate {
   extra?: Record<string, unknown>;
   positionSeconds: number;
   durationSeconds: number;
-  /** Wall-clock of the last write. Lets a flush drop only what it actually
-   *  sent, and orders an entry against the one that replaced it. */
+  /** When the position was read, in server time. Lets a flush drop only what it
+   *  actually sent, and orders an entry against the one that replaced it. */
   updatedAt: number;
   /** When the item was watched to the end, if a later position replaced that write before it was sent. */
   watchedAt?: number;
@@ -70,6 +71,7 @@ export class OfflinePlaybackSyncService {
   private readonly cache = inject(DownloadCacheService);
   private readonly appResume = inject(AppResumeService);
   private readonly injector = inject(Injector);
+  private readonly clock = inject(ClockService);
 
   /** Re-read the moment the account changes: an effect would leave the last one's queue readable for a tick. */
   private readonly _pending = linkedSignal({ source: () => this.scope.scope(), computation: () => this.loadPending() });
@@ -106,6 +108,7 @@ export class OfflinePlaybackSyncService {
   }
 
   private async reconnected(): Promise<void> {
+    void this.clock.sync();
     await this.flush();
     await this.pullResumePoints();
   }
@@ -167,7 +170,8 @@ export class OfflinePlaybackSyncService {
       // A queued position stands: for a series `lastPlayedAt` is its latest, not this episode's.
       if (!titles.some((t) => t.mediaId === mediaId && t.episodeId === episodeId) || this.queuedPositionFor(mediaId, episodeId)) continue;
       const updatedAt = Date.parse(lastPlayedAt);
-      if (positionSeconds <= 0 || updatedAt <= (this.resumePositionFor(mediaId, episodeId)?.updatedAt ?? 0)) continue;
+      const held = this.resumePositionFor(mediaId, episodeId);
+      if (positionSeconds <= 0 || (held && this.newer(held, updatedAt - 1))) continue;
       this.record({ mediaId, mediaFileId, episodeId, positionSeconds, durationSeconds, updatedAt });
     }
   }
@@ -177,11 +181,25 @@ export class OfflinePlaybackSyncService {
     return this.scope.suffix();
   }
 
+  /** The date of a position read now: saved places are compared with the server's, so in its time. */
+  now(): number {
+    return this.clock.serverNow();
+  }
+
+  /** A date ahead of the server's is a wrong clock's (saved by an older version): it outranks nothing. */
+  private newer(p: PendingUpdate, at: number): boolean {
+    return p.updatedAt > at && p.updatedAt <= this.now();
+  }
+
   /** Record a position the server hasn't got; `send` is false when the caller makes the request itself. */
   queue(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }, owner = this.owner(), send = true) {
     const key = entryKey(update.mediaId, update.episodeId ?? undefined, update.itemId);
     const prev = this.pendingOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
-    const entry = this.record(update, owner);
+    const at = update.updatedAt ?? this.now();
+    const known = this.knownOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
+    // A beat can fail after a later one was saved.
+    if ([prev, known].some((p) => p && this.newer(p, at))) return;
+    const entry = this.record({ ...update, updatedAt: at }, owner);
     // The last beat on leaving must not erase that the video was watched.
     if (prev && entry.itemId == null && !videoFinished(entry.positionSeconds, entry.durationSeconds)) {
       entry.watchedAt = prev.watchedAt ?? (videoFinished(prev.positionSeconds, prev.durationSeconds) ? prev.updatedAt : undefined);
@@ -199,13 +217,13 @@ export class OfflinePlaybackSyncService {
     const entry: PendingUpdate = {
       ...update,
       episodeId: update.episodeId ?? undefined,
-      updatedAt: update.updatedAt ?? Date.now(),
+      updatedAt: update.updatedAt ?? this.now(),
     };
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
-    const known = owner === this.owner() ? [...untracked(this.lastKnown).values()] : this.read(LAST_KNOWN_KEY, owner);
+    const known = this.knownOf(owner);
     const same = (p: PendingUpdate) => entryKey(p.mediaId, p.episodeId, p.itemId) === key;
     // An answer can come back after a later page was saved: it does not take the resume point back.
-    if (!known.some((p) => same(p) && p.updatedAt > entry.updatedAt)) {
+    if (!known.some((p) => same(p) && this.newer(p, entry.updatedAt))) {
       const kept = known.filter((p) => !same(p));
       kept.push(entry);
       // Oldest first, so the cap drops the least recently played.
@@ -215,7 +233,7 @@ export class OfflinePlaybackSyncService {
     // The server has this position: an older queued one would overwrite it on reopen.
     const pending = this.pendingOf(owner);
     const rest = pending.filter(
-      (p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || p.updatedAt > entry.updatedAt || owesWatched(p),
+      (p) => entryKey(p.mediaId, p.episodeId, p.itemId) !== key || this.newer(p, entry.updatedAt) || owesWatched(p),
     );
     if (rest.length !== pending.length) this.setPending(rest, owner);
     return entry;
@@ -368,7 +386,7 @@ export class OfflinePlaybackSyncService {
 
   /** When the server should date a queued write; unset for one it can date itself. */
   private stampFor(update: PendingUpdate): number | undefined {
-    const live = owesWatched(update) && !update.watchedAt && Date.now() - update.updatedAt < LIVE_WRITE_MS;
+    const live = owesWatched(update) && !update.watchedAt && this.now() - update.updatedAt < LIVE_WRITE_MS;
     return live ? undefined : update.updatedAt || undefined;
   }
 
@@ -392,6 +410,10 @@ export class OfflinePlaybackSyncService {
 
   private pendingOf(owner: string): PendingUpdate[] {
     return owner === this.owner() ? this._pending() : this.read(STORAGE_KEY, owner);
+  }
+
+  private knownOf(owner: string): PendingUpdate[] {
+    return owner === this.owner() ? [...untracked(this.lastKnown).values()] : this.read(LAST_KNOWN_KEY, owner);
   }
 
   private setPending(pending: PendingUpdate[], owner: string) {
