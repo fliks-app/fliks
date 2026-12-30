@@ -243,22 +243,18 @@
 <!-- Video / Audio / Subtitles shared by mobile and desktop (hidden on series overview). -->
 <ng-template #streamInfoBlock>
   @if (selectedFileId() && (!kinds[mediaType()].hasSeasons || episodeId())) {
-    <!-- min-h reserves the tallest child (a `min-h-8` dropdown): the subtitle dropdown
+    <!-- min-h reserves the tallest child (a `select-sm`): the subtitle dropdown
          arrives after the video/audio labels, which are plain text. -->
     <div appTvRow class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-5 min-h-8">
       <!-- Cells shrink and values wrap: a long track label would exceed the phone, and this page can't clip overflow (`main` stays visible-x for the fanart). -->
       <div class="flex items-center gap-2 min-w-0">
         <span class="shrink-0 text-base-content/60">{{ 'common.label_colon' | translate: { label: ('media_info.video' | translate) } }}</span>
         @if (multipleFiles()) {
-          <app-dropdown-menu placement="bottom-start" [heading]="'media_info.video' | translate">
-            <button trigger type="button" class="flex min-h-8 min-w-0 max-w-full items-center gap-1 cursor-pointer hover:underline">
-              @if (selectedFile(); as f) { <span class="truncate">{{ fileLabel(f) }}</span> }
-              <svg [lucideIcon]="icons.ChevronDown" class="size-4 shrink-0" aria-hidden="true"></svg>
-            </button>
+          <select class="select select-bordered select-sm w-fit" [appTvSelect]="'media_info.video' | translate" [ngModel]="selectedFileId()" (ngModelChange)="selectedFileIdChange.emit($event)">
             @for (f of files(); track f.id) {
-              <app-dropdown-option [head]="fileLabel(f)" [selected]="f.id === selectedFileId()" (click)="selectedFileIdChange.emit(f.id)" />
+              <option [ngValue]="f.id">{{ fileLabel(f) }}</option>
             }
-          </app-dropdown-menu>
+          </select>
         } @else if (videoLabel()) {
           <span class="min-w-0 break-words">{{ videoLabel() }}</span>
         }
@@ -269,10 +265,9 @@
           @if (audioTracks().length === 1) {
             <span class="min-w-0 break-words">{{ audioTracks()[0].label }}</span>
           } @else {
-            <app-dropdown-menu placement="bottom-start" [heading]="'media_info.audio' | translate">
-              <button trigger type="button" class="flex min-h-8 min-w-0 max-w-full items-center gap-1 cursor-pointer hover:underline">
-                <span class="truncate">{{ selectedAudio()?.head || selectedAudio()?.label }}</span>
-                <svg [lucideIcon]="icons.ChevronDown" class="size-4 shrink-0" aria-hidden="true"></svg>
+            <app-dropdown-menu placement="bottom-end" [heading]="'media_info.audio' | translate">
+              <button trigger type="button" class="select select-bordered select-sm w-fit max-w-full truncate text-left cursor-pointer transition-colors hover:bg-base-content/10">
+                {{ selectedAudio()?.head || selectedAudio()?.label }}
               </button>
               @for (t of audioTracks(); track t.index) {
                 <app-dropdown-option
@@ -289,10 +284,9 @@
       @if (subtitles().length) {
         <div class="flex items-center gap-2 min-w-0">
           <span class="shrink-0 text-base-content/60">{{ 'common.label_colon' | translate: { label: ('media_info.subtitles' | translate) } }}</span>
-          <app-dropdown-menu placement="bottom-start" [heading]="'media_info.subtitles' | translate">
-            <button trigger type="button" class="flex min-h-8 min-w-0 max-w-full items-center gap-1 cursor-pointer hover:underline">
-              <span class="truncate">{{ selectedSubtitle()?.head || selectedSubtitle()?.label || ('player.off' | translate) }}</span>
-              <svg [lucideIcon]="icons.ChevronDown" class="size-4 shrink-0" aria-hidden="true"></svg>
+          <app-dropdown-menu placement="bottom-end" [heading]="'media_info.subtitles' | translate">
+            <button trigger type="button" class="select select-bordered select-sm w-fit max-w-full truncate text-left cursor-pointer transition-colors hover:bg-base-content/10">
+              {{ selectedSubtitle()?.head || selectedSubtitle()?.label || ('player.off' | translate) }}
             </button>
             <app-dropdown-option
               [head]="'player.off' | translate"
