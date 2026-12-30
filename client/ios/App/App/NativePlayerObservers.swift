@@ -238,7 +238,6 @@ extension NativePlayerPlugin {
         player?.pause()
         player = nil
         DownloadPlugin.playing(nil)
-        externalPlaybackBeforeMute = nil
         muteRanges = []
         nowPlaying.deactivate(releaseSession: true)
         heartbeat.clear()

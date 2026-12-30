@@ -51,8 +51,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `isMuted`, so the gate owns it outright.
     var muteRanges: [(start: Double, end: Double)] = []
     var muteBoundaryObserver: Any?
-    /// `allowsExternalPlayback` before the gate disabled it (nil = not engaged).
-    var externalPlaybackBeforeMute: Bool?
     var statusObserver: NSKeyValueObservation?
     var timeControlObserver: NSKeyValueObservation?
     var firstFrameObserver: NSKeyValueObservation?
@@ -397,7 +395,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let player = AVPlayer(playerItem: item)
         player.automaticallyWaitsToMinimizeStalling = true
-        defer { syncExternalPlaybackForMute() }
         // A mirrored screen hands the video to the receiver full screen
         // instead of mirroring the app UI around it.
         player.usesExternalPlaybackWhileExternalScreenIsActive = true
@@ -725,7 +722,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self = self else { return }
             self.muteRanges = ranges
             self.installMuteBoundaries()
-            self.syncExternalPlaybackForMute()
             call.resolve()
         }
     }
@@ -763,21 +759,6 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         if let obs = muteBoundaryObserver {
             player?.removeTimeObserver(obs)
             muteBoundaryObserver = nil
-        }
-    }
-
-    /// `isMuted` may not reach an AirPlay video receiver, so the video stays on
-    /// the phone while ranges exist; the previous setting returns once cleared.
-    func syncExternalPlaybackForMute() {
-        guard let player = player else { return }
-        if muteRanges.isEmpty {
-            if let prev = externalPlaybackBeforeMute {
-                player.allowsExternalPlayback = prev
-                externalPlaybackBeforeMute = nil
-            }
-        } else if externalPlaybackBeforeMute == nil {
-            externalPlaybackBeforeMute = player.allowsExternalPlayback
-            player.allowsExternalPlayback = false
         }
     }
 
