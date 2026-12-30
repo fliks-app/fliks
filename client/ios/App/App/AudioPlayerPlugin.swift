@@ -889,7 +889,7 @@ public class AudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func activateSession() {
         let voice = (bridge?.plugin(withName: "NativePlayer") as? NativePlayerPlugin)?.voiceActive ?? false
-        AVAudioSession.sharedInstance().activatePlayback(mode: .default, mixing: voice)
+        AVAudioSession.sharedInstance().activatePlayback(mode: .default, policy: voice ? .default : .longFormAudio, mixing: voice)
     }
 
     // MARK: - Events
