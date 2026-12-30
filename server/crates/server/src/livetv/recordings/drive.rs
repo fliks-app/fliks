@@ -1,6 +1,6 @@
 //! Makes the engine's recordings match the active rows (`livetv-recordings.md`, rule D5). One pass at a
 //! time; a `poke` during a pass runs another.
-use super::{Recording, changed, import, library_for, notify};
+use super::{Recording, changed, import, library_for, no_library_reason, notify};
 use crate::{
     engine::EngineError,
     events::SseEvent,
@@ -535,12 +535,7 @@ async fn open(
         return Ok(());
     };
     let Some(dir) = staging(st, &row).await? else {
-        let reason = if row.restricted {
-            "restricted"
-        } else {
-            "no_library"
-        };
-        finish(st, &row, Some(reason)).await?;
+        finish(st, &row, Some(no_library_reason(row.restricted))).await?;
         return Ok(());
     };
     if let Err(e) = tokio::fs::create_dir_all(&dir).await {

@@ -120,10 +120,14 @@ pub(super) async fn ranked(
     .into_iter()
     .map(|r| r as *const Program)
     .collect();
-    Ok(rows
+    let kept: Vec<bool> = rows
         .iter()
-        .filter(|r| keep.contains(&(*r as *const Program)))
-        .cloned()
+        .map(|r| keep.contains(&(r as *const Program)))
+        .collect();
+    Ok(rows
+        .into_iter()
+        .zip(kept)
+        .filter_map(|(r, k)| k.then_some(r))
         .collect())
 }
 

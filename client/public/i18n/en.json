@@ -5599,6 +5599,7 @@
         "disk_full": "Disk full",
         "channel_gone": "Channel gone",
         "channel_unavailable": "Channel unavailable",
+        "no_folder": "This film has no folder of its own",
         "no_library": "No library",
         "restricted": "Restricted channel"
       },

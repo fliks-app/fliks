@@ -5,7 +5,7 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 const DD: &str = "dd_progid:";
 
 /// How far a programme may slide and still be the one asked for.
-const SLIDE: Duration = Duration::hours(3);
+pub const SLIDE: Duration = Duration::hours(3);
 
 /// The part of a `dd_progid` before the dot, else the normalised title.
 pub fn series_key(series_id: Option<&str>, title: &str) -> String {
@@ -45,6 +45,7 @@ pub fn episode_key(
 pub struct Entry<'a> {
     pub starts: DateTime<Utc>,
     pub title: &'a str,
+    pub series_key: &'a str,
     pub episode_key: Option<&'a str>,
 }
 
@@ -70,6 +71,7 @@ pub fn find(row: Entry, guide: &[Entry], taken: &[DateTime<Utc>]) -> Option<usiz
                 .filter(open)
                 .filter(near)
                 .filter(|e| row.episode_key.is_some() && e.1.episode_key == row.episode_key)
+                .filter(|e| e.1.series_key == row.series_key)
                 .min_by_key(distance)
         })
         .or_else(|| {
@@ -173,6 +175,7 @@ mod tests {
         Entry {
             starts,
             title,
+            series_key: "show",
             episode_key: episode,
         }
     }
@@ -214,6 +217,16 @@ mod tests {
             find(entry(at(8, 30), "Show", Some("s1e2")), &guide, &[]),
             Some(1)
         );
+    }
+
+    #[test]
+    fn another_show_with_the_same_episode_is_not_it() {
+        let row = entry(at(8, 0), "A", Some("s1e1"));
+        let other = Entry {
+            series_key: "b",
+            ..entry(at(9, 0), "B", Some("s1e1"))
+        };
+        assert_eq!(find(row, &[other], &[]), None);
     }
 
     #[test]

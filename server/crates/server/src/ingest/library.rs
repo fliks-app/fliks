@@ -118,7 +118,7 @@ pub async fn ingest(
         .clone()
         .filter(|f| !f.path.is_empty())
         .ok_or_else(|| format!("Media #{} is not anchored to a library folder", media.id))?;
-    if media.folder_name.as_deref().is_none_or(str::is_empty) {
+    if !media.has_folder() {
         return Err(format!(
             "Media #{} has no folder of its own, refusing to place files at the library root",
             media.id

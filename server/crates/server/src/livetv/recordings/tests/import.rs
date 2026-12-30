@@ -446,6 +446,87 @@ async fn a_hand_request_cleared_from_the_list_still_keeps_the_file(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_cleared_line_is_hidden_but_still_under_retention(pool: PgPool) {
+    let w = world(pool).await;
+    let rule = keep_last(&w, w.uid, 1).await;
+    let (_, admin) = viewer(&w.c, "admin", true).await;
+    let mut ids = vec![];
+    for from in [1, 40] {
+        let (id, dir) = over(&w, from, "Show", 1).await;
+        published(&dir);
+        sqlx::query(r#"UPDATE livetv_recording_requests SET kind = 'rule', "ruleId" = $2 WHERE "recordingId" = $1"#)
+            .bind(id)
+            .bind(rule)
+            .execute(&w.c.pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    import::import_row(&w.c.st, ids[0], false).await.unwrap();
+    let url = format!("/api/livetv/recordings/{}", ids[0]);
+    let (s, v) = call(&w.c.app, "DELETE", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    assert!(w.row(ids[0]).await.media_file_id.is_some());
+    let (_, v) = call(&w.c.app, "GET", "/api/livetv/recordings", &admin, None).await;
+    let listed: Vec<_> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["id"])
+        .collect();
+    assert_eq!(listed, [ids[1]]);
+    import::import_row(&w.c.st, ids[1], false).await.unwrap();
+    assert_eq!(files(&w).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_film_whose_title_has_no_folder_fails_at_once_and_retries_once_it_has(pool: PgPool) {
+    let w = world(pool).await;
+    let folder = w.dir.join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let films = library(&w.c.pool, "Films", "movie", folder.to_str().unwrap()).await;
+    set(
+        &w.c.pool,
+        "livetv_recording_movie_library",
+        &films.to_string(),
+    )
+    .await;
+    let media: i32 = sqlx::query_scalar(
+        r#"INSERT INTO media (title, type, "libraryId", "folderName") VALUES ('Film', 'movie', $1, '') RETURNING id"#,
+    )
+    .bind(films)
+    .fetch_one(&w.c.pool)
+    .await
+    .unwrap();
+    let (id, dir) = over(&w, 1, "Film", 1).await;
+    published(&dir);
+    sqlx::query(r#"UPDATE livetv_recordings SET "mediaType" = 'movie', "libraryId" = $2, "mediaId" = $3 WHERE id = $1"#)
+        .bind(id)
+        .bind(films)
+        .bind(media)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    import::import_row(&w.c.st, id, false).await.unwrap();
+    let row = w.row(id).await;
+    assert_eq!(
+        (row.state.as_str(), row.reason.as_deref()),
+        ("failed", Some("no_folder"))
+    );
+    assert!(dir.join("part-000.ts").exists());
+    sqlx::query(r#"UPDATE media SET "folderName" = 'Film' WHERE id = $1"#)
+        .bind(media)
+        .execute(&w.c.pool)
+        .await
+        .unwrap();
+    let url = format!("/api/livetv/recordings/{id}/retry");
+    let (s, v) = call(&w.c.app, "POST", &url, &w.token, None).await;
+    assert_eq!(s, 200, "{v}");
+    import::import_row(&w.c.st, id, false).await.unwrap();
+    assert_eq!(w.row(id).await.state, "done");
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_file_already_gone_takes_no_place_in_keep_last(pool: PgPool) {
     let w = world(pool).await;
     let rule = keep_last(&w, w.uid, 2).await;

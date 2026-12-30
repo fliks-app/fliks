@@ -5599,6 +5599,7 @@
         "disk_full": "Disco lleno",
         "channel_gone": "Canal eliminado",
         "channel_unavailable": "Canal no disponible",
+        "no_folder": "La película no tiene carpeta propia",
         "no_library": "Sin biblioteca",
         "restricted": "Canal restringido"
       },
