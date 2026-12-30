@@ -57,6 +57,8 @@ public class NativePlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     var presentationSizeObserver: NSKeyValueObservation?
     var externalPlaybackObserver: NSKeyValueObservation?
     var externalPlaybackActive = false
+    /// Reports a receiver that refused the stream, unless the rate changes again first.
+    var refusalCheck: DispatchWorkItem?
     enum PipPhase { case inactive, active, exiting }
     var pipPhase = PipPhase.inactive
     /// Language the item opens on, set by `configure` before `load`; empty means the container's default.

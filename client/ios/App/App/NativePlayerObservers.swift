@@ -177,6 +177,7 @@ extension NativePlayerPlugin {
         let reason = notification.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+            self.refusalCheck?.cancel()
             if reason != .audioSessionInterrupted, reason != .setRateFailed, let player = self.player { self.intendedPlaying = player.rate != 0 }
             // WebKit's GPU process opens its own session for the mic and the system interrupts ours, dropping the
             // rate to 0 with no interruption notification the app receives: play again when that was not the intent.
@@ -194,7 +195,13 @@ extension NativePlayerPlugin {
                   let player = self.player, player.rate == 0,
                   reason == nil || reason == .setRateFailed,
                   !self.atEnd(player) else { return }
-            self.emitExternalPlaybackFailed(reason: "rate dropped to 0 (\(reason?.rawValue ?? "no reason"))")
+            // An item swap drops the rate the same way and recovers within about a second: only a lasting drop is a refusal.
+            let check = DispatchWorkItem { [weak self] in
+                guard let self = self, self.externalPlaybackActive, self.player?.currentItem != nil else { return }
+                self.emitExternalPlaybackFailed(reason: "rate dropped to 0 (\(reason?.rawValue ?? "no reason"))")
+            }
+            self.refusalCheck = check
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: check)
         }
     }
 
@@ -239,6 +246,7 @@ extension NativePlayerPlugin {
         player = nil
         DownloadPlugin.playing(nil)
         muteRanges = []
+        refusalCheck?.cancel()
         nowPlaying.deactivate(releaseSession: true)
         heartbeat.clear()
         pipPhase = .inactive
