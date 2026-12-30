@@ -262,12 +262,10 @@ async fn remove_dirs(st: &AppState, writing: &[i32]) -> sqlx::Result<()> {
     .await?;
     for (id, dir) in gone {
         if remove_dir(&dir).await {
-            sqlx::query(
-                r#"UPDATE livetv_recordings SET "stagingDir" = NULL, bytes = 0 WHERE id = $1"#,
-            )
-            .bind(id)
-            .execute(&st.db)
-            .await?;
+            sqlx::query(r#"UPDATE livetv_recordings SET "stagingDir" = NULL WHERE id = $1"#)
+                .bind(id)
+                .execute(&st.db)
+                .await?;
         }
     }
     Ok(())
@@ -395,11 +393,6 @@ async fn act(
         }
         return Ok(());
     }
-    sqlx::query("UPDATE livetv_recordings SET bytes = $2 WHERE id = $1 AND bytes <> $2")
-        .bind(row.id)
-        .bind(snap.bytes as i64)
-        .execute(&st.db)
-        .await?;
     let told = drive.ends.lock_clean().get(&row.id).copied();
     let mut update = UpdateRecordingRequest::default();
     if told != Some(slot.ends) {

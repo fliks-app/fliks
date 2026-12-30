@@ -131,10 +131,10 @@ pub async fn upsert(
 ) -> sqlx::Result<(i32, bool, Option<i32>)> {
     let (series, episode) = keys_of(p);
     sqlx::query_as(
-        r#"INSERT INTO livetv_recordings ("channelId", "channelName", "groupName", "guideChannelId", title, subtitle,
-             description, "iconUrl", "seasonNumber", "episodeNumber", "seriesKey", "episodeKey", year, "mediaType",
+        r#"INSERT INTO livetv_recordings ("channelId", "channelName", "groupName", title, subtitle,
+             "seasonNumber", "episodeNumber", "seriesKey", "episodeKey", year, "mediaType",
              "startsAt", "endsAt", "padBefore", "padAfter", restricted, "libraryId")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
            ON CONFLICT ("channelId", "startsAt") WHERE state IN ('scheduled', 'recording') DO UPDATE SET
              "padBefore" = GREATEST(livetv_recordings."padBefore", EXCLUDED."padBefore"),
              "padAfter" = GREATEST(livetv_recordings."padAfter", EXCLUDED."padAfter")
@@ -143,11 +143,8 @@ pub async fn upsert(
     .bind(ch.id)
     .bind(&ch.name)
     .bind(&ch.group_name)
-    .bind(&ch.guide_channel_id)
     .bind(&p.title)
     .bind(&p.subtitle)
-    .bind(&p.description)
-    .bind(&p.icon_url)
     .bind(p.season_number)
     .bind(p.episode_number)
     .bind(series)
@@ -398,18 +395,16 @@ async fn follow(c: &mut PgConnection, row: &Recording, p: &Program) -> sqlx::Res
     let (_, episode) = keys_of(p);
     let done = sqlx::query(
         r#"UPDATE livetv_recordings SET "startsAt" = $2, "endsAt" = $3, title = $4, subtitle = $5,
-             description = $6, "iconUrl" = $7, "seasonNumber" = $8, "episodeNumber" = $9, "episodeKey" = $10, year = $11
+             "seasonNumber" = $6, "episodeNumber" = $7, "episodeKey" = $8, year = $9
            WHERE id = $1 AND state IN ('scheduled', 'recording')
              AND ("startsAt", "endsAt", title, subtitle, "seasonNumber", "episodeNumber")
-                 IS DISTINCT FROM ($2, $3, $4, $5, $8, $9)"#,
+                 IS DISTINCT FROM ($2, $3, $4, $5, $6, $7)"#,
     )
     .bind(row.id)
     .bind(p.starts_at)
     .bind(p.ends_at)
     .bind(&p.title)
     .bind(&p.subtitle)
-    .bind(&p.description)
-    .bind(&p.icon_url)
     .bind(p.season_number)
     .bind(p.episode_number)
     .bind(episode)
