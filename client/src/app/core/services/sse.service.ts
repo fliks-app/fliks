@@ -318,6 +318,7 @@ export class SseService implements OnDestroy {
       this.auth.sessionEpoch();
       untracked(() => {
         this.close();
+        this.remoteState.set(null);
         this.dialled = false;
         this.refreshOnConnect = true;
         if (this.auth.isAuthenticated()) void this.connect();
@@ -543,7 +544,12 @@ export class SseService implements OnDestroy {
         return;
       }
       if (data.type === 'remote.stopped') {
-        this.stopped.next({ targetId: String(data['targetId'] ?? ''), sessionId: typeof data['sessionId'] === 'string' ? data['sessionId'] : null });
+        const targetId = String(data['targetId'] ?? '');
+        const sessionId = typeof data['sessionId'] === 'string' ? data['sessionId'] : null;
+        // A stopped playback's frame must not be replayed when its device is picked again.
+        const last = this.remoteState();
+        if (last?.targetId === targetId && (!sessionId || last.sessionId === sessionId)) this.remoteState.set(null);
+        this.stopped.next({ targetId, sessionId });
         return;
       }
       if (data.type === 'session.changed' || data.type === 'session.superseded') {

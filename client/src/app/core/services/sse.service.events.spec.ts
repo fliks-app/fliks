@@ -143,4 +143,13 @@ describe('SseService against the server fixture', () => {
     expect(grab[0]?.['payload']).toMatchObject({ outcome: 'grabbed', scope: { mediaId: 1 } });
     expect(queue[0]?.['payload']).toMatchObject({ pluginId: 'p' });
   });
+
+  it('drops the last remote frame of a session that stopped', () => {
+    const sse = setup();
+    sse.ingest(frame({ type: 'remote.state', targetId: 'tv#1', sessionId: 's1' }));
+    sse.ingest(frame({ type: 'remote.stopped', targetId: 'tv#1', sessionId: 's0' }));
+    expect(sse.remoteState()).not.toBeNull();
+    sse.ingest(frame({ type: 'remote.stopped', targetId: 'tv#1', sessionId: 's1' }));
+    expect(sse.remoteState()).toBeNull();
+  });
 });
