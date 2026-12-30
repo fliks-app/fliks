@@ -779,6 +779,14 @@ describe('media-card artwork placeholder', () => {
     expect(img(h)!.classList).not.toContain('opacity-0');
   });
 
+  it('never reuses the previous poster element for another poster', async () => {
+    const h = await createFixture(FULL_MEMBER, { media: makeMedia({ posterUrl: '/api/images/media/1/poster/a' }) });
+    const before = img(h);
+    h.fixture.componentRef.setInput('media', makeMedia({ posterUrl: '/api/images/media/2/poster/b' }));
+    await h.fixture.whenStable();
+    expect(img(h)).not.toBe(before);
+  });
+
   it('falls back to the placeholder when the poster fails to load', async () => {
     const h = await createFixture(FULL_MEMBER, {
       media: makeMedia({ posterUrl: '/api/images/media/9/poster/AbC_-123456789012345' }),

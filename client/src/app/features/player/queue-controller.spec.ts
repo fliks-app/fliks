@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { effect, provideZonelessChangeDetection, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +38,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
       { provide: WatchQueueService, useValue: { rows, remove: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn(), navigateByUrl: vi.fn(async () => true) } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
-      stub(PlayerSettingsService),
+      { provide: PlayerSettingsService, useValue: { settings: () => ({ autoPlayNext: false }) } },
       stub(CastService),
       stub(DeviceService),
       stub(MediaService),
@@ -46,7 +46,7 @@ function setup(isLocal: boolean, host: Record<string, unknown> = {}) {
       { provide: PlaybackHeartbeat, useValue: { holdWatched: vi.fn(), releaseWatched: vi.fn() } },
       { provide: NavbarService, useValue: { markAsBackNavigation: vi.fn() } },
       stub(ToastService),
-      stub(LikesApiService),
+      { provide: LikesApiService, useValue: { changed: () => null } },
       { provide: DownloadCacheService, useValue: { load: () => [] } },
       { provide: DownloadManagerService, useValue: {} },
     ],
@@ -138,6 +138,20 @@ describe('QueueController at the natural end', () => {
   it('closes the player when nothing follows', () => {
     expect(ended({ index: 1 })).toHaveBeenCalledOnce();
     expect(ended({ index: -1 })).toHaveBeenCalledOnce();
+  });
+
+  it('acts once per end: a title queued afterwards starts nothing', () => {
+    const { ctl, queue, rows } = setup(true);
+    const state = TestBed.inject(PlayerStateService);
+    const advance = vi.spyOn(ctl, 'advance').mockResolvedValue();
+    TestBed.runInInjectionContext(() => effect(() => ctl.autoAdvance()));
+    state.ended.set(true);
+    TestBed.tick();
+    rows.set([{ itemId: 9, media: { id: 3 }, episode: null }]);
+    TestBed.tick();
+    expect(queue.autoplayNext()).toBe(true);
+    expect(advance).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
   });
 
   it('stays open when an item follows, autoplay or not', () => {

@@ -604,7 +604,7 @@ export const routes: Routes = [
       { path: 'backups', loadComponent: () => import('./features/system/backups/backups').then((m) => m.SystemBackupsComponent) },
       { path: 'logs', loadComponent: () => import('./features/system/logs/logs').then((m) => m.SystemLogsComponent) },
       // Links sent by servers before 7.5.0.
-      { path: 'system', pathMatch: 'full', redirectTo: '' },
+      { path: 'system', pathMatch: 'full', redirectTo: 'statistics' },
       { path: 'system/:page', redirectTo: ':page' },
       { path: 'streams', loadComponent: () => import('./features/system/streams/streams').then((m) => m.SystemStreamsComponent) },
       { path: 'optimize', loadComponent: () => import('./features/system/optimize-queue/optimize-queue').then((m) => m.OptimizeQueueComponent) },

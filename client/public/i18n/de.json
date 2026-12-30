@@ -2390,7 +2390,8 @@
     "secret_will_clear": "Der gespeicherte Wert wird beim Speichern entfernt.",
     "label_colon": "{{label}}:",
     "back": "Zurück",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "show_password": "Passwort anzeigen"
   },
   "connectivity": {
     "leave_offline_mode": "Offline-Modus beenden",
@@ -2549,7 +2550,8 @@
     "remove_item_action": "Entfernen",
     "remove_series_title": "Serie entfernen",
     "remove_series_confirm": "Die {{count}} Folgen von „{{title}}“ aus der Liste entfernen?",
-    "episodes_count": "{{count}} Folgen",
+    "episodes_count_one": "{{count}} Folge",
+    "episodes_count_other": "{{count}} Folgen",
     "added_toast": "Zur Liste hinzugefügt",
     "created_and_added_toast": "Liste erstellt und Titel hinzugefügt",
     "already_toast": "Bereits in der Playlist"
@@ -3227,6 +3229,16 @@
           "recording_failed": {
             "label": "Aufnahme fehlgeschlagen",
             "hint": "Eine Aufnahme war nicht möglich."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problem gemeldet",
+            "hint": "Jemand hat ein Problem mit einem Titel gemeldet."
+          },
+          "resolved": {
+            "label": "Problem behoben",
+            "hint": "Ein gemeldetes Problem wurde als behoben markiert."
           }
         },
         "health": {
@@ -5590,7 +5602,9 @@
         "no_library": "Keine Bibliothek",
         "restricted": "Eingeschränkter Sender"
       },
-      "other_user": "Von anderem Konto"
+      "other_user": "Von anderem Konto",
+      "remove_keep_file": "Entfernen, Datei behalten",
+      "remove": "Aus Liste entfernen"
     }
   },
   "cleanup": {
@@ -7921,7 +7935,6 @@
     "other_network": "Anderes Netzwerk",
     "ssid": "Netzwerkname",
     "password": "WLAN-Passwort",
-    "show_password": "Passwort anzeigen",
     "continue": "Weiter",
     "verify_title": "Prüfen",
     "name": "Name",
@@ -7964,7 +7977,8 @@
       "other_network": "Verbinden Sie Ihr Telefon mit dem Netzwerk des Geräts",
       "out_of_range": "Gerät außer Reichweite",
       "bluetooth": "Bluetooth einschalten und Fliks erlauben",
-      "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen"
+      "pairing": "Kopplung fehlgeschlagen. Schon eingerichtet? Gerät in den Bluetooth-Einstellungen entfernen",
+      "location": "Standort einschalten"
     },
     "edit": "Einstellungen ändern"
   },

@@ -2,13 +2,14 @@ import { Injectable, inject, signal } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { LocalNetworkDeniedError, LocalNetworkService } from '../../core/services/local-network.service';
 import { ApplianceCommand, ApplianceError, ApplianceState, VERSION, encodeCommand } from './protocol';
-import { APPLIANCE_TRANSPORT, NearbyAppliance } from './appliance-transport';
+import { APPLIANCE_TRANSPORT, LocationOffError, NearbyAppliance } from './appliance-transport';
 
 export type SetupPhase = 'search' | 'connecting' | 'form' | 'working' | 'confirm' | 'account' | 'done' | 'lost';
 
 export type SetupError =
   | ApplianceError
   | 'bluetooth'
+  | 'location'
   | 'pairing'
   | 'out_of_range'
   | 'approve'
@@ -72,8 +73,8 @@ export class ApplianceSetupSession {
       });
       // Left while the scan was starting.
       if (run !== this.run) await this.transport.stopScan();
-    } catch {
-      if (run === this.run) this.error.set('bluetooth');
+    } catch (e) {
+      if (run === this.run) this.error.set(e instanceof LocationOffError ? 'location' : 'bluetooth');
     }
   }
 

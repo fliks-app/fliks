@@ -175,11 +175,6 @@ import { mediaDetailLink, kindOf } from '../../core/media-kinds';
       inset: 0;
       height: 100vh;
       height: 100dvh;
-      /* The bottom inset the controls clear; none once the container no longer reaches the screen's bottom. */
-      --safe-top: env(safe-area-inset-top, 0px);
-      --safe-right: env(safe-area-inset-right, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-      --safe-left: env(safe-area-inset-left, 0px);
       background-color: #000;
       z-index: 100;
       overflow: hidden;

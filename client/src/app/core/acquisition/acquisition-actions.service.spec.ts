@@ -6,6 +6,7 @@ import type { AcquisitionAction, AcquisitionActionId } from '../../shared/utils/
 import { AcquisitionApiService } from '../services/api/acquisition-api.service';
 import { AuthService } from '../services/auth.service';
 import { ConfirmationService } from '../services/confirmation.service';
+import { ServerVersionService } from '../services/server-version.service';
 import { ToastService } from '../services/toast.service';
 import { WantsStore } from './acquisition';
 import { AcquisitionActionsService } from './acquisition-actions.service';
@@ -27,12 +28,15 @@ describe('AcquisitionActionsService', () => {
   const toast = { warning: vi.fn(), success: vi.fn() };
   let service: AcquisitionActionsService;
   let modals: AcquisitionModalsService;
+  let serverIsOld = false;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    serverIsOld = false;
     TestBed.configureTestingModule({
       providers: [
         AcquisitionActionsService,
+        { provide: ServerVersionService, useValue: { supports: () => !serverIsOld } },
         { provide: AcquisitionApiService, useValue: api },
         { provide: ReleaseGrabController, useValue: grabs },
         { provide: WantsStore, useValue: { wantsOf: () => [] } },
@@ -61,6 +65,12 @@ describe('AcquisitionActionsService', () => {
     await service.run(action('change_release', 9), ctx);
     expect(api.cancel).toHaveBeenCalledWith(9, true, true);
     expect(grabs.grabBest).not.toHaveBeenCalled();
+  });
+
+  it('searches itself on a server whose removal does not', async () => {
+    serverIsOld = true;
+    await service.run(action('change_release', 9), ctx);
+    expect(grabs.grabBest).toHaveBeenCalledWith(ctx.base, []);
   });
 
   it('a search with no transfer replaces nothing and reads no queue', async () => {

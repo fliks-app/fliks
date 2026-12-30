@@ -12,7 +12,7 @@
                  [attr.aria-label]="'tv_remote.field_' + field.kind | translate"
                  (input)="tvRemote.type(input.value)" />
           @if (field.secret) {
-            <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'appliance_setup.show_password' | translate"
+            <button type="button" class="btn btn-ghost btn-circle" [attr.aria-label]="'common.show_password' | translate"
                     [attr.aria-pressed]="reveal()" (click)="reveal.set(!reveal())">
               <svg [lucideIcon]="reveal() ? icons.EyeOff : icons.Eye" class="h-5 w-5"></svg>
             </button>

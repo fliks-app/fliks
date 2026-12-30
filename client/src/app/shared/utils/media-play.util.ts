@@ -1,3 +1,4 @@
+import type { PlaylistItem } from '../../core/services/api/playlists-api.service';
 import type { Media } from '../../core/services/api/media.service';
 import type { NextUp } from '../../core/services/api/streaming-api.service';
 import { QueueItem } from '../../core/services/playback-queue.service';
@@ -20,8 +21,25 @@ export function resolvePlayableFile(
 }
 
 /** `S1:E2 - title`, the episode line of the player header and the queue. */
-export function seriesEpisodeLabel(season: number, episode: number, title?: string | null): string {
-  return `S${season}:E${episode}${title ? ` - ${title}` : ''}`;
+export function seriesEpisodeLabel(season: number | null, episode: number, title?: string | null, end?: number | null): string {
+  const code = `${season == null ? '' : `S${season}:`}E${episode}${end && end !== episode ? `-${end}` : ''}`;
+  return `${code}${title ? ` - ${title}` : ''}`;
+}
+
+/** The episode line of a playlist entry; undefined for anything else. */
+export function playlistEpisodeLabel({ episode: ep }: PlaylistItem): string | undefined {
+  return ep ? seriesEpisodeLabel(ep.season?.seasonNumber ?? null, ep.episodeNumber, ep.title, ep.endEpisodeNumber) : undefined;
+}
+
+export function playlistQueueItem(it: PlaylistItem): QueueItem {
+  return {
+    mediaId: it.media.id,
+    episodeId: it.episode?.id,
+    title: it.media.title,
+    episodeTitle: playlistEpisodeLabel(it),
+    fanartUrl: it.media.fanartUrl,
+    stillUrl: it.episode?.stillUrl,
+  };
 }
 
 interface SeriesEpisode {

@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { Device } from '@capacitor/device';
 import { BleClient } from '@capacitor-community/bluetooth-le';
 import { PairingWindow } from '../../core/plugins/pairing-window.plugin';
 import { COMMAND, SERVICE, STATE } from './protocol';
-import type { NearbyAppliance, ApplianceTransport } from './appliance-transport';
+import { LocationOffError, type NearbyAppliance, type ApplianceTransport } from './appliance-transport';
 
 const TIMEOUT = 10_000;
 
@@ -12,6 +13,10 @@ export class BleTransport implements ApplianceTransport {
   async scan(onFound: (appliance: NearbyAppliance) => void): Promise<void> {
     await BleClient.initialize({ androidNeverForLocation: true });
     if (!(await BleClient.isEnabled())) throw new Error('Bluetooth is off');
+    if (Capacitor.getPlatform() === 'android') {
+      const { androidSDKVersion = Infinity } = await Device.getInfo();
+      if (androidSDKVersion <= 30 && !(await BleClient.isLocationEnabled())) throw new LocationOffError();
+    }
     await BleClient.requestLEScan({ services: [SERVICE] }, ({ device, localName }) =>
       onFound({ id: device.deviceId, name: localName ?? device.name ?? 'Fliks' }),
     );

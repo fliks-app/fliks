@@ -166,10 +166,9 @@ export class DownloadsComponent {
   /** Detail page of the episode (or the movie) a download belongs to. */
   detailRoute(task: DownloadTask): string[] | null {
     if (!task.mediaId) return null;
-    if (task.episodeId != null) return ['/series', String(task.mediaId), 'episode', String(task.episodeId)];
     const type = task.media?.type;
     const kind = isMediaKind(type) ? type : undefined;
-    return mediaDetailLink(kind ?? 'movie', task.mediaId);
+    return mediaDetailLink(kind ?? 'movie', task.mediaId, task.episodeId);
   }
   readonly totalBytes = computed(() => this.items().reduce((n, t) => n + (t.sizeBytes ?? 0), 0));
 

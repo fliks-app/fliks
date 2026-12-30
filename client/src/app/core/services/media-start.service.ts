@@ -74,13 +74,21 @@ export class MediaStartService {
 
   /** A queue row, as a plain play (never a playlist context): it resumes where it was left. */
   playRow(row: PlaylistItem): Promise<void> {
-    return this.once(() => this.playRowNow(row));
+    return this.playFirst([row]);
   }
 
-  private async playRowNow(row: PlaylistItem): Promise<void> {
+  /** The first of `rows` that has a file, played as {@link playRow} does. */
+  playFirst(rows: PlaylistItem[]): Promise<void> {
+    return this.once(async () => {
+      for (const row of rows) if (await this.playRowNow(row)) return;
+      this.toast.error(this.translate.instant('playlists.item_unavailable'));
+    });
+  }
+
+  private async playRowNow(row: PlaylistItem): Promise<boolean> {
     const media = await this.mediaService.getOne(row.media.id, { silent: true }).catch(() => null);
     const file = media && resolvePlayableFile(media, row.episode?.id);
-    if (!media || !file) return void this.toast.error(this.translate.instant('playlists.item_unavailable'));
+    if (!media || !file) return false;
     await this.playable.play(
       {
         fileId: file.id,
@@ -91,6 +99,7 @@ export class MediaStartService {
       },
       false,
     );
+    return true;
   }
 
   /** Starts a playlist at `startIndex`: a book/comic start opens its reader or audio player; the video queue skips them. */

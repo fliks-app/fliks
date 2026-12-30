@@ -2390,7 +2390,8 @@
     "secret_will_clear": "El valor guardado se eliminará al guardar.",
     "label_colon": "{{label}}:",
     "back": "Atrás",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "show_password": "Mostrar contraseña"
   },
   "connectivity": {
     "leave_offline_mode": "Salir del modo sin conexión",
@@ -2549,7 +2550,8 @@
     "remove_item_action": "Retirar",
     "remove_series_title": "Retirar la serie",
     "remove_series_confirm": "¿Retirar los {{count}} episodios de «{{title}}» de la lista?",
-    "episodes_count": "{{count}} episodios",
+    "episodes_count_one": "{{count}} episodio",
+    "episodes_count_other": "{{count}} episodios",
     "added_toast": "Añadido a la lista",
     "created_and_added_toast": "Lista creada y título añadido",
     "already_toast": "Ya está en la lista"
@@ -3227,6 +3229,16 @@
           "recording_failed": {
             "label": "Grabación fallida",
             "hint": "No se pudo hacer una grabación."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problema informado",
+            "hint": "Alguien informó de un problema con un título."
+          },
+          "resolved": {
+            "label": "Problema corregido",
+            "hint": "Un problema informado se marcó como corregido."
           }
         },
         "health": {
@@ -5590,7 +5602,9 @@
         "no_library": "Sin biblioteca",
         "restricted": "Canal restringido"
       },
-      "other_user": "De otro usuario"
+      "other_user": "De otro usuario",
+      "remove_keep_file": "Quitar y guardar archivo",
+      "remove": "Quitar de la lista"
     }
   },
   "cleanup": {
@@ -7921,7 +7935,6 @@
     "other_network": "Otra red",
     "ssid": "Nombre de la red",
     "password": "Contraseña Wi-Fi",
-    "show_password": "Mostrar contraseña",
     "continue": "Continuar",
     "verify_title": "Comprobar",
     "name": "Nombre",
@@ -7964,7 +7977,8 @@
       "other_network": "Conecta el teléfono a la misma red que el dispositivo",
       "out_of_range": "Dispositivo fuera de alcance",
       "bluetooth": "Activa el Bluetooth y autoriza Fliks",
-      "pairing": "Emparejamiento fallido. ¿Ya configurado? Olvida el dispositivo en los ajustes Bluetooth"
+      "pairing": "Emparejamiento fallido. ¿Ya configurado? Olvida el dispositivo en los ajustes Bluetooth",
+      "location": "Activa la ubicación"
     },
     "edit": "Cambiar ajustes"
   },

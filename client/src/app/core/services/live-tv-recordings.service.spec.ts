@@ -26,6 +26,7 @@ describe('LiveTvRecordingsService', () => {
           useValue: {
             deleteRecordingRule,
             listRecordings,
+            deleteRecording: async () => {},
             listRecordingRules: async () => ({ items: [] }),
           },
         },
@@ -43,6 +44,15 @@ describe('LiveTvRecordingsService', () => {
     });
     return TestBed.inject(LiveTvRecordingsService);
   }
+
+  it('confirms only a removal that deletes something', async () => {
+    const service = setup();
+    confirm.mockClear();
+    await service.remove({ id: 1, title: 'a', state: 'done' } as Recording);
+    expect(confirm).not.toHaveBeenCalled();
+    await service.remove({ id: 2, title: 'b', state: 'failed' } as Recording);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
 
   it('asks the restricted library for a restricted channel, else the one of the kind', () => {
     const service = setup();

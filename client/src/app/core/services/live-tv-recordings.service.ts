@@ -135,8 +135,9 @@ export class LiveTvRecordingsService {
     await this.act(() => this.api.deleteRecording(recording.id));
   }
 
+  /** A finished one only leaves the list, its file stays; a failed one loses its parts. */
   async remove(recording: Recording): Promise<void> {
-    if (!(await this.confirmDelete(recording.title))) return;
+    if (recording.state !== 'done' && !(await this.confirmDelete(recording.title))) return;
     await this.act(() => this.api.deleteRecording(recording.id));
   }
 

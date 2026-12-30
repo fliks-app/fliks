@@ -263,3 +263,16 @@ describe('CastPlaybackTarget id-based picks', () => {
     expect(cp.changeQuality).toHaveBeenCalledWith('720p');
   });
 });
+
+describe('CastPlaybackTarget media gone', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('forgets what was playing however the receiver lost it', () => {
+    const { cp, queue } = setup();
+    TestBed.tick();
+    queue.open({ mediaId: 1, episodeId: 10 });
+    cp.hasMedia.set(false);
+    TestBed.tick();
+    expect(queue.playing()).toBeNull();
+  });
+});

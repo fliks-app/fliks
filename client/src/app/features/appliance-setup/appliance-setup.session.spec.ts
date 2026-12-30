@@ -250,6 +250,13 @@ describe('ApplianceSetupSession', () => {
     expect(appliance.scanning).toBe(false);
   });
 
+  it('says when Location is what keeps the scan empty', async () => {
+    const { appliance, session } = setup();
+    appliance.locationOff = true;
+    await session.search();
+    expect(session.error()).toBe('location');
+  });
+
   it('says when Bluetooth is unavailable, and names an app too old for the appliance', async () => {
     const { appliance, session } = setup();
     appliance.noRadio = true;

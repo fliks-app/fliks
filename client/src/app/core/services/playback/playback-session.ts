@@ -281,9 +281,12 @@ export class PlaybackSession {
 
   /** The viewer ends what plays on `o`; a move to another device leaves it through {@link leave}. */
   end(o: PlaybackOutput): void {
-    // An open player takes the title back with its context; with none, the Cast was the playback.
-    if (o === this.injector.get(CastPlaybackTarget) && !this.local()) this.injector.get(PlaybackQueueService).playerClosed();
     o.disconnect();
+  }
+
+  /** The receiver lost its media. An open player takes the title back and a move carries it; else playback is over. */
+  castMediaGone(): void {
+    if (!this.local() && !this.moving) this.injector.get(PlaybackQueueService).playerClosed();
   }
 
   private takeBackOnAttach = false;

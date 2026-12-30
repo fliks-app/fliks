@@ -2390,7 +2390,8 @@
     "secret_will_clear": "La valeur enregistrée sera supprimée à l'enregistrement.",
     "label_colon": "{{label}} :",
     "back": "Retour",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "show_password": "Afficher le mot de passe"
   },
   "connectivity": {
     "leave_offline_mode": "Quitter le mode hors ligne",
@@ -2549,7 +2550,8 @@
     "remove_item_action": "Retirer",
     "remove_series_title": "Retirer la série",
     "remove_series_confirm": "Retirer les {{count}} épisodes de « {{title}} » de la liste ?",
-    "episodes_count": "{{count}} épisodes",
+    "episodes_count_one": "{{count}} épisode",
+    "episodes_count_other": "{{count}} épisodes",
     "added_toast": "Ajouté à la liste",
     "created_and_added_toast": "Liste créée et titre ajouté",
     "already_toast": "Déjà dans la liste"
@@ -3227,6 +3229,16 @@
           "recording_failed": {
             "label": "Enregistrement échoué",
             "hint": "Un enregistrement n'a pas pu se faire."
+          }
+        },
+        "problem": {
+          "created": {
+            "label": "Problème signalé",
+            "hint": "Quelqu'un a signalé un problème sur un titre."
+          },
+          "resolved": {
+            "label": "Problème corrigé",
+            "hint": "Un problème signalé a été marqué comme corrigé."
           }
         },
         "health": {
@@ -5590,7 +5602,9 @@
         "no_library": "Aucune bibliothèque",
         "restricted": "Chaîne restreinte"
       },
-      "other_user": "D'un autre utilisateur"
+      "other_user": "D'un autre utilisateur",
+      "remove_keep_file": "Retirer, garder le fichier",
+      "remove": "Retirer de la liste"
     }
   },
   "cleanup": {
@@ -7921,7 +7935,6 @@
     "other_network": "Autre réseau",
     "ssid": "Nom du réseau",
     "password": "Mot de passe du Wi-Fi",
-    "show_password": "Afficher le mot de passe",
     "continue": "Continuer",
     "verify_title": "Vérifier",
     "name": "Nom",
@@ -7964,7 +7977,8 @@
       "other_network": "Connectez votre téléphone au même réseau que l'appareil",
       "out_of_range": "Appareil hors de portée",
       "bluetooth": "Activez le Bluetooth et autorisez Fliks",
-      "pairing": "Association échouée. Déjà configuré ? Oubliez l'appareil dans les réglages Bluetooth"
+      "pairing": "Association échouée. Déjà configuré ? Oubliez l'appareil dans les réglages Bluetooth",
+      "location": "Activez la localisation"
     },
     "edit": "Modifier les réglages"
   },

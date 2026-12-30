@@ -137,8 +137,9 @@ export function canMarkWatched(m: { type: MediaType; files?: readonly unknown[] 
   return k.families.includes('video') && (k.hasSeasons || !!m.files?.length);
 }
 
-/** Router link of a title's detail page. */
-export function mediaDetailLink(type: MediaType, id: number | string): string[] {
+/** Router link of a title's detail page, or its episode's when there is one. */
+export function mediaDetailLink(type: MediaType, id: number | string, episodeId?: number | null): string[] {
+  if (episodeId) return ['/series', String(id), 'episode', String(episodeId)];
   return ['/' + kindOf(type).segment, String(id)];
 }
 

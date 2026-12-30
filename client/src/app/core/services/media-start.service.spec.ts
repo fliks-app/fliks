@@ -66,6 +66,14 @@ describe('MediaStartService', () => {
     expect(h.playable.play).not.toHaveBeenCalled();
   });
 
+  it('starts the queue at its first row that has a file', async () => {
+    const h = setup();
+    h.media.getOne.mockImplementation(async (id: number) => ({ id, type: 'movie', files: id === 4 ? [{ id: 9 }] : [] }));
+    await h.svc.playFirst([3, 4, 5].map((id) => ({ itemId: id, media: { id }, episode: null })) as any);
+    expect(h.playable.play).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fileId: 9, mediaId: 4 }), false);
+    expect(h.toast.error).not.toHaveBeenCalled();
+  });
+
   it('plays a video kind through the video player', async () => {
     const h = setup();
     await h.svc.start({ id: 3, type: 'movie', files: [{ id: 9 }] } as any);

@@ -22,10 +22,11 @@ import { CardSkeletonComponent } from '../../shared/components/card-skeleton';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state';
 import { CardActionsService } from '../../core/services/card-actions.service';
 import { ModalComponent } from '../../shared/components/modal';
+import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 
 @Component({
   selector: 'app-playlists',
-  imports: [ModalComponent, EmptyStateComponent, CardSkeletonComponent,
+  imports: [ModalComponent, DefaultFocusDirective, EmptyStateComponent, CardSkeletonComponent,
     ModalFooterComponent,
     MosaicCardComponent,
     TranslatePipe,

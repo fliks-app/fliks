@@ -15,6 +15,7 @@ import { ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
 import { ToastService } from './toast.service';
 import { TvService } from './tv.service';
+import { ConfirmationService } from './confirmation.service';
 import { WatchQueueService } from './watch-queue.service';
 
 const QUEUE = { id: 7, queue: 'video' };
@@ -35,10 +36,11 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
   };
   const events = new Subject<{ type: string; playlistId: number }>();
   const toast = { success: vi.fn(), info: vi.fn(), error: vi.fn() };
-  const playRow = vi.fn();
+  const playFirst = vi.fn();
   const connected = signal(false);
   const resume$ = new Subject<void>();
-  const stopped = new Subject<void>();
+  const stopped = new Subject<{ targetId: string }>();
+  const confirm = vi.fn(async () => true);
   const user = signal<{ id: number } | null>({ id: 1 });
   const online = signal(true);
   TestBed.configureTestingModule({
@@ -46,20 +48,21 @@ function setup(over: { supported?: boolean; owner?: string; tv?: boolean; playin
       { provide: PlaylistsApiService, useValue: api },
       { provide: AuthService, useValue: { user } },
       { provide: NetworkService, useValue: { isOnline: online } },
-      { provide: RemoteService, useValue: { observedTarget: signal(over.owner ? { ownerUsername: over.owner } : null) } },
+      { provide: RemoteService, useValue: { observedTarget: signal(over.owner ? { ownerUsername: over.owner } : null), targets: () => [{ targetId: 'theirs', ownerUsername: 'bob' }] } },
+      { provide: ConfirmationService, useValue: { confirm } },
       { provide: ServerVersionService, useValue: { supports: () => over.supported ?? true } },
       { provide: SseService, useValue: { on: () => events, connected, stopped } },
       { provide: AppResumeService, useValue: { resume$ } },
       { provide: ToastService, useValue: toast },
       { provide: TvService, useValue: { isTv: () => over.tv ?? false } },
       { provide: PlaybackSession, useValue: { videoPlaying: () => !!over.playing } },
-      { provide: MediaStartService, useValue: { playRow } },
+      { provide: MediaStartService, useValue: { playFirst } },
       { provide: TranslateService, useValue: { instant: (k: string) => k } },
     ],
   });
   const queue = TestBed.inject(WatchQueueService);
   TestBed.tick();
-  return { queue, api, events, toast, playRow, connected, stopped, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
+  return { queue, api, events, toast, playFirst, connected, stopped, confirm, resume$, user, online, setLists: (next: unknown[]) => (lists = next) };
 }
 
 describe('WatchQueueService', () => {
@@ -80,7 +83,7 @@ describe('WatchQueueService', () => {
     const idle = setup();
     await idle.queue.add({ mediaId: 3 });
     idle.toast.success.mock.calls[0][2].run();
-    expect(idle.playRow).toHaveBeenCalledWith({ itemId: 100 });
+    expect(idle.playFirst).toHaveBeenCalledWith([{ itemId: 100 }]);
 
     for (const over of [{ tv: true }, { playing: true }]) {
       TestBed.resetTestingModule();
@@ -96,7 +99,7 @@ describe('WatchQueueService', () => {
     await h.queue.add({ mediaId: 3 });
     over.playing = true;
     h.toast.success.mock.calls[0][2].run();
-    expect(h.playRow).not.toHaveBeenCalled();
+    expect(h.playFirst).not.toHaveBeenCalled();
   });
 
   it('says a title is already queued, whether the server refuses it or skips it', async () => {
@@ -186,8 +189,26 @@ describe('WatchQueueService', () => {
     const { queue, api, stopped } = setup();
     await queue.add({ mediaId: 3 });
     const reads = api.items.mock.calls.length;
-    stopped.next();
+    stopped.next({ targetId: 'theirs' });
+    stopped.next({ targetId: 'mine' });
     await vi.waitFor(() => expect(api.items).toHaveBeenCalledTimes(reads + 1));
+  });
+
+  it('ignores a stop of another account', async () => {
+    const { queue, api, stopped } = setup();
+    await queue.add({ mediaId: 3 });
+    const reads = api.items.mock.calls.length;
+    stopped.next({ targetId: 'theirs' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(api.items).toHaveBeenCalledTimes(reads);
+  });
+
+  it('keeps the queue when the clear is declined', async () => {
+    const { queue, api, confirm } = setup();
+    await queue.add({ mediaId: 3 });
+    confirm.mockResolvedValueOnce(false);
+    expect(await queue.clear()).toBe(false);
+    expect(api.remove).not.toHaveBeenCalled();
   });
 
   it('paints from the cache before the stream is up, and asks the network once it is', async () => {

@@ -16,6 +16,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import {
   CdkDrag,
   CdkDragDrop,
@@ -38,7 +39,6 @@ import { CardAction, CardActionsService } from '../../../core/services/card-acti
 import { CollapseComponent } from '../../../shared/components/collapse/collapse';
 import { HeroPage } from '../../../core/services/navbar.service';
 import { MediaStartService } from '../../../core/services/media-start.service';
-import { QueueItem } from '../../../core/services/playback-queue.service';
 import {
   Playlist,
   PlaylistItem,
@@ -52,9 +52,11 @@ import { AuthService } from '../../../core/services/auth.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { TvService } from '../../../core/services/tv.service';
+import { DefaultFocusDirective } from '../../../shared/directives/default-focus.directive';
 import { CachedSrcDirective } from '../../../shared/directives/cached-src.directive';
 import { ModalFooterComponent } from '../../../shared/components/modal-footer';
 import { mediaDetailLink } from '../../../core/media-kinds';
+import { playlistQueueItem } from '../../../shared/utils/media-play.util';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import type { MusicTrackRequest } from '../../../core/services/audio-player/music-queue';
 import { safeFileName, saveFile } from '../../../core/plugins/save-file.plugin';
@@ -81,7 +83,9 @@ type PlaylistGroupedEntry =
   imports: [ModalComponent, RowSkeletonComponent, TvSelectDirective, MusicDownloadButtonComponent, TrackDownloadGlyphComponent,
     ModalFooterComponent,
     CachedSrcDirective,
+    DefaultFocusDirective,
     TranslatePipe,
+    TranslatePluralPipe,
     FormsModule,
     NgTemplateOutlet,
     CdkDropList,
@@ -318,20 +322,19 @@ export class PlaylistDetailComponent implements HeroPage {
       { labelKey: 'playlists.view_details', icon: 'info', route: mediaDetailLink(group.media.type, group.seriesId).join('/'), run: () => undefined },
       ...(this.canEditItems() ? [{ labelKey: 'common.delete', icon: 'trash-2', tone: 'danger' as const, section: 'danger', run: () => void this.removeSeries(group) }] : []),
     ];
-    const subtitle = this.translate.instant('playlists.episodes_count', { count: group.episodes.length });
+    const subtitle = translatePlural(this.translate, 'playlists.episodes_count', group.episodes.length);
     this.cardActions.register({ actions, anchor, placement: 'button', title: group.media.title, subtitle, imageUrl: group.media.fanartUrl ?? group.media.posterUrl, imageAspect: 'landscape' });
     this.cardActions.show();
   }
 
   episodeLink(it: PlaylistItem): string[] {
-    return ['/series', String(it.media.id), 'episode', String(it.episode!.id)];
+    return mediaDetailLink('series', it.media.id, it.episode!.id);
   }
 
   /** Route for a row: the episode page for an episode item, else the movie or
    *  series detail. */
   itemLink(it: PlaylistItem): string[] {
-    if (it.episode) return this.episodeLink(it);
-    return mediaDetailLink(it.media.type, it.media.id);
+    return mediaDetailLink(it.media.type, it.media.id, it.episode?.id);
   }
 
   itemThumb(it: PlaylistItem): string | null {
@@ -351,19 +354,6 @@ export class PlaylistDetailComponent implements HeroPage {
     }
     return out;
   });
-
-  /** Map a playlist row to a queue item. The file id is resolved later (on
-   *  launch / advance) since the playlist payload doesn't carry it. */
-  private toQueueItem(it: PlaylistItem): QueueItem {
-    return {
-      mediaId: it.media.id,
-      episodeId: it.episode?.id ?? undefined,
-      title: it.media.title,
-      episodeTitle: it.episode ? this.episodeLabel(it.episode) : undefined,
-      fanartUrl: it.media.fanartUrl ?? null,
-      stillUrl: it.episode?.stillUrl ?? null,
-    };
-  }
 
   /** Play the whole playlist, starting at the first unwatched item (or the
    *  first item when everything is watched). */
@@ -432,7 +422,7 @@ export class PlaylistDetailComponent implements HeroPage {
   private async launchQueue(startIndex: number): Promise<void> {
     const p = this.playlist();
     if (!p) return;
-    const items = this.videoItems().map((i) => ({ media: i.media, queue: this.toQueueItem(i) }));
+    const items = this.videoItems().map((i) => ({ media: i.media, queue: playlistQueueItem(i) }));
     const launched = await this.mediaStart.startFromPlaylist(p.id, items, startIndex, p.autoPlay);
     if (!launched) {
       this.toast.error(this.translate.instant('playlists.item_unavailable'));

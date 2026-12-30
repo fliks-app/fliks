@@ -1,5 +1,5 @@
 import { ApplianceState, VERSION } from './protocol';
-import type { NearbyAppliance, ApplianceTransport } from './appliance-transport';
+import { LocationOffError, type NearbyAppliance, type ApplianceTransport } from './appliance-transport';
 
 /** An appliance in memory, for the specs and for looking at the screens: `state` is what it answers. */
 export class FakeAppliance implements ApplianceTransport {
@@ -22,9 +22,11 @@ export class FakeAppliance implements ApplianceTransport {
   scanning = false;
   /** Bluetooth off or refused. */
   noRadio = false;
+  locationOff = false;
 
   async scan(onFound: (appliance: NearbyAppliance) => void): Promise<void> {
     if (this.noRadio) throw new Error('off');
+    if (this.locationOff) throw new LocationOffError();
     this.scanning = true;
     this.nearby.forEach(onFound);
   }

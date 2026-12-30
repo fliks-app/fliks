@@ -22,3 +22,6 @@ export const APPLIANCE_TRANSPORT = new InjectionToken<ApplianceTransport>('appli
   providedIn: 'root',
   factory: () => inject(BleTransport),
 });
+
+/** Android 11 and older find nothing over Bluetooth with Location off. */
+export class LocationOffError extends Error {}

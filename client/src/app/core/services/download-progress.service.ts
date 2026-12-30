@@ -8,9 +8,8 @@ import { kindOf } from '../media-kinds';
 import type { DownloadWant } from './api/acquisition.model';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 
-/** Identifies one download within a season: `ref:<r>` is the reporter's identity (two releases of one episode stay two leaves),
- *  `pending:<scope>` is the placeholder a grab puts up before any download exists. */
-export type LeafKey = `ref:${string}` | `pending:${string}`;
+/** Identifies one download within a season by the reporter's identity: two releases of one episode stay two leaves. */
+export type LeafKey = `ref:${string}`;
 
 /** One in-flight download contributing to a media's download progress. */
 export interface DownloadLeaf {

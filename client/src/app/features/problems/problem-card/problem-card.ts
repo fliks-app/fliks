@@ -98,9 +98,8 @@ export class ProblemCardComponent {
 
   protected readonly mediaLink = computed(() => {
     const r = this.row();
-    return r.itemId != null && kindOf(r.media.type).hasSeasons
-      ? ['/series', String(r.media.id), 'episode', String(r.itemId)]
-      : mediaDetailLink(r.media.type as Parameters<typeof mediaDetailLink>[0], r.media.id);
+    const type = r.media.type as Parameters<typeof mediaDetailLink>[0];
+    return mediaDetailLink(type, r.media.id, kindOf(r.media.type).hasSeasons ? r.itemId : null);
   });
   protected readonly mediaType = computed(() => this.row().media.type as MediaType);
   protected readonly qoe = computed(() => this.detail()?.playback as Qoe | null | undefined);

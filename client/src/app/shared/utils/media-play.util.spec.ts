@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Media } from '../../core/services/api/media.service';
-import { buildSeriesQueueItems, episodeCode, episodeLabel } from './media-play.util';
+import { buildSeriesQueueItems, episodeCode, episodeLabel, playlistEpisodeLabel } from './media-play.util';
 
 /** S2 declared before S1, one special, and E2 with no file. */
 const series = {
@@ -50,5 +50,14 @@ describe('episodeLabel', () => {
 describe('episodeCode', () => {
   it('pads the season and the episode', () => {
     expect(episodeCode({ seasonNumber: 2, episodeNumber: 1 })).toBe('S02E01');
+  });
+});
+
+describe('playlistEpisodeLabel', () => {
+  const of = (episode: object) => playlistEpisodeLabel({ episode } as never);
+
+  it('words a double episode, and one whose season is unknown', () => {
+    expect(of({ episodeNumber: 1, endEpisodeNumber: 2, season: { seasonNumber: 1 } })).toBe('S1:E1-2');
+    expect(of({ episodeNumber: 3, title: 'T', season: null })).toBe('E3 - T');
   });
 });

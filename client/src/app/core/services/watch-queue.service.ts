@@ -7,10 +7,12 @@ import { SKIP_ERROR_TOAST, extractMessage } from '../interceptors/error.intercep
 import { AddToPlaylistBody, Playlist, PlaylistItem, PlaylistsApiService } from './api/playlists-api.service';
 import { AppResumeService } from './app-resume.service';
 import { AuthService } from './auth.service';
+import { ConfirmationService } from './confirmation.service';
 import { MediaStartService } from './media-start.service';
 import { NetworkService } from './network.service';
 import { PlaybackSession } from './playback/playback-session';
 import { RemoteService } from './remote.service';
+import { sameTarget } from './remote-target-id';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
 import { ToastAction, ToastService } from './toast.service';
@@ -25,6 +27,7 @@ const MERGE_MS = 100;
 export class WatchQueueService {
   private readonly api = inject(PlaylistsApiService);
   private readonly auth = inject(AuthService);
+  private readonly confirmation = inject(ConfirmationService);
   private readonly network = inject(NetworkService);
   private readonly remote = inject(RemoteService);
   private readonly serverVersion = inject(ServerVersionService);
@@ -79,9 +82,10 @@ export class WatchQueueService {
     effect(() => {
       if (sse.connected()) untracked(() => void this.refresh());
     });
-    // Progress moves without a `playlist.changed`: every stop is announced to all connections.
-    sse.stopped.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this._playlist()) void this.refresh('rows');
+    // Progress moves without a `playlist.changed`. Admins also hear other accounts' stops, which move nothing here.
+    sse.stopped.pipe(takeUntilDestroyed()).subscribe(({ targetId }) => {
+      const other = this.remote.targets().find((t) => sameTarget(t.targetId, targetId))?.ownerUsername;
+      if (this._playlist() && !other) void this.refresh('rows');
     });
     // Also fires when a dropped event stream is dialled again.
     inject(AppResumeService).resume$.pipe(takeUntilDestroyed()).subscribe(() => void this.refresh());
@@ -176,8 +180,8 @@ export class WatchQueueService {
     if (this.tv.isTv() || session.videoPlaying()) return [];
     const run = () => {
       // A video may have started since the toast appeared.
-      const head = this._rows()[0];
-      if (head && !session.videoPlaying()) void this.injector.get(MediaStartService).playRow(head);
+      const rows = this._rows();
+      if (rows.length && !session.videoPlaying()) void this.injector.get(MediaStartService).playFirst(rows);
     };
     return [{ label: this.translate.instant('player.play'), run }];
   }
@@ -193,9 +197,16 @@ export class WatchQueueService {
     return this.write((id) => this.api.reorder(id, itemIds));
   }
 
-  /** The next add recreates it. */
-  clear(): Promise<void> {
-    return this.write((id) => this.api.remove(id).then(() => this.empty()));
+  /** Asks first; false when declined. The next add recreates it. */
+  async clear(): Promise<boolean> {
+    const confirmed = await this.confirmation.confirm({
+      title: this.translate.instant('queue.clear'),
+      message: this.translate.instant('queue.clear_confirm'),
+      confirmLabel: this.translate.instant('queue.clear'),
+      variant: 'danger',
+    });
+    if (confirmed) await this.write((id) => this.api.remove(id).then(() => this.empty()));
+    return confirmed;
   }
 
   private async write(call: (id: number) => Promise<unknown>): Promise<void> {
