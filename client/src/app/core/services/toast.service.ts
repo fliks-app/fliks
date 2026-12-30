@@ -5,6 +5,8 @@ export type ToastType = 'success' | 'error' | 'warning' | 'info';
 export interface ToastAction {
   label: string;
   run: () => void;
+  /** Colours the button for a yes or a no; the toast's own shade otherwise. */
+  tone?: 'success' | 'error';
 }
 
 export interface Toast {

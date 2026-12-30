@@ -16,10 +16,13 @@ import { ServerConfigService } from './server-config.service';
 import { SessionStoreService } from './session-store.service';
 import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 import { SseService } from './sse.service';
-import { ToastService } from './toast.service';
+import { ToastAction, ToastService } from './toast.service';
 
 /** The plaintext version this build reads; a higher one is shown as the generic text. */
 const PUSH_PLAIN_VERSION = 1;
+
+/** Yes and no answers among the server's action ids. */
+const ACTION_TONES: Record<string, ToastAction['tone']> = { approve: 'success', accept: 'success', decline: 'error' };
 
 /** A user notification as the `notification` SSE event carries it (and the Web Push payload). */
 export interface PushNotification {
@@ -476,7 +479,7 @@ export class PushService {
       image: n.image ? this.serverConfig.resolveUrl(n.image) : undefined,
       tag: n.tag,
       tv,
-      actions: (n.actions ?? []).map((a) => ({ label: a.title, run: () => void this.runAction(a) })),
+      actions: (n.actions ?? []).map((a) => ({ label: a.title, run: () => void this.runAction(a), tone: ACTION_TONES[a.id] })),
     });
   }
 
