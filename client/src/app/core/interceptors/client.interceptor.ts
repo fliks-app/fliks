@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { environment } from '../../../environments/environment';
 import { detectDevice } from '../services/device.service';
 import { ServerConfigService } from '../services/server-config.service';
-import { targetsActiveServer } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 // Raw platform facts, never the QA override.
 function platform(): string {

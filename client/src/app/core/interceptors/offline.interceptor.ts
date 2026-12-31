@@ -5,7 +5,7 @@ import { AuthService } from '../services/auth.service';
 import { NetworkService } from '../services/network.service';
 import { ServerConfigService } from '../services/server-config.service';
 import { SessionStoreService } from '../services/session-store.service';
-import { targetsActiveServer } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 /** The auth writes the user makes by hand; the app's own refresh and tokens wait. */
 const BY_HAND = /\/api\/auth\/(login|logout|oidc\/(exchange|end-session|[^/]+\/start)|passkeys\/(login\/(start|exchange)|ceremony(\/finish)?))$/;

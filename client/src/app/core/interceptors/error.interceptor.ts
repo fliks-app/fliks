@@ -6,7 +6,7 @@ import { ToastService } from '../services/toast.service';
 import { NetworkService } from '../services/network.service';
 import { ServerBootService } from '../services/server-boot.service';
 import { ServerConfigService } from '../services/server-config.service';
-import { targetsActiveServer } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 import { pluginErrorMessage, translatedServerMessage } from '../utils/server-message';
 
 /** Set on a request whose failure the caller reports itself. For a batch: one summary beats N

@@ -2,7 +2,7 @@ import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { ServerConfigService } from '../services/server-config.service';
-import { targetsActiveServer } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 /** Declares the UI language: the server answers provider search, previews and discovery in it. */
 export const languageInterceptor: HttpInterceptorFn = (req, next) => {

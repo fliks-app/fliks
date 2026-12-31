@@ -2,7 +2,7 @@ import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { MEDIA_KINDS } from '../media-kinds';
 import { ServerConfigService } from '../services/server-config.service';
-import { targetsActiveServer } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 const KINDS = MEDIA_KINDS.join(',');
 

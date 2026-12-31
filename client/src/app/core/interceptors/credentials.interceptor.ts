@@ -8,19 +8,7 @@ import { inject } from '@angular/core';
 import { catchError, from, Observable, switchMap, throwError } from 'rxjs';
 import { ServerConfigService } from '../services/server-config.service';
 import { AuthService } from '../services/auth.service';
-
-/** True for the API of the server the app is signed into: a relative `/api`
- *  path, or an absolute URL under the configured base. */
-export function targetsActiveServer(url: string, base: string): boolean {
-  if (!url.includes('/api')) return false;
-  if (!/^https?:\/\//i.test(url)) return true;
-  if (!base) return false;
-  try {
-    return new URL(url).origin === new URL(base).origin;
-  } catch {
-    return false;
-  }
-}
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 /** Web: sends cookies; native (Capacitor) and Smart TV: adds `Authorization: Bearer`, as `file://` bundles get no cross-origin cookies.
  * On 401, refreshes once (single-flight in AuthService) and replays the request; a token known to be expired is refreshed first. */

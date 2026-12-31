@@ -153,6 +153,17 @@ export default [
     },
   },
   {
+    files: ['src/app/core/interceptors/error.interceptor.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '(auth\\.service|credentials\\.interceptor)$',
+          message: 'Import cycle: the API services read SKIP_ERROR_TOAST while they load, before this file defines it.',
+        }],
+      }],
+    },
+  },
+  {
     files: ['src/**/*.html'],
     languageOptions: { parser: angular.templateParser },
     plugins: { fence: { rules: { 'dialog-name': dialogName, 'lucide-class': lucideClass } } },
