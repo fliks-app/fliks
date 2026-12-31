@@ -5,6 +5,9 @@ import { Capacitor } from '@capacitor/core';
 import { DeviceService } from './device.service';
 import { isRootEntryRoute } from '../../shared/utils/view-transition';
 
+/** The phone dock: daisyUI's 4rem plus the bottom safe area it pads itself with. */
+export const DOCK_HEIGHT = 'calc(4rem + env(safe-area-inset-bottom, 0px))';
+
 export type RailMode = 'none' | 'drawer' | 'collapsed' | 'expanded';
 
 /** The chrome a hero page asks of the bars: transparent phone navbar, white icons, its own centre. */

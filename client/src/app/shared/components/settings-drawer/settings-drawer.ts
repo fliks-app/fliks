@@ -7,7 +7,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Subscription, filter, map, of, switchMap } from 'rxjs';
 import { LucideDynamicIcon, type LucideIconData } from '@lucide/angular';
 import { icons } from '../../icons';
-import { NavbarService } from '../../../core/services/navbar.service';
+import { DOCK_HEIGHT, NavbarService } from '../../../core/services/navbar.service';
+import { TvService } from '../../../core/services/tv.service';
 import { SoftKeyboardService } from '../../../core/services/soft-keyboard.service';
 import { armPageSlide } from '../../utils/page-slide';
 import { BackgroundService } from '../../../core/services/background.service';
@@ -75,6 +76,7 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   private readonly translate = inject(TranslateService);
   private readonly pageScroller = inject(PageScrollerService);
   protected readonly background = inject(BackgroundService);
+  protected readonly tv = inject(TvService);
 
   /** Layout name, shown in the header and used as the tab-title suffix. */
   readonly title = input.required<string>();
@@ -101,10 +103,11 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   protected readonly active = computed(() => activeNavItem(this.sections(), this.url()));
 
   private readonly path = computed(() => this.url().split(/[?#]/)[0]);
+  private readonly sectionBase = computed(() => `${this.list()}/section/`);
   /** The section open on its own page of the list. */
   protected readonly section = computed(() => this.sections().find((s) => this.sectionRoute(s) === this.path()) ?? null);
   /** The URL is the list's: a wide screen has no page to show for it. */
-  private readonly atList = computed(() => this.path() === this.list() || this.path().startsWith(`${this.list()}/section/`));
+  private readonly atList = computed(() => this.path() === this.list() || this.path().startsWith(this.sectionBase()));
   protected readonly onList = computed(() => !this.pinned() && this.atList());
 
   protected readonly groups = computed<readonly SettingsGroup[]>(() => {
@@ -126,9 +129,9 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   protected readonly namedInBar = computed(() => !this.pinned() && this.active()?.route === this.path());
   protected readonly barTitle = computed(() => this.section()?.label ?? (this.namedInBar() ? this.active()!.labelKey : this.title()));
 
-  /** Phone margins; a page named in the bar hides its heading, and the wrapper left empty, from view only. */
+  /** Phone margins; a page named in the bar hides its heading (a changelog's have no class) and the wrapper left empty. */
   protected readonly phoneClass = computed(
-    () => 'p-4 [--card-p:1rem] [&_.divider]:h-px' + (this.namedInBar() ? ' [&_h1]:sr-only [&_div:has(>h1:only-child)]:contents' : ''),
+    () => 'p-4 [--card-p:1rem] [&_.divider]:h-px' + (this.namedInBar() ? ' [&_h1[class]]:sr-only [&_div:has(>h1:only-child)]:contents' : ''),
   );
 
   protected readonly activeTab = computed(
@@ -150,7 +153,7 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   /** Read by the page, the toasts and the sticky bars, as the main layout publishes it. */
   private readonly chromeEffect = effect(() => {
     const root = document.documentElement.style;
-    if (this.dockShown()) root.setProperty('--chrome-bottom-total', 'calc(5rem + env(safe-area-inset-bottom, 0px))');
+    if (this.dockShown()) root.setProperty('--chrome-bottom-total', `calc(${DOCK_HEIGHT} + 1rem)`);
     else root.removeProperty('--chrome-bottom-total');
   });
 
@@ -195,6 +198,6 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   }
 
   private sectionRoute(section: SettingsNavSection): string {
-    return `${this.list()}/section/${section.id.replace(/\W+/g, '-')}`;
+    return this.sectionBase() + section.id.replace(/\W+/g, '-');
   }
 }

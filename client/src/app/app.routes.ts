@@ -29,11 +29,11 @@ const listRoutes = (first: string, path = ''): Routes => [
   { path, pathMatch: 'full', redirectTo: first },
 ];
 
-/** Sends the pages of a former settings area to theirs under `/settings`; any other address of the area opens the list. */
-const movedRoutes = (area: string, pages: Record<string, string>): Routes => [
-  ...Object.entries(pages).map(([from, to]) => ({ path: `${area}/${from}`, redirectTo: () => inject(Router).parseUrl(`/settings/${to}`) })),
+/** Sends a former settings area to `home` and its pages to theirs under `/settings`; any other address of the area opens the list. */
+const movedRoutes = (area: string, home: string, pages: Record<string, string>): Routes => [
+  ...Object.entries(pages).map(([from, to]) => ({ path: `${area}/${from}`, redirectTo: `/settings/${to}` })),
   { path: `${area}/:page`, redirectTo: '/settings' },
-  { path: area, redirectTo: '/settings' },
+  { path: area, redirectTo: home },
 ];
 
 export const routes: Routes = [
@@ -505,7 +505,7 @@ export const routes: Routes = [
     ],
   },
   // The two former areas: bookmarks, and links sent by servers.
-  ...movedRoutes('account', {
+  ...movedRoutes('account', '/settings/security', {
     password: 'security',
     privacy: 'privacy',
     spoilers: 'hidden',
@@ -513,7 +513,7 @@ export const routes: Routes = [
     'email-devices': 'services',
     connections: 'services',
   }),
-  ...movedRoutes('app-settings', {
+  ...movedRoutes('app-settings', '/settings', {
     home: 'home',
     display: 'display',
     player: 'playback',

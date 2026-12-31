@@ -11,7 +11,7 @@
       }
       @if (mail.canSend() && mail.enabled()) {
         @for (k of mail.kinds; track k) {
-          <button type="button" class="dropdown-item" (click)="apps.kind.set(null); mail.kind.set(k); showForm()">{{ 'services.mail_kind' | translate: { kind: ('email_devices.kind_' + k | translate) } }}</button>
+          <button type="button" class="dropdown-item" (click)="apps.kind.set(null); mail.cancelEdit(); mail.kind.set(k); showForm()">{{ 'services.mail_kind' | translate: { kind: ('email_devices.kind_' + k | translate) } }}</button>
         }
       }
     </app-dropdown-menu>

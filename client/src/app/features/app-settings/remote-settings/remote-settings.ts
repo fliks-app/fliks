@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
@@ -37,6 +38,9 @@ export class RemoteSettingsPageComponent implements OnInit, OnDestroy {
   /** A television is a screen someone drives, never the thing driving: the
    *  controller half is hidden there, as the device picker already is. */
   protected readonly isTv = inject(TvService).isTv;
+
+  /** Sent here by the device picker to type a code. */
+  protected readonly adding = inject(ActivatedRoute).snapshot.fragment === 'add-device';
 
   readonly issuedGrants = signal<RemoteGrant[]>([]);
   readonly heldGrants = signal<RemoteGrant[]>([]);

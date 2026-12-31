@@ -40,7 +40,7 @@ describe('app routes', () => {
   });
 
   it.each([
-    ['/account', '/settings'],
+    ['/account', '/settings/security'],
     ['/account/general', '/settings'],
     ['/account/password', '/settings/security'],
     ['/account/email-devices', '/settings/services'],

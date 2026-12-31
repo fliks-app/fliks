@@ -2,7 +2,7 @@
   @if (!isTv()) {
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body">
-      <app-collapsible-section card [heading]="'remote.grants_outgoing_title' | translate" [defaultOpen]="false">
+      <app-collapsible-section card [heading]="'remote.grants_outgoing_title' | translate" [defaultOpen]="adding">
         <div class="flex flex-col gap-4">
           <p class="text-base-content/60">{{ 'remote.grants_outgoing_hint' | translate }}</p>
           <label class="form-control w-full max-w-xs">

@@ -12,6 +12,7 @@
           aria-controls="password-form"
           [class.btn-ghost]="editingPassword()"
           [attr.aria-expanded]="editingPassword()"
+          [disabled]="saving()"
           (click)="togglePasswordForm()"
         >
           {{ (editingPassword() ? 'common.cancel' : 'common.edit') | translate }}
@@ -41,7 +42,7 @@
           <button
             type="submit"
             class="btn btn-primary mt-3 w-full sm:w-fit"
-            [disabled]="saving() || !formPassword() || formPassword() !== formPasswordConfirm()"
+            [disabled]="saving() || !formPassword() || !formPasswordConfirm() || mismatch()"
           >
             @if (saving()) {
               <span class="loading loading-spinner loading-xs"></span>

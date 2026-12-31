@@ -19,8 +19,9 @@
   }
 
   <fieldset class="card bg-panel border border-panel-edge">
+    <legend class="sr-only">{{ 'social.audience.title' | translate }}</legend>
     <div class="card-body gap-4">
-      <legend class="contents"><span class="card-title text-base">{{ 'social.audience.title' | translate }}</span></legend>
+      <span class="card-title text-base" aria-hidden="true">{{ 'social.audience.title' | translate }}</span>
       @for (a of audiences; track a) {
         <label class="flex items-start gap-4 cursor-pointer">
           <input type="radio" name="audience" class="radio radio-primary radio-sm shrink-0 mt-0.5" [value]="a" [ngModel]="audience()" (ngModelChange)="setAudience($event)" />
