@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
+import { Component, computed, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
@@ -41,16 +41,6 @@ export class UserMenuComponent {
   );
   private readonly router = inject(Router);
   private readonly serverVersion = inject(ServerVersionService);
-  protected readonly signInRequests = signal(0);
-
-  /** Asked at each opening: a request lives a few minutes. */
-  private readonly loadRequests = effect(() => {
-    if (!this.open()) return;
-    this.auth.pairingPending().then(
-      (list) => this.signInRequests.set(list.length),
-      () => this.signInRequests.set(0),
-    );
-  });
 
   /** Leaves the account signed in on this device: the picker offers it back in
    *  one tap. `replaceUrl` so hardware back can't land on the shell we left. */

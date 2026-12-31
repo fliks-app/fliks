@@ -64,13 +64,10 @@
         <span class="badge badge-sm badge-warning">{{ openProblems() }}</span>
       </a>
     }
-    @if (signInRequests() > 0) {
-      <a routerLink="/pending-requests" class="dropdown-item text-white">
-        <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
-        <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>
-        <span class="badge badge-sm badge-primary">{{ signInRequests() }}</span>
-      </a>
-    }
+    <a routerLink="/pending-requests" class="dropdown-item text-white">
+      <svg [lucideIcon]="icons.MonitorSmartphone" class="h-5 w-5 shrink-0 opacity-80"></svg>
+      <span class="flex-1">{{ 'pending_requests.menu_entry' | translate }}</span>
+    </a>
     <button type="button" (click)="switchUser()" class="dropdown-item text-white">
       <svg [lucideIcon]="icons.Repeat" class="h-5 w-5 shrink-0 opacity-80"></svg>
       <span class="flex-1">{{ 'nav.switch_user' | translate }}</span>

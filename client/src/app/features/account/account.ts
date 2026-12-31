@@ -2,7 +2,6 @@ import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewCh
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { OidcApiService, OidcIdentity } from '../../core/services/api/oidc-api.service';
@@ -38,7 +37,6 @@ const RECENT_SIGN_IN = 'account.recent_sign_in_required';
     ModalComponent,
     ModalFooterComponent,
     ModalHeaderComponent,
-    RouterLink,
     TranslatePipe,
   ],
   templateUrl: './account.html',

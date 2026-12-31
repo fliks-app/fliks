@@ -170,11 +170,6 @@
       </div>
     </div>
   }
-  <a routerLink="/pending-requests" class="flex items-center gap-4 rounded-box border border-panel-edge bg-panel px-4 py-4 lg:px-6">
-    <span class="flex-1 min-w-0 font-medium">{{ 'pending_requests.menu_entry' | translate }}</span>
-    <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/60"></svg>
-  </a>
-
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-0">
       <app-collapsible-section card [heading]="'account.sessions.title' | translate" [count]="sessions().length" [defaultOpen]="false">
