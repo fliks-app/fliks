@@ -27,14 +27,13 @@ export class OfflineViewService {
 
   /** Whether a page draws from the downloads. One already showing content keeps it through a lost server until the next entry. */
   pageView(hasContent: () => boolean): Signal<boolean> {
-    return linkedSignal<{ away: boolean; chosen: boolean; entry: number }, boolean>({
+    return linkedSignal<{ away: boolean; entry: number }, boolean>({
       source: () => ({
         away: this.active() && !this.everything(),
-        chosen: this.network.reach() === 'offline_mode',
         entry: this.entry(),
       }),
-      computation: ({ away, chosen, entry }, previous) =>
-        away && (chosen || !previous || previous.value || previous.source.entry !== entry || !untracked(hasContent)),
+      computation: ({ away, entry }, previous) =>
+        away && (!previous || previous.value || previous.source.entry !== entry || !untracked(hasContent)),
     });
   }
 

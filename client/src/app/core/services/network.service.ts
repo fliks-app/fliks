@@ -1,16 +1,14 @@
 import { Injectable, computed, effect, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import type { ConnectionStatus } from '@capacitor/network';
-import { readFlag, writeFlag } from '../utils/local-flag';
 
-export type Reach = 'online' | 'no_network' | 'server_down' | 'offline_mode';
+export type Reach = 'online' | 'no_network' | 'server_down';
 /** `idle`: signed out. `answered`: HTTP answers but no stream is open. `silent`: no answer yet. */
 export type ServerLink = 'idle' | 'live' | 'answered' | 'silent';
 export type ServerRestart = 'restarting' | 'upgrading';
 
 /** A Wi-Fi wake-up or a re-dial must not flash the offline signal. */
 export const REACH_GRACE_MS = 5000;
-const OFFLINE_MODE_KEY = 'fliks.offlineMode';
 
 @Injectable({ providedIn: 'root' })
 export class NetworkService {
@@ -20,19 +18,15 @@ export class NetworkService {
   readonly server = signal<ServerLink>('idle');
   /** Fed by `ServerBootService`. */
   readonly restarting = signal<ServerRestart | null>(null);
-  private readonly _offlineMode = signal(readFlag(OFFLINE_MODE_KEY, false));
-  readonly offlineMode = this._offlineMode.asReadonly();
   /** No answer and no reason to expect one, for longer than the grace. */
   private readonly lost = signal(false);
   private graceTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly reach = computed<Reach>(() => {
-    if (this.offlineMode()) return 'offline_mode';
     if (this.server() === 'live' || !(this.lost() || this.restarting())) return 'online';
     return this.linkUp() ? 'server_down' : 'no_network';
   });
-  /** Something is cut; offline mode is the viewer's choice, not this. */
-  readonly away = computed(() => this.reach() === 'no_network' || this.reach() === 'server_down');
+  readonly away = computed(() => this.reach() !== 'online');
   /** Whether calling the server is worth it now: unlike `reach`, it drops with the link at once. */
   readonly isOnline = computed(
     () => this.reach() === 'online' && (this.linkUp() || this.server() === 'live' || this.server() === 'answered'),
@@ -53,30 +47,18 @@ export class NetworkService {
     return this.connectionType();
   }
 
-  setOfflineMode(on: boolean): void {
-    writeFlag(OFFLINE_MODE_KEY, on);
-    this._offlineMode.set(on);
-    if (on) return;
-    this.forgetAnswer();
-    this.restartGrace();
-  }
-
   /** A fresh dial gets the full grace period: what died in the background says nothing about the server. */
   restartGrace(): void {
     this.clearGrace();
     this.syncGrace();
   }
 
-  /** An answer got before a link change or offline mode says nothing about now. */
-  private forgetAnswer(): void {
-    if (this.server() === 'answered') this.server.set('silent');
-  }
-
   private setLink(up: boolean, type = this.connectionType()): void {
     if (up === this.linkUp() && type === this.connectionType()) return;
     this.linkUp.set(up);
     this.connectionType.set(type);
-    this.forgetAnswer();
+    // An answer got before the change says nothing about now.
+    if (this.server() === 'answered') this.server.set('silent');
     this.linkChanges.update((n) => n + 1);
   }
 

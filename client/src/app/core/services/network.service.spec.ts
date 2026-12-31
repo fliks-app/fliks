@@ -3,14 +3,12 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { NetworkService, REACH_GRACE_MS, type Reach, type ServerLink } from './network.service';
 
-function setup(linkUp: boolean, server: ServerLink, manual = false, restarting = false): NetworkService {
+function setup(linkUp: boolean, server: ServerLink, restarting = false): NetworkService {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
-  localStorage.clear();
   const network = TestBed.inject(NetworkService);
   network.linkUp.set(linkUp);
   network.server.set(server);
-  if (manual) network.setOfflineMode(true);
   if (restarting) network.restarting.set('restarting');
   TestBed.tick();
   return network;
@@ -18,31 +16,26 @@ function setup(linkUp: boolean, server: ServerLink, manual = false, restarting =
 
 describe('NetworkService.reach', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => {
-    vi.useRealTimers();
-    localStorage.clear();
-  });
+  afterEach(() => vi.useRealTimers());
 
-  // [OS link, server, manual, restarting, reach once the grace is over]
-  it.each<[boolean, ServerLink, boolean, boolean, Reach]>([
-    [true, 'live', false, false, 'online'],
-    [false, 'live', false, false, 'online'],
-    [false, 'live', false, true, 'online'],
-    [true, 'silent', false, false, 'server_down'],
-    [false, 'silent', false, false, 'no_network'],
-    [true, 'silent', false, true, 'server_down'],
-    [false, 'silent', false, true, 'no_network'],
-    [true, 'idle', false, false, 'online'],
-    [false, 'idle', false, false, 'no_network'],
-    [true, 'idle', false, true, 'server_down'],
-    [false, 'idle', false, true, 'no_network'],
-    [true, 'answered', false, false, 'online'],
-    [false, 'answered', false, false, 'online'],
-    [true, 'answered', false, true, 'server_down'],
-    [true, 'live', true, false, 'offline_mode'],
-    [false, 'silent', true, true, 'offline_mode'],
-  ])('link %s, server %s, manual %s, restarting %s: %s', (linkUp, server, manual, restarting, reach) => {
-    const network = setup(linkUp, server, manual, restarting);
+  // [OS link, server, restarting, reach once the grace is over]
+  it.each<[boolean, ServerLink, boolean, Reach]>([
+    [true, 'live', false, 'online'],
+    [false, 'live', false, 'online'],
+    [false, 'live', true, 'online'],
+    [true, 'silent', false, 'server_down'],
+    [false, 'silent', false, 'no_network'],
+    [true, 'silent', true, 'server_down'],
+    [false, 'silent', true, 'no_network'],
+    [true, 'idle', false, 'online'],
+    [false, 'idle', false, 'no_network'],
+    [true, 'idle', true, 'server_down'],
+    [false, 'idle', true, 'no_network'],
+    [true, 'answered', false, 'online'],
+    [false, 'answered', false, 'online'],
+    [true, 'answered', true, 'server_down'],
+  ])('link %s, server %s, restarting %s: %s', (linkUp, server, restarting, reach) => {
+    const network = setup(linkUp, server, restarting);
     vi.advanceTimersByTime(REACH_GRACE_MS);
     expect(network.reach()).toBe(reach);
   });
@@ -60,25 +53,12 @@ describe('NetworkService.reach', () => {
   });
 
   it('flags a restarting server without waiting', () => {
-    expect(setup(true, 'silent', false, true).reach()).toBe('server_down');
+    expect(setup(true, 'silent', true).reach()).toBe('server_down');
   });
 
-  it('keeps offline mode across launches and gives a fresh grace on leaving it', () => {
-    const network = setup(true, 'silent', true);
-    vi.advanceTimersByTime(REACH_GRACE_MS);
-    expect(localStorage.getItem('fliks.offlineMode')).toBe('1');
-    network.setOfflineMode(false);
-    expect(network.reach()).toBe('online');
-    vi.advanceTimersByTime(REACH_GRACE_MS);
-    expect(network.reach()).toBe('server_down');
-  });
-
-  it.each([
-    ['a link change', (network: NetworkService) => window.dispatchEvent(new Event(network.linkUp() ? 'offline' : 'online'))],
-    ['leaving offline mode', (network: NetworkService) => (network.setOfflineMode(true), network.setOfflineMode(false))],
-  ])('drops the answer of the server after %s', (_, act) => {
+  it('drops the answer of the server after a link change', () => {
     const network = setup(true, 'answered');
-    act(network);
+    window.dispatchEvent(new Event('offline'));
     expect(network.server()).toBe('silent');
   });
 

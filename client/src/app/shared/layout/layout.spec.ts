@@ -168,7 +168,7 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
       { provide: TrackingModalService, useValue: { request: () => null } },
       { provide: IdentifyModalService, useValue: { request: () => null } },
       { provide: OptimizeModalService, useValue: { request: () => null } },
-      { provide: NetworkService, useValue: { reach: () => f.reach ?? 'online', server: () => 'idle', offlineMode: () => false } },
+      { provide: NetworkService, useValue: { reach: () => f.reach ?? 'online', server: () => 'idle' } },
       {
         provide: CastService,
         useValue: { isAvailable: () => false, connecting: () => false, isConnected: () => false, disconnect: () => {}, requestSession: () => {} },

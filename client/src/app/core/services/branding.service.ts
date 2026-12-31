@@ -4,7 +4,6 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
 import { ServerConfigService } from './server-config.service';
-import { NetworkService } from './network.service';
 import { parseStored, writeStored } from '../utils/local-flag';
 
 export interface Branding {
@@ -38,7 +37,6 @@ export class BrandingService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(ServerConfigService);
   private readonly doc = inject(DOCUMENT);
-  private readonly network = inject(NetworkService);
 
   private readonly state = signal<Branding>(EMPTY);
   readonly name = computed(() => this.state().name);
@@ -65,8 +63,7 @@ export class BrandingService {
     const stored = parseStored(key) as Branding | null;
     if (!stored) return this.fetch(key, EMPTY);
     this.set(stored);
-    // Checked here: at boot this runs before the session the offline interceptor looks for.
-    if (!this.network.offlineMode()) void this.fetch(key, stored);
+    void this.fetch(key, stored);
   }
 
   private async fetch(key: string, fallback: Branding): Promise<void> {

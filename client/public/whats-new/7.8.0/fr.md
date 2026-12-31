@@ -20,7 +20,6 @@ Quand le serveur est injoignable, l'Accueil et vos bibliothèques montrent ce qu
 
 ### Comment ça marche
 - Le passage se fait tout seul, et le retour aussi dès que le serveur répond. Votre progression lui est alors envoyée.
-- Pour n'utiliser que ce qui est sur l'appareil, activez Mode hors ligne dans le menu de votre compte.
 - Cela marche sur téléphone, tablette, ordinateur et dans le navigateur. Pas sur TV.
 
 ## Se connecter avec une clé d'accès

@@ -20,7 +20,6 @@ Quando não é possível aceder ao servidor, o Início e as suas bibliotecas mos
 
 ### Como funciona
 - A mudança é automática, e o regresso também, assim que o servidor responde. O seu progresso é então enviado para ele.
-- Para usar apenas o que está no dispositivo, ative Modo offline no menu da sua conta.
 - Funciona no telemóvel, tablet, computador e no navegador. Não na TV.
 
 ## Entrar com uma passkey

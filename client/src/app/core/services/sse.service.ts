@@ -358,14 +358,6 @@ export class SseService implements OnDestroy {
         if (this.auth.isAuthenticated()) this.reconnect();
       });
     });
-
-    effect(() => {
-      const offline = this.network.offlineMode();
-      untracked(() => {
-        if (offline) this.close();
-        else if (this.auth.isAuthenticated()) void this.connect();
-      });
-    });
   }
 
   /** The frames of these types, in arrival order. */
@@ -416,7 +408,7 @@ export class SseService implements OnDestroy {
 
   async connect() {
     // Signed out, the ticket's 401 would retry until the next sign-in.
-    if (this.eventSource || this.network.offlineMode() || !this.auth.isAuthenticated()) return;
+    if (this.eventSource || !this.auth.isAuthenticated()) return;
 
     const generation = this.generation;
     const targetId = await this.resolveTargetId();

@@ -20,7 +20,6 @@ Quando il server non è raggiungibile, la Home e le tue librerie mostrano ciò c
 
 ### Come funziona
 - Il passaggio è automatico, e anche il ritorno quando il server risponde. I tuoi progressi gli vengono poi inviati.
-- Per usare solo ciò che è sul dispositivo, attiva Modalità offline nel menu del tuo account.
 - Funziona su telefono, tablet, computer e nel browser. Non sulla TV.
 
 ## Accedi con una passkey

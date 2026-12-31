@@ -2394,17 +2394,13 @@
     "show_password": "Mostrar palavra-passe"
   },
   "connectivity": {
-    "leave_offline_mode": "Sair do modo offline",
     "offline": "Sem ligação",
     "no_network": "Sem ligação à rede",
-    "offline_mode": "Modo offline",
     "back_online": "Novamente online",
     "back_online_synced": "Novamente online · progresso sincronizado",
-    "offline_mode_hint": "Usar apenas o que está neste dispositivo",
     "hint": {
       "no_network": "Verifique o Wi-Fi ou os dados móveis.",
-      "server_down": "O servidor pode estar desligado ou a reiniciar.",
-      "offline_mode": "Só é usado o que está neste dispositivo."
+      "server_down": "O servidor pode estar desligado ou a reiniciar."
     },
     "server_unreachable": "Servidor inacessível",
     "waiting": "A aguardar ligação"

@@ -16,23 +16,13 @@
   <div class="flex flex-col gap-4 px-5 pb-5 pt-1">
     @if (connection.copy(); as copy) {
       <p class="text-sm text-base-content/70">{{ copy.hint | translate }}</p>
-      @if (copy.retry) {
-        <button type="button" class="btn btn-primary w-full" [disabled]="retrying()" (click)="retry()">
-          @if (retrying()) {
-            <span class="loading loading-spinner loading-sm"></span>
-          }
-          {{ 'common.retry' | translate }}
-        </button>
-      }
+      <button type="button" class="btn btn-primary w-full" [disabled]="retrying()" (click)="retry()">
+        @if (retrying()) {
+          <span class="loading loading-spinner loading-sm"></span>
+        }
+        {{ 'common.retry' | translate }}
+      </button>
     }
-    <label class="flex cursor-pointer items-center justify-between gap-3">
-      <span class="flex flex-col">
-        <span>{{ 'connectivity.offline_mode' | translate }}</span>
-        <span class="text-sm text-base-content/60">{{ 'connectivity.offline_mode_hint' | translate }}</span>
-      </span>
-      <input type="checkbox" class="toggle toggle-primary shrink-0" [checked]="network.offlineMode()"
-             (change)="network.setOfflineMode($any($event.target).checked)" />
-    </label>
     @if (canChangeServer) {
       <button type="button" class="btn btn-ghost w-full justify-start gap-3 px-0" (click)="changeServer()">
         <svg [lucideIcon]="icons.Server" class="h-5 w-5"></svg>

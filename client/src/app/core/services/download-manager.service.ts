@@ -154,7 +154,7 @@ export class DownloadManagerService {
     if (this.network.isOnline() && this.recoveredEpoch >= 0) void this.recover();
   });
 
-  /** Offline mode holds the transfers; back online, or on a new link, the waiting ones go on. */
+  /** Back online, or on a new link, the waiting transfers go on. */
   private readonly reachEffect = effect(() => {
     this.network.reach();
     this.network.linkChanges();
@@ -177,10 +177,6 @@ export class DownloadManagerService {
   }
 
   async resumeDownload(task: DownloadTask): Promise<void> {
-    if (this.network.reach() === 'offline_mode') {
-      this.update(task.id, 'waiting_network', task.progress);
-      return;
-    }
     if (!isPrepared(task)) {
       this.update(task.id, 'preparing', 0);
       await this.begin(task.id).catch((e) => this.update(task.id, 'failed', 0, { failure: failureOfError(e) as DownloadFailure }));
@@ -391,10 +387,9 @@ export class DownloadManagerService {
         for (const prev of this.cache.load().filter((t) => t.mediaFileId === task.mediaFileId && t.id < id)) await this.deleteDownload(prev);
       }
       const held = wanted();
-      // Deleted, paused or held meanwhile: the session goes, and a resume opens another.
-      if (!held || this.network.reach() === 'offline_mode') {
+      // Deleted or paused meanwhile: the session goes, and a resume opens another.
+      if (!held) {
         if (fields.sessionId) this.streamingApi.stopSession(fields.sessionId).catch(() => {});
-        if (held) this.update(id, 'waiting_network', 0);
         return;
       }
       this.patch(id, fields);
@@ -596,15 +591,13 @@ export class DownloadManagerService {
 
   private applyProgress(task: DownloadTask, event: Extract<TransportEvent, { type: 'progress' }>): void {
     if (task.status === 'ready') return;
-    // Held for offline mode: what the platform still reports, its own pause included, is not the user's.
-    const held = task.status === 'waiting_network' && (this.network.reach() === 'offline_mode' || event.state === 'paused');
     const { bytesDone, bytesTotal, playableUntilS } = event;
-    this.update(task.id, held ? 'waiting_network' : event.state, event.progress, {
+    this.update(task.id, event.state, event.progress, {
       ...(bytesDone != null && { bytesDone }),
       ...(bytesTotal != null && { bytesTotal }),
       ...(playableUntilS != null && { playableUntilS }),
     });
-    if (!held && bytesDone != null) this.measure(task.id, bytesDone, bytesTotal);
+    if (bytesDone != null) this.measure(task.id, bytesDone, bytesTotal);
   }
 
   private complete(task: DownloadTask): void {
@@ -618,18 +611,11 @@ export class DownloadManagerService {
     this.video.serverDown?.(this.network.reach() === 'server_down');
     // Nothing moves before the session's list is reconciled; recovery calls back here.
     if (this.recoveredEpoch < 0) return;
-    const reach = this.network.reach();
+    if (this.network.reach() !== 'online') return;
     for (const { id } of this.cache.load()) {
       // Read again: another pass may have moved it while this one waited on the platform.
       const task = this.find(id);
-      if (!task) continue;
-      if (reach === 'offline_mode') {
-        if (!isActive(task.status) || task.status === 'paused' || task.status === 'waiting_network') continue;
-        this.update(task.id, 'waiting_network', task.progress);
-        if (isPrepared(task)) await this.transportOf(task).pause(task);
-      } else if (reach === 'online' && task.status === 'waiting_network') {
-        await this.resumeDownload(task);
-      }
+      if (task?.status === 'waiting_network') await this.resumeDownload(task);
     }
   }
 

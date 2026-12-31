@@ -4933,8 +4933,8 @@ describe('PlayerComponent: watching while it downloads', () => {
     const downloaded = (playableUntilS: number) => tasks.set([{ ...task, playableUntilS }]);
     const playLocal = (playableUntilS: number | undefined) =>
       (c.source = localSource({ url: 'file://part', playableUntilS }, task as any, async () => []));
-    const network = (online: boolean, away = !online) =>
-      (c.network = { isOnline: () => online, away: () => away });
+    const network = (online: boolean) =>
+      (c.network = { isOnline: () => online, away: () => !online });
     return { h, c, copy, playLocal, downloaded, network };
   }
 
@@ -4997,9 +4997,9 @@ describe('PlayerComponent: watching while it downloads', () => {
     expect(c.recovery.host.isOnline()).toBe(true);
   });
 
-  it('waits where a copy stops, in offline mode too, and says the part is missing', async () => {
+  it('waits where a copy stops and says the part is missing', async () => {
     const { h, c, playLocal, network } = await partial();
-    network(false, false);
+    network(false);
     h.state.setRecovering(true);
     for (const end of [PART, undefined]) {
       playLocal(end);
@@ -5139,14 +5139,5 @@ describe('PlayerComponent: watching while it downloads', () => {
       await c.recovery.recoverFromLostSession('other');
       expect([h.state.error(), h.state.recovering()]).toEqual([null, true]);
     }
-  });
-
-  it('knows offline mode from a lost network, and leaves it on demand', async () => {
-    const { c } = await partial();
-    const set = vi.fn();
-    c.network = { reach: () => 'offline_mode', setOfflineMode: set };
-    expect(c.offlineByChoice()).toBe(true);
-    c.leaveOfflineMode();
-    expect(set).toHaveBeenCalledWith(false);
   });
 });
