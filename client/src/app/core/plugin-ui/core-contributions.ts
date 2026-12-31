@@ -26,6 +26,8 @@ export const LIBRARIES_BLOCK_WEIGHT = 1000;
 /** One `menu-title` group in the admin settings sidebar. */
 export interface CoreSettingsSection {
   labelKey: string;
+  /** The section's row in the phone list; an `app-nav-icon` name. */
+  icon: string;
   items: readonly UiContribution[];
 }
 
@@ -34,6 +36,7 @@ export interface CoreSettingsSection {
 export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   {
     labelKey: 'admin.section_system',
+    icon: 'server',
     items: [
       { id: 'core.statistics', slot: 'settings.page', weight: 100, labelKey: 'nav.statistics', icon: 'bar-chart-3', action: { kind: 'route', path: '/admin/statistics' } },
       { id: 'core.server_activity', slot: 'settings.page', weight: 200, labelKey: 'nav.server_activity', icon: 'activity', when: [since('tasks')], action: { kind: 'route', path: '/admin/activity' } },
@@ -44,6 +47,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_settings',
+    icon: 'settings',
     items: [
       { id: 'core.general', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.general', action: { kind: 'route', path: '/admin/settings/general' } },
       { id: 'core.appearance', slot: 'settings.page', weight: 150, labelKey: 'settings.nav.appearance', when: [since('branding')], action: { kind: 'route', path: '/admin/settings/appearance' } },
@@ -54,6 +58,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_media',
+    icon: 'film',
     items: [
       { id: 'core.quality_profiles', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.quality_profiles', action: { kind: 'route', path: '/admin/settings/quality-profiles' } },
       { id: 'core.language_profiles', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.language_profiles', action: { kind: 'route', path: '/admin/settings/language-profiles' } },
@@ -69,6 +74,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_subtitles',
+    icon: 'captions',
     items: [
       { id: 'core.subtitles', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.subtitles', action: { kind: 'route', path: '/admin/settings/subtitles' } },
       { id: 'core.subtitle_providers', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.subtitle_providers', action: { kind: 'route', path: '/admin/settings/subtitle-providers' } },
@@ -77,12 +83,14 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_livetv',
+    icon: 'tv',
     items: [
       { id: 'core.live_tv_settings', slot: 'settings.page', weight: 100, labelKey: 'liveTv.admin.title', action: { kind: 'route', path: '/admin/settings/live-tv' } },
     ],
   },
   {
     labelKey: 'admin.section_integrations',
+    icon: 'webhook',
     items: [
       { id: 'core.plugins', slot: 'settings.page', weight: 50, labelKey: 'settings.nav.plugins', action: { kind: 'route', path: '/admin/settings/plugins' } },
       { id: 'core.media_servers', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.media_servers', action: { kind: 'route', path: '/admin/settings/media-servers' } },
@@ -92,6 +100,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_users',
+    icon: 'users',
     items: [
       { id: 'core.users', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.users', when: ['hasPermission:users.manage'], action: { kind: 'route', path: '/admin/settings/users' } },
       { id: 'core.roles', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.roles', when: ['hasPermission:roles.manage'], action: { kind: 'route', path: '/admin/settings/roles' } },
@@ -101,6 +110,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_optimize',
+    icon: 'zap',
     items: [
       { id: 'core.optimize_profiles', slot: 'settings.page', weight: 100, labelKey: 'settings.nav.optimize_profiles', when: [since('optimize')], action: { kind: 'route', path: '/admin/settings/optimize-profiles' } },
       { id: 'core.optimize_settings', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.optimize', when: [since('optimize')], action: { kind: 'route', path: '/admin/settings/optimize' } },
@@ -109,6 +119,7 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   },
   {
     labelKey: 'admin.section_advanced',
+    icon: 'sliders-horizontal',
     items: [
       { id: 'core.streaming', slot: 'settings.page', weight: 200, labelKey: 'settings.nav.streaming', action: { kind: 'route', path: '/admin/settings/streaming' } },
       { id: 'core.engine', slot: 'settings.page', weight: 250, labelKey: 'settings.nav.engine', action: { kind: 'route', path: '/admin/settings/engine' } },

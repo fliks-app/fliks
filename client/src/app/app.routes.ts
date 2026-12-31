@@ -11,6 +11,7 @@ import { desktopGuard } from './core/guards/desktop.guard';
 import { pluginViewGuard } from './core/guards/plugin-view.guard';
 import { FULL_ACCESS } from './core/permissions';
 import { permissionGuard } from './core/guards/permission.guard';
+import { NavbarService } from './core/services/navbar.service';
 import { offPagePlayerGuard } from './core/services/playback/off-page-player';
 import { SERVER_SINCE, ServerVersionService } from './core/services/server-version.service';
 import { ProfileContextService } from './features/profile/profile-context.service';
@@ -22,6 +23,12 @@ const seriesWorkPage = () => import('./features/media-detail/series/series-work.
 
 /** Loads the movie and series pages ahead of the first open, which otherwise fetches and compiles ~25 chunks before its transition. */
 export const preloadVideoDetailPages = () => Promise.all([mediaDetailPage(), movieWorkPage(), seriesWorkPage()]);
+
+/** A URL of a settings list: beside the pinned sidebar it opens the area's first page, below `lg` the shell draws the list there. */
+const listRoutes = (first: string, path = ''): Routes => [
+  { path, pathMatch: 'full', canMatch: [() => inject(NavbarService).isLargeScreen()], redirectTo: first },
+  { path, pathMatch: 'full', children: [] },
+];
 
 export const routes: Routes = [
   {
@@ -439,7 +446,7 @@ export const routes: Routes = [
       import('./features/account/account-shell').then((m) => m.AccountShellComponent),
     canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'general' },
+      ...listRoutes('general'),
       {
         path: 'password',
         loadComponent: () =>
@@ -496,7 +503,7 @@ export const routes: Routes = [
       import('./features/app-settings/app-settings-shell').then((m) => m.AppSettingsShellComponent),
     canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'home' },
+      ...listRoutes('home'),
       {
         path: 'home',
         loadComponent: () =>
@@ -615,7 +622,8 @@ export const routes: Routes = [
         path: 'settings',
         loadComponent: () => import('./features/settings/settings-shell').then((m) => m.SettingsShellComponent),
         children: [
-          { path: '', pathMatch: 'full', redirectTo: 'general' },
+          ...listRoutes('general'),
+          ...listRoutes('general', 'section/:section'),
           { path: 'general', loadComponent: () => import('./features/settings/general/general').then((m) => m.GeneralSettingsComponent) },
           { path: 'appearance', loadComponent: () => import('./features/settings/appearance/appearance').then((m) => m.AppearanceSettingsComponent) },
           { path: 'quality-profiles', loadComponent: () => import('./features/settings/quality-profiles/quality-profiles').then((m) => m.QualityProfilesComponent) },

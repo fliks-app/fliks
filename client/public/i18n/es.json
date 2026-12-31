@@ -742,7 +742,7 @@
     "title": "Administración",
     "back_to_app": "Volver a la aplicación",
     "section_system": "Sistema",
-    "section_settings": "Ajustes",
+    "section_settings": "General",
     "section_media": "Medios",
     "section_subtitles": "Subtítulos",
     "section_integrations": "Integraciones",
@@ -750,7 +750,11 @@
     "section_optimize": "Optimización",
     "section_advanced": "Avanzado",
     "section_livetv": "TV en directo",
-    "filter_placeholder": "Buscar un ajuste"
+    "filter_placeholder": "Buscar un ajuste",
+    "tab_dashboard": "Panel",
+    "tab_videos": "Vídeos",
+    "tab_activity": "Actividad",
+    "tab_settings": "Ajustes"
   },
   "home": {
     "libraries": "Bibliotecas",

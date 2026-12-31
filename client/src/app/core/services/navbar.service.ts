@@ -97,7 +97,7 @@ export class NavbarService {
   /** True while the viewport matches Tailwind's `md` breakpoint (≥768px). */
   private readonly isMediumScreen = signal(false);
   /** True while the viewport matches Tailwind's `lg` breakpoint (≥1024px). */
-  private readonly isLargeScreen = signal(false);
+  readonly isLargeScreen = signal(false);
   private readonly isLandscape = signal(false);
 
 

@@ -742,7 +742,7 @@
     "title": "Administração",
     "back_to_app": "Voltar à aplicação",
     "section_system": "Sistema",
-    "section_settings": "Definições",
+    "section_settings": "Geral",
     "section_media": "Medias",
     "section_subtitles": "Legendas",
     "section_integrations": "Integrações",
@@ -750,7 +750,11 @@
     "section_optimize": "Otimização",
     "section_advanced": "Avançado",
     "section_livetv": "TV em direto",
-    "filter_placeholder": "Pesquisar uma definição"
+    "filter_placeholder": "Pesquisar uma definição",
+    "tab_dashboard": "Painel",
+    "tab_videos": "Vídeos",
+    "tab_activity": "Atividade",
+    "tab_settings": "Definições"
   },
   "home": {
     "libraries": "Bibliotecas",

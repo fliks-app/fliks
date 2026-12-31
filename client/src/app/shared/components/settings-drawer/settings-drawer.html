@@ -1,44 +1,17 @@
-<!-- Sidebar pinned from `lg` (desktop and TV): an admin surface wants sections in view; below `lg` a checkbox drives a transient drawer. -->
-<div class="drawer min-h-screen lg:drawer-open">
-  <input #toggle id="settings-drawer" type="checkbox" class="drawer-toggle" />
-  <div class="drawer-content flex flex-col relative min-w-0">
-    <!-- Top bar and its hamburger belong to the transient drawer only: with the
-         sidebar pinned they would duplicate its own title and back link. -->
-    <nav
-      appTvRow
-      class="navbar bg-base-100 shadow-sm fixed top-0 left-0 right-0 z-30 transition-all duration-300 lg:hidden"
-      style="padding-top: calc(env(safe-area-inset-top, 0px) + 4px)"
-      [class.top-4]="tv.isAndroidTv()"
-      [class.-translate-y-full]="navbarHidden()"
-    >
-      <div class="flex-none flex">
-        <button type="button" class="btn btn-square btn-ghost" [attr.aria-label]="'common.back' | translate" (click)="goBack()">
-          <svg [lucideIcon]="icons.ChevronLeft" class="h-5 w-5"></svg>
-        </button>
-        <label for="settings-drawer" tabindex="0" role="button" class="btn btn-square btn-ghost">
-          <svg [lucideIcon]="icons.Menu" class="h-5 w-5"></svg>
-        </label>
-      </div>
-      <div class="flex-1">
-        <span class="text-lg font-bold">{{ title() }}</span>
-      </div>
-    </nav>
-    <!-- Spacer pushes content below the fixed navbar (visible on TV too
-         where the navbar is permanent). -->
-    <div
-      class="lg:hidden"
-      style="height: calc(env(safe-area-inset-top, 0px) + 4rem)"
-    ></div>
-    <main
-      class="flex-1 p-4 lg:p-6 min-w-0 overflow-x-hidden lg:pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] lg:pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]"
-    >
-      <router-outlet />
-    </main>
-  </div>
+<!-- Projected once, shown in the pinned sidebar or on the list. -->
+<ng-template #filterTpl><ng-content select="[drawerFilter]"></ng-content></ng-template>
+<ng-template #footerTpl><ng-content select="[drawerFooter]"></ng-content></ng-template>
+<ng-template #iconTpl let-icon>
+  @if (isName(icon)) {
+    <app-nav-icon [name]="icon" class="h-5 w-5" />
+  } @else if (icon) {
+    <svg [lucideIcon]="icon" class="h-5 w-5"></svg>
+  }
+</ng-template>
 
-  <div class="drawer-side z-40">
-    <label for="settings-drawer" class="drawer-overlay"></label>
-    <aside class="relative h-full min-h-screen w-64">
+<div class="flex min-h-screen">
+  @if (pinned()) {
+    <aside class="sticky top-0 z-40 h-dvh w-64 flex-none">
       <div class="nav-rail rail-open"
            [class.bg-base-100]="!background.url()"
            [class.app-sidebar-veil]="!!background.url()"
@@ -55,7 +28,7 @@
           <span class="rail-icon"><svg [lucideIcon]="icons.ChevronLeft" class="h-5 w-5"></svg></span>
           <span class="rail-label">{{ 'admin.back_to_app' | translate }}</span>
         </a>
-        <ng-content select="[drawerFilter]"></ng-content>
+        <ng-container [ngTemplateOutlet]="filterTpl" />
         <div role="separator" class="rail-sep"></div>
 
         <nav class="rail-list" [attr.aria-label]="title()">
@@ -69,15 +42,9 @@
               }
               @for (item of section.items; track item.id) {
                 <li>
-                  <a [routerLink]="item.route" (click)="toggle.checked = false" class="rail-item"
+                  <a [routerLink]="item.route" class="rail-item"
                      [class.rail-item-active]="item === active()" [attr.aria-current]="item === active() ? 'page' : null">
-                    <span class="rail-icon">
-                      @if (typeof item.icon === 'string') {
-                        <app-nav-icon [name]="item.icon" class="h-5 w-5" />
-                      } @else if (item.icon) {
-                        <svg [lucideIcon]="item.icon" class="h-5 w-5"></svg>
-                      }
-                    </span>
+                    <span class="rail-icon"><ng-container [ngTemplateOutlet]="iconTpl" [ngTemplateOutletContext]="{ $implicit: item.icon }" /></span>
                     <span class="rail-label">{{ item.labelKey | translate }}</span>
                   </a>
                 </li>
@@ -85,9 +52,92 @@
             }
           </ul>
         </nav>
-        <ng-content select="[drawerFooter]"></ng-content>
+        <ng-container [ngTemplateOutlet]="footerTpl" />
         </div>
       </div>
     </aside>
+  }
+
+  <div class="drawer-content flex flex-1 flex-col relative min-w-0">
+    @if (!pinned()) {
+      <nav
+        class="navbar bg-base-100 shadow-sm fixed top-0 left-0 right-0 z-30 transition-all duration-300"
+        style="padding-top: calc(env(safe-area-inset-top, 0px) + 4px)"
+        [class.-translate-y-full]="navbarHidden()"
+      >
+        @if (onTab()) {
+          <span class="flex-1 min-w-0 truncate px-3 text-lg font-bold">{{ title() }}</span>
+          <a routerLink="/" [state]="{ rootEntry: true }" class="btn btn-square btn-ghost" [attr.aria-label]="'admin.back_to_app' | translate">
+            <svg [lucideIcon]="icons.X" class="h-5 w-5"></svg>
+          </a>
+        } @else {
+          <button type="button" class="btn btn-ghost min-w-0 max-w-full gap-2 px-2 text-lg font-bold" (click)="goBack()">
+            <svg [lucideIcon]="icons.ChevronLeft" class="h-5 w-5 shrink-0"></svg>
+            <span class="sr-only">{{ 'common.back' | translate }}</span>
+            <span class="truncate">{{ (section()?.label ?? title()) | translate }}</span>
+          </button>
+        }
+      </nav>
+      <div style="height: calc(env(safe-area-inset-top, 0px) + 4rem)"></div>
+    }
+
+    <main
+      class="flex-1 min-w-0 overflow-x-clip"
+      [class.flex]="onList()"
+      [class.flex-col]="onList()"
+      [class]="pinned() ? 'p-6 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]' : 'p-4'"
+      [style.padding-bottom]="pinned() ? null : 'var(--chrome-bottom-total, calc(env(safe-area-inset-bottom, 0px) + 1rem))'"
+    >
+      <router-outlet />
+      @if (onList()) {
+        <nav class="flex flex-col gap-5" [attr.aria-label]="title()" data-settings-list>
+          @for (group of groups(); track group.id) {
+            <section class="flex flex-col gap-2">
+              @if (group.label) {
+                <h2 class="px-1 text-sm font-semibold text-base-content/60">{{ group.label | translate }}</h2>
+              }
+              <ul class="divide-y divide-panel-line rounded-box border border-panel-edge bg-panel">
+                @for (row of group.rows; track row.id) {
+                  <li>
+                    <a [routerLink]="row.route" class="flex min-h-14 items-center gap-4 rounded-box px-4 py-2">
+                      @if (row.icon) {
+                        <span class="flex shrink-0 text-base-content/70"><ng-container [ngTemplateOutlet]="iconTpl" [ngTemplateOutletContext]="{ $implicit: row.icon }" /></span>
+                      }
+                      <span class="flex min-w-0 flex-1 flex-col">
+                        <span class="truncate">{{ row.labelKey | translate }}</span>
+                        @if (row.items; as items) {
+                          <span class="truncate text-sm text-base-content/60">
+                            @for (item of items; track item.id; let last = $last) {
+                              {{ item.labelKey | translate }}@if (!last) {,}
+                            }
+                          </span>
+                        }
+                      </span>
+                      <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/60"></svg>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </nav>
+        <ng-container [ngTemplateOutlet]="footerTpl" />
+        @if (!section()) {
+          <div class="sticky mt-auto pt-4 empty:hidden" [style.bottom]="'var(--chrome-bottom-total, 1rem)'"><ng-container [ngTemplateOutlet]="filterTpl" /></div>
+        }
+      }
+    </main>
+
+    @if (dockShown()) {
+      <nav class="dock z-40 bg-base-100/80 backdrop-blur-sm reduced-effects:bg-base-100/95" [attr.aria-label]="title()">
+        @for (tab of tabs(); track tab.id) {
+          <a [routerLink]="tab.route" [state]="{ rootEntry: true }" [class.dock-active]="tab === activeTab()"
+             [attr.aria-current]="tab === activeTab() ? 'page' : null">
+            <ng-container [ngTemplateOutlet]="iconTpl" [ngTemplateOutletContext]="{ $implicit: tab.icon }" />
+            <span class="dock-label max-w-full truncate">{{ tab.labelKey | translate }}</span>
+          </a>
+        }
+      </nav>
+    }
   </div>
 </div>

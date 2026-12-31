@@ -4,9 +4,15 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { isTypingTarget } from '../../core/utils/typing-target';
 import { icons } from '../../shared/icons';
-import { SettingsDrawerComponent } from '../../shared/components/settings-drawer/settings-drawer';
+import { SettingsDrawerComponent, type SettingsNavItem } from '../../shared/components/settings-drawer/settings-drawer';
 import { CardActionsPanelComponent } from '../../shared/components/card-actions-panel/card-actions-panel';
 import { SettingsSectionsService } from './settings-sections.service';
+
+const TABS = [
+  { id: 'core.statistics', labelKey: 'admin.tab_dashboard' },
+  { id: 'core.streams', labelKey: 'admin.tab_videos' },
+  { id: 'core.server_activity', labelKey: 'admin.tab_activity' },
+];
 
 @Component({
   selector: 'app-admin-shell',
@@ -21,6 +27,18 @@ export class AdminShellComponent {
   private readonly router = inject(Router);
   private readonly filterInput = viewChild<ElementRef<HTMLInputElement>>('filterInput');
   protected readonly filter = signal('');
+
+  /** The pages opened daily, then every setting. */
+  protected readonly tabs = computed<SettingsNavItem[]>(() => {
+    const items = this.settings.sections().flatMap((s) => s.items);
+    return [
+      ...TABS.flatMap((tab) => {
+        const item = items.find((i) => i.id === tab.id);
+        return item ? [{ ...item, labelKey: tab.labelKey }] : [];
+      }),
+      { id: 'settings', route: '/admin/settings', labelKey: 'admin.tab_settings', icon: icons.SlidersHorizontal },
+    ];
+  });
 
   /** Matches the translated label plus the optional `settings.nav_words.<id>` synonyms; sections left empty hide. */
   protected readonly sections = computed(() => {
