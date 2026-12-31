@@ -393,6 +393,26 @@ describe('NavbarService', () => {
     // for the home route instead of walking into the branch it came from.
     expect(router.url).toBe('/');
   });
+
+  it('climbs from a page opened directly instead of bouncing between it and its parent', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', component: PageStub }])] });
+    const navbar = TestBed.inject(NavbarService);
+    const router = TestBed.inject(Router);
+    pinSessionHistoryLength(1);
+    await router.navigateByUrl('/settings/tv');
+    for (const [fallback, url] of [['/settings', '/settings'], ['/', '/']]) {
+      navbar.goBack([fallback]);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(router.url).toBe(url);
+      expect(navbar.backDepth).toBe(0);
+    }
+    navbar.goBack();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await router.navigateByUrl('/library');
+    await router.navigateByUrl('/movies');
+    expect(navbar.backDepth).toBe(2);
+  });
+
   /** The player's own exits replace /watch, but a remount detours through `/`
    *  and records it as a page; back from the detail page must not reopen it. */
   it('never records a player URL as a back target', async () => {

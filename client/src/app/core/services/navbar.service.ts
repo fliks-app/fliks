@@ -199,24 +199,20 @@ export class NavbarService {
   /** Whether the navigation in flight is a return (goBack, browser or gesture back), held until the next one. */
   readonly navigatedBack = signal(false);
 
-  /** Backstop for a return that never started its NavigationStart, which normally closes `backNavPending`; runs on rejection too. */
+  /** Backstop for a return that never started or ended its navigation, which normally closes these; runs on rejection too. */
   private releaseBackNav(): void {
-    setTimeout(() => (this.backNavPending = false), 0);
+    setTimeout(() => {
+      this.backNavPending = false;
+      this.isPoppingBack = false;
+    }, 0);
   }
 
   goBack(fallback?: readonly (string | number)[]): void {
     const prev = this.history.pop();
-    if (prev) {
-      this.isPoppingBack = true;
-      this.backNavPending = true;
-      void this.router
-        .navigateByUrl(prev)
-        .then(() => this.releaseBackNav(), () => this.releaseBackNav());
-      return;
-    }
-    if (!this.isNative && window.history.length > 1) {
-      this.isPoppingBack = true;
-      this.backNavPending = true;
+    const browserHistory = !prev && !this.isNative && window.history.length > 1;
+    this.isPoppingBack = true;
+    this.backNavPending = true;
+    if (browserHistory) {
       const sub = this.router.events.subscribe((e) => {
         if (e instanceof NavigationEnd) {
           sub.unsubscribe();
@@ -226,11 +222,10 @@ export class NavbarService {
       window.history.back();
       return;
     }
-    if (fallback?.length) {
-      this.router.navigate([...fallback]);
-    } else {
-      this.router.navigate(['/']);
-    }
+    // The fallback is a return too: recorded as a push, the next back would lead to the page just left, and so on.
+    void this.router
+      .navigateByUrl(prev ?? this.router.createUrlTree(fallback?.length ? [...fallback] : ['/']))
+      .then(() => this.releaseBackNav(), () => this.releaseBackNav());
   }
 
   /** True when the top mobile navbar is rendered: wherever the rail is not a permanent column. */
