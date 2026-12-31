@@ -364,15 +364,13 @@ export const routes: Routes = [
         canActivate: [
           (r: ActivatedRouteSnapshot) =>
             r.queryParamMap.get('view') !== 'problems' ||
-            inject(Router).createUrlTree(['/problems'], { queryParams: { status: r.queryParamMap.get('status') } }),
+            inject(Router).createUrlTree(['/settings/problems'], { queryParams: { status: r.queryParamMap.get('status') } }),
         ],
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
       },
       {
         path: 'problems',
-        loadComponent: () =>
-          import('./features/problems/problems').then((m) => m.ProblemsComponent),
-        data: { titleKey: 'problems.title' },
+        redirectTo: '/settings/problems',
       },
       {
         path: 'calendar',
@@ -471,6 +469,10 @@ export const routes: Routes = [
       {
         path: 'services',
         loadComponent: () => import('./features/account/services').then((m) => m.ServicesComponent),
+      },
+      {
+        path: 'problems',
+        loadComponent: () => import('./features/problems/problems').then((m) => m.ProblemsComponent),
       },
       {
         path: 'home',

@@ -1,9 +1,8 @@
-import { Component, computed, inject, input, model } from '@angular/core';
+import { Component, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { DownloadCacheService } from '../../core/services/download-cache.service';
@@ -35,12 +34,7 @@ export class UserMenuComponent {
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
   protected readonly systemAttention = this.counts.systemAttention;
-  protected readonly openProblems = this.counts.openProblems;
-  protected readonly showProblems = computed(
-    () => !this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems) && this.openProblems() > 0,
-  );
   private readonly router = inject(Router);
-  private readonly serverVersion = inject(ServerVersionService);
 
   /** Leaves the account signed in on this device: the picker offers it back in
    *  one tap. `replaceUrl` so hardware back can't land on the shell we left. */

@@ -7,7 +7,6 @@ import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { DownloadCacheService } from '../../core/services/download-cache.service';
-import { ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 
 describe('UserMenuComponent sign-out', () => {
@@ -21,7 +20,6 @@ describe('UserMenuComponent sign-out', () => {
         { provide: DownloadCacheService, useValue: { tasks: () => [{ sizeBytes: 1024 }, {}] } },
         { provide: TranslateService, useValue: { instant: (k: string, p?: object) => (p ? JSON.stringify(p) : k) } },
         { provide: CountsApiService, useValue: {} },
-        { provide: ServerVersionService, useValue: {} },
         { provide: TvService, useValue: {} },
         { provide: Router, useValue: {} },
       ],

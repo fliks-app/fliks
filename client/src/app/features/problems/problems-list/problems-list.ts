@@ -12,7 +12,7 @@ import { ProblemResolveDialogComponent } from '../problem-resolve-dialog/problem
 const PAGE_SIZE = 25;
 const SSE_DEBOUNCE_MS = 300;
 
-/** The Problems view of the Requests page; the status filter lives in the URL and arrives as an input. */
+/** The reports of the Problems page; the status filter lives in the URL and arrives as an input. */
 @Component({
   selector: 'app-problems-list',
   imports: [EmptyStateComponent, RowSkeletonComponent, ProblemCardComponent, ProblemResolveDialogComponent, TranslatePipe],

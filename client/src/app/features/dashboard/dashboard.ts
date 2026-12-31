@@ -143,7 +143,7 @@ export class DashboardComponent implements OnInit {
     const failed = this.subStats()?.byStatus['failed'] ?? 0;
     return [
       { key: 'requests', count: c?.pendingRequests ?? 0, link: '/requests', query: { status: 'pending' } },
-      { key: 'problems', count: c?.openProblems ?? 0, link: '/problems' },
+      { key: 'problems', count: c?.openProblems ?? 0, link: '/settings/problems' },
       { key: 'leaving', count: this.leavingSoon(), link: '/admin/settings/cleanup' },
       { key: 'subtitles', count: failed, link: '/admin/settings/subtitles' },
     ].filter((i) => i.count > 0);

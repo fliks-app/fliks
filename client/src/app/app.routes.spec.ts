@@ -44,6 +44,7 @@ describe('app routes', () => {
     ['/account/general', '/settings'],
     ['/account/password', '/settings/security'],
     ['/account/email-devices', '/settings/services'],
+    ['/problems', '/settings/problems'],
     ['/app-settings', '/settings'],
     ['/app-settings/subtitles', '/settings/playback?tab=subtitles'],
     ['/app-settings/appliance', '/settings/tv/appliance'],

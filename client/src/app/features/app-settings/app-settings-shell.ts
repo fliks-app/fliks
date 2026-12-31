@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { SettingsDrawerComponent, type SettingsNavItem, type SettingsNavSection } from '../../shared/components/settings-drawer/settings-drawer';
 import { icons } from '../../shared/icons';
+import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { PushService } from '../../core/services/push.service';
 import { environment } from '../../../environments/environment';
@@ -24,6 +25,7 @@ export class AppSettingsShellComponent {
 
   private readonly tv = inject(TvService);
   private readonly push = inject(PushService);
+  private readonly serverVersion = inject(ServerVersionService);
   readonly version = environment.version;
 
   protected readonly sections = computed<SettingsNavSection[]>(() => [
@@ -36,6 +38,9 @@ export class AppSettingsShellComponent {
         item('hidden', icons.EyeOff),
         ...(this.push.serverSupported() ? [item('notifications', icons.Bell)] : []),
         item('services', icons.Link),
+        ...(!this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems)
+          ? [{ id: 'problems', route: '/settings/problems', labelKey: 'problems.title', icon: icons.TriangleAlert }]
+          : []),
       ],
     },
     {
