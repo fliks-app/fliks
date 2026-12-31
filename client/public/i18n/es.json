@@ -419,6 +419,7 @@
     "abs_server_label": "Dirección del servidor para {{name}}",
     "abs_intro": "Conecte una aplicación compatible con Audiobookshelf con esta dirección y su contraseña, o una contraseña de aplicación.",
     "abs_create": "Crear una contraseña de aplicación",
+    "abs_default_name": "Aplicación Audiobookshelf",
     "abs_server": "Dirección del servidor",
     "create": "Crear",
     "never_used": "Nunca usado",

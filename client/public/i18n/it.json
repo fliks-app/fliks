@@ -419,6 +419,7 @@
     "abs_server_label": "Indirizzo del server per {{name}}",
     "abs_intro": "Collega un'app compatibile con Audiobookshelf con questo indirizzo e la tua password, o una password dell'app.",
     "abs_create": "Crea una password dell'app",
+    "abs_default_name": "App Audiobookshelf",
     "abs_server": "Indirizzo del server",
     "create": "Crea",
     "never_used": "Mai usato",
