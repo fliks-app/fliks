@@ -16,6 +16,7 @@ import {
   RemoteGrantsApiService,
 } from '../../../core/services/api/remote-grants-api.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
 import { TvService } from '../../../core/services/tv.service';
 import { getDeviceName, getOrCreateDeviceId } from '../../../core/utils/device-info';
@@ -24,7 +25,7 @@ import { formatTime } from '../../../core/utils/player.utils';
 /** Which accounts may control this device and vice versa; consent is a code read off the granting device's screen, so being in front of it is the proof. */
 @Component({
   selector: 'app-remote-settings',
-  imports: [DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
+  imports: [CollapsibleSectionComponent, DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
   templateUrl: './remote-settings.html',
 })
 export class RemoteSettingsPageComponent implements OnInit, OnDestroy {
