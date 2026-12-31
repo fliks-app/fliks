@@ -17,19 +17,7 @@
       <span class="text-sm text-base-content/60">{{ 'display_settings.language_hint' | translate }}</span>
     </div>
 
-    <div class="flex flex-col gap-1">
-      <span class="text-sm font-medium">{{ 'display_settings.media_type_badge' | translate }}</span>
-      <select
-        appTvSelect
-        class="select select-bordered w-full max-w-xs"
-        [ngModel]="mediaTypeBadge()"
-        (ngModelChange)="onMediaTypeBadgeChange($event)"
-      >
-        <option value="search">{{ 'display_settings.media_type_badge_search' | translate }}</option>
-        <option value="needed">{{ 'display_settings.media_type_badge_needed' | translate }}</option>
-      </select>
-      <span class="text-sm text-base-content/60">{{ 'display_settings.media_type_badge_hint' | translate }}</span>
-    </div>
+    <div class="divider my-0"></div>
 
     <app-toggle-field
       [value]="homeBackground()"
@@ -45,13 +33,6 @@
       [hint]="'display_settings.gray_unreleased_hint' | translate"
     />
 
-    <app-toggle-field
-      [value]="sortTracksByLanguage()"
-      (valueChange)="onSortTracksByLanguageChange($event)"
-      [label]="'display_settings.sort_tracks_by_language' | translate"
-      [hint]="'display_settings.sort_tracks_by_language_hint' | translate"
-    />
-
     @if (seasonal.available()) {
       <app-toggle-field
         [value]="seasonalThemes()"
@@ -60,5 +41,28 @@
         [hint]="'display_settings.seasonal_themes_hint' | translate"
       />
     }
+
+    <div class="divider my-0"></div>
+
+    <div class="flex flex-col gap-1">
+      <span class="text-sm font-medium">{{ 'display_settings.media_type_badge' | translate }}</span>
+      <select
+        appTvSelect
+        class="select select-bordered w-full max-w-xs"
+        [ngModel]="mediaTypeBadge()"
+        (ngModelChange)="onMediaTypeBadgeChange($event)"
+      >
+        <option value="search">{{ 'display_settings.media_type_badge_search' | translate }}</option>
+        <option value="needed">{{ 'display_settings.media_type_badge_needed' | translate }}</option>
+      </select>
+      <span class="text-sm text-base-content/60">{{ 'display_settings.media_type_badge_hint' | translate }}</span>
+    </div>
+
+    <app-toggle-field
+      [value]="sortTracksByLanguage()"
+      (valueChange)="onSortTracksByLanguageChange($event)"
+      [label]="'display_settings.sort_tracks_by_language' | translate"
+      [hint]="'display_settings.sort_tracks_by_language_hint' | translate"
+    />
   </div>
 </div>

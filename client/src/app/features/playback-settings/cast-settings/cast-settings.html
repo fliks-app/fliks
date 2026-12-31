@@ -1,9 +1,10 @@
-<h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.cast' | translate }}</h1>
 @if (cast.discoveryBlocked()) {
   <div class="mb-4"><app-cast-access /></div>
 }
 <div class="card bg-panel border border-panel-edge">
-  <div class="card-body gap-5">
+  <div class="card-body">
+  <app-collapsible-section [heading]="'app_settings.nav.cast' | translate" [defaultOpen]="false">
+  <div class="flex flex-col gap-5">
     <app-toggle-field
       [(value)]="hdr"
       [label]="'playback_settings.cast_hdr' | translate"
@@ -52,5 +53,7 @@
         @for (v of bottomMarginOptions; track v) { <option [ngValue]="v">{{ v }}%</option> }
       </select>
     </label>
+  </div>
+  </app-collapsible-section>
   </div>
 </div>

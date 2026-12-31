@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthSession, SessionsApiService } from '../../core/services/api/sessions-api.service';
@@ -31,6 +32,7 @@ function setup(confirmed = true) {
   const toast = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       provideZonelessChangeDetection(),
       provideTranslateService({
         lang: 'en',

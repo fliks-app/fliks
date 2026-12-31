@@ -16,14 +16,12 @@ import { UsersApiService } from '../../../core/services/api/users-api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { persistOnChange } from '../../../core/utils/persist-on-change';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
+import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
 import { AUDIO_SELECTION_MODE_OPTIONS, LANGUAGE_CODE_OPTIONS } from '../playback-options';
 import { QualityManagerService } from '../../../core/services/quality-manager.service';
 import { MANUAL_RUN, SpeedTestService } from '../../../core/services/speed-test.service';
 import { LocalizeLanguagePipe } from '../../../core/pipes/localize-language.pipe';
-import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
-import { PREAMP_STEPS, REPLAY_GAINS } from '../../../core/services/audio-player/replay-gain';
-import { CROSSFADE_MAX_S } from '../../../core/services/audio-player/crossfade';
 
 @Component({
   selector: 'app-player-settings',
@@ -34,7 +32,7 @@ import { CROSSFADE_MAX_S } from '../../../core/services/audio-player/crossfade';
     TranslatePipe,
     LocalizeLanguagePipe,
     ToggleFieldComponent,
-    SelectFieldComponent, LucideDynamicIcon,
+    SelectFieldComponent, CollapsibleSectionComponent, LucideDynamicIcon,
   ],
   templateUrl: './player-settings.html',
 })
@@ -51,10 +49,6 @@ export class PlayerSettingsPageComponent {
   private readonly auth = inject(AuthService);
   private readonly quality = inject(QualityManagerService);
   protected readonly speedTest = inject(SpeedTestService);
-  protected readonly audio = inject(AudioPlayerService);
-  protected readonly replayGains = REPLAY_GAINS;
-  protected readonly preampSteps = PREAMP_STEPS;
-  protected readonly crossfadeMax = CROSSFADE_MAX_S;
 
   readonly languageOptions = LANGUAGE_CODE_OPTIONS;
   readonly audioModeOptions = AUDIO_SELECTION_MODE_OPTIONS;

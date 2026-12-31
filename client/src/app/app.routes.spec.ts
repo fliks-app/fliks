@@ -30,13 +30,25 @@ describe('app routes', () => {
   });
 
   it.each([
-    ['/account', '/account/general'],
-    ['/app-settings', '/app-settings/home'],
+    ['/settings', '/settings/security'],
     ['/admin/settings', '/admin/settings/general'],
     ['/admin/settings/section/core-media', '/admin/settings/general'],
   ])('%s is a list below lg, and its first page from lg', async (url, first) => {
     expect(await land(url, false, bare(routes))).toBe(url);
     TestBed.resetTestingModule();
     expect(await land(url, true, bare(routes))).toBe(first);
+  });
+
+  it.each([
+    ['/account', '/settings'],
+    ['/account/general', '/settings'],
+    ['/account/password', '/settings/security'],
+    ['/account/email-devices', '/settings/services'],
+    ['/app-settings', '/settings'],
+    ['/app-settings/subtitles', '/settings/playback?tab=subtitles'],
+    ['/app-settings/appliance', '/settings/tv/appliance'],
+    ['/app-settings/update', '/settings/application'],
+  ])('%s moved to %s', async (url, target) => {
+    expect(await land(url, false, bare(routes))).toBe(target);
   });
 });

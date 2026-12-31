@@ -1,12 +1,12 @@
 import {
   Component,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { icons } from '../../shared/icons';
+import { FormsModule } from '@angular/forms';
 import { ToggleFieldComponent } from '../../shared/components/forms/toggle-field/toggle-field';
 import { UsersApiService } from '../../core/services/api/users-api.service';
 import { AuthService, ProfileVisibility } from '../../core/services/auth.service';
@@ -26,14 +26,15 @@ interface SocialPrefs {
   shareDisabled?: boolean;
 }
 
+/** Who sees the profile: one choice for the two account fields behind it. */
+type Audience = 'everyone' | 'followers' | 'nobody';
+
 @Component({
   selector: 'app-account-privacy',
-  imports: [TranslatePipe, ToggleFieldComponent, LucideDynamicIcon],
+  imports: [TranslatePipe, ToggleFieldComponent, FormsModule],
   templateUrl: './privacy.html',
 })
 export class AccountPrivacyComponent implements OnInit {
-  protected readonly icons = icons;
-
   private readonly api = inject(UsersApiService);
   private readonly social = inject(SocialApiService);
   private readonly auth = inject(AuthService);
@@ -48,6 +49,9 @@ export class AccountPrivacyComponent implements OnInit {
   readonly shareLikes = signal(false);
   readonly shareStats = signal(false);
   readonly shareDisabled = signal(false);
+
+  protected readonly audiences: readonly Audience[] = ['everyone', 'followers', 'nobody'];
+  readonly audience = computed<Audience>(() => (this.shareDisabled() ? 'nobody' : this.publicProfile() ? 'everyone' : 'followers'));
 
   readonly requests = signal<SocialUser[]>([]);
 
@@ -78,11 +82,6 @@ export class AccountPrivacyComponent implements OnInit {
     }
   }
 
-  async onPublicProfileChange(value: boolean): Promise<void> {
-    this.publicProfile.set(value);
-    await this.persist({ profileVisibility: value ? 'public' : 'private' });
-  }
-
   async onShareTastesChange(value: boolean): Promise<void> {
     this.shareTastes.set(value);
     await this.persist({ shareTastes: value });
@@ -108,15 +107,14 @@ export class AccountPrivacyComponent implements OnInit {
     await this.persist({ shareStats: value });
   }
 
-  async onShareDisabledChange(value: boolean): Promise<void> {
-    // Reflect the toggle immediately so the bound value tracks the switch —
-    // this is what lets the false reset below register as a real change.
-    this.shareDisabled.set(value);
-    // Enabling tears down the user's social ties server-side (follows, saved
-    // playlists, collaborations, recommendations) — confirm before applying.
-    if (value) {
+  async setAudience(value: Audience): Promise<void> {
+    if (value === this.audience()) return;
+    // Shown at once, so that declining below moves the choice back.
+    this.shareDisabled.set(value === 'nobody');
+    if (value === 'nobody') {
+      // The server drops the follows, saved playlists, collaborations and recommendations.
       const confirmed = await this.confirmation.confirm({
-        title: this.translate.instant('social.privacy_share_disabled'),
+        title: this.translate.instant('social.audience.nobody'),
         message: this.translate.instant('social.privacy_share_disabled_confirm'),
         confirmLabel: this.translate.instant('social.privacy_share_disabled_confirm_action'),
         variant: 'danger',
@@ -126,8 +124,11 @@ export class AccountPrivacyComponent implements OnInit {
         return;
       }
       this.requests.set([]);
+      await this.persist({ shareDisabled: true });
+      return;
     }
-    await this.persist({ shareDisabled: value });
+    this.publicProfile.set(value === 'everyone');
+    await this.persist({ shareDisabled: false, profileVisibility: value === 'everyone' ? 'public' : 'private' });
   }
 
   private async persist(patch: SocialPrefs): Promise<void> {

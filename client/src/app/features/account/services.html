@@ -1,0 +1,23 @@
+<div class="max-w-3xl flex flex-col gap-6">
+  <div class="flex items-center gap-4">
+    <h1 class="flex-1 min-w-0 text-2xl font-bold">{{ 'app_settings.nav.services' | translate }}</h1>
+    <app-dropdown-menu placement="bottom-end" [heading]="'services.add' | translate">
+      <button trigger type="button" class="btn btn-primary btn-sm" data-testid="services-add">
+        <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>
+        {{ 'services.add' | translate }}
+      </button>
+      @for (k of apps.kinds(); track k) {
+        <button type="button" class="dropdown-item" (click)="mail.cancelEdit(); apps.kind.set(k); showForm()">{{ 'device_tokens.kind_' + k | translate }}</button>
+      }
+      @if (mail.canSend() && mail.enabled()) {
+        @for (k of mail.kinds; track k) {
+          <button type="button" class="dropdown-item" (click)="apps.kind.set(null); mail.kind.set(k); showForm()">{{ 'services.mail_kind' | translate: { kind: ('email_devices.kind_' + k | translate) } }}</button>
+        }
+      }
+    </app-dropdown-menu>
+  </div>
+
+  <app-account-devices #apps />
+  <app-account-email-devices #mail />
+  <app-account-connections />
+</div>

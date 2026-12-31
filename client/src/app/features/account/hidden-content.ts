@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToggleFieldComponent } from '../../shared/components/forms/toggle-field/toggle-field';
 import {
@@ -6,19 +6,28 @@ import {
   UsersApiService,
 } from '../../core/services/api/users-api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ConfirmationService } from '../../core/services/confirmation.service';
+import { StreamingApiService } from '../../core/services/api/streaming-api.service';
+import { TranslatePluralPipe, translatePlural } from '../../core/pipes/translate-plural.pipe';
 import { ToastService } from '../../core/services/toast.service';
 
+/** What the account hides: spoilers, and the titles dismissed from the recommendations. */
 @Component({
-  selector: 'app-account-spoilers',
-  imports: [TranslatePipe, ToggleFieldComponent],
-  templateUrl: './spoilers.html',
+  selector: 'app-hidden-content',
+  imports: [TranslatePipe, TranslatePluralPipe, ToggleFieldComponent],
+  templateUrl: './hidden-content.html',
 })
-export class AccountSpoilersComponent {
+export class HiddenContentComponent implements OnInit {
   private readonly api = inject(UsersApiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
+  private readonly streaming = inject(StreamingApiService);
+  private readonly confirmation = inject(ConfirmationService);
+
+  protected readonly dismissed = signal(0);
+  protected readonly resetting = signal(false);
   readonly hideSpoilers = signal(false);
   readonly hideStills = signal(true);
   readonly hideOverviews = signal(true);
@@ -26,6 +35,33 @@ export class AccountSpoilersComponent {
 
   constructor() {
     this.syncFromUser();
+  }
+
+  ngOnInit() {
+    void this.streaming.countDismissedRecommendations().then(
+      (res) => this.dismissed.set(res.count),
+      () => undefined,
+    );
+  }
+
+  protected async resetDismissed(): Promise<void> {
+    const count = this.dismissed();
+    const ok = await this.confirmation.confirm({
+      title: this.translate.instant('account_settings.recommendations.confirm_title'),
+      message: translatePlural(this.translate, 'account_settings.recommendations.confirm_body', count),
+      confirmLabel: this.translate.instant('account_settings.recommendations.reset'),
+    });
+    if (!ok) return;
+    this.resetting.set(true);
+    try {
+      const res = await this.streaming.resetDismissedRecommendations();
+      this.toast.success(translatePlural(this.translate, 'account_settings.recommendations.reset_success', res.removed));
+      this.dismissed.set(0);
+    } catch {
+      // The global interceptor reports it.
+    } finally {
+      this.resetting.set(false);
+    }
   }
 
   /** (Re)seed the toggles from the auth user — also reverts a failed save. */

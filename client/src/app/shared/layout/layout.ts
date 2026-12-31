@@ -402,7 +402,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.toast.info(
       this.translate.instant('push.device_signed_in.body', { user: event['username'], device: event['deviceName'] }),
       PAIRING_TTL_MS,
-      { label: this.translate.instant('push.action.open'), run: () => void this.router.navigate(['/account']) },
+      { label: this.translate.instant('push.action.open'), run: () => void this.router.navigate(['/settings/security']) },
     );
   }
 

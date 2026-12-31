@@ -6,7 +6,6 @@ import { ToastService } from '../../../core/services/toast.service';
 import { DownloadManagerService } from '../../../core/services/download-manager.service';
 import { DownloadCacheService } from '../../../core/services/download-cache.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
-import { ServerCacheService } from '../../../core/services/server-cache.service';
 import {
   DEFAULT_QUALITY_CHOICES,
   DownloadSettingsService,
@@ -29,7 +28,6 @@ export class StorageSettingsPageComponent {
   private readonly dlManager = inject(DownloadManagerService);
   private readonly dlCache = inject(DownloadCacheService);
   private readonly confirmation = inject(ConfirmationService);
-  private readonly serverCache = inject(ServerCacheService);
   private readonly downloadSettings = inject(DownloadSettingsService);
   private readonly device = inject(DeviceService);
   readonly autoDownload = inject(AutoDownloadService);
@@ -73,20 +71,7 @@ export class StorageSettingsPageComponent {
     this.downloadSettings.setMaxConcurrent(value);
   }
 
-  readonly clearing = signal(false);
   readonly deleting = signal(false);
-
-  async clearCache() {
-    this.clearing.set(true);
-    try {
-      await this.serverCache.clearAll();
-      this.toast.success(this.translate.instant('storage_settings.cache_cleared'));
-    } catch {
-      this.toast.error(this.translate.instant('common.error'));
-    } finally {
-      this.clearing.set(false);
-    }
-  }
 
   async deleteAllDownloads() {
     const confirmed = await this.confirmation.confirm({

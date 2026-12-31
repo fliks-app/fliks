@@ -1,9 +1,8 @@
-import { Component, computed, inject, input, model } from '@angular/core';
+import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { CountsApiService } from '../../core/services/api/counts-api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { ServerConfigService } from '../../core/services/server-config.service';
 import { SERVER_SINCE, ServerVersionService } from '../../core/services/server-version.service';
 import { TvService } from '../../core/services/tv.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
@@ -38,24 +37,26 @@ export class UserMenuComponent {
   protected readonly systemAttention = this.counts.systemAttention;
   protected readonly openProblems = this.counts.openProblems;
   protected readonly showProblems = computed(
-    () => !this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems),
+    () => !this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems) && this.openProblems() > 0,
   );
   private readonly router = inject(Router);
-  private readonly serverConfig = inject(ServerConfigService);
   private readonly serverVersion = inject(ServerVersionService);
-  protected readonly canChangeServer = this.serverConfig.canChangeServer;
+  protected readonly signInRequests = signal(0);
+
+  /** Asked at each opening: a request lives a few minutes. */
+  private readonly loadRequests = effect(() => {
+    if (!this.open()) return;
+    this.auth.pairingPending().then(
+      (list) => this.signInRequests.set(list.length),
+      () => this.signInRequests.set(0),
+    );
+  });
 
   /** Leaves the account signed in on this device: the picker offers it back in
    *  one tap. `replaceUrl` so hardware back can't land on the shell we left. */
   protected async switchUser() {
     await this.auth.beginUserSwitch();
     void this.router.navigate(['/select-user'], { replaceUrl: true });
-  }
-
-  /** Sessions — this one included — are kept: /setup resumes whichever server
-   *  the user picks. */
-  protected changeServer() {
-    void this.router.navigate(['/setup']);
   }
 
   protected closeOnItem(event: Event) {

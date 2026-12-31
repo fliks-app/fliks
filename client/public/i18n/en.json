@@ -314,7 +314,6 @@
     "books.email": "Mail books to e-readers"
   },
   "account": {
-    "change_password": "Change password",
     "new_password": "New password",
     "confirm_password": "Confirm password",
     "password_hint": "8 characters minimum",
@@ -350,32 +349,22 @@
     "sign_in_again": "Sign in again"
   },
   "account_settings": {
-    "title": "Account settings",
-    "nav": {
-      "general": "General",
-      "password": "Password",
-      "privacy": "Privacy",
-      "spoilers": "Spoilers",
-      "devices": "Devices",
-      "email_devices": "E-mail devices",
-      "connections": "Connected accounts"
-    },
     "recommendations": {
-      "reset_title": "Reset dismissed recommendations",
-      "description": "Titles you have removed from the recommendations list stay hidden until you reset them here.",
-      "dismissed_count": "Dismissed recommendations:",
       "reset": "Reset all",
       "confirm_title": "Reset recommendations?",
       "confirm_body_one": "{{count}} dismissed recommendation will become eligible again. Continue?",
       "confirm_body_other": "{{count}} dismissed recommendations will become eligible again. Continue?",
       "reset_success_one": "{{count}} recommendation restored.",
-      "reset_success_other": "{{count}} recommendations restored."
+      "reset_success_other": "{{count}} recommendations restored.",
+      "title": "Dismissed recommendations",
+      "count_one": "{{count}} title",
+      "count_other": "{{count}} titles",
+      "none": "None"
     }
   },
   "account_links": {
     "title": "Connected accounts",
     "intro": "Link a service to sync what you have watched, in both directions. Nothing is sent until you connect it.",
-    "empty": "No service can be connected yet.",
     "connected_badge": "Connected",
     "disconnected_badge": "Not connected",
     "connect": "Connect",
@@ -414,13 +403,9 @@
     }
   },
   "device_tokens": {
-    "title": "Devices",
-    "intro": "Give an e-reader or a reading app its own access token. A token reads your libraries and nothing else, and you can revoke it at any time.",
     "empty": "No device yet.",
-    "add": "Add a device",
     "name": "Name",
     "name_placeholder": "Living room e-reader",
-    "kind": "Type",
     "kind_opds": "Catalogue (OPDS)",
     "kind_kosync": "Reading progress sync (KOReader)",
     "kind_kobo": "Kobo e-reader sync (experimental)",
@@ -432,16 +417,11 @@
     "kind_abs": "Audiobook app (Audiobookshelf)",
     "abs_hint": "Use the server address below and your Fliks username in the app. The password is your account password or this app password, which can be revoked on its own. Use one app password per app.",
     "abs_server_label": "Server address for {{name}}",
-    "abs_title": "Audiobook apps",
     "abs_intro": "Connect an Audiobookshelf compatible app with this address and your password, or an app password.",
     "abs_create": "Create an app password",
-    "abs_default_name": "Audiobookshelf app",
     "abs_server": "Server address",
     "create": "Create",
-    "col_name": "Name",
-    "col_kind": "Type",
-    "col_last_used": "Last used",
-    "never_used": "Never",
+    "never_used": "Never used",
     "renew": "Renew",
     "revoke": "Revoke",
     "created_title": "Copy this token now",
@@ -457,19 +437,16 @@
     "renewed": "Token renewed",
     "revoked": "Token revoked",
     "error_unknown": "That device no longer exists.",
-    "error_too_many": "You have reached the limit of devices. Revoke one first."
+    "error_too_many": "You have reached the limit of devices. Revoke one first.",
+    "last_used": "Last used {{date}}"
   },
   "spoilers": {
     "title": "Spoiler protection",
-    "intro": "Hide what could spoil something you haven't watched yet.",
     "hide": "Hide spoiler information",
     "hide_hint": "Masks what could give away a film, a season or an episode you haven't watched. Click a masked item to reveal it, or mark it as watched to unmask it for good.",
     "hide_stills": "Blur thumbnails",
-    "hide_stills_hint": "Covers the still of an unwatched episode and the backdrop of its page.",
     "hide_overviews": "Blur synopses",
-    "hide_overviews_hint": "Covers the plot summary of an unwatched film, season or episode.",
     "hide_titles": "Hide episode names",
-    "hide_titles_hint": "Shows \"Episode 3\" instead of a title that gives the plot away.",
     "episode_title": "Episode {{number}}",
     "reveal": "Click to reveal",
     "saved": "Preference saved"
@@ -477,17 +454,19 @@
   "app_settings": {
     "title": "Settings",
     "nav": {
-      "general": "General",
-      "player": "Playback",
-      "subtitles": "Subtitles",
       "cast": "Chromecast",
-      "remote": "Remote control",
       "display": "Display",
-      "storage": "Storage",
       "home": "Home",
-      "update": "Update",
       "notifications": "Notifications",
-      "appliance": "Add a Fliks device"
+      "appliance": "Add a Fliks device",
+      "security": "Sign-in and security",
+      "privacy": "Privacy",
+      "hidden": "Hidden content",
+      "services": "Apps and services",
+      "playback": "Playback",
+      "tv": "TV and remote",
+      "downloads": "Downloads",
+      "application": "Application"
     },
     "version": "Version {{version}}",
     "notifications": {
@@ -549,10 +528,13 @@
       "start_at_login_hint": "Fliks opens in the background when you sign in to your computer.",
       "quit_on_close": "Quit when the window closes",
       "quit_on_close_hint": "Closing the window quits Fliks instead of leaving it in the Dock."
-    }
+    },
+    "section_account": "My account",
+    "section_device": "This device",
+    "all_devices": "All your devices",
+    "server": "Server"
   },
   "update_settings": {
-    "title": "Update",
     "current_version": "Current version",
     "unknown_version": "Unknown",
     "check": "Check for updates",
@@ -627,20 +609,6 @@
     "section_likes": "Favorites",
     "no_people_results": "No users found.",
     "edit_privacy": "Privacy",
-    "privacy_title": "Profile privacy",
-    "privacy_intro": "Choose whether your profile is public and what other users can see.",
-    "privacy_public_profile": "Public profile",
-    "privacy_public_profile_hint": "Public: users can follow you directly and see your shared content. Private: follows must be accepted and a non-follower only sees your name.",
-    "privacy_share_tastes": "Share my tastes",
-    "privacy_share_tastes_hint": "Shows your favorite genres (inferred from your history) on your profile.",
-    "privacy_share_recommendations": "Share my recommendations",
-    "privacy_share_recommendations_hint": "Shows your recommendations on your profile.",
-    "privacy_share_watch_history": "Share my recent activity",
-    "privacy_share_watch_history_hint": "Shows the latest content you have watched on your profile.",
-    "privacy_share_likes": "Share my favorites",
-    "privacy_share_likes_hint": "Shows the movies, seasons and episodes you like on your profile.",
-    "privacy_share_stats": "Share my statistics",
-    "privacy_share_stats_hint": "Shows your viewing statistics and the number of requests made on your profile.",
     "tab_stats": "Statistics",
     "stats_playback_title": "Viewing",
     "stats_total_time": "Total time",
@@ -650,8 +618,6 @@
     "stats_requests_title": "Requests",
     "stats_requests_made": "Requests made",
     "stats_empty": "No statistics to display",
-    "privacy_share_disabled": "Do not use sharing features",
-    "privacy_share_disabled_hint": "You become undiscoverable by other users and can no longer follow, recommend, collaborate or save playlists. Enabling this option removes your follows, saved playlists, collaborations and recommendations.",
     "privacy_share_disabled_confirm": "By disabling the sharing features, you become undiscoverable and your follows, saved playlists, collaborations and recommendations will be permanently deleted. Continue?",
     "privacy_share_disabled_confirm_action": "Disable sharing",
     "privacy_saved": "Privacy preferences saved",
@@ -670,7 +636,24 @@
     "visibility_private": "Private",
     "visibility_followers": "Followers only",
     "visibility_public": "Public",
-    "toast_new_follower": "{{username}} now follows you"
+    "toast_new_follower": "{{username}} now follows you",
+    "audience": {
+      "title": "Who can see my profile",
+      "everyone": "Everyone",
+      "everyone_hint": "Anyone on this server can follow you.",
+      "followers": "My followers",
+      "followers_hint": "You accept each request. Others only see your name.",
+      "nobody": "Nobody",
+      "nobody_hint": "No one can find you, and sharing is off."
+    },
+    "shared": {
+      "title": "What I share",
+      "tastes": "Favourite genres",
+      "recommendations": "Recommendations",
+      "watch_history": "Recent activity",
+      "likes": "Likes",
+      "stats": "Statistics and requests made"
+    }
   },
   "likes": {
     "like": "Like",
@@ -716,8 +699,6 @@
     "logout_downloads_message": "Downloads to delete: {{count}} ({{size}})",
     "switch_user": "Switch user",
     "administration": "Administration",
-    "account_settings": "Account settings",
-    "app_settings": "This device",
     "section_library": "Libraries",
     "section_downloads": "Requests",
     "history": "History",
@@ -754,7 +735,9 @@
     "tab_dashboard": "Dashboard",
     "tab_videos": "Videos",
     "tab_activity": "Activity",
-    "tab_settings": "Settings"
+    "tab_settings": "Settings",
+    "videos_now": "Now playing",
+    "videos_quality": "Quality"
   },
   "home": {
     "libraries": "Libraries",
@@ -812,13 +795,10 @@
     "player_clear_saved": "Clear saved audio selections",
     "player_clear_saved_confirm": "The audio track remembered for each title will be forgotten. Automatic selection takes over again.",
     "player_auto_skip_intro": "Skip intro automatically",
-    "player_auto_skip_intro_hint": "Automatically skips the intro when it is detected. You can always rewind manually.",
     "player_auto_play_next": "Automatically play next episode",
-    "player_auto_play_next_hint": "At the end of an episode, automatically continues with the next one in the series.",
     "player_background_audio": "Background playback",
     "player_background_audio_hint": "Sound keeps playing with the screen locked or the app in the background, with playback controls on the lock screen.",
     "player_landscape_on_open": "Open the player in landscape",
-    "music_title": "Music",
     "speed_title": "Connection to this server",
     "speed_unit": "Mb/s",
     "speed_measured": "Measured on {{date}}",
@@ -880,8 +860,17 @@
     "player_edl": "Skip cuts and mutes",
     "player_edl_hint": "Applies the .edl file next to the video: skips cuts and commercials and silences marked passages. Applies to streaming and to new downloads.",
     "player_edl_autoskip": "Skip commercial breaks automatically",
-    "player_edl_autoskip_hint": "When off, a Skip ad button appears during commercial breaks.",
-    "player_edl_saved": "Preference saved"
+    "player_edl_saved": "Preference saved",
+    "tab": {
+      "video": "Video",
+      "subtitles": "Subtitles",
+      "music": "Music"
+    },
+    "section_audio": "Audio",
+    "section_next": "Autoplay and skipping",
+    "section_screen": "Picture and screen",
+    "player_hdr_hint": "Turn off if colors look washed out.",
+    "advanced": "Advanced"
   },
   "import_disk": {
     "title": "Manual import from disk",
@@ -5221,8 +5210,7 @@
     "previous": "Previous",
     "next": "Next",
     "done": "Got it",
-    "enable": "Show what's new after an update",
-    "enable_hint": "Once per update, in the browser and the desktop app."
+    "enable": "Show what's new after an update"
   },
   "plugin_view": {
     "unavailable_title": "This page isn't available",
@@ -6028,22 +6016,16 @@
   },
   "email_devices": {
     "title": "E-mail devices",
-    "intro": "Mail a book to your e-reader. Each device is an address: a Kindle address, a PocketBook one, or any address that accepts attachments.",
     "not_configured": "The administrator has not set up outgoing mail yet, so books cannot be sent.",
-    "add": "Add a device",
     "amazon_hint": "For a Kindle, add the sender address of this server to your approved senders in your Amazon account first.",
     "name": "Name",
     "name_placeholder": "Living room Kindle",
-    "kind": "Type",
     "kind_kindle": "Kindle",
     "kind_pocketbook": "PocketBook",
     "kind_other": "Other",
     "address": "Address",
     "address_placeholder": "name@kindle.com",
     "create": "Add",
-    "col_name": "Name",
-    "col_address": "Address",
-    "col_formats": "Formats",
     "formats": "Formats",
     "edit": "Edit",
     "edit_title": "Edit a device",
@@ -6054,7 +6036,6 @@
     "remove_title": "Remove this device?",
     "remove_message": "Books can no longer be sent to it.",
     "removed": "Device removed",
-    "empty": "No device yet.",
     "recent": "Recent mailings",
     "status_queued": "Queued",
     "status_sending": "Sending",
@@ -8018,5 +7999,9 @@
     "clear": "Clear queue",
     "clear_confirm": "Clear the queue?",
     "nothing": "Nothing to play"
+  },
+  "services": {
+    "add": "Add",
+    "mail_kind": "{{kind}} by e-mail"
   }
 }

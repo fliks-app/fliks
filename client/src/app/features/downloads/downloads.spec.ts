@@ -120,7 +120,7 @@ describe('DownloadsComponent', () => {
     el.querySelector<HTMLButtonElement>('[aria-label="common.more"]')!.click();
     return TestBed.inject(CardActionsService).actions()!;
   };
-  const always = ['downloads.select', 'app_settings.nav.storage'];
+  const always = ['downloads.select', 'app_settings.nav.downloads'];
 
   it.each([
     ['running', false, ['downloading', 'paused'], ['downloads.pause_all', 'downloads.trip.title', ...always]],

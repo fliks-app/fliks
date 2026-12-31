@@ -46,6 +46,7 @@ describe('AccountEmailDevicesComponent', () => {
   it('lists the devices and creates one from the form', async () => {
     const { api, cmp } = setup();
     await vi.waitFor(() => expect(cmp.devices().length).toBe(1));
+    cmp.kind.set('kindle');
     cmp.name.set('  Kitchen  ');
     cmp.address.set(' me@kindle.com ');
     await cmp.save();
@@ -58,7 +59,7 @@ describe('AccountEmailDevicesComponent', () => {
     expect(cmp.name()).toBe('');
   });
 
-  it('edits a device with its formats and goes back to the add form', async () => {
+  it('edits a device with its formats and closes the form', async () => {
     const { api, cmp } = setup();
     await vi.waitFor(() => expect(cmp.devices().length).toBe(1));
     cmp.edit(device(1));
@@ -71,11 +72,13 @@ describe('AccountEmailDevicesComponent', () => {
       formats: ['epub', 'mobi', 'azw3'],
     });
     expect(cmp.editing()).toBeNull();
+    expect(cmp.kind()).toBeNull();
     expect(cmp.formats()).toEqual(['epub', 'pdf']);
   });
 
   it('refuses an empty format list', async () => {
     const { api, cmp } = setup();
+    cmp.kind.set('kindle');
     cmp.name.set('Kitchen');
     cmp.address.set('me@kindle.com');
     cmp.formats.set([]);

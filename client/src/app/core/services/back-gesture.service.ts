@@ -20,7 +20,7 @@ interface BackGesturePlugin {
 const BackGesture = registerPlugin<BackGesturePlugin>('BackGesture');
 
 /** Shells whose pages are panels beside a pinned sidebar on a wide screen, and a stack over their list below it. */
-const SETTINGS_SHELLS = ['/admin', '/account', '/app-settings'];
+const SETTINGS_SHELLS = ['/admin', '/settings'];
 
 /** Above this a frame belongs to the rebuild, which lands them 60-80 ms apart
  *  where a page at rest paces at 8-17 ms. */

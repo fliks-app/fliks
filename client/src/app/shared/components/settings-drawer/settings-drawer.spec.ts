@@ -36,7 +36,7 @@ describe('SettingsDrawerComponent', () => {
   async function open(url: string, inputs: Record<string, unknown> = {}) {
     await TestBed.inject(Router).navigateByUrl(url);
     const fixture = TestBed.createComponent(SettingsDrawerComponent);
-    const all = { title: 'Admin', icon: icons.Shield, sections: SECTIONS, list: '/admin/settings', tabs: TABS, ...inputs };
+    const all = { title: 'Admin', icon: icons.Shield, sections: SECTIONS, list: '/admin/settings', tabs: TABS, folded: true, ...inputs };
     Object.entries(all).forEach(([k, v]) => fixture.componentRef.setInput(k, v));
     fixture.detectChanges();
     return fixture;
@@ -62,8 +62,8 @@ describe('SettingsDrawerComponent', () => {
     expect(hrefs(fixture, '[data-settings-list]')).toEqual(['/admin/settings/logs']);
   });
 
-  it('shows every search result', async () => {
-    const fixture = await open('/admin/settings', { searching: true });
+  it('shows every page when the sections are not folded', async () => {
+    const fixture = await open('/admin/settings', { folded: false });
     expect(hrefs(fixture, '[data-settings-list]')).toHaveLength(4);
   });
 

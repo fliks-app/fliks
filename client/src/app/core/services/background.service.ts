@@ -10,7 +10,7 @@ import { fanartPool } from '../../shared/utils/media-artwork.util';
 const AMBIENT_TTL = 5 * 60 * 1000;
 
 /** Settings and admin pages take no backdrop at all. */
-const BARE_ROUTES = ['/app-settings', '/account', '/admin'];
+const BARE_ROUTES = ['/settings', '/admin'];
 
 /** Global page background: a media page's own fanart wins while on screen, other pages show the ambient image held across navigations. */
 @Injectable({ providedIn: 'root' })

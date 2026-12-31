@@ -2,7 +2,9 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InputFieldComponent } from '../../shared/components/forms/input-field/input-field';
-import { SelectFieldComponent } from '../../shared/components/forms/select-field/select-field';
+import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../shared/icons';
 import {
   DeviceToken,
   DeviceTokenKind,
@@ -21,11 +23,14 @@ import { ToastService } from '../../core/services/toast.service';
     DatePipe,
     TranslatePipe,
     InputFieldComponent,
-    SelectFieldComponent,
+    DropdownMenuComponent,
+    LucideDynamicIcon,
   ],
   templateUrl: './devices.html',
 })
 export class AccountDevicesComponent implements OnInit {
+  protected readonly icons = icons;
+
   private readonly api = inject(DeviceTokensApiService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
@@ -43,7 +48,9 @@ export class AccountDevicesComponent implements OnInit {
   readonly devices = signal<DeviceToken[]>([]);
   readonly issued = signal<IssuedDeviceToken | null>(null);
   readonly name = signal('');
-  readonly kind = signal<DeviceTokenKind>('opds');
+  /** The app being added, which opens the form. */
+  readonly kind = signal<DeviceTokenKind | null>(null);
+  protected readonly loaded = signal(false);
   readonly busy = signal(false);
 
   ngOnInit(): void {
@@ -53,6 +60,7 @@ export class AccountDevicesComponent implements OnInit {
   private async load(): Promise<void> {
     try {
       this.devices.set(await this.api.list());
+      this.loaded.set(true);
     } catch {
       // The interceptor surfaces the error; an empty list would read as "no device".
     }
@@ -60,11 +68,13 @@ export class AccountDevicesComponent implements OnInit {
 
   async create(): Promise<void> {
     const name = this.name().trim();
-    if (!name || this.busy()) return;
+    const kind = this.kind();
+    if (!name || !kind || this.busy()) return;
     this.busy.set(true);
     try {
-      this.issued.set(await this.api.create(name, this.kind()));
+      this.issued.set(await this.api.create(name, kind));
       this.name.set('');
+      this.kind.set(null);
       await this.load();
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
@@ -121,23 +131,6 @@ export class AccountDevicesComponent implements OnInit {
   /** The address an Audiobookshelf app is given: the origin and the `/abs` base path. */
   absServer(): string {
     return `${this.subsonicServer()}/abs`;
-  }
-
-  /** Whether the server serves `/abs`, which gates the audiobook section. */
-  readonly absSupported = computed(() => this.serverVersion.supports(SERVER_SINCE.absApi));
-
-  /** One click: an app password named after the app, shown once like any new token. */
-  async createAbsPassword(): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true);
-    try {
-      this.issued.set(await this.api.create(this.translate.instant('device_tokens.abs_default_name'), 'abs'));
-      await this.load();
-    } catch {
-      // Errors are surfaced by the global HTTP interceptor.
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   /** Plain-HTTP origins have no clipboard API. */

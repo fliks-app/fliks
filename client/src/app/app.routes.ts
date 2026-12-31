@@ -7,7 +7,6 @@ import { serverConfigGuard } from './core/guards/server-config.guard';
 import { passwordChangeGuard } from './core/guards/password-change.guard';
 import { vegaSetupGuard } from './core/guards/vega-setup.guard';
 import { noTvGuard } from './core/guards/no-tv.guard';
-import { desktopGuard } from './core/guards/desktop.guard';
 import { pluginViewGuard } from './core/guards/plugin-view.guard';
 import { FULL_ACCESS } from './core/permissions';
 import { permissionGuard } from './core/guards/permission.guard';
@@ -28,6 +27,13 @@ export const preloadVideoDetailPages = () => Promise.all([mediaDetailPage(), mov
 const listRoutes = (first: string, path = ''): Routes => [
   { path, pathMatch: 'full', canMatch: [() => !inject(NavbarService).isLargeScreen()], children: [] },
   { path, pathMatch: 'full', redirectTo: first },
+];
+
+/** Sends the pages of a former settings area to theirs under `/settings`; any other address of the area opens the list. */
+const movedRoutes = (area: string, pages: Record<string, string>): Routes => [
+  ...Object.entries(pages).map(([from, to]) => ({ path: `${area}/${from}`, redirectTo: () => inject(Router).parseUrl(`/settings/${to}`) })),
+  { path: `${area}/:page`, redirectTo: '/settings' },
+  { path: area, redirectTo: '/settings' },
 ];
 
 export const routes: Routes = [
@@ -439,153 +445,87 @@ export const routes: Routes = [
       },
     ],
   },
-  // Account settings — own layout with sidebar
+  // Settings: the account's, then this device's
   {
-    path: 'account',
-    loadComponent: () =>
-      import('./features/account/account-shell').then((m) => m.AccountShellComponent),
+    path: 'settings',
+    loadComponent: () => import('./features/app-settings/app-settings-shell').then((m) => m.AppSettingsShellComponent),
     canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
     children: [
-      ...listRoutes('general'),
+      ...listRoutes('security'),
       {
-        path: 'password',
-        loadComponent: () =>
-          import('./features/account/account').then((m) => m.AccountComponent),
+        path: 'security',
+        loadComponent: () => import('./features/account/account').then((m) => m.AccountComponent),
       },
       {
         path: 'privacy',
-        loadComponent: () =>
-          import('./features/account/privacy').then(
-            (m) => m.AccountPrivacyComponent,
-          ),
+        loadComponent: () => import('./features/account/privacy').then((m) => m.AccountPrivacyComponent),
       },
       {
-        path: 'spoilers',
-        loadComponent: () =>
-          import('./features/account/spoilers').then(
-            (m) => m.AccountSpoilersComponent,
-          ),
-      },
-      {
-        path: 'general',
-        loadComponent: () =>
-          import('./features/account/general').then(
-            (m) => m.AccountGeneralComponent,
-          ),
-      },
-      {
-        path: 'devices',
-        loadComponent: () =>
-          import('./features/account/devices').then(
-            (m) => m.AccountDevicesComponent,
-          ),
-      },
-      {
-        path: 'email-devices',
-        loadComponent: () =>
-          import('./features/account/email-devices').then(
-            (m) => m.AccountEmailDevicesComponent,
-          ),
-      },
-      {
-        path: 'connections',
-        loadComponent: () =>
-          import('./features/account/connections').then(
-            (m) => m.AccountConnectionsComponent,
-          ),
-      },
-    ],
-  },
-  // App settings — own layout with sidebar
-  {
-    path: 'app-settings',
-    loadComponent: () =>
-      import('./features/app-settings/app-settings-shell').then((m) => m.AppSettingsShellComponent),
-    canActivate: [serverConfigGuard, authGuard, passwordChangeGuard],
-    children: [
-      ...listRoutes('home'),
-      {
-        path: 'home',
-        loadComponent: () =>
-          import('./features/app-settings/home-settings/home-settings').then(
-            (m) => m.HomeSettingsPageComponent,
-          ),
-      },
-      {
-        path: 'player',
-        loadComponent: () =>
-          import('./features/playback-settings/player-settings/player-settings').then(
-            (m) => m.PlayerSettingsPageComponent,
-          ),
-      },
-      {
-        path: 'subtitles',
-        loadComponent: () =>
-          import('./features/playback-settings/subtitle-settings/subtitle-settings').then(
-            (m) => m.SubtitleSettingsPageComponent,
-          ),
-      },
-      {
-        path: 'cast',
-        canActivate: [noTvGuard],
-        loadComponent: () =>
-          import('./features/playback-settings/cast-settings/cast-settings').then(
-            (m) => m.CastSettingsPageComponent,
-          ),
-      },
-      {
-        path: 'general',
-        canActivate: [desktopGuard],
-        loadComponent: () =>
-          import('./features/app-settings/general-settings/general-settings').then(
-            (m) => m.GeneralSettingsPageComponent,
-          ),
-      },
-      {
-        path: 'remote',
-        loadComponent: () =>
-          import('./features/app-settings/remote-settings/remote-settings').then(
-            (m) => m.RemoteSettingsPageComponent,
-          ),
+        path: 'hidden',
+        loadComponent: () => import('./features/account/hidden-content').then((m) => m.HiddenContentComponent),
       },
       {
         path: 'notifications',
-        loadComponent: () =>
-          import('./features/app-settings/notification-settings/notification-settings').then(
-            (m) => m.NotificationSettingsPageComponent,
-          ),
+        loadComponent: () => import('./features/app-settings/notification-settings/notification-settings').then((m) => m.NotificationSettingsPageComponent),
       },
       {
-        path: 'appliance',
-        canActivate: [noTvGuard],
-        loadComponent: () =>
-          import('./features/appliance-setup/appliance-setup').then((m) => m.ApplianceSetupComponent),
+        path: 'services',
+        loadComponent: () => import('./features/account/services').then((m) => m.ServicesComponent),
       },
       {
-        path: 'storage',
-        canActivate: [noTvGuard],
-        loadComponent: () =>
-          import('./features/playback-settings/storage-settings/storage-settings').then(
-            (m) => m.StorageSettingsPageComponent,
-          ),
+        path: 'home',
+        loadComponent: () => import('./features/app-settings/home-settings/home-settings').then((m) => m.HomeSettingsPageComponent),
       },
       {
         path: 'display',
-        loadComponent: () =>
-          import('./features/app-settings/display-settings/display-settings').then(
-            (m) => m.DisplaySettingsPageComponent,
-          ),
+        loadComponent: () => import('./features/app-settings/display-settings/display-settings').then((m) => m.DisplaySettingsPageComponent),
       },
       {
-        path: 'update',
-        canActivate: [desktopGuard],
-        loadComponent: () =>
-          import('./features/app-settings/update-settings/update-settings').then(
-            (m) => m.UpdateSettingsPageComponent,
-          ),
+        path: 'playback',
+        loadComponent: () => import('./features/playback-settings/playback-settings').then((m) => m.PlaybackSettingsPageComponent),
+      },
+      {
+        path: 'tv',
+        loadComponent: () => import('./features/app-settings/tv-settings/tv-settings').then((m) => m.TvSettingsPageComponent),
+      },
+      {
+        path: 'tv/appliance',
+        canActivate: [noTvGuard],
+        loadComponent: () => import('./features/appliance-setup/appliance-setup').then((m) => m.ApplianceSetupComponent),
+      },
+      {
+        path: 'downloads',
+        canActivate: [noTvGuard],
+        loadComponent: () => import('./features/playback-settings/storage-settings/storage-settings').then((m) => m.StorageSettingsPageComponent),
+      },
+      {
+        path: 'application',
+        loadComponent: () => import('./features/app-settings/application-settings/application-settings').then((m) => m.ApplicationSettingsPageComponent),
       },
     ],
   },
+  // The two former areas: bookmarks, and links sent by servers.
+  ...movedRoutes('account', {
+    password: 'security',
+    privacy: 'privacy',
+    spoilers: 'hidden',
+    devices: 'services',
+    'email-devices': 'services',
+    connections: 'services',
+  }),
+  ...movedRoutes('app-settings', {
+    home: 'home',
+    display: 'display',
+    player: 'playback',
+    subtitles: 'playback?tab=subtitles',
+    cast: 'tv',
+    remote: 'tv',
+    appliance: 'tv/appliance',
+    notifications: 'notifications',
+    storage: 'downloads',
+    general: 'application',
+    update: 'application',
+  }),
   // Admin area — own layout with dedicated sidebar
   {
     path: 'admin',

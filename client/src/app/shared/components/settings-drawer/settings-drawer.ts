@@ -41,6 +41,11 @@ interface SettingsGroup {
   rows: readonly SettingsRow[];
 }
 
+/** A dock entry, lit on its own page and on those reached from it. */
+export interface SettingsTab extends SettingsNavItem {
+  inner?: readonly string[];
+}
+
 /** The longest route prefixing the path wins, so a nested page lights its own entry rather than its parent's. */
 export function activeNavItem(sections: readonly SettingsNavSection[], url: string): SettingsNavItem | null {
   const path = url.split(/[?#]/)[0];
@@ -77,9 +82,9 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   /** URL of the list, which the pages go back to. */
   readonly list = input.required<string>();
   /** The dock's entries below `lg`; the one on `list` also covers every page that has no tab. */
-  readonly tabs = input<readonly SettingsNavItem[]>([]);
-  /** The sections are search results: every match shows, none folded into its section. */
-  readonly searching = input(false);
+  readonly tabs = input<readonly SettingsTab[]>([]);
+  /** Below `lg`, each titled section is one row opening its pages, rather than a group of them. */
+  readonly folded = input(false);
 
   protected readonly pinned = this.navbar.isLargeScreen;
 
@@ -102,11 +107,11 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   protected readonly onList = computed(() => !this.pinned() && this.atList());
 
   protected readonly groups = computed<readonly SettingsGroup[]>(() => {
-    const tabbed = new Set(this.tabs().map((t) => t.route));
+    if (!this.folded()) return this.sections().map((s) => ({ id: s.id, label: s.label, rows: s.items }));
+    const tabbed = new Set(this.tabs().flatMap((t) => [t.route, ...(t.inner ?? [])]));
     const untabbed = (s: SettingsNavSection) => s.items.filter((i) => !tabbed.has(i.route));
     const open = this.section();
     if (open) return [{ id: open.id, rows: untabbed(open) }];
-    if (this.searching()) return this.sections().map((s) => ({ id: s.id, label: s.label, rows: s.items }));
     const rows = this.sections().flatMap((s): SettingsRow[] => {
       const items = untabbed(s);
       if (!s.label) return items;
@@ -117,7 +122,7 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   });
 
   protected readonly activeTab = computed(
-    () => this.tabs().find((t) => t.route === this.path()) ?? this.tabs().find((t) => t.route === this.list()) ?? null,
+    () => this.tabs().find((t) => t.route === this.path() || t.inner?.includes(this.path())) ?? this.tabs().find((t) => t.route === this.list()) ?? null,
   );
   protected readonly onTab = computed(() => this.tabs().some((t) => t.route === this.path()));
   /** Off while typing: it would ride up over the results with the keyboard. */
@@ -170,7 +175,7 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   }
 
   protected goBack() {
-    this.navbar.goBack([this.atList() && !this.section() ? '/' : this.list()]);
+    this.navbar.goBack([this.atList() && !this.section() ? '/' : (this.activeTab()?.route ?? this.list())]);
   }
 
   protected isName(icon: SettingsNavItem['icon']): icon is string {

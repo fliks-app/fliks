@@ -5,6 +5,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
 import { CastService } from '../../../core/services/cast.service';
 import { CastAccessComponent } from '../../../shared/cast-access/cast-access';
+import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section';
 import { persistOnChange } from '../../../core/utils/persist-on-change';
 import { SubtitleAppearanceComponent } from '../../../shared/components/subtitle-appearance/subtitle-appearance';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
@@ -12,7 +13,7 @@ import { QUALITY_OPTIONS, AUDIO_CHANNEL_OPTIONS, BOTTOM_MARGIN_OPTIONS } from '.
 
 @Component({
   selector: 'app-cast-settings',
-  imports: [CastAccessComponent, TvSelectDirective, FormsModule, TranslatePipe, SubtitleAppearanceComponent, ToggleFieldComponent],
+  imports: [CastAccessComponent, CollapsibleSectionComponent, TvSelectDirective, FormsModule, TranslatePipe, SubtitleAppearanceComponent, ToggleFieldComponent],
   templateUrl: './cast-settings.html',
 })
 export class CastSettingsPageComponent {

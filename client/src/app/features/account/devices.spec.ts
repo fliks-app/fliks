@@ -57,11 +57,13 @@ describe('AccountDevicesComponent', () => {
     expect(api.create).toHaveBeenCalledWith('Kitchen', 'kosync');
     expect(cmp.issued()?.token).toBe('fkd_secret');
     expect(cmp.name()).toBe('');
+    expect(cmp.kind()).toBeNull();
     expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it('does not create with a blank name', async () => {
     const { api, cmp } = setup();
+    cmp.kind.set('opds');
     cmp.name.set('   ');
     await cmp.create();
     expect(api.create).not.toHaveBeenCalled();
@@ -107,12 +109,5 @@ describe('AccountDevicesComponent', () => {
     expect(setup().cmp.absServer()).toBe(`${location.origin}/abs`);
     TestBed.resetTestingModule();
     expect(setup(true, 'https://fliks.example').cmp.absServer()).toBe('https://fliks.example/abs');
-  });
-
-  it('creates an app password for an audiobook app in one step', async () => {
-    const { api, cmp } = setup();
-    await cmp.createAbsPassword();
-    expect(api.create).toHaveBeenCalledWith('device_tokens.abs_default_name', 'abs');
-    expect(cmp.issued()).not.toBeNull();
   });
 });

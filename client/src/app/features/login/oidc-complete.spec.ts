@@ -44,7 +44,7 @@ describe('OidcCompleteComponent', () => {
 
   it('goes back to the account page after a link', async () => {
     const { navigate } = await run('code=abc&state=xyz', { ok: true, pending: { link: true } });
-    expect(navigate).toHaveBeenCalledWith(['/account/password'], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/settings/security'], { replaceUrl: true });
   });
 
   it('sends an error back to the login page with its kind and no auto-launch', async () => {
@@ -82,7 +82,7 @@ describe('OidcCompleteComponent', () => {
   it('confirms a passkey registration and goes back to the account page', async () => {
     const { navigate, success } = await run('code=abc&state=xyz', { ok: true, pending: { link: false, kind: 'passkey-register' } });
     expect(success).toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith(['/account/password'], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/settings/security'], { replaceUrl: true });
   });
 
   it('keeps a failed passkey registration on the account page', async () => {
@@ -92,6 +92,6 @@ describe('OidcCompleteComponent', () => {
       pending: { link: false, kind: 'passkey-register' },
     });
     expect(error).toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith(['/account/password'], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/settings/security'], { replaceUrl: true });
   });
 });

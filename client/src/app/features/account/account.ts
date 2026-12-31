@@ -2,6 +2,7 @@ import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewCh
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { OidcApiService, OidcIdentity } from '../../core/services/api/oidc-api.service';
@@ -22,7 +23,7 @@ const RECENT_SIGN_IN = 'account.recent_sign_in_required';
 
 @Component({
   selector: 'app-account',
-  imports: [DatePipe, DropdownMenuComponent, FormsModule, LucideDynamicIcon, TranslatePipe],
+  imports: [DatePipe, DropdownMenuComponent, FormsModule, LucideDynamicIcon, RouterLink, TranslatePipe],
   templateUrl: './account.html',
 })
 export class AccountComponent implements OnInit {
@@ -38,6 +39,7 @@ export class AccountComponent implements OnInit {
 
   protected readonly icons = icons;
   readonly saving = signal(false);
+  readonly editingPassword = signal(false);
   readonly formCurrentPassword = signal('');
   readonly linkPassword = signal('');
   readonly formPassword = signal('');
@@ -67,6 +69,8 @@ export class AccountComponent implements OnInit {
   readonly renaming = signal<{ id: Passkey['id']; name: string } | null>(null);
   readonly addingPasskey = signal(false);
   readonly passkeyPassword = signal('');
+  /** Adding one asks for the password first, on an account that has one. */
+  readonly confirmingPasskey = signal(false);
   readonly passkeyMode = this.auth.passkeyMode;
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly focusRename = effect(() => this.renameInput()?.nativeElement.focus());
@@ -116,7 +120,7 @@ export class AccountComponent implements OnInit {
       this.toast.info(message, 8000, {
         label: this.translate.instant('account.sign_in_again'),
         run: () => {
-          this.auth.returnAfterSignIn('/account/password');
+          this.auth.returnAfterSignIn('/settings/security');
           void this.auth.logout({ keepDownloads: true });
         },
       });
@@ -130,6 +134,7 @@ export class AccountComponent implements OnInit {
     try {
       if (await this.auth.passkeyRegister(this.passkeyPassword())) {
         this.passkeyPassword.set('');
+        this.confirmingPasskey.set(false);
         this.toast.success(this.translate.instant('passkey.added'));
         await this.loadPasskeys();
       }
@@ -201,6 +206,7 @@ export class AccountComponent implements OnInit {
       this.formCurrentPassword.set('');
       this.formPassword.set('');
       this.formPasswordConfirm.set('');
+      this.editingPassword.set(false);
       this.toast.success(this.translate.instant('account.save_success'));
       void this.loadSessions();
       void this.loadIdentities();
