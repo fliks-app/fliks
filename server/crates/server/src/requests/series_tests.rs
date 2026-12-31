@@ -1336,6 +1336,7 @@ async fn album_and_tv_rows_keep_their_shape_next_to_series_requests(pool: PgPool
     let (tv, album) = (by("Show"), by("Album"));
     assert_eq!(tv["seasons"], json!([1, 2]));
     assert_eq!(tv["monitorNewSeasons"], json!(true));
+    assert_eq!(tv["followsNewSeasons"], json!(false), "not in the library");
     for k in ["parentId", "volumes", "progress", "follow", "wants"] {
         assert!(
             tv.get(k).is_none() && album.get(k).is_none(),
@@ -1344,11 +1345,21 @@ async fn album_and_tv_rows_keep_their_shape_next_to_series_requests(pool: PgPool
     }
     assert_eq!(album["recordings"], json!(["r1"]));
     assert_eq!(album["trackCount"], json!(9));
-    assert!(album.get("monitorNewSeasons").is_none());
+    assert!(album.get("monitorNewSeasons").is_none() && album.get("followsNewSeasons").is_none());
     assert!(
         rows.iter()
             .any(|r| r["id"] == mine["id"] && r["volumes"].is_array())
     );
+    sqlx::raw_sql(
+        r#"WITH m AS (INSERT INTO media (title, type, "libraryId", "monitorNewSeasons") VALUES ('Show', 'series', 1, true) RETURNING id)
+           INSERT INTO media_external_ids ("mediaId", kind, provider, value) SELECT id, 'series', 'tmdb', '1399' FROM m"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
+    let uri = format!("/api/requests/{}", tv["id"]);
+    let (_, held) = c.call(&c.admin, "GET", &uri, json!({})).await;
+    assert_eq!(held["followsNewSeasons"], json!(true), "{held}");
 }
 
 #[sqlx::test(migrations = false)]

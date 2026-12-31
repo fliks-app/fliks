@@ -38,7 +38,7 @@ export class RequestEditFlow {
   readonly row = signal<FliksRequestRow | null>(null);
   readonly mode = signal<'edit' | 'approve'>('edit');
   readonly folderId = signal<number | null>(null);
-  /** Null leaves the approval to derive it from the request's seasons. */
+  /** Null until the request's choice is known; the approval then derives it from the seasons. */
   readonly monitorNewSeasons = signal<boolean | null>(null);
   readonly qualityProfileId = signal<number | null>(null);
   readonly languageProfileId = signal<number | null>(null);

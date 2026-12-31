@@ -1334,7 +1334,8 @@ pub async fn rows(
                 FROM series_watches w WHERE w."requestId" = r.id))
   ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'series' THEN
-  jsonb_build_object('monitorNewSeasons', r."monitorNewSeasons") ELSE '{}'::jsonb END
+  jsonb_build_object('monitorNewSeasons', r."monitorNewSeasons",
+    'followsNewSeasons', COALESCE(m."monitorNewSeasons", false)) ELSE '{}'::jsonb END
 || CASE WHEN r."mediaType" = 'album' THEN
   jsonb_build_object('recordings', r.recordings, 'trackCount', r."trackCount") ELSE '{}'::jsonb END AS "json!: Value"
 FROM requests r

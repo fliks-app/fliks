@@ -3,8 +3,10 @@ import { TranslateService } from '@ngx-translate/core';
 import { kindOf } from '../../../core/media-kinds';
 import { LibrariesApiService, type LibrarySummary } from '../../../core/services/api/libraries-api.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
+import { MetadataService } from '../../../core/services/api/metadata.service';
 import { ProfilesService } from '../../../core/services/api/profiles.service';
 import { RequestsService, type FliksRequestRow } from '../../../core/services/api/requests.service';
+import { followsByDefault } from '../../../shared/components/add-dialog/add-plan';
 import { RequestEditFlow } from '../request-flows';
 import { RequestEditModalComponent } from '../request-edit-modal/request-edit-modal.component';
 
@@ -19,6 +21,7 @@ export class RequestApproveDialogComponent {
   private readonly requests = inject(RequestsService);
   private readonly profilesApi = inject(ProfilesService);
   private readonly librariesApi = inject(LibrariesApiService);
+  private readonly metadata = inject(MetadataService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly translate = inject(TranslateService);
 
@@ -45,7 +48,20 @@ export class RequestApproveDialogComponent {
     return new Promise((resolve) => {
       this.settle = resolve;
       this.edit.open(row, 'approve');
+      void this.presetFollow(row);
     });
+  }
+
+  /** Shows what the approval would apply when the request left "follow new seasons" unset. */
+  private async presetFollow(row: FliksRequestRow): Promise<void> {
+    if (!kindOf(row.mediaType).hasSeasons || row.followsNewSeasons || row.monitorNewSeasons != null) return;
+    const asked = row.seasons ?? [];
+    let follow = !asked.length;
+    if (asked.length && row.provider && row.externalId) {
+      const stubs = await this.metadata.getSeasonStubs(row.provider, row.externalId).catch(() => null);
+      follow = !!stubs && followsByDefault(asked, stubs.map((s) => s.seasonNumber));
+    }
+    if (this.edit.row() === row) this.edit.monitorNewSeasons.set(follow);
   }
 
   private confirmDelete(row: FliksRequestRow): Promise<boolean> {

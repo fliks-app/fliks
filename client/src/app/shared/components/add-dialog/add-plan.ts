@@ -110,4 +110,9 @@ export function askNothing(req: AddRequest, c: Choices): boolean {
   return false;
 }
 
+/** The server's rule for an unset choice: later seasons are followed for the whole title or a scope holding the latest season. */
+export function followsByDefault(asked: number[], known: number[]): boolean {
+  return !asked.length || !known.length || asked.includes(Math.max(...known));
+}
+
 export { defaultFolderId };
