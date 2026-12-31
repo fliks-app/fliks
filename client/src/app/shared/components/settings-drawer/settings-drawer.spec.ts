@@ -57,6 +57,11 @@ describe('SettingsDrawerComponent', () => {
     expect(currentTab(fixture)).toBe('/admin/settings');
   });
 
+  it('leaves the tabs out of a section too', async () => {
+    const fixture = await open('/admin/settings/section/core-system');
+    expect(hrefs(fixture, '[data-settings-list]')).toEqual(['/admin/settings/logs']);
+  });
+
   it('shows every search result', async () => {
     const fixture = await open('/admin/settings', { searching: true });
     expect(hrefs(fixture, '[data-settings-list]')).toHaveLength(4);

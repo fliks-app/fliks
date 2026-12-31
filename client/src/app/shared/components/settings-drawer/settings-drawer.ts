@@ -102,12 +102,13 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   protected readonly onList = computed(() => !this.pinned() && this.atList());
 
   protected readonly groups = computed<readonly SettingsGroup[]>(() => {
-    const open = this.section();
-    if (open) return [{ id: open.id, rows: open.items }];
-    if (this.searching()) return this.sections().map((s) => ({ id: s.id, label: s.label, rows: s.items }));
     const tabbed = new Set(this.tabs().map((t) => t.route));
+    const untabbed = (s: SettingsNavSection) => s.items.filter((i) => !tabbed.has(i.route));
+    const open = this.section();
+    if (open) return [{ id: open.id, rows: untabbed(open) }];
+    if (this.searching()) return this.sections().map((s) => ({ id: s.id, label: s.label, rows: s.items }));
     const rows = this.sections().flatMap((s): SettingsRow[] => {
-      const items = s.items.filter((i) => !tabbed.has(i.route));
+      const items = untabbed(s);
       if (!s.label) return items;
       if (items.length === 1) return [{ ...items[0], icon: items[0].icon ?? s.icon }];
       return items.length ? [{ id: s.id, route: this.sectionRoute(s), labelKey: s.label, icon: s.icon, items }] : [];
