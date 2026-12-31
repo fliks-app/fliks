@@ -1,4 +1,10 @@
 <div class="flex flex-col gap-4">
+  <!-- One tab for both below `lg`, where the sidebar gives way to the dock. -->
+  <nav class="join lg:hidden">
+    <a routerLink="/admin/streams" [state]="{ rootEntry: true }" class="btn btn-sm join-item flex-1 btn-active" aria-current="page">{{ 'admin.videos_now' | translate }}</a>
+    <a routerLink="/admin/playback-quality" class="btn btn-sm join-item flex-1">{{ 'admin.videos_quality' | translate }}</a>
+  </nav>
+
   <div>
     <h1 class="text-2xl font-bold">{{ 'system.tab_streams' | translate }}</h1>
     <p class="text-sm text-base-content/60 mt-1">{{ 'system.streams_subtitle' | translate }}</p>

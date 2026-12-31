@@ -192,7 +192,7 @@ export class DownloadsComponent {
   }
 
   protected openMenu(anchor: HTMLElement, trip: PrepareTripModalComponent): void {
-    const actions: CardAction[] = [{ labelKey: 'app_settings.nav.storage', icon: 'settings', route: '/app-settings/storage', run: () => {} }];
+    const actions: CardAction[] = [{ labelKey: 'app_settings.nav.downloads', icon: 'settings', route: '/settings/downloads', run: () => {} }];
     if (this.items().length && !this.selectMode()) {
       actions.unshift({ labelKey: 'downloads.select', icon: 'list-checks', run: () => this.toggleSelectMode() });
     }

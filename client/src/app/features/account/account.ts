@@ -14,7 +14,12 @@ import { TvService } from '../../core/services/tv.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseDeviceLabel } from '../../core/utils/format-device-label';
 import { isPasskeyCancel } from '../../core/utils/webauthn';
+import { CollapseComponent } from '../../shared/components/collapse/collapse';
+import { CollapsibleSectionComponent } from '../../shared/components/collapsible-section/collapsible-section';
 import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
+import { ModalComponent } from '../../shared/components/modal';
+import { ModalFooterComponent } from '../../shared/components/modal-footer';
+import { ModalHeaderComponent } from '../../shared/components/modal-header';
 import { icons } from '../../shared/icons';
 
 /** The server's translation key for a sensitive change that needs a fresh sign-in. */
@@ -22,7 +27,18 @@ const RECENT_SIGN_IN = 'account.recent_sign_in_required';
 
 @Component({
   selector: 'app-account',
-  imports: [DatePipe, DropdownMenuComponent, FormsModule, LucideDynamicIcon, TranslatePipe],
+  imports: [
+    CollapseComponent,
+    CollapsibleSectionComponent,
+    DatePipe,
+    DropdownMenuComponent,
+    FormsModule,
+    LucideDynamicIcon,
+    ModalComponent,
+    ModalFooterComponent,
+    ModalHeaderComponent,
+    TranslatePipe,
+  ],
   templateUrl: './account.html',
 })
 export class AccountComponent implements OnInit {
@@ -38,6 +54,7 @@ export class AccountComponent implements OnInit {
 
   protected readonly icons = icons;
   readonly saving = signal(false);
+  readonly editingPassword = signal(false);
   readonly formCurrentPassword = signal('');
   readonly linkPassword = signal('');
   readonly formPassword = signal('');
@@ -67,6 +84,8 @@ export class AccountComponent implements OnInit {
   readonly renaming = signal<{ id: Passkey['id']; name: string } | null>(null);
   readonly addingPasskey = signal(false);
   readonly passkeyPassword = signal('');
+  /** Adding one asks for the password first, on an account that has one. */
+  readonly confirmingPasskey = signal(false);
   readonly passkeyMode = this.auth.passkeyMode;
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly focusRename = effect(() => this.renameInput()?.nativeElement.focus());
@@ -116,7 +135,7 @@ export class AccountComponent implements OnInit {
       this.toast.info(message, 8000, {
         label: this.translate.instant('account.sign_in_again'),
         run: () => {
-          this.auth.returnAfterSignIn('/account/password');
+          this.auth.returnAfterSignIn('/settings/security');
           void this.auth.logout({ keepDownloads: true });
         },
       });
@@ -125,11 +144,16 @@ export class AccountComponent implements OnInit {
     }
   }
 
+  closePasskeyForm() {
+    this.passkeyPassword.set('');
+    this.confirmingPasskey.set(false);
+  }
+
   async addPasskey() {
     this.addingPasskey.set(true);
     try {
       if (await this.auth.passkeyRegister(this.passkeyPassword())) {
-        this.passkeyPassword.set('');
+        this.closePasskeyForm();
         this.toast.success(this.translate.instant('passkey.added'));
         await this.loadPasskeys();
       }
@@ -187,6 +211,14 @@ export class AccountComponent implements OnInit {
     }
   }
 
+  /** Nothing typed survives a close. */
+  togglePasswordForm() {
+    this.formCurrentPassword.set('');
+    this.formPassword.set('');
+    this.formPasswordConfirm.set('');
+    this.editingPassword.update((open) => !open);
+  }
+
   async save() {
     const user = this.auth.user();
     if (!user || !this.formPassword() || this.mismatch()) return;
@@ -198,9 +230,7 @@ export class AccountComponent implements OnInit {
         { password: this.formPassword(), currentPassword: this.formCurrentPassword() || undefined },
         { skipErrorToast: true },
       );
-      this.formCurrentPassword.set('');
-      this.formPassword.set('');
-      this.formPasswordConfirm.set('');
+      this.togglePasswordForm();
       this.toast.success(this.translate.instant('account.save_success'));
       void this.loadSessions();
       void this.loadIdentities();

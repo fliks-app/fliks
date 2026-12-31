@@ -5,6 +5,9 @@ import { Capacitor } from '@capacitor/core';
 import { DeviceService } from './device.service';
 import { isRootEntryRoute } from '../../shared/utils/view-transition';
 
+/** The phone dock: daisyUI's 4rem plus the bottom safe area it pads itself with. */
+export const DOCK_HEIGHT = 'calc(4rem + env(safe-area-inset-bottom, 0px))';
+
 export type RailMode = 'none' | 'drawer' | 'collapsed' | 'expanded';
 
 /** The chrome a hero page asks of the bars: transparent phone navbar, white icons, its own centre. */
@@ -97,7 +100,7 @@ export class NavbarService {
   /** True while the viewport matches Tailwind's `md` breakpoint (≥768px). */
   private readonly isMediumScreen = signal(false);
   /** True while the viewport matches Tailwind's `lg` breakpoint (≥1024px). */
-  private readonly isLargeScreen = signal(false);
+  readonly isLargeScreen = signal(false);
   private readonly isLandscape = signal(false);
 
 
@@ -199,24 +202,20 @@ export class NavbarService {
   /** Whether the navigation in flight is a return (goBack, browser or gesture back), held until the next one. */
   readonly navigatedBack = signal(false);
 
-  /** Backstop for a return that never started its NavigationStart, which normally closes `backNavPending`; runs on rejection too. */
+  /** Backstop for a return that never started or ended its navigation, which normally closes these; runs on rejection too. */
   private releaseBackNav(): void {
-    setTimeout(() => (this.backNavPending = false), 0);
+    setTimeout(() => {
+      this.backNavPending = false;
+      this.isPoppingBack = false;
+    }, 0);
   }
 
   goBack(fallback?: readonly (string | number)[]): void {
     const prev = this.history.pop();
-    if (prev) {
-      this.isPoppingBack = true;
-      this.backNavPending = true;
-      void this.router
-        .navigateByUrl(prev)
-        .then(() => this.releaseBackNav(), () => this.releaseBackNav());
-      return;
-    }
-    if (!this.isNative && window.history.length > 1) {
-      this.isPoppingBack = true;
-      this.backNavPending = true;
+    const browserHistory = !prev && !this.isNative && window.history.length > 1;
+    this.isPoppingBack = true;
+    this.backNavPending = true;
+    if (browserHistory) {
       const sub = this.router.events.subscribe((e) => {
         if (e instanceof NavigationEnd) {
           sub.unsubscribe();
@@ -226,11 +225,10 @@ export class NavbarService {
       window.history.back();
       return;
     }
-    if (fallback?.length) {
-      this.router.navigate([...fallback]);
-    } else {
-      this.router.navigate(['/']);
-    }
+    // The fallback is a return too: recorded as a push, the next back would lead to the page just left, and so on.
+    void this.router
+      .navigateByUrl(prev ?? this.router.createUrlTree(fallback?.length ? [...fallback] : ['/']))
+      .then(() => this.releaseBackNav(), () => this.releaseBackNav());
   }
 
   /** True when the top mobile navbar is rendered: wherever the rail is not a permanent column. */
@@ -282,7 +280,9 @@ export class NavbarService {
     if (!host || typeof IntersectionObserver === 'undefined') return;
     const observe = (picture: Element) => {
       const bar = document.querySelector<HTMLElement>('nav.navbar')?.offsetHeight ?? 0;
-      const io = new IntersectionObserver(([e]) => {
+      const io = new IntersectionObserver((entries) => {
+        // A batch holds every crossing since the last one, oldest first.
+        const e = entries[entries.length - 1];
         // The page drew a new picture (another episode): follow that one.
         if (!e.target.isConnected) return this.watchHero(host);
         this.heroUnderBar.set(e.isIntersecting);

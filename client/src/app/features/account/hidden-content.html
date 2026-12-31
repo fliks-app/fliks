@@ -1,0 +1,54 @@
+<div class="max-w-2xl flex flex-col gap-4">
+  <h1 class="text-2xl font-bold">{{ 'app_settings.nav.hidden' | translate }}</h1>
+
+  <div class="card bg-panel border border-panel-edge">
+    <div class="card-body gap-4">
+      <h2 class="card-title text-base">{{ 'spoilers.title' | translate }}</h2>
+      <app-toggle-field
+        [value]="hideSpoilers()"
+        (valueChange)="onHideSpoilersChange($event)"
+        [label]="'spoilers.hide' | translate"
+        [hint]="'spoilers.hide_hint' | translate"
+      />
+
+      @if (hideSpoilers()) {
+        <app-toggle-field
+          [value]="hideStills()"
+          (valueChange)="onHideStillsChange($event)"
+          [label]="'spoilers.hide_stills' | translate"
+        />
+        <app-toggle-field
+          [value]="hideOverviews()"
+          (valueChange)="onHideOverviewsChange($event)"
+          [label]="'spoilers.hide_overviews' | translate"
+        />
+        <app-toggle-field
+          [value]="hideTitles()"
+          (valueChange)="onHideTitlesChange($event)"
+          [label]="'spoilers.hide_titles' | translate"
+        />
+      }
+    </div>
+  </div>
+
+  <div class="card bg-panel border border-panel-edge">
+    <div class="card-body flex-row flex-wrap items-center gap-4">
+      <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+        <h2 class="card-title text-base">{{ 'account_settings.recommendations.title' | translate }}</h2>
+        @if (dismissed(); as count) {
+          <span class="text-sm text-base-content/60">{{ 'account_settings.recommendations.count' | translatePlural: count }}</span>
+        } @else {
+          <span class="text-sm text-base-content/60">{{ 'account_settings.recommendations.none' | translate }}</span>
+        }
+      </div>
+      @if (dismissed()) {
+        <button type="button" class="btn btn-sm" (click)="resetDismissed()" [disabled]="resetting()">
+          @if (resetting()) {
+            <span class="loading loading-spinner loading-xs"></span>
+          }
+          {{ 'account_settings.recommendations.reset' | translate }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

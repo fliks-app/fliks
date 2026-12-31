@@ -1,9 +1,4 @@
-<div class="max-w-2xl flex flex-col gap-6">
-  <div>
-    <h1 class="text-xl font-bold mb-1">{{ 'device_tokens.title' | translate }}</h1>
-    <p class="text-sm text-base-content/60">{{ 'device_tokens.intro' | translate }}</p>
-  </div>
-
+<div class="flex flex-col gap-4 empty:hidden">
   @if (issued(); as t) {
     <div class="alert alert-warning items-start">
       <div class="flex-1 min-w-0 flex flex-col gap-2">
@@ -77,10 +72,26 @@
     </div>
   }
 
-  <div class="card bg-panel border border-panel-edge">
-    <div class="card-body gap-4">
-      <h2 class="card-title text-base">{{ 'device_tokens.add' | translate }}</h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+  @if (kind(); as k) {
+    <form data-add-form class="card bg-panel border border-panel-edge" (submit)="$event.preventDefault(); create()">
+      <div class="card-body gap-4">
+        <h2 class="card-title text-base">{{ 'device_tokens.kind_' + k | translate }}</h2>
+        @if (k === 'abs') {
+          <p class="text-sm text-base-content/60">{{ 'device_tokens.abs_intro' | translate }}</p>
+          <div class="flex gap-2 items-center">
+            <input
+              class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+              readonly
+              [value]="absServer()"
+              [attr.aria-label]="'device_tokens.abs_server' | translate"
+            />
+            @if (canCopy) {
+              <button type="button" class="btn btn-sm shrink-0" (click)="copy(absServer())">
+                {{ 'device_tokens.copy' | translate }}
+              </button>
+            }
+          </div>
+        }
         <app-input-field
           [value]="name()"
           (valueChange)="name.set($event)"
@@ -88,99 +99,51 @@
           [placeholder]="'device_tokens.name_placeholder' | translate"
           size="sm"
         />
-        <app-select-field
-          [value]="kind()"
-          (valueChange)="kind.set($event)"
-          [label]="'device_tokens.kind' | translate"
-          size="sm"
-        >
-          @for (k of kinds(); track k) {
-            <option [value]="k">{{ 'device_tokens.kind_' + k | translate }}</option>
-          }
-        </app-select-field>
-      </div>
-      <div class="card-actions justify-end">
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          [disabled]="busy() || !name().trim()"
-          (click)="create()"
-        >
-          @if (busy()) {
-            <span class="loading loading-spinner loading-xs"></span>
-          }
-          {{ 'device_tokens.create' | translate }}
-        </button>
-      </div>
-    </div>
-  </div>
-
-  @if (absSupported()) {
-    <div class="card bg-panel border border-panel-edge">
-      <div class="card-body gap-3">
-        <h2 class="card-title text-base">{{ 'device_tokens.abs_title' | translate }}</h2>
-        <p class="text-sm text-base-content/60">{{ 'device_tokens.abs_intro' | translate }}</p>
-        <div class="flex gap-2 items-center">
-          <input
-            class="input input-bordered input-sm flex-1 min-w-0 font-mono"
-            readonly
-            [value]="absServer()"
-            [attr.aria-label]="'device_tokens.abs_server' | translate"
-          />
-          @if (canCopy) {
-            <button type="button" class="btn btn-sm shrink-0" (click)="copy(absServer())">
-              {{ 'device_tokens.copy' | translate }}
-            </button>
-          }
-        </div>
-        <div class="card-actions">
-          <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="createAbsPassword()">
-            {{ 'device_tokens.abs_create' | translate }}
+        <div class="card-actions justify-end">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="kind.set(null)">{{ 'common.cancel' | translate }}</button>
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy() || !name().trim()">
+            @if (busy()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            }
+            {{ (k === 'abs' ? 'device_tokens.abs_create' : 'device_tokens.create') | translate }}
           </button>
         </div>
       </div>
-    </div>
+    </form>
   }
 
   @if (devices().length) {
-    <div class="overflow-x-auto scroll-ring-safe">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>{{ 'device_tokens.col_name' | translate }}</th>
-            <th>{{ 'device_tokens.col_kind' | translate }}</th>
-            <th>{{ 'device_tokens.col_last_used' | translate }}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (d of devices(); track d.id) {
-            <tr>
-              <td class="truncate max-w-48">{{ d.name | translate }}</td>
-              <td class="text-base-content/60">
-                {{ 'device_tokens.kind_' + d.kind | translate }}
-              </td>
-              <td class="whitespace-nowrap text-base-content/60">
-                @if (d.lastUsedAt) {
-                  {{ d.lastUsedAt | date: 'short' }}
-                } @else {
-                  {{ 'device_tokens.never_used' | translate }}
-                }
-              </td>
-              <td class="text-right whitespace-nowrap">
-                <button type="button" class="btn btn-ghost btn-sm" (click)="renew(d)">
-                  {{ 'device_tokens.renew' | translate }}
-                </button>
-                <button type="button" class="btn btn-ghost btn-sm text-error" (click)="revoke(d)">
-                  {{ 'device_tokens.revoke' | translate }}
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  } @else {
+    <ul class="divide-y divide-panel-line rounded-box border border-panel-edge bg-panel">
+      @for (d of devices(); track d.id) {
+        <li class="flex items-center gap-3 px-4 py-3">
+          <div class="flex-1 min-w-0">
+            <p class="truncate font-medium">{{ d.name | translate }}</p>
+            <p class="text-sm text-base-content/60">
+              {{ 'device_tokens.kind_' + d.kind | translate }} ·
+              @if (d.lastUsedAt) {
+                {{ 'device_tokens.last_used' | translate: { date: (d.lastUsedAt | date: 'short') } }}
+              } @else {
+                {{ 'device_tokens.never_used' | translate }}
+              }
+            </p>
+          </div>
+          <app-dropdown-menu [heading]="d.name | translate">
+            <button trigger type="button" class="btn btn-ghost btn-sm btn-circle" [attr.aria-label]="'common.actions' | translate">
+              <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
+            </button>
+            <button type="button" class="dropdown-item" (click)="renew(d)">
+              <svg [lucideIcon]="icons.RefreshCw" class="h-4 w-4"></svg>
+              {{ 'device_tokens.renew' | translate }}
+            </button>
+            <button type="button" class="dropdown-item text-error" (click)="revoke(d)">
+              <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+              {{ 'device_tokens.revoke' | translate }}
+            </button>
+          </app-dropdown-menu>
+        </li>
+      }
+    </ul>
+  } @else if (loaded() && !kind()) {
     <p class="text-base-content/60">{{ 'device_tokens.empty' | translate }}</p>
   }
 </div>

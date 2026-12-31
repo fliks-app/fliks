@@ -4,7 +4,9 @@ import { DatePipe } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InputFieldComponent } from '../../shared/components/forms/input-field/input-field';
 import { MultiSelectComponent, MultiSelectOption } from '../../shared/components/forms/multi-select/multi-select';
-import { SelectFieldComponent } from '../../shared/components/forms/select-field/select-field';
+import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { icons } from '../../shared/icons';
 import {
   BookSend,
   EmailDevice,
@@ -22,10 +24,12 @@ const DEFAULT_FORMATS = ['epub', 'pdf'];
 /** E-reader addresses a book can be mailed to, and the latest mailings. */
 @Component({
   selector: 'app-account-email-devices',
-  imports: [ErrorBadgeComponent, DatePipe, TranslatePipe, InputFieldComponent, SelectFieldComponent, MultiSelectComponent],
+  imports: [ErrorBadgeComponent, DatePipe, TranslatePipe, InputFieldComponent, DropdownMenuComponent, LucideDynamicIcon, MultiSelectComponent],
   templateUrl: './email-devices.html',
 })
 export class AccountEmailDevicesComponent implements OnInit {
+  protected readonly icons = icons;
+
   private readonly auth = inject(AuthService);
   private readonly api = inject(EmailDevicesApiService);
   private readonly confirmation = inject(ConfirmationService);
@@ -41,7 +45,8 @@ export class AccountEmailDevicesComponent implements OnInit {
   readonly devices = signal<EmailDevice[]>([]);
   readonly sends = signal<BookSend[]>([]);
   readonly name = signal('');
-  readonly kind = signal<EmailDeviceKind>('kindle');
+  /** The kind being added or edited, which opens the form. */
+  readonly kind = signal<EmailDeviceKind | null>(null);
   readonly address = signal('');
   readonly formats = signal<string[]>([...DEFAULT_FORMATS]);
   readonly formatOptions: MultiSelectOption<string>[] = FORMATS.map((f) => ({ value: f, label: f.toUpperCase() }));
@@ -76,7 +81,7 @@ export class AccountEmailDevicesComponent implements OnInit {
   cancelEdit(): void {
     this.editing.set(null);
     this.name.set('');
-    this.kind.set('kindle');
+    this.kind.set(null);
     this.address.set('');
     this.formats.set([...DEFAULT_FORMATS]);
   }
@@ -85,8 +90,9 @@ export class AccountEmailDevicesComponent implements OnInit {
     const name = this.name().trim();
     const address = this.address().trim();
     const formats = this.formats();
-    if (!name || !address || !formats.length || this.busy()) return;
-    const body = { name, kind: this.kind(), address, formats };
+    const kind = this.kind();
+    if (!kind || !name || !address || !formats.length || this.busy()) return;
+    const body = { name, kind, address, formats };
     const id = this.editing();
     this.busy.set(true);
     try {

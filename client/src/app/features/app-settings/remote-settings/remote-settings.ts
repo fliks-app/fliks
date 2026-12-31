@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../../../core/services/auth.service';
 import { CastSettingsService } from '../../../core/services/cast-settings.service';
@@ -16,6 +17,7 @@ import {
   RemoteGrantsApiService,
 } from '../../../core/services/api/remote-grants-api.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { CollapsibleSectionComponent } from '../../../shared/components/collapsible-section/collapsible-section';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
 import { TvService } from '../../../core/services/tv.service';
 import { getDeviceName, getOrCreateDeviceId } from '../../../core/utils/device-info';
@@ -24,7 +26,7 @@ import { formatTime } from '../../../core/utils/player.utils';
 /** Which accounts may control this device and vice versa; consent is a code read off the granting device's screen, so being in front of it is the proof. */
 @Component({
   selector: 'app-remote-settings',
-  imports: [DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
+  imports: [CollapsibleSectionComponent, DatePipe, FormsModule, TranslatePipe, ToggleFieldComponent],
   templateUrl: './remote-settings.html',
 })
 export class RemoteSettingsPageComponent implements OnInit, OnDestroy {
@@ -36,6 +38,9 @@ export class RemoteSettingsPageComponent implements OnInit, OnDestroy {
   /** A television is a screen someone drives, never the thing driving: the
    *  controller half is hidden there, as the device picker already is. */
   protected readonly isTv = inject(TvService).isTv;
+
+  /** Sent here by the device picker to type a code. */
+  protected readonly adding = inject(ActivatedRoute).snapshot.fragment === 'add-device';
 
   readonly issuedGrants = signal<RemoteGrant[]>([]);
   readonly heldGrants = signal<RemoteGrant[]>([]);

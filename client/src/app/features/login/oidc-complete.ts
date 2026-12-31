@@ -33,7 +33,7 @@ export class OidcCompleteComponent implements OnInit {
     const toAccount = (p: typeof res.pending) => !!p && (p.link || p.kind === 'passkey-register');
     if (res.ok) {
       if (res.pending.kind === 'passkey-register') this.toast.success(this.translate.instant('passkey.added'));
-      await this.router.navigate([toAccount(res.pending) ? '/account/password' : this.auth.takeSignInReturn()], { replaceUrl: true });
+      await this.router.navigate([toAccount(res.pending) ? '/settings/security' : this.auth.takeSignInReturn()], { replaceUrl: true });
       return;
     }
     // Back from the app to the provider's page and on to a spent state: the sign-in already worked.
@@ -43,7 +43,7 @@ export class OidcCompleteComponent implements OnInit {
     }
     if (toAccount(res.pending)) {
       this.toast.error(oidcErrorText(this.translate, res.kind));
-      await this.router.navigate(['/account/password'], { replaceUrl: true });
+      await this.router.navigate(['/settings/security'], { replaceUrl: true });
       return;
     }
     await this.router.navigate(['/login'], {

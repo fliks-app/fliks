@@ -1,5 +1,6 @@
-<app-settings-drawer [title]="'admin.title' | translate" [icon]="icons.Shield" [sections]="sections()">
-  <label drawerFilter class="input input-bordered input-sm flex items-center gap-2 w-full flex-none">
+<app-settings-drawer [title]="'admin.title' | translate" [icon]="icons.Shield" [sections]="sections()"
+                     list="/admin/settings" [tabs]="tabs()" [folded]="!filter().trim()">
+  <label drawerFilter class="input input-bordered flex max-lg:h-12 max-lg:rounded-full max-lg:shadow-lg lg:input-sm items-center gap-2 w-full flex-none">
     <svg [lucideIcon]="icons.Search" class="h-4 w-4 text-base-content/50"></svg>
     <input
       data-no-focus-ring

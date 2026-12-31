@@ -9,7 +9,7 @@ struct SubtitleSettingsView: View {
     var body: some View {
         @Bindable var settings = settings
         VStack(alignment: .leading, spacing: 0) {
-            Text(tr("app_settings.nav.subtitles"))
+            Text(tr("playback_settings.tab.subtitles"))
                 .font(.title.bold())
                 .padding(.horizontal, 60)
                 .padding(.top, 48)

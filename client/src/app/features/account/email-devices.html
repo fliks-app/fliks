@@ -1,22 +1,26 @@
-<div class="max-w-2xl flex flex-col gap-6">
-  <div>
-    <h1 class="text-xl font-bold mb-1">{{ 'email_devices.title' | translate }}</h1>
-    <p class="text-sm text-base-content/60">{{ 'email_devices.intro' | translate }}</p>
-  </div>
-
-  @if (!enabled()) {
-    <div class="alert alert-warning">{{ 'email_devices.not_configured' | translate }}</div>
+<div class="flex flex-col gap-4 empty:hidden">
+  @if (devices().length || kind()) {
+    <h2 class="text-lg font-semibold">{{ 'email_devices.title' | translate }}</h2>
+    @if (!enabled()) {
+      <div class="alert alert-warning">{{ 'email_devices.not_configured' | translate }}</div>
+    } @else if (!canSend()) {
+      <div class="alert alert-info">{{ 'email_devices.no_permission' | translate }}</div>
+    }
   }
 
-  @if (!canSend()) {
-    <div class="alert alert-info">{{ 'email_devices.no_permission' | translate }}</div>
-  } @else {
-  <div class="card bg-panel border border-panel-edge">
+  @if (kind(); as k) {
+  <div data-add-form class="card bg-panel border border-panel-edge">
     <div class="card-body gap-4">
       <h2 class="card-title text-base">
-        {{ (editing() === null ? 'email_devices.add' : 'email_devices.edit_title') | translate }}
+        @if (editing() === null) {
+          {{ 'services.mail_kind' | translate: { kind: ('email_devices.kind_' + k | translate) } }}
+        } @else {
+          {{ 'email_devices.edit_title' | translate }}
+        }
       </h2>
-      <p class="text-sm text-base-content/60">{{ 'email_devices.amazon_hint' | translate }}</p>
+      @if (k === 'kindle') {
+        <p class="text-sm text-base-content/60">{{ 'email_devices.amazon_hint' | translate }}</p>
+      }
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <app-input-field
           [value]="name()"
@@ -25,18 +29,7 @@
           [placeholder]="'email_devices.name_placeholder' | translate"
           size="sm"
         />
-        <app-select-field
-          [value]="kind()"
-          (valueChange)="kind.set($event)"
-          [label]="'email_devices.kind' | translate"
-          size="sm"
-        >
-          @for (k of kinds; track k) {
-            <option [value]="k">{{ 'email_devices.kind_' + k | translate }}</option>
-          }
-        </app-select-field>
         <app-input-field
-          class="sm:col-span-2"
           [value]="address()"
           (valueChange)="address.set($event)"
           [label]="'email_devices.address' | translate"
@@ -50,11 +43,9 @@
         </div>
       </div>
       <div class="card-actions justify-end">
-        @if (editing() !== null) {
-          <button type="button" class="btn btn-ghost btn-sm" (click)="cancelEdit()">
-            {{ 'email_devices.cancel' | translate }}
-          </button>
-        }
+        <button type="button" class="btn btn-ghost btn-sm" (click)="cancelEdit()">
+          {{ 'email_devices.cancel' | translate }}
+        </button>
         <button
           type="button"
           class="btn btn-primary btn-sm"
@@ -72,44 +63,36 @@
   }
 
   @if (devices().length) {
-    <div class="overflow-x-auto scroll-ring-safe">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>{{ 'email_devices.col_name' | translate }}</th>
-            <th>{{ 'email_devices.col_address' | translate }}</th>
-            <th>{{ 'email_devices.col_formats' | translate }}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (d of devices(); track d.id) {
-            <tr>
-              <td class="truncate max-w-48">{{ d.name }}</td>
-              <td class="truncate max-w-56 text-base-content/60">{{ d.address }}</td>
-              <td class="uppercase text-base-content/60">{{ d.formats.join(', ') }}</td>
-              <td class="text-right whitespace-nowrap">
-                @if (canSend()) {
-                  <button type="button" class="btn btn-ghost btn-sm" (click)="edit(d)">
-                    {{ 'email_devices.edit' | translate }}
-                  </button>
-                }
-                <button type="button" class="btn btn-ghost btn-sm text-error" (click)="remove(d)">
-                  {{ 'email_devices.remove' | translate }}
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  } @else {
-    <p class="text-base-content/60">{{ 'email_devices.empty' | translate }}</p>
+    <ul class="divide-y divide-panel-line rounded-box border border-panel-edge bg-panel">
+      @for (d of devices(); track d.id) {
+        <li class="flex items-center gap-3 px-4 py-3">
+          <div class="flex-1 min-w-0">
+            <p class="truncate font-medium">{{ d.name }}</p>
+            <p class="truncate text-sm text-base-content/60">{{ d.address }} · <span class="uppercase">{{ d.formats.join(', ') }}</span></p>
+          </div>
+          <app-dropdown-menu [heading]="d.name">
+            <button trigger type="button" class="btn btn-ghost btn-sm btn-circle" [attr.aria-label]="'common.actions' | translate">
+              <svg [lucideIcon]="icons.EllipsisVertical" class="h-5 w-5"></svg>
+            </button>
+            @if (canSend()) {
+              <button type="button" class="dropdown-item" (click)="edit(d)">
+                <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
+                {{ 'email_devices.edit' | translate }}
+              </button>
+            }
+            <button type="button" class="dropdown-item text-error" (click)="remove(d)">
+              <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+              {{ 'email_devices.remove' | translate }}
+            </button>
+          </app-dropdown-menu>
+        </li>
+      }
+    </ul>
   }
 
   @if (sends().length) {
     <div class="flex flex-col gap-2">
-      <h2 class="font-semibold">{{ 'email_devices.recent' | translate }}</h2>
+      <h3 class="font-semibold">{{ 'email_devices.recent' | translate }}</h3>
       <ul class="flex flex-col gap-1 text-sm">
         @for (s of sends(); track s.id) {
           <li class="flex gap-2 items-center">

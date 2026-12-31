@@ -115,7 +115,7 @@ export class ProfileComponent {
   }
 
   editPrivacy(): void {
-    void this.router.navigate(['/account/privacy']);
+    void this.router.navigate(['/settings/privacy']);
   }
 
   /** A file was picked from the hidden input — validate and open the cropper. */

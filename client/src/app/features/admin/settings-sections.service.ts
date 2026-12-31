@@ -19,6 +19,7 @@ export interface ResolvedSettingsSection {
   id: string;
   /** An i18n key for core sections, a plugin's manifest name (else id) otherwise; `translate` falls back to the literal string. */
   label: string;
+  icon?: string;
   items: ResolvedSettingsItem[];
 }
 
@@ -48,6 +49,7 @@ export class SettingsSectionsService {
     const core = CORE_SETTINGS_SECTIONS.map((s) => ({
       id: `core:${s.labelKey}`,
       label: s.labelKey,
+      icon: s.icon,
       items: this.resolveItems(s.items, ctx),
     }));
 
@@ -58,6 +60,7 @@ export class SettingsSectionsService {
       .map((e) => ({
         id: `plugin:${e.pluginId}`,
         label: e.name ?? e.pluginId,
+        icon: 'layout-grid',
         items: this.resolveItems(
           sortByWeightThenId((e.contributions ?? []).filter((c) => c.slot === 'settings.page')),
           ctx,

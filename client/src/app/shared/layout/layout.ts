@@ -30,7 +30,7 @@ import { ServerConfigService } from '../../core/services/server-config.service';
 import { SseEvent, SseService, requestActivity } from '../../core/services/sse.service';
 import { ToastService } from '../../core/services/toast.service';
 import { RemoteService } from '../../core/services/remote.service';
-import { NavbarService } from '../../core/services/navbar.service';
+import { DOCK_HEIGHT, NavbarService } from '../../core/services/navbar.service';
 import { TvService } from '../../core/services/tv.service';
 import { DeviceService } from '../../core/services/device.service';
 import { SeasonalOverlayComponent } from '../seasonal/seasonal-overlay';
@@ -222,8 +222,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   );
   /** Published as a CSS var so content still scrolls under the fixed navbar. */
   readonly chromeTop = computed(() => `calc(${this.navbarSpacerHeight()} + ${this.contentGapTop()})`);
-  /** The native phone dock is daisyUI's 4rem plus the bottom safe area it pads itself with. */
-  readonly dockHeight = computed(() => (this.dockShown() ? 'calc(4rem + env(safe-area-inset-bottom, 0px))' : '0px'));
+  readonly dockHeight = computed(() => (this.dockShown() ? DOCK_HEIGHT : '0px'));
   /** Without the dock nothing else clears the bottom system bar (a tablet's gesture pill, a foldable's taskbar). */
   readonly chromeBottom = computed(() => `calc(${this.dockShown() ? this.dockHeight() : 'env(safe-area-inset-bottom, 0px)'} + 1rem)`);
   /** `chromeBottom` plus the cast and audio mini-bars (3.5rem, borders, 0.5rem gap each) while they float over the page. Bars docked in the rail count for nothing. */
@@ -402,7 +401,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.toast.info(
       this.translate.instant('push.device_signed_in.body', { user: event['username'], device: event['deviceName'] }),
       PAIRING_TTL_MS,
-      { label: this.translate.instant('push.action.open'), run: () => void this.router.navigate(['/account']) },
+      { label: this.translate.instant('push.action.open'), run: () => void this.router.navigate(['/settings/security']) },
     );
   }
 

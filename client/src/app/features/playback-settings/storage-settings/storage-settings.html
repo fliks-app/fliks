@@ -1,53 +1,15 @@
-<h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.storage' | translate }}</h1>
+<h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.downloads' | translate }}</h1>
 <div class="card bg-panel border border-panel-edge">
   <div class="card-body gap-5">
-    <!-- Clear API cache -->
-    <div class="flex items-center justify-between">
-      <div>
-        <p class="font-medium">{{ 'storage_settings.clear_cache' | translate }}</p>
-        <p class="text-sm text-base-content/60">{{ 'storage_settings.clear_cache_hint' | translate }}</p>
-      </div>
-      <button class="btn btn-sm btn-outline" [disabled]="clearing()" (click)="clearCache()">
-        @if (clearing()) {
-          <span class="loading loading-spinner loading-xs"></span>
-        }
-        {{ 'storage_settings.clear' | translate }}
-      </button>
-    </div>
-
-    @if (showConcurrency) {
-      <div class="divider my-0"></div>
-
-      <!-- Concurrent downloads -->
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="font-medium">{{ 'storage_settings.max_concurrent' | translate }}</p>
-          <p class="text-sm text-base-content/60">{{ 'storage_settings.max_concurrent_hint' | translate }}</p>
-        </div>
-        <select
-    appTvSelect
-          class="select select-sm select-bordered w-20"
-          [ngModel]="maxConcurrent()"
-          (ngModelChange)="onMaxConcurrentChange($event)"
-        >
-          @for (choice of concurrencyChoices; track choice) {
-            <option [ngValue]="choice">{{ choice }}</option>
-          }
-        </select>
-      </div>
-    }
-
-    <div class="divider my-0"></div>
-
     <!-- Default quality -->
-    <div class="flex items-center justify-between gap-4">
-      <div>
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex-1 min-w-40">
         <p class="font-medium">{{ 'storage_settings.default_quality' | translate }}</p>
         <p class="text-sm text-base-content/60">{{ 'storage_settings.default_quality_hint' | translate }}</p>
       </div>
       <select
         appTvSelect
-        class="select select-sm select-bordered w-32"
+        class="select select-sm select-bordered w-auto max-w-full"
         [ngModel]="defaultQuality()"
         (ngModelChange)="onDefaultQualityChange($event)"
       >
@@ -74,6 +36,28 @@
           [ngModel]="wifiOnly()"
           (ngModelChange)="onWifiOnlyChange($event)"
         />
+      </div>
+    }
+
+    @if (showConcurrency) {
+      <div class="divider my-0"></div>
+
+      <!-- Concurrent downloads -->
+      <div class="flex items-center justify-between gap-4">
+        <div>
+          <p class="font-medium">{{ 'storage_settings.max_concurrent' | translate }}</p>
+          <p class="text-sm text-base-content/60">{{ 'storage_settings.max_concurrent_hint' | translate }}</p>
+        </div>
+        <select
+    appTvSelect
+          class="select select-sm select-bordered shrink-0 w-20"
+          [ngModel]="maxConcurrent()"
+          (ngModelChange)="onMaxConcurrentChange($event)"
+        >
+          @for (choice of concurrencyChoices; track choice) {
+            <option [ngValue]="choice">{{ choice }}</option>
+          }
+        </select>
       </div>
     }
 

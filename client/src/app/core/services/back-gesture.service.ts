@@ -19,8 +19,8 @@ interface BackGesturePlugin {
 
 const BackGesture = registerPlugin<BackGesturePlugin>('BackGesture');
 
-/** Routes the gesture stays out of: the player has its own back, and settings/account/admin shells navigate between their own panels. */
-const UNSWIPEABLE = ['/watch', '/admin', '/account', '/app-settings'];
+/** Shells whose pages are panels beside a pinned sidebar on a wide screen, and a stack over their list below it. */
+const SETTINGS_SHELLS = ['/admin', '/settings'];
 
 /** Above this a frame belongs to the rebuild, which lands them 60-80 ms apart
  *  where a page at rest paces at 8-17 ms. */
@@ -48,7 +48,9 @@ export class BackGestureService {
     const url = this.url();
     const enabled =
       this.navbar.canGoBack() &&
-      !UNSWIPEABLE.some((prefix) => url.startsWith(prefix)) &&
+      // The player has its own back.
+      !url.startsWith('/watch') &&
+      !(this.navbar.isLargeScreen() && SETTINGS_SHELLS.some((prefix) => url.startsWith(prefix))) &&
       !this.dismissStack.hasAny();
     if (!this.available || enabled === this.enabled) return;
     this.enabled = enabled;

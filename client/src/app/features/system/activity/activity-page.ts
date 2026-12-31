@@ -4,9 +4,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { SseService } from '../../../core/services/sse.service';
 import { TasksApiService } from '../../../core/services/api/tasks-api.service';
 import { readStored, writeStored } from '../../../core/utils/local-flag';
+import { armPageSlide } from '../../../shared/utils/page-slide';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import {
@@ -57,8 +59,12 @@ const PAUSE_CHOICES: readonly PauseChoice[] = [
 })
 export class ActivityPageComponent {
   protected readonly icons = icons;
+  protected readonly armPageSlide = armPageSlide;
   protected readonly pauseChoices = PAUSE_CHOICES;
   protected readonly actions = inject(TaskActionsService);
+
+  private readonly versions = inject(ServerVersionService);
+  protected readonly optimizes = computed(() => this.versions.supports(SERVER_SINCE.optimize));
 
   private readonly api = inject(TasksApiService);
   private readonly sse = inject(SseService);

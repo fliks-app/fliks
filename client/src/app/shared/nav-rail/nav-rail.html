@@ -74,7 +74,7 @@
                 }
                 <li role="separator" class="rail-sep"></li>
                 <li>
-                  <a routerLink="/app-settings/home" (click)="plusOpen.set(false)">
+                  <a routerLink="/settings/home" (click)="plusOpen.set(false)">
                     <svg [lucideIcon]="icons.ArrowUpDown" class="h-5 w-5 flex-none"></svg>
                     <span class="truncate">{{ 'nav.edit_library_order' | translate }}</span>
                   </a>
@@ -116,8 +116,8 @@
     }
     <div appTvRow class="rail-user-row">
       <app-user-menu class="rail-user" placement="top-start" [row]="true" [(open)]="userMenuOpen" />
-      <a routerLink="/app-settings" [state]="{ rootEntry: true }" routerLinkActive="rail-item-active" ariaCurrentWhenActive="page"
-         class="rail-item rail-icon-btn" [attr.aria-label]="'nav.app_settings' | translate">
+      <a routerLink="/settings" [state]="{ rootEntry: true }" routerLinkActive="rail-item-active" ariaCurrentWhenActive="page"
+         class="rail-item rail-icon-btn" [attr.aria-label]="'app_settings.title' | translate">
         <svg [lucideIcon]="icons.Settings" class="h-5 w-5"></svg>
       </a>
     </div>

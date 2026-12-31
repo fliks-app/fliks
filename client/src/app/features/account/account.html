@@ -1,5 +1,59 @@
-<div class="flex flex-col gap-6">
-  <h1 class="text-2xl font-bold">{{ 'account_settings.nav.password' | translate }}</h1>
+<div class="flex flex-col gap-4 lg:gap-6">
+  <h1 class="text-2xl font-bold">{{ 'app_settings.nav.security' | translate }}</h1>
+  @if (!passwordHidden()) {
+  <div class="card bg-panel border border-panel-edge">
+    <div class="card-body gap-0">
+      <div class="flex items-center gap-4">
+        <h2 class="card-title text-base flex-1 min-w-0">{{ 'account.sessions.method_password' | translate }}</h2>
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-testid="password-edit"
+          aria-controls="password-form"
+          [class.btn-ghost]="editingPassword()"
+          [attr.aria-expanded]="editingPassword()"
+          [disabled]="saving()"
+          (click)="togglePasswordForm()"
+        >
+          {{ (editingPassword() ? 'common.cancel' : 'common.edit') | translate }}
+        </button>
+      </div>
+
+      <app-collapse [open]="editingPassword()">
+        <form id="password-form" class="flex max-w-sm flex-col gap-1 pt-3" (ngSubmit)="save()">
+          @if (hasPassword()) {
+            <fieldset class="fieldset">
+              <label class="fieldset-label" for="current-password">{{ 'account.current_password' | translate }}</label>
+              <input id="current-password" name="current-password" type="password" class="input input-bordered w-full" autocomplete="current-password" [ngModel]="formCurrentPassword()" (ngModelChange)="formCurrentPassword.set($event)" />
+            </fieldset>
+          }
+          <fieldset class="fieldset">
+            <label class="fieldset-label" for="new-password">{{ 'account.new_password' | translate }}</label>
+            <input id="new-password" name="new-password" type="password" class="input input-bordered w-full" autocomplete="new-password" [ngModel]="formPassword()" (ngModelChange)="formPassword.set($event)" />
+            <p class="text-sm text-base-content/60">{{ 'account.password_hint' | translate }}</p>
+          </fieldset>
+          <fieldset class="fieldset">
+            <label class="fieldset-label" for="confirm-password">{{ 'account.confirm_password' | translate }}</label>
+            <input id="confirm-password" name="confirm-password" type="password" class="input input-bordered w-full" autocomplete="new-password" [ngModel]="formPasswordConfirm()" (ngModelChange)="formPasswordConfirm.set($event)" />
+            @if (mismatch()) {
+              <p class="text-sm text-error">{{ 'account.password_mismatch' | translate }}</p>
+            }
+          </fieldset>
+          <button
+            type="submit"
+            class="btn btn-primary mt-3 w-full sm:w-fit"
+            [disabled]="saving() || !formPassword() || !formPasswordConfirm() || mismatch()"
+          >
+            @if (saving()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            }
+            {{ 'common.save' | translate }}
+          </button>
+        </form>
+      </app-collapse>
+    </div>
+  </div>
+  }
   @if (identities().length || linkable().length || linkBlocked()) {
     <div class="card bg-panel border border-panel-edge" data-testid="account-sso">
       <div class="card-body gap-4">
@@ -108,19 +162,8 @@
           </div>
         }
         @if (passkeyMode()) {
-          @if (hasPassword()) {
-            <label for="account-passkey-password" class="label-text">{{ 'account.sso_link_password' | translate }}</label>
-            <input
-              id="account-passkey-password"
-              type="password"
-              class="input input-bordered input-sm w-full max-w-xs"
-              autocomplete="current-password"
-              [ngModel]="passkeyPassword()"
-              (ngModelChange)="passkeyPassword.set($event)"
-            />
-          }
           <div>
-            <button type="button" class="btn btn-outline btn-sm" data-testid="passkey-add" [disabled]="addingPasskey()" (click)="addPasskey()">
+            <button type="button" class="btn btn-outline btn-sm" data-testid="passkey-add" [disabled]="addingPasskey()" (click)="hasPassword() ? confirmingPasskey.set(true) : addPasskey()">
               {{ 'passkey.add' | translate }}
             </button>
           </div>
@@ -128,109 +171,59 @@
       </div>
     </div>
   }
-  @if (!passwordHidden()) {
   <div class="card bg-panel border border-panel-edge">
-    <div class="card-body gap-4">
-      <h2 class="card-title text-base">{{ 'account.change_password' | translate }}</h2>
-
-      @if (hasPassword()) {
-      <label class="form-control w-full sm:max-w-xs">
-        <span class="label-text">{{ 'account.current_password' | translate }}</span>
-        <input
-          type="password"
-          class="input input-bordered input-sm w-full"
-          autocomplete="current-password"
-          [ngModel]="formCurrentPassword()"
-          (ngModelChange)="formCurrentPassword.set($event)"
-          placeholder="••••••••"
-        />
-      </label>
-      }
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <label class="form-control w-full">
-          <span class="label-text">{{ 'account.new_password' | translate }}</span>
-          <input
-            type="password"
-            class="input input-bordered input-sm w-full"
-            [ngModel]="formPassword()"
-            (ngModelChange)="formPassword.set($event)"
-            placeholder="••••••••"
-          />
-          <div class="label">
-            <span class="label-text-alt text-base-content/60">{{ 'account.password_hint' | translate }}</span>
-          </div>
-        </label>
-
-        <label class="form-control w-full">
-          <span class="label-text">{{ 'account.confirm_password' | translate }}</span>
-          <input
-            type="password"
-            class="input input-bordered input-sm w-full"
-            [ngModel]="formPasswordConfirm()"
-            (ngModelChange)="formPasswordConfirm.set($event)"
-            placeholder="••••••••"
-          />
-        </label>
-      </div>
-
-      @if (mismatch()) {
-        <p class="text-error text-sm">{{ 'account.password_mismatch' | translate }}</p>
-      }
-
-      <div class="card-actions justify-end">
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          (click)="save()"
-          [disabled]="saving() || !formPassword() || mismatch()"
-        >
-          @if (saving()) {
-            <span class="loading loading-spinner loading-xs"></span>
-          }
-          {{ 'common.save' | translate }}
-        </button>
-      </div>
-    </div>
-  </div>
-  }
-
-  <div class="card bg-panel border border-panel-edge">
-    <div class="card-body gap-4">
-      <div>
-        <h2 class="card-title text-base">{{ 'account.sessions.title' | translate }}</h2>
-        <p class="text-sm text-base-content/60">{{ 'account.sessions.intro' | translate }}</p>
-      </div>
-      <ul class="flex flex-col divide-y divide-base-200">
-        @for (s of sessions(); track s.id) {
-          <li class="flex items-center gap-3 py-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <span class="truncate" [attr.title]="s.userAgent">{{ deviceLabel(s) }}</span>
-                @if (s.current) {
-                  <span class="badge badge-primary badge-sm shrink-0">{{ 'account.sessions.this_device' | translate }}</span>
+    <div class="card-body gap-0">
+      <app-collapsible-section card [heading]="'account.sessions.title' | translate" [count]="sessions().length" [defaultOpen]="false">
+        <div class="flex flex-col gap-4">
+          <p class="text-sm text-base-content/60">{{ 'account.sessions.intro' | translate }}</p>
+          <ul class="flex flex-col divide-y divide-base-200">
+            @for (s of sessions(); track s.id) {
+              <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="truncate" [attr.title]="s.userAgent">{{ deviceLabel(s) }}</span>
+                    @if (s.current) {
+                      <span class="badge badge-primary badge-sm shrink-0">{{ 'account.sessions.this_device' | translate }}</span>
+                    }
+                  </div>
+                  <p class="text-sm text-base-content/60">
+                    @if (s.providerName) {
+                      {{ s.providerName }} ·
+                    } @else if (s.method) {
+                      {{ 'account.sessions.method_' + s.method | translate }} ·
+                    }
+                    {{ 'account.sessions.last_seen' | translate: { date: (s.lastSeenAt | date: 'short') } }}
+                    @if (s.approvedBy) {
+                      · {{ 'account.sessions.added_by' | translate: { user: s.approvedBy } }}
+                    }
+                  </p>
+                </div>
+                @if (!s.current) {
+                  <button type="button" class="btn btn-ghost btn-sm text-error shrink-0" (click)="revoke(s)">
+                    {{ 'account.sessions.revoke' | translate }}
+                  </button>
                 }
-              </div>
-              <p class="text-sm text-base-content/60">
-                @if (s.providerName) {
-                  {{ s.providerName }} ·
-                } @else if (s.method) {
-                  {{ 'account.sessions.method_' + s.method | translate }} ·
-                }
-                {{ 'account.sessions.last_seen' | translate: { date: (s.lastSeenAt | date: 'short') } }}
-                @if (s.approvedBy) {
-                  · {{ 'account.sessions.added_by' | translate: { user: s.approvedBy } }}
-                }
-              </p>
-            </div>
-            @if (!s.current) {
-              <button type="button" class="btn btn-ghost btn-sm text-error shrink-0" (click)="revoke(s)">
-                {{ 'account.sessions.revoke' | translate }}
-              </button>
+              </li>
             }
-          </li>
-        }
-      </ul>
+          </ul>
+        </div>
+      </app-collapsible-section>
     </div>
   </div>
 </div>
+
+<dialog appModal [shown]="confirmingPasskey()" (close)="closePasskeyForm()" data-testid="passkey-dialog">
+  <app-modal-header [title]="'passkey.add' | translate" />
+  <form id="passkey-form" (ngSubmit)="addPasskey()">
+    <fieldset class="fieldset">
+      <label class="fieldset-label" for="passkey-password">{{ 'account.sso_link_password' | translate }}</label>
+      <input id="passkey-password" name="passkey-password" type="password" class="input input-bordered w-full" autocomplete="current-password" [ngModel]="passkeyPassword()" (ngModelChange)="passkeyPassword.set($event)" />
+    </fieldset>
+  </form>
+  <app-modal-footer>
+    <button type="button" class="btn btn-ghost" (click)="confirmingPasskey.set(false)">{{ 'common.cancel' | translate }}</button>
+    <button type="submit" form="passkey-form" class="btn btn-primary" [disabled]="addingPasskey() || !passkeyPassword()">
+      {{ 'passkey.continue' | translate }}
+    </button>
+  </app-modal-footer>
+</dialog>

@@ -228,7 +228,7 @@
         <h1 class="text-2xl font-bold">{{ 'appliance_setup.done' | translate: { name: name() } }}</h1>
         <p class="text-base-content/60">{{ 'appliance_setup.done_hint' | translate }}</p>
         @if (user() || !session.hosted()) {
-          <a routerLink="/app-settings" class="btn btn-primary w-full">{{ 'appliance_setup.finish' | translate }}</a>
+          <a routerLink="/settings" class="btn btn-primary w-full">{{ 'appliance_setup.finish' | translate }}</a>
         } @else {
           <button type="button" class="btn btn-primary w-full" (click)="finish()">{{ 'appliance_setup.finish' | translate }}</button>
         }

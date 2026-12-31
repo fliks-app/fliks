@@ -185,7 +185,7 @@ export function leavingPosterPage(from: RouteNode, to: RouteNode): boolean {
 }
 
 /** Settings dashboards, top-level routes with their own chrome, and '' the main layout they open from. */
-const DASHBOARDS = new Set(['account', 'app-settings', 'admin']);
+const DASHBOARDS = new Set(['settings', 'admin']);
 
 /** Opening a dashboard swaps the whole chrome; a trip inside one keeps its sidebar still and gets nothing. */
 export function dashboardTrip(from: RouteNode, to: RouteNode): 'in' | 'out' | null {

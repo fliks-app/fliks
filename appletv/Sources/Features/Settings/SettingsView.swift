@@ -13,8 +13,8 @@ struct SettingsView: View {
             List {
                 NavigationLink(tr("app_settings.nav.home")) { HomeLayoutView() }
                 NavigationLink(tr("app_settings.nav.display")) { DisplaySettingsView() }
-                NavigationLink(tr("app_settings.nav.player")) { PlayerSettingsView() }
-                NavigationLink(tr("app_settings.nav.subtitles")) { SubtitleSettingsView() }
+                NavigationLink(tr("app_settings.nav.playback")) { PlayerSettingsView() }
+                NavigationLink(tr("playback_settings.tab.subtitles")) { SubtitleSettingsView() }
             }
             // A focused row grows past the scroller's bounds; without room and
             // without clipping the first one gets its top shaved off.

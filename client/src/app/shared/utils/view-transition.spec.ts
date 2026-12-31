@@ -228,8 +228,8 @@ describe('dashboardTrip', () => {
 
   it('animates entering, leaving and switching dashboards, not moving inside one', () => {
     expect(dashboardTrip(top(''), top('admin'))).toBe('in');
-    expect(dashboardTrip(top('account'), top('app-settings'))).toBe('in');
-    expect(dashboardTrip(top('app-settings'), top(''))).toBe('out');
+    expect(dashboardTrip(top('settings'), top('admin'))).toBe('in');
+    expect(dashboardTrip(top('settings'), top(''))).toBe('out');
     expect(dashboardTrip(top('admin'), top('admin'))).toBeNull();
   });
 

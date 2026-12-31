@@ -1,19 +1,25 @@
-<button
-  type="button"
-  class="flex w-fit max-w-[calc(100%+1rem)] items-center gap-2 -mx-2 -my-1 px-2 py-1 rounded-lg cursor-pointer text-lg font-bold text-left"
-  [attr.aria-expanded]="open()"
-  [title]="heading()"
-  (click)="toggle()"
->
-  <!-- text-left undoes the button's centred UA default, which only showed once a
-       long heading wrapped; truncate keeps it on one line and the chevron beside it. -->
-  <span class="truncate">{{ heading() }}</span>
-  <svg
-    [lucideIcon]="icons.ChevronDown"
-    [class]="open() ? 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200 rotate-180' : 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200'"
-    aria-hidden="true"
-  ></svg>
-</button>
+<h2>
+  <button
+    type="button"
+    class="flex items-center gap-2 rounded-lg cursor-pointer text-left"
+    [class]="card() ? '-m-[var(--card-p,1.5rem)] w-[calc(100%+2*var(--card-p,1.5rem))] p-[var(--card-p,1.5rem)] text-base font-semibold' : 'w-fit max-w-[calc(100%+1rem)] -mx-2 -my-1 px-2 py-1 text-lg font-bold'"
+    [attr.aria-expanded]="open()"
+    [title]="heading()"
+    (click)="toggle()"
+  >
+    <!-- text-left undoes the button's centred UA default, which only showed once a
+         long heading wrapped; truncate keeps it on one line and the chevron beside it. -->
+    <span class="truncate" [class.flex-1]="card()">{{ heading() }}</span>
+    @if (count()) {
+      <span class="badge badge-sm">{{ count() }}</span>
+    }
+    <svg
+      [lucideIcon]="icons.ChevronDown"
+      [class]="open() ? 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200 rotate-180' : 'h-4 w-4 shrink-0 opacity-60 transition-transform duration-200'"
+      aria-hidden="true"
+    ></svg>
+  </button>
+</h2>
 
 <app-collapse [open]="open()">
   <div class="mt-3">

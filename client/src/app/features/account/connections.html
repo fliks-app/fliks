@@ -1,6 +1,7 @@
-<div class="max-w-3xl">
-  <h1 class="text-xl font-bold mb-1">{{ 'account_links.title' | translate }}</h1>
-  <p class="text-sm text-base-content/60 mb-6">{{ 'account_links.intro' | translate }}</p>
+@if (cards().length || letterboxd()) {
+<section>
+  <h2 class="text-lg font-semibold mb-1">{{ 'account_links.title' | translate }}</h2>
+  <p class="text-sm text-base-content/60 mb-4">{{ 'account_links.intro' | translate }}</p>
 
   <div class="grid sm:grid-cols-2 sm:*:last:odd:col-span-2 gap-4 scroll-ring-safe">
     @for (c of cards(); track c.id) {
@@ -14,8 +15,7 @@
     }
     @if (letterboxd()) {
       <app-letterboxd-card />
-    } @else if (!cards().length) {
-      <p class="text-sm text-base-content/60" data-testid="connections-empty">{{ 'account_links.empty' | translate }}</p>
     }
   </div>
-</div>
+</section>
+}

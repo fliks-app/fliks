@@ -162,7 +162,7 @@ fn from_event(ev: &SseEvent) -> Option<Notification> {
             n
         }
         SseEvent::PairingRequested { device_name, .. } => {
-            let url = "/account/devices";
+            let url = "/pending-requests";
             let mut n = Notification::core(
                 "account",
                 "pairing_requested",

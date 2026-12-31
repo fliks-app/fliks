@@ -1,0 +1,13 @@
+<h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.playback' | translate }}</h1>
+<div role="tablist" class="tabs tabs-border">
+  @for (t of tabs; track t) {
+    <a role="tab" class="tab min-h-10" routerLink="." [queryParams]="{ tab: t }" replaceUrl [class.tab-active]="tab() === t" [attr.aria-selected]="tab() === t">
+      {{ 'playback_settings.tab.' + t | translate }}
+    </a>
+  }
+</div>
+@switch (tab()) {
+  @case ('video') { <app-player-settings /> }
+  @case ('subtitles') { <app-subtitle-settings /> }
+  @case ('music') { <app-music-settings /> }
+}

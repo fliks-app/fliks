@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthSession, SessionsApiService } from '../../core/services/api/sessions-api.service';
@@ -31,6 +32,7 @@ function setup(confirmed = true) {
   const toast = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       provideZonelessChangeDetection(),
       provideTranslateService({
         lang: 'en',
@@ -59,13 +61,14 @@ function setup(confirmed = true) {
   });
   const fixture = TestBed.createComponent(AccountComponent);
   fixture.detectChanges();
-  return { users, sessions, toast, cmp: fixture.componentInstance };
+  return { users, sessions, toast, fixture, cmp: fixture.componentInstance };
 }
 
 describe('AccountComponent', () => {
   it('sends the current password with the new one and reloads the sessions', async () => {
     const { users, sessions, cmp } = setup();
     await vi.waitFor(() => expect(cmp.sessions().length).toBe(2));
+    cmp.togglePasswordForm();
     cmp.formCurrentPassword.set('old-pass');
     cmp.formPassword.set('new-password');
     cmp.formPasswordConfirm.set('new-password');
@@ -76,6 +79,7 @@ describe('AccountComponent', () => {
       { skipErrorToast: true },
     );
     expect(cmp.formCurrentPassword()).toBe('');
+    expect(cmp.editingPassword()).toBe(false);
     await vi.waitFor(() => expect(sessions.list).toHaveBeenCalledTimes(2));
   });
 
@@ -96,6 +100,15 @@ describe('AccountComponent', () => {
     cmp.passkeyPassword.set('old-pass');
     await cmp.addPasskey();
     expect(cmp.passkeyPassword()).toBe('');
+  });
+
+  it('keeps the devices folded until asked', async () => {
+    const { fixture } = setup();
+    const toggle = fixture.nativeElement.querySelector('app-collapsible-section button');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    await fixture.whenStable();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('signs a device out after a confirmation and drops it from the list', async () => {

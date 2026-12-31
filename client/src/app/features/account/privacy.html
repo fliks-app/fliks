@@ -1,77 +1,49 @@
-<div class="max-w-2xl">
-  <h1 class="text-xl font-bold mb-1">{{ 'social.privacy_title' | translate }}</h1>
-  <p class="text-sm text-base-content/60 mb-6">{{ 'social.privacy_intro' | translate }}</p>
+<div class="max-w-2xl flex flex-col gap-4">
+  <h1 class="text-2xl font-bold">{{ 'app_settings.nav.privacy' | translate }}</h1>
 
-  <div class="flex flex-col gap-4">
-    <!-- Master opt-out: hides the rest of the sharing options when on. -->
-    <app-toggle-field
-      [value]="shareDisabled()"
-      (valueChange)="onShareDisabledChange($event)"
-      [label]="'social.privacy_share_disabled' | translate"
-      [hint]="'social.privacy_share_disabled_hint' | translate"
-    />
+  @if (audience() !== 'nobody' && requests().length) {
+    <div class="card bg-panel border border-panel-edge">
+      <div class="card-body gap-3">
+        <h2 class="card-title text-base">{{ 'social.requests_title' | translate }}</h2>
+        <ul class="flex flex-col gap-2">
+          @for (r of requests(); track r.id) {
+            <li class="flex items-center gap-3">
+              <span class="flex-1 min-w-0 truncate font-medium">{{ r.username }}</span>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="reject(r)">{{ 'social.reject' | translate }}</button>
+              <button type="button" class="btn btn-primary btn-sm" (click)="accept(r)">{{ 'social.accept' | translate }}</button>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  }
 
-    @if (!shareDisabled()) {
-    <div class="divider my-0"></div>
-    <app-toggle-field
-      [value]="publicProfile()"
-      (valueChange)="onPublicProfileChange($event)"
-      [label]="'social.privacy_public_profile' | translate"
-      [hint]="'social.privacy_public_profile_hint' | translate"
-    />
+  <fieldset class="card bg-panel border border-panel-edge">
+    <legend class="sr-only">{{ 'social.audience.title' | translate }}</legend>
+    <div class="card-body gap-4">
+      <span class="card-title text-base" aria-hidden="true">{{ 'social.audience.title' | translate }}</span>
+      @for (a of audiences; track a) {
+        <label class="flex items-start gap-4 cursor-pointer">
+          <input type="radio" name="audience" class="radio radio-primary radio-sm shrink-0 mt-0.5" [value]="a" [ngModel]="audience()" (ngModelChange)="setAudience($event)" />
+          <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <span class="font-medium">{{ 'social.audience.' + a | translate }}</span>
+            <span class="text-sm text-base-content/60">{{ 'social.audience.' + a + '_hint' | translate }}</span>
+          </span>
+        </label>
+      }
+    </div>
+  </fieldset>
 
-    <div class="divider my-0"></div>
-
-    <app-toggle-field
-      [value]="shareTastes()"
-      (valueChange)="onShareTastesChange($event)"
-      [label]="'social.privacy_share_tastes' | translate"
-      [hint]="'social.privacy_share_tastes_hint' | translate"
-    />
-    <app-toggle-field
-      [value]="shareRecommendations()"
-      (valueChange)="onShareRecommendationsChange($event)"
-      [label]="'social.privacy_share_recommendations' | translate"
-      [hint]="'social.privacy_share_recommendations_hint' | translate"
-    />
-    <app-toggle-field
-      [value]="shareWatchHistory()"
-      (valueChange)="onShareWatchHistoryChange($event)"
-      [label]="'social.privacy_share_watch_history' | translate"
-      [hint]="'social.privacy_share_watch_history_hint' | translate"
-    />
-    <app-toggle-field
-      [value]="shareLikes()"
-      (valueChange)="onShareLikesChange($event)"
-      [label]="'social.privacy_share_likes' | translate"
-      [hint]="'social.privacy_share_likes_hint' | translate"
-    />
-    <app-toggle-field
-      [value]="shareStats()"
-      (valueChange)="onShareStatsChange($event)"
-      [label]="'social.privacy_share_stats' | translate"
-      [hint]="'social.privacy_share_stats_hint' | translate"
-    />
-    }
-  </div>
-
-  <!-- Follow requests -->
-  @if (!shareDisabled() && requests().length) {
-    <div class="mt-8">
-      <h2 class="text-lg font-semibold mb-3">{{ 'social.requests_title' | translate }}</h2>
-      <ul class="flex flex-col gap-2">
-        @for (r of requests(); track r.id) {
-          <li class="flex items-center gap-3 p-2 rounded-lg bg-base-200">
-            <span class="flex-1 min-w-0 truncate font-medium">{{ r.username }}</span>
-            <button type="button" class="btn btn-primary btn-sm btn-square" (click)="accept(r)" [attr.aria-label]="'social.accept' | translate">
-              <svg [lucideIcon]="icons.Check" class="h-4 w-4"></svg>
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm btn-square" (click)="reject(r)" [attr.aria-label]="'social.reject' | translate">
-              <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
-            </button>
-          </li>
-        }
-      </ul>
+  @if (audience() !== 'nobody') {
+    <div class="card bg-panel border border-panel-edge">
+      <div class="card-body gap-4">
+        <h2 class="card-title text-base">{{ 'social.shared.title' | translate }}</h2>
+        <app-toggle-field [value]="shareTastes()" (valueChange)="onShareTastesChange($event)" [label]="'social.shared.tastes' | translate" />
+        <app-toggle-field [value]="shareRecommendations()" (valueChange)="onShareRecommendationsChange($event)" [label]="'social.shared.recommendations' | translate" />
+        <app-toggle-field [value]="shareWatchHistory()" (valueChange)="onShareWatchHistoryChange($event)" [label]="'social.shared.watch_history' | translate" />
+        <app-toggle-field [value]="shareLikes()" (valueChange)="onShareLikesChange($event)" [label]="'social.shared.likes' | translate" />
+        <app-toggle-field [value]="shareStats()" (valueChange)="onShareStatsChange($event)" [label]="'social.shared.stats' | translate" />
+      </div>
     </div>
   }
 </div>

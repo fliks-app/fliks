@@ -1,0 +1,39 @@
+<h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.application' | translate }}</h1>
+<div class="flex flex-col gap-4">
+  @if (selfUpdates()) {
+    <app-update-settings />
+  }
+  @if (device.isDesktopNative()) {
+    <app-general-settings />
+  }
+  <div class="card bg-panel border border-panel-edge">
+    <div class="card-body gap-5">
+      @if (showWhatsNew()) {
+        <app-toggle-field
+          [value]="whatsNew()"
+          (valueChange)="setWhatsNew($event)"
+          [label]="'whats_new.enable' | translate"
+          [hint]="'app_settings.all_devices' | translate"
+        />
+      }
+      @if (canChangeServer) {
+        <div class="flex items-center justify-between gap-4">
+          <p class="min-w-0 font-medium">{{ 'app_settings.server' | translate }}</p>
+          <a routerLink="/setup" class="btn btn-sm shrink-0">{{ 'nav.change_server' | translate }}</a>
+        </div>
+      }
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <p class="font-medium">{{ 'storage_settings.clear_cache' | translate }}</p>
+          <p class="text-sm text-base-content/60">{{ 'storage_settings.clear_cache_hint' | translate }}</p>
+        </div>
+        <button type="button" class="btn btn-sm shrink-0" [disabled]="clearing()" (click)="clearCache()">
+          @if (clearing()) {
+            <span class="loading loading-spinner loading-xs"></span>
+          }
+          {{ 'storage_settings.clear' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

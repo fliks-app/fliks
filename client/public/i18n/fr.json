@@ -314,7 +314,6 @@
     "books.email": "Envoyer des livres par e-mail"
   },
   "account": {
-    "change_password": "Changer le mot de passe",
     "new_password": "Nouveau mot de passe",
     "confirm_password": "Confirmer le mot de passe",
     "password_hint": "8 caractères minimum",
@@ -350,32 +349,22 @@
     "sign_in_again": "Se reconnecter"
   },
   "account_settings": {
-    "title": "Paramètres du compte",
-    "nav": {
-      "general": "Général",
-      "password": "Mot de passe",
-      "privacy": "Confidentialité",
-      "spoilers": "Divulgâchage",
-      "devices": "Appareils",
-      "email_devices": "Appareils e-mail",
-      "connections": "Comptes connectés"
-    },
     "recommendations": {
-      "reset_title": "Réinitialiser les recommandations masquées",
-      "description": "Les titres que vous avez retirés de la liste des recommandations restent masqués jusqu'à ce que vous les réinitialisiez ici.",
-      "dismissed_count": "Recommandations masquées :",
       "reset": "Tout réinitialiser",
       "confirm_title": "Réinitialiser les recommandations ?",
       "confirm_body_one": "{{count}} recommandation masquée redeviendra éligible. Continuer ?",
       "confirm_body_other": "{{count}} recommandations masquées redeviendront éligibles. Continuer ?",
       "reset_success_one": "{{count}} recommandation restaurée.",
-      "reset_success_other": "{{count}} recommandations restaurées."
+      "reset_success_other": "{{count}} recommandations restaurées.",
+      "title": "Recommandations masquées",
+      "count_one": "{{count}} titre",
+      "count_other": "{{count}} titres",
+      "none": "Aucune"
     }
   },
   "account_links": {
     "title": "Comptes connectés",
     "intro": "Reliez un service pour synchroniser ce que vous avez vu, dans les deux sens. Rien n'est envoyé tant que vous ne le connectez pas.",
-    "empty": "Aucun service ne peut être connecté pour le moment.",
     "connected_badge": "Connecté",
     "disconnected_badge": "Non connecté",
     "connect": "Connecter",
@@ -414,13 +403,9 @@
     }
   },
   "device_tokens": {
-    "title": "Appareils",
-    "intro": "Donnez à une liseuse ou à une application de lecture son propre jeton d'accès. Un jeton lit vos bibliothèques et rien d'autre, et vous pouvez le révoquer à tout moment.",
     "empty": "Aucun appareil pour l'instant.",
-    "add": "Ajouter un appareil",
     "name": "Nom",
     "name_placeholder": "Liseuse du salon",
-    "kind": "Type",
     "kind_opds": "Catalogue (OPDS)",
     "kind_kosync": "Synchronisation de la progression (KOReader)",
     "kind_kobo": "Synchro liseuse Kobo (expérimental)",
@@ -432,16 +417,12 @@
     "kind_abs": "Application de livres audio (Audiobookshelf)",
     "abs_hint": "Dans l'application, utilisez l'adresse du serveur ci-dessous et votre nom d'utilisateur Fliks. Le mot de passe est celui de votre compte ou ce mot de passe d'application, qui se révoque séparément. Utilisez un mot de passe d'application par application.",
     "abs_server_label": "Adresse du serveur pour {{name}}",
-    "abs_title": "Applications de livres audio",
     "abs_intro": "Connectez une application compatible Audiobookshelf avec cette adresse et votre mot de passe, ou un mot de passe d'application.",
     "abs_create": "Créer un mot de passe d'application",
     "abs_default_name": "Application Audiobookshelf",
     "abs_server": "Adresse du serveur",
     "create": "Créer",
-    "col_name": "Nom",
-    "col_kind": "Type",
-    "col_last_used": "Dernière utilisation",
-    "never_used": "Jamais",
+    "never_used": "Jamais utilisé",
     "renew": "Renouveler",
     "revoke": "Révoquer",
     "created_title": "Copiez ce jeton maintenant",
@@ -457,19 +438,16 @@
     "renewed": "Jeton renouvelé",
     "revoked": "Jeton révoqué",
     "error_unknown": "Cet appareil n'existe plus.",
-    "error_too_many": "Vous avez atteint la limite d'appareils. Révoquez-en un d'abord."
+    "error_too_many": "Vous avez atteint la limite d'appareils. Révoquez-en un d'abord.",
+    "last_used": "Utilisé le {{date}}"
   },
   "spoilers": {
     "title": "Protection anti-divulgâchage",
-    "intro": "Masquez ce qui pourrait gâcher ce que vous n'avez pas encore vu.",
     "hide": "Cacher les informations de divulgâchage",
     "hide_hint": "Masque ce qui pourrait dévoiler un film, une saison ou un épisode que vous n'avez pas vu. Cliquez sur un élément masqué pour le révéler, ou marquez-le comme vu pour le démasquer définitivement.",
     "hide_stills": "Flouter les vignettes",
-    "hide_stills_hint": "Couvre la vignette d'un épisode non vu et l'image de fond de sa fiche.",
     "hide_overviews": "Flouter les synopsis",
-    "hide_overviews_hint": "Couvre le résumé d'un film, d'une saison ou d'un épisode non vu.",
     "hide_titles": "Cacher les noms d'épisode",
-    "hide_titles_hint": "Affiche « Épisode 3 » au lieu d’un titre qui dévoile l’intrigue.",
     "episode_title": "Épisode {{number}}",
     "reveal": "Cliquer pour révéler",
     "saved": "Préférence enregistrée"
@@ -477,17 +455,19 @@
   "app_settings": {
     "title": "Paramètres",
     "nav": {
-      "general": "Général",
-      "player": "Lecture",
-      "subtitles": "Sous-titres",
       "cast": "Chromecast",
-      "remote": "Contrôle à distance",
       "display": "Affichage",
-      "storage": "Stockage",
       "home": "Accueil",
-      "update": "Mise à jour",
       "notifications": "Notifications",
-      "appliance": "Ajouter un appareil Fliks"
+      "appliance": "Ajouter un appareil Fliks",
+      "security": "Connexion et sécurité",
+      "privacy": "Confidentialité",
+      "hidden": "Contenu masqué",
+      "services": "Applis et services",
+      "playback": "Lecture",
+      "tv": "TV et télécommande",
+      "downloads": "Téléchargements",
+      "application": "Application"
     },
     "version": "Version {{version}}",
     "notifications": {
@@ -549,10 +529,13 @@
       "start_at_login_hint": "Fliks s'ouvre en arrière-plan quand vous ouvrez votre session.",
       "quit_on_close": "Quitter à la fermeture de la fenêtre",
       "quit_on_close_hint": "Fermer la fenêtre quitte Fliks au lieu de le laisser dans le Dock."
-    }
+    },
+    "section_account": "Mon compte",
+    "section_device": "Cet appareil",
+    "all_devices": "Tous vos appareils",
+    "server": "Serveur"
   },
   "update_settings": {
-    "title": "Mise à jour",
     "current_version": "Version actuelle",
     "unknown_version": "Inconnue",
     "check": "Vérifier les mises à jour",
@@ -627,20 +610,6 @@
     "section_likes": "Coups de cœur",
     "no_people_results": "Aucun utilisateur trouvé.",
     "edit_privacy": "Confidentialité",
-    "privacy_title": "Confidentialité du profil",
-    "privacy_intro": "Choisissez si votre profil est public et ce que les autres utilisateurs peuvent voir.",
-    "privacy_public_profile": "Profil public",
-    "privacy_public_profile_hint": "Public : les utilisateurs peuvent vous suivre directement et voir vos contenus partagés. Privé : le suivi doit être accepté et un non-abonné ne voit que votre nom.",
-    "privacy_share_tastes": "Partager mes goûts",
-    "privacy_share_tastes_hint": "Affiche vos genres favoris (déduits de votre historique) sur votre profil.",
-    "privacy_share_recommendations": "Partager mes recommandations",
-    "privacy_share_recommendations_hint": "Affiche vos recommandations sur votre profil.",
-    "privacy_share_watch_history": "Partager mon activité récente",
-    "privacy_share_watch_history_hint": "Affiche les derniers contenus que vous avez regardés sur votre profil.",
-    "privacy_share_likes": "Partager mes coups de cœur",
-    "privacy_share_likes_hint": "Affiche les films, saisons et épisodes que vous aimez sur votre profil.",
-    "privacy_share_stats": "Partager mes statistiques",
-    "privacy_share_stats_hint": "Affiche vos statistiques de visionnage et le nombre de demandes effectuées sur votre profil.",
     "tab_stats": "Statistiques",
     "stats_playback_title": "Visionnage",
     "stats_total_time": "Temps total",
@@ -650,8 +619,6 @@
     "stats_requests_title": "Demandes",
     "stats_requests_made": "Demandes effectuées",
     "stats_empty": "Aucune statistique à afficher",
-    "privacy_share_disabled": "Ne pas utiliser les fonctions de partage",
-    "privacy_share_disabled_hint": "Vous devenez introuvable par les autres utilisateurs et ne pouvez plus suivre, recommander, collaborer ou enregistrer des playlists. Activer cette option supprime vos abonnements, playlists enregistrées, collaborations et recommandations.",
     "privacy_share_disabled_confirm": "En désactivant les fonctions de partage, vous devenez introuvable et vos abonnements, playlists enregistrées, collaborations et recommandations seront définitivement supprimés. Continuer ?",
     "privacy_share_disabled_confirm_action": "Désactiver le partage",
     "privacy_saved": "Préférences de confidentialité enregistrées",
@@ -670,7 +637,24 @@
     "visibility_private": "Privée",
     "visibility_followers": "Abonnés seulement",
     "visibility_public": "Publique",
-    "toast_new_follower": "{{username}} vous suit désormais"
+    "toast_new_follower": "{{username}} vous suit désormais",
+    "audience": {
+      "title": "Qui peut voir mon profil",
+      "everyone": "Tout le monde",
+      "everyone_hint": "Chacun sur ce serveur peut vous suivre.",
+      "followers": "Mes abonnés",
+      "followers_hint": "Vous acceptez chaque demande. Les autres ne voient que votre nom.",
+      "nobody": "Personne",
+      "nobody_hint": "Vous êtes introuvable et le partage est coupé."
+    },
+    "shared": {
+      "title": "Ce que je partage",
+      "tastes": "Genres favoris",
+      "recommendations": "Recommandations",
+      "watch_history": "Activité récente",
+      "likes": "Coups de cœur",
+      "stats": "Statistiques et demandes effectuées"
+    }
   },
   "likes": {
     "like": "J'aime",
@@ -716,8 +700,6 @@
     "logout_downloads_message": "Téléchargements supprimés : {{count}} ({{size}})",
     "switch_user": "Changer d'utilisateur",
     "administration": "Administration",
-    "account_settings": "Paramètres du compte",
-    "app_settings": "Cet appareil",
     "section_library": "Bibliothèques",
     "section_downloads": "Demandes",
     "history": "Historique",
@@ -742,7 +724,7 @@
     "title": "Administration",
     "back_to_app": "Retour à l'application",
     "section_system": "Système",
-    "section_settings": "Paramètres",
+    "section_settings": "Général",
     "section_media": "Médias",
     "section_subtitles": "Sous-titres",
     "section_integrations": "Intégrations",
@@ -750,7 +732,13 @@
     "section_optimize": "Optimisation",
     "section_advanced": "Avancé",
     "section_livetv": "TV en direct",
-    "filter_placeholder": "Rechercher un réglage"
+    "filter_placeholder": "Rechercher un réglage",
+    "tab_dashboard": "Tableau",
+    "tab_videos": "Vidéos",
+    "tab_activity": "Activité",
+    "tab_settings": "Réglages",
+    "videos_now": "En cours",
+    "videos_quality": "Qualité"
   },
   "home": {
     "libraries": "Bibliothèques",
@@ -789,7 +777,6 @@
     "cast_audio": "Audio",
     "cast_audio_hint": "Nombre de canaux audio. Stéréo si votre TV n'a pas de système surround.",
     "remote_show_household": "Afficher les appareils du foyer",
-    "remote_show_household_hint": "Affiche les appareils que vous êtes autorisé à contrôler, à côté des vôtres.",
     "tab_player": "Lecteur",
     "player_preferred_lang": "Langue audio préférée",
     "player_preferred_lang_hint": "Le lecteur sélectionnera automatiquement une piste audio dans cette langue si disponible.",
@@ -808,13 +795,10 @@
     "player_clear_saved": "Vider les sélections audio enregistrées",
     "player_clear_saved_confirm": "Les pistes audio mémorisées pour chaque média seront oubliées. La sélection automatique reprendra la main.",
     "player_auto_skip_intro": "Passer l'intro automatiquement",
-    "player_auto_skip_intro_hint": "Saute automatiquement l'intro quand elle est détectée. Vous pouvez toujours revenir en arrière manuellement.",
     "player_auto_play_next": "Lecture automatique de l'épisode suivant",
-    "player_auto_play_next_hint": "À la fin d'un épisode, enchaîne automatiquement sur le suivant de la série.",
     "player_background_audio": "Lecture en arrière-plan",
     "player_background_audio_hint": "Le son continue écran verrouillé ou hors de l'application, avec les commandes de lecture sur l'écran de verrouillage.",
     "player_landscape_on_open": "Ouvrir le lecteur en paysage",
-    "music_title": "Musique",
     "speed_title": "Connexion à ce serveur",
     "speed_unit": "Mb/s",
     "speed_measured": "Mesuré le {{date}}",
@@ -876,8 +860,17 @@
     "player_edl": "Appliquer les coupes et les silences",
     "player_edl_hint": "Applique le fichier .edl placé à côté de la vidéo : saute les coupes et les publicités et coupe le son des passages signalés. Valable en streaming et pour les nouveaux téléchargements.",
     "player_edl_autoskip": "Passer automatiquement les publicités",
-    "player_edl_autoskip_hint": "Désactivé, un bouton Passer la pub apparaît pendant les coupures publicitaires.",
-    "player_edl_saved": "Préférence enregistrée"
+    "player_edl_saved": "Préférence enregistrée",
+    "tab": {
+      "video": "Vidéo",
+      "subtitles": "Sous-titres",
+      "music": "Musique"
+    },
+    "section_audio": "Audio",
+    "section_next": "Enchaînement",
+    "section_screen": "Image et écran",
+    "player_hdr_hint": "À couper si les couleurs semblent ternes.",
+    "advanced": "Avancé"
   },
   "import_disk": {
     "title": "Import manuel depuis le disque",
@@ -5049,21 +5042,13 @@
     "grant_enter_code": "Code affiché sur un autre appareil",
     "grant_claim": "Ajouter",
     "grant_claimed": "{{name}} peut maintenant être piloté depuis ce compte",
-    "grants_held": "Appareils que vous pouvez piloter d’ici",
-    "grants_issued": "Comptes pouvant piloter cet appareil",
     "grant_revoke": "Révoquer",
     "grant_add_device": "Ajouter un appareil",
     "grant_forget": "Oublier",
     "grants_incoming_title": "Contrôle de cet appareil",
-    "grants_incoming_hint": "Affichez un code ici, puis saisissez-le sur l’appareil qui pilotera celui-ci. Quiconque peut lire le code peut le réclamer.",
+    "grants_incoming_hint": "Affichez un code, puis saisissez-le sur l’appareil qui pilotera celui-ci.",
     "grants_outgoing_title": "Piloter d’autres appareils",
-    "grants_outgoing_hint": "Saisissez le code affiché sur l’appareil que vous voulez piloter depuis ici.",
-    "grants_issued_empty": "Aucun compte ne peut piloter cet appareil.",
-    "grants_held_empty": "Aucun autre appareil pour l’instant.",
-    "grants_col_account": "Compte",
-    "grants_col_device": "Appareil",
-    "grants_col_owner": "Appartient à",
-    "grants_col_added": "Ajouté le",
+    "grants_outgoing_hint": "Saisissez le code affiché sur l’appareil à piloter.",
     "grant_code_expires_in": "Expire dans {{time}}",
     "grant_code_expired": "Ce code a expiré.",
     "grant_code_cancel": "Annuler",
@@ -5101,11 +5086,11 @@
     "playing_on": "En lecture sur {{device}}",
     "current": "Session en cours",
     "settings_title": "Reprise automatique entre appareils",
-    "settings_hint": "Ce que vous lisez sur un appareil apparaît sur vos autres appareils, pilotable ou reprenable en un geste. Une seule lecture à la fois sur le compte pour les types choisis.",
+    "settings_hint": "Retrouvez sur vos autres appareils ce que vous lisez. Une seule lecture à la fois.",
     "scope_all": "Tous les types",
     "scope_chosen": "Types choisis",
     "resume_only": "reprise seule",
-    "settings_note": "La télévision en direct et les watch parties ne sont pas concernées. Les livres audio suivent le type Livre : ils sont diffusés, donc pilotables."
+    "settings_note": "La télévision en direct et les watch parties ne sont pas concernées."
   },
   "language": {
     "en": "Anglais",
@@ -5217,8 +5202,7 @@
     "previous": "Précédent",
     "next": "Suivant",
     "done": "C'est parti",
-    "enable": "Afficher les nouveautés après une mise à jour",
-    "enable_hint": "Une fois par mise à jour, dans le navigateur et l'application de bureau."
+    "enable": "Afficher les nouveautés après une mise à jour"
   },
   "plugin_view": {
     "unavailable_title": "Cette page n'est pas disponible",
@@ -6024,22 +6008,16 @@
   },
   "email_devices": {
     "title": "Appareils e-mail",
-    "intro": "Envoyez un livre par e-mail à votre liseuse. Chaque appareil est une adresse : celle d'un Kindle, d'une PocketBook, ou toute adresse qui accepte les pièces jointes.",
     "not_configured": "L'administrateur n'a pas encore configuré l'envoi d'e-mails : les livres ne peuvent pas être envoyés.",
-    "add": "Ajouter un appareil",
     "amazon_hint": "Pour un Kindle, ajoutez d'abord l'adresse d'expéditeur de ce serveur à vos expéditeurs approuvés dans votre compte Amazon.",
     "name": "Nom",
     "name_placeholder": "Kindle du salon",
-    "kind": "Type",
     "kind_kindle": "Kindle",
     "kind_pocketbook": "PocketBook",
     "kind_other": "Autre",
     "address": "Adresse",
     "address_placeholder": "nom@kindle.com",
     "create": "Ajouter",
-    "col_name": "Nom",
-    "col_address": "Adresse",
-    "col_formats": "Formats",
     "formats": "Formats acceptés",
     "edit": "Modifier",
     "edit_title": "Modifier un appareil",
@@ -6050,7 +6028,6 @@
     "remove_title": "Supprimer cet appareil ?",
     "remove_message": "Il ne pourra plus recevoir de livres.",
     "removed": "Appareil supprimé",
-    "empty": "Aucun appareil.",
     "recent": "Envois récents",
     "status_queued": "En attente",
     "status_sending": "Envoi",
@@ -8014,5 +7991,9 @@
     "clear": "Vider la file",
     "clear_confirm": "Vider la file d'attente ?",
     "nothing": "Rien à lire"
+  },
+  "services": {
+    "add": "Ajouter",
+    "mail_kind": "{{kind}} par e-mail"
   }
 }
