@@ -68,13 +68,13 @@
           </select>
         </label>
       }
-      @if (mode() === 'approve' && editRow.mediaType === 'series') {
+      @if (mode() === 'approve' && editRow.mediaType === 'series' && !editRow.followsNewSeasons) {
         <label class="label cursor-pointer justify-start gap-3">
           <input
             type="checkbox"
             class="toggle toggle-primary"
             [checked]="monitorNewSeasons() === true"
-            [indeterminate]="monitorNewSeasons() === null"
+            [disabled]="monitorNewSeasons() === null"
             (change)="monitorNewSeasonsChange.emit($any($event.target).checked)"
           />
           <span class="label-text">{{ 'requests.monitor_new_seasons' | translate }}</span>

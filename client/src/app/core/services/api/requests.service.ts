@@ -177,6 +177,8 @@ export interface FliksRequestRow {
   seasons: number[] | null;
   /** Series only: what the requester chose for later seasons; null derives it at approval. */
   monitorNewSeasons?: boolean | null;
+  /** Series only: the library's copy already follows new seasons, which no approval turns off. */
+  followsNewSeasons?: boolean;
   /** Local card art (`/api/images/request/...`) stored at creation; null on
    *  requests that predate local request art (metadata fallback applies). */
   posterUrl: string | null;

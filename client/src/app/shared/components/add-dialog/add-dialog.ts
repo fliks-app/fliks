@@ -38,6 +38,7 @@ import {
   type Profile,
   askNothing,
   compatible,
+  followsByDefault,
   preselect,
   profileDefaults,
   rememberLibrary,
@@ -93,11 +94,9 @@ export class AddDialogComponent {
   protected readonly seasonsFailed = signal(false);
   private readonly followOverride = signal<boolean | null>(null);
   /** Preset: no season picked, or the picked ones include the latest known season; the user's tick wins. */
-  protected readonly followNewSeasons = computed(() => {
-    const picked = this.selectedSeasons();
-    const latest = Math.max(...this.seasons().map((s) => s.seasonNumber), 0);
-    return this.followOverride() ?? (picked.size === 0 || picked.has(latest));
-  });
+  protected readonly followNewSeasons = computed(
+    () => this.followOverride() ?? followsByDefault([...this.selectedSeasons()], this.seasons().map((s) => s.seasonNumber)),
+  );
   private readonly allowances = signal<RequestAllowance | null>(null);
   protected readonly kind = computed<MediaType>(() => this.req()?.kind ?? 'movie');
   /** The create is certain to be approved: the dialog says "Add". */
