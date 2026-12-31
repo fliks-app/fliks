@@ -11,7 +11,6 @@ import { BrowserDeviceProfileService } from './browser-device-profile.service';
 import { AppSettingsService } from './app-settings.service';
 import { ImageCacheService } from './image-cache.service';
 import { AuthService } from './auth.service';
-import { NetworkService } from './network.service';
 import { type ImageSize, ImageUrls } from '../pipes/resolve-url.pipe';
 import { sharesFile } from './download-transport/download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
@@ -30,7 +29,6 @@ export class DownloadAssetsService {
   private readonly imageCache = inject(ImageCacheService);
   private readonly images = inject(ImageUrls);
   private readonly auth = inject(AuthService);
-  private readonly network = inject(NetworkService);
 
   /** The last fetch of each task: a call made while one runs looks again after it. */
   private readonly runs = new Map<number, Promise<void>>();
@@ -52,8 +50,6 @@ export class DownloadAssetsService {
   private async fetchMissing(taskId: number): Promise<void> {
     const task = this.find(taskId);
     if (!task?.mediaId || !task.mediaFileId || task.book) return;
-    // The native file download is not held back by the offline interceptor.
-    if (this.network.reach() === 'offline_mode') return;
     try {
       // An older server has no timeline route: settled until it changes version.
       const wantsTimeline = !task.chapters && (await this.api.hasTimeline());

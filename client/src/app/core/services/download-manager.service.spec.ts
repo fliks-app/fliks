@@ -111,20 +111,6 @@ describe('DownloadManagerService states', () => {
     expect(video.pause.mock.calls.map(([t]) => t.id)).toEqual([2, 3, 1]);
   });
 
-  it('holds running transfers in offline mode and resumes them after, the paused one aside', async () => {
-    const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
-    network.setOfflineMode(true);
-    await settle();
-    expect(states()).toEqual(['waiting_network', 'paused']);
-    expect(video.pause.mock.calls.map((c) => c[0].id)).toEqual([1]);
-    video.events.next({ id: 1, type: 'progress', progress: 40, state: 'paused' });
-    expect(states()[0]).toBe('waiting_network');
-    network.setOfflineMode(false);
-    await settle();
-    expect(states()).toEqual(['downloading', 'paused']);
-    expect(video.resume.mock.calls.map((c) => c[0].id)).toEqual([1]);
-  });
-
   it('waits for the network on a cut and tries again, never a failure', async () => {
     const { video, states, network } = await setup([task(1, 'downloading', 40), task(2, 'paused', 20)]);
     video.events.next({ id: 1, type: 'failed', failure: 'network' });
@@ -358,16 +344,14 @@ describe('DownloadManagerService queued without the server', () => {
   it.each([
     ['deleted', []],
     ['paused', ['paused']],
-    ['put in offline mode', ['waiting_network']],
   ])('does not start a download %s while it prepares', async (how, expected) => {
-    const { service, video, stopSession, network, states, create, hold } = await setup();
+    const { service, video, stopSession, states, create, hold } = await setup();
     const answer = hold();
     const created = create();
     await settle();
     const [task] = service.tasks();
     if (how === 'deleted') await service.deleteDownload(task);
-    else if (how === 'paused') await service.pauseDownload(task);
-    else network.setOfflineMode(true);
+    else await service.pauseDownload(task);
     await settle();
     await answer();
     await created;

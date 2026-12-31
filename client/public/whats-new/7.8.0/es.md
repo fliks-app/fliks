@@ -20,7 +20,6 @@ Cuando no se puede acceder al servidor, Inicio y tus bibliotecas muestran lo que
 
 ### Cómo funciona
 - El cambio es automático, y también la vuelta cuando el servidor responde. Tu progreso se le envía entonces.
-- Para usar solo lo que hay en el dispositivo, activa Modo sin conexión en el menú de tu cuenta.
 - Funciona en móvil, tableta, ordenador y en el navegador. No en la TV.
 
 ## Inicia sesión con un passkey

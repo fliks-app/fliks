@@ -20,7 +20,6 @@ Ist der Server nicht erreichbar, zeigen die Startseite und Ihre Bibliotheken, wa
 
 ### So funktioniert es
 - Der Wechsel geschieht von selbst, auch zurück, sobald der Server antwortet. Ihr Fortschritt wird dann an ihn gesendet.
-- Um nur zu nutzen, was auf dem Gerät ist, aktivieren Sie Offline-Modus in Ihrem Kontomenü.
 - Das geht auf Smartphone, Tablet, Computer und im Browser. Nicht auf dem TV.
 
 ## Mit einem Passkey anmelden

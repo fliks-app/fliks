@@ -3,7 +3,6 @@ import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { NavbarService } from '../../core/services/navbar.service';
-import { NetworkService } from '../../core/services/network.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { SseService } from '../../core/services/sse.service';
 import { BottomSheetComponent } from '../components/bottom-sheet';
@@ -22,7 +21,6 @@ const RETRY_MS = 10_000;
 export class ConnectionSignalComponent {
   protected readonly icons = icons;
   protected readonly connection = inject(ConnectionSignalService);
-  protected readonly network = inject(NetworkService);
   protected readonly navbar = inject(NavbarService);
   private readonly sse = inject(SseService);
   private readonly router = inject(Router);

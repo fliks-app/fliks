@@ -46,7 +46,6 @@ import { kindsInterceptor } from './core/interceptors/kinds.interceptor';
 import { languageInterceptor } from './core/interceptors/language.interceptor';
 import { errorInterceptor } from './core/interceptors/error.interceptor';
 import { cacheInterceptor } from './core/interceptors/cache.interceptor';
-import { offlineInterceptor } from './core/interceptors/offline.interceptor';
 import { CachingReuseStrategy } from './core/services/route-reuse.strategy';
 import { AuthService } from './core/services/auth.service';
 import { ServerVersionService } from './core/services/server-version.service';
@@ -249,11 +248,9 @@ export const appConfig: ApplicationConfig = {
     { provide: RouteReuseStrategy, useExisting: CachingReuseStrategy },
     provideHttpClient(
       withXhr(),
-      // offlineInterceptor sits right behind the cache, ahead of the retries and toasts of the error one.
       // cacheInterceptor must run BEFORE serverUrlInterceptor: the cache keys on logical /api/... paths, which serverUrl rewrites to absolute URLs on native.
       withInterceptors([
         cacheInterceptor,
-        offlineInterceptor,
         serverUrlInterceptor,
         kindsInterceptor,
         clientInterceptor,

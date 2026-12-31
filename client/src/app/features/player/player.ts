@@ -560,8 +560,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
     isOnline: () => this.network.isOnline() || this.copyHasMore(),
-    // Offline mode leaves a copy nothing to fail to: it waits there too.
-    isNetworkAway: () => (this.source.served ? this.network.away() : !this.network.isOnline()),
+    isNetworkAway: () => this.network.away(),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
@@ -2432,14 +2431,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private copyIsDead(): boolean {
     const { from, played, back } = this.copyRun;
     return !this.source.served && !this.network.isOnline() && !played && (back || from <= COPY_END_MARGIN_S);
-  }
-
-  protected offlineByChoice(): boolean {
-    return this.network.reach() === 'offline_mode';
-  }
-
-  protected leaveOfflineMode(): void {
-    this.network.setOfflineMode(false);
   }
 
   /** Offline, a copy stopped at a hole or at the end of its part: there is nothing to retry there. */

@@ -2394,17 +2394,13 @@
     "show_password": "Show password"
   },
   "connectivity": {
-    "leave_offline_mode": "Turn off offline mode",
     "offline": "Offline",
     "no_network": "No connection",
-    "offline_mode": "Offline mode",
     "back_online": "Back online",
     "back_online_synced": "Back online · progress synced",
-    "offline_mode_hint": "Use only what is on this device",
     "hint": {
       "no_network": "Check your Wi-Fi or mobile data.",
-      "server_down": "The server may be off or restarting.",
-      "offline_mode": "Only what is on this device is used."
+      "server_down": "The server may be off or restarting."
     },
     "server_unreachable": "Server unreachable",
     "waiting": "Waiting for connection"

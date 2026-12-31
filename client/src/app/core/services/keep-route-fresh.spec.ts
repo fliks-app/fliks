@@ -140,7 +140,7 @@ describe('keepRouteFresh', () => {
     expect(calls).toEqual(['refresh']);
 
     detached$.next(OWN_KEY);
-    go('offline_mode');
+    go('no_network');
     go('online');
     expect(calls).toEqual(['refresh']);
   });

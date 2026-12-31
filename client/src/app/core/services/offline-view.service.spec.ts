@@ -50,33 +50,31 @@ describe('OfflineViewService', () => {
     expect(page()).toBe(false);
   });
 
-  it('changes an empty page at once, and any page on the manual switch', () => {
+  it('changes an empty page at once, not one that shows content', () => {
     const { reach, view } = setup();
     const empty = view.pageView(() => false);
     const full = view.pageView(() => true);
     expect([empty(), full()]).toEqual([false, false]);
     reach.set('server_down');
     expect([empty(), full()]).toEqual([true, false]);
-    reach.set('offline_mode');
-    expect([empty(), full()]).toEqual([true, true]);
   });
 
   it('gives back the cached page to a viewer who asks, until the server returns', () => {
     const { reach, view } = setup();
     const page = view.pageView(() => false);
-    reach.set('offline_mode');
+    reach.set('no_network');
     expect(page()).toBe(true);
     view.showEverything();
     expect([view.active(), page()]).toEqual([true, false]);
     reach.set('online');
     expect(page()).toBe(false);
-    reach.set('offline_mode');
+    reach.set('no_network');
     expect(page()).toBe(true);
   });
 
   it('never applies on TV', () => {
     const { reach, view } = setup(true);
-    reach.set('offline_mode');
+    reach.set('no_network');
     expect([view.active(), view.pageView(() => false)()]).toEqual([false, false]);
   });
 });

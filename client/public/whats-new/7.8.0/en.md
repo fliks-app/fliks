@@ -20,7 +20,6 @@ When the server can't be reached, Home and your libraries show what is on the de
 
 ### How it works
 - It switches by itself, and back when the server answers. Your progress is then sent to the server.
-- To use only what is on the device, turn on Offline mode in your account menu.
 - Works on phones, tablets, computers and in the browser. Not on TV.
 
 ## Sign in with a passkey
