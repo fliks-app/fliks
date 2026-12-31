@@ -1,4 +1,10 @@
 <div class="flex flex-col gap-6">
+  <!-- One tab for both below `lg`, where the sidebar gives way to the dock. -->
+  <nav class="join lg:hidden">
+    <a routerLink="/admin/streams" [state]="{ rootEntry: true }" class="btn btn-sm join-item flex-1">{{ 'admin.videos_now' | translate }}</a>
+    <a routerLink="/admin/playback-quality" class="btn btn-sm join-item flex-1 btn-active" aria-current="page">{{ 'admin.videos_quality' | translate }}</a>
+  </nav>
+
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-2xl font-bold">{{ 'qoe.title' | translate }}</h1>

@@ -108,6 +108,14 @@
     }
   }
 
+  @if (optimizes()) {
+    <a routerLink="/admin/optimize" class="lg:hidden flex items-center gap-4 rounded-box border border-panel-edge bg-panel px-4 py-3">
+      <svg [lucideIcon]="icons.Zap" class="h-5 w-5 shrink-0"></svg>
+      <span class="flex-1 min-w-0 font-medium">{{ 'optimize.queue.title' | translate }}</span>
+      <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/60"></svg>
+    </a>
+  }
+
   <div role="tablist" class="tabs tabs-border">
     @for (id of tabs; track id) {
       <button type="button" role="tab" class="tab min-h-10 gap-2" [class.tab-active]="tab() === id" [attr.aria-selected]="tab() === id" (click)="selectTab(id)">

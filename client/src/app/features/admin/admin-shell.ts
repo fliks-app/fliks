@@ -4,14 +4,14 @@ import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { isTypingTarget } from '../../core/utils/typing-target';
 import { icons } from '../../shared/icons';
-import { SettingsDrawerComponent, type SettingsNavItem } from '../../shared/components/settings-drawer/settings-drawer';
+import { SettingsDrawerComponent, type SettingsTab } from '../../shared/components/settings-drawer/settings-drawer';
 import { CardActionsPanelComponent } from '../../shared/components/card-actions-panel/card-actions-panel';
 import { SettingsSectionsService } from './settings-sections.service';
 
-const TABS = [
+const TABS: { id: string; labelKey: string; inner?: string[] }[] = [
   { id: 'core.statistics', labelKey: 'admin.tab_dashboard' },
-  { id: 'core.streams', labelKey: 'admin.tab_videos' },
-  { id: 'core.server_activity', labelKey: 'admin.tab_activity' },
+  { id: 'core.streams', labelKey: 'admin.tab_videos', inner: ['/admin/playback-quality'] },
+  { id: 'core.server_activity', labelKey: 'admin.tab_activity', inner: ['/admin/optimize'] },
 ];
 
 @Component({
@@ -29,12 +29,12 @@ export class AdminShellComponent {
   protected readonly filter = signal('');
 
   /** The pages opened daily, then every setting. */
-  protected readonly tabs = computed<SettingsNavItem[]>(() => {
+  protected readonly tabs = computed<SettingsTab[]>(() => {
     const items = this.settings.sections().flatMap((s) => s.items);
     return [
       ...TABS.flatMap((tab) => {
         const item = items.find((i) => i.id === tab.id);
-        return item ? [{ ...item, labelKey: tab.labelKey }] : [];
+        return item ? [{ ...item, ...tab }] : [];
       }),
       { id: 'settings', route: '/admin/settings', labelKey: 'admin.tab_settings', icon: icons.SlidersHorizontal },
     ];
