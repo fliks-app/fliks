@@ -16,6 +16,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { parseDeviceLabel } from '../../core/utils/format-device-label';
 import { isPasskeyCancel } from '../../core/utils/webauthn';
 import { CollapseComponent } from '../../shared/components/collapse/collapse';
+import { CollapsibleSectionComponent } from '../../shared/components/collapsible-section/collapsible-section';
 import { DropdownMenuComponent } from '../../shared/components/dropdown-menu';
 import { ModalComponent } from '../../shared/components/modal';
 import { ModalFooterComponent } from '../../shared/components/modal-footer';
@@ -29,6 +30,7 @@ const RECENT_SIGN_IN = 'account.recent_sign_in_required';
   selector: 'app-account',
   imports: [
     CollapseComponent,
+    CollapsibleSectionComponent,
     DatePipe,
     DropdownMenuComponent,
     FormsModule,
@@ -60,7 +62,6 @@ export class AccountComponent implements OnInit {
   readonly formPassword = signal('');
   readonly formPasswordConfirm = signal('');
   readonly sessions = signal<AuthSession[]>([]);
-  readonly sessionsOpen = signal(false);
 
   readonly mismatch = computed(
     () => !!this.formPasswordConfirm() && this.formPassword() !== this.formPasswordConfirm(),

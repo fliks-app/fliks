@@ -1,4 +1,4 @@
-import { Component, OnInit, input, signal } from '@angular/core';
+import { Component, OnInit, booleanAttribute, input, signal } from '@angular/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { CollapseComponent } from '../collapse/collapse';
@@ -38,6 +38,9 @@ export class CollapsibleSectionComponent implements OnInit {
   /** localStorage suffix. Empty means the section reopens at its default. */
   readonly persistKey = input('');
   readonly defaultOpen = input(true);
+  /** Heads a card: sized like a card title, the whole width of the card folds it. */
+  readonly card = input(false, { transform: booleanAttribute });
+  readonly count = input(0);
 
   protected readonly open = signal(false);
 

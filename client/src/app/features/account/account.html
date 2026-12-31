@@ -177,27 +177,8 @@
 
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-0">
-      <h2 class="card-title text-base">
-        <button
-          type="button"
-          class="flex flex-1 cursor-pointer items-center gap-2 text-left"
-          data-testid="sessions-toggle"
-          [attr.aria-expanded]="sessionsOpen()"
-          (click)="sessionsOpen.set(!sessionsOpen())"
-        >
-          <span class="min-w-0 flex-1">{{ 'account.sessions.title' | translate }}</span>
-          @if (sessions().length) {
-            <span class="badge badge-sm">{{ sessions().length }}</span>
-          }
-          <svg
-            [lucideIcon]="icons.ChevronDown"
-            [class]="'h-4 w-4 shrink-0 text-base-content/60 transition-transform duration-200' + (sessionsOpen() ? ' rotate-180' : '')"
-            aria-hidden="true"
-          ></svg>
-        </button>
-      </h2>
-      <app-collapse [open]="sessionsOpen()">
-        <div class="flex flex-col gap-4 pt-1">
+      <app-collapsible-section card [heading]="'account.sessions.title' | translate" [count]="sessions().length" [defaultOpen]="false">
+        <div class="flex flex-col gap-4">
           <p class="text-sm text-base-content/60">{{ 'account.sessions.intro' | translate }}</p>
           <ul class="flex flex-col divide-y divide-base-200">
             @for (s of sessions(); track s.id) {
@@ -230,7 +211,7 @@
             }
           </ul>
         </div>
-      </app-collapse>
+      </app-collapsible-section>
     </div>
   </div>
 </div>

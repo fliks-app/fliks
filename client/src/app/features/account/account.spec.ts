@@ -104,7 +104,7 @@ describe('AccountComponent', () => {
 
   it('keeps the devices folded until asked', async () => {
     const { fixture } = setup();
-    const toggle = fixture.nativeElement.querySelector('[data-testid=sessions-toggle]');
+    const toggle = fixture.nativeElement.querySelector('app-collapsible-section button');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     toggle.click();
     await fixture.whenStable();
