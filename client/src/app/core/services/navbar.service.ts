@@ -277,7 +277,9 @@ export class NavbarService {
     if (!host || typeof IntersectionObserver === 'undefined') return;
     const observe = (picture: Element) => {
       const bar = document.querySelector<HTMLElement>('nav.navbar')?.offsetHeight ?? 0;
-      const io = new IntersectionObserver(([e]) => {
+      const io = new IntersectionObserver((entries) => {
+        // A batch holds every crossing since the last one, oldest first.
+        const e = entries[entries.length - 1];
         // The page drew a new picture (another episode): follow that one.
         if (!e.target.isConnected) return this.watchHero(host);
         this.heroUnderBar.set(e.isIntersecting);

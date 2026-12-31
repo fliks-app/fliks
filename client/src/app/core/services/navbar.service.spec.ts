@@ -203,10 +203,10 @@ describe('NavbarService', () => {
   });
 
   it('keeps the phone bar clear only while the claimed page picture is under it', () => {
-    let fire!: (hit: boolean) => void;
+    let fire!: (...hits: boolean[]) => void;
     const observed: Element[] = [];
     vi.stubGlobal('IntersectionObserver', class {
-      constructor(cb: (e: { isIntersecting: boolean; target: Element }[]) => void) { fire = (hit) => cb([{ isIntersecting: hit, target: observed[0] }]); }
+      constructor(cb: (e: { isIntersecting: boolean; target: Element }[]) => void) { fire = (...hits) => cb(hits.map((hit) => ({ isIntersecting: hit, target: observed[0] }))); }
       observe(el: Element) { observed.push(el); }
       disconnect() {}
     });
@@ -221,6 +221,8 @@ describe('NavbarService', () => {
     fire(false);
     expect(navbar.heroUnderBar()).toBe(false);
     fire(true);
+    expect(navbar.heroUnderBar()).toBe(true);
+    fire(false, true);
     expect(navbar.heroUnderBar()).toBe(true);
     navbar.showPage(null);
     host.remove();
