@@ -1,7 +1,7 @@
 <div class="flex flex-wrap items-center gap-2 mb-4">
-  <h1 class="text-2xl font-bold mr-auto">{{ 'system.tab_logs' | translate }}</h1>
+  <h1 class="text-2xl font-bold">{{ 'system.tab_logs' | translate }}</h1>
   <select
-    appTvSelect class="select select-bordered select-xs" [ngModel]="logLevel()" (ngModelChange)="logLevel.set($event); load()">
+    appTvSelect class="select select-bordered select-xs w-auto ml-auto" [ngModel]="logLevel()" (ngModelChange)="logLevel.set($event); load()">
     <option value="">{{ 'system.logs_all_levels' | translate }}</option>
     <option value="log">{{ 'system.logs_level_info' | translate }}</option>
     <option value="warn">{{ 'system.logs_level_warn' | translate }}</option>
