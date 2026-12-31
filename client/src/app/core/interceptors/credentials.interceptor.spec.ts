@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ServerConfigService } from '../services/server-config.service';
-import { credentialsInterceptor, targetsActiveServer } from './credentials.interceptor';
+import { credentialsInterceptor } from './credentials.interceptor';
+import { targetsActiveServer } from '../utils/targets-active-server';
 
 describe('targetsActiveServer', () => {
   it('accepts relative API paths', () => {
