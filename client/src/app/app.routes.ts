@@ -26,8 +26,8 @@ export const preloadVideoDetailPages = () => Promise.all([mediaDetailPage(), mov
 
 /** A URL of a settings list: beside the pinned sidebar it opens the area's first page, below `lg` the shell draws the list there. */
 const listRoutes = (first: string, path = ''): Routes => [
-  { path, pathMatch: 'full', canMatch: [() => inject(NavbarService).isLargeScreen()], redirectTo: first },
-  { path, pathMatch: 'full', children: [] },
+  { path, pathMatch: 'full', canMatch: [() => !inject(NavbarService).isLargeScreen()], children: [] },
+  { path, pathMatch: 'full', redirectTo: first },
 ];
 
 export const routes: Routes = [
