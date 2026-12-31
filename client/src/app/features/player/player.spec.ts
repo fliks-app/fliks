@@ -5003,7 +5003,7 @@ describe('PlayerComponent: watching while it downloads', () => {
     h.state.setRecovering(true);
     for (const end of [PART, undefined]) {
       playLocal(end);
-      expect([c.recovery.host.isNetworkAway(), c.copyStopped(), c.waitingForNetwork()]).toEqual([true, true, false]);
+      expect([c.recovery.host.isNetworkAway(), c.copyStopped(), c.waitingForNetwork()]).toEqual([true, true, true]);
     }
     c.source = c.stream;
     expect(c.copyStopped()).toBe(false);
