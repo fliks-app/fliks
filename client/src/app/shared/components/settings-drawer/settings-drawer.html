@@ -61,12 +61,13 @@
   <div class="drawer-content flex flex-1 flex-col relative min-w-0">
     @if (!pinned()) {
       <nav
+        data-stack-bar
         class="navbar bg-base-100 shadow-sm fixed top-0 left-0 right-0 z-30 transition-all duration-300"
         style="padding-top: calc(env(safe-area-inset-top, 0px) + 4px)"
         [class.-translate-y-full]="navbarHidden()"
       >
         @if (onTab()) {
-          <span class="flex-1 min-w-0 truncate px-3 text-lg font-bold">{{ title() }}</span>
+          <span class="flex-1 min-w-0 truncate px-3 text-lg font-bold">{{ barTitle() | translate }}</span>
           <a routerLink="/" [state]="{ rootEntry: true }" class="btn btn-square btn-ghost" [attr.aria-label]="'admin.back_to_app' | translate">
             <svg [lucideIcon]="icons.X" class="h-5 w-5"></svg>
           </a>
@@ -74,18 +75,19 @@
           <button type="button" class="btn btn-ghost min-w-0 max-w-full gap-2 px-2 text-lg font-bold" (click)="goBack()">
             <svg [lucideIcon]="icons.ChevronLeft" class="h-5 w-5 shrink-0"></svg>
             <span class="sr-only">{{ 'common.back' | translate }}</span>
-            <span class="truncate">{{ (section()?.label ?? title()) | translate }}</span>
+            <span class="truncate">{{ barTitle() | translate }}</span>
           </button>
         }
       </nav>
-      <div style="height: calc(env(safe-area-inset-top, 0px) + 4rem)"></div>
+      <!-- As tall as the bar: its minimum, or its button under the status bar. -->
+      <div style="height: max(4rem, calc(env(safe-area-inset-top, 0px) + 3.25rem))"></div>
     }
 
     <main
       class="flex-1 min-w-0 overflow-x-clip"
       [class.flex]="onList()"
       [class.flex-col]="onList()"
-      [class]="pinned() ? 'p-6 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]' : 'p-4'"
+      [class]="pinned() ? 'p-6 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]' : phoneClass()"
       [style.padding-bottom]="pinned() ? null : 'var(--chrome-bottom-total, calc(env(safe-area-inset-bottom, 0px) + 1rem))'"
     >
       <router-outlet />
@@ -99,7 +101,7 @@
               <ul class="divide-y divide-panel-line rounded-box border border-panel-edge bg-panel">
                 @for (row of group.rows; track row.id) {
                   <li>
-                    <a [routerLink]="row.route" class="flex min-h-14 items-center gap-4 rounded-box px-4 py-2">
+                    <a [routerLink]="row.route" (click)="armPageSlide()" class="flex min-h-14 items-center gap-4 rounded-box px-4 py-2">
                       @if (row.icon) {
                         <span class="flex shrink-0 text-base-content/70"><ng-container [ngTemplateOutlet]="iconTpl" [ngTemplateOutletContext]="{ $implicit: row.icon }" /></span>
                       }

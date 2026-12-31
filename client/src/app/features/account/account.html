@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4 lg:gap-6">
   <h1 class="text-2xl font-bold">{{ 'app_settings.nav.security' | translate }}</h1>
   @if (!passwordHidden()) {
   <div class="card bg-panel border border-panel-edge">
@@ -215,9 +215,9 @@
         <h2 class="card-title text-base">{{ 'account.sessions.title' | translate }}</h2>
         <p class="text-sm text-base-content/60">{{ 'account.sessions.intro' | translate }}</p>
       </div>
-      <ul class="flex flex-col divide-y divide-base-200">
+      <ul class="flex flex-col divide-y divide-base-200 empty:hidden">
         @for (s of sessions(); track s.id) {
-          <li class="flex items-center gap-3 py-3">
+          <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
                 <span class="truncate" [attr.title]="s.userAgent">{{ deviceLabel(s) }}</span>

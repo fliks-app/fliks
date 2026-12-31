@@ -1,5 +1,5 @@
 /** Pages sliding over each other like a native stack. The slide belongs to the gesture, not the route pair: a surface arms it,
- *  chrome that switches root (rail, dock) puts the stack back down. Only phones stack: the dock renders there alone, so it is the device test. */
+ *  chrome that switches root (rail, dock) puts the stack back down. Only phones stack: the dock or the settings bar, rendered there alone, is the device test. */
 import { Capacitor } from '@capacitor/core';
 import {
   WATCH_PATH,
@@ -99,7 +99,7 @@ function dockInset(): number {
 /** Whether a stacked page would slide here at all. A pair the stack cannot
  *  animate has to be given back to whatever else can. */
 export function pageSlideAvailable(): boolean {
-  return NATIVE_SHELL && dockInset() > 0;
+  return NATIVE_SHELL && (dockInset() > 0 || !!document.querySelector('[data-stack-bar]'));
 }
 
 export function slidePage(

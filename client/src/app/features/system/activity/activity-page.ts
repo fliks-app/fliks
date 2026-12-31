@@ -8,6 +8,7 @@ import { SERVER_SINCE, ServerVersionService } from '../../../core/services/serve
 import { SseService } from '../../../core/services/sse.service';
 import { TasksApiService } from '../../../core/services/api/tasks-api.service';
 import { readStored, writeStored } from '../../../core/utils/local-flag';
+import { armPageSlide } from '../../../shared/utils/page-slide';
 import { DropdownMenuComponent } from '../../../shared/components/dropdown-menu';
 import { LocaleDatePipe } from '../../../core/pipes/locale-date.pipe';
 import {
@@ -58,6 +59,7 @@ const PAUSE_CHOICES: readonly PauseChoice[] = [
 })
 export class ActivityPageComponent {
   protected readonly icons = icons;
+  protected readonly armPageSlide = armPageSlide;
   protected readonly pauseChoices = PAUSE_CHOICES;
   protected readonly actions = inject(TaskActionsService);
 

@@ -9,6 +9,7 @@ import { LucideDynamicIcon, type LucideIconData } from '@lucide/angular';
 import { icons } from '../../icons';
 import { NavbarService } from '../../../core/services/navbar.service';
 import { SoftKeyboardService } from '../../../core/services/soft-keyboard.service';
+import { armPageSlide } from '../../utils/page-slide';
 import { BackgroundService } from '../../../core/services/background.service';
 import { PageScrollerService } from '../../../core/services/page-scroller.service';
 import { NavIconComponent } from '../../layout/nav-icon';
@@ -121,6 +122,15 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
     return rows.length ? [{ id: 'all', rows }] : [];
   });
 
+  /** The page is an entry of the list: the phone bar carries its name, in place of its own heading. */
+  protected readonly namedInBar = computed(() => !this.pinned() && this.active()?.route === this.path());
+  protected readonly barTitle = computed(() => this.section()?.label ?? (this.namedInBar() ? this.active()!.labelKey : this.title()));
+
+  /** Phone margins; a page named in the bar hides its heading, and the wrapper left empty, from view only. */
+  protected readonly phoneClass = computed(
+    () => 'p-4 [--card-p:1rem] [&_.divider]:h-px' + (this.namedInBar() ? ' [&_h1]:sr-only [&_div:has(>h1:only-child)]:contents' : ''),
+  );
+
   protected readonly activeTab = computed(
     () => this.tabs().find((t) => t.route === this.path() || t.inner?.includes(this.path())) ?? this.tabs().find((t) => t.route === this.list()) ?? null,
   );
@@ -177,6 +187,8 @@ export class SettingsDrawerComponent implements OnInit, OnDestroy {
   protected goBack() {
     this.navbar.goBack([this.atList() && !this.section() ? '/' : (this.activeTab()?.route ?? this.list())]);
   }
+
+  protected readonly armPageSlide = armPageSlide;
 
   protected isName(icon: SettingsNavItem['icon']): icon is string {
     return typeof icon === 'string';

@@ -75,6 +75,15 @@ describe('SettingsDrawerComponent', () => {
     expect(goBack).toHaveBeenCalledWith(['/admin/settings']);
   });
 
+  it('names a page in the bar, and leaves the page under it its own heading', async () => {
+    const show = async (url: string) => {
+      const el = (await open(url)).nativeElement;
+      return [el.querySelector('nav.navbar .truncate').textContent.trim(), el.querySelector('main').className.includes('[&_h1]:sr-only')];
+    };
+    expect(await show('/admin/settings/naming')).toEqual([page('naming').labelKey, true]);
+    expect(await show('/admin/settings/naming/4')).toEqual(['Admin', false]);
+  });
+
   it('pins the sidebar from lg, without list nor dock, and leaves the list for a page', async () => {
     const fixture = await open('/admin/settings');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);

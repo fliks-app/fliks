@@ -1,7 +1,7 @@
 <h1 class="text-2xl font-bold mb-4">{{ 'app_settings.nav.tv' | translate }}</h1>
 <div class="flex flex-col gap-4">
   @if (device.isNativeMobile()) {
-    <a routerLink="appliance" class="flex items-center gap-4 rounded-box border border-panel-edge bg-panel px-6 py-4">
+    <a routerLink="appliance" (click)="armPageSlide()" class="flex items-center gap-4 rounded-box border border-panel-edge bg-panel px-6 py-4">
       <svg [lucideIcon]="icons.Tv" class="h-5 w-5 shrink-0"></svg>
       <span class="flex-1 min-w-0 font-medium">{{ 'app_settings.nav.appliance' | translate }}</span>
       <svg [lucideIcon]="icons.ChevronRight" class="h-4 w-4 shrink-0 text-base-content/60"></svg>
@@ -12,5 +12,5 @@
   @if (!device.isTv()) {
     <app-cast-settings />
   }
-  <app-session-sync-settings />
+  <app-session-sync-settings class="contents" />
 </div>

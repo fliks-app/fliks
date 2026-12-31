@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4 empty:hidden">
   @if (devices().length || kind()) {
     <h2 class="text-lg font-semibold">{{ 'email_devices.title' | translate }}</h2>
     @if (!enabled()) {

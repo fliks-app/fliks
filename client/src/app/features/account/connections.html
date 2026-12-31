@@ -1,4 +1,5 @@
 @if (cards().length || letterboxd()) {
+<section>
   <h2 class="text-lg font-semibold mb-1">{{ 'account_links.title' | translate }}</h2>
   <p class="text-sm text-base-content/60 mb-4">{{ 'account_links.intro' | translate }}</p>
 
@@ -16,4 +17,5 @@
       <app-letterboxd-card />
     }
   </div>
+</section>
 }

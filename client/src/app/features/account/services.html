@@ -1,7 +1,7 @@
-<div class="max-w-3xl flex flex-col gap-6">
+<div class="max-w-3xl flex flex-col gap-4 lg:gap-6">
   <div class="flex items-center gap-4">
     <h1 class="flex-1 min-w-0 text-2xl font-bold">{{ 'app_settings.nav.services' | translate }}</h1>
-    <app-dropdown-menu placement="bottom-end" [heading]="'services.add' | translate">
+    <app-dropdown-menu class="ml-auto" placement="bottom-end" [heading]="'services.add' | translate">
       <button trigger type="button" class="btn btn-primary btn-sm" data-testid="services-add">
         <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>
         {{ 'services.add' | translate }}
@@ -17,7 +17,7 @@
     </app-dropdown-menu>
   </div>
 
-  <app-account-devices #apps />
-  <app-account-email-devices #mail />
-  <app-account-connections />
+  <app-account-devices #apps class="contents" />
+  <app-account-email-devices #mail class="contents" />
+  <app-account-connections class="contents" />
 </div>

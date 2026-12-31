@@ -4,6 +4,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { DeviceService } from '../../../core/services/device.service';
 import { icons } from '../../../shared/icons';
+import { armPageSlide } from '../../../shared/utils/page-slide';
 import { CastSettingsPageComponent } from '../../playback-settings/cast-settings/cast-settings';
 import { RemoteSettingsPageComponent } from '../remote-settings/remote-settings';
 import { SessionSyncSettingsComponent } from '../session-sync-settings/session-sync-settings';
@@ -16,5 +17,6 @@ import { SessionSyncSettingsComponent } from '../session-sync-settings/session-s
 })
 export class TvSettingsPageComponent {
   protected readonly icons = icons;
+  protected readonly armPageSlide = armPageSlide;
   protected readonly device = inject(DeviceService);
 }
