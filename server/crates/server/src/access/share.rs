@@ -105,7 +105,7 @@ impl Share {
         .await
     }
 
-    /// The items of the visible media `media` the share covers.
+    /// The items of `media` the share covers; the caller has checked the media is visible.
     pub async fn items_of(&self, db: &PgPool, media: i32) -> sqlx::Result<Vec<i32>> {
         sqlx::query_scalar(
             r#"SELECT id FROM items WHERE "mediaId" = $2 AND share_covers($1, id) ORDER BY id"#,
@@ -243,7 +243,12 @@ pub async fn load(
         let Some((user, member_role)) = load_session_user(db, user, sid, None).await? else {
             return Ok(None);
         };
-        if user.share_disabled || owner.share_disabled {
+        let perms = Permissions::from(
+            member_role.as_ref().map_or(&[][..], |r| &r.permissions),
+            user.is_admin,
+        );
+        if user.share_disabled || owner.share_disabled || !perms.can(Action::Read, &Subject::Media)
+        {
             return Ok(None);
         }
         let limits = policy_of(&user, member_role.as_ref());
@@ -363,10 +368,8 @@ impl Viewer {
                 let vis = libraries::visibility(db, a.as_ref()).await?;
                 libraries::assert_file_accessible(db, file, &vis).await
             }
-            Self::Share(s) => s
-                .share
-                .covers_file(db, file)
-                .await?
+            Self::Share(s) => (s.bound_file.is_none_or(|b| i64::from(b) == i64::from(file))
+                && s.share.covers_file(db, file).await?)
                 .then_some(())
                 .ok_or_else(|| AppError::not_found(format!("MediaFile #{file} not found"))),
         }
@@ -399,6 +402,28 @@ impl AccountAuth for FileBoundAuthed {
     }
 }
 
+/// `U` on a route that also takes a file-bound share token and checks its file itself.
+pub struct ChecksFile<U>(U);
+
+impl<U: AccountAuth> AccountAuth for ChecksFile<U> {
+    const CHECKS_BOUND_FILE: bool = true;
+    fn account(self) -> (Authed, Option<u32>) {
+        self.0.account()
+    }
+}
+
+impl<S, U> FromRequestParts<S> for ChecksFile<U>
+where
+    S: Send + Sync,
+    U: FromRequestParts<S, Rejection = AppError>,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        U::from_request_parts(parts, state).await.map(Self)
+    }
+}
+
 /// The account `U` takes, or a share token, which then decides alone (`shares.md` rules 12-14).
 #[derive(Debug, Clone)]
 pub struct OrShare<U> {
@@ -422,12 +447,30 @@ impl<U> OrShare<U> {
 #[derive(Debug, Clone)]
 pub struct ShareAuthed(pub Box<ShareViewer>);
 
+/// A share token, file-bound or not: the route compares `bound_file` with what it touches.
+#[derive(Debug, Clone)]
+pub struct AnyShare(pub Box<ShareViewer>);
+
+impl<S: Send + Sync> FromRequestParts<S> for AnyShare
+where
+    AppState: FromRef<S>,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        share_viewer(parts, &AppState::from_ref(state))
+            .await?
+            .map(|v| Self(Box::new(v)))
+            .ok_or_else(unauthorized)
+    }
+}
+
 fn unauthorized() -> AppError {
     AppError::bare(StatusCode::UNAUTHORIZED)
 }
 
 /// Whether a token is meant as a share token, read before any check so a bad one never falls back.
-fn is_share(token: &str) -> bool {
+pub(crate) fn is_share(token: &str) -> bool {
     token
         .split('.')
         .nth(1)

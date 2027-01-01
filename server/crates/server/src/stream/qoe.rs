@@ -185,6 +185,7 @@ mod tests {
         use crate::events::event::PlayState;
         crate::presence::LiveSession {
             session_id: sid.into(),
+            owner_key: user.map(|u| u.to_string()).unwrap_or_default(),
             user_id: user,
             username: None,
             media_file_id: 1,

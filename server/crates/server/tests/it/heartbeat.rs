@@ -129,6 +129,7 @@ async fn ctx_with(pool: PgPool, engine: Option<&str>) -> Ctx {
 pub(crate) fn live_session(sid: &str, user: i32) -> LiveSession {
     LiveSession {
         session_id: sid.into(),
+        owner_key: user.to_string(),
         user_id: Some(user),
         username: None,
         media_file_id: 1,
@@ -517,6 +518,7 @@ async fn engine_answers_decide_the_session_and_the_ownership(pool: PgPool) {
 
     // Another owner's presence is refused before the engine is asked.
     let mut s = c.live("mine", None);
+    s.owner_key = other.to_string();
     s.user_id = Some(other);
     c.st.presence.create(s);
     let before = heartbeats();

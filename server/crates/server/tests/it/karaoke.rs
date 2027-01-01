@@ -1397,6 +1397,7 @@ async fn a_file_changed_during_a_separation_leaves_its_stems_outdated_and_the_en
 fn live(sid: &str, user: i32, target: &str, stage: bool, queue: QueueState) -> LiveSession {
     LiveSession {
         session_id: sid.into(),
+        owner_key: user.to_string(),
         user_id: Some(user),
         username: None,
         media_file_id: 1,

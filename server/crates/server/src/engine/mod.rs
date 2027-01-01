@@ -314,7 +314,12 @@ impl Engine {
 
     /// `POST /v1/revoke` for a deleted or demoted owner when the engine announces `revoke`; never fails.
     pub async fn revoke_owner(&self, user_id: i32) {
-        self.revoke(serde_json::json!({"ownerId": user_id.to_string()}))
+        self.revoke_key(&user_id.to_string()).await;
+    }
+
+    /// [`revoke_owner`](Self::revoke_owner) by owner key, a share guest's included.
+    pub async fn revoke_key(&self, owner_key: &str) {
+        self.revoke(serde_json::json!({ "ownerId": owner_key }))
             .await;
     }
 

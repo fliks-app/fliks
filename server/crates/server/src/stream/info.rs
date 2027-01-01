@@ -2,11 +2,14 @@
 //! session and adds the app-side extras to the engine's decision. The host decides nothing itself.
 use super::{
     burn_in, db, edl,
-    file::{ResolvedFile, resolve_file},
+    file::{ResolvedFile, resolve_for},
     item, limits, preroll, scan,
 };
 use crate::{
-    access::downloads,
+    access::{
+        downloads,
+        share::{ChecksFile, OrShare, Viewer},
+    },
     account_session::ReplaceGuard,
     engine::{EngineError, enc},
     http::{
@@ -17,6 +20,7 @@ use crate::{
     },
     presence::{Facts, LiveSession, Tags, kind_of, now_ms, parse_source_fps, to_tags},
     qoe::SessionRef,
+    shares::play,
     state::AppState,
     tasks::{Origin, OriginKind, band},
 };
@@ -166,7 +170,7 @@ fn open_error(e: EngineError) -> AppError {
 #[utoipa::path(post, path = "/api/stream/{mediaFileId}/playback-info", responses((status = 201)))]
 pub async fn playback_info(
     State(st): State<AppState>,
-    a: FileBoundAuthed,
+    a: OrShare<FileBoundAuthed>,
     PathParams(id): PathParams<i64>,
     Query(pairs): Query<Vec<(String, String)>>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
@@ -193,7 +197,7 @@ pub async fn playback_info(
     .await;
     let out = run(
         &st,
-        &a.auth,
+        &a.viewer,
         Target::File(id),
         device,
         q,
@@ -209,7 +213,7 @@ pub async fn playback_info(
 #[utoipa::path(post, path = "/api/items/{itemId}/playback-info", responses((status = 201)))]
 pub async fn item_playback_info(
     State(st): State<AppState>,
-    StreamAuthed(a): StreamAuthed,
+    a: OrShare<ChecksFile<StreamAuthed>>,
     PathParams(id): PathParams<i64>,
     Query(pairs): Query<Vec<(String, String)>>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
@@ -224,7 +228,7 @@ pub async fn item_playback_info(
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
     };
-    let target = Target::Item(id, q.version);
+    let target = Target::Item(id, q.version, a.bound_file);
     let q = Params {
         burn_in_subtitle_id: None,
         pre_roll_first: false,
@@ -249,7 +253,7 @@ pub async fn item_playback_info(
     .await;
     let out = run(
         &st,
-        &a,
+        &a.viewer,
         target,
         device,
         q,
@@ -263,7 +267,8 @@ pub async fn item_playback_info(
 
 enum Target {
     File(i64),
-    Item(i64, Option<i32>),
+    /// Item, version, and the one file a bound share token opens.
+    Item(i64, Option<i32>, Option<u32>),
 }
 
 /// What an item adds to the open request of its first part.
@@ -279,11 +284,11 @@ struct ItemOpen {
 
 async fn open_item(
     st: &AppState,
-    a: &crate::http::auth::Authed,
+    viewer: &Viewer,
     id: i64,
     version: Option<i32>,
 ) -> Result<(ResolvedFile, ItemOpen), AppError> {
-    let it = item::resolve(st, a, id, version).await?;
+    let it = item::resolve(st, viewer, id, version).await?;
     let mut stamps = Vec::new();
     for p in &it.parts {
         stamps.push(scan::version_of(&p.absolute).await.unwrap_or_default());
@@ -322,7 +327,7 @@ async fn open_item(
 #[allow(clippy::too_many_arguments)]
 async fn run(
     st: &AppState,
-    a: &crate::http::auth::Authed,
+    viewer: &Viewer,
     target: Target,
     device: DeviceProfile,
     q: Params,
@@ -330,18 +335,27 @@ async fn run(
     user_agent: Option<String>,
     remote: bool,
 ) -> Result<Value, AppError> {
+    // What only an account has: a share reads and writes none of it (`shares.md` rule 32).
+    let user = viewer.user();
+    let guest = viewer.share();
+    if q.download && guest.is_some() {
+        return Err(AppError::forbidden("No download from a share"));
+    }
     check_engine(st)?;
-    let (st_codecs, profile) = (st.clone(), device.clone());
-    tokio::spawn(async move {
-        if let Err(e) =
-            db::record_client_codecs_if_due(&st_codecs.db, &st_codecs.stream.codecs, &profile).await
-        {
-            tracing::warn!("client codecs not recorded: {e}");
-        }
-    });
+    if user.is_some() {
+        let (st_codecs, profile) = (st.clone(), device.clone());
+        tokio::spawn(async move {
+            if let Err(e) =
+                db::record_client_codecs_if_due(&st_codecs.db, &st_codecs.stream.codecs, &profile)
+                    .await
+            {
+                tracing::warn!("client codecs not recorded: {e}");
+            }
+        });
+    }
     let (mut file, item) = match target {
         Target::File(id) => {
-            let file = resolve_file(st, Some(a), id).await?;
+            let file = resolve_for(st, viewer, id).await?;
             if file
                 .info
                 .as_ref()
@@ -354,22 +368,26 @@ async fn run(
             }
             (file, None)
         }
-        Target::Item(id, version) => {
-            let (file, item) = open_item(st, a, id, version).await?;
+        Target::Item(id, version, bound) => {
+            let (file, item) = open_item(st, viewer, id, version).await?;
+            if bound.is_some_and(|b| !item.spans.iter().any(|(f, _)| *f as u32 == b)) {
+                return Err(AppError::bare(StatusCode::UNAUTHORIZED));
+            }
             (file, Some(item))
         }
     };
-    let policy = a.policy();
-    if q.download
+    let policy = viewer.policy();
+    if let Some(a) = user
+        && q.download
         && let Err(refused) = downloads::check(&st.db, a.user.id, file.id, &policy).await?
     {
         return Err(refused.into_error());
     }
     let (position, early_pre_roll) =
-        tokio::join!(start_position(st, a, &q, &file, item.is_some()), async {
-            match q.pre_roll_first {
-                true => Some(ask_pre_roll(st, a, &file).await),
-                false => None,
+        tokio::join!(start_position(st, user, &q, &file, item.is_some()), async {
+            match user.filter(|_| q.pre_roll_first) {
+                Some(a) => Some(ask_pre_roll(st, a, &file).await),
+                None => None,
             }
         });
     let position = position?;
@@ -410,20 +428,35 @@ async fn run(
     } else {
         None
     };
-    let identity = st.hub.identity_for(a.user.id, sse_connection.as_deref());
+    // A guest has no event stream: the header would name someone else's.
+    let sse_connection = sse_connection.filter(|_| user.is_some());
+    let identity = user.and_then(|a| st.hub.identity_for(a.user.id, sse_connection.as_deref()));
     let target = identity.as_ref().and_then(|i| i.target_id.clone());
-    let taken = st
-        .hub
-        .take_attribution(target.as_deref(), i64::from(file.id));
+    let taken = user.and_then(|_| {
+        st.hub
+            .take_attribution(target.as_deref(), i64::from(file.id))
+    });
+    let owner_key = viewer.owner_key();
+    // A guest replaces its own session only.
+    let replaces = q.replaces.filter(|old| {
+        guest.is_none()
+            || st
+                .presence
+                .peek(old)
+                .is_some_and(|l| l.owner_key == owner_key)
+    });
     // A reload keeps crediting whoever the replaced session was credited to.
     let attributed = taken.or_else(|| {
-        let old = st.presence.peek(q.replaces.as_deref()?)?;
+        let old = st.presence.peek(replaces.as_deref()?)?;
         old.attributed_user_id
-            .filter(|_| old.user_id == Some(a.user.id))
+            .filter(|_| old.owner_key == owner_key)
     });
-    let account = attributed.unwrap_or(a.user.id);
+    let account = user.map(|a| attributed.unwrap_or(a.user.id));
     let tags = to_tags(&Tags {
-        username: Some(a.user.username.clone()),
+        username: Some(match viewer {
+            Viewer::User(a) => a.user.username.clone(),
+            Viewer::Share(s) => s.share.name.clone(),
+        }),
         media_title: file.media_title.clone(),
         media_type: file.media_type.map(|k| k.to_string()),
         poster_url: file.poster_url.clone(),
@@ -440,8 +473,8 @@ async fn run(
     };
     let audio_count = file.info.as_ref().map_or(0, |i| i.audio.len());
     // Marked before the open: the engine ends the replaced session inside it (`session.md` rule 14).
-    let mut replacing = match q.replaces.as_deref() {
-        Some(old) if st.account_sessions.replacing(account, old).await => {
+    let mut replacing = match (account, replaces.as_deref()) {
+        (Some(account), Some(old)) if st.account_sessions.replacing(account, old).await => {
             Some(ReplaceGuard::new(st, old))
         }
         _ => None,
@@ -471,7 +504,7 @@ async fn run(
             },
             caps: Default::default(),
         },
-        owner_id: Some(a.user.id.to_string()),
+        owner_id: Some(owner_key.clone()),
         client: client.clone(),
         tags: tags.clone(),
         start_at_s: Some(position),
@@ -479,7 +512,7 @@ async fn run(
         burn_in: burn_in.map(|b| b.spec),
         source_version: held.version.clone(),
         subtitle_renditions: renditions,
-        replaces: q.replaces,
+        replaces: replaces.clone(),
         owner_limit: None,
         device_key: None,
         transcode_limit: None,
@@ -493,12 +526,21 @@ async fn run(
         input_token: None,
     };
     limits::apply(&mut request, &policy, identity.as_ref(), q.download);
+    if let Some(v) = guest {
+        // A guest never takes the owner's streams, and plays on one device.
+        request.owner_limit = None;
+        request.device_key = Some(v.guest.clone());
+    }
     let fps = file
         .info
         .as_ref()
         .and_then(|i| i.video.first())
         .and_then(|v| v.frame_rate.as_deref())
         .and_then(parse_source_fps);
+    let room = match guest {
+        Some(v) => Some(play::admit(st, v).await?),
+        None => None,
+    };
     let (open, (markers, chapters, pre_roll, edl)) = tokio::join!(
         async {
             let mut open = st.engine.open_session(&request).await;
@@ -515,18 +557,19 @@ async fn run(
                 .as_ref()
                 .and_then(|it| it.spans.iter().rev().find(|(_, off)| *off <= position))
                 .map_or(file.id, |(id, _)| *id);
-            if let (false, Some(item)) = (q.download, file.item_id)
+            if let (false, Some(a), Some(item)) = (q.download, user, file.item_id)
                 && let Err(e) = db::mark_started(&st.db, a.user.id, item, started).await
             {
                 tracing::warn!("Failed to mark session started: {e}");
             }
             Ok::<_, EngineError>(open)
         },
-        side_reads(st, a, &file, fps, early_pre_roll, item.as_ref())
+        side_reads(st, user, &file, fps, early_pre_roll, item.as_ref())
     );
     let open = match open {
         Ok(o) => {
-            if q.download
+            if let Some(a) = user
+                && q.download
                 && let Err(refused) = downloads::grant(&st.db, a.user.id, file.id, &policy).await?
             {
                 st.engine.delete_session(&o.session_id, None).await.ok();
@@ -536,7 +579,7 @@ async fn run(
                 }
                 return Err(refused.into_error());
             }
-            if let Some(g) = replacing.take() {
+            if let (Some(account), Some(g)) = (account, replacing.take()) {
                 st.account_sessions
                     .replaced(st, account, g.old(), &o.session_id)
                     .await;
@@ -552,18 +595,29 @@ async fn run(
             if let (Some(t), Some(u)) = (&target, taken) {
                 st.hub.claim_attribution(t, u, i64::from(file.id));
             }
-            return Err(limits::refusal(st, a.user.id, &e).unwrap_or_else(|| open_error(e)));
+            let refused = limits::refusal(st, user.map(|a| a.user.id), &e);
+            return Err(refused.unwrap_or_else(|| match (guest, &e) {
+                // The engine's message may name a path.
+                (Some(_), EngineError::Http { status: 400, .. }) => {
+                    AppError::bad_request("Playback refused")
+                }
+                _ => open_error(e),
+            }));
         }
     };
     register_live(
         st,
-        a,
+        viewer,
         &open,
         &file,
         q.start_quality.as_deref(),
         (&client, &tags),
         position,
     );
+    if room.is_some() {
+        play::trim(st, &owner_key, replaces.as_deref()).await;
+    }
+    drop(room);
     if item.is_none() {
         rescan_hint(st, &open, &file, held.version);
     }
@@ -600,7 +654,7 @@ fn check_engine(st: &AppState) -> Result<(), AppError> {
 
 async fn start_position(
     st: &AppState,
-    a: &crate::http::auth::Authed,
+    user: Option<&crate::http::auth::Authed>,
     q: &Params,
     file: &ResolvedFile,
     item_route: bool,
@@ -608,8 +662,8 @@ async fn start_position(
     Ok(match q.start_at {
         Some(p) => p,
         // A file route's position is the file's own: an audio item's row spans its parts.
-        None => match file.item_id {
-            Some(item) if item_route || db::is_video(&st.db, item).await? => {
+        None => match user.zip(file.item_id) {
+            Some((a, item)) if item_route || db::is_video(&st.db, item).await? => {
                 db::resume_position(&st.db, a.user.id, item)
                     .await?
                     .unwrap_or(0.0)
@@ -621,7 +675,7 @@ async fn start_position(
 
 fn register_live(
     st: &AppState,
-    a: &crate::http::auth::Authed,
+    viewer: &Viewer,
     open: &OpenSessionResponse,
     file: &ResolvedFile,
     quality: Option<&str>,
@@ -632,7 +686,7 @@ fn register_live(
     let live = st.presence.create(LiveSession::from_facts(
         &Facts {
             session_id: &open.session_id,
-            user_id: Some(a.user.id),
+            owner_key: &viewer.owner_key(),
             media_file_id: file.id as u32,
             profile_hash: open.profile_hash.as_deref(),
             quality,
@@ -684,7 +738,7 @@ pub(super) fn defers_open(
 /// The markers, chapters, pre-roll (`asked` when already read) and EDL of a file.
 async fn side_reads(
     st: &AppState,
-    a: &crate::http::auth::Authed,
+    user: Option<&crate::http::auth::Authed>,
     file: &ResolvedFile,
     fps: Option<f64>,
     asked: Option<Option<Vec<preroll::Item>>>,
@@ -720,14 +774,14 @@ async fn side_reads(
                 .unwrap_or_default()
         },
         async {
-            match (asked, parts) {
-                (_, Some(_)) => None,
-                (Some(known), None) => known,
-                (None, None) => ask_pre_roll(st, a, file).await,
+            match (user, asked, parts) {
+                (None, ..) | (_, _, Some(_)) => None,
+                (_, Some(known), None) => known,
+                (Some(a), None, None) => ask_pre_roll(st, a, file).await,
             }
         },
         async {
-            if a.user.edl_enabled && parts.is_none() {
+            if user.is_some_and(|a| a.user.edl_enabled) && parts.is_none() {
                 edl::read(st, &file.absolute, fps).await
             } else {
                 None

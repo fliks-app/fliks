@@ -135,6 +135,7 @@ impl Ctx {
     fn presence(&self, sid: &str, conn: &str) {
         self.st.presence.create(LiveSession {
             session_id: sid.into(),
+            owner_key: self.user.to_string(),
             user_id: Some(self.user),
             username: None,
             media_file_id: self.file as u32,

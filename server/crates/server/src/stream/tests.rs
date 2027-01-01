@@ -1675,3 +1675,4 @@ async fn the_file_route_refuses_a_file_without_video(pool: PgPool) {
 }
 
 mod egress;
+mod share;
