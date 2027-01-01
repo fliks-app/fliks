@@ -147,7 +147,7 @@ export class EpubEngineComponent implements ReaderEngine, OnDestroy {
       );
       this.rtl.set(publication.metadata.effectiveReadingProgression === ReadingProgression.rtl);
       this.pages.setOrder(publication.readingOrder.items.map((l) => l.href));
-      void this.notes.load();
+      if (this.session.features().bookmarks) void this.notes.load();
       this.watchSize(container);
       const start =
         parseLocator(saved?.locator) ??

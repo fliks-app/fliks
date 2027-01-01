@@ -333,32 +333,34 @@
               </ol>
             </section>
 
-            <section class="scroll-ring-safe max-h-40 overflow-y-auto" appTvSection>
-              <div class="flex items-center justify-between">
-                <h3 class="menu-title px-0">{{ 'audio_player.bookmarks' | translate }}</h3>
-                <button type="button" class="btn btn-ghost btn-sm gap-1" (click)="local.addBookmark()">
-                  <svg [lucideIcon]="icons.BookmarkPlus" class="h-4 w-4"></svg>
-                  {{ 'audio_player.bookmark_add' | translate }}
-                </button>
-              </div>
-              @for (b of local.bookmarks(); track b.position) {
-                <div class="flex items-center gap-1" appTvRow>
-                  <button type="button" class="flex-1 rounded-lg px-2 py-1.5 text-left tabular-nums" (click)="goTo(b)">
-                    {{ clock(b.position) }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm btn-circle"
-                    (click)="local.removeBookmark(b)"
-                    [attr.aria-label]="'audio_player.bookmark_remove' | translate"
-                  >
-                    <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+            @if (allows().marks) {
+              <section class="scroll-ring-safe max-h-40 overflow-y-auto" appTvSection>
+                <div class="flex items-center justify-between">
+                  <h3 class="menu-title px-0">{{ 'audio_player.bookmarks' | translate }}</h3>
+                  <button type="button" class="btn btn-ghost btn-sm gap-1" (click)="local.addBookmark()">
+                    <svg [lucideIcon]="icons.BookmarkPlus" class="h-4 w-4"></svg>
+                    {{ 'audio_player.bookmark_add' | translate }}
                   </button>
                 </div>
-              } @empty {
-                <p class="text-sm text-base-content/60">{{ 'audio_player.no_bookmarks' | translate }}</p>
-              }
-            </section>
+                @for (b of local.bookmarks(); track b.position) {
+                  <div class="flex items-center gap-1" appTvRow>
+                    <button type="button" class="flex-1 rounded-lg px-2 py-1.5 text-left tabular-nums" (click)="goTo(b)">
+                      {{ clock(b.position) }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm btn-circle"
+                      (click)="local.removeBookmark(b)"
+                      [attr.aria-label]="'audio_player.bookmark_remove' | translate"
+                    >
+                      <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+                    </button>
+                  </div>
+                } @empty {
+                  <p class="text-sm text-base-content/60">{{ 'audio_player.no_bookmarks' | translate }}</p>
+                }
+              </section>
+            }
             }
           </div>
         }

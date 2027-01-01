@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
+import { PlaybackAccess } from './playback/playback-access';
 import { Capacitor } from '@capacitor/core';
 import { desktopDownloaderOrNull } from '../plugins/desktop-downloader.bridge';
-import { AuthService } from './auth.service';
 import { DownloadCacheService, type OfflineBook } from './download-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { scopeHash } from '../utils/scope-hash';
@@ -25,7 +25,7 @@ const RESOURCE_ATTRS: [string, string][] = [
  *  file on disk for the audio of the apps (mobile and desktop), which is streamed by range instead of held in memory. */
 @Injectable({ providedIn: 'root' })
 export class OfflineBookStoreService {
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly cache = inject(DownloadCacheService);
 
@@ -57,7 +57,7 @@ export class OfflineBookStoreService {
     }
     const res = await this.network(input, init);
     // An app's frame is cross-origin to the server and has no cookie to send.
-    if (!inline || !get || !res.ok || !this.serverConfig.isNative || !/html|css/.test(res.headers.get('content-type') ?? '')) return res;
+    if (!inline || !get || !res.ok || !this.access.sendsToken || !/html|css/.test(res.headers.get('content-type') ?? '')) return res;
     return this.response(await this.inline(url, await res.blob(), stale));
   }
 
@@ -304,10 +304,10 @@ export class OfflineBookStoreService {
   }
 
   private async network(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const auth = this.access.requestAuth();
     const headers = new Headers(init?.headers);
-    const token = this.auth.accessToken;
-    if (this.serverConfig.isNative && token) headers.set('Authorization', `Bearer ${token}`);
-    return fetch(input, { ...init, headers, credentials: this.serverConfig.isNative ? 'omit' : 'include' });
+    for (const [name, value] of Object.entries(auth.headers)) headers.set(name, value);
+    return fetch(input, { ...init, headers, credentials: auth.credentials ?? 'omit' });
   }
 
   private async ok(url: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<Response> {
@@ -399,10 +399,10 @@ export class OfflineBookStoreService {
     });
   }
 
-  /** A resource of the same book from the server, in the apps only: anything else would get the app's token. */
+  /** A resource of the same book from the server, where requests carry a token: anything else would get it too. */
   private async served(abs: string, base: string): Promise<Blob | null> {
     const dir = BOOK_DIR.exec(base)?.[0];
-    if (!this.serverConfig.isNative || !dir || !abs.startsWith(dir)) return null;
+    if (!this.access.sendsToken || !dir || !abs.startsWith(dir)) return null;
     // A redirect would carry the token to wherever it points.
     const res = await this.network(abs, { redirect: 'error' }).catch(() => null);
     return res?.ok ? res.blob().catch(() => null) : null;

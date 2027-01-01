@@ -9,6 +9,7 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { Capacitor } from '@capacitor/core';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { DismissableStackService } from '../../core/services/dismissable-stack.service';
@@ -53,7 +54,11 @@ export class ReaderSession {
   private readonly injector = inject(Injector);
   private readonly inputs = signal<ReaderInputs | null>(null);
 
-  readonly features = computed(() => READER_FEATURES[this.inputs()?.format() ?? 'epub']);
+  private readonly access = inject(PlaybackAccess);
+  readonly features = computed(() => {
+    const f = READER_FEATURES[this.inputs()?.format() ?? 'epub'];
+    return this.access.allows().marks ? f : { ...f, bookmarks: false, notes: false };
+  });
   readonly engine = signal<ReaderEngine | null>(null);
   readonly title = computed(() => this.inputs()?.title() ?? '');
   readonly info = computed(() => this.inputs()?.info() ?? null);
@@ -169,8 +174,9 @@ export class ReaderSession {
 
   /** The list button reopens the tab last browsed; search has its own button. */
   browseTab(): SidebarTab {
-    const tab = this.tab() === 'search' ? 'contents' : this.tab();
-    return tab === 'contents' && !this.features().contents ? 'bookmarks' : tab;
+    const { contents, bookmarks } = this.features();
+    const tab = this.tab() === 'search' || !bookmarks ? 'contents' : this.tab();
+    return tab === 'contents' && !contents ? 'bookmarks' : tab;
   }
 
   openPanel(panel: ReaderPanel, tab?: SidebarTab): void {
