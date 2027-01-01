@@ -6,12 +6,14 @@ import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import { AudioPlayerComponent } from '../../shared/audio-player/audio-player';
 import { CastOverlayComponent } from '../../shared/cast-overlay/cast-overlay';
+import { NO_RAIL } from '../../shared/player-bar/player-bar';
 
 /** Every share page: outside the app layout, with its own audio bar and Cast overlay. */
 @Component({
   selector: 'app-share-shell',
   imports: [RouterOutlet, TranslatePipe, AudioPlayerComponent, CastOverlayComponent],
   templateUrl: './share-shell.html',
+  providers: [{ provide: NO_RAIL, useValue: true }],
 })
 export class ShareShellComponent {
   private readonly source = inject(ShareSource);

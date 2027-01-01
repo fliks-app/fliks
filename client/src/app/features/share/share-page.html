@@ -104,7 +104,7 @@
                     <img class="aspect-video w-28 shrink-0 rounded object-cover sm:w-40" [src]="e.stillUrl | resolveUrl" alt="" loading="lazy" />
                   }
                   <span class="min-w-0 flex-1">
-                    <span class="block font-semibold">{{ e.episodeNumber }} · {{ e.title }}</span>
+                    <span class="block font-semibold">{{ e.episodeNumber }}{{ e.title ? ' · ' + e.title : '' }}</span>
                     <span class="line-clamp-2 text-sm text-base-content/60">{{ e.overview }}</span>
                   </span>
                 </button>

@@ -120,7 +120,7 @@ export class KaraokeService {
   constructor() {
     effect(() => {
       this.audio.track()?.itemId;
-      untracked(() => void this.loadStatus());
+      if (this.allows().library) untracked(() => void this.loadStatus());
     });
     effect(() => {
       const id = this.itemId();

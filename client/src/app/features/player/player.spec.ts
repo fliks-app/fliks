@@ -1,3 +1,4 @@
+import type { PlaybackSource } from '../../core/services/playback/playback-source';
 import { HttpErrorResponse } from '@angular/common/http';
 import { localSource } from './playback-source';
 import type { PlaybackError } from '../../core/services/playback-engine/playback-error';
@@ -4834,6 +4835,25 @@ describe('PlayerComponent recovery reload', () => {
     await h.component.recoverStream(100);
 
     expect(h.engine.loadCalls.at(-1)?.startTime).toBe(110);
+  });
+});
+
+describe('PlayerComponent: a source without server history', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('starts where that source last stopped', async () => {
+    const h = await createHarness();
+    const component = h.component as unknown as { access: PlaybackSource };
+    const account = component.access;
+    component.access = Object.assign(Object.create(account) as PlaybackSource, {
+      allows: () => ({ ...account.allows(), history: false }),
+      readPosition: async () => ({ positionSeconds: 42, completed: false }) as never,
+    });
+    h.component.createShakaEngine = async () => {
+      h.component.engine = h.engine;
+    };
+    await (h.component.ngAfterViewInit() as unknown as Promise<void>);
+    expect(h.engine.loadCalls[0]?.startTime).toBe(42);
   });
 });
 
