@@ -5,7 +5,7 @@ import { KaraokeApiService } from '../api/karaoke-api.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { MediaService } from '../api/media.service';
-import { StreamingApiService } from '../api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from '../api/streaming-api.service';
 import { ServerConfigService } from '../server-config.service';
 import { StorageScopeService } from '../storage-scope.service';
 import { AuthService } from '../auth.service';
@@ -72,7 +72,8 @@ describe('AudioPlayerService on the native player', () => {
         { provide: PlaybackSession, useValue: { offPage: () => false, toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false, partyActive: () => false } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
         { provide: NATIVE_AUDIO, useValue: plugin },
-        { provide: StreamingApiService, useValue: { getItemPlaybackInfo, updatePlaybackState, stopSession: vi.fn().mockResolvedValue(undefined), buildPlayUrl: (pi: { playUrl: string }) => pi.playUrl, positionRequest: () => ({ url: '/x', init: {} }), stopSessionRequest: () => ({ url: '/x', init: {} }) } },
+        { provide: AccountStreamingApi, useExisting: StreamingApiService },
+      { provide: StreamingApiService, useValue: { getItemPlaybackInfo, updatePlaybackState, stopSession: vi.fn().mockResolvedValue(undefined), buildPlayUrl: (pi: { playUrl: string }) => pi.playUrl, positionRequest: () => ({ url: '/x', init: {} }), stopSessionRequest: () => ({ url: '/x', init: {} }) } },
         { provide: AuthService, useValue: { refreshAccessToken, user } },
         { provide: MusicCastOutput, useValue: { attach: () => () => {}, active: signal(false), isConnected: signal(false), hasNext: () => false, dropNext: () => {}, clearStems: () => {}, stop: () => {}, release: () => {} } },
         { provide: BrowserDeviceProfileService, useValue: { getProfile: () => ({ deviceType: 'x', directPlayProfiles: [] }), whenNativeProbed: async () => undefined } },

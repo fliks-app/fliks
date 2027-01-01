@@ -7,7 +7,7 @@ import { DownloadManagerService } from './download-manager.service';
 import { DownloadSettingsService } from './download-settings.service';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { PlaybackSession } from './playback/playback-session';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
 import { ToastService } from './toast.service';
 
 const UNDO_MS = 8000;
@@ -18,7 +18,7 @@ export class FinishedDownloadsService {
   private readonly downloads = inject(DownloadManagerService);
   private readonly cache = inject(DownloadCacheService);
   private readonly settings = inject(DownloadSettingsService);
-  private readonly streamingApi = inject(StreamingApiService);
+  private readonly streamingApi = inject(AccountStreamingApi);
   private readonly session = inject(PlaybackSession);
   private readonly sync = inject(OfflinePlaybackSyncService);
   private readonly audio = inject(AudioPlayerService);

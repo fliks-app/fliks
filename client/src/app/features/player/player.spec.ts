@@ -436,7 +436,7 @@ describe('PlayerComponent pre-roll', () => {
 
     expect(h.component.preRollActive()).toBe(true);
     expect(h.component.mediaFileId).toBe(TRAILER_FILE_ID);
-    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`);
+    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`, expect.anything());
 
     // preRollAdvanceEffect is what calls advancePreRoll() once state.ended()
     // latches — exercised directly here because Angular's only TestBed hook
@@ -1811,12 +1811,12 @@ describe('PlayerComponent: the previous session on a reload', () => {
     await seed(h.component, buildPi(MAIN_FILE_ID, {}));
     h.streamingApi.getPlaybackInfo.mockRejectedValueOnce(new Error('boom'));
     await expect(refresh(h.component, 30, { preservePause: false, unmute: false })).rejects.toThrow();
-    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`);
+    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`, expect.anything());
   });
 
   it('is stopped first otherwise, and no replaces is sent', async () => {
     const h = await reloadWith(false);
-    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`);
+    expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}`, expect.anything());
     expect((h.streamingApi.getPlaybackInfo.mock.calls as unknown as any[][])[0][7]?.replaces).toBeUndefined();
   });
 });
@@ -2569,7 +2569,7 @@ describe('PlayerComponent startup', () => {
     it('still stops the film session a server older than this opened for it', async () => {
       const h = await createHarness({ preRoll: [{ mediaFileId: TRAILER_FILE_ID }] });
       await launch(h);
-      expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}-1`);
+      expect(h.streamingApi.stopSession).toHaveBeenCalledWith(`sid-${MAIN_FILE_ID}-1`, expect.anything());
       expect(h.component.mediaFileId).toBe(TRAILER_FILE_ID);
     });
   });
@@ -4483,7 +4483,7 @@ describe('PlayerComponent review fixes', () => {
     await reloading;
 
     expect(h.engine.load).not.toHaveBeenCalled();
-    expect(h.streamingApi.stopSession).toHaveBeenCalledWith('late');
+    expect(h.streamingApi.stopSession).toHaveBeenCalledWith('late', expect.anything());
   });
 
   it('reloads with the same anchor it negotiated, 0 included', async () => {
@@ -4596,7 +4596,7 @@ describe('PlayerComponent: leaving during the launch', () => {
     answer('late-sid');
     await launching;
     await flush();
-    expect(h.streamingApi.stopSession).toHaveBeenCalledWith('late-sid');
+    expect(h.streamingApi.stopSession).toHaveBeenCalledWith('late-sid', expect.anything());
     expect(surfaces).toHaveLength(0);
     expect(h.component.engine).toBeNull();
   });

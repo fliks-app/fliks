@@ -8,7 +8,7 @@ import { AudioPlayerService } from './audio-player/audio-player.service';
 import { DownloadManagerService } from './download-manager.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 import { DownloadSettingsService } from './download-settings.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from './api/streaming-api.service';
 import { PlaybackSession } from './playback/playback-session';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { ToastService, type ToastAction } from './toast.service';
@@ -27,6 +27,7 @@ function setup(opts: { task?: DownloadTask; watchedSince?: number; turnedOn?: nu
       { provide: DownloadManagerService, useValue: { deleteDownload, tasks: signal(tasks) } },
       { provide: DownloadCacheService, useValue: { load: () => tasks, save: (t: DownloadTask[]) => (tasks = t) } },
       { provide: DownloadSettingsService, useValue: { removeWatchedSince: () => opts.turnedOn ?? Date.parse('2026-01-01') } },
+      { provide: AccountStreamingApi, useExisting: StreamingApiService },
       { provide: StreamingApiService, useValue: { getWatchedMediaIds } },
       { provide: AudioPlayerService, useValue: { track: () => null } },
       { provide: Router, useValue: { url: '/' } },

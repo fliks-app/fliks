@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TripPlanService, type TripPool } from './trip-plan.service';
 import { MediaService } from './api/media.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from './api/streaming-api.service';
 import { DownloadCacheService } from './download-cache.service';
 import { DownloadManagerService } from './download-manager.service';
 import { DownloadNotificationService } from './download-notification.service';
@@ -17,7 +17,8 @@ describe('TripPlanService.plan', () => {
   it('keeps a title, without a size, when asking for it fails', async () => {
     TestBed.configureTestingModule({
       providers: [
-        { provide: StreamingApiService, useValue: { getDownloadQualities: () => Promise.reject(new Error('502')) } },
+        { provide: AccountStreamingApi, useExisting: StreamingApiService },
+      { provide: StreamingApiService, useValue: { getDownloadQualities: () => Promise.reject(new Error('502')) } },
         { provide: DownloadSettingsService, useValue: { defaultQuality: () => '' } },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: {} },
@@ -34,7 +35,8 @@ describe('TripPlanService.plan', () => {
     const getDownloadQualities = vi.fn(async () => [{ key: '1080p', estimatedSize: 9 }]);
     TestBed.configureTestingModule({
       providers: [
-        { provide: StreamingApiService, useValue: { getDownloadQualities } },
+        { provide: AccountStreamingApi, useExisting: StreamingApiService },
+      { provide: StreamingApiService, useValue: { getDownloadQualities } },
         { provide: DownloadSettingsService, useValue: { defaultQuality: () => 'original' } },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: {} },

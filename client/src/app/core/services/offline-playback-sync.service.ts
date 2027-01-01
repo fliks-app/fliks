@@ -1,6 +1,6 @@
 import { Injectable, Injector, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { DownloadCacheService } from './download-cache.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
 import { PlaybackAccess } from './playback/playback-access';
 import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
@@ -66,7 +66,7 @@ export function refused(e: unknown): boolean {
  *  callers overlay {@link queuedPositionFor}/{@link overlayProgress} on API progress, which the SWR cache returns stale after offline use. */
 @Injectable({ providedIn: 'root' })
 export class OfflinePlaybackSyncService {
-  private readonly streamingApi = inject(StreamingApiService);
+  private readonly streamingApi = inject(AccountStreamingApi);
   private readonly network = inject(NetworkService);
   private readonly scope = inject(StorageScopeService);
   private readonly cache = inject(DownloadCacheService);
@@ -100,8 +100,9 @@ export class OfflinePlaybackSyncService {
 
   constructor() {
     // Also runs on construction, flushing a queue stranded by a kill while offline (start-up online is no transition).
+    // Also when a source with history comes back: what a reconnect during a share owed leaves then.
     effect(() => {
-      if (this.network.isOnline()) untracked(() => void this.reconnected());
+      if (this.network.isOnline() && this.owner() !== null) untracked(() => void this.reconnected());
     });
 
     // Reachability can recover with no status event of its own (server back up,

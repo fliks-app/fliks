@@ -9,6 +9,7 @@ import { SessionSyncService } from '../session-sync.service';
 import type { RemoteQualityRung } from '../sse.service';
 import { StreamingApiService, lostCurrentSession } from '../api/streaming-api.service';
 import { PlaybackAccess } from './playback-access';
+import type { PlaybackSource } from './playback-source';
 import type { PlaybackOutput } from './playback-output';
 import { PlaybackSession } from './playback-session';
 
@@ -48,6 +49,8 @@ export interface BackgroundBeat {
 
 /** What a beat reports on, and what only its owner knows how to do. */
 export interface HeartbeatSource {
+  /** The source its item was opened from, when the players may switch under it. */
+  readonly access?: PlaybackSource;
   /** The output whose state the beat carries. */
   output(): PlaybackOutput;
   item(): { mediaId: number; fileId: number; episodeId: number | undefined };
@@ -190,7 +193,7 @@ export class PlaybackHeartbeat {
     this.lastSaveAt = now;
     const offline = !!source.offline?.();
     // Held across the awaits: a beat is written for the source it was read from.
-    const access = this.access;
+    const access = source.access ?? this.access;
     // Cache hit until 30 min remain; later URLs (sprites, subtitles, reloads) then carry a fresh token.
     if (!offline) void access.ensureStreamToken(fileId);
 
@@ -221,7 +224,7 @@ export class PlaybackHeartbeat {
       payload.hasNext = out.canPlayNext();
     }
 
-    const owner = this.offlineSync.owner();
+    const owner = access.allows().history ? this.offlineSync.owner() : null;
     const beat = access.backgroundBeat(mediaId, fileId, { ...payload, qoe: undefined });
     const mirrored = beat && source.background?.(beat);
     if (mirrored instanceof Promise) await mirrored;

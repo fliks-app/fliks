@@ -12,7 +12,7 @@ import { DownloadSettingsService } from './download-settings.service';
 import { FinishedDownloadsService } from './finished-downloads.service';
 import { StorageScopeService } from './storage-scope.service';
 import { MediaService } from './api/media.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from './api/streaming-api.service';
 import { PlaylistsApiService } from './api/playlists-api.service';
 
 vi.mock('@capacitor/core', () => ({
@@ -43,7 +43,8 @@ describe('AutoDownloadService.reconcile', () => {
         { provide: FinishedDownloadsService, useValue: { removeFinishedBooks: none, removeWatchedAuto: none } },
         { provide: StorageScopeService, useValue: { scope: () => account, suffix: () => account, canPersist: () => true } },
         { provide: MediaService, useValue: {} },
-        { provide: StreamingApiService, useValue: {} },
+        { provide: AccountStreamingApi, useExisting: StreamingApiService },
+      { provide: StreamingApiService, useValue: {} },
         { provide: PlaylistsApiService, useValue: { list: async () => [{ id: 3, role: 'owner' }], items } },
       ],
     });

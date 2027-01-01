@@ -42,7 +42,7 @@ describe('ShareSource', () => {
     expect(source.holds('link')).toBe(true);
     expect(source.holds('other')).toBe(false);
     expect(source.hasFeature('sessionReplaces')).toBe(true);
-    expect(source.castOwner).toBeLessThan(0);
+    expect(source.castOwner).toMatch(/^share:\d+$/);
     expect(sessionStorage.getItem('share.session')).toContain('"T"');
   });
 

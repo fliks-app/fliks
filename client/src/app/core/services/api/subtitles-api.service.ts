@@ -1,6 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom, map, Observable } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
@@ -78,6 +78,10 @@ export class SubtitlesApiService {
     );
   }
 
+  private row<T extends SubtitleFileRow | null>(answer: Observable<T>) {
+    return firstValueFrom(answer.pipe(map((r) => r && withExternal(r))));
+  }
+
   search(mediaId: number, language?: string, episodeId?: number) {
     const params: Record<string, string> = {};
     if (language) params['language'] = language;
@@ -88,7 +92,7 @@ export class SubtitlesApiService {
   }
 
   autoDownload(mediaId: number, body: { mediaFileId: number; episodeId?: number; language?: string }) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow | null>(`/api/media/${mediaId}/subtitles/auto`, body),
     );
   }
@@ -103,7 +107,7 @@ export class SubtitlesApiService {
   }
 
   ocr(mediaId: number, subtitleId: number, language?: string) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow | null>(
         `/api/media/${mediaId}/subtitles/${subtitleId}/ocr`,
         language ? { language } : {},
@@ -112,13 +116,13 @@ export class SubtitlesApiService {
   }
 
   toSrt(mediaId: number, subtitleId: number) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow | null>(`/api/media/${mediaId}/subtitles/${subtitleId}/to-srt`, {}),
     );
   }
 
   transcribe(fileId: number, audioIndex: number, language?: string) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow>(`/api/subtitles/files/${fileId}/transcribe`, {
         audioIndex,
         ...(language ? { language } : {}),
@@ -137,7 +141,7 @@ export class SubtitlesApiService {
     providerId?: number,
     removeHiTags = false,
   ) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow | null>(
         `/api/media/${mediaId}/subtitles/${subtitleId}/translate`,
         { targetLanguage, removeHiTags, ...(providerId != null ? { providerId } : {}) },
@@ -146,7 +150,7 @@ export class SubtitlesApiService {
   }
 
   validate(mediaId: number, subtitleId: number) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow>(
         `/api/media/${mediaId}/subtitles/${subtitleId}/validate`,
         {},
@@ -155,7 +159,7 @@ export class SubtitlesApiService {
   }
 
   setLanguage(mediaId: number, subtitleId: number, language: string) {
-    return firstValueFrom(
+    return this.row(
       this.http.patch<SubtitleFileRow>(
         `/api/media/${mediaId}/subtitles/${subtitleId}/language`,
         { language },
@@ -164,7 +168,7 @@ export class SubtitlesApiService {
   }
 
   download(mediaId: number, body: { searchResult: SubtitleSearchResult; mediaFileId: number; episodeId?: number }) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow>(`/api/media/${mediaId}/subtitles/download`, body),
     );
   }
@@ -182,7 +186,7 @@ export class SubtitlesApiService {
     if (body.episodeId != null) form.append('episodeId', String(body.episodeId));
     if (body.forced !== undefined) form.append('forced', String(body.forced));
     if (body.hearingImpaired !== undefined) form.append('hearingImpaired', String(body.hearingImpaired));
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow>(`/api/media/${mediaId}/subtitles/upload`, form),
     );
   }
@@ -208,7 +212,7 @@ export class SubtitlesApiService {
   }
 
   postProcess(mediaId: number, subtitleId: number, action: string, params?: Record<string, unknown>) {
-    return firstValueFrom(
+    return this.row(
       this.http.post<SubtitleFileRow>(`/api/media/${mediaId}/subtitles/${subtitleId}/post-process`, { action, params }),
     );
   }

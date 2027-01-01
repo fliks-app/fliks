@@ -55,7 +55,7 @@ export interface PlaybackSource {
   /** A video on a receiver may go on once its page is left. */
   keepsPlaying(): boolean;
   /** Names the sender of a Cast session, so another one only remote-controls it. */
-  readonly castOwner: number | undefined;
+  readonly castOwner: number | string | undefined;
   hasFeature(feature: string): boolean;
   /** The page of a title, where its player exits to. */
   detailUrl(mediaId: number, kind: MediaType, episodeId?: number): string;
