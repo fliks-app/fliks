@@ -114,7 +114,12 @@ pub async fn resource(
         )
             .into_response());
     }
-    let (content_type, body) = comics::run_in(&JOBS, move || serve(&path, item, &rest))
+    let turn = comics::turn(&st, &a.viewer).await;
+    let work = move || {
+        let _turn = turn;
+        serve(&path, item, &rest)
+    };
+    let (content_type, body) = comics::run_in(&JOBS, work)
         .await
         .ok_or_else(|| AppError::internal("book job failed"))??;
     Ok((

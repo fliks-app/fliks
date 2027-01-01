@@ -265,15 +265,15 @@ fn require_read(viewer: &Viewer) -> Result<(), AppError> {
     }
 }
 
-/// The page route's answer for an account: the OPDS-PSE route calls it.
 /// Moved into the job, so a dropped request does not give up the share's turn early.
-async fn turn(st: &AppState, viewer: &Viewer) -> Option<OwnedMutexGuard<()>> {
+pub(crate) async fn turn(st: &AppState, viewer: &Viewer) -> Option<OwnedMutexGuard<()>> {
     match viewer.share() {
         Some(s) => Some(st.rooms.page_job(s.share.id).await),
         None => None,
     }
 }
 
+/// The page route's answer for an account: the OPDS-PSE route calls it.
 pub(crate) async fn serve_page(
     st: &AppState,
     auth: &Authed,

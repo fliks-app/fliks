@@ -674,6 +674,17 @@ async fn edit(
     PathParams(id): PathParams<i32>,
     ValidJson(dto): ValidJson<Edit>,
 ) -> Result<Json<Value>, AppError> {
+    // Asked first: nobody else's id costs a password hash or a lock.
+    let mine: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM shares WHERE id = $1 AND "ownerId" = $2)"#,
+    )
+    .bind(id)
+    .bind(a.user.id)
+    .fetch_one(&st.db)
+    .await?;
+    if !mine {
+        return Err(not_found());
+    }
     let name = match &dto.name {
         Some(n) => Some(text(n.as_deref(), NAME_MAX, "name")?),
         None => None,
