@@ -2383,6 +2383,14 @@ describe('PlayerComponent over AirPlay, off its page', () => {
     expect(h.offPage.keeps()).toBe(false);
   });
 
+  it('does not go back over a navigation already leaving the page', async () => {
+    const h = await airplaying();
+    const back = vi.spyOn(h.component, 'onBack').mockImplementation(() => {});
+    (h.router as any).getCurrentNavigation = () => ({ extras: {} });
+    h.component.closePlayer();
+    expect(back).not.toHaveBeenCalled();
+  });
+
   it('stops from the bar: engine, position and server session, with no navigation', async () => {
     const h = await airplaying();
     h.leave();

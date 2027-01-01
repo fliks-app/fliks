@@ -3760,7 +3760,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private closePlayer(): void {
     this.over = true;
     if (this.offPage.active()) this.offPage.close();
-    else this.onBack();
+    // A navigation already takes the viewer elsewhere: a back of our own would cancel it.
+    else if (!this.router.getCurrentNavigation()) this.onBack();
   }
 
   /** The viewer leaves the page; a video a receiver shows plays on. */
