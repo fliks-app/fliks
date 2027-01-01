@@ -55,7 +55,7 @@ describe('track marker labels', () => {
   });
 
   it('reads forced and SDH from the markers of an embedded track', () => {
-    const row = { id: 1, mediaFileId: 1, language: 'fre', streamIndex: 3, codec: 'subrip' };
+    const row = { id: 1, mediaFileId: 1, language: 'fre', streamIndex: 3, codec: 'subrip', external: false };
     const streams = [{ streamIndex: 3, title: 'Français forcés', trackMarkers: ['forced', 'hearingImpaired'] }];
     const [t] = buildSubtitleTracks([row], 1, streams);
     expect([t.forced, t.hearingImpaired, t.trackMarkers]).toEqual([true, true, ['forced', 'hearingImpaired']]);

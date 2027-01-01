@@ -82,6 +82,7 @@ describe('buildSubtitleTracks language canonicalisation', () => {
     mediaFileId: 1,
     language,
     relativePath: `/${id}.srt`,
+    external: true,
   });
 
   it('folds every code form a source can carry', () => {
