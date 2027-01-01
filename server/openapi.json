@@ -6933,6 +6933,15 @@
         }
       }
     },
+    "/api/share/cast-info": {
+      "post": {
+        "tags": [],
+        "operationId": "cast_info",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
     "/api/share/content": {
       "get": {
         "tags": [
@@ -6952,6 +6961,25 @@
         "operationId": "open",
         "responses": {
           "200": {}
+        }
+      }
+    },
+    "/api/share/sessions/{sid}/beat": {
+      "put": {
+        "tags": [],
+        "operationId": "beat",
+        "responses": {
+          "200": {},
+          "403": {}
+        }
+      }
+    },
+    "/api/share/stream-token": {
+      "post": {
+        "tags": [],
+        "operationId": "stream_token",
+        "responses": {
+          "201": {}
         }
       }
     },

@@ -15,6 +15,9 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveSession {
     pub session_id: String,
+    /// The engine's `ownerId`: every ownership check compares it; empty is unknown, so refused.
+    pub owner_key: String,
+    /// The account behind `owner_key`; a share guest has none.
     pub user_id: Option<i32>,
     pub username: Option<String>,
     pub media_file_id: u32,
@@ -78,7 +81,7 @@ pub struct LiveSession {
 /// What playback-info knows when it opens a session (`presenceInput`, rule 5).
 pub struct Facts<'a> {
     pub session_id: &'a str,
-    pub user_id: Option<i32>,
+    pub owner_key: &'a str,
     pub media_file_id: u32,
     pub profile_hash: Option<&'a str>,
     pub quality: Option<&'a str>,
@@ -193,7 +196,8 @@ impl LiveSession {
         let tag = |k: &str| f.tags.get(k).cloned();
         Self {
             session_id: f.session_id.to_owned(),
-            user_id: f.user_id,
+            owner_key: f.owner_key.to_owned(),
+            user_id: f.owner_key.parse().ok(),
             username: tag("username"),
             media_file_id: f.media_file_id,
             media_title: tag("mediaTitle"),
@@ -252,7 +256,7 @@ impl LiveSession {
         let mut live = Self::from_facts(
             &Facts {
                 session_id: &s.session_id,
-                user_id: s.owner_id.as_deref().and_then(|o| o.parse().ok()),
+                owner_key: s.owner_id.as_deref().unwrap_or_default(),
                 media_file_id: s.media_file_id,
                 profile_hash: s.profile_hash.as_deref(),
                 quality: s.quality.as_deref(),

@@ -21,7 +21,7 @@ Scope: a user shares titles with members or through a public link; the recipient
    - the share exists, `stamp` is current, `expiresAt` is absent or in the future;
    - the owner is enabled, may read media, and may still share this way (`sharePublic` for a link, `shareMembers` for a member share);
    - a link share is opened without a member, a member share by a member of it;
-   - for a member share: the member is enabled, their session is live, and neither side has `shareDisabled`;
+   - for a member share: the member is enabled, may read media, their session is live, and neither side has `shareDisabled`;
    - at least one target is on a media the owner can see (library and age limit) and the member's own age limit allows.
 9. An item is granted only when it is covered, the owner can see its media, and the member's age limit admits it. The member's libraries do not count.
 
@@ -30,7 +30,7 @@ Scope: a user shares titles with members or through a public link; the recipient
 10. HS256, the server's secret: `{share, stamp, guest, member?, sid?, mf?, scope?: 'stream'|'cast', exp}`, no `sub`, so every route that takes a user refuses it. `member` and `sid` (the member's session) come together. `guest` is 32 random hex characters, new at each open.
 11. Life: 12 h, 4 h for a Cast token, never past the share's `expiresAt`.
 12. A share token is read from `Authorization: Bearer`, or from `?token=` when it is bound to a file (`mf`). A cookie never carries one.
-13. On a route that accepts a share, a request with a share token is decided by it alone: invalid, expired or ended is 401, never a fallback to the account cookie. Without one, the account order of `auth.md` runs unchanged.
+13. On a route that accepts a share, a request with a share token is decided by it alone: invalid, expired or ended is 401, never a fallback to the account cookie. Without one, the account order of `auth.md` runs unchanged. A token too damaged to read as a share token counts as none.
 14. A file-bound token is accepted only by the routes that check the file; every other route answers 401.
 
 ## Rights
@@ -73,7 +73,7 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 | Route | Request | Answer | Errors |
 |---|---|---|---|
 | `GET /api/shares` | `?all=true` needs `shares.manage` | `{ items: Share[], options: { linkPasswordRequired, linkMaxDays: number \| null, linkBaseUrl, linkBaseLocal } }` | 403 |
-| `POST /api/shares` | `{ kind, name?, message?, targets: Target[] (1..200), memberIds? (1..50), password? (4 characters to 72 bytes), expiresAt?, maxViewers? }` | 201 `Share` | 400, 403 `share_not_allowed`, 404 title or user not found |
+| `POST /api/shares` | `{ kind, name?, message?, targets: Target[] (1..200), memberIds? (1..50), password? (8 characters to 72 bytes), expiresAt?, maxViewers? }` | 201 `Share` | 400, 403 `share_not_allowed`, 404 title or user not found |
 | `PATCH /api/shares/{id}` | any of `name, message, targets, memberIds, password` (null removes), `expiresAt, maxViewers` | `Share` | 400, 403, 404 |
 | `POST /api/shares/{id}/renew-link` | none | `Share` with a new `url` | 404 |
 | `DELETE /api/shares/{id}` | owner or `shares.manage` | 204 | 404 |
@@ -96,7 +96,7 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 
 | Route | Caller | Request | Answer | Errors |
 |---|---|---|---|---|
-| `POST /api/share/open` | anyone | `{ token, password? }` | `{ token, expiresAt, share: { name, message, expiresAt, from? } }` | 404, 401 `share_password_required` / `share_password_wrong`, 429 with `Retry-After` |
+| `POST /api/share/open` | anyone | `{ token, password? }` | `{ token, expiresAt, share: { name, message, expiresAt, from? }, features }` | 404, 401 `share_password_required` / `share_password_wrong`, 429 with `Retry-After` |
 | `GET /api/share/content` | share | | `{ share, titles: Title[] }` | 401 |
 | `GET /api/share/content?mediaId=` | share | | `{ share, titles: [Title] }`, complete | 401, 404 |
 | `POST /api/share/stream-token` | share | `{ mediaFileId }` | 201 `{ streamToken, expiresAt }` | 401, 404 |
@@ -104,8 +104,8 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 | `PUT /api/share/sessions/{sid}/beat` | share | `{ positionSeconds?, state?: 'playing'\|'paused'\|'buffering' }` | `{ sessionLost?: true }` | 401, 403 not your session |
 
 24. `open`: an unknown, expired, suspended or deleted link gives the same 404 body, without bcrypt. Unknown and closed links count per client network (60 per 15 minutes), then 429.
-25. A link with a password: no password is 401 `share_password_required`; a wrong one, or one over 72 bytes, is 401 `share_password_wrong`. Attempts are counted before bcrypt runs: 5 per network and share, 50 per share across networks, per 15 minutes; a success gives them back.
-26. A success counts in `opens` and `lastOpenedAt`. `from` is set for a member share only: a link visitor never sees who shared.
+25. A link with a password: no password is 401 `share_password_required`; a wrong one, or one over 72 bytes, is 401 `share_password_wrong`. Attempts are counted before bcrypt runs: 5 per network and share, 50 per share across networks, per 15 minutes; a success gives them back. So anyone holding a link can lock its password for a while (accepted): a new link is the way out.
+26. A success counts in `opens` and `lastOpenedAt`. `features` is the signed-in user's list (what the engine can do), so a signed-out player knows it too. `from` is set for a member share only: a link visitor never sees who shared.
 27. `content` has its own response, never the media detail body.
 
 ```ts
@@ -124,7 +124,7 @@ interface Title {                   // names follow the client's Media
 ```
 
 28. Without `mediaId`, a title carries its own fields only: no `metadata`, `seasons`, `tracks`, `editions`, `issues` or `files`. `external` is true for a sidecar subtitle, which has no `streamIndex`; its path is never sent.
-29. Only what the share grants is listed (rules 5-9): a season shared alone shows that season. Episodes without a file are listed with `hasFile: false`; tracks, editions and issues without one are left out, and so are text editions the reader cannot open.
+29. Only what the share grants is listed (rules 5-9): a season shared alone shows that season. Episodes without a file are listed with `hasFile: false`; tracks, editions and issues without one are left out, and so are text editions the reader cannot open. An orphaned track is covered but not listed.
 30. Never in it: paths, folder names, library, sizes, provider ids, acquisition, monitoring, progress, likes, users' ratings, `streamInfo.error`. Artwork URLs are keyed (`images.md`); a saved one outlives the share.
 
 ## Existing routes that also accept a share
@@ -138,8 +138,8 @@ interface Title {                   // names follow the client's Media
 ## Playback
 
 33. Session owner: `share-<id>-<guest>`. Presence and every stop or beat compare the owner key; an unknown owner is refused. The admin streams list shows a guest with `userId: null` and the share's name as `username`.
-34. The owner's quality limits apply. `maxViewers` counts the guests with a live session, under one lock per share; a guest holds at most 3 sessions and plays on one device. Guests do not use up the owner's own streams. Reading opens no session.
-35. An admin stop marks the guest stopped: the next open answers 409 `share_stopped`. Deleting a share, a new link or password, an earlier expiry, a removed target or member revoke the live sessions.
+34. The owner's quality limits apply. `maxViewers` counts the guests with a live session, under one lock per share; a guest holds at most 3 sessions (a fourth open ends the oldest) and plays on one device. Guests do not use up the owner's own streams. Reading opens no session.
+35. An admin stop ends the guest's sessions and marks the guest stopped: the next open answers 409 `share_stopped` and the engine refuses the guest. Stop is the only admin command a guest takes. Deleting a share, a new link or password, an earlier expiry, a removed target or member revoke the live sessions.
 36. `engine/resolve`: purposes `stream`, `sprite`, `subtitle` only, a file-bound token whose `mf` is the media id, `ownerId` = the owner key, `ttlS: min(30, time left)` (a denial too), no download rates; `probe`, `download` and live are refused.
 
 ## Events

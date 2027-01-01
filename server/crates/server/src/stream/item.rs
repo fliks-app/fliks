@@ -1,9 +1,6 @@
 //! The audio item of a book as the host delivers it (`docs/spec/item-delivery.md` rules 1-6).
-use super::file::{ResolvedFile, resolve_file};
-use crate::{
-    http::{AppError, auth::Authed},
-    state::AppState,
-};
+use super::file::{ResolvedFile, resolve_for};
+use crate::{access::share::Viewer, http::AppError, state::AppState};
 use sqlx::PgPool;
 
 /// An audio item opened for playback: its parts in order, on one timeline.
@@ -36,25 +33,20 @@ fn missing(item: i64) -> AppError {
 /// Rules 1-6; every refusal that hides the item reads like a missing one.
 pub async fn resolve(
     st: &AppState,
-    a: &Authed,
+    viewer: &Viewer,
     item: i64,
     version: Option<i32>,
 ) -> Result<ResolvedItem, AppError> {
     let id = i32::try_from(item).map_err(|_| missing(item))?;
-    let vis = crate::libraries::visibility(&st.db, a).await?;
-    let row = sqlx::query!(
-        r#"SELECT e.family
-           FROM items i JOIN editions e ON e.id = i."editionId" JOIN media m ON m.id = i."mediaId"
-           WHERE i.id = $1 AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)"#,
-        id,
-        &vis.libs,
-        vis.max_age,
-        vis.unrated
+    viewer.check_item(&st.db, id).await?;
+    let family: String = sqlx::query_scalar(
+        r#"SELECT e.family FROM items i JOIN editions e ON e.id = i."editionId" WHERE i.id = $1"#,
     )
+    .bind(id)
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(|| missing(item))?;
-    if row.family != "audio" {
+    if family != "audio" {
         return Err(AppError::bad_request(format!(
             "Item #{item} is not an audio item"
         )));
@@ -65,14 +57,18 @@ pub async fn resolve(
     )
     .fetch_all(&st.db)
     .await?;
-    let saved = sqlx::query_scalar!(
-        r#"SELECT version FROM playback_states WHERE "userId" = $1 AND "itemId" = $2"#,
-        a.user.id,
-        id
-    )
-    .fetch_optional(&st.db)
-    .await?
-    .flatten();
+    // A share plays the latest version: a saved one is the account's.
+    let saved = match viewer.user() {
+        Some(a) => sqlx::query_scalar!(
+            r#"SELECT version FROM playback_states WHERE "userId" = $1 AND "itemId" = $2"#,
+            a.user.id,
+            id
+        )
+        .fetch_optional(&st.db)
+        .await?
+        .flatten(),
+        None => None,
+    };
     let version = match version {
         Some(v) if versions.contains(&v) => v,
         Some(v) => crate::media::items::aliased(&st.db, id, v)
@@ -92,7 +88,7 @@ pub async fn resolve(
     .await?;
     let mut parts = Vec::with_capacity(files.len());
     for f in files {
-        parts.push(resolve_file(st, Some(a), i64::from(f)).await?);
+        parts.push(resolve_for(st, viewer, i64::from(f)).await?);
     }
     let mut at = 0.0;
     let offsets = parts

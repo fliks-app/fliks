@@ -517,13 +517,18 @@ pub async fn command(
     ValidJson(body): ValidJson<Value>,
 ) -> Result<(axum::http::StatusCode, Json<Value>), AppError> {
     a.require(Action::Manage, Subject::Settings)?;
-    let live = st
-        .presence
-        .peek(&sid)
-        .filter(|l| l.user_id.is_some())
-        .ok_or_else(|| AppError::bad_request("Session not found"))?;
-    let user = live.user_id.expect("filtered");
+    let not_found = || AppError::bad_request("Session not found");
+    let live = st.presence.peek(&sid).ok_or_else(not_found)?;
     let cmd: Command = from_value(body)?;
+    // A guest has no event stream: a stop is all that reaches them.
+    if let Some(share) = crate::shares::play::share_of(&live.owner_key) {
+        if cmd.action != PlayerAction::Stop {
+            return Err(AppError::bad_request("Guests can only be stopped"));
+        }
+        crate::shares::play::stop_guest(&st, share, &live.owner_key).await;
+        return Ok((axum::http::StatusCode::CREATED, Json(json!({"ok": true}))));
+    }
+    let user = live.user_id.ok_or_else(not_found)?;
     let event = SseEvent::PlayerCommand {
         session_id: sid.clone(),
         media_file_id: i64::from(live.media_file_id),

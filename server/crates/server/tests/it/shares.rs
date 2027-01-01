@@ -2,7 +2,7 @@
 use crate::session;
 use axum::{Router, body::Body, extract::ConnectInfo, http::Request, routing::get};
 use fliks_server::{
-    access::share::{self, Member, OrShare, Share},
+    access::share::{self, Member, OrShare, Share, Viewer},
     app,
     auth_token::ShareScope,
     config::Config,
@@ -354,6 +354,18 @@ async fn a_closed_share_ends_its_tokens(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_file_bound_viewer_is_refused_the_other_files(pool: PgPool) {
+    let c = ctx(pool).await;
+    let id = new_share(&c, Some("l"), &[whole(11)]).await;
+    let token = link_token(&c, id, Some((111, ShareScope::Stream))).await;
+    let claims = c.st.jwt.verify_share(&token).unwrap();
+    let viewer = share::viewer(&c.st.db, claims).await.unwrap().unwrap();
+    let viewer = Viewer::Share(Box::new(viewer));
+    assert!(viewer.check_file(&c.st.db, 111).await.is_ok());
+    assert!(viewer.check_file(&c.st.db, 112).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_member_share_follows_the_member(pool: PgPool) {
     let c = ctx(pool).await;
     let id = new_share(&c, None, &[whole(16)]).await;
@@ -376,7 +388,8 @@ async fn a_member_share_follows_the_member(pool: PgPool) {
         r#"UPDATE users SET "maxAge" = NULL, "shareDisabled" = true WHERE id = 3"#,
         r#"UPDATE users SET "shareDisabled" = false WHERE id = 3; UPDATE users SET "shareDisabled" = true WHERE id = 2"#,
         r#"UPDATE users SET "shareDisabled" = false WHERE id = 2; UPDATE users SET "enabled" = false WHERE id = 3"#,
-        r#"UPDATE users SET "enabled" = true WHERE id = 3; DELETE FROM sessions WHERE "userId" = 3"#,
+        r#"UPDATE users SET "enabled" = true WHERE id = 3; UPDATE roles SET permissions = '[]' WHERE id = 11"#,
+        r#"UPDATE roles SET permissions = '["media.read"]' WHERE id = 11; DELETE FROM sessions WHERE "userId" = 3"#,
     ] {
         run(&c, close).await;
         assert_eq!(content(&c, &token, "").await.0, 401, "{close}");
@@ -415,6 +428,7 @@ async fn open_answers_one_404_and_checks_a_password_last(pool: PgPool) {
     .await;
     let unknown = open(&c, "nope", None, peer).await;
     assert_eq!(unknown.0, 404);
+    assert_eq!(open(&c, "\0", None, peer).await, unknown);
     for link in ["expired", "closed"] {
         assert_eq!(open(&c, link, Some("pw"), peer).await, unknown, "{link}");
     }
@@ -448,6 +462,7 @@ async fn open_answers_one_404_and_checks_a_password_last(pool: PgPool) {
     let (status, body) = open(&c, "locked", Some("secret"), "203.0.113.2:1").await;
     assert_eq!(status, 200);
     assert!(body["share"].get("from").is_none());
+    assert_eq!(body["features"], json!([]), "no engine here");
     let token = body["token"].as_str().unwrap();
     assert_eq!(content(&c, token, "").await.0, 200);
     let opens: i32 = sqlx::query_scalar("SELECT opens FROM shares WHERE id = $1")
@@ -641,8 +656,19 @@ const PUBLIC: &[&str] = &[
 /// Asked over a real connection: a websocket cannot be upgraded through `oneshot`.
 const WEBSOCKETS: &[&str] = &["get /api/parties/{id}/karaoke/ws"];
 
-/// Routes a share token opens. A new route of `/api/share` is added here and nowhere else.
-const SHARE: &[&str] = &["get /api/share/content", "post /api/share/open"];
+/// Routes a share token opens. A new one is added here and nowhere else.
+const SHARE: &[&str] = &[
+    "get /api/share/content",
+    "post /api/share/open",
+    "post /api/share/stream-token",
+    "post /api/share/cast-info",
+    "put /api/share/sessions/{sid}/beat",
+    "post /api/stream/{mediaFileId}/playback-info",
+    "post /api/items/{itemId}/playback-info",
+    "get /api/stream/{mediaFileId}/keyframes",
+    "get /api/stream/{mediaFileId}/timeline",
+    "delete /api/stream/sessions/{sessionId}",
+];
 
 /// The status an upgrade request of `uri` gets.
 async fn upgrade(app: &Router, uri: &str, credential: &str) -> u16 {
@@ -735,4 +761,62 @@ async fn every_other_route_is_closed_to_a_share_token(pool: PgPool) {
     }
     open_routes.dedup();
     assert!(open_routes.is_empty(), "{}", open_routes.join("\n"));
+
+    // Protocols outside the OpenAPI document: a share token is nobody there.
+    for (peer, uri) in [
+        "/api/me",
+        "/api/libraries",
+        "/kosync/users/auth",
+        "/api/opds",
+        "/kobo/TOKEN/v1/library/sync",
+        "/rest/ping?f=json&v=1.16.1&c=t&apiKey=TOKEN",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ask = async |token: Option<&str>, host: usize| {
+            let peer = format!("198.51.{host}.{peer}:1");
+            let uri = uri.replace("TOKEN", token.unwrap_or("nope"));
+            let call = Call {
+                uri: &uri,
+                bearer: token,
+                peer: &peer,
+                ..Call::default()
+            };
+            send(&c.app, call).await
+        };
+        assert_eq!(ask(Some(&unbound), 1).await, ask(None, 2).await, "{uri}");
+    }
+
+    // The routes a share opens: never by cookie or an unbound URL token, never past the share.
+    let id = new_share(&c, Some("narrow"), &[whole(10)]).await;
+    let narrow = link_token(&c, id, None).await;
+    for route in SHARE.iter().filter(|r| **r != "post /api/share/open") {
+        let (method, path) = route.split_once(' ').unwrap();
+        // `122` is a track and its file, which the owner sees and `narrow` does not cover.
+        let uri = path
+            .split('/')
+            .map(|s| if s.starts_with('{') { "122" } else { s })
+            .collect::<Vec<_>>()
+            .join("/");
+        let method = method.to_uppercase();
+        let in_url = format!("{uri}?token={narrow}");
+        let ask = async |uri: &str, bearer: Option<&str>, cookie: Option<&str>| {
+            let call = Call {
+                method: &method,
+                uri,
+                bearer,
+                cookie,
+                body: json!({"mediaFileId": 122}),
+                ..Call::default()
+            };
+            send(&c.app, call).await.0
+        };
+        assert_eq!(ask(&uri, None, Some(&narrow)).await, 401, "{route}");
+        assert_eq!(ask(&in_url, None, None).await, 401, "{route}");
+        // The others need an engine to get that far: `stream::tests::share`.
+        if method == "GET" && path.contains('{') {
+            assert_eq!(ask(&uri, Some(&narrow), None).await, 404, "{route}");
+        }
+    }
 }

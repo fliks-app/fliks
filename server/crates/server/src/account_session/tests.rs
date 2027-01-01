@@ -72,6 +72,7 @@ fn alive(st: &AppState, sid: &str) {
     use fliks_engine_core::api::SessionKind;
     st.presence.create(LiveSession {
         session_id: sid.into(),
+        owner_key: String::new(),
         user_id: None,
         username: None,
         media_file_id: 1,

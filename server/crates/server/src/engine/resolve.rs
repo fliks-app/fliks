@@ -1,7 +1,10 @@
 //! `POST /engine/resolve` (`engine-glue.md` section F): the engine asks whether a credential may read
 //! a media file, and where it is; `live` asks the live TV sessions.
 use crate::{
-    access::Policy,
+    access::{
+        Policy,
+        share::{self, ShareViewer},
+    },
     device_tokens,
     http::{
         AppError,
@@ -126,6 +129,9 @@ pub async fn resolve(
     if let Some(answer) = crate::queue::grant_answer(&st, &request).await? {
         return Ok(Json(answer));
     }
+    if let Some(token) = share_credential(&request) {
+        return Ok(Json(share_resolve(&st, &request, &token).await?));
+    }
     let Some(caller) = user_for(&st, &request).await? else {
         return Ok(Json(deny()));
     };
@@ -165,7 +171,12 @@ pub async fn resolve(
     if file.is_some_and(|mf| request.media_id != ResolveMediaId::File(mf)) {
         return Ok(Json(deny()));
     }
-    match locate(&st, &user, &perms, &raw, &policy, file, &request).await {
+    let gate = Gate::User {
+        user: &user,
+        perms: &perms,
+        raw: &raw,
+    };
+    match locate(&st, &gate, &policy, file, &request).await {
         Ok(found) => Ok(Json(ResolveResponse {
             allow: true,
             owner_id: Some(user.id.to_string()),
@@ -179,6 +190,67 @@ pub async fn resolve(
         Err(Fail::Denied) => Ok(Json(denied_for(&request, user.id))),
         Err(Fail::Fault(e)) => Err(e),
     }
+}
+
+/// A share token, which then decides alone: it never falls back to another credential.
+fn share_credential(req: &ResolveRequest) -> Option<String> {
+    (req.credential_source != Some(ResolveCredentialSource::Basic))
+        .then(|| token_of(&req.credential))
+        .flatten()
+        .filter(|t| share::is_share(t))
+}
+
+/// `shares.md` rule 36: a file-bound token streams, reads the sprites and the subtitles of its file.
+async fn share_resolve(
+    st: &AppState,
+    req: &ResolveRequest,
+    token: &str,
+) -> Result<ResolveResponse, AppError> {
+    // Short, so a right given back reopens soon.
+    let denied = ResolveResponse {
+        ttl_s: Some(DEVICE_TTL_S),
+        ..deny()
+    };
+    let Some(claims) = st.jwt.verify_share(token) else {
+        return Ok(denied);
+    };
+    let (exp, Some(file)) = (claims.exp, claims.mf) else {
+        return Ok(denied);
+    };
+    let purpose_open = matches!(
+        req.purpose,
+        ResolvePurpose::Stream | ResolvePurpose::Sprite | ResolvePurpose::Subtitle
+    );
+    if !purpose_open || req.media_id != ResolveMediaId::File(file) {
+        return Ok(denied);
+    }
+    let Some(v) = share::viewer(&st.db, claims).await? else {
+        return Ok(denied);
+    };
+    let owner = v.owner_key();
+    if st.rooms.is_stopped(&owner) {
+        return Ok(denied);
+    }
+    let left = (exp - chrono::Utc::now().timestamp()).max(0) as f64;
+    match locate(st, &Gate::Share(&v), &v.share.policy, Some(file), req).await {
+        Ok(found) => Ok(ResolveResponse {
+            owner_id: Some(owner),
+            ttl_s: Some(left.min(DEVICE_TTL_S)),
+            ..found
+        }),
+        Err(Fail::Denied) => Ok(denied),
+        Err(Fail::Fault(e)) => Err(e),
+    }
+}
+
+/// Whose rights a file or subtitle is read under.
+enum Gate<'a> {
+    User {
+        user: &'a UserRow,
+        perms: &'a Permissions,
+        raw: &'a [String],
+    },
+    Share(&'a ShareViewer),
 }
 
 /// The DTO checks of `ResolveRequestDto` under `forbidNonWhitelisted`, with class-validator style messages.
@@ -447,9 +519,7 @@ pub(crate) fn basic(credential: &str) -> Option<(String, String)> {
 
 async fn locate(
     st: &AppState,
-    user: &UserRow,
-    perms: &Permissions,
-    raw_perms: &[String],
+    gate: &Gate<'_>,
     policy: &Policy,
     bound_file: Option<u32>,
     req: &ResolveRequest,
@@ -468,14 +538,19 @@ async fn locate(
         return Ok(found(None, None));
     }
     let id = match &req.media_id {
-        ResolveMediaId::Live(viewer) => return live(st, viewer, user.id, raw_perms).await,
+        ResolveMediaId::Live(viewer) => {
+            let Gate::User { user, raw, .. } = gate else {
+                return Err(Fail::Denied);
+            };
+            return live(st, viewer, user.id, raw).await;
+        }
         ResolveMediaId::File(id) if *id != u32::MAX => *id,
         ResolveMediaId::File(_) => return Err(Fail::Denied),
     };
     if req.purpose == ResolvePurpose::Subtitle
         && let Some(subtitle_id) = req.subtitle_id
     {
-        let file = subtitle_on_disk(st, user, perms, subtitle_id, bound_file).await?;
+        let file = subtitle_on_disk(st, gate, subtitle_id, bound_file).await?;
         let format = file
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
@@ -485,11 +560,14 @@ async fn locate(
             Some(&format),
         ));
     }
-    let file = resolve_file(st, user, perms, id).await?;
+    let file = resolve_file(st, gate, id).await?;
     let file = file.to_string_lossy().into_owned();
     match req.purpose {
         ResolvePurpose::Stream | ResolvePurpose::Download => {
             if req.purpose == ResolvePurpose::Download {
+                let Gate::User { user, .. } = gate else {
+                    return Err(Fail::Denied);
+                };
                 if crate::access::downloads::grant(&st.db, user.id, id as i32, policy)
                     .await?
                     .is_err()
@@ -505,7 +583,7 @@ async fn locate(
             }
             let mut out = Vec::with_capacity(parts.len());
             for p in parts {
-                let path = resolve_file(st, user, perms, p.id as u32).await?;
+                let path = resolve_file(st, gate, p.id as u32).await?;
                 let path = path.to_string_lossy().into_owned();
                 out.push(ResolvedPart {
                     format: crate::stream::book_format(&crate::stream::extname(&path))
@@ -626,19 +704,23 @@ pub(crate) async fn library_path(st: &AppState, id: i32) -> Result<Option<PathBu
     }
 }
 
-/// A media file the user may read, as its absolute path: library ACL, then the path must stay under the
-/// folder root, exist, and not escape it through a symlink. Every refusal is a 404 to the routes.
-async fn resolve_file(
-    st: &AppState,
-    user: &UserRow,
-    perms: &Permissions,
-    id: u32,
-) -> Result<PathBuf, Fail> {
+/// A media file the caller may read, as its absolute path: library ACL or share cover, then the path must
+/// stay under the folder root, exist, and not escape it through a symlink. Every refusal is a 404 to the routes.
+async fn resolve_file(st: &AppState, gate: &Gate<'_>, id: u32) -> Result<PathBuf, Fail> {
     let id = i32::try_from(id).map_err(|_| Fail::Denied)?;
     let row = located(st, id).await?;
-    let vis = visibility_for(st, user, perms).await?;
-    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
-    check_file_edition(st, &vis, id).await?;
+    match gate {
+        Gate::User { user, perms, .. } => {
+            let vis = visibility_for(st, user, perms).await?;
+            check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
+            check_file_edition(st, &vis, id).await?;
+        }
+        Gate::Share(v) => {
+            if !v.share.covers_file(&st.db, id).await? {
+                return Err(Fail::Denied);
+            }
+        }
+    }
     contained_path(&row).await
 }
 
@@ -665,8 +747,7 @@ async fn check_file_edition(st: &AppState, vis: &Visibility, file: i32) -> Resul
 /// A file-bound token reads the subtitles of its file, or of its media for one that names no file.
 async fn subtitle_on_disk(
     st: &AppState,
-    user: &UserRow,
-    perms: &Permissions,
+    gate: &Gate<'_>,
     id: u32,
     bound_file: Option<u32>,
 ) -> Result<PathBuf, Fail> {
@@ -686,16 +767,30 @@ async fn subtitle_on_disk(
     .fetch_optional(&st.db)
     .await?
     .ok_or(Fail::Denied)?;
-    let vis = visibility_for(st, user, perms).await?;
-    check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
+    match gate {
+        Gate::User { user, perms, .. } => {
+            let vis = visibility_for(st, user, perms).await?;
+            check_library(&vis, row.library_id, row.kind.as_deref(), row.age)?;
+            if let Some(f) = row.file_id {
+                check_file_edition(st, &vis, f).await?;
+            }
+        }
+        // A subtitle with no file belongs to the whole title: one episode shared does not open it.
+        Gate::Share(v) => {
+            let covered = match row.file_id {
+                Some(f) => v.share.covers_file(&st.db, f).await?,
+                None => v.share.covers_whole_media(&st.db, row.media_id).await?,
+            };
+            if !covered {
+                return Err(Fail::Denied);
+            }
+        }
+    }
     let stored = row
         .stored
         .filter(|s| !s.trim().is_empty())
         .ok_or(Fail::Denied)?;
     // The real parent stays under the media directory and the file is a regular one.
-    if let Some(f) = row.file_id {
-        check_file_edition(st, &vis, f).await?;
-    }
     let media = crate::subtitles::files::load_media_of(&st.db, row.media_id, row.file_id)
         .await?
         .ok_or(Fail::Denied)?;
