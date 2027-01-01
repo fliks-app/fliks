@@ -471,6 +471,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/account/services').then((m) => m.ServicesComponent),
       },
       {
+        path: 'shares',
+        loadComponent: () => import('./features/shares/shares-page').then((m) => m.SharesPageComponent),
+      },
+      {
         path: 'problems',
         loadComponent: () => import('./features/problems/problems').then((m) => m.ProblemsComponent),
       },
@@ -604,6 +608,7 @@ export const routes: Routes = [
             ],
           },
           { path: 'users', canActivate: [permissionGuard('users.manage')], loadComponent: () => import('./features/settings/users/users').then((m) => m.UsersSettingsComponent) },
+          { path: 'shares', data: { all: true }, canActivate: [permissionGuard('shares.manage')], loadComponent: () => import('./features/shares/shares-page').then((m) => m.SharesPageComponent) },
           { path: 'roles', canActivate: [permissionGuard('roles.manage')], loadComponent: () => import('./features/settings/roles/roles').then((m) => m.RolesSettingsComponent) },
           { path: 'api-keys', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/api-keys/api-keys').then((m) => m.ApiKeysSettingsComponent) },
           { path: 'boxes', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/boxes/boxes').then((m) => m.BoxesSettingsComponent) },

@@ -28,7 +28,7 @@ import { AutoDownloadService } from '../../../core/services/auto-download.servic
 import { AuthService } from '../../../core/services/auth.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { WatchQueueService } from '../../../core/services/watch-queue.service';
-import { RecommendService } from '../../../core/services/recommend.service';
+import { ShareService, titleShare } from '../../../core/services/share.service';
 import { SpoilerService } from '../../../core/services/spoiler.service';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import { CardActionsService, type CardAction } from '../../../core/services/card-actions.service';
@@ -180,7 +180,7 @@ export class DetailHeroComponent {
   private readonly admin = inject(MediaAdminService);
   private readonly playlists = inject(AddToPlaylistService);
   private readonly watchQueue = inject(WatchQueueService);
-  private readonly recommendations = inject(RecommendService);
+  private readonly shares = inject(ShareService);
   private readonly host = inject(DETAIL_HERO_HOST, { optional: true });
   private readonly navbarMenu = effect((onCleanup) => {
     const host = this.host;
@@ -688,9 +688,8 @@ export class DetailHeroComponent {
     return episodeId ? { episodeId } : { mediaId: this.mediaId() };
   }
 
-  private recommend(): void {
-    const episodeId = this.episodeId();
-    this.recommendations.open(episodeId ? { mediaId: this.mediaId(), episodeId } : { mediaId: this.mediaId() });
+  private shareRequest() {
+    return titleShare(this.mediaId(), { episodeId: this.episodeId() ?? undefined, type: this.mediaType() });
   }
 
   private reportProblem(m: Media): void {
@@ -718,7 +717,7 @@ export class DetailHeroComponent {
     return this.injector.get(PartyApiService);
   }
   private readonly extraGuards: Record<string, () => boolean> = {
-    'core.recommend': () => !this.auth.sharingDisabled(),
+    'core.recommend': () => this.shares.offers(this.shareRequest()),
     'core.add_to_queue': () => this.watchQueue.offered(),
     'core.add_series_to_queue': () => this.files().length > 0 && this.watchQueue.offered(),
     'core.add_episode_to_queue': () => this.watchQueue.offered(),
@@ -742,7 +741,7 @@ export class DetailHeroComponent {
       'media.toggle-like': () => this.likeToggled.emit(),
       'media.add-to-playlist': () => this.addToPlaylist(),
       'media.add-to-queue': () => void this.watchQueue.add(this.listTarget()),
-      'media.recommend': () => this.recommend(),
+      'media.recommend': () => this.shares.open(this.shareRequest()),
       ...(m && {
         'media.identify': () => this.admin.identify(m),
         'media.refresh-metadata': () => void this.admin.refreshMetadata(m.id),

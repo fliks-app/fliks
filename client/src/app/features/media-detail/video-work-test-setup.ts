@@ -15,7 +15,7 @@ import { DownloadManagerService } from '../../core/services/download-manager.ser
 import { DownloadActionsService } from '../../core/services/download-actions.service';
 import { DownloadAssetsService } from '../../core/services/download-assets.service';
 import { DownloadProgressService } from '../../core/services/download-progress.service';
-import { RecommendService } from '../../core/services/recommend.service';
+import { ShareService } from '../../core/services/share.service';
 import { SpoilerService } from '../../core/services/spoiler.service';
 import { ServerVersionService } from '../../core/services/server-version.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -118,7 +118,7 @@ export function videoSpecProviders(
     { provide: DownloadProgressService, useValue: { progress: signal(new Map()) } },
     { provide: TrackingModalService, useValue: { open: vi.fn() } },
     { provide: TvService, useValue: { isTv: () => false } },
-    { provide: RecommendService, useValue: { open: vi.fn() } },
+    { provide: ShareService, useValue: { open: vi.fn(), offers: () => false, changed: () => 0 } },
     { provide: SubtitlesApiService, useValue: { getForMedia: vi.fn(async () => []) } },
     { provide: SubtitleActionsService, useValue: { refreshSyncing: vi.fn(async () => {}), syncing: () => new Set() } },
     { provide: SseService, useValue: { on: () => EMPTY, translationProgress: () => ({}), retainTranslationProgress: vi.fn() } },

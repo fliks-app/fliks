@@ -49,7 +49,7 @@ function setup(tracks: Track[], perms: string[] = [], extra: Partial<Media> = {}
       { provide: AudioPlayerService, useValue: player },
       { provide: PartyService, useValue: party },
       { provide: MusicDownloadsService, useValue: { available: () => true, itemIds: () => new Set<number>(), tracks: () => new Map(), progress: () => null, state: () => 'none', download: vi.fn(), remove: vi.fn() } },
-      { provide: AuthService, useValue: { hasPermission: (p: string) => holdsPermission(perms, p), user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
+      { provide: AuthService, useValue: { sharingDisabled: () => false, hasPermission: (p: string) => holdsPermission(perms, p), user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
     ),
   });
   const fixture = TestBed.createComponent(AlbumPageComponent);
@@ -213,7 +213,7 @@ describe('AlbumPageComponent', () => {
           { provide: AudioPlayerService, useValue: playerStub() },
           { provide: PartyService, useValue: { canPlayNext: () => true } },
           { provide: MusicDownloadsService, useValue: { available: () => true, itemIds: () => new Set<number>(), tracks: () => new Map(), progress: () => null, state: () => 'none', download: vi.fn(), remove: vi.fn() } },
-          { provide: AuthService, useValue: { hasPermission: () => canEdit, user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
+          { provide: AuthService, useValue: { sharingDisabled: () => false, hasPermission: () => canEdit, user: () => null, sessionEpoch: () => 0, isAuthenticated: () => false } },
         ),
       });
       const fixture = TestBed.createComponent(AlbumPageComponent);

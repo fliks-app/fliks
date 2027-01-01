@@ -22,6 +22,7 @@ import type { Track } from '../../../core/services/api/music.models';
 import { PartyService } from '../../../core/services/party/party.service';
 import { MetadataEditorService } from '../../../core/services/metadata-editor.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ShareService, itemShare } from '../../../core/services/share.service';
 import { CardActionsService, type CardAction } from '../../../core/services/card-actions.service';
 import { MediaActionsController } from '../../../shared/utils/media-actions-controller';
 import { toCardAction } from '../../../shared/utils/media-menu';
@@ -81,6 +82,7 @@ export class AlbumPageComponent {
   private readonly playlists = inject(AddToPlaylistService);
   private readonly editor = inject(MetadataEditorService);
   private readonly auth = inject(AuthService);
+  private readonly shares = inject(ShareService);
   private readonly requestsApi = inject(RequestsService);
   private readonly mediaApi = inject(MediaService);
   protected readonly party = inject(PartyService);
@@ -398,11 +400,19 @@ export class AlbumPageComponent {
     this.playlists.open({ itemId: t.itemId });
   }
 
+  private trackShare(t: Track) {
+    const choices = this.tracks()
+      .filter((x) => x.hasFile)
+      .map((x) => ({ target: { mediaId: this.media().id, itemId: x.itemId }, label: `${x.position}. ${x.title}` }));
+    return itemShare(this.media().id, t.itemId, choices);
+  }
+
   /** The track's own actions, then the acquisition rows, in the panel the other kinds use. */
   protected openTrackMenu(t: Track, anchor: HTMLElement): void {
     this.activeTrack.set(t);
     const actions: CardAction[] = [
       ...trackMenuRows(t, { canPlayNext: this.party.canPlayNext(), enqueue: (where) => this.enqueue(t, where), addToPlaylist: () => this.addToPlaylist(t) }),
+      ...(t.hasFile && this.shares.offers(this.trackShare(t)) ? [trackAction('share.menu_item', 'share-2', () => this.shares.open(this.trackShare(t)))] : []),
       ...(this.downloads.available() && t.hasFile
         ? [trackAction(this.downloads.itemIds().has(t.itemId) ? 'downloads.remove_from_device' : 'downloads.download', 'download', () => this.toggleDownload(t))]
         : []),

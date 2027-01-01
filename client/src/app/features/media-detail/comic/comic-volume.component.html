@@ -38,7 +38,7 @@
             <ng-container *ngTemplateOutlet="row; context: { $implicit: i, kind: kind }" />
           </div>
         }
-        @if (canAcquire()) {
+        @if (canAcquire() || canShare(i)) {
           <button #more type="button" class="btn btn-ghost btn-xs btn-square shrink-0" [attr.aria-label]="'common.more' | translate" (click)="openIssueMenu(i, more)" data-testid="issue-menu">
             <svg [lucideIcon]="icons.EllipsisVertical" class="size-4"></svg>
           </button>

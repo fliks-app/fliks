@@ -23,8 +23,11 @@ export function openMediaMenu(
   anchor: HTMLElement,
   meta: { title: string; subtitle?: string; imageUrl: string | null; imageAspect?: 'portrait' | 'landscape' | 'square' },
   adapt?: (r: ResolvedMenuRow) => Partial<CardAction>,
+  /** Rows of the caller's own, above the contributed ones. */
+  extra: CardAction[] = [],
 ): void {
-  if (!rows.length) return;
-  cardActions.register({ actions: rows.map((r) => toCardAction(r, adapt)), anchor, placement: 'button', ...meta });
+  const actions = [...extra, ...rows.map((r) => toCardAction(r, adapt))];
+  if (!actions.length) return;
+  cardActions.register({ actions, anchor, placement: 'button', ...meta });
   cardActions.show();
 }
