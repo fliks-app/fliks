@@ -1172,7 +1172,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** Looks the playing track's stems up again, e.g. once a preparation made them. */
   async refreshStems(): Promise<void> {
     const run = ++this.stemsRun;
-    const itemId = this._musicMode() && this._pitch() === 0 ? this._track()?.itemId : undefined;
+    const library = this.playbackAccess.allows().library;
+    const itemId = library && this._musicMode() && this._pitch() === 0 ? this._track()?.itemId : undefined;
     if (itemId === undefined) return this.dropStems();
     try {
       const state = await this.injector.get(KaraokeApiService).itemState(itemId);

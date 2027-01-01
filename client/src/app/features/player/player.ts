@@ -1376,6 +1376,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
       this.source = local ?? this.stream;
 
+      // The server holds no position for a source without history: it starts where that source last stopped.
+      if (startTime === undefined && !local && !this.access.allows().history) {
+        const kept = await op.wait(this.access.readPosition(this.mediaId, this.episodeId));
+        if (kept && !kept.completed) resumeTime = startTime = kept.positionSeconds;
+      }
+
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
       // built.
       const streamTokenPromise = local ? null : this.requireStreamToken();
