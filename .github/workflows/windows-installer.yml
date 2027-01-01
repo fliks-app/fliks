@@ -108,6 +108,9 @@ jobs:
 
       - name: Build bundle
         working-directory: windows
+        env:
+          FLIKS_GOOGLE_CLIENT_ID: ${{ secrets.FLIKS_GOOGLE_CLIENT_ID }}
+          FLIKS_GOOGLE_CLIENT_SECRET: ${{ secrets.FLIKS_GOOGLE_CLIENT_SECRET }}
         run: .\Scripts\build-app.ps1 -SkipWeb -Version "${{ steps.version.outputs.version }}"
 
       # A delta needs the previous full package next to the new one. The first Velopack

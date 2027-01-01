@@ -28,6 +28,7 @@ pub fn spawn(st: &AppState) {
             if let Err(e) = crate::subtitles::service::prune_stats(&db).await {
                 tracing::error!("subtitle provider stats prune: {e}");
             }
+            crate::email::keep_alive(&st).await;
             crate::auth::prune_refresh_tokens(&db).await;
             if let Err(e) = crate::acquisition::journal::prune(&db).await {
                 tracing::error!("acquisition events prune: {e}");

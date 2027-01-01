@@ -113,6 +113,8 @@ jobs:
         working-directory: macos
         env:
           MAC_SIGN_IDENTITY: Developer ID Application
+          FLIKS_GOOGLE_CLIENT_ID: ${{ secrets.FLIKS_GOOGLE_CLIENT_ID }}
+          FLIKS_GOOGLE_CLIENT_SECRET: ${{ secrets.FLIKS_GOOGLE_CLIENT_SECRET }}
         run: ./Scripts/build-app.sh --skip-web
 
       # ── Create DMG ──

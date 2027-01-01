@@ -92,11 +92,6 @@ pub async fn load(db: &PgPool) -> sqlx::Result<Option<Smtp>> {
     }))
 }
 
-/// Whether the server can send mail.
-pub async fn enabled(db: &PgPool) -> sqlx::Result<bool> {
-    Ok(load(db).await?.is_some())
-}
-
 impl std::fmt::Debug for Smtp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Smtp")
@@ -125,14 +120,26 @@ impl Failure {
     }
 }
 
-/// A mail the server accepted, its session still open.
-pub struct Sent(AsyncSmtpConnection);
+/// A mail the server accepted, its SMTP session still open.
+pub struct Sent(Option<AsyncSmtpConnection>);
 
 impl Sent {
-    /// A QUIT that fails or stalls changes nothing: the mail is accepted.
-    pub async fn close(mut self) {
-        let _ = tokio::time::timeout(QUIT_WAIT, self.0.abort()).await;
+    /// Accepted over HTTP: no session to end.
+    pub(super) fn closed() -> Self {
+        Self(None)
     }
+
+    /// A QUIT that fails or stalls changes nothing: the mail is accepted.
+    pub async fn close(self) {
+        if let Some(mut conn) = self.0 {
+            let _ = tokio::time::timeout(QUIT_WAIT, conn.abort()).await;
+        }
+    }
+}
+
+/// Connect and I/O bound of one mail: a fixed part plus the time to push `bytes` at 256 KiB/s.
+pub fn budget(bytes: usize) -> Duration {
+    Duration::from_secs(60 + (bytes / (256 * 1024)) as u64)
 }
 
 enum ConnectError {
@@ -141,11 +148,6 @@ enum ConnectError {
 }
 
 impl Smtp {
-    /// Connect and I/O bound of one mail: a fixed part plus the time to push `bytes` at 256 KiB/s.
-    pub fn budget(bytes: usize) -> Duration {
-        Duration::from_secs(60 + (bytes / (256 * 1024)) as u64)
-    }
-
     /// `none` refuses credentials: they never travel in clear text.
     fn credentials(&self) -> Result<Option<Credentials>, String> {
         let creds = match (&self.username, &self.password) {
@@ -194,9 +196,9 @@ impl Smtp {
         let session = async {
             let mut conn = self.connect().await?;
             conn.send(envelope, raw).await.map_err(ConnectError::Smtp)?;
-            Ok(Sent(conn))
+            Ok(Sent(Some(conn)))
         };
-        match tokio::time::timeout(Self::budget(raw.len()), session).await {
+        match tokio::time::timeout(budget(raw.len()), session).await {
             Err(_) => Err(Failure::new("timeout", "the mail server took too long")),
             Ok(Ok(sent)) => Ok(sent),
             Ok(Err(ConnectError::Config(e))) => Err(Failure::new("not_configured", e)),

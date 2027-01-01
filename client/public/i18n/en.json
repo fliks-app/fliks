@@ -2133,7 +2133,8 @@
       "backup_stale": "The last successful backup is {{days}} days old.",
       "playback_device_struggling": "{{device}} stalls in {{stallPct}} % of playbacks (mostly: {{verdict}}).",
       "state_error": "Error",
-      "state_warn": "Warning"
+      "state_warn": "Warning",
+      "mail_disconnected": "The mail account is disconnected: no e-mail is sent."
     },
     "restore_stop": {
       "title": "Tasks in progress",
@@ -4177,7 +4178,25 @@
       "test_title": "Send a test message",
       "test_hint": "Mails a short message to the address below.",
       "test_to": "Send to",
-      "test_send": "Send test"
+      "test_send": "Send test",
+      "google_title": "Gmail",
+      "google_hint": "Send from your Gmail account, without a mail server.",
+      "google_connect": "Connect Gmail",
+      "google_connected": "Gmail connected",
+      "google_disconnected": "Sign in to Google again. No e-mail is sent until then.",
+      "google_reconnect": "Reconnect",
+      "google_waiting": "Finish signing in in the Google window.",
+      "google_open": "Open Google",
+      "google_paste": "Paste a code instead",
+      "google_code": "Code shown after the sign-in",
+      "google_failed": "Google sign-in failed. Try again.",
+      "google_expired": "This sign-in has expired. Try again.",
+      "google_scope": "Tick the box to send e-mail, then try again.",
+      "smtp_title": "Mail server",
+      "gmail_preset": "Fill in for Gmail",
+      "gmail_hint": "Gmail needs an app password, not your usual one.",
+      "gmail_link": "Create one",
+      "google_unavailable": "No e-mail is sent. Disconnect to use a mail server."
     },
     "sso": {
       "title": "OAuth authentication",

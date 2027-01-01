@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 
 /// Keys with their own write path (`settings.md` rule 9) and that path's text.
-const PROTECTED: [(&str, &str); 11] = [
+const PROTECTED: [(&str, &str); 13] = [
     (
         "livetv_restricted_groups",
         "PUT /livetv/admin/access/restricted-groups",
@@ -49,6 +49,8 @@ const PROTECTED: [(&str, &str); 11] = [
         "plugins.auto_update",
         "PUT /api/plugins/{pluginId}/update-policy",
     ),
+    (crate::email::ACCOUNT_KEYS[0], "/api/email/account"),
+    (crate::email::ACCOUNT_KEYS[1], "/api/email/account"),
 ];
 
 #[derive(Deserialize)]

@@ -50,6 +50,8 @@ pub struct AppState {
     pub oidc: Arc<crate::auth::oidc::Oidc>,
     pub passkeys: Arc<crate::auth::passkeys::Ceremonies>,
     pub sse_tickets: Arc<crate::events::Tickets>,
+    /// The Gmail account mail leaves from; a test harness swaps Google.
+    pub google: Arc<crate::email::Google>,
     /// Base URL of the Kobo store the proxy forwards to; only a test harness sets another.
     pub kobo_store: Arc<str>,
     /// Where converted KEPUB files live; `None` is `<cache dir>/kepub`, only a test harness sets one.
@@ -126,6 +128,7 @@ impl AppState {
             oidc: Arc::default(),
             passkeys: Arc::default(),
             sse_tickets: Arc::default(),
+            google: Arc::new(crate::email::Google::new(jwt_secret)),
             kobo_store: crate::kobo::STORE.into(),
             kepub_cache: None,
             grant_key: <sha2::Sha256 as sha2::Digest>::digest(format!(

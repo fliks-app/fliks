@@ -2133,7 +2133,8 @@
       "backup_stale": "L'ultimo backup riuscito risale a {{days}} giorni fa.",
       "playback_device_struggling": "{{device}} si interrompe nel {{stallPct}} % delle riproduzioni (soprattutto: {{verdict}}).",
       "state_error": "Errore",
-      "state_warn": "Avviso"
+      "state_warn": "Avviso",
+      "mail_disconnected": "L'account e-mail è scollegato: non viene inviata alcuna e-mail."
     },
     "restore_stop": {
       "title": "Attività in corso",
@@ -4177,7 +4178,25 @@
       "test_title": "Invia un messaggio di prova",
       "test_hint": "Invia un breve messaggio all'indirizzo qui sotto.",
       "test_to": "Destinatario",
-      "test_send": "Invia prova"
+      "test_send": "Invia prova",
+      "google_title": "Gmail",
+      "google_hint": "Invia dal tuo account Gmail, senza server di posta.",
+      "google_connect": "Collega Gmail",
+      "google_connected": "Gmail collegato",
+      "google_disconnected": "Accedi di nuovo a Google. Fino ad allora non viene inviata alcuna e-mail.",
+      "google_reconnect": "Ricollega",
+      "google_waiting": "Completa l'accesso nella finestra di Google.",
+      "google_open": "Apri Google",
+      "google_paste": "Incolla un codice",
+      "google_code": "Codice mostrato dopo l'accesso",
+      "google_failed": "Accesso a Google non riuscito. Riprova.",
+      "google_expired": "Questo accesso è scaduto. Riprova.",
+      "google_scope": "Seleziona la casella per inviare e-mail, poi riprova.",
+      "smtp_title": "Server di posta",
+      "gmail_preset": "Compila per Gmail",
+      "gmail_hint": "Gmail richiede una password per le app, non quella abituale.",
+      "gmail_link": "Creane una",
+      "google_unavailable": "Non viene inviata alcuna e-mail. Scollega l'account per usare un server di posta."
     },
     "sso": {
       "title": "Autenticazione OAuth",

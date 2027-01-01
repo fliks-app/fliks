@@ -41,7 +41,7 @@ pub fn router() -> Router<AppState> {
 
 /// A link needs a way to be mailed and the public address it opens.
 pub(crate) async fn available(st: &AppState) -> sqlx::Result<bool> {
-    Ok(crate::settings::public_url(&st.db).await?.is_some() && email::enabled(&st.db).await?)
+    Ok(crate::settings::public_url(&st.db).await?.is_some() && email::enabled(st).await?)
 }
 
 type Peer = Option<Extension<ConnectInfo<SocketAddr>>>;
@@ -157,7 +157,7 @@ async fn mail_links(st: &AppState, login: &str, locale: &str) -> sqlx::Result<()
         ]);
         let text = |path: &str| st.push.texts.render(&Msg::mail(path, &params), locale);
         let (subject, body) = (text("password_reset.subject"), text("password_reset.body"));
-        match email::send_text(&st.db, &a.email, &subject, body).await {
+        match email::send_text(st, &a.email, &subject, body).await {
             Ok(()) => tracing::info!(user = a.id, "password reset link mailed"),
             Err(e) => {
                 st.reset_throttle.refund_key(&a.id.to_string());

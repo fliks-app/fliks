@@ -37,6 +37,15 @@ export interface BookSend {
 
 export type EmailDeviceBody = Pick<EmailDevice, 'name' | 'kind' | 'address'> & { formats?: string[] };
 
+/** The Gmail account the server mails from. */
+export interface MailAccount {
+  /** False on a build without a Google app. */
+  googleAvailable: boolean;
+  address: string | null;
+  /** Google refused the account: nothing is mailed until an admin signs in again. */
+  disconnected: boolean;
+}
+
 /** E-mail addresses of e-readers and the mailing of a book file to them. */
 @Injectable({ providedIn: 'root' })
 export class EmailDevicesApiService {
@@ -68,5 +77,21 @@ export class EmailDevicesApiService {
 
   test(to: string) {
     return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/email/test', { to }));
+  }
+
+  account() {
+    return firstValueFrom(this.http.get<MailAccount>('/api/email/account'));
+  }
+
+  connectAccount(origin: string) {
+    return firstValueFrom(this.http.post<{ url: string; state: string }>('/api/email/account/connect', { origin }));
+  }
+
+  finishAccount(state: string, code: string) {
+    return firstValueFrom(this.http.post<MailAccount>('/api/email/account/finish', { state, code }));
+  }
+
+  disconnectAccount() {
+    return firstValueFrom(this.http.delete<void>('/api/email/account'));
   }
 }
