@@ -122,13 +122,15 @@ pub(crate) async fn notify(st: &AppState, keys: &[String], origin: Option<&str>)
 }
 
 /// Keys only an admin may write (`settings.access` can be granted to a non-admin role): who can
-/// sign in, and what code the host may run.
-const ADMIN_ONLY: [&str; 5] = [
+/// sign in, what code the host may run and how a public share link is protected.
+const ADMIN_ONLY: [&str; 7] = [
     "password_login",
     "passkey_login",
     "oidc_auto_launch",
     "plugins.allow_unsigned",
     "trusted_proxies",
+    "shares.link_password_required",
+    "shares.link_max_days",
 ];
 
 /// `ADMIN_ONLY` keys need `manage:all`; `password_login` and `oidc_auto_launch` are also checked
@@ -143,7 +145,14 @@ async fn check_admin_key(
         return Ok(());
     }
     authed.require(Action::Manage, Subject::All)?;
-    if key == "plugins.allow_unsigned" || key == "trusted_proxies" {
+    if [
+        "plugins.allow_unsigned",
+        "trusted_proxies",
+        "shares.link_password_required",
+        "shares.link_max_days",
+    ]
+    .contains(&key)
+    {
         return Ok(());
     }
     if key == "passkey_login" {

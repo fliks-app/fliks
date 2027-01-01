@@ -52,7 +52,7 @@ impl Rooms {
         lock_share(&self.locks, share).await
     }
 
-    /// A share holds one comic page job at a time, so a public link cannot take every slot.
+    /// A share holds one comic page or EPUB job at a time, so a public link cannot take every slot.
     pub async fn page_job(&self, share: i32) -> OwnedMutexGuard<()> {
         lock_share(&self.page_jobs, share).await
     }
@@ -66,7 +66,12 @@ async fn lock_share(
     locks: &Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>,
     share: i32,
 ) -> OwnedMutexGuard<()> {
-    let room = locks.lock_clean().entry(share).or_default().clone();
+    let room = {
+        let mut locks = locks.lock_clean();
+        // A guard and a waiter each hold a clone: the rest is nobody's.
+        locks.retain(|_, l| Arc::strong_count(l) > 1);
+        locks.entry(share).or_default().clone()
+    };
     room.lock_owned().await
 }
 
@@ -250,4 +255,19 @@ pub(super) async fn beat(
         true => json!({"sessionLost": true}),
         false => json!({}),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_lock_is_kept_only_while_held() {
+        let rooms = Rooms::default();
+        drop(rooms.lock(1).await);
+        let _two = rooms.lock(2).await;
+        let _three = rooms.lock(3).await;
+        let kept = rooms.locks.lock_clean();
+        assert!(!kept.contains_key(&1) && kept.len() == 2);
+    }
 }

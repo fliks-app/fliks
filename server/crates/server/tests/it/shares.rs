@@ -1,6 +1,7 @@
 //! The share caller and its two routes (`docs/spec/shares.md`).
 use crate::session;
 use axum::{Router, body::Body, extract::ConnectInfo, http::Request, routing::get};
+use fliks_server::sync::MutexExt;
 use fliks_server::{
     access::share::{self, Member, OrShare, Share, Viewer},
     app,
@@ -19,6 +20,9 @@ const SECRET: &str = "0123456789abcdef0123456789abcdef";
 const ADMIN: i32 = 1;
 const OWNER: i32 = 2;
 const MEMBER: i32 = 3;
+
+/// Who was told of a share, and the title each was given.
+type Told = std::sync::Arc<std::sync::Mutex<Vec<(Vec<i32>, String)>>>;
 
 struct Ctx {
     app: Router,
@@ -842,11 +846,11 @@ async fn a_share_names_only_what_its_owner_sees_and_can_play(pool: PgPool) {
 async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: PgPool) {
     let c = ctx(pool).await;
     let (admin, owner, member) = signed_in(&c).await;
-    let told: std::sync::Arc<std::sync::Mutex<Vec<(Vec<i32>, String)>>> = Default::default();
+    let told = Told::default();
     let sink = told.clone();
     c.st.hub.register_users_hook(move |ev, users| {
         if let fliks_server::events::SseEvent::SocialShareReceived { title, .. } = ev {
-            sink.lock().unwrap().push((users.to_vec(), title.clone()));
+            sink.lock_clean().push((users.to_vec(), title.clone()));
         }
     });
     let create = |targets: Value| json!({"kind": "members", "targets": targets, "memberIds": [3]});
@@ -885,7 +889,7 @@ async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: Pg
         (&json!("member"), &Value::Null, &json!("active"))
     );
     // The first title their age limit admits.
-    assert_eq!(*told.lock().unwrap(), [(vec![3], "Film".to_owned())]);
+    assert_eq!(*told.lock_clean(), [(vec![3], "Film".to_owned())]);
 
     let received = async || {
         api(&c, &member, "GET", "/api/shares/received", Value::Null)
@@ -926,7 +930,7 @@ async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: Pg
     );
 
     // Nothing they may see: no event, nothing received, nothing to open.
-    told.lock().unwrap().clear();
+    told.lock_clean().clear();
     let (status, adult) = api(
         &c,
         &owner,
@@ -936,7 +940,7 @@ async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: Pg
     )
     .await;
     assert_eq!(status, 201, "{adult}");
-    assert!(told.lock().unwrap().is_empty());
+    assert!(told.lock_clean().is_empty());
     assert_eq!(received().await, json!([]));
     let uri = format!("/api/shares/{}/open", adult["id"]);
     assert_eq!(api(&c, &member, "POST", &uri, Value::Null).await.0, 404);
@@ -965,11 +969,11 @@ async fn a_share_is_named_by_what_each_member_sees(pool: PgPool) {
            UPDATE users SET "maxAge" = 12, "unratedVisible" = true WHERE id = 3"#,
     )
     .await;
-    let told: std::sync::Arc<std::sync::Mutex<Vec<(Vec<i32>, String)>>> = Default::default();
+    let told = Told::default();
     let sink = told.clone();
     c.st.hub.register_users_hook(move |ev, users| {
         if let fliks_server::events::SseEvent::SocialShareReceived { title, .. } = ev {
-            sink.lock().unwrap().push((users.to_vec(), title.clone()));
+            sink.lock_clean().push((users.to_vec(), title.clone()));
         }
     });
     let create = |name: Option<&str>| {
@@ -980,7 +984,7 @@ async fn a_share_is_named_by_what_each_member_sees(pool: PgPool) {
     assert_eq!((status, &share["name"]), (201, &json!("Adult")), "{share}");
     // The push is built from the same per-member event.
     assert_eq!(
-        *told.lock().unwrap(),
+        *told.lock_clean(),
         [(vec![1], "Adult".to_owned()), (vec![3], "Film".to_owned())]
     );
 
@@ -1036,10 +1040,10 @@ async fn an_edit_keeps_what_it_does_not_send_and_tells_only_who_can_open(pool: P
     let sink = told.clone();
     c.st.hub.register_users_hook(move |ev, users| {
         if let fliks_server::events::SseEvent::SocialShareReceived { .. } = ev {
-            sink.lock().unwrap().push(users.to_vec());
+            sink.lock_clean().push(users.to_vec());
         }
     });
-    let told = move || std::mem::take(&mut *told.lock().unwrap());
+    let told = move || std::mem::take(&mut *told.lock_clean());
     let body = json!({"kind": "members", "message": "hi", "expiresAt": days(3), "memberIds": [3, 3],
                       "targets": [{"mediaId": 10}, {"mediaId": 11}]});
     let (status, share) = api(&c, &owner, "POST", "/api/shares", body).await;
@@ -1122,6 +1126,37 @@ async fn an_edit_keeps_what_it_does_not_send_and_tells_only_who_can_open(pool: P
         (400, &json!("share.too_many")),
         "{body}"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_an_admin_sets_the_link_rules(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (admin, _, _) = signed_in(&c).await;
+    run(
+        &c,
+        r#"INSERT INTO roles (id, name, permissions) VALUES (12, 'settings', '["settings.access"]');
+           INSERT INTO users (id, username, "roleId") VALUES (4, 'settings', 12)"#,
+    )
+    .await;
+    let settings = session::token(&c.st, 4, "settings").await;
+    for (key, value) in [
+        ("shares.link_password_required", "true"),
+        ("shares.link_max_days", "7"),
+    ] {
+        let (uri, body) = (format!("/api/settings/{key}"), json!({ "value": value }));
+        assert_eq!(
+            api(&c, &settings, "PUT", &uri, body.clone()).await.0,
+            403,
+            "{key}"
+        );
+        let bulk = json!({"data": {key: value}});
+        assert_eq!(
+            api(&c, &settings, "PUT", "/api/settings", bulk).await.0,
+            403,
+            "{key}"
+        );
+        assert_eq!(api(&c, &admin, "PUT", &uri, body).await.0, 200, "{key}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

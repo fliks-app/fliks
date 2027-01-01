@@ -52,8 +52,8 @@ export class SharesPageComponent {
   readonly all = computed(() => !!this.data()?.['all']);
   readonly items = signal<Share[] | null>(null);
   readonly failed = signal(false);
-  /** The two link rules of the server, edited here by who may change settings. */
-  readonly rules = computed(() => this.all() && this.auth.hasPermission('settings.access'));
+  /** The two link rules of the server, edited here by an admin. */
+  readonly rules = computed(() => this.all() && this.auth.hasPermission('manage:all'));
   readonly passwordRequired = signal(false);
   readonly maxDays = signal<number | null>(null);
 

@@ -39,7 +39,7 @@ Scope: a user shares titles with members or through a public link; the recipient
 16. The signed-in user's payload (`SafeUser`) carries `canShareMembers` and `canSharePublic`.
 17. Taking a right away closes the user's shares of that kind at once; giving it back reopens them.
 18. `shares.manage` (role permission) lets its holder list and delete everyone's shares, not edit them.
-19. Settings: `shares.link_password_required` (`true`/`false`, default `false`), `shares.link_max_days` (1..3650, empty for none). Checked when a link is created; an edit checks what it sends (a `password`, an `expiresAt`) and a new link the expiry.
+19. Settings: `shares.link_password_required` (`true`/`false`, default `false`), `shares.link_max_days` (1..3650, empty for none), written by an admin only. Checked when a link is created; an edit checks what it sends (a `password`, an `expiresAt`) and a new link the expiry.
 
 ## Types
 
