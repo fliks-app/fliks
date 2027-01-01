@@ -207,6 +207,8 @@ async fn load_rows(
         u."downloadRateKbps" AS u_download_rate_kbps,
         u."unratedVisible" AS u_unrated_visible,
         u."downloadsAllowed" AS u_downloads_allowed,
+        u."shareMembers" AS u_share_members,
+        u."sharePublic" AS u_share_public,
         r."maxStreams" AS "r_max_streams?",
         r."maxTranscodes" AS "r_max_transcodes?",
         r."maxBitrateKbps" AS "r_max_bitrate_kbps?",
@@ -218,6 +220,8 @@ async fn load_rows(
         r."downloadRateKbps" AS "r_download_rate_kbps?",
         r."unratedVisible" AS "r_unrated_visible?",
         r."downloadsAllowed" AS "r_downloads_allowed?",
+        r."shareMembers" AS "r_share_members?",
+        r."sharePublic" AS "r_share_public?",
         r."id" AS "role_row_id?", r."createdAt" AS "role_created_at?", r."updatedAt" AS "role_updated_at?",
         r."name" AS "role_name?", r."permissions" AS "role_permissions?: Json<Vec<String>>", r."isDefault" AS "role_is_default?",
         EXISTS (SELECT 1 FROM refresh_tokens t WHERE t."id" = $4 AND t."sessionId" = $3
@@ -256,6 +260,8 @@ async fn load_rows(
                     download_rate_kbps: r.r_download_rate_kbps,
                     unrated_visible: r.r_unrated_visible,
                     downloads_allowed: r.r_downloads_allowed,
+                    share_members: r.r_share_members,
+                    share_public: r.r_share_public,
                 },
             });
             let user = UserRow {
@@ -306,6 +312,8 @@ async fn load_rows(
                     download_rate_kbps: r.u_download_rate_kbps,
                     unrated_visible: r.u_unrated_visible,
                     downloads_allowed: r.u_downloads_allowed,
+                    share_members: r.u_share_members,
+                    share_public: r.u_share_public,
                 },
             };
             (user, role, r.unreceived)
@@ -526,7 +534,7 @@ fn unauthorized() -> AppError {
 const API_KEY_HEADER: &str = "x-api-key";
 
 /// `Authorization: Bearer <t>` as passport-jwt reads it: scheme case-insensitive, token the next word.
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     let mut words = headers
         .get(AUTHORIZATION)?
         .to_str()
@@ -536,7 +544,7 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     scheme.eq_ignore_ascii_case("bearer").then_some(token)
 }
 
-fn query_token(parts: &Parts) -> Option<String> {
+pub(crate) fn query_token(parts: &Parts) -> Option<String> {
     let Query(pairs) = Query::<Vec<(String, String)>>::try_from_uri(&parts.uri).ok()?;
     pairs
         .into_iter()

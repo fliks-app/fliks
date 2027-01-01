@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"createdAt\" AS created_at, \"updatedAt\" AS updated_at, name,\n                  permissions AS \"permissions: Json<Vec<String>>\", \"isDefault\" AS is_default,\n                  \"maxStreams\" AS max_streams,\n                  \"maxTranscodes\" AS max_transcodes,\n                  \"maxBitrateKbps\" AS max_bitrate_kbps,\n                  \"maxHeight\" AS max_height,\n                  \"maxAge\" AS max_age,\n                  \"downloadsConcurrent\" AS downloads_concurrent,\n                  \"downloadsPerPeriod\" AS downloads_per_period,\n                  \"downloadPeriodDays\" AS download_period_days,\n                  \"downloadRateKbps\" AS download_rate_kbps,\n                  \"unratedVisible\" AS unrated_visible,\n                  \"downloadsAllowed\" AS downloads_allowed\n           FROM roles WHERE $1::int4 IS NULL OR id = $1 ORDER BY name ASC",
+  "query": "SELECT id, \"createdAt\" AS created_at, \"updatedAt\" AS updated_at, name,\n                  permissions AS \"permissions: Json<Vec<String>>\", \"isDefault\" AS is_default,\n                  \"maxStreams\" AS max_streams,\n                  \"maxTranscodes\" AS max_transcodes,\n                  \"maxBitrateKbps\" AS max_bitrate_kbps,\n                  \"maxHeight\" AS max_height,\n                  \"maxAge\" AS max_age,\n                  \"downloadsConcurrent\" AS downloads_concurrent,\n                  \"downloadsPerPeriod\" AS downloads_per_period,\n                  \"downloadPeriodDays\" AS download_period_days,\n                  \"downloadRateKbps\" AS download_rate_kbps,\n                  \"unratedVisible\" AS unrated_visible,\n                  \"downloadsAllowed\" AS downloads_allowed,\n                  \"shareMembers\" AS share_members,\n                  \"sharePublic\" AS share_public\n           FROM roles WHERE $1::int4 IS NULL OR id = $1 ORDER BY name ASC",
   "describe": {
     "columns": [
       {
@@ -189,6 +189,28 @@
             "name": "downloadsAllowed"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "share_members",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "shareMembers"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "share_public",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "sharePublic"
+          }
+        }
       }
     ],
     "parameters": {
@@ -213,8 +235,10 @@
       true,
       true,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "2f2576c7214104caf3d316e134d4ea793119f5983751b59125a665bb78f97e22"
+  "hash": "d69491c5c629d6f8fac8368ba6cac5a92e998e572a6e00a503bf9ba48cdc757f"
 }

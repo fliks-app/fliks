@@ -63,6 +63,7 @@ pub mod requests;
 pub mod roles;
 pub mod scene;
 pub mod settings;
+pub mod shares;
 pub mod social;
 pub mod state;
 pub mod stream;

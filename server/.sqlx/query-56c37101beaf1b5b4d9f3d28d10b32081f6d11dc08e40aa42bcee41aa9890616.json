@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.\"maxStreams\" AS u_max_streams, u.\"maxTranscodes\" AS u_max_transcodes,\n                  u.\"maxBitrateKbps\" AS u_max_bitrate_kbps, u.\"maxHeight\" AS u_max_height, u.\"maxAge\" AS u_max_age,\n                  u.\"downloadsConcurrent\" AS u_downloads_concurrent, u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n                  u.\"downloadPeriodDays\" AS u_download_period_days, u.\"downloadRateKbps\" AS u_download_rate_kbps,\n                  u.\"unratedVisible\" AS u_unrated_visible, u.\"downloadsAllowed\" AS u_downloads_allowed,\n                  r.\"maxStreams\" AS \"r_max_streams?\", r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n                  r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\", r.\"maxHeight\" AS \"r_max_height?\", r.\"maxAge\" AS \"r_max_age?\",\n                  r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\", r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n                  r.\"downloadPeriodDays\" AS \"r_download_period_days?\", r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n                  r.\"unratedVisible\" AS \"r_unrated_visible?\", r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n                  r.id AS \"r_id?\"\n           FROM users u LEFT JOIN roles r ON r.id = u.\"roleId\" WHERE u.id = $1",
+  "query": "SELECT u.\"maxStreams\" AS u_max_streams, u.\"maxTranscodes\" AS u_max_transcodes,\n                  u.\"maxBitrateKbps\" AS u_max_bitrate_kbps, u.\"maxHeight\" AS u_max_height, u.\"maxAge\" AS u_max_age,\n                  u.\"downloadsConcurrent\" AS u_downloads_concurrent, u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n                  u.\"downloadPeriodDays\" AS u_download_period_days, u.\"downloadRateKbps\" AS u_download_rate_kbps,\n                  u.\"unratedVisible\" AS u_unrated_visible, u.\"downloadsAllowed\" AS u_downloads_allowed,\n                  u.\"shareMembers\" AS u_share_members, u.\"sharePublic\" AS u_share_public,\n                  r.\"maxStreams\" AS \"r_max_streams?\", r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n                  r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\", r.\"maxHeight\" AS \"r_max_height?\", r.\"maxAge\" AS \"r_max_age?\",\n                  r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\", r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n                  r.\"downloadPeriodDays\" AS \"r_download_period_days?\", r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n                  r.\"unratedVisible\" AS \"r_unrated_visible?\", r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n                  r.\"shareMembers\" AS \"r_share_members?\", r.\"sharePublic\" AS \"r_share_public?\",\n                  r.id AS \"r_id?\"\n           FROM users u LEFT JOIN roles r ON r.id = u.\"roleId\" WHERE u.id = $1",
   "describe": {
     "columns": [
       {
@@ -126,6 +126,28 @@
       },
       {
         "ordinal": 11,
+        "name": "u_share_members",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "shareMembers"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "u_share_public",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "sharePublic"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
         "name": "r_max_streams?",
         "type_info": "Int4",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "r_max_transcodes?",
         "type_info": "Int4",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "r_max_bitrate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -158,7 +180,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "r_max_height?",
         "type_info": "Int4",
         "origin": {
@@ -169,7 +191,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "r_max_age?",
         "type_info": "Int2",
         "origin": {
@@ -180,7 +202,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "r_downloads_concurrent?",
         "type_info": "Int4",
         "origin": {
@@ -191,7 +213,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "r_downloads_per_period?",
         "type_info": "Int4",
         "origin": {
@@ -202,7 +224,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "r_download_period_days?",
         "type_info": "Int4",
         "origin": {
@@ -213,7 +235,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "r_download_rate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -224,7 +246,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 22,
         "name": "r_unrated_visible?",
         "type_info": "Bool",
         "origin": {
@@ -235,7 +257,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 23,
         "name": "r_downloads_allowed?",
         "type_info": "Bool",
         "origin": {
@@ -246,7 +268,29 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 24,
+        "name": "r_share_members?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "shareMembers"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "r_share_public?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "sharePublic"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
         "name": "r_id?",
         "type_info": "Int4",
         "origin": {
@@ -285,8 +329,12 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "1eeefde80a27406f68b55ca4f2161a03c3e71bce00d57393ce7100fb2f2b11cd"
+  "hash": "56c37101beaf1b5b4d9f3d28d10b32081f6d11dc08e40aa42bcee41aa9890616"
 }

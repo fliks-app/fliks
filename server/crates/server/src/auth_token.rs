@@ -90,6 +90,35 @@ pub struct Claims {
     pub exp: i64,
 }
 
+/// What a share token is for; only a file-bound one names it (`shares.md` rule 10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShareScope {
+    Stream,
+    Cast,
+}
+
+/// The claims of a share token. It has no `sub`, so `verify` and every route that takes a user refuse it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareClaims {
+    pub share: i32,
+    /// The share's stamp at issue: a new link or password ends the token.
+    pub stamp: String,
+    /// Random per visitor, 32 hex characters.
+    pub guest: String,
+    /// The member who opened the share, and their session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<i32>,
+    /// The media file the token is bound to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mf: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ShareScope>,
+    pub exp: i64,
+}
+
 /// The routes of the engine data plane, which resolves its own credentials (`engine/resolve.rs`) and so
 /// takes a session token from the URL on all of them.
 const DATA_PLANE_PATH: &str = "/api/stream/";
@@ -332,15 +361,14 @@ impl Jwt {
             iat,
             exp,
         };
-        let token = jsonwebtoken::encode(&Header::new(Algorithm::HS256), &claims, &self.enc)
-            .map_err(|e| {
-                tracing::error!(error = %e, "jwt signing failed");
-                AppError::plain(
-                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                    "Internal server error",
-                )
-            })?;
-        Ok(Signed { token, exp })
+        Ok(Signed {
+            token: self.encode(&claims)?,
+            exp,
+        })
+    }
+
+    pub fn sign_share(&self, claims: &ShareClaims) -> Result<String, AppError> {
+        self.encode(claims)
     }
 
     /// HS256 only, `exp` required and enforced with no leeway; `None` for anything else.
@@ -348,6 +376,23 @@ impl Jwt {
         jsonwebtoken::decode::<Claims>(token, &self.dec, &self.validation)
             .ok()
             .map(|d| d.claims)
+    }
+
+    /// `verify` for a share token: `share`, `stamp` and `guest` are required, which no account token has.
+    pub fn verify_share(&self, token: &str) -> Option<ShareClaims> {
+        jsonwebtoken::decode::<ShareClaims>(token, &self.dec, &self.validation)
+            .ok()
+            .map(|d| d.claims)
+    }
+
+    fn encode(&self, claims: &impl Serialize) -> Result<String, AppError> {
+        jsonwebtoken::encode(&Header::new(Algorithm::HS256), claims, &self.enc).map_err(|e| {
+            tracing::error!(error = %e, "jwt signing failed");
+            AppError::plain(
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                "Internal server error",
+            )
+        })
     }
 }
 
@@ -628,6 +673,36 @@ mod tests {
         );
         assert!(j.verify(&none).is_none());
         assert!(j.verify("").is_none() && j.verify("a.b.c").is_none());
+    }
+
+    #[test]
+    fn share_and_account_tokens_never_stand_for_each_other() {
+        let j = jwt();
+        let share = ShareClaims {
+            share: 1,
+            stamp: "s".into(),
+            guest: "g".into(),
+            member: Some(7),
+            sid: Some(3),
+            mf: Some(9),
+            scope: Some(ShareScope::Cast),
+            exp: Utc::now().timestamp() + 60,
+        };
+        let t = j.sign_share(&share).unwrap();
+        assert!(j.verify(&t).is_none());
+        assert_eq!(j.verify_share(&t), Some(share.clone()));
+        let expired = ShareClaims {
+            exp: Utc::now().timestamp() - 1,
+            ..share
+        };
+        assert!(j.verify_share(&j.sign_share(&expired).unwrap()).is_none());
+        for t in [
+            j.sign_access(1, "a", 2).unwrap().token,
+            j.sign_stream_for(1, "a", 2, 9).unwrap().token,
+            j.sign_cast(1, "a", 2, Some(9)).unwrap().token,
+        ] {
+            assert!(j.verify_share(&t).is_none());
+        }
     }
 
     #[test]
