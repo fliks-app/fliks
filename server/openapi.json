@@ -6918,6 +6918,74 @@
         }
       }
     },
+    "/api/shares": {
+      "get": {
+        "tags": [],
+        "operationId": "list",
+        "responses": {
+          "200": {}
+        }
+      },
+      "post": {
+        "tags": [],
+        "operationId": "create",
+        "responses": {
+          "201": {}
+        }
+      }
+    },
+    "/api/shares/received": {
+      "get": {
+        "tags": [],
+        "operationId": "received",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/shares/{id}": {
+      "delete": {
+        "tags": [],
+        "operationId": "remove",
+        "responses": {
+          "204": {}
+        }
+      },
+      "patch": {
+        "tags": [],
+        "operationId": "edit",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/shares/{id}/dismiss": {
+      "post": {
+        "tags": [],
+        "operationId": "dismiss",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/shares/{id}/open": {
+      "post": {
+        "tags": [],
+        "operationId": "open",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/shares/{id}/renew-link": {
+      "post": {
+        "tags": [],
+        "operationId": "renew_link",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/social/connectable": {
       "get": {
         "tags": [

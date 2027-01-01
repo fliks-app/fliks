@@ -78,6 +78,15 @@ impl Share {
         .await
     }
 
+    /// What the owner sees, without the member's age limit.
+    pub fn owner_visibility(&self) -> Visibility {
+        Visibility {
+            libs: self.seen.libs.clone(),
+            max_age: self.seen.max_age,
+            unrated: self.seen.unrated,
+        }
+    }
+
     /// Whether any title is left to show.
     async fn has_titles(&self, db: &PgPool) -> sqlx::Result<bool> {
         self.exists(
@@ -197,6 +206,33 @@ fn policy_of(user: &UserRow, role: Option<&RoleRow>) -> Policy {
     Policy::resolve(&user.limits, role.map(|r| &r.limits), user.unlimited(role))
 }
 
+/// The owner, their policy and what they see, while they may still share this way (rule 8).
+pub(crate) async fn owner_rights(
+    db: &PgPool,
+    id: i32,
+    link: bool,
+) -> sqlx::Result<Option<(UserRow, Policy, Visibility)>> {
+    let Some((owner, role)) = load_enabled(db, id).await? else {
+        return Ok(None);
+    };
+    let perms = Permissions::from(
+        role.as_ref().map_or(&[][..], |r| &r.permissions),
+        owner.is_admin,
+    );
+    let policy = policy_of(&owner, role.as_ref());
+    let allowed = if link {
+        policy.share_public()
+    } else {
+        policy.share_members()
+    };
+    if !allowed || !perms.can(Action::Read, &Subject::Media) {
+        return Ok(None);
+    }
+    let libs = library_ids_of(db, owner.id, owner.unlimited(role.as_ref())).await?;
+    let vis = Visibility::under(libs, &policy);
+    Ok(Some((owner, policy, vis)))
+}
+
 /// The share `id` as `stamp` and `member` may use it now, else `None` (`shares.md` rules 8-9). Rights are
 /// never copied: the owner, the member and the share are read again at every call.
 pub async fn load(
@@ -222,22 +258,9 @@ pub async fn load(
     else {
         return Ok(None);
     };
-    let Some((owner, role)) = load_enabled(db, row.owner_id).await? else {
+    let Some((owner, policy, vis)) = owner_rights(db, row.owner_id, row.link).await? else {
         return Ok(None);
     };
-    let perms = Permissions::from(
-        role.as_ref().map_or(&[][..], |r| &r.permissions),
-        owner.is_admin,
-    );
-    let policy = policy_of(&owner, role.as_ref());
-    let allowed = if row.link {
-        policy.share_public()
-    } else {
-        policy.share_members()
-    };
-    if !allowed || !perms.can(Action::Read, &Subject::Media) {
-        return Ok(None);
-    }
     let (mut member_max_age, mut member_unrated) = (None, true);
     if let Some((user, sid)) = member {
         let Some((user, member_role)) = load_session_user(db, user, sid, None).await? else {
@@ -254,8 +277,6 @@ pub async fn load(
         let limits = policy_of(&user, member_role.as_ref());
         (member_max_age, member_unrated) = (limits.max_age(), limits.unrated_visible());
     }
-    let libs = library_ids_of(db, owner.id, owner.unlimited(role.as_ref())).await?;
-    let vis = Visibility::under(libs, &policy);
     let share = Share {
         id,
         name: row.name,
