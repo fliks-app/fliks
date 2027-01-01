@@ -7102,6 +7102,10 @@
       "title": "Recommandation",
       "body": "{{user}} recommande « {{title}} »."
     },
+    "share_received": {
+      "title": "Nouveau partage",
+      "body": "{{user}} a partagé « {{title}} » avec vous."
+    },
     "episode_one": {
       "title": "Nouvel épisode",
       "body": "{{title}} {{episode}} est disponible."
@@ -8051,6 +8055,9 @@
     "copied": "Lien copié",
     "copy_failed": "Copie impossible",
     "local_link": "Ce lien ne marche que sur votre réseau local.",
+    "password_needed": "Mot de passe obligatoire",
+    "expiry_too_long": "Expiration : {{days}} jours maximum",
+    "too_many": "{{max}} partages maximum",
     "expires": "Expiration",
     "never": "Jamais",
     "days_one": "{{count}} jour",
@@ -8064,7 +8071,7 @@
     "optional": "Facultatif",
     "sent_toast": "Recommandé à {{username}}",
     "shared_toast": "Partagé",
-    "from": "De {{username}} :",
+    "from": "De {{username}} :",
     "titles": "{{n}} éléments",
     "mine_title": "Mes partages",
     "all_title": "Partages",
@@ -8075,7 +8082,7 @@
     "max_viewers": "{{n}} écrans au maximum",
     "expires_on": "Expire le {{date}}",
     "expired_on": "Expiré le {{date}}",
-    "opens": "Ouvertures : {{n}}",
+    "opens": "Ouvertures : {{n}}",
     "last_opened": "Dernière ouverture {{date}}",
     "state_active": "Actif",
     "state_expired": "Expiré",

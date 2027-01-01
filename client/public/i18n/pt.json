@@ -7102,6 +7102,10 @@
       "title": "Recomendação",
       "body": "{{user}} recomenda «{{title}}»."
     },
+    "share_received": {
+      "title": "Nova partilha",
+      "body": "{{user}} partilhou «{{title}}» consigo."
+    },
     "episode_one": {
       "title": "Novo episódio",
       "body": "{{title}} {{episode}} está disponível."
@@ -8051,6 +8055,9 @@
     "copied": "Ligação copiada",
     "copy_failed": "Não foi possível copiar",
     "local_link": "Esta ligação só funciona na sua rede local.",
+    "password_needed": "Palavra-passe obrigatória",
+    "expiry_too_long": "Validade: {{days}} dias no máximo",
+    "too_many": "{{max}} partilhas no máximo",
     "expires": "Expira",
     "never": "Nunca",
     "days_one": "{{count}} dia",

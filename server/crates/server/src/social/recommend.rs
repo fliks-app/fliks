@@ -2,7 +2,7 @@
 use super::{
     assert_targets,
     likes::{label, like_key, liked_keys},
-    require_user, user_not_found,
+    user_not_found,
 };
 use crate::http::param;
 use crate::{
@@ -178,12 +178,7 @@ pub async fn recommend(
     if me.share_disabled {
         return Err(AppError::bad_request("Sharing features are disabled"));
     }
-    let to = require_user(&st.db, dto.recipient_id).await?;
-    if to.share_disabled
-        || !(a.unlimited() || to.public || super::follows(&st.db, me.id, to.id).await?)
-    {
-        return Err(user_not_found(to.id));
-    }
+    let to = super::require_reachable(&st.db, &a, dto.recipient_id).await?;
     let (season, episode) = (
         dto.season_id.filter(|i| *i != 0),
         dto.episode_id.filter(|i| *i != 0),

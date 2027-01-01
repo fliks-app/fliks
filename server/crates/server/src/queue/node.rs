@@ -94,7 +94,8 @@ pub fn check_url(raw: &str) -> Result<(), AppError> {
     }
 }
 
-fn private_host(url: &url::Url) -> bool {
+/// A host only the same network reaches.
+pub(crate) fn private_host(url: &url::Url) -> bool {
     match url.host() {
         Some(url::Host::Ipv4(ip)) => private_v4(ip),
         Some(url::Host::Ipv6(ip)) => private_v6(ip),

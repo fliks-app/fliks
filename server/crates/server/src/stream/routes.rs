@@ -162,7 +162,7 @@ pub async fn delete_session(
     let live = st.presence.peek(&sid);
     let session = match &live {
         Some(l) => Some((l.owner_key.clone(), Some(l.media_file_id))),
-        None => engine_session(&st, &sid).await,
+        None => engine_session(&st, &sid).await?,
     };
     let admin = a
         .viewer
@@ -196,15 +196,22 @@ pub async fn delete_session(
 }
 
 /// The owner key and file of a session the host has no presence for; `None` when the engine has none.
-async fn engine_session(st: &AppState, sid: &str) -> Option<(String, Option<u32>)> {
+async fn engine_session(
+    st: &AppState,
+    sid: &str,
+) -> Result<Option<(String, Option<u32>)>, AppError> {
     if !st.engine.runtime() {
-        return None;
+        return Ok(None);
     }
     match st.engine.get_session(sid).await {
-        Ok(s) => s.map(|s| (s.owner_id.unwrap_or_default(), Some(s.media_file_id))),
+        Ok(s) => Ok(s.map(|s| (s.owner_id.unwrap_or_default(), Some(s.media_file_id)))),
+        // The owner is unknown, not someone else: the caller may try again.
         Err(e) => {
             tracing::warn!("engine session {sid} not read: {e}");
-            Some((String::new(), None))
+            Err(AppError::with_message(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Engine unavailable".to_owned(),
+            ))
         }
     }
 }

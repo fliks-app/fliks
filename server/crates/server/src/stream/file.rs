@@ -66,6 +66,7 @@ fn content_type(ext: &str) -> &'static str {
 }
 
 /// [`resolve_file`] for whoever plays; a share is told nothing but "not found".
+/// A share's bound file is the caller's to check: an item bound to its first part opens the others.
 pub async fn resolve_for(
     st: &AppState,
     viewer: &Viewer,

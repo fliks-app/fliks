@@ -142,7 +142,8 @@ pub(crate) async fn detail(
           FROM media_credits c JOIN persons p ON p.id = c."personId"
           WHERE c."editionId" = e.id AND c.role = 'translator'), '[]'::jsonb),
       'hasFile', EXISTS (SELECT 1 FROM items i JOIN item_parts ip ON ip."itemId" = i.id WHERE i."editionId" = e.id),
-      'fileIds', COALESCE((SELECT jsonb_agg(g.id ORDER BY g.version, g.position, g.id)
+      'fileIds', COALESCE((SELECT jsonb_agg(g.id
+              ORDER BY CASE e.family WHEN 'text' THEN -g.version ELSE g.version END, g.position, g.id)
           FROM (SELECT ip."mediaFileId" AS id, min(ip.version) AS version, min(ip.position) AS position
                 FROM items i JOIN item_parts ip ON ip."itemId" = i.id WHERE i."editionId" = e.id
                 GROUP BY ip."mediaFileId") g), '[]'::jsonb),

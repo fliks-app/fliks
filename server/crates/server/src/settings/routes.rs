@@ -124,15 +124,17 @@ pub(crate) async fn notify(st: &AppState, keys: &[String], origin: Option<&str>)
 }
 
 /// Keys only an admin may write (`settings.access` can be granted to a non-admin role): who can
-/// sign in, and what code the host may run. The `smtp_*` keys too: who holds the mail server or the
-/// public URL receives the password reset links.
-const ADMIN_ONLY: [&str; 6] = [
+/// sign in, what code the host may run and how a public share link is protected. The `smtp_*` keys
+/// too: who holds the mail server or the public URL receives the password reset links.
+const ADMIN_ONLY: [&str; 8] = [
     "password_login",
     "passkey_login",
     "oidc_auto_launch",
     "plugins.allow_unsigned",
     "trusted_proxies",
     "public_url",
+    "shares.link_password_required",
+    "shares.link_max_days",
 ];
 
 /// `ADMIN_ONLY` keys need `manage:all`; `password_login` and `oidc_auto_launch` are also checked
@@ -152,7 +154,16 @@ async fn check_admin_key(
         return Ok(());
     }
     authed.require(Action::Manage, Subject::All)?;
-    if mail || ["plugins.allow_unsigned", "trusted_proxies", "public_url"].contains(&key) {
+    if mail
+        || [
+            "plugins.allow_unsigned",
+            "trusted_proxies",
+            "public_url",
+            "shares.link_password_required",
+            "shares.link_max_days",
+        ]
+        .contains(&key)
+    {
         return Ok(());
     }
     if key == "passkey_login" {

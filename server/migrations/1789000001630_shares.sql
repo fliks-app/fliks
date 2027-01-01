@@ -3,7 +3,7 @@ CREATE TABLE "shares" (
   "id" serial PRIMARY KEY,
   "createdAt" timestamptz NOT NULL DEFAULT now(),
   "ownerId" integer NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-  "name" text NOT NULL CONSTRAINT "CK_shares_name" CHECK (char_length("name") BETWEEN 1 AND 120),
+  "name" text CONSTRAINT "CK_shares_name" CHECK (char_length("name") BETWEEN 1 AND 120),
   "message" text CONSTRAINT "CK_shares_message" CHECK (char_length("message") <= 500),
   "token" text CONSTRAINT "UQ_shares_token" UNIQUE,
   "passwordHash" text,
