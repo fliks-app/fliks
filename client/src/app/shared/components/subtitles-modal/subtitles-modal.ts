@@ -486,7 +486,7 @@ export class SubtitlesModalComponent {
   readonly subtitleStreams = computed(() => this.list().src.streams() ?? []);
   /** External subtitle files usable as sync reference (excluding the one being synced) */
   readonly externalSubtitleRefs = computed(() =>
-    this.filteredSubtitles().filter((s) => s.relativePath && s.id !== this.syncSubtitleId()),
+    this.filteredSubtitles().filter((s) => s.external && s.id !== this.syncSubtitleId()),
   );
 
   // Generate from audio

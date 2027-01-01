@@ -15,6 +15,7 @@ import { offPagePlayerGuard } from './core/services/playback/off-page-player';
 import { SERVER_SINCE, ServerVersionService } from './core/services/server-version.service';
 import { ProfileContextService } from './features/profile/profile-context.service';
 import { loadPlayer } from './features/player/load-player';
+import { besideShare, shareRoute } from './features/share/share-routes';
 
 const mediaDetailPage = () => import('./features/media-detail/media-detail').then((m) => m.MediaDetailComponent);
 const movieWorkPage = () => import('./features/media-detail/movie/movie-work.component').then((m) => m.MovieWorkComponent);
@@ -36,7 +37,7 @@ const movedRoutes = (area: string, home: string, pages: Record<string, string>):
   { path: area, redirectTo: home },
 ];
 
-export const routes: Routes = [
+export const routes: Routes = besideShare([
   {
     path: 'setup',
     data: { rootEntry: true },
@@ -115,6 +116,7 @@ export const routes: Routes = [
         (m) => m.ForcedPasswordChangeComponent,
       ),
   },
+  shareRoute,
   {
     path: 'watch/:mediaFileId',
     canActivate: [serverConfigGuard, authGuard, passwordChangeGuard, offPagePlayerGuard],
@@ -668,4 +670,4 @@ export const routes: Routes = [
     ],
   },
   { path: '**', redirectTo: 'not-found' },
-];
+]);

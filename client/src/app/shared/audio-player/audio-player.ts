@@ -203,7 +203,8 @@ export class AudioPlayerComponent {
   private readonly playlists = inject(AddToPlaylistService);
   private readonly mediaApi = inject(MediaService);
   private readonly lyricsApi = inject(LyricsApiService);
-  protected readonly canEditLyrics = inject(AuthService).hasPermission('media.edit');
+  private readonly mayEditLyrics = inject(AuthService).hasPermission('media.edit');
+  protected readonly canEditLyrics = computed(() => this.allows().library && this.mayEditLyrics);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   private readonly device = inject(DeviceService);
   private readonly injector = inject(Injector);
@@ -277,7 +278,7 @@ export class AudioPlayerComponent {
   /** The mounted lyrics panel: the translation entries read its state. */
   protected readonly lyricsPanel = viewChild(LyricsPanelComponent);
   /** What the menu still offers while driving another device: lyrics layers and editing, the party. */
-  protected readonly remoteMenu = computed(() => this.canEditLyrics || !!this.lyricsPanel()?.layers().length || this.party.active());
+  protected readonly remoteMenu = computed(() => this.canEditLyrics() || !!this.lyricsPanel()?.layers().length || this.party.active());
   protected readonly singKeys = SING_KEYS;
   protected readonly queueOpen = signal(false);
   protected readonly queueEditing = signal(false);
@@ -379,7 +380,7 @@ export class AudioPlayerComponent {
 
   private readonly reports = inject(ReportProblemService);
   private readonly serverVersion = inject(ServerVersionService);
-  protected readonly reportable = () => problemsSupported(this.serverVersion);
+  protected readonly reportable = () => this.allows().library && problemsSupported(this.serverVersion);
 
   /** A track is reported under its album, the track as the scope. */
   protected report(t: AudioRequest): void {
@@ -418,6 +419,7 @@ export class AudioPlayerComponent {
   private async loadTrackState(mediaId: number, itemId: number): Promise<void> {
     this.fav.set(false);
     this.artistId.set(null);
+    if (!this.allows().library) return;
     let album = this.albums.get(mediaId);
     if (!album) {
       album = this.mediaApi

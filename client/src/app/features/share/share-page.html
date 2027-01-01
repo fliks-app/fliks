@@ -1,0 +1,201 @@
+@switch (state()) {
+  @case ('loading') {
+    <div class="flex min-h-screen items-center justify-center">
+      <span class="loading loading-spinner loading-lg"></span>
+    </div>
+  }
+  @case ('password') {
+    <main class="flex min-h-screen items-center justify-center p-6">
+      <form class="flex w-full max-w-xs flex-col gap-3" (ngSubmit)="submitPassword()">
+        <label class="font-semibold" for="share-password">{{ 'share.password' | translate }}</label>
+        <input #passwordInput id="share-password" type="password" name="password" class="input w-full" autocomplete="current-password" [(ngModel)]="password" />
+        @if (wrong(); as w) {
+          <p class="text-sm text-error" role="alert">{{ 'share.public.' + w | translate }}</p>
+        }
+        <button type="submit" class="btn btn-primary" [disabled]="!password || busy()">{{ 'share.public.open' | translate }}</button>
+      </form>
+    </main>
+  }
+  @case ('closed') {
+    <main class="flex min-h-screen items-center justify-center p-6 text-center">
+      <h1 class="text-xl font-semibold">{{ 'share.public.closed' | translate }}</h1>
+    </main>
+  }
+  @case ('ended') {
+    <main class="flex min-h-screen items-center justify-center p-6 text-center">
+      <h1 class="text-xl font-semibold">{{ 'share.public.ended' | translate }}</h1>
+    </main>
+  }
+  @case ('failed') {
+    <main class="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 class="text-xl font-semibold">{{ 'common.unexpected_error' | translate }}</h1>
+      <button type="button" class="btn btn-primary" (click)="retry()">{{ 'common.retry' | translate }}</button>
+    </main>
+  }
+  @case ('ready') {
+    <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-40">
+      @if (signedIn() && (!title() || titles().length === 1)) {
+        <a class="btn btn-ghost btn-sm self-start" routerLink="/">← {{ 'common.back' | translate }}</a>
+      }
+      @if (info(); as s) {
+        <header class="flex flex-col gap-1">
+          <p class="text-sm text-base-content/60 break-words">
+            {{ s.name }}
+            @if (s.from; as from) {
+              · {{ 'share.from' | translate: { username: from.username } }}
+            }
+          </p>
+          @if (s.message) {
+            <p class="whitespace-pre-line break-words">{{ s.message }}</p>
+          }
+        </header>
+      }
+
+      @if (title(); as t) {
+        @if (titles().length > 1) {
+          <button type="button" class="btn btn-ghost btn-sm self-start" (click)="select(null)">← {{ 'common.back' | translate }}</button>
+        }
+        <section class="flex flex-col gap-5 sm:flex-row">
+          @if (t.posterUrl) {
+            <img class="w-40 self-center rounded-box object-cover shadow sm:w-56 sm:self-start" [src]="t.posterUrl | resolveUrl" alt="" />
+          }
+          <div class="flex min-w-0 flex-1 flex-col gap-3">
+            <h1 class="text-2xl font-semibold break-words">{{ t.title }}</h1>
+            <p class="text-sm text-base-content/60">
+              {{ t.artist ?? t.authors?.join(', ') }}
+              {{ t.year }}
+              @if (t.runtime && !t.seasons) {
+                · {{ t.runtime }} {{ 'common.min' | translate }}
+              }
+            </p>
+            @if (t.overview) {
+              <p class="max-w-prose whitespace-pre-line">{{ t.overview }}</p>
+            }
+
+            @if (t.type === 'movie') {
+              @for (file of t.files; track file.id) {
+                <div appTvRow class="flex flex-wrap items-center gap-2">
+                  @let at = resumeAt(t.id);
+                  <button type="button" class="btn btn-primary" (click)="watch(file)">
+                    {{ (at ? 'player.resume' : 'player.play') | translate }}
+                  </button>
+                  @if (at) {
+                    <button type="button" class="btn" (click)="watch(file, true)">{{ 'player.play_from_start' | translate }}</button>
+                  }
+                  @if (t.files!.length > 1) {
+                    <span class="text-sm text-base-content/60">{{ file.quality }}</span>
+                  }
+                </div>
+              }
+            } @else if (t.tracks) {
+              <button type="button" class="btn btn-primary self-start" (click)="playTracks(null)">{{ 'player.play' | translate }}</button>
+            }
+          </div>
+        </section>
+
+        @if (t.seasons; as seasons) {
+          @if (seasons.length > 1) {
+            <div appTvRow class="flex flex-wrap gap-2">
+              @for (s of seasons; track s.id) {
+                <button type="button" class="btn btn-sm" [class.btn-primary]="s.id === season()?.id" [attr.aria-pressed]="s.id === season()?.id" (click)="selectSeason(s.id)">
+                  {{ s.seasonNumber | seasonLabel }}
+                </button>
+              }
+            </div>
+          }
+          <ul class="flex flex-col gap-2">
+            @for (e of season()?.episodes; track e.id) {
+              @let file = fileOf(e);
+              <li>
+                <button type="button" class="flex w-full items-center gap-4 rounded-box p-2 text-left hover:bg-base-200 disabled:opacity-50" [disabled]="!file" (click)="file && watch(file)">
+                  @if (e.stillUrl) {
+                    <img class="aspect-video w-28 shrink-0 rounded object-cover sm:w-40" [src]="e.stillUrl | resolveUrl" alt="" loading="lazy" />
+                  }
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold">{{ e.episodeNumber }}{{ e.endEpisodeNumber ? '-' + e.endEpisodeNumber : '' }}{{ e.title ? ' · ' + e.title : '' }}</span>
+                    <span class="line-clamp-2 text-sm text-base-content/60">{{ e.overview }}</span>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (t.tracks; as tracks) {
+          <ul class="flex flex-col">
+            @for (track of tracks; track track.itemId) {
+              <li>
+                <button type="button" class="flex w-full items-center gap-3 rounded-box px-2 py-2 text-left hover:bg-base-200" (click)="playTracks(track)">
+                  <span class="w-8 shrink-0 text-right tabular-nums text-base-content/60">{{ track.trackNumber }}</span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate">{{ track.title }}</span>
+                    <span class="block truncate text-sm text-base-content/60">{{ track.artist }}</span>
+                  </span>
+                  @if (track.durationSeconds) {
+                    <span class="shrink-0 text-sm tabular-nums text-base-content/60">{{ formatTime(track.durationSeconds) }}</span>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (t.editions; as editions) {
+          <ul class="flex flex-col gap-2">
+            @for (e of editions; track e.itemId) {
+              <li appTvRow class="flex flex-wrap items-center gap-3">
+                @if (e.family === 'audio') {
+                  <button type="button" class="btn btn-primary" (click)="listen(e)">{{ 'reader.listen' | translate }}</button>
+                } @else if (!isTv()) {
+                  <button type="button" class="btn btn-primary" (click)="read(e.itemId)">{{ 'reader.read' | translate }}</button>
+                }
+                <span class="text-sm text-base-content/60">
+                  @if (e.language) {
+                    {{ e.language | localizeLanguage }} ·
+                  }
+                  {{ e.format?.toUpperCase() }}
+                  @if (e.narrators.length) {
+                    · {{ e.narrators.join(', ') }}
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (t.issues; as issues) {
+          <ul class="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-5">
+            @for (i of issues; track i.itemId) {
+              <li>
+                <button type="button" class="flex w-full flex-col gap-1 rounded-box p-1 text-left disabled:opacity-50" [disabled]="isTv()" (click)="read(i.itemId)">
+                  <span class="flex aspect-[2/3] items-center justify-center overflow-hidden rounded-box bg-base-200">
+                    @if (i.coverUrl) {
+                      <img class="h-full w-full object-cover" [src]="i.coverUrl | resolveUrl" alt="" loading="lazy" />
+                    }
+                  </span>
+                  <span class="truncate text-sm">{{ i.number }} {{ i.title }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      } @else {
+        <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          @for (t of titles(); track t.id) {
+            <li>
+              <button type="button" class="flex w-full flex-col gap-1 rounded-box p-1 text-left" (click)="select(t.id)">
+                <span class="flex items-center justify-center overflow-hidden rounded-box bg-base-200" [class.aspect-square]="t.type === 'album'" [class.aspect-[2/3]]="t.type !== 'album'">
+                  @if (t.posterUrl) {
+                    <img class="h-full w-full object-cover" [src]="t.posterUrl | resolveUrl" alt="" loading="lazy" />
+                  }
+                </span>
+                <span class="truncate">{{ t.title }}</span>
+                <span class="text-sm text-base-content/60">{{ t.artist ?? t.year }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </main>
+  }
+}

@@ -337,3 +337,16 @@ describe('PlaybackHeartbeat, an item held as watched', () => {
     expect(offlineSync.queue).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('PlaybackHeartbeat, an item of its own source', () => {
+  it('beats for the source the item was opened from, and keeps nothing on the device for one without history', async () => {
+    const { hb, streamingApi, offlineSync } = setup();
+    const writePosition = vi.fn(async () => null);
+    const access = { allows: () => ({ history: false, downloads: false }), ensureStreamToken: vi.fn(), backgroundBeat: () => null, writePosition };
+    hb.register(source(1, { access: access as never }), 'page');
+    await hb.bank();
+    expect(writePosition).toHaveBeenCalled();
+    expect(streamingApi.updatePlaybackState).not.toHaveBeenCalled();
+    expect(offlineSync.queue).not.toHaveBeenCalled();
+  });
+});

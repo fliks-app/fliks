@@ -14,6 +14,7 @@ import type { LyricsFormat, LyricsKind, LyricsResponse, StructuredLyrics } from 
 import type { AudioOutput } from '../../../core/services/audio-player/audio-output';
 import { AudioPlayerService } from '../../../core/services/audio-player/audio-player.service';
 import { CastLyricsRelayService } from '../../../core/services/cast-lyrics-relay.service';
+import { PlaybackAccess } from '../../../core/services/playback/playback-access';
 import { AuthService } from '../../../core/services/auth.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
 import { TvSectionDirective } from '../../directives/tv-section.directive';
@@ -47,7 +48,9 @@ export class LyricsPanelComponent {
   private readonly castRelay = inject(CastLyricsRelayService);
   protected readonly failure = (f: KaraokeFailure) => failureText(this.translate, f);
   protected readonly tv = inject(DeviceService).isTv;
-  protected readonly canEdit = inject(AuthService).hasPermission('media.edit');
+  private readonly allows = inject(PlaybackAccess).allows;
+  private readonly mayEdit = inject(AuthService).hasPermission('media.edit');
+  protected readonly canEdit = computed(() => this.allows().library && this.mayEdit);
 
   readonly itemId = input.required<number>();
   /** Shows the import and fetch tools (with `media.edit`). */

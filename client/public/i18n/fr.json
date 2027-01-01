@@ -4994,7 +4994,9 @@
     "playback_node_unavailable": "Aucun nœud de lecture n'est disponible pour le moment. Réessayez dans une minute.",
     "video_conversion_off": "Ce serveur ne peut pas convertir cette vidéo.",
     "playlist_queue_readonly": "Impossible de modifier la file ainsi",
-    "playlist_queue_kind": "Films et épisodes seulement"
+    "playlist_queue_kind": "Films et épisodes seulement",
+    "share_nothing_to_play": "Rien à lire",
+    "share_not_allowed": "Partage non autorisé"
   },
   "media_card": {
     "type_movie": "Film",
@@ -5811,7 +5813,6 @@
     "copy_link": "Copier le lien",
     "share_link": "Partager le lien",
     "add_to_calendar": "Ajouter au calendrier",
-    "link_copied": "Lien copié",
     "create_title": "Nouvelle séance",
     "create_name": "Nom",
     "create_when": "Quand",
@@ -6280,7 +6281,7 @@
     "send_to": "Envoyer à…",
     "send_queued": "Envoi vers {{name}}",
     "download": "Télécharger",
-    "share": "Partager",
+    "share": "Envoyer le fichier",
     "download_failed": "Échec du téléchargement",
     "offline_save": "Garder hors ligne",
     "offline_remove": "Retirer de l'appareil",
@@ -8048,10 +8049,12 @@
     "link": "Lien",
     "copy": "Copier le lien",
     "copied": "Lien copié",
+    "copy_failed": "Copie impossible",
     "local_link": "Ce lien ne marche que sur votre réseau local.",
     "expires": "Expiration",
     "never": "Jamais",
-    "days": "{{n}} jours",
+    "days_one": "{{count}} jour",
+    "days_other": "{{count}} jours",
     "expiry_keep": "Inchangée",
     "viewers": "Écrans en même temps",
     "password": "Mot de passe",
@@ -8062,11 +8065,16 @@
     "sent_toast": "Recommandé à {{username}}",
     "shared_toast": "Partagé",
     "from": "De {{username}} :",
-    "titles": "{{n}} titres",
+    "titles": "{{n}} éléments",
     "mine_title": "Mes partages",
     "all_title": "Partages",
     "none": "Aucun partage.",
+    "load_failed": "Chargement impossible",
+    "max_items": "{{n}} éléments au maximum",
+    "max_members": "{{n}} membres au maximum",
+    "max_viewers": "{{n}} écrans au maximum",
     "expires_on": "Expire le {{date}}",
+    "expired_on": "Expiré le {{date}}",
     "opens": "Ouvertures : {{n}}",
     "last_opened": "Dernière ouverture {{date}}",
     "state_active": "Actif",
@@ -8077,6 +8085,15 @@
     "delete_confirm": "L'accès sera coupé.",
     "rule_password": "Mot de passe obligatoire sur les liens",
     "rule_max_days": "Durée maximale d'un lien (jours)",
-    "never_expires": "N’expire jamais"
+    "never_expires": "N’expire jamais",
+    "public": {
+      "share_password_wrong": "Mot de passe incorrect",
+      "too_many": "Trop d’essais. Réessayez plus tard.",
+      "open": "Ouvrir",
+      "closed": "Ce lien est fermé",
+      "ended": "Ce partage est terminé",
+      "stopped": "La lecture a été arrêtée",
+      "full": "Trop d’écrans regardent déjà"
+    }
   }
 }

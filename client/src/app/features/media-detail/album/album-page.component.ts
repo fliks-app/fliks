@@ -401,9 +401,10 @@ export class AlbumPageComponent {
   }
 
   private trackShare(t: Track) {
+    const multiDisc = this.discs().length > 1;
     const choices = this.tracks()
-      .filter((x) => x.hasFile)
-      .map((x) => ({ target: { mediaId: this.media().id, itemId: x.itemId }, label: `${x.position}. ${x.title}` }));
+      .filter((x) => x.hasFile && !x.orphaned)
+      .map((x) => ({ target: { mediaId: this.media().id, itemId: x.itemId }, label: `${multiDisc ? x.discNumber + '-' : ''}${x.position}. ${x.title}` }));
     return itemShare(this.media().id, this.media().title, t.itemId, choices);
   }
 
@@ -412,7 +413,7 @@ export class AlbumPageComponent {
     this.activeTrack.set(t);
     const actions: CardAction[] = [
       ...trackMenuRows(t, { canPlayNext: this.party.canPlayNext(), enqueue: (where) => this.enqueue(t, where), addToPlaylist: () => this.addToPlaylist(t) }),
-      ...(t.hasFile && this.shares.offers(this.trackShare(t)) ? [trackAction('share.menu_item', 'share-2', () => this.shares.open(this.trackShare(t)))] : []),
+      ...(t.hasFile && !t.orphaned && this.shares.offers(this.trackShare(t)) ? [trackAction('share.menu_item', 'share-2', () => this.shares.open(this.trackShare(t)))] : []),
       ...(this.downloads.available() && t.hasFile
         ? [trackAction(this.downloads.itemIds().has(t.itemId) ? 'downloads.remove_from_device' : 'downloads.download', 'download', () => this.toggleDownload(t))]
         : []),

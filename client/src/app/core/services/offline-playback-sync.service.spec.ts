@@ -2,7 +2,7 @@ import { computed, provideZonelessChangeDetection, signal, untracked } from '@an
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from './api/streaming-api.service';
 import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
@@ -30,6 +30,7 @@ function setup(opts: { online?: boolean; downloads?: Partial<DownloadTask>[]; wa
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
+      { provide: AccountStreamingApi, useExisting: StreamingApiService },
       { provide: StreamingApiService, useValue: { updatePlaybackState, getContinueWatching, getPlaybackState } },
       { provide: DownloadCacheService, useValue: { load: () => opts.downloads ?? [] } },
       { provide: NetworkService, useValue: { isOnline: online } },
@@ -439,5 +440,17 @@ describe('OfflinePlaybackSyncService, a source without history', () => {
     await svc.flush();
     expect(updatePlaybackState).not.toHaveBeenCalled();
     expect(svc.pending().map((p) => p.positionSeconds)).toEqual([100]);
+  });
+
+  it('sends what it owes once a source with history is back', async () => {
+    const { svc, updatePlaybackState } = setup({ online: true });
+    const players = TestBed.inject(PlaybackAccess);
+    const account = players.current();
+    await players.use({ allows: () => ({ history: false }) } as unknown as PlaybackSource);
+    TestBed.tick();
+    svc.queue(update(100), 'srv::1');
+    await players.use(account);
+    TestBed.tick();
+    await vi.waitFor(() => expect(updatePlaybackState).toHaveBeenCalled());
   });
 });

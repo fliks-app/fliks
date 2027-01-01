@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MediaService, type Media } from './api/media.service';
-import { StreamingApiService, type ContinueWatchingItem } from './api/streaming-api.service';
+import { AccountStreamingApi, type ContinueWatchingItem } from './api/streaming-api.service';
 import { DownloadCacheService } from './download-cache.service';
 import { isActive } from './download-status';
 import { DownloadNotificationService } from './download-notification.service';
@@ -24,7 +24,7 @@ export interface TripPool {
 
 @Injectable({ providedIn: 'root' })
 export class TripPlanService {
-  private readonly streaming = inject(StreamingApiService);
+  private readonly streaming = inject(AccountStreamingApi);
   private readonly media = inject(MediaService);
   private readonly cache = inject(DownloadCacheService);
   private readonly downloads = inject(DownloadManagerService);

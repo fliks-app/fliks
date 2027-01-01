@@ -26,10 +26,9 @@ import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { itemArtwork } from '../../utils/media-artwork.util';
 import { KIND_REGISTRY, mediaDetailLink } from '../../../core/media-kinds';
 import { ReceivedShare, SharesApiService } from '../../../core/services/api/shares-api.service';
-import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 
 /** A recommendation, or a share (`shareId`), as the row shows it. */
-type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[] };
+type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[]; menu: boolean };
 
 /** Home widget of content other members shared or recommended (linked, dismissible), live via `social.content_recommended` SSE;
  *  renders nothing when empty or on TV, where the social surface is hidden. */
@@ -50,7 +49,6 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
 
   private readonly api = inject(SocialApiService);
   private readonly shares = inject(SharesApiService);
-  private readonly serverVersion = inject(ServerVersionService);
   private readonly translate = inject(TranslateService);
   private readonly sse = inject(SseService);
   private readonly addToPlaylistService = inject(AddToPlaylistService);
@@ -94,14 +92,14 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
   }
 
   private async load(): Promise<void> {
-    const shares = this.serverVersion.supports(SERVER_SINCE.shares)
+    const shares = this.shares.supported()
       ? this.shares.received({ force: true }).catch(() => [])
       : Promise.resolve([]);
     try {
       const recommended = await this.api.receivedRecommendations({ force: true });
       const items = [
-        ...recommended.map((r) => ({ ...r, link: mediaDetailLink(r.mediaType, r.mediaId, r.episodeId) })),
-        ...(await shares).map((s) => this.shareItem(s)),
+        ...recommended.map((r) => ({ ...r, link: mediaDetailLink(r.mediaType, r.mediaId, r.episodeId), menu: true })),
+        ...(await shares).filter((s) => s.targets.length).map((s) => this.shareItem(s)),
       ];
       this.items.set(items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch {
@@ -113,6 +111,9 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
   private shareItem(share: ReceivedShare): ReceivedItem {
     const [first] = share.targets;
     const single = share.targets.length === 1;
+    const own = single && first.inLibrary;
+    // Elsewhere `itemId` is a track, edition or issue, which likes cannot name.
+    const episodeId = KIND_REGISTRY[first.type].hasSeasons ? (first.itemId ?? null) : null;
     return {
       // Negative: a share id and a recommendation id share the list.
       id: -share.id,
@@ -128,12 +129,10 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
       fanartUrl: null,
       stillUrl: null,
       seasonId: first.groupId ?? null,
-      episodeId: first.itemId ?? null,
-      liked: false,
-      link:
-        single && first.inLibrary
-          ? mediaDetailLink(first.type, first.mediaId, KIND_REGISTRY[first.type].hasSeasons ? first.itemId : undefined)
-          : ['/share/with-me', String(share.id)],
+      episodeId,
+      liked: first.liked,
+      menu: own && (episodeId != null || first.itemId == null),
+      link: own ? mediaDetailLink(first.type, first.mediaId, episodeId) : ['/share/with-me', String(share.id)],
     };
   }
 

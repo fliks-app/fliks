@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
@@ -16,7 +17,7 @@ const stem = { size: 1, durationMs: 1, contentType: 'audio/ogg' };
 const state = (s: Partial<KaraokeItemState> = {}): KaraokeItemState => ({ state: 'none', fileId: 9, stems: {}, lyrics: false, melody: false, cdg: false, stale: [], ...s });
 const ready = state({ state: 'ready', stems: { instrumental: stem, vocals: stem } });
 
-function setup(opts: { status?: object; item?: KaraokeItemState } = {}) {
+function setup(opts: { status?: object; item?: KaraokeItemState; library?: boolean } = {}) {
   const events = new Subject<{ type: string }>();
   const track = signal<{ itemId: number } | null>({ itemId: 1 });
   const pitch = signal(0);
@@ -49,6 +50,7 @@ function setup(opts: { status?: object; item?: KaraokeItemState } = {}) {
   TestBed.configureTestingModule({
     providers: [
       KaraokeService,
+      ...(opts.library === false ? [{ provide: PlaybackAccess, useValue: { allows: () => ({ library: false }) } }] : []),
       { provide: AudioPlayerService, useValue: local },
       { provide: RemoteAudioOutput, useValue: remote },
       { provide: KaraokeApiService, useValue: api },
@@ -71,6 +73,12 @@ async function settle(k: KaraokeService) {
 
 describe('KaraokeService', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('asks the account nothing for a source outside the library', () => {
+    const { api } = setup({ library: false });
+    TestBed.tick();
+    expect(api.status).not.toHaveBeenCalled();
+  });
 
   it('follows the displayed output for the media time', () => {
     const { karaoke, remoteView } = setup();

@@ -19,6 +19,7 @@ export function sseStub(over: Record<string, unknown> = {}) {
     connectionId: signal<string | null>(null),
     targetId: signal<string | null>(null),
     remoteState: signal(null),
+    suspend: (_suspended: boolean) => {},
     ...Object.fromEntries(STREAMS.map((k) => [k, new Subject<unknown>()])),
     on: (...types: SseStreamType[]) => events.pipe(filter((e) => (types as string[]).includes(e.type))),
     deliver: (event: SseEvent & { type: SseStreamType | `plugin.${string}` }) => events.next(event),
