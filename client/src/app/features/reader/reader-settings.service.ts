@@ -156,7 +156,10 @@ export function sanitizeReaderSettings(raw: unknown): ReaderSettings {
 /** Provided per reader page, so each opening reads the signed-in user's own settings. */
 @Injectable()
 export class ReaderSettingsService {
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly key = `reader.settings:${this.access.storageSuffix()}`;
   private readonly comicKey = `reader.comics:${this.access.storageSuffix()}`;
   private readonly panelKey = `reader.panel:${this.access.storageSuffix()}`;

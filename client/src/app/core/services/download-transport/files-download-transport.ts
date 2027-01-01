@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
-import { StreamingApiService, type PlaybackInfoResponse } from '../api/streaming-api.service';
+import { type PlaybackInfoResponse, AccountStreamingApi } from '../api/streaming-api.service';
 import { audioExtension } from '../audio-direct-play';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
@@ -53,7 +53,7 @@ const isEpub = (book: OfflineBook) => book.family === 'text' && book.format === 
 /** Books and music: the server's files kept as they are, fetched by the page into the book store. */
 @Injectable({ providedIn: 'root' })
 export class FilesDownloadTransport implements DownloadTransport {
-  private readonly api = inject(StreamingApiService);
+  private readonly api = inject(AccountStreamingApi);
   private readonly auth = inject(AuthService);
   private readonly profile = inject(BrowserDeviceProfileService);
   private readonly store = inject(OfflineBookStoreService);

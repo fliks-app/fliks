@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Observable, filter, map } from 'rxjs';
-import { StreamingApiService } from '../api/streaming-api.service';
+import { AccountStreamingApi } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
@@ -21,7 +21,7 @@ const SIDECAR_DIR = 'fliks-downloads';
 @Injectable({ providedIn: 'root' })
 export class NativeDownloadTransport implements VideoTransport {
   private readonly ios = Capacitor.getPlatform() === 'ios';
-  private readonly api = inject(StreamingApiService);
+  private readonly api = inject(AccountStreamingApi);
   private readonly auth = inject(AuthService);
   private readonly profile = inject(BrowserDeviceProfileService);
   private readonly notif = inject(DownloadNotificationService);

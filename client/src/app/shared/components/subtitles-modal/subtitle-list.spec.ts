@@ -8,9 +8,10 @@ import { SubtitleActionsService } from '../../../core/services/subtitle-actions.
 import { ToastService } from '../../../core/services/toast.service';
 import { SseService } from '../../../core/services/sse.service';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
+import { withExternal } from '../../../core/utils/subtitle-tracks';
 
 const row = (over: Partial<SubtitleFileRow>): SubtitleFileRow =>
-  ({ id: 1, mediaFileId: 1, language: 'eng', ...over }) as SubtitleFileRow;
+  withExternal({ id: 1, mediaFileId: 1, language: 'eng', ...over }) as SubtitleFileRow;
 
 const providers = (getForMedia: () => Promise<SubtitleFileRow[]>) => [
     provideZonelessChangeDetection(),

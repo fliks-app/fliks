@@ -7,7 +7,7 @@ import { DetailSectionComponent } from '../../../shared/components/detail-sectio
 import { localizeLanguage } from '../../../core/utils/language.utils';
 import type { BookEdition } from '../../../core/services/api/books.models';
 import { EmailDevice, EmailDevicesApiService } from '../../../core/services/api/email-devices-api.service';
-import { StreamingApiService } from '../../../core/services/api/streaming-api.service';
+import { AccountStreamingApi } from '../../../core/services/api/streaming-api.service';
 import { DownloadManagerService } from '../../../core/services/download-manager.service';
 import { BookDownloadRefused } from '../../../core/services/download-transport/files-download-transport';
 import { DeviceService } from '../../../core/services/device.service';
@@ -35,7 +35,7 @@ export class BookEditionsComponent implements OnInit {
   private readonly shares = inject(ShareService);
 
   private readonly device = inject(DeviceService);
-  private readonly streaming = inject(StreamingApiService);
+  private readonly streaming = inject(AccountStreamingApi);
   private readonly offline = inject(DownloadManagerService);
 
   readonly editions = input.required<BookEdition[]>();
@@ -55,10 +55,10 @@ export class BookEditionsComponent implements OnInit {
   };
   /** Audio editions, and text editions the reader opens. */
   protected readonly canShare = (e: BookEdition) =>
-    e.itemId != null && e.hasFile && (e.family === 'audio' || readable(e)) && this.shares.offers(itemShare(this.mediaId(), e.itemId));
+    e.itemId != null && e.hasFile && (e.family === 'audio' || readable(e)) && this.shares.offers(itemShare(this.mediaId(), this.title(), e.itemId));
 
   protected share(e: BookEdition): void {
-    this.shares.open(itemShare(this.mediaId(), e.itemId!));
+    this.shares.open(itemShare(this.mediaId(), this.title(), e.itemId!));
   }
 
   protected readonly canDeliver = (e: BookEdition) => !this.device.isTv() && e.hasFile && e.fileIds.length > 0;

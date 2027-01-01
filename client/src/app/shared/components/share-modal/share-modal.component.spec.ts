@@ -40,7 +40,7 @@ async function setup(rights: { canShareMembers?: boolean; canSharePublic?: boole
 describe('ShareModalComponent', () => {
   it('sends a plain recommendation without the member right', async () => {
     const { modal, social, api } = await setup({});
-    await modal.open(titleShare(7, { episodeId: 3 }));
+    await modal.open(titleShare(7, 'Show', { episodeId: 3 }));
     await modal.pick({ id: 2, username: 'bo', avatar: null });
     expect(social.recommend).toHaveBeenCalledWith({ recipientId: 2, mediaId: 7, episodeId: 3, message: undefined });
     expect(api.create).not.toHaveBeenCalled();
@@ -49,21 +49,23 @@ describe('ShareModalComponent', () => {
   it('creates a link within the server rules, for the items picked', async () => {
     const { modal, api } = await setup({ canSharePublic: true });
     const choices = [1, 2].map((itemId) => ({ target: { mediaId: 7, itemId }, label: `${itemId}` }));
-    await modal.open(itemShare(7, 1, choices));
+    await modal.open(itemShare(7, 'Album', 1, choices));
     modal.toggleChoice(2);
     expect(modal.expiryChoices()).toEqual([1, 7, 14]);
     expect(modal.ready()).toBe(false);
-    modal.password.set('secret');
+    modal.password.set('7 chars');
+    expect(modal.ready()).toBe(false);
+    modal.password.set('secret12');
     await modal.submit();
     expect(api.create).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'link', password: 'secret', targets: choices.map((c) => c.target), maxViewers: 2 }),
+      expect.objectContaining({ kind: 'link', password: 'secret12', targets: choices.map((c) => c.target), maxViewers: 2 }),
     );
     expect(modal.created()?.url).toBe('https://x/share/t');
   });
 
   it('keeps the expiry and password of a link edited without touching them', async () => {
     const { modal, api } = await setup({ canSharePublic: true });
-    await modal.open({ targets: [], share: { id: 4, kind: 'link', hasPassword: true, message: null, maxViewers: 3 } as never });
+    await modal.open({ name: 'Dune', targets: [], share: { id: 4, kind: 'link', hasPassword: true, message: null, maxViewers: 3 } as never });
     await modal.submit();
     expect(api.update).toHaveBeenCalledWith(4, { message: null, maxViewers: 3 });
   });

@@ -8076,6 +8076,7 @@
     "renew_confirm": "Le lien actuel ne marchera plus.",
     "delete_confirm": "L'accès sera coupé.",
     "rule_password": "Mot de passe obligatoire sur les liens",
-    "rule_max_days": "Durée maximale d'un lien (jours)"
+    "rule_max_days": "Durée maximale d'un lien (jours)",
+    "never_expires": "N’expire jamais"
   }
 }

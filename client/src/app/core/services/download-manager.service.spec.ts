@@ -6,7 +6,6 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DownloadManagerService, pickRung } from './download-manager.service';
-import { StreamingApiService } from './api/streaming-api.service';
 import { MediaService } from './api/media.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { AuthService } from './auth.service';
@@ -18,6 +17,7 @@ import { ToastService } from './toast.service';
 import type { TransportEvent } from './download-transport/download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { FilesDownloadTransport } from './download-transport/files-download-transport';
+import { AccountStreamingApi } from './api/streaming-api.service';
 
 /** A platform that does nothing; tests drive it through `events`. */
 const fakeTransport = () => ({
@@ -54,7 +54,7 @@ describe('DownloadManagerService states', () => {
         { provide: VIDEO_TRANSPORT, useValue: video },
         { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
         { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
-        { provide: StreamingApiService, useValue: { stopSession: async () => {}, getDownloadQualities: async () => [{ key: '1080p' }] } },
+        { provide: AccountStreamingApi, useValue: { stopSession: async () => {}, getDownloadQualities: async () => [{ key: '1080p' }] } },
         { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
         { provide: MediaService, useValue: {} },
         { provide: ToastService, useValue: toast },
@@ -88,7 +88,7 @@ describe('DownloadManagerService states', () => {
     ['refused', 'unanswered', silent, 'refused'],
   ] as const)('asks the server about a %s transfer, file %s', async (reported, _, answer, failure) => {
     const { video, service } = await setup([task(1, 'downloading', 40)]);
-    TestBed.inject(StreamingApiService).getDownloadQualities = answer as never;
+    TestBed.inject(AccountStreamingApi).getDownloadQualities = answer as never;
     video.events.next({ id: 1, type: 'failed', failure: reported });
     await settle();
     expect(service.tasks()[0].failure).toBe(failure);
@@ -209,7 +209,7 @@ describe('DownloadManagerService queued without the server', () => {
         { provide: VIDEO_TRANSPORT, useValue: video },
         { provide: FilesDownloadTransport, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },
         { provide: DownloadAssetsService, useValue: { fetch: vi.fn(), fetchAll: vi.fn(), remove: async () => {} } },
-        { provide: StreamingApiService, useValue: { stopSession, getDownloadQualities } },
+        { provide: AccountStreamingApi, useValue: { stopSession, getDownloadQualities } },
         { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints } },
         { provide: MediaService, useValue: {} },
         { provide: ToastService, useValue: { error: vi.fn() } },
@@ -414,7 +414,7 @@ describe('DownloadManagerService.createMany', () => {
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
-        { provide: StreamingApiService, useValue: {} },
+        { provide: AccountStreamingApi, useValue: {} },
         { provide: OfflinePlaybackSyncService, useValue: {} },
         { provide: MediaService, useValue: {} },
         { provide: DownloadCacheService, useValue: { load: () => onDevice } },

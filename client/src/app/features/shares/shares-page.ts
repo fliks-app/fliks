@@ -88,7 +88,7 @@ export class SharesPageComponent {
   }
 
   edit(share: Share): void {
-    this.dialog.open({ targets: share.targets, share });
+    this.dialog.open({ name: share.name, targets: share.targets, share });
   }
 
   async copy(url: string): Promise<void> {

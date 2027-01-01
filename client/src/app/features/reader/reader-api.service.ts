@@ -27,7 +27,7 @@ export interface ProgressSave {
   target: ReaderTarget;
   progress: ReaderProgress;
   at: number;
-  owner: string;
+  owner: string | null;
 }
 
 export interface OpenedPublication {
@@ -41,7 +41,10 @@ export interface OpenedPublication {
 @Injectable({ providedIn: 'root' })
 export class ReaderApiService {
   private readonly store = inject(OfflineBookStoreService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly network = inject(NetworkService);
   private readonly sync = inject(OfflinePlaybackSyncService);
   private readonly sse = inject(SseService);
@@ -109,7 +112,7 @@ export class ReaderApiService {
 
   /** Queued on the device before anything is sent: a hung or killed request loses nothing. */
   queueProgress(s: ProgressSave): void {
-    if (!this.access.allows().history || this.unknown.has(s.target.itemId)) return;
+    if (this.unknown.has(s.target.itemId)) return;
     this.sync.queue(this.entry(s), s.owner, false);
   }
 
@@ -131,17 +134,14 @@ export class ReaderApiService {
   saveProgressOnExit(s: ProgressSave): void {
     this.queueProgress(s);
     if (!this.sendable(s)) return;
-    const { url, init } = this.access.positionRequest(s.target.mediaId);
-    fetch(url, { ...init, body: JSON.stringify(this.beat(s)) })
-      .then((r) => {
-        if (r.ok) this.record(s);
-      })
-      .catch(() => undefined);
+    void this.access.writePositionOnExit(s.target.mediaId, this.beat(s)).then((ok) => {
+      if (ok) this.record(s);
+    });
   }
 
   /** The device's own resume point. */
   private record(s: ProgressSave): void {
-    if (this.access.allows().history) this.sync.record(this.entry(s), s.owner);
+    this.sync.record(this.entry(s), s.owner);
   }
 
   private sendable(s: ProgressSave): boolean {

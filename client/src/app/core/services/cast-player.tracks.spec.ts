@@ -231,7 +231,7 @@ describe('cast session start', () => {
   describe('a burn-in the server dropped', () => {
     const ass = sub({ id: 'ext-14', styled: true, subtitleDbId: 14 });
     const row = (id: number, burnIn: boolean) => ({
-      id, mediaFileId: MEDIA_FILE_ID, language: 'en', relativePath: `s${id}.ass`, codec: 'ass', burnIn,
+      id, mediaFileId: MEDIA_FILE_ID, language: 'en', relativePath: `s${id}.ass`, external: true, codec: 'ass', burnIn,
     });
 
     async function dropped(rows: () => Promise<unknown[]>) {
@@ -295,11 +295,18 @@ describe('cast rejoin after a tab reload', () => {
     const { svc, cast } = setup();
     TestBed.tick();
     expect(svc.hasMedia()).toBe(false);
-    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, episodeId: 5, sid: 'sid-1', playbackId: 'pb', title: 'T' });
+    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, episodeId: 5, sid: 'sid-1', playbackId: 'pb', title: 'T', userId: 1 });
     TestBed.tick();
     expect(svc.hasMedia()).toBe(true);
     expect(svc.mediaFileId()).toBe(7);
     expect(svc.liveSessionId()).toBe('sid-1');
+  });
+
+  it('does not take over a session loaded without an owner', () => {
+    const { svc, cast } = setup();
+    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-1' });
+    TestBed.tick();
+    expect(svc.controlOnly()).toBe(true);
   });
 });
 
@@ -308,7 +315,7 @@ describe('a takeover of the cast session', () => {
 
   it('leaves the receiver like a local player stops: the Cast session ends and its media is forgotten', async () => {
     const { svc, cast, players } = setup();
-    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-1' });
+    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-1', userId: 1 });
     TestBed.tick();
     const [player] = players;
     expect(player.sessionId()).toBe('sid-1');
@@ -322,9 +329,9 @@ describe('a takeover of the cast session', () => {
 
   it('leaves the receiver alone when another sender already plays the same file there', async () => {
     const { svc, cast, players } = setup();
-    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-1' });
+    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-1', userId: 1 });
     TestBed.tick();
-    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-2' });
+    cast.receiverMedia.set({ mediaFileId: 7, mediaId: 3, sid: 'sid-2', userId: 1 });
     TestBed.tick();
     await players[0].yield(true);
     expect(cast.disconnect).not.toHaveBeenCalled();
@@ -335,14 +342,14 @@ describe('a takeover of the cast session', () => {
 describe('another sender loads on the receiver', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  const ours = { mediaId: 3, mediaFileId: 7, sid: 'a' };
+  const ours = { mediaId: 3, mediaFileId: 7, sid: 'a', userId: 1 };
 
   it('adopts the item the receiver now plays', () => {
     const { svc, cast } = setup();
     svc.startCast({ ...base, mediaFileId: 7, mediaId: 3, subtitles: [], activeSubtitleId: null });
     cast.receiverMedia.set(ours);
     TestBed.tick();
-    cast.receiverMedia.set({ mediaId: 4, mediaFileId: 9, episodeId: 2, sid: 'b' });
+    cast.receiverMedia.set({ mediaId: 4, mediaFileId: 9, episodeId: 2, sid: 'b', userId: 1 });
     TestBed.tick();
     expect(svc.mediaFileId()).toBe(9);
     expect(svc.mediaId()).toBe(4);
@@ -375,7 +382,7 @@ describe('another sender loads on the receiver', () => {
     cast.currentTime = () => 120;
     svc.startCast({ ...base, mediaFileId: 7, mediaId: 3, subtitles: [], activeSubtitleId: null });
     await registered(heartbeat);
-    cast.receiverMedia.set({ mediaId: 4, mediaFileId: 9 });
+    cast.receiverMedia.set({ mediaId: 4, mediaFileId: 9, userId: 1 });
     await heartbeat.beat();
     expect(save).not.toHaveBeenCalled();
     cast.receiverMedia.set(ours);
@@ -392,14 +399,14 @@ describe('another sender takes the receiver while this one plays', () => {
     const { svc, cast, streamingApi, heartbeat } = setup();
     cast.currentTime = () => 205;
     svc.startCast({ ...base, mediaFileId: 69, mediaId: 5, subtitles: [], activeSubtitleId: null });
-    cast.receiverMedia.set({ mediaId: 5, mediaFileId: 69, sid: 'a' });
+    cast.receiverMedia.set({ mediaId: 5, mediaFileId: 69, sid: 'a', userId: 1 });
     TestBed.tick();
     // The old media goes IDLE/INTERRUPTED, then the receiver reports a failure of it.
     cast.replaced.set(true);
     cast.playbackError$.next({});
     cast.playbackError$.next({ mediaFileId: 26 });
     await beat(heartbeat);
-    cast.receiverMedia.set({ mediaId: 6, mediaFileId: 26, sid: 'b' });
+    cast.receiverMedia.set({ mediaId: 6, mediaFileId: 26, sid: 'b', userId: 1 });
     cast.replaced.set(false);
     TestBed.tick();
     await beat(heartbeat);
@@ -745,7 +752,7 @@ describe('cast quick start', () => {
       mediaFileId: MEDIA_FILE_ID,
       language: 'en',
       codec: 'hdmv_pgs_subtitle',
-      relativePath: 'a.sup',
+      relativePath: 'a.sup', external: true,
       streamIndex: null,
     }));
 
@@ -770,7 +777,7 @@ describe('cast quick start', () => {
   it('settles a burn-in the server dropped at the first start, like at a reload', async () => {
     const h = setup({ autoSelect: (subs) => subs[0] });
     const row = (burnIn: boolean) => ({
-      id: 14, mediaFileId: MEDIA_FILE_ID, language: 'en', codec: 'ass', relativePath: 'a.ass', burnIn,
+      id: 14, mediaFileId: MEDIA_FILE_ID, language: 'en', codec: 'ass', relativePath: 'a.ass', external: true, burnIn,
     });
     h.subtitlesApi.getForMedia.mockResolvedValueOnce([row(true)] as never).mockResolvedValue([row(false)] as never);
     h.streamingApi.getPlaybackInfo.mockImplementation(async (..._a: unknown[]) => ({

@@ -9,7 +9,6 @@ import { DownloadManagerService } from './download-manager.service';
 import { PushService } from './push.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 import { DownloadNotificationService, type NativeDownloadEvent } from './download-notification.service';
-import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
 import { AuthService } from './auth.service';
@@ -20,6 +19,7 @@ import { ImageCacheService } from './image-cache.service';
 import { ServerConfigService } from './server-config.service';
 import { NetworkService, Reach } from './network.service';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
+import { StreamingApiService, AccountStreamingApi } from './api/streaming-api.service';
 
 vi.mock('@capacitor/keyboard', () => ({ Keyboard: { addListener: vi.fn() } }));
 
@@ -48,7 +48,7 @@ describe('DownloadManagerService native events', () => {
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
-        { provide: StreamingApiService, useValue: { getDownloadQualities: async () => [{ key: '1080p' }] } },
+        { provide: AccountStreamingApi, useValue: { getDownloadQualities: async () => [{ key: '1080p' }] } },
         { provide: OfflinePlaybackSyncService, useValue: { pullResumePoints: vi.fn() } },
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
@@ -156,7 +156,7 @@ describe('DownloadManagerService native start', () => {
       providers: [
         DownloadManagerService,
         {
-          provide: StreamingApiService,
+          provide: AccountStreamingApi,
           useValue: {
             getPlaybackInfo: async () => ({ sessionId: 's' }),
             getDownloadQualities: async () => [{ key: '1080p' }],
@@ -330,7 +330,8 @@ describe('DownloadManagerService native recovery', () => {
     TestBed.configureTestingModule({
       providers: [
         DownloadManagerService,
-        { provide: StreamingApiService, useValue: { stopSession: () => Promise.resolve() } },
+        { provide: StreamingApiService, useValue: {} },
+        { provide: AccountStreamingApi, useValue: { stopSession: () => Promise.resolve() } },
         { provide: SubtitlesApiService, useValue: {} },
         { provide: MediaService, useValue: {} },
         {

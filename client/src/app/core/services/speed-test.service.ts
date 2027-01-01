@@ -25,7 +25,10 @@ export const MANUAL_RUN: Run = { bytes: 100 * MB, maxMs: 30_000 };
 @Injectable({ providedIn: 'root' })
 export class SpeedTestService {
   private readonly api = inject(StreamingApiService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly network = inject(NetworkService);
   private readonly settings = inject(PlayerSettingsService);
   private readonly quality = inject(QualityManagerService);

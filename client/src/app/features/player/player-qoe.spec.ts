@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PlayerQoe, PlayheadWatch, SAMPLE_TIMEOUT_MS, StallTracker, frozenAfterMs } from './player-qoe';
+import { PlayerQoe, PlayheadWatch, SAMPLE_TIMEOUT_MS, StallTracker, frozenAfterMs, redactSecrets } from './player-qoe';
 import type { PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { QoeReporter } from '../../core/services/qoe-reporter.service';
+
+describe('redactSecrets', () => {
+  it('hides the token a credential path names', () => {
+    expect(redactSecrets('GET /cred/ab.c-d_e/api/stream/1')).toBe('GET /cred/<redacted>/api/stream/1');
+  });
+});
 
 describe('StallTracker', () => {
   it('counts a completed stall and its duration', () => {

@@ -2,7 +2,7 @@ import { DestroyRef, computed, effect, inject, untracked, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { formatSubtitleParts } from '../../../core/utils/player.utils';
-import { buildSubtitleTracks, embeddedSubtitleTag, embeddedSubtitleTitle, withExternal } from '../../../core/utils/subtitle-tracks';
+import { buildSubtitleTracks, embeddedSubtitleTag, embeddedSubtitleTitle } from '../../../core/utils/subtitle-tracks';
 import { localizeLanguage } from '../../../core/utils/language.utils';
 import { AppSettingsService } from '../../../core/services/app-settings.service';
 import type { AudioStreamInfo, SubtitleStreamInfo } from '../../../core/services/api/media.service';
@@ -43,8 +43,7 @@ export class SubtitleList {
 
   withStreamInfo(sub: SubtitleFileRow) {
     const streams = this.src.streams();
-    const row = withExternal(sub);
-    return { ...row, title: embeddedSubtitleTitle(row, streams), languageTag: embeddedSubtitleTag(row, streams) };
+    return { ...sub, title: embeddedSubtitleTitle(sub, streams), languageTag: embeddedSubtitleTag(sub, streams) };
   }
 
   /** Only the active file's subtitles: a media's other files carry their own. */
@@ -85,7 +84,7 @@ export class SubtitleList {
     );
     const labelOpts = { showFormat: this.appSettings.showSubtitleFormat() };
     const rows = new Map(subs.map((s) => [s.id, s]));
-    return buildSubtitleTracks(subs.map(withExternal), this.src.fileId() ?? 0, this.src.streams()).map((t, i) => {
+    return buildSubtitleTracks(subs, this.src.fileId() ?? 0, this.src.streams()).map((t, i) => {
       const parts = formatSubtitleParts(this.withStreamInfo(rows.get(t.subtitleId)!), this.translate, i + 1, labelOpts);
       return {
         id: t.key,

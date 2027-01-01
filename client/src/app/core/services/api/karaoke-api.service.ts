@@ -9,7 +9,10 @@ import type { KaraokeItemState, KaraokeRequest, KaraokeRequestBody, KaraokeLangu
 @Injectable({ providedIn: 'root' })
 export class KaraokeApiService {
   private readonly http = inject(HttpClient);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly serverConfig = inject(ServerConfigService);
   /** Callers show their own state for these failures (engine absent, no stems). */
   private readonly quiet = { context: new HttpContext().set(SKIP_ERROR_TOAST, true) };
