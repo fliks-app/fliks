@@ -8,7 +8,8 @@ import { QoeReporter, newPlaybackId } from './qoe-reporter.service';
 import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
-import { SubtitlesApiService, type SubtitleFileRow } from './api/subtitles-api.service';
+import type { SubtitleFileRow } from './api/subtitles-api.service';
+import { PlaybackAccess, type PlaybackMedia } from './playback/playback-access';
 import { buildSubtitleTracks, burnsInTrack, dropClearsPick } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
@@ -31,7 +32,6 @@ import {
   type AudioStreamChoice,
 } from './player-settings.service';
 import { TrackManagerService, launchPickFor, type LaunchTracks, type SubtitleOption } from './track-manager.service';
-import type { Media } from './api/media.service';
 import { NO_NOW_PLAYING, NowPlayingMetadataService } from './playback/now-playing-metadata.service';
 import type { HeartbeatSource, PlaybackHeartbeat } from './playback/playback-heartbeat';
 import { CastPlaybackTarget } from './cast-playback-target';
@@ -202,7 +202,7 @@ export class CastPlayerService {
   private readonly castSettings = inject(CastSettingsService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly qoeReporter = inject(QoeReporter);
-  private readonly subtitlesApi = inject(SubtitlesApiService);
+  private readonly access = inject(PlaybackAccess);
   private readonly authService = inject(AuthService);
   private readonly sse = inject(SseService);
   private readonly images = inject(ImageUrls);
@@ -600,7 +600,7 @@ export class CastPlayerService {
     // The receiver plays this device's session: a takeover leaves it, as this device then plays nothing there.
     this.sessionSync.registerPlayer({
       sessionId: () => this.liveSessionId() ?? undefined,
-      active: () => this.hasMedia() && !this.controlOnly(),
+      active: () => this.access.allows().sync && this.hasMedia() && !this.controlOnly(),
       // A takeover by another sender of the receiver leaves its playback alone.
       yield: async () => (this.cast.receiverPlaysSession(this.liveSessionId()) ? this.leave() : this.clear()),
     });
@@ -739,7 +739,7 @@ export class CastPlayerService {
         mfId, this.activeBurnInId ?? undefined, audioIdx,
         transcodeQuality, Math.floor(currentPos), replaces,
       ),
-      this.authService.getCastInfo(mfId),
+      this.access.castInfo(mfId),
     ]);
 
     if (this.outdated(token, pi.sessionId)) return 'superseded';
@@ -1073,7 +1073,7 @@ export class CastPlayerService {
   /** The server dropped a burn-in: the fresh list decides, and the options are renumbered from it so the LOAD
    *  carries the track as text. False (the pick goes) when it still burns in, is gone, or the re-read failed. */
   private async keepDroppedAsText(subtitleDbId: number): Promise<boolean> {
-    const rows = await this.subtitlesApi.getForMedia(this.mediaId(), { force: true }).catch(() => null);
+    const rows = await this.access.subtitles(this.mediaId(), { force: true }).catch(() => null);
     if (!rows) return false;
     const fresh = new Map(buildSubtitleTracks(rows, this.mediaFileId()).map((t) => [t.key, t]));
     if (dropClearsPick([...fresh.values()].find((t) => t.subtitleId === subtitleDbId))) return false;
@@ -1141,7 +1141,7 @@ export class CastPlayerService {
     /** False loads the receiver paused. */
     autoplay?: boolean;
     /** Already loaded by the caller: skips the fetch. */
-    media?: Media;
+    media?: PlaybackMedia;
   }) {
     const token = this.reloads.begin();
     this.reloading.set(false);
@@ -1150,8 +1150,8 @@ export class CastPlayerService {
     // Phase 1: fetches independent of streamInfo run in parallel; `original` audio needs the media payload's language.
     const [mediaResult, subsResult, castInfo] = await Promise.all([
       this.nowPlaying.media(opts.mediaId, opts.media).catch(() => null),
-      this.subtitlesApi.getForMedia(opts.mediaId).catch(() => [] as SubtitleFileRow[]),
-      this.authService.getCastInfo(opts.mediaFileId),
+      this.access.subtitles(opts.mediaId).catch(() => [] as SubtitleFileRow[]),
+      this.access.castInfo(opts.mediaFileId),
     ]);
     if (!this.reloads.isCurrent(token)) return;
 

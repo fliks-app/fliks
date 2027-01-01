@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { StreamingApiService } from './api/streaming-api.service';
+import { PlaybackAccess } from './playback/playback-access';
 import { NetworkService } from './network.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { QualityManagerService } from './quality-manager.service';
@@ -24,6 +25,7 @@ export const MANUAL_RUN: Run = { bytes: 100 * MB, maxMs: 30_000 };
 @Injectable({ providedIn: 'root' })
 export class SpeedTestService {
   private readonly api = inject(StreamingApiService);
+  private readonly access = inject(PlaybackAccess);
   private readonly network = inject(NetworkService);
   private readonly settings = inject(PlayerSettingsService);
   private readonly quality = inject(QualityManagerService);
@@ -36,6 +38,7 @@ export class SpeedTestService {
 
   /** Runs before a play when the last attempt is a week old and the link is not metered; aborts with `signal`. */
   async measureIfStale(signal?: AbortSignal): Promise<void> {
+    if (!this.access.allows().qoe) return;
     if (!this.settings.get().autoSpeedTest || (await this.isMetered())) return;
     const at = this.quality.speedTestAttemptedAt();
     if (at !== null && Date.now() - at < STALE_MS) return;

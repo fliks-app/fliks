@@ -1,5 +1,6 @@
 import type { PlaylistItem } from '../../core/services/api/playlists-api.service';
 import type { Media } from '../../core/services/api/media.service';
+import type { PlaybackMedia } from '../../core/services/playback/playback-access';
 import type { NextUp } from '../../core/services/api/streaming-api.service';
 import { QueueItem } from '../../core/services/playback-queue.service';
 import { kindOf } from '../../core/media-kinds';
@@ -8,10 +9,10 @@ import { kindOf } from '../../core/media-kinds';
 export type MediaFile = NonNullable<Media['files']>[number];
 
 /** Resolve the playable file: the episode's when `episodeId` is given, otherwise the movie's own; null when none matches. */
-export function resolvePlayableFile(
-  m: Media,
+export function resolvePlayableFile<F extends { episodeId?: number | null }>(
+  m: { files?: F[] },
   episodeId?: number,
-): MediaFile | null {
+): F | null {
   const files = m.files ?? [];
   if (!files.length) return null;
   if (episodeId != null) {
@@ -66,7 +67,7 @@ export function toSeriesQueue(media: Pick<QueueItem, 'mediaId' | 'title' | 'fana
 }
 
 /** The series' episodes that have a file, as queue items; empty for non-series. */
-export function buildSeriesQueueItems(m: Media): QueueItem[] {
+export function buildSeriesQueueItems(m: PlaybackMedia): QueueItem[] {
   if (!kindOf(m.type).hasSeasons || !m.seasons?.length) return [];
   const episodes: SeriesEpisode[] = [];
   for (const s of m.seasons) {
@@ -87,7 +88,7 @@ export function buildSeriesQueueItems(m: Media): QueueItem[] {
 }
 
 /** The episode's header label, "S1:E2 - title", or null when the media has no such episode. */
-export function episodeLabel(m: Pick<Media, 'seasons'>, episodeId: number): string | null {
+export function episodeLabel(m: Pick<PlaybackMedia, 'seasons'>, episodeId: number): string | null {
   for (const season of m.seasons ?? []) {
     const ep = season.episodes?.find((e) => e.id === episodeId);
     if (ep) return seriesEpisodeLabel(season.seasonNumber, ep.episodeNumber, ep.title);

@@ -8,7 +8,7 @@ import {
   type AudioStreamChoice,
   type HearingImpairedPreference,
 } from './player-settings.service';
-import { SubtitlesApiService } from './api/subtitles-api.service';
+import { PlaybackAccess } from './playback/playback-access';
 import { StreamingApiService } from './api/streaming-api.service';
 import { AppSettingsService } from './app-settings.service';
 import { formatSubtitleLabel, formatSubtitleParts, type SubtitleLabelSource } from '../utils/player.utils';
@@ -64,7 +64,7 @@ type MediaFiles = { files?: { id: number; streamInfo?: any }[] };
 @Injectable({ providedIn: 'root' })
 export class TrackManagerService {
   private readonly playerSettings = inject(PlayerSettingsService);
-  private readonly subtitlesApi = inject(SubtitlesApiService);
+  private readonly access = inject(PlaybackAccess);
   private readonly appSettings = inject(AppSettingsService);
   private readonly translate = inject(TranslateService);
 
@@ -135,7 +135,7 @@ export class TrackManagerService {
 
     try {
       // The list request does not wait for the media GET, only the streamInfo merge does.
-      const [subs, item] = await Promise.all([this.subtitlesApi.getForMedia(mediaId, read), media]);
+      const [subs, item] = await Promise.all([this.access.subtitles(mediaId, read), media]);
       const file = item?.files?.find((f) => f.id === mediaFileId);
       const si = file?.streamInfo as any;
       const tracks = buildSubtitleTracks(subs, mediaFileId, si?.subtitles);

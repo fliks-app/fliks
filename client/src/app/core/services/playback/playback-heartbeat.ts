@@ -1,15 +1,14 @@
 import { DestroyRef, Injectable, Injector, inject } from '@angular/core';
-import { AuthService } from '../auth.service';
 import { AutoDownloadService } from '../auto-download.service';
 import { NetworkService } from '../network.service';
 import { OfflinePlaybackSyncService, refused } from '../offline-playback-sync.service';
 import type { QoeSample } from '../playback-engine';
 import { QoeReporter } from '../qoe-reporter.service';
 import { RemoteService } from '../remote.service';
-import { ServerConfigService } from '../server-config.service';
 import { SessionSyncService } from '../session-sync.service';
 import type { RemoteQualityRung } from '../sse.service';
 import { StreamingApiService, lostCurrentSession } from '../api/streaming-api.service';
+import { PlaybackAccess } from './playback-access';
 import type { PlaybackOutput } from './playback-output';
 import { PlaybackSession } from './playback-session';
 
@@ -73,7 +72,7 @@ export type HeartbeatRank = 'page' | 'receiver';
 @Injectable({ providedIn: 'root' })
 export class PlaybackHeartbeat {
   private readonly streamingApi = inject(StreamingApiService);
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly network = inject(NetworkService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   // Resolved on use: it pulls in the download stack for one rare answer.
@@ -81,7 +80,6 @@ export class PlaybackHeartbeat {
   private readonly sessionSync = inject(SessionSyncService);
   private readonly remote = inject(RemoteService);
   private readonly qoe = inject(QoeReporter);
-  private readonly serverConfig = inject(ServerConfigService);
   private readonly session = inject(PlaybackSession);
   private readonly _destroyed = inject(DestroyRef).onDestroy(() => this.stop());
 
@@ -189,7 +187,7 @@ export class PlaybackHeartbeat {
     this.lastSaveAt = now;
     const offline = !!source.offline?.();
     // Cache hit until 30 min remain; later URLs (sprites, subtitles, reloads) then carry a fresh token.
-    if (!offline) void this.auth.ensureStreamToken(fileId);
+    if (!offline) void this.access.ensureStreamToken(fileId);
 
     const sessionId = out.sessionId();
     const payload: HeartbeatBody = {
@@ -219,9 +217,9 @@ export class PlaybackHeartbeat {
     }
 
     const owner = this.offlineSync.owner();
-    const getToken = async () => (await this.auth.ensureStreamToken(fileId)) ?? this.auth.accessToken;
+    const getToken = () => this.access.backgroundToken(fileId);
     const background = source.background?.({
-      url: this.serverConfig.resolveUrl(`/api/playback/media/${mediaId}/state`),
+      url: this.access.positionUrl(mediaId),
       body: { ...payload, qoe: undefined },
       token: getToken,
     });
@@ -229,27 +227,30 @@ export class PlaybackHeartbeat {
 
     // The offline queue persists position only; heartbeat fields are pointless once the backend session expired.
     const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0, updatedAt: readAt };
-    if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
-    // Another account by now: kept for this one, not sent as the next.
-    if (this.offlineSync.owner() !== owner) return void this.offlineSync.queue(offlinePayload, owner);
-    if (!this.network.isOnline() || this.offlineSync.owesWatched(mediaId, episodeId)) {
-      this.offlineSync.queue(offlinePayload, owner);
-      source.onBeatFailed?.();
-      return;
+    const { history, sync, downloads } = this.access.allows();
+    if (history) {
+      if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
+      // Another account by now: kept for this one, not sent as the next.
+      if (this.offlineSync.owner() !== owner) return void this.offlineSync.queue(offlinePayload, owner);
+      if (!this.network.isOnline() || this.offlineSync.owesWatched(mediaId, episodeId)) {
+        this.offlineSync.queue(offlinePayload, owner);
+        source.onBeatFailed?.();
+        return;
+      }
     }
     try {
-      const response = await this.streamingApi.updatePlaybackState(mediaId, payload);
+      const response = await this.access.writePosition(mediaId, payload);
       if (sessionId) void this.qoe.flush(sessionId);
       // The backend lost our session (restart, long idle): the owner reloads with a fresh one before the buffer drains.
       if (lostCurrentSession(response, sessionId, source.output().sessionId())) void source.onLostSession(position);
-      if (response?.superseded && sessionId) void this.sessionSync.handleSuperseded(sessionId);
+      if (sync && response?.superseded && sessionId) void this.sessionSync.handleSuperseded(sessionId);
       // Auto-delete-after-watched: the moment the server marks this item completed, drop its auto-managed download.
-      if (response?.state?.completed) void this.injector.get(AutoDownloadService).onItemCompleted(fileId);
+      if (downloads && response?.state?.completed) void this.injector.get(AutoDownloadService).onItemCompleted(fileId);
       // Keep the device's own resume point current on the happy path: /state is uncacheable, so an offline replay has only this.
-      this.offlineSync.record(offlinePayload, owner);
+      if (history) this.offlineSync.record(offlinePayload, owner);
     } catch (e) {
       if (refused(e)) return;
-      this.offlineSync.queue(offlinePayload, owner);
+      if (history) this.offlineSync.queue(offlinePayload, owner);
       // The session's fate is unknown: re-run the resume path once online rather than wait for a 410 on the next segment.
       source.onBeatFailed?.();
     }
