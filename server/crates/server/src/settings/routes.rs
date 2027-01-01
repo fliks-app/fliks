@@ -218,6 +218,19 @@ fn validate(key: &str, value: &str) -> Result<(), AppError> {
             ]));
         }
     }
+    if key == "shares.link_password_required" && !["true", "false"].contains(&value) {
+        return Err(AppError::bad_request(vec![
+            "shares.link_password_required must be one of the following values: true, false",
+        ]));
+    }
+    if key == "shares.link_max_days"
+        && !value.is_empty()
+        && !value.parse::<u16>().is_ok_and(|d| (1..=3650).contains(&d))
+    {
+        return Err(AppError::bad_request(vec![
+            "shares.link_max_days must be a whole number from 1 to 3650",
+        ]));
+    }
     super::branding::validate(key, value).map_err(|m| AppError::bad_request(vec![m]))?;
     if key == "music.unrequested_tracks" && !["import_unmonitored", "skip"].contains(&value) {
         return Err(AppError::bad_request(vec![

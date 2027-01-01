@@ -6933,6 +6933,28 @@
         }
       }
     },
+    "/api/share/content": {
+      "get": {
+        "tags": [
+          "content"
+        ],
+        "operationId": "content",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/share/open": {
+      "post": {
+        "tags": [
+          "open"
+        ],
+        "operationId": "open",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/social/connectable": {
       "get": {
         "tags": [

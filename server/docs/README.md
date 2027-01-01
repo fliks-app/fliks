@@ -4,6 +4,8 @@
 
 Per-domain specs live under [`spec/`](spec/), one file per domain. The golden vectors that pin them are described in [`../fixtures/README.md`](../fixtures/README.md).
 
+Shares: [`spec/shares.md`](spec/shares.md) (titles shared with members or a public link, what a share covers, share tokens, rights, the routes that accept a share).
+
 Client kinds: [`spec/client-kinds.md`](spec/client-kinds.md) (`X-Fliks-Kinds`: the media kinds a client declares, the default, the filtered routes).
 
 Tasks: [`spec/tasks.md`](spec/tasks.md) (the one durable task table: kinds and executors, dispatcher, duplicates, stop, pause, priorities, retention, boot recovery, the restore gate, `/api/tasks`, the `/api/commands` and `/api/system/activity` projections).

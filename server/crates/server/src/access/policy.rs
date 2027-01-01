@@ -24,6 +24,9 @@ pub struct Limits {
     /// Whether an unrated movie or series passes `max_age`.
     pub unrated_visible: Option<bool>,
     pub downloads_allowed: Option<bool>,
+    /// Whether the user may share titles with members, and through public links (`shares.md` rule 15).
+    pub share_members: Option<bool>,
+    pub share_public: Option<bool>,
 }
 
 /// Where a resolved value comes from.
@@ -50,9 +53,11 @@ pub struct Sources {
     pub download_rate_kbps: Source,
     pub unrated_visible: Source,
     pub downloads_allowed: Source,
+    pub share_members: Source,
+    pub share_public: Source,
 }
 
-/// What applies to a user: the resolved limits and where each comes from. `None` is no limit; the two flags are
+/// What applies to a user: the resolved limits and where each comes from. `None` is no limit; the four flags are
 /// always set. Serialised as `effectiveLimits`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,20 +68,21 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// The user's own value, else the role's, else `default`; an admin is never limited.
+    /// The user's own value, else the role's, else `default`; an admin takes the third value of each row.
     pub fn resolve(user: &Limits, role: Option<&Limits>, admin: bool) -> Self {
         macro_rules! pick {
-            ($f:ident, $default:expr) => {
+            ($f:ident, $default:expr, $admin:expr) => {
                 match (admin, user.$f, role.and_then(|r| r.$f)) {
                     (false, Some(v), _) => (Some(v), Source::User),
                     (false, None, Some(v)) => (Some(v), Source::Role),
-                    _ => ($default, Source::Default),
+                    (false, None, None) => ($default, Source::Default),
+                    (true, ..) => ($admin, Source::Default),
                 }
             };
         }
         macro_rules! build {
-            ($(($f:ident, $default:expr)),*) => {{
-                $(let $f = pick!($f, $default);)*
+            ($(($f:ident, $default:expr, $admin:expr)),*) => {{
+                $(let $f = pick!($f, $default, $admin);)*
                 Self {
                     limits: Limits { $($f: $f.0),* },
                     source: Sources { $($f: $f.1),* },
@@ -84,17 +90,19 @@ impl Policy {
             }};
         }
         build!(
-            (max_streams, None),
-            (max_transcodes, None),
-            (max_bitrate_kbps, None),
-            (max_height, None),
-            (max_age, None),
-            (downloads_concurrent, None),
-            (downloads_per_period, None),
-            (download_period_days, None),
-            (download_rate_kbps, None),
-            (unrated_visible, Some(false)),
-            (downloads_allowed, Some(true))
+            (max_streams, None, None),
+            (max_transcodes, None, None),
+            (max_bitrate_kbps, None, None),
+            (max_height, None, None),
+            (max_age, None, None),
+            (downloads_concurrent, None, None),
+            (downloads_per_period, None, None),
+            (download_period_days, None, None),
+            (download_rate_kbps, None, None),
+            (unrated_visible, Some(false), Some(false)),
+            (downloads_allowed, Some(true), Some(true)),
+            (share_members, Some(false), Some(true)),
+            (share_public, Some(false), Some(true))
         )
     }
 
@@ -113,6 +121,14 @@ impl Policy {
     pub fn unrated_visible(&self) -> bool {
         self.limits.unrated_visible.unwrap_or(false)
     }
+
+    pub fn share_members(&self) -> bool {
+        self.limits.share_members.unwrap_or(false)
+    }
+
+    pub fn share_public(&self) -> bool {
+        self.limits.share_public.unwrap_or(false)
+    }
 }
 
 /// The policy of user `user`, read from its row and its role's; `admin` is `isAdmin` or `manage:all`.
@@ -123,11 +139,13 @@ pub async fn policy(db: &PgPool, user: i32, admin: bool) -> Result<Policy, sqlx:
                   u."downloadsConcurrent" AS u_downloads_concurrent, u."downloadsPerPeriod" AS u_downloads_per_period,
                   u."downloadPeriodDays" AS u_download_period_days, u."downloadRateKbps" AS u_download_rate_kbps,
                   u."unratedVisible" AS u_unrated_visible, u."downloadsAllowed" AS u_downloads_allowed,
+                  u."shareMembers" AS u_share_members, u."sharePublic" AS u_share_public,
                   r."maxStreams" AS "r_max_streams?", r."maxTranscodes" AS "r_max_transcodes?",
                   r."maxBitrateKbps" AS "r_max_bitrate_kbps?", r."maxHeight" AS "r_max_height?", r."maxAge" AS "r_max_age?",
                   r."downloadsConcurrent" AS "r_downloads_concurrent?", r."downloadsPerPeriod" AS "r_downloads_per_period?",
                   r."downloadPeriodDays" AS "r_download_period_days?", r."downloadRateKbps" AS "r_download_rate_kbps?",
                   r."unratedVisible" AS "r_unrated_visible?", r."downloadsAllowed" AS "r_downloads_allowed?",
+                  r."shareMembers" AS "r_share_members?", r."sharePublic" AS "r_share_public?",
                   r.id AS "r_id?"
            FROM users u LEFT JOIN roles r ON r.id = u."roleId" WHERE u.id = $1"#,
         user
@@ -149,6 +167,8 @@ pub async fn policy(db: &PgPool, user: i32, admin: bool) -> Result<Policy, sqlx:
         download_rate_kbps: r.u_download_rate_kbps,
         unrated_visible: r.u_unrated_visible,
         downloads_allowed: r.u_downloads_allowed,
+        share_members: r.u_share_members,
+        share_public: r.u_share_public,
     };
     let role = r.r_id.map(|_| Limits {
         max_streams: r.r_max_streams,
@@ -162,6 +182,8 @@ pub async fn policy(db: &PgPool, user: i32, admin: bool) -> Result<Policy, sqlx:
         download_rate_kbps: r.r_download_rate_kbps,
         unrated_visible: r.r_unrated_visible,
         downloads_allowed: r.r_downloads_allowed,
+        share_members: r.r_share_members,
+        share_public: r.r_share_public,
     });
     Ok(Policy::resolve(&own, role.as_ref(), admin))
 }
@@ -193,6 +215,10 @@ pub struct LimitsPatch {
     unrated_visible: Option<Option<bool>>,
     #[serde(default, deserialize_with = "present")]
     downloads_allowed: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "present")]
+    share_members: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "present")]
+    share_public: Option<Option<bool>>,
 }
 
 impl LimitsPatch {
@@ -227,6 +253,9 @@ impl LimitsPatch {
             msgs.push(
                 "limits.unratedVisible and limits.downloadsAllowed must be a boolean value".into(),
             );
+        }
+        if role && (self.share_members == Some(None) || self.share_public == Some(None)) {
+            msgs.push("limits.shareMembers and limits.sharePublic must be a boolean value".into());
         }
         if msgs.is_empty() {
             Ok(())
@@ -264,6 +293,8 @@ impl LimitsPatch {
         set!("downloadRateKbps", self.download_rate_kbps);
         set!("unratedVisible", self.unrated_visible);
         set!("downloadsAllowed", self.downloads_allowed);
+        set!("shareMembers", self.share_members);
+        set!("sharePublic", self.share_public);
         if any {
             qb.push(" WHERE id = ").push_bind(id);
             qb.build().execute(c).await?;
@@ -284,6 +315,8 @@ impl LimitsPatch {
             download_rate_kbps,
             unrated_visible,
             downloads_allowed,
+            share_members,
+            share_public,
         } = self;
         max_streams.is_none()
             && max_transcodes.is_none()
@@ -296,6 +329,8 @@ impl LimitsPatch {
             && download_rate_kbps.is_none()
             && unrated_visible.is_none()
             && downloads_allowed.is_none()
+            && share_members.is_none()
+            && share_public.is_none()
     }
 }
 
