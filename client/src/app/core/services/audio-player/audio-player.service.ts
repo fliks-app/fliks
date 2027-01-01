@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { audiobookFinished, resumeAt } from '../../utils/player.utils';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
@@ -10,7 +11,6 @@ import { DownloadCacheService } from '../download-cache.service';
 import { NetworkService } from '../network.service';
 import { OfflineBookStoreService } from '../offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../offline-playback-sync.service';
-import { StorageScopeService } from '../storage-scope.service';
 import { asBookMedia } from '../api/book-media';
 import { asPodcastMedia, episodeRequest } from '../../../features/media-detail/podcast/podcast-media';
 import { mediaKeyAction } from '../../../features/player/player-keymap';
@@ -112,7 +112,6 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   readonly bookQueue = new PlaybackList();
   private readonly serverConfig = inject(ServerConfigService);
   private readonly images = inject(ImageUrls);
-  private readonly storage = inject(StorageScopeService);
   private readonly downloads = inject(DownloadCacheService);
   private readonly store = inject(OfflineBookStoreService);
   private readonly network = inject(NetworkService);
@@ -120,6 +119,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private readonly injector = inject(Injector);
   private readonly nativeAudio = inject(NATIVE_AUDIO);
   private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly sessionSync = inject(SessionSyncService);
   private readonly remote = inject(RemoteService);
   private readonly session = inject(PlaybackSession);
@@ -348,7 +348,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this.sessionSync.registerResumer('audio', (s, positionSeconds) => this.resumeSession(s, positionSeconds));
     this.sessionSync.registerPlayer({
       sessionId: () => this.sessionId,
-      active: () => this._track() !== null && (this._playing() || this._loading() || this._starting()),
+      active: () => this.access.allows().sync && this._track() !== null && (this._playing() || this._loading() || this._starting()),
       yield: () => this.yieldToTakeover(),
       itemId: () => (this.routed({ type: 'drives' }) ? null : (this._track()?.itemId ?? null)),
       report: () => this.beat(),
@@ -412,7 +412,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       let opened: PlaybackInfoResponse | null = null;
       if (!local || this.network.isOnline()) {
         // Replayed first: the server's playedAt guard orders it against progress from another device.
-        if (this.network.isOnline()) await this.sync.flush();
+        if (this.network.isOnline() && this.access.allows().history) await this.sync.flush();
         opened = await this.openInfo(req.itemId)
           .catch((e) => {
             if (!local) throw e;
@@ -421,8 +421,9 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
       }
       if (generation !== this.generation) return false;
       // A downloaded item plays from the device, with the server's session and resume point when it answers; a position still queued after the replay is the newest.
-      const queued = this.sync.queuedPositionFor(req.mediaId, undefined, req.itemId);
-      const kept = local && this.sync.resumePositionFor(req.mediaId, undefined, req.itemId);
+      const { history } = this.access.allows();
+      const queued = history ? this.sync.queuedPositionFor(req.mediaId, undefined, req.itemId) : null;
+      const kept = history && local ? this.sync.resumePositionFor(req.mediaId, undefined, req.itemId) : null;
       let resume = 0;
       if (local && kept) {
         const duration = local.book.durationSeconds ?? kept.durationSeconds;
@@ -476,7 +477,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** Plays a track queue from `startIndex`, always from 0:00. */
   async playTracks(tracks: readonly MusicTrackRequest[], startIndex = 0, opts?: { shuffle?: boolean }): Promise<void> {
     if (!tracks.length || this.blockedByParty()) return;
-    const target = this.remote.playTarget('album');
+    const target = this.access.allows().remote ? this.remote.playTarget('album') : null;
     if (target) return this.playOnRemote(target, tracks, startIndex, opts?.shuffle ?? this._shuffle());
     this.mq.set(tracks, startIndex, opts?.shuffle ?? this._shuffle());
     this.mq.repeat = this._repeat();
@@ -512,6 +513,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** Adds to the queue of the device this one observes, selected or session owner, instead of replacing it; false when it cannot. */
   private enqueueOnObserved(tracks: readonly MusicTrackRequest[], where: 'next' | 'last'): boolean {
+    if (!this.access.allows().remote) return false;
     const target = this.remote.observedTargetId();
     if (!target || !this.remote.targetQueue() || this._track() || !this.remote.observedCan('enqueue')) return false;
     void this.remote.send(target, { action: 'enqueue', itemIds: tracks.map((t) => t.itemId), where });
@@ -779,7 +781,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     this._chapters.set([]);
     this._bookmarks.set([]);
     try {
-      if (this.network.isOnline()) await this.sync.flush();
+      if (this.network.isOnline() && this.access.allows().history) await this.sync.flush();
       if (toCast && this.castOut.isConnected()) {
         await this.startCast(req, generation, autoplay, startAt, !!karaoke);
         return generation === this.generation && this._track() !== null;
@@ -1255,13 +1257,13 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     extra: { rejectCopy?: boolean } = {},
   ): Promise<PlaybackInfoResponse> {
     const info = await this.streaming.getItemPlaybackInfo(itemId, { ...this.deviceProfile.getProfile(), ...extra }, opts);
-    if (this.serverConfig.isNative) await this.auth.ensureStreamToken(info.mediaFileId).catch(() => null);
+    if (this.access.sendsToken) await this.access.ensureStreamToken(info.mediaFileId).catch(() => null);
     return info;
   }
 
-  /** A shell with an absolute server URL names the stems with a file-bound stream token. */
+  /** Stem URLs that name a token name a file-bound one. */
   private stemToken(file: number): Promise<unknown> {
-    return this.serverConfig.isNative ? this.auth.ensureStreamToken(file).catch(() => null) : Promise.resolve();
+    return this.access.sendsToken ? this.access.ensureStreamToken(file).catch(() => null) : Promise.resolve();
   }
 
   /** Re-opens the playing track in another key (clamped to +-12 semitones) at the same position. */
@@ -1550,6 +1552,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   /** The downloaded audio of an item as local part URLs, or null when it is not (fully) on the device. */
   private async localParts(itemId: number) {
+    if (!this.access.allows().downloads) return null;
     const task = this.downloads.tasks().find((t) => t.book?.family === 'audio' && t.book.itemId === itemId && t.status === 'ready');
     const book = task?.book;
     if (!task || !book) return null;
@@ -2015,21 +2018,22 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     const ack = this.remote.lastAppliedCmdId();
     if (ack) b.payload.lastCmdId = ack;
     const saved = { mediaId: b.mediaId, mediaFileId, itemId, positionSeconds, durationSeconds, updatedAt: this.sync.now() };
-    const music = this._musicMode();
-    if (!this.network.isOnline()) return music ? undefined : void this.sync.queue(saved);
+    const { history, sync } = this.access.allows();
+    const keep = history && !this._musicMode();
+    if (!this.network.isOnline()) return keep ? void this.sync.queue(saved) : undefined;
     const owner = this.sync.owner();
-    this.streaming
-      .updatePlaybackState(b.mediaId, b.payload)
+    this.access
+      .writePosition(b.mediaId, b.payload)
       .then((r) => {
         const sid = b.payload.sessionId;
         if (sid && !r?.superseded && !this.retiring.includes(sid)) this.stopRetired();
         if (lostCurrentSession(r, b.payload.sessionId, this.sessionId)) this.sessionId = undefined;
-        if (r?.superseded && b.payload.sessionId) void this.sessionSync.handleSuperseded(b.payload.sessionId);
-        if (!music) this.sync.record(saved, owner);
+        if (sync && r?.superseded && b.payload.sessionId) void this.sessionSync.handleSuperseded(b.payload.sessionId);
+        if (keep) this.sync.record(saved, owner);
       })
       .catch(() => {
         if (queue) this.queueSent = null;
-        if (!music) this.sync.queue(saved, owner);
+        if (keep) this.sync.queue(saved, owner);
       });
   }
 
@@ -2081,7 +2085,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   private beatOnExit(persisted = false): void {
     const b = this.body();
     if (!b) return;
-    const { url, init } = this.streaming.positionRequest(b.mediaId);
+    const { url, init } = this.access.positionRequest(b.mediaId);
     void fetch(url, { ...init, body: JSON.stringify({ ...b.payload, sessionId: undefined }) }).catch(() => undefined);
     // Native music and a cast keep playing across a WebView reload.
     if (persisted) return;
@@ -2435,7 +2439,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   }
 
   private bookmarksKey(): string {
-    return `${BOOKMARKS_KEY}::${this.storage.suffix()}`;
+    return `${BOOKMARKS_KEY}::${this.access.storageSuffix()}`;
   }
 
   private readBookmarks(itemId: number): AudioBookmark[] {
@@ -2449,7 +2453,7 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
 
   private saveBookmarks(itemId: number, list: AudioBookmark[]): void {
     this._bookmarks.set(list);
-    if (!this.storage.canPersist()) return;
+    if (!this.access.canPersist()) return;
     try {
       const all = JSON.parse(localStorage.getItem(this.bookmarksKey()) ?? '{}') as Record<string, AudioBookmark[]>;
       if (list.length) all[itemId] = list;

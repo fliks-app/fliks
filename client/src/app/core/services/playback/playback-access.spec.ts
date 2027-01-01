@@ -5,6 +5,7 @@ import { StreamingApiService } from '../api/streaming-api.service';
 import { SubtitlesApiService } from '../api/subtitles-api.service';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
+import { StorageScopeService } from '../storage-scope.service';
 import { PlaybackAccess } from './playback-access';
 
 function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
@@ -30,6 +31,7 @@ function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
       { provide: StreamingApiService, useValue: streaming },
       { provide: MediaService, useValue: media },
       { provide: SubtitlesApiService, useValue: subtitles },
+      { provide: StorageScopeService, useValue: { suffix: () => 'srv::1', canPersist: () => true } },
       { provide: ServerConfigService, useValue: { isNative: native, resolveUrl: (p: string) => (native ? `https://srv${p}` : p) } },
     ],
   });
@@ -77,6 +79,17 @@ describe('PlaybackAccess, the signed-in account', () => {
     expect(access.credentialUrl('/api/stream/7', '', null)).toBe('/api/stream/7');
   });
 
+  it('names tokens in URLs on a standalone bundle only', () => {
+    expect(setup().access.sendsToken).toBe(false);
+    expect(setup({ native: true }).access.sendsToken).toBe(true);
+  });
+
+  it('keeps device data under the account scope', () => {
+    const { access } = setup();
+    expect(access.storageSuffix()).toBe('srv::1');
+    expect(access.canPersist()).toBe(true);
+  });
+
   it('says which library subtitles are sidecar files', async () => {
     const { access, subtitles } = setup();
     subtitles.getForMedia.mockResolvedValueOnce([{ id: 1, relativePath: 'a.srt' }, { id: 2, relativePath: null }]);
@@ -100,6 +113,8 @@ describe('PlaybackAccess, the signed-in account', () => {
     const { access, streaming } = setup({ native: true });
     await access.readPosition(1, 2);
     expect(streaming.getPlaybackState).toHaveBeenCalledWith(1, 2, undefined, { silent: true });
+    await access.readPosition(1, undefined, 9);
+    expect(streaming.getPlaybackState).toHaveBeenLastCalledWith(1, undefined, 9, { silent: true });
     const payload = { positionSeconds: 3, durationSeconds: 10, mediaFileId: 7 };
     await access.writePosition(1, payload);
     expect(streaming.updatePlaybackState).toHaveBeenCalledWith(1, payload);

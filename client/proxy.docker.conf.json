@@ -3,5 +3,10 @@
     "target": "http://engine:3000",
     "secure": false,
     "changeOrigin": true
+  },
+  "/cred": {
+    "target": "http://engine:3000",
+    "secure": false,
+    "changeOrigin": true
   }
 }

@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { StorageScopeService } from '../../../../core/services/storage-scope.service';
+import { PlaybackAccess } from '../../../../core/services/playback/playback-access';
 import { ReaderSession } from '../../reader-session';
 import { toReaderPreferences } from '../../reader-settings.service';
 import { EpubBook, pathOf } from './epub-book';
@@ -22,7 +22,7 @@ const PAGINATE_SETTLE_MS = 600;
 export class EpubPagination {
   private readonly book = inject(EpubBook);
   private readonly session = inject(ReaderSession);
-  private readonly scope = inject(StorageScopeService);
+  private readonly access = inject(PlaybackAccess);
 
   private readonly order = signal<string[]>([]);
   private readonly counts = signal<ReadonlyMap<string, number>>(new Map());
@@ -83,7 +83,7 @@ export class EpubPagination {
       this.counts.set(new Map());
       return;
     }
-    this.counts.set(loadCounts(this.scope.suffix(), this.session.target().itemId, this.signature()));
+    this.counts.set(loadCounts(this.access.storageSuffix(), this.session.target().itemId, this.signature()));
     this.timer = setTimeout(() => void this.start(), PAGINATE_SETTLE_MS);
   }
 
@@ -109,8 +109,8 @@ export class EpubPagination {
       onCount: (href, n) => this.setCount(href, n),
       aborted: () => run !== this.run,
     }).catch(() => false);
-    if (exact && run === this.run && this.scope.canPersist()) {
-      saveCounts(this.scope.suffix(), this.session.target().itemId, signature, this.counts());
+    if (exact && run === this.run && this.access.canPersist()) {
+      saveCounts(this.access.storageSuffix(), this.session.target().itemId, signature, this.counts());
     }
   }
 

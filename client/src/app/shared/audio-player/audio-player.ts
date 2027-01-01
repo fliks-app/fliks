@@ -1,4 +1,5 @@
 import { SeekbarComponent } from '../components/seekbar/seekbar';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import { DeviceChipComponent } from '../device-chip/device-chip';
@@ -127,6 +128,7 @@ export class AudioPlayerComponent {
   protected readonly icons = icons;
 
   protected readonly local = inject(AudioPlayerService);
+  protected readonly allows = inject(PlaybackAccess).allows;
   private readonly remoteOut = inject(RemoteAudioOutput);
   protected readonly sync = inject(SessionSyncService);
   protected readonly surface = inject(PlaybackSurface);

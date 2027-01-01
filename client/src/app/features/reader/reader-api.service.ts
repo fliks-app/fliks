@@ -1,15 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpContext } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { TranslateService } from '@ngx-translate/core';
 import { HttpFetcher, Link, Manifest, Publication, type FetchImplementation, type Locator } from '@readium/shared';
 import { NetworkService } from '../../core/services/network.service';
 import { OfflineBookStoreService } from '../../core/services/offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { SseService } from '../../core/services/sse.service';
-import { StreamingApiService } from '../../core/services/api/streaming-api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { SKIP_ERROR_TOAST } from '../../core/interceptors/error.interceptor';
 
 /** The item being read: its media, its id and the file whose beat carries the progress. */
 export interface ReaderTarget {
@@ -43,11 +40,10 @@ export interface OpenedPublication {
  *  - `PUT /api/playback/media/{mediaId}/state`: the progression and locator of the item. */
 @Injectable({ providedIn: 'root' })
 export class ReaderApiService {
-  private readonly http = inject(HttpClient);
   private readonly store = inject(OfflineBookStoreService);
+  private readonly access = inject(PlaybackAccess);
   private readonly network = inject(NetworkService);
   private readonly sync = inject(OfflinePlaybackSyncService);
-  private readonly streaming = inject(StreamingApiService);
   private readonly sse = inject(SseService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -86,6 +82,7 @@ export class ReaderApiService {
   /** Null when the user has not started the item. Without the server, the last position this device saved. */
   async loadProgress(t: ReaderTarget): Promise<Partial<ReaderProgress> | null> {
     this.unknown.delete(t.itemId);
+    if (!this.access.allows().history) return this.access.readPosition(t.mediaId, undefined, t.itemId).catch(() => null);
     const local = () => (this.sync.resumePositionFor(t.mediaId, undefined, t.itemId)?.extra as Partial<ReaderProgress> | undefined) ?? null;
     if (!this.network.isOnline()) return local();
     // Replayed first: the server's playedAt guard orders it against progress from another device. An entry still queued is the newest this device has.
@@ -112,7 +109,7 @@ export class ReaderApiService {
 
   /** Queued on the device before anything is sent: a hung or killed request loses nothing. */
   queueProgress(s: ProgressSave): void {
-    if (this.unknown.has(s.target.itemId)) return;
+    if (!this.access.allows().history || this.unknown.has(s.target.itemId)) return;
     this.sync.queue(this.entry(s), s.owner, false);
   }
 
@@ -126,20 +123,25 @@ export class ReaderApiService {
       this.queueProgress(s);
     }
     if (!this.sendable(s)) return;
-    await firstValueFrom(this.http.put<void>(`/api/playback/media/${s.target.mediaId}/state`, this.beat(s), { context: silent() }));
-    this.sync.record(this.entry(s), s.owner);
+    await this.access.writePosition(mediaId, this.beat(s));
+    this.record(s);
   }
 
   /** A save for a page going away: a keepalive request outlives the unload, which an HttpClient call does not. */
   saveProgressOnExit(s: ProgressSave): void {
     this.queueProgress(s);
     if (!this.sendable(s)) return;
-    const { url, init } = this.streaming.positionRequest(s.target.mediaId);
+    const { url, init } = this.access.positionRequest(s.target.mediaId);
     fetch(url, { ...init, body: JSON.stringify(this.beat(s)) })
       .then((r) => {
-        if (r.ok) this.sync.record(this.entry(s), s.owner);
+        if (r.ok) this.record(s);
       })
       .catch(() => undefined);
+  }
+
+  /** The device's own resume point. */
+  private record(s: ProgressSave): void {
+    if (this.access.allows().history) this.sync.record(this.entry(s), s.owner);
   }
 
   private sendable(s: ProgressSave): boolean {
@@ -158,5 +160,3 @@ export class ReaderApiService {
   private readonly authedFetch: FetchImplementation = (input, init) => this.store.fetch(input, init);
 }
 
-/** A resume lookup or a background save failing must not toast over a page being read. */
-const silent = () => new HttpContext().set(SKIP_ERROR_TOAST, true);
