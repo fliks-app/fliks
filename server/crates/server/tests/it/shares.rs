@@ -592,7 +592,7 @@ async fn a_share_reads_the_lyrics_of_its_tracks_only(pool: PgPool) {
     let (status, body) = get(123, &token).await;
     assert_eq!(status, 200, "{body}");
     let entry = &body["structuredLyrics"][0];
-    assert_eq!(entry["source"], "provider:musicbrainz");
+    assert_eq!(entry["source"], "provider");
     assert!(entry.get("sourceLabel").is_none() && entry.get("sourceRef").is_none());
     for item in [122, 101, 999] {
         assert_eq!(get(item, &token).await.0, 404, "item {item}");

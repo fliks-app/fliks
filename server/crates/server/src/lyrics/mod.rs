@@ -230,6 +230,13 @@ pub async fn list(
         {
             o.remove("sourceLabel");
             o.remove("sourceRef");
+            // The plugin namespace says what is installed.
+            if o["source"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("provider:"))
+            {
+                o.insert("source".into(), json!("provider"));
+            }
         }
     }
     Ok(Json(out))
