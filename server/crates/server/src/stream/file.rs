@@ -1,4 +1,5 @@
 //! `StreamingService.resolveFile` (spec rules 38-39): a media file row, the library ACL and the path rules.
+use crate::access::share::Viewer;
 use crate::{
     engine::resolve::lexical_resolve,
     http::{AppError, auth::Authed},
@@ -62,6 +63,29 @@ fn content_type(ext: &str) -> &'static str {
         ".ogm" => "video/ogg",
         _ => book_format(ext).unwrap_or("application/octet-stream"),
     }
+}
+
+/// [`resolve_file`] for whoever plays; a share is told nothing but "not found".
+pub async fn resolve_for(
+    st: &AppState,
+    viewer: &Viewer,
+    id: i64,
+) -> Result<ResolvedFile, AppError> {
+    let Viewer::Share(s) = viewer else {
+        return resolve_file(st, viewer.user(), id).await;
+    };
+    let missing = || AppError::not_found(format!("MediaFile #{id} not found"));
+    let file = i32::try_from(id).map_err(|_| missing())?;
+    if !s.share.covers_file(&st.db, file).await? {
+        return Err(missing());
+    }
+    resolve_file(st, None, id).await.map_err(|e| {
+        if e.status().is_client_error() {
+            missing()
+        } else {
+            e
+        }
+    })
 }
 
 /// The ACL is skipped for internal callers (`user` absent); a denial reads like a missing file.

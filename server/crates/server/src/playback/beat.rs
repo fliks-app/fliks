@@ -236,23 +236,26 @@ fn not_yours() -> AppError {
 /// Rule 5: `Some(sessionLost)`, or `None` when the engine is off or could not be asked.
 async fn engine_beat(
     st: &AppState,
-    user: i32,
+    owner_key: &str,
+    user: Option<i32>,
     sid: &str,
     b: &Value,
 ) -> Result<Option<bool>, AppError> {
     let known = st.presence.peek(sid);
-    if known
-        .as_ref()
-        .is_some_and(|k| k.user_id.is_some_and(|u| u != user) && k.attributed_user_id != Some(user))
-    {
+    // An unknown owner is refused; the account a remote control credits beats too.
+    if known.as_ref().is_some_and(|k| {
+        k.owner_key != owner_key && (user.is_none() || k.attributed_user_id != user)
+    }) {
         return Err(not_yours());
     }
     if !st.engine.runtime() {
         return Ok(None);
     }
-    let owner = known.as_ref().and_then(|k| k.user_id).unwrap_or(user);
+    let owner = known
+        .as_ref()
+        .map_or_else(|| owner_key.to_owned(), |k| k.owner_key.clone());
     let req = HeartbeatRequest {
-        owner_id: Some(owner.to_string()),
+        owner_id: Some(owner),
         position_s: num(b, "positionSeconds"),
         state: b.get("state").and_then(Value::as_str).map(str::to_owned),
     };
@@ -271,6 +274,28 @@ async fn engine_beat(
             Ok(None)
         }
     }
+}
+
+/// A share guest's beat, position and state only; whether the session is lost.
+pub(crate) async fn guest_beat(
+    st: &AppState,
+    owner_key: &str,
+    sid: &str,
+    b: &Value,
+) -> Result<bool, AppError> {
+    let lost = engine_beat(st, owner_key, None, sid, b).await?;
+    let updated = match lost {
+        Some(true) => None,
+        _ => st.presence.heartbeat(
+            sid,
+            &Beat {
+                position: num(b, "positionSeconds"),
+                state: play_state(b),
+                ..Beat::default()
+            },
+        ),
+    };
+    Ok(lost.unwrap_or(updated.is_none()))
 }
 
 /// `servedRungBitrate`: the video bitrate of the rung a transcode session is encoding.
@@ -635,7 +660,7 @@ pub async fn heartbeat(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
     if let Some(sid) = sid {
-        let engine_lost = engine_beat(&st, user, sid, &body).await?;
+        let engine_lost = engine_beat(&st, &user.to_string(), Some(user), sid, &body).await?;
         let item = match resolved {
             Some(item) => item,
             None => {
@@ -814,6 +839,7 @@ mod tests {
     fn live() -> LiveSession {
         LiveSession {
             session_id: "s".into(),
+            owner_key: "1".into(),
             user_id: Some(1),
             username: None,
             media_file_id: 1,

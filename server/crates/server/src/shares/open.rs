@@ -60,6 +60,10 @@ pub(super) async fn open(
     if !st.share_throttle.attempt_with(ip, UNKNOWN, UNKNOWN_MAX) {
         return Err(too_many());
     }
+    // Postgres refuses a NUL with an error, which would be a 500 here.
+    if dto.token.contains('\0') {
+        return Err(gone());
+    }
     let row: Option<(i32, String, Option<String>)> =
         sqlx::query_as(r#"SELECT id, stamp, "passwordHash" FROM shares WHERE token = $1"#)
             .bind(&dto.token)
@@ -132,5 +136,6 @@ pub async fn opened(st: &AppState, share: &Share) -> Result<Json<Value>, AppErro
         "token": signed.token,
         "expiresAt": signed.exp * 1000,
         "share": summary(st, share).await,
+        "features": st.engine.features().await,
     })))
 }
