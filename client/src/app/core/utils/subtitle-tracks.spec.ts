@@ -3,9 +3,9 @@ import { buildSubtitleTracks, burnsInTrack, embeddedSubtitleTitle, subtitleManif
 
 describe('subtitle track identity', () => {
   it('keys a sidecar by its DB id and an in-container track by its stream index', () => {
-    expect(subtitleTrackKey({ id: 12, relativePath: 'a.srt', streamIndex: null })?.key).toBe('ext-12');
-    expect(subtitleTrackKey({ id: 12, relativePath: null, streamIndex: 3 })?.key).toBe('emb-3');
-    expect(subtitleTrackKey({ id: 12 })).toBeNull();
+    expect(subtitleTrackKey({ id: 12, external: true, streamIndex: null })?.key).toBe('ext-12');
+    expect(subtitleTrackKey({ id: 12, external: false, streamIndex: 3 })?.key).toBe('emb-3');
+    expect(subtitleTrackKey({ id: 12, external: false })).toBeNull();
   });
 
   it('ranks embedded tracks by stream index, ahead of sidecars by DB id', () => {
@@ -19,7 +19,7 @@ describe('subtitle track identity', () => {
 describe('embedded subtitle titles', () => {
   const streams = [{ streamIndex: 10, title: 'Latin American' }, { streamIndex: 11 }];
   const row = (id: number, streamIndex: number | null, relativePath: string | null = null) =>
-    ({ id, mediaFileId: 1, language: 'spa', streamIndex, relativePath });
+    ({ id, mediaFileId: 1, language: 'spa', streamIndex, relativePath, external: !!relativePath });
 
   it('reads the title from the stream with the same index', () => {
     expect(embeddedSubtitleTitle(row(1, 10), streams)).toBe('Latin American');
@@ -39,7 +39,7 @@ describe('embedded subtitle titles', () => {
 
 describe('burn-in by track type', () => {
   const row = (id: number, codec: string, burnIn: boolean) =>
-    ({ id, mediaFileId: 1, language: 'en', streamIndex: id, codec, burnIn });
+    ({ id, mediaFileId: 1, language: 'en', streamIndex: id, codec, burnIn, external: false });
 
   it('marks a track styled when the server burns it in and it is not a bitmap', () => {
     const tracks = buildSubtitleTracks([row(1, 'ass', true), row(2, 'ass', false), row(3, 'hdmv_pgs_subtitle', true)], 1);

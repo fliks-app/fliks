@@ -9,10 +9,18 @@ export interface SubtitleRowLike {
   codec?: string | null;
   forced?: boolean | null;
   hearingImpaired?: boolean | null;
+  /** A sidecar file, not a stream of the container. */
+  external: boolean;
+  /** The sidecar's path, which only the account's rows carry: a format hint for labels. */
   relativePath?: string | null;
   streamIndex?: number | null;
   providerType?: string | null;
   burnIn?: boolean;
+}
+
+/** A library row, which says sidecar by carrying a path. */
+export function withExternal<R extends { relativePath?: string | null }>(row: R): R & { external: boolean } {
+  return { ...row, external: !!row.relativePath };
 }
 
 /** Embedded subtitle streams as `streamInfo.subtitles` lists them. */
@@ -21,14 +29,14 @@ export type SubtitleStreams =
   | null
   | undefined;
 
-function embeddedStream(sub: Pick<SubtitleRowLike, 'relativePath' | 'streamIndex'>, streams: SubtitleStreams) {
-  if (sub.relativePath || sub.streamIndex == null) return undefined;
+function embeddedStream(sub: Pick<SubtitleRowLike, 'external' | 'streamIndex'>, streams: SubtitleStreams) {
+  if (sub.external || sub.streamIndex == null) return undefined;
   return streams?.find((s) => s.streamIndex === sub.streamIndex);
 }
 
 /** The stream title of an embedded row: `subtitle_files` doesn't store it, `streamInfo` does. */
 export function embeddedSubtitleTitle(
-  sub: Pick<SubtitleRowLike, 'relativePath' | 'streamIndex'>,
+  sub: Pick<SubtitleRowLike, 'external' | 'streamIndex'>,
   streams: SubtitleStreams,
 ): string | null {
   return embeddedStream(sub, streams)?.title || null;
@@ -36,7 +44,7 @@ export function embeddedSubtitleTitle(
 
 /** The BCP-47 tag of an embedded row, from `streamInfo` like its title. */
 export function embeddedSubtitleTag(
-  sub: Pick<SubtitleRowLike, 'relativePath' | 'streamIndex'>,
+  sub: Pick<SubtitleRowLike, 'external' | 'streamIndex'>,
   streams: SubtitleStreams,
 ): string | null {
   return embeddedStream(sub, streams)?.languageTag || null;
@@ -84,9 +92,9 @@ export function dropClearsPick(fresh: { isImage?: boolean; styled?: boolean } | 
 
 /** The stable id of a subtitle row, or null when it is neither a sidecar file nor in-container. */
 export function subtitleTrackKey(
-  sub: Pick<SubtitleRowLike, 'id' | 'relativePath' | 'streamIndex'>,
+  sub: Pick<SubtitleRowLike, 'id' | 'external' | 'streamIndex'>,
 ): { key: string; kind: 'external' | 'embedded' } | null {
-  if (sub.relativePath) return { key: `ext-${sub.id}`, kind: 'external' };
+  if (sub.external) return { key: `ext-${sub.id}`, kind: 'external' };
   if (sub.streamIndex != null) return { key: `emb-${sub.streamIndex}`, kind: 'embedded' };
   return null;
 }
