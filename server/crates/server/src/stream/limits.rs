@@ -80,7 +80,8 @@ fn transcodes(st: &AppState, user: i32) -> Vec<Value> {
 }
 
 /// A 409 of the open as the client's capacity or conversion code; `None` for any other error.
-pub fn refusal(st: &AppState, user: i32, e: &EngineError) -> Option<AppError> {
+/// Without a `user` (a share guest) no session is described.
+pub fn refusal(st: &AppState, user: Option<i32>, e: &EngineError) -> Option<AppError> {
     let EngineError::Http {
         status: 409,
         code: Some(code),
@@ -95,12 +96,12 @@ pub fn refusal(st: &AppState, user: i32, e: &EngineError) -> Option<AppError> {
         "owner_at_capacity" => Some(AppError::coded(
             StatusCode::CONFLICT,
             "stream_user_at_capacity",
-            json!({"limit": limit, "sessions": devices(st, body)}),
+            json!({"limit": limit, "sessions": user.map_or_else(Vec::new, |_| devices(st, body))}),
         )),
         "transcode_at_capacity" => Some(AppError::coded(
             StatusCode::CONFLICT,
             "transcode_user_at_capacity",
-            json!({"limit": limit, "sessions": transcodes(st, user)}),
+            json!({"limit": limit, "sessions": user.map_or_else(Vec::new, |u| transcodes(st, u))}),
         )),
         "video_conversion_off" => Some(AppError::coded(
             StatusCode::CONFLICT,

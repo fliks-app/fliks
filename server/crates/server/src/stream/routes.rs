@@ -1,6 +1,10 @@
 //! `info/*`, `:id/edl` and the session stop (spec rules 25-30).
-use super::{db, edl, engine_err, file::resolve_file};
+use super::{
+    db, edl, engine_err,
+    file::{resolve_file, resolve_for},
+};
 use crate::{
+    access::share::{ChecksFile, OrShare},
     http::{
         AppError,
         auth::{FileBoundAuthed, StreamAuthed},
@@ -109,11 +113,11 @@ pub async fn edl(
 #[utoipa::path(get, path = "/api/stream/{mediaFileId}/timeline", responses((status = 200)))]
 pub async fn timeline(
     State(st): State<AppState>,
-    a: FileBoundAuthed,
+    a: OrShare<FileBoundAuthed>,
     PathParams(id): PathParams<i64>,
 ) -> Result<Json<Value>, AppError> {
     a.covers(id)?;
-    let file = resolve_file(&st, Some(&a.auth), id).await?;
+    let file = resolve_for(&st, &a.viewer, id).await?;
     // A failed read is an error here: the client keeps the answer for good.
     let (markers, chapters) = match file.item_id {
         Some(item) => (
@@ -129,11 +133,11 @@ pub async fn timeline(
 #[utoipa::path(get, path = "/api/stream/{mediaFileId}/keyframes", responses((status = 200)))]
 pub async fn keyframes(
     State(st): State<AppState>,
-    a: FileBoundAuthed,
+    a: OrShare<FileBoundAuthed>,
     PathParams(id): PathParams<i64>,
 ) -> Result<Json<Value>, AppError> {
     a.covers(id)?;
-    let file = resolve_file(&st, Some(&a.auth), id).await?;
+    let file = resolve_for(&st, &a.viewer, id).await?;
     let held = super::scan::lookup(&st, file.id, &file.absolute, None).await;
     let mut times: Vec<f64> = held
         .scan
@@ -152,24 +156,28 @@ pub async fn keyframes(
 #[utoipa::path(delete, path = "/api/stream/sessions/{sessionId}", responses((status = 204)))]
 pub async fn delete_session(
     State(st): State<AppState>,
-    StreamAuthed(a): StreamAuthed,
+    a: OrShare<ChecksFile<StreamAuthed>>,
     Path(sid): Path<String>,
 ) -> Result<StatusCode, AppError> {
     let live = st.presence.peek(&sid);
-    let owner = match &live {
-        Some(l) => l.user_id,
-        None => engine_owner(&st, &sid).await,
+    let session = match &live {
+        Some(l) => Some((l.owner_key.clone(), Some(l.media_file_id))),
+        None => engine_session(&st, &sid).await,
     };
-    // Sids travel in HLS URLs: a stop must not be ownership-blind.
-    if let Some(owner) = owner
-        && owner != a.user.id
-        && !a.perms.can(Action::Manage, &Subject::Settings)
-    {
-        tracing::warn!(
-            "Refused: user {} tried to stop session {sid} owned by user {owner}",
-            a.user.id
-        );
-        return Err(AppError::forbidden("Not your session"));
+    let admin = a
+        .viewer
+        .user()
+        .is_some_and(|u| u.perms.can(Action::Manage, &Subject::Settings));
+    // Sids travel in HLS URLs: a stop must not be ownership-blind, and an unknown owner is refused.
+    if let Some((owner, file)) = session {
+        let caller = a.viewer.owner_key();
+        if owner != caller && !admin {
+            tracing::warn!("Refused: {caller} tried to stop session {sid} owned by '{owner}'");
+            return Err(AppError::forbidden("Not your session"));
+        }
+        if let Some(file) = file {
+            a.covers(file.into())?;
+        }
     }
     if let Some(live) = &live {
         crate::presence::announce_stopped(&st, live);
@@ -187,11 +195,16 @@ pub async fn delete_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The owner of a session the host has no presence for but the engine still holds.
-async fn engine_owner(st: &AppState, sid: &str) -> Option<i32> {
+/// The owner key and file of a session the host has no presence for; `None` when the engine has none.
+async fn engine_session(st: &AppState, sid: &str) -> Option<(String, Option<u32>)> {
     if !st.engine.runtime() {
         return None;
     }
-    let snap = st.engine.get_session(sid).await.ok().flatten()?;
-    snap.owner_id?.parse().ok()
+    match st.engine.get_session(sid).await {
+        Ok(s) => s.map(|s| (s.owner_id.unwrap_or_default(), Some(s.media_file_id))),
+        Err(e) => {
+            tracing::warn!("engine session {sid} not read: {e}");
+            Some((String::new(), None))
+        }
+    }
 }

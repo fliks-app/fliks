@@ -11,6 +11,7 @@ use axum::{
 use fliks_domain::{burn_in::burns_in, track_markers};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
+use std::collections::HashMap;
 
 /// What a probe holds that a player reads; nothing else of it leaves.
 const STREAM_INFO: [&str; 6] = [
@@ -37,8 +38,7 @@ pub(super) async fn content(
         }
     }
     let mut titles = Vec::with_capacity(media.len());
-    for id in media {
-        let (kind, mut title) = header(&st.db, id).await?;
+    for (id, kind, mut title) in headers(&st.db, &media).await? {
         if wanted.is_some() {
             detail(&st.db, &v.share, id, &kind, &mut title).await?;
         }
@@ -50,10 +50,10 @@ pub(super) async fn content(
     })))
 }
 
-/// The fields of a title itself, and its kind.
-async fn header(db: &PgPool, media: i32) -> sqlx::Result<(String, Value)> {
+/// Each title of `media` in order: its id, kind and own fields.
+async fn headers(db: &PgPool, media: &[i32]) -> sqlx::Result<Vec<(i32, String, Value)>> {
     sqlx::query_as(
-        r#"SELECT m.type::text, jsonb_build_object(
+        r#"SELECT m.id, m.type::text, jsonb_build_object(
              'id', m.id, 'type', m.type, 'title', m.title, 'year', m.year, 'overview', m.overview,
              'runtime', m.runtime, 'posterUrl', image_url(m."posterUrl"),
              'fanartUrl', image_url(m."fanartUrl"), 'logoUrl', image_url(m."logoUrl"))
@@ -67,10 +67,10 @@ async fn header(db: &PgPool, media: i32) -> sqlx::Result<(String, Value)> {
                    FROM media_credits c JOIN persons p ON p.id = c."personId"
                   WHERE c."mediaId" = m.id AND c.role = 'author' AND c."editionId" IS NULL), '[]'::jsonb))
               ELSE '{}'::jsonb END
-           FROM media m WHERE m.id = $1"#,
+           FROM media m WHERE m.id = ANY($1) ORDER BY array_position($1, m.id)"#,
     )
     .bind(media)
-    .fetch_one(db)
+    .fetch_all(db)
     .await
 }
 
@@ -176,6 +176,7 @@ struct File {
 
 #[derive(sqlx::FromRow)]
 struct Subtitle {
+    file: i32,
     id: i32,
     language: String,
     forced: bool,
@@ -201,15 +202,16 @@ async fn files(db: &PgPool, share: &Share, media: i32, items: &[i32]) -> Result<
     .await?;
     let whole = share.covers_whole_media(db, media).await?;
     let styled = crate::stream::styled_enabled(db).await?;
+    let ids: Vec<i32> = rows.iter().map(|f| f.id).collect();
+    let mut subtitles = subtitles(db, &ids, media, whole, styled).await?;
     let mut out = Vec::with_capacity(rows.len());
     for f in rows {
-        let subtitles = subtitles(db, f.id, media, whole, styled).await?;
         out.push(json!({
             "id": f.id,
             "episodeId": f.episode_id,
             "quality": f.quality,
             "streamInfo": stream_info(f.info),
-            "subtitles": subtitles,
+            "subtitles": subtitles.remove(&f.id).unwrap_or_default(),
         }));
     }
     Ok(out.into())
@@ -231,43 +233,42 @@ fn stream_info(stored: Option<Value>) -> Value {
         .into()
 }
 
-/// The rows of `file`, and those with no file when the whole media is shared. A sidecar's path never
+/// By file of `files`: its rows, and those with no file when the whole media is shared. A sidecar's path never
 /// leaves: `external` says what the account player reads from it.
 async fn subtitles(
     db: &PgPool,
-    file: i32,
+    files: &[i32],
     media: i32,
     whole: bool,
     styled: bool,
-) -> sqlx::Result<Vec<Value>> {
+) -> sqlx::Result<HashMap<i32, Vec<Value>>> {
     let rows: Vec<Subtitle> = sqlx::query_as(
-        r#"SELECT s.id, s.language, s.forced, s."hearingImpaired" AS hearing_impaired, s.codec,
+        r#"SELECT f.id AS file, s.id, s.language, s.forced, s."hearingImpaired" AS hearing_impaired, s.codec,
              s."streamIndex" AS stream_index, NULLIF(s."filePath", '') AS path
-           FROM subtitle_files s
+           FROM unnest($1::int[]) f(id) CROSS JOIN subtitle_files s
            WHERE s.status::text IN ('downloaded', 'upgraded', 'synced', 'embedded')
-             AND (s."mediaFileId" = $1 OR ($3 AND s."mediaFileId" IS NULL AND s."mediaId" = $2
+             AND (s."mediaFileId" = f.id OR ($3 AND s."mediaFileId" IS NULL AND s."mediaId" = $2
                AND (s."itemId" IS NULL OR EXISTS (
-                 SELECT 1 FROM item_parts p WHERE p."mediaFileId" = $1 AND p."itemId" = s."itemId"))))
-           ORDER BY s.id"#,
+                 SELECT 1 FROM item_parts p WHERE p."mediaFileId" = f.id AND p."itemId" = s."itemId"))))
+           ORDER BY f.id, s.id"#,
     )
-    .bind(file)
+    .bind(files)
     .bind(media)
     .bind(whole)
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|s| {
-            json!({
-                "id": s.id,
-                "language": s.language,
-                "forced": s.forced,
-                "hearingImpaired": s.hearing_impaired,
-                "codec": s.codec,
-                "streamIndex": s.stream_index.filter(|_| s.path.is_none()),
-                "external": s.path.is_some(),
-                "burnIn": burns_in(s.codec.as_deref(), s.path.as_deref(), styled),
-            })
-        })
-        .collect())
+    let mut by_file: HashMap<i32, Vec<Value>> = HashMap::new();
+    for s in rows {
+        by_file.entry(s.file).or_default().push(json!({
+            "id": s.id,
+            "language": s.language,
+            "forced": s.forced,
+            "hearingImpaired": s.hearing_impaired,
+            "codec": s.codec,
+            "streamIndex": s.stream_index.filter(|_| s.path.is_none()),
+            "external": s.path.is_some(),
+            "burnIn": burns_in(s.codec.as_deref(), s.path.as_deref(), styled),
+        }));
+    }
+    Ok(by_file)
 }

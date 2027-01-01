@@ -46,6 +46,7 @@ pub struct AppState {
     pub problem_throttle: Arc<crate::auth::LoginThrottle>,
     /// Share passwords and unknown share links; its own map, apart from login.
     pub share_throttle: Arc<crate::auth::LoginThrottle>,
+    pub rooms: crate::shares::play::Rooms,
     /// OpenID Connect caches and outbound network; a test harness swaps the network.
     pub oidc: Arc<crate::auth::oidc::Oidc>,
     pub passkeys: Arc<crate::auth::passkeys::Ceremonies>,
@@ -123,6 +124,7 @@ impl AppState {
             setup_throttle: Arc::default(),
             problem_throttle: Arc::default(),
             share_throttle: Arc::default(),
+            rooms: Default::default(),
             oidc: Arc::default(),
             passkeys: Arc::default(),
             sse_tickets: Arc::default(),
