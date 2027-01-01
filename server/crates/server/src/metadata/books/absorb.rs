@@ -108,7 +108,9 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
              rq AS (UPDATE requests SET "mediaId" = $2 WHERE "mediaId" = $1),
              mi AS (UPDATE media_issues SET "mediaId" = $2 WHERE "mediaId" = $1),
              dw AS (UPDATE discovered_works SET "mediaId" = $2 WHERE "mediaId" = $1),
-             bm AS (UPDATE book_merges SET "mediaId" = $2 WHERE "mediaId" = $1)
+             bm AS (UPDATE book_merges SET "mediaId" = $2 WHERE "mediaId" = $1),
+             sh AS (UPDATE share_targets SET "mediaId" = $2
+                    WHERE "mediaId" = $1 AND ("itemId" IS NOT NULL OR "groupId" IS NOT NULL))
            SELECT 1 AS done"#,
         from,
         into
@@ -138,6 +140,15 @@ pub async fn absorb(c: &mut PgConnection, from: i32, into: i32) -> sqlx::Result<
         from,
         into
     )
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        r#"UPDATE share_targets x SET "mediaId" = $2 WHERE "mediaId" = $1 AND NOT EXISTS (
+             SELECT 1 FROM share_targets y WHERE y."shareId" = x."shareId" AND y."mediaId" = $2
+               AND y."groupId" IS NULL AND y."itemId" IS NULL)"#,
+    )
+    .bind(from)
+    .bind(into)
     .execute(&mut *c)
     .await?;
     sqlx::query!(
@@ -266,6 +277,7 @@ mod tests {
         "media_release_dates",
         "recommendation_dismissals",
         "requests",
+        "share_targets",
         "subtitle_blacklist",
         "subtitle_files",
         "user_ratings",
@@ -317,6 +329,7 @@ mod tests {
         "media_credits",
         "media_release_dates",
         "podcast_episodes",
+        "share_targets",
         "track_details",
     ];
 
@@ -403,7 +416,10 @@ mod tests {
                INSERT INTO cleanup_exclusions ("mediaId") VALUES (1), (2);
                INSERT INTO cleanup_exclusions ("mediaId", "itemId") VALUES (1, 1);
                INSERT INTO recommendation_dismissals ("userId", "mediaId") VALUES (1, 1), (2, 1);
-               INSERT INTO recommendation_dismissals ("userId", "mediaId") VALUES (1, 2);"#,
+               INSERT INTO recommendation_dismissals ("userId", "mediaId") VALUES (1, 2);
+               INSERT INTO shares (id, "ownerId", name, stamp) VALUES (1, 1, 'both', 's'), (2, 1, 'dup', 's');
+               INSERT INTO share_targets ("shareId", "mediaId", "itemId") VALUES
+                 (1, 1, NULL), (1, 2, NULL), (2, 1, NULL), (2, 1, 1);"#,
         )
         .execute(&db)
         .await
@@ -431,6 +447,13 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ratings, [(1, Some(1), 7), (1, None, 9), (2, None, 5)]);
+        let targets: Vec<(i32, i32, Option<i32>)> = sqlx::query_as(
+            r#"SELECT "shareId", "mediaId", "itemId" FROM share_targets ORDER BY 1, 3 NULLS FIRST"#,
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(targets, [(1, 2, None), (2, 2, None), (2, 2, Some(1))]);
     }
 
     #[sqlx::test(migrations = false)]

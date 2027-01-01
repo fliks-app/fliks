@@ -52,6 +52,8 @@ pub enum Subject {
     /// The acquisition queue's actions and the history's deletion.
     Queue,
     Settings,
+    /// Everyone's shares: list and delete (`shares.md` rule 18).
+    Share,
     All,
     /// `plugin:<id>:<name>`, stored whole.
     Plugin(String),
@@ -78,6 +80,7 @@ impl FromStr for Subject {
             "EmailDevice" => Self::EmailDevice,
             "Queue" => Self::Queue,
             "Settings" => Self::Settings,
+            "Share" => Self::Share,
             "all" => Self::All,
             _ if is_plugin_subject(s) => Self::Plugin(s.to_owned()),
             _ => return Err(()),
@@ -213,6 +216,9 @@ impl Permissions {
         }
         if has("queue.manage") {
             grant(Manage, S::Queue);
+        }
+        if has("shares.manage") {
+            grant(Manage, S::Share);
         }
         if has("parties.create") {
             grant(Create, S::Party);

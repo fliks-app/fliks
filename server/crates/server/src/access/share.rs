@@ -1,0 +1,502 @@
+//! The share caller (`shares.md`): `load` is the one place that decides whether a share is open.
+use crate::{
+    access::Policy,
+    auth_token::{CAST_TTL_SECS, ShareClaims, ShareScope, Signed},
+    http::{
+        AppError,
+        auth::{
+            Authed, FileBoundAuthed, RoleRow, StreamAuthed, UserRow, bearer, load_enabled,
+            load_session_user, query_token,
+        },
+    },
+    libraries::{self, Visibility, library_ids_of},
+    state::AppState,
+};
+use axum::{
+    extract::{FromRef, FromRequestParts},
+    http::{StatusCode, request::Parts},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Utc};
+use fliks_domain::acl::{Action, Permissions, Subject};
+use sqlx::PgPool;
+use std::marker::PhantomData;
+
+/// Life of a share token that is not for Cast, before the share's own expiry cuts it.
+const TOKEN_TTL_SECS: u64 = 12 * 3600;
+
+/// The member who opens a member share: `(user id, session id)`.
+pub type Member = (i32, i32);
+
+/// An open share, with the rights read at this request.
+#[derive(Debug, Clone)]
+pub struct Share {
+    pub id: i32,
+    pub name: String,
+    pub message: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub max_viewers: i32,
+    pub stamp: String,
+    pub owner: UserRow,
+    /// The owner's policy: its quality limits apply to every guest.
+    pub policy: Policy,
+    pub member: Option<Member>,
+    seen: Seen,
+}
+
+/// What `media_visible` takes for the owner's libraries and age limit, and for the member's age limit.
+#[derive(Debug, Clone)]
+struct Seen {
+    libs: Vec<i32>,
+    max_age: Option<i16>,
+    unrated: bool,
+    member_max_age: Option<i16>,
+    member_unrated: bool,
+}
+
+/// `$1` is the share, `$2..=$6` are `Seen`, `$7` is what is asked about; `m` is its media.
+const SEEN: &str = r#"media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
+    AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)"#;
+
+impl Share {
+    async fn exists(&self, db: &PgPool, from: &str, id: Option<i32>) -> sqlx::Result<bool> {
+        let s = &self.seen;
+        let q = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM {from} AND {SEEN})"
+        )))
+        .bind(self.id)
+        .bind(&s.libs)
+        .bind(s.max_age)
+        .bind(s.unrated)
+        .bind(s.member_max_age)
+        .bind(s.member_unrated);
+        match id {
+            Some(id) => q.bind(id),
+            None => q,
+        }
+        .fetch_one(db)
+        .await
+    }
+
+    /// Whether any title is left to show.
+    async fn has_titles(&self, db: &PgPool) -> sqlx::Result<bool> {
+        self.exists(
+            db,
+            r#"share_targets t JOIN media m ON m.id = t."mediaId" WHERE t."shareId" = $1"#,
+            None,
+        )
+        .await
+    }
+
+    /// The shared media still visible, in the order they were picked.
+    pub async fn media_ids(&self, db: &PgPool) -> sqlx::Result<Vec<i32>> {
+        let s = &self.seen;
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            r#"SELECT m.id FROM share_targets t JOIN media m ON m.id = t."mediaId"
+               WHERE t."shareId" = $1 AND {SEEN} GROUP BY m.id ORDER BY min(t.id)"#
+        )))
+        .bind(self.id)
+        .bind(&s.libs)
+        .bind(s.max_age)
+        .bind(s.unrated)
+        .bind(s.member_max_age)
+        .bind(s.member_unrated)
+        .fetch_all(db)
+        .await
+    }
+
+    /// The items of the visible media `media` the share covers.
+    pub async fn items_of(&self, db: &PgPool, media: i32) -> sqlx::Result<Vec<i32>> {
+        sqlx::query_scalar(
+            r#"SELECT id FROM items WHERE "mediaId" = $2 AND share_covers($1, id) ORDER BY id"#,
+        )
+        .bind(self.id)
+        .bind(media)
+        .fetch_all(db)
+        .await
+    }
+
+    pub async fn covers_item(&self, db: &PgPool, item: i32) -> sqlx::Result<bool> {
+        self.exists(
+            db,
+            r#"items i JOIN media m ON m.id = i."mediaId" WHERE i.id = $7 AND share_covers($1, i.id)"#,
+            Some(item),
+        )
+        .await
+    }
+
+    /// A file is covered through the items that hold it as a part, never through its media.
+    pub async fn covers_file(&self, db: &PgPool, file: i32) -> sqlx::Result<bool> {
+        self.exists(
+            db,
+            r#"item_parts p JOIN items i ON i.id = p."itemId" JOIN media m ON m.id = i."mediaId"
+               WHERE p."mediaFileId" = $7 AND share_covers($1, i.id)"#,
+            Some(file),
+        )
+        .await
+    }
+
+    /// Whether a target covers the whole of `media`, as a subtitle with no file needs.
+    pub async fn covers_whole_media(&self, db: &PgPool, media: i32) -> sqlx::Result<bool> {
+        self.exists(
+            db,
+            r#"share_targets t JOIN media m ON m.id = t."mediaId"
+               WHERE t."shareId" = $1 AND t."mediaId" = $7 AND t."groupId" IS NULL AND t."itemId" IS NULL"#,
+            Some(media),
+        )
+        .await
+    }
+
+    /// A share token of this share for `guest`, bound to a file when `bound` names one.
+    pub fn token(
+        &self,
+        st: &AppState,
+        guest: &str,
+        bound: Option<(u32, ShareScope)>,
+    ) -> Result<Signed, AppError> {
+        let ttl = match bound {
+            Some((_, ShareScope::Cast)) => CAST_TTL_SECS,
+            _ => TOKEN_TTL_SECS,
+        };
+        let mut exp = Utc::now().timestamp() + ttl as i64;
+        if let Some(end) = self.expires_at {
+            exp = exp.min(end.timestamp());
+        }
+        let token = st.jwt.sign_share(&ShareClaims {
+            share: self.id,
+            stamp: self.stamp.clone(),
+            guest: guest.to_owned(),
+            member: self.member.map(|m| m.0),
+            sid: self.member.map(|m| m.1),
+            mf: bound.map(|b| b.0),
+            scope: bound.map(|b| b.1),
+            exp,
+        })?;
+        Ok(Signed { token, exp })
+    }
+}
+
+/// A new visitor of a share.
+pub fn new_guest() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("os rng");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    owner_id: i32,
+    name: String,
+    message: Option<String>,
+    link: bool,
+    expires_at: Option<DateTime<Utc>>,
+    max_viewers: i32,
+}
+
+fn policy_of(user: &UserRow, role: Option<&RoleRow>) -> Policy {
+    Policy::resolve(&user.limits, role.map(|r| &r.limits), user.unlimited(role))
+}
+
+/// The share `id` as `stamp` and `member` may use it now, else `None` (`shares.md` rules 8-9). Rights are
+/// never copied: the owner, the member and the share are read again at every call.
+pub async fn load(
+    db: &PgPool,
+    id: i32,
+    stamp: &str,
+    member: Option<Member>,
+) -> sqlx::Result<Option<Share>> {
+    let Some(row) = sqlx::query_as::<_, Row>(
+        r#"SELECT "ownerId" AS owner_id, name, message, token IS NOT NULL AS link,
+                  "expiresAt" AS expires_at, "maxViewers" AS max_viewers
+           FROM shares
+           WHERE id = $1 AND stamp = $2 AND ("expiresAt" IS NULL OR "expiresAt" > now())
+             AND ($3::int IS NULL) = (token IS NOT NULL)
+             AND ($3::int IS NULL OR EXISTS (
+                   SELECT 1 FROM share_members s WHERE s."shareId" = shares.id AND s."userId" = $3))"#,
+    )
+    .bind(id)
+    .bind(stamp)
+    .bind(member.map(|m| m.0))
+    .fetch_optional(db)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let Some((owner, role)) = load_enabled(db, row.owner_id).await? else {
+        return Ok(None);
+    };
+    let perms = Permissions::from(
+        role.as_ref().map_or(&[][..], |r| &r.permissions),
+        owner.is_admin,
+    );
+    let policy = policy_of(&owner, role.as_ref());
+    let allowed = if row.link {
+        policy.share_public()
+    } else {
+        policy.share_members()
+    };
+    if !allowed || !perms.can(Action::Read, &Subject::Media) {
+        return Ok(None);
+    }
+    let (mut member_max_age, mut member_unrated) = (None, true);
+    if let Some((user, sid)) = member {
+        let Some((user, member_role)) = load_session_user(db, user, sid, None).await? else {
+            return Ok(None);
+        };
+        if user.share_disabled || owner.share_disabled {
+            return Ok(None);
+        }
+        let limits = policy_of(&user, member_role.as_ref());
+        (member_max_age, member_unrated) = (limits.max_age(), limits.unrated_visible());
+    }
+    let libs = library_ids_of(db, owner.id, owner.unlimited(role.as_ref())).await?;
+    let vis = Visibility::under(libs, &policy);
+    let share = Share {
+        id,
+        name: row.name,
+        message: row.message,
+        expires_at: row.expires_at,
+        max_viewers: row.max_viewers,
+        stamp: stamp.to_owned(),
+        owner,
+        policy,
+        member,
+        seen: Seen {
+            libs: vis.libs,
+            max_age: vis.max_age,
+            unrated: vis.unrated,
+            member_max_age,
+            member_unrated,
+        },
+    };
+    Ok(share.has_titles(db).await?.then_some(share))
+}
+
+/// A request made with a share token.
+#[derive(Debug, Clone)]
+pub struct ShareViewer {
+    pub share: Share,
+    pub guest: String,
+    /// The one media file the token opens; `None` opens every covered file.
+    pub bound_file: Option<u32>,
+}
+
+impl ShareViewer {
+    /// The playback owner of this visitor (`shares.md` rule 33).
+    pub fn owner_key(&self) -> String {
+        format!("share-{}-{}", self.share.id, self.guest)
+    }
+}
+
+/// The visitor of verified share claims, or `None` once their share is closed to them.
+pub async fn viewer(db: &PgPool, c: ShareClaims) -> sqlx::Result<Option<ShareViewer>> {
+    let member = match (c.member, c.sid) {
+        (Some(user), Some(sid)) => Some((user, sid)),
+        (None, None) => None,
+        _ => return Ok(None),
+    };
+    Ok(load(db, c.share, &c.stamp, member)
+        .await?
+        .map(|share| ShareViewer {
+            share,
+            guest: c.guest,
+            bound_file: c.mf,
+        }))
+}
+
+/// Who plays or reads: an account, or a visitor of a share. A share is never asked for a `Visibility`.
+#[derive(Debug, Clone)]
+pub enum Viewer {
+    User(Box<Authed>),
+    Share(Box<ShareViewer>),
+}
+
+impl Viewer {
+    /// The account, for what only an account has: resume, history, saved version, account session.
+    pub fn user(&self) -> Option<&Authed> {
+        match self {
+            Self::User(a) => Some(a),
+            Self::Share(_) => None,
+        }
+    }
+
+    pub fn share(&self) -> Option<&ShareViewer> {
+        match self {
+            Self::User(_) => None,
+            Self::Share(s) => Some(s),
+        }
+    }
+
+    /// The limits in force: the account's, or the share owner's.
+    pub fn policy(&self) -> Policy {
+        match self {
+            Self::User(a) => a.policy(),
+            Self::Share(s) => s.share.policy.clone(),
+        }
+    }
+
+    /// The playback owner the engine limits and revokes by.
+    pub fn owner_key(&self) -> String {
+        match self {
+            Self::User(a) => a.user.id.to_string(),
+            Self::Share(s) => s.owner_key(),
+        }
+    }
+
+    /// 404 unless the viewer may play or read `item`.
+    pub async fn check_item(&self, db: &PgPool, item: i32) -> Result<(), AppError> {
+        let ok = match self {
+            Self::User(a) => {
+                let vis = libraries::visibility(db, a.as_ref()).await?;
+                libraries::acl::items_open(db, &[item], &vis).await?
+            }
+            Self::Share(s) => s.share.covers_item(db, item).await?,
+        };
+        ok.then_some(())
+            .ok_or_else(|| AppError::not_found(format!("Item #{item} not found")))
+    }
+
+    /// 404 unless the viewer may play or read the media file `file`.
+    pub async fn check_file(&self, db: &PgPool, file: i32) -> Result<(), AppError> {
+        match self {
+            Self::User(a) => {
+                let vis = libraries::visibility(db, a.as_ref()).await?;
+                libraries::assert_file_accessible(db, file, &vis).await
+            }
+            Self::Share(s) => s
+                .share
+                .covers_file(db, file)
+                .await?
+                .then_some(())
+                .ok_or_else(|| AppError::not_found(format!("MediaFile #{file} not found"))),
+        }
+    }
+}
+
+/// An account extractor that a share may stand in for.
+pub trait AccountAuth {
+    /// Whether the route checks the file of a file-bound credential.
+    const CHECKS_BOUND_FILE: bool = false;
+    fn account(self) -> (Authed, Option<u32>);
+}
+
+impl AccountAuth for Authed {
+    fn account(self) -> (Authed, Option<u32>) {
+        (self, None)
+    }
+}
+
+impl AccountAuth for StreamAuthed {
+    fn account(self) -> (Authed, Option<u32>) {
+        (self.0, None)
+    }
+}
+
+impl AccountAuth for FileBoundAuthed {
+    const CHECKS_BOUND_FILE: bool = true;
+    fn account(self) -> (Authed, Option<u32>) {
+        (self.auth, self.bound_file)
+    }
+}
+
+/// The account `U` takes, or a share token, which then decides alone (`shares.md` rules 12-14).
+#[derive(Debug, Clone)]
+pub struct OrShare<U> {
+    pub viewer: Viewer,
+    /// The one media file the credential opens; the route compares it with what the request touches.
+    pub bound_file: Option<u32>,
+    account: PhantomData<fn() -> U>,
+}
+
+impl<U> OrShare<U> {
+    /// 401 when the credential is bound to another file than the one the request touches.
+    pub fn covers(&self, file: i64) -> Result<(), AppError> {
+        match self.bound_file {
+            Some(b) if i64::from(b) != file => Err(unauthorized()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A share token, not bound to a file: the routes of `/api/share` that mint or list.
+#[derive(Debug, Clone)]
+pub struct ShareAuthed(pub Box<ShareViewer>);
+
+fn unauthorized() -> AppError {
+    AppError::bare(StatusCode::UNAUTHORIZED)
+}
+
+/// Whether a token is meant as a share token, read before any check so a bad one never falls back.
+fn is_share(token: &str) -> bool {
+    token
+        .split('.')
+        .nth(1)
+        .and_then(|p| URL_SAFE_NO_PAD.decode(p).ok())
+        .and_then(|p| serde_json::from_slice::<serde_json::Value>(&p).ok())
+        .is_some_and(|v| v.get("share").is_some())
+}
+
+/// `None` when the request carries no share token; a share token in a cookie is never read.
+async fn share_viewer(parts: &Parts, st: &AppState) -> Result<Option<ShareViewer>, AppError> {
+    let (token, in_query) = match bearer(&parts.headers).filter(|t| is_share(t)) {
+        Some(t) => (t.to_owned(), false),
+        None => match query_token(parts).filter(|t| is_share(t)) {
+            Some(t) => (t, true),
+            None => return Ok(None),
+        },
+    };
+    let claims = st
+        .jwt
+        .verify_share(&token)
+        .filter(|c| !in_query || c.mf.is_some())
+        .ok_or_else(unauthorized)?;
+    viewer(&st.db, claims)
+        .await?
+        .map(Some)
+        .ok_or_else(unauthorized)
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ShareAuthed
+where
+    AppState: FromRef<S>,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        share_viewer(parts, &AppState::from_ref(state))
+            .await?
+            .filter(|v| v.bound_file.is_none())
+            .map(|v| Self(Box::new(v)))
+            .ok_or_else(unauthorized)
+    }
+}
+
+impl<S, U> FromRequestParts<S> for OrShare<U>
+where
+    S: Send + Sync,
+    AppState: FromRef<S>,
+    U: AccountAuth + FromRequestParts<S, Rejection = AppError>,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        let (viewer, bound_file) = match share_viewer(parts, &AppState::from_ref(state)).await? {
+            Some(v) => {
+                if v.bound_file.is_some() && !U::CHECKS_BOUND_FILE {
+                    return Err(unauthorized());
+                }
+                let bound = v.bound_file;
+                (Viewer::Share(Box::new(v)), bound)
+            }
+            None => {
+                let (a, bound) = U::from_request_parts(parts, state).await?.account();
+                (Viewer::User(Box::new(a)), bound)
+            }
+        };
+        Ok(Self {
+            viewer,
+            bound_file,
+            account: PhantomData,
+        })
+    }
+}

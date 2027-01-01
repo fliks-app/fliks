@@ -3,6 +3,7 @@ use super::{
     net, oidc,
 };
 use crate::{
+    access::Policy,
     auth_token::Signed,
     events::SseEvent,
     http::{
@@ -93,6 +94,8 @@ pub(crate) struct SafeUser {
     permissions: Vec<String>,
     library_ids: Vec<i32>,
     features: Vec<&'static str>,
+    can_share_members: bool,
+    can_share_public: bool,
 }
 
 async fn safe_user(
@@ -108,7 +111,11 @@ async fn safe_user(
             .unwrap_or_default()
     };
     user.avatar = st.image_keys.ring().await.wrap_opt(user.avatar.as_deref());
+    let unlimited = user.unlimited(role.as_ref());
+    let policy = Policy::resolve(&user.limits, role.as_ref().map(|r| &r.limits), unlimited);
     SafeUser {
+        can_share_members: policy.share_members(),
+        can_share_public: policy.share_public(),
         role: role
             .map(|r| r.name)
             .or_else(|| user.is_admin.then(|| "Admin".to_owned())),

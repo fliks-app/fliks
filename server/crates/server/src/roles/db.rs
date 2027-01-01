@@ -76,6 +76,8 @@ struct RoleRow {
     download_rate_kbps: Option<i32>,
     unrated_visible: bool,
     downloads_allowed: bool,
+    share_members: bool,
+    share_public: bool,
 }
 
 /// Roles (all, or one) with their default libraries, library id ascending (`roles.md` rule 3).
@@ -94,7 +96,9 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
                   "downloadPeriodDays" AS download_period_days,
                   "downloadRateKbps" AS download_rate_kbps,
                   "unratedVisible" AS unrated_visible,
-                  "downloadsAllowed" AS downloads_allowed
+                  "downloadsAllowed" AS downloads_allowed,
+                  "shareMembers" AS share_members,
+                  "sharePublic" AS share_public
            FROM roles WHERE $1::int4 IS NULL OR id = $1 ORDER BY name ASC"#,
         id
     )
@@ -160,6 +164,8 @@ async fn load(pool: &PgPool, id: Option<i32>) -> sqlx::Result<Vec<Role>> {
                     download_rate_kbps: r.download_rate_kbps,
                     unrated_visible: Some(r.unrated_visible),
                     downloads_allowed: Some(r.downloads_allowed),
+                    share_members: Some(r.share_members),
+                    share_public: Some(r.share_public),
                 },
                 default_library_ids: default_libraries.iter().map(|l| l.id).collect(),
                 default_libraries,
