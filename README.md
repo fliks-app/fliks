@@ -21,7 +21,7 @@ converts the video on the fly when that screen can't handle the original
 file.
 
 Self-hosted: the server runs on your machine, there is no account to
-create, no subscription, and nothing leaves the house.
+create, no subscription, and your library stays at home.
 
 - **Server**: Docker, a Windows tray app or a macOS menu-bar app
 - **Clients**: web, iOS, Android, Android TV, Apple TV, Samsung, LG, desktop, Chromecast

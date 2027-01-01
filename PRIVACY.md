@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 20 November 2026_
+_Last updated: 1 January 2027_
 
 Fliks is an open-source self-hosted media server. This document
 describes which data is collected, by whom, and how it is used in the
@@ -13,8 +13,9 @@ Apple TV) and the Fliks Chromecast receiver.
   receiving your data. Every user hosts their own Fliks instance on
   their own hardware. The one exception is the optional push relay,
   disabled by default, described in [Push notifications](#push-notifications).
-- The mobile / web app talks **only to your Fliks server** (and, for
-  notifications you turn on, to the push services of your platform). It does
+- The mobile / web app talks **to your Fliks server**, and to the few
+  services listed in [Third-party services](#third-party-services) for
+  casting, notifications, trailers, voice chat and app updates. It does
   not communicate with any third party for analytics, advertising,
   tracking, or profiling purposes.
 - The only data Fliks ever processes is the data you record yourself
@@ -94,8 +95,12 @@ third-party services bundled into the software:
 
 | Service | Purpose | Data involved |
 |---|---|---|
-| **Google Cast SDK** (web, Android, iOS — absent from the Apple TV app) | Streaming to Chromecast | Reference of the media to play, duration, position. No user data |
-| **Apple Push Notification service, Firebase Cloud Messaging** (iPhone, iPad, Android; only when you turn notifications on and your administrator enabled the Fliks Relay) | Delivering mobile notifications | The encrypted notification and the device's push token. See [Push notifications](#push-notifications) |
+| **Google Cast SDK** (web, Android, iOS — absent from the Apple TV app and the F-Droid build) | Streaming to Chromecast. In a Chromium browser, Google's Cast script loads when the web app starts | Reference of the media to play, duration, position. No user data. Loading the script gives Google your IP address and browser |
+| **YouTube** (only when you play a trailer) | Playing the trailer, in the app or in YouTube | Your IP address, your device or browser, and the trailer played — collected by Google under its own privacy policy. YouTube may set cookies |
+| **STUN server** (only when you join voice chat in a watch party; Google's by default, your administrator can set another) | Connecting the participants' devices to each other | Your IP address. The other participants' devices also see it, as the voice goes directly between you, or through the relay your administrator set |
+| **GitHub** (desktop app, and the Android app downloaded from GitHub; absent from the store and F-Droid builds) | Checking for a new version of the app and downloading it | Your IP address |
+| **The Movie Database** (only with a Fliks server older than 7.2.0) | Showing artwork your server does not have yet | Your IP address and the image requested |
+| **Apple Push Notification service, Firebase Cloud Messaging** (iPhone, iPad, Android, absent from the F-Droid build; only when you turn notifications on and your administrator enabled the Fliks Relay) | Delivering mobile notifications | The encrypted notification and the device's push token. See [Push notifications](#push-notifications) |
 | **Google Play crash reports (Android)** | Diagnosing app crashes | Stack trace, Android version, device model — collected by Google if you opted in when installing from the Play Store. Disable from Android settings |
 
 The application **does not use** Google Analytics, Firebase Analytics,
@@ -219,19 +224,31 @@ categories each user muted. It deletes them when the session ends.
 - **Storage**: to cache video segments currently being played and
   files downloaded for offline viewing (if you opt in).
 - **Network access**: to talk to your Fliks server.
-- **Local network discovery** (mDNS / Bonjour): to detect Cast
-  devices nearby.
+- **Local network** (Android 17 and above): to reach a Fliks server on
+  your network and detect Cast devices nearby.
 - **Notifications**: to notify you of completed downloads and of the
   notifications described in [Push notifications](#push-notifications)
   (optional, can be denied).
+- **Microphone**: for voice chat in watch parties, asked when you join
+  it (optional, can be denied). Your voice goes to the other people in
+  the party and is not recorded.
+- **Bluetooth**: to find and set up a Fliks device nearby, from its
+  setup screen only.
+- **Location** (Android 11 and below): Android requires it there to scan
+  for Bluetooth devices. Your position is never read.
+- **Installing apps** (Android app downloaded from GitHub only): to
+  install its own updates.
+- **TV programme data** (Android TV): to show your Fliks rows on the TV
+  home screen.
 
 The application **does not request** access to your contacts, SMS,
-camera, microphone, location, or calendar.
+camera, or calendar.
 
 ## Cookies / advertising trackers
 
-None. The web app sets no third-party cookies. No advertising pixels,
-no behavioural trackers, no ads.
+None of our own. The app sets no third-party cookies, except those of the
+YouTube player while you watch a trailer. Fliks itself has no advertising
+pixels, no behavioural trackers and no ads.
 
 ## Your rights
 
