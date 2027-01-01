@@ -1,5 +1,7 @@
 Fliks turns a folder of video files into a streaming service for the household: covers, descriptions, seasons and episodes, one profile per person and resume points that follow you from screen to screen.
 
-This app is the client: it needs a Fliks server running on your own machine (Docker, Windows or macOS). There is no account to create and nothing leaves your network.
+This app is the client: it needs a Fliks server running on your own machine (Docker, Windows or macOS). There is no account to create with us and no tracking.
+
+The app talks to your server, except for two features you start yourself. Playing a trailer opens a YouTube player, which contacts YouTube and Google. Voice chat in a watch party connects you directly to the other people, and uses a Google server to set up the call unless your administrator chose another one. Your server fetches titles and artwork from online sources such as TMDB and MusicBrainz.
 
 The F-Droid build has no Google services: Chromecast and push notifications are not available there.
