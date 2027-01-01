@@ -163,6 +163,26 @@ describe('MediaDetailReleasePickerService', () => {
     expect(toast.error).toHaveBeenCalledWith('media_detail.grab_best_none');
   });
 
+  it.each([
+    ['when the providers are ready again', 3 * 3_600_000, 'media_detail.grab_best_unavailable'],
+    ['to retry shortly when that is under a minute', 30_000, 'media_detail.grab_best_busy'],
+    ['to retry shortly when they gave no instant', null, 'media_detail.grab_best_busy'],
+  ])('tells %s', async (_, inMs, key) => {
+    await install(ROUTES);
+    const promise = service.grabBest(target({ kind: 'series', level: 'item', itemId: 12 }));
+    grabBestEvents.next({
+      type: 'acquisition.grab-best',
+      payload: {
+        outcome: 'busy',
+        detail: inMs === null ? '' : new Date(Date.now() + inMs).toISOString(),
+        scope: { mediaId: 7, family: 'video', groupId: null, itemId: 12 },
+      },
+    });
+    http.expectOne('/api/media/7/grab-best').flush({ mediaId: 7 }, { status: 202, statusText: 'Accepted' });
+    await expect(promise).rejects.toThrow('grab-best: busy');
+    expect(toast.error).toHaveBeenCalledWith(key);
+  });
+
   it('builds the proxied item search URL of a series and of a comic', async () => {
     await install(ROUTES);
     const episode = service.search('fliks.acme', target({ kind: 'series', level: 'item', itemId: 12 }));

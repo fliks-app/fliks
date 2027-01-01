@@ -1537,6 +1537,7 @@
     "grab_best_none": "No se encontró ninguna release que valga la pena",
     "grab_best_skipped": "Nada que descargar: ya se está descargando, ya está satisfecho o ningún proveedor lo ofrece",
     "grab_best_busy": "Los proveedores están ocupados, inténtalo de nuevo en un momento",
+    "grab_best_unavailable": "Proveedores no disponibles, inténtalo de nuevo {{when}}",
     "grab_best_error": "La comprobación falló, inténtalo de nuevo en un momento",
     "grab_best_timeout": "Un proveedor no respondió a tiempo; puede que la release ya se esté descargando",
     "grab_best_kept": "Se obtuvo la release; la descarga anterior no se canceló",

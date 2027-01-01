@@ -317,6 +317,7 @@ pub struct QualityRung {
 pub struct GrabBest {
     pub scope: Value,
     pub outcome: String,
+    /// For `busy`, the instant the providers are ready again when they told it.
     pub detail: String,
 }
 
