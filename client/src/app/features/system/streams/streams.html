@@ -229,26 +229,29 @@
 
         @if (!s.download) {
           <div class="flex items-center justify-center gap-3 pb-3">
-            <button
-              class="btn btn-ghost btn-sm btn-square"
-              (click)="togglePause(s)"
-              [title]="
-                (isPaused(s.sessionId) ? 'system.stream_resume' : 'system.stream_pause') | translate
-              "
-            >
-              @if (isPaused(s.sessionId)) {
-                <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
-              } @else {
-                <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
-              }
-            </button>
-            <button
-              class="btn btn-ghost btn-sm btn-square"
-              (click)="openMessage(s)"
-              [title]="'system.stream_message_btn' | translate"
-            >
-              <svg [lucideIcon]="icons.MessageSquare" class="h-4 w-4"></svg>
-            </button>
+            <!-- A share guest has no account to send these to. -->
+            @if (s.userId !== null) {
+              <button
+                class="btn btn-ghost btn-sm btn-square"
+                (click)="togglePause(s)"
+                [title]="
+                  (isPaused(s.sessionId) ? 'system.stream_resume' : 'system.stream_pause') | translate
+                "
+              >
+                @if (isPaused(s.sessionId)) {
+                  <svg [lucideIcon]="icons.Play" class="h-4 w-4"></svg>
+                } @else {
+                  <svg [lucideIcon]="icons.Pause" class="h-4 w-4"></svg>
+                }
+              </button>
+              <button
+                class="btn btn-ghost btn-sm btn-square"
+                (click)="openMessage(s)"
+                [title]="'system.stream_message_btn' | translate"
+              >
+                <svg [lucideIcon]="icons.MessageSquare" class="h-4 w-4"></svg>
+              </button>
+            }
             <button
               class="btn btn-ghost btn-sm btn-square"
               (click)="confirmStop(s)"

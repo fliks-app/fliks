@@ -672,7 +672,13 @@ export class MediaCardComponent {
     const mediaId = this.media()?.id ?? this.playlistMediaId();
     if (mediaId == null) return null;
     const name = [this.title(), this.subtitle()].filter(Boolean).join(' · ');
-    return titleShare(mediaId, name, { episodeId: this.playlistEpisodeId() ?? undefined, type: this.media()?.type });
+    const episodeId = this.playlistEpisodeId() ?? undefined;
+    // A card with ids only still says its kind: by its badge or where it leads.
+    const type = (this.media()?.type ?? this.kind() ?? this.mediaTypeBadge() ?? kindFromSegment((this.titleLink() ?? this.link())?.[0].slice(1))) as
+      | MediaType
+      | undefined;
+    const nothingToPlay = (episodeId != null || type === 'movie') && this._acquisition()?.hasFile === false;
+    return titleShare(mediaId, name, { episodeId, type, nothingToPlay });
   }
 
   /** What a list or the queue takes from this card: its episode, else its title. */

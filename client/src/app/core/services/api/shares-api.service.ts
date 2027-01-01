@@ -1,8 +1,9 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { MediaType } from '../../enums/media-type.enum';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
+import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 
 /** A whole title, one of its seasons (`groupId`) or one episode, track, edition or issue (`itemId`). */
 export interface ShareTarget {
@@ -91,8 +92,9 @@ export class SharesApiService {
     );
   }
 
+  /** The dialog reports its refusals itself. */
   create(body: ShareBody) {
-    return firstValueFrom(this.http.post<Share>('/api/shares', body));
+    return firstValueFrom(this.http.post<Share>('/api/shares', body, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
   }
 
   update(id: number, changes: ShareChanges) {

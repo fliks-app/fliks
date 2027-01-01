@@ -1,8 +1,13 @@
-import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
+import { extractMessage } from '../../../core/interceptors/error.interceptor';
+import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
+import { LinkShareService } from '../../../core/services/link-share.service';
 import { SocialApiService } from '../../../core/services/api/social-api.service';
 import {
   Share,
@@ -26,6 +31,10 @@ type Expiry = number | 'never' | 'keep';
 
 const DAYS = [1, 7, 30, 90];
 const DAY_MS = 86_400_000;
+/** The server's limits. */
+const MAX_TARGETS = 200;
+const MAX_MEMBERS = 50;
+const MAX_VIEWERS = 20;
 
 /** The share dialog, mounted once at the root and opened through {@link ShareService}. */
 @Component({
@@ -36,6 +45,8 @@ const DAY_MS = 86_400_000;
     ModalFooterComponent,
     FormsModule,
     TranslatePipe,
+    TranslatePluralPipe,
+    NgTemplateOutlet,
     LucideDynamicIcon,
     TvRowDirective,
     TvSelectDirective,
@@ -45,7 +56,10 @@ const DAY_MS = 86_400_000;
 })
 export class ShareModalComponent {
   protected readonly icons = icons;
-  protected readonly canCopy = !!navigator.clipboard;
+  protected readonly maxTargets = MAX_TARGETS;
+  protected readonly maxMembers = MAX_MEMBERS;
+  protected readonly maxViewers = MAX_VIEWERS;
+  protected readonly links = inject(LinkShareService);
 
   private readonly social = inject(SocialApiService);
   private readonly api = inject(SharesApiService);
@@ -54,6 +68,7 @@ export class ShareModalComponent {
   private readonly translate = inject(TranslateService);
 
   private readonly dialogEl = viewChild<string, ElementRef<HTMLDialogElement>>('dialog', { read: ElementRef });
+  private readonly linkField = viewChild<ElementRef<HTMLInputElement>>('link');
 
   readonly request = signal<ShareRequest | null>(null);
   readonly tabs = signal<ShareTabs>({ member: null, link: false });
@@ -66,7 +81,8 @@ export class ShareModalComponent {
   readonly password = signal('');
   readonly removePassword = signal(false);
   readonly days = signal<Expiry>('never');
-  readonly viewers = signal(2);
+  /** Null while the field is empty. */
+  readonly viewers = signal<number | null>(2);
   /** Items picked among the request's `choices`. */
   readonly picked = signal<ReadonlySet<number>>(new Set());
   readonly created = signal<Share | null>(null);
@@ -98,8 +114,13 @@ export class ShareModalComponent {
     return !!this.options()?.linkPasswordRequired && !this.password() && !kept;
   });
   readonly ready = computed(() => {
-    if (this.busy() || (!this.editing() && !this.targets().length)) return false;
-    if (this.tab() === 'member') return this.members().length > 0;
+    const count = this.targets().length;
+    if (this.busy() || (!this.editing() && (!count || count > MAX_TARGETS))) return false;
+    const viewers = this.viewers() ?? 0;
+    if (!Number.isInteger(viewers) || viewers < 1 || viewers > MAX_VIEWERS) return false;
+    if (this.tab() === 'member') return this.members().length > 0 && this.members().length <= MAX_MEMBERS;
+    // The link rules come from the server.
+    if (!this.options()) return false;
     const length = this.password().length;
     return !this.passwordMissing() && (length === 0 || length >= 8);
   });
@@ -113,6 +134,8 @@ export class ShareModalComponent {
         void this.open(request.share);
       });
     });
+    // The button that made the link is gone: focus would be lost.
+    afterRenderEffect(() => this.linkField()?.nativeElement.focus());
   }
 
   async open(request: ShareRequest): Promise<void> {
@@ -138,7 +161,6 @@ export class ShareModalComponent {
     // Members are proposed before anything is typed.
     if (tabs.member) void this.onQuery('');
     if (tabs.link) {
-      // The link rules of the server; on failure it still checks them at submit.
       this.options.set(await this.api.list().then((r) => r.options, () => null));
     }
   }
@@ -174,18 +196,25 @@ export class ShareModalComponent {
       this.members.update((list) => (this.isMember(user) ? list.filter((m) => m.id !== user.id) : [...list, user]));
       return;
     }
-    const target = this.request()?.recommend;
-    if (!target || this.busy()) return;
+    if (this.busy()) return;
     this.busy.set(true);
     try {
-      await this.social.recommend({ recipientId: user.id, ...target, message: this.message().trim() || undefined });
-      this.toast.success(this.translate.instant('share.sent_toast', { username: user.username }));
-      this.close();
+      await this.recommend([user]);
     } catch {
       // The global interceptor shows the error.
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private async recommend(users: ShareUser[]): Promise<void> {
+    const target = this.request()!.recommend!;
+    const message = this.message().trim() || undefined;
+    for (const user of users) {
+      await this.social.recommend({ recipientId: user.id, ...target, message });
+      this.toast.success(this.translate.instant('share.sent_toast', { username: user.username }));
+    }
+    this.close();
   }
 
   async submit(): Promise<void> {
@@ -201,17 +230,20 @@ export class ShareModalComponent {
     this.busy.set(true);
     try {
       if (share) {
+        const had = share.members.map((m) => m.id);
+        const membersChanged = memberIds.length !== had.length || memberIds.some((id) => !had.includes(id));
+        // Only what changed: the server checks each field it is sent.
         await this.api.update(share.id, {
-          message: message || null,
-          maxViewers: this.viewers(),
+          ...(message !== (share.message ?? '') && { message: message || null }),
+          ...(this.viewers() !== share.maxViewers && { maxViewers: this.viewers()! }),
           ...(expiresAt !== undefined && { expiresAt }),
-          ...(link ? (password ? { password } : this.removePassword() && { password: null }) : { memberIds }),
+          ...(link ? (password ? { password } : this.removePassword() && { password: null }) : membersChanged && { memberIds }),
         });
       } else {
         const body: ShareBody = {
           kind: link ? 'link' : 'members',
           targets: this.targets(),
-          maxViewers: this.viewers(),
+          maxViewers: this.viewers()!,
           ...(message && { message }),
           ...(expiresAt && { expiresAt }),
           ...(link ? password && { password } : { memberIds }),
@@ -224,15 +256,26 @@ export class ShareModalComponent {
         this.toast.success(this.translate.instant(share ? 'common.saved' : 'share.shared_toast'));
         this.close();
       }
-    } catch {
-      // The global interceptor shows the error.
+    } catch (e) {
+      // An edit's error is toasted by the global interceptor.
+      if (!share) await this.refused(e as HttpErrorResponse);
     } finally {
       this.busy.set(false);
     }
   }
 
-  async copy(url: string): Promise<void> {
-    await navigator.clipboard.writeText(url);
-    this.toast.success(this.translate.instant('share.copied'));
+  /** A title with nothing to play is recommended instead; listed items that cannot be shared are unticked. */
+  private async refused(error: HttpErrorResponse): Promise<void> {
+    const body = error.error as { code?: string; message?: string; targets?: ShareTarget[] } | null;
+    if ((body?.code ?? body?.message) === 'share_nothing_to_play') {
+      if (this.tab() === 'member' && this.request()?.recommend) {
+        // The global interceptor shows a recommendation's error.
+        await this.recommend(this.members()).catch(() => undefined);
+        return;
+      }
+      const ids = new Set(body?.targets?.map((t) => t.itemId));
+      this.picked.update((picked) => new Set([...picked].filter((id) => !ids.has(id))));
+    }
+    this.toast.error(extractMessage(error, this.translate));
   }
 }

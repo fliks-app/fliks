@@ -45,7 +45,7 @@
                 }
               </p>
               <p class="flex flex-wrap gap-x-3 text-sm text-base-content/60">
-                <span>{{ s.expiresAt ? ('share.expires_on' | translate: { date: (s.expiresAt | date: 'mediumDate') }) : ('share.never_expires' | translate) }}</span>
+                <span>{{ s.expiresAt ? ((s.state === 'expired' ? 'share.expired_on' : 'share.expires_on') | translate: { date: (s.expiresAt | date: 'mediumDate') }) : ('share.never_expires' | translate) }}</span>
                 <span>{{ 'share.opens' | translate: { n: s.opens } }}</span>
                 @if (s.lastOpenedAt) {
                   <span>{{ 'share.last_opened' | translate: { date: (s.lastOpenedAt | date: 'short') } }}</span>
@@ -54,16 +54,17 @@
             </div>
             <span class="badge" [class]="badges[s.state]">{{ 'share.state_' + s.state | translate }}</span>
             <div class="flex items-center gap-1">
-              @if (canCopy && s.url) {
-                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="copy" [attr.data-tip]="'share.copy' | translate" [attr.aria-label]="'share.copy' | translate" (click)="copy(s.url)">
-                  <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+              @if (links.available() && s.url) {
+                @let label = (links.hasSheet() ? 'share.menu_item' : 'share.copy') | translate;
+                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="copy" [attr.data-tip]="label" [attr.aria-label]="label" (click)="links.send(s.url, s.name)">
+                  <svg [lucideIcon]="links.hasSheet() ? icons.Share2 : icons.Copy" class="h-4 w-4"></svg>
                 </button>
               }
               @if (!all()) {
                 <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="edit" [attr.data-tip]="'common.edit' | translate" [attr.aria-label]="'common.edit' | translate" (click)="edit(s)">
                   <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
                 </button>
-                @if (s.kind === 'link') {
+                @if (s.kind === 'link' && s.state !== 'expired') {
                   <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="renew" [attr.data-tip]="'share.renew' | translate" [attr.aria-label]="'share.renew' | translate" (click)="renew(s)">
                     <svg [lucideIcon]="icons.RotateCw" class="h-4 w-4"></svg>
                   </button>
@@ -79,6 +80,10 @@
     } @else {
       <app-empty-state icon="share-2" [title]="'share.none' | translate" />
     }
+  } @else if (failed()) {
+    <app-empty-state icon="share-2" [title]="'share.load_failed' | translate">
+      <button type="button" class="btn btn-sm" (click)="load(all())">{{ 'common.retry' | translate }}</button>
+    </app-empty-state>
   } @else {
     <span class="loading loading-spinner self-center"></span>
   }
