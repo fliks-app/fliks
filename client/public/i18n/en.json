@@ -7066,6 +7066,10 @@
       "title": "Recommendation",
       "body": "{{user}} recommends \"{{title}}\"."
     },
+    "share_received": {
+      "title": "New share",
+      "body": "{{user}} shared \"{{title}}\" with you."
+    },
     "episode_one": {
       "title": "New episode",
       "body": "{{title}} {{episode}} is available."
@@ -8009,6 +8013,8 @@
     "copied": "Link copied",
     "copy_failed": "Could not copy",
     "local_link": "This link only works on your local network.",
+    "password_needed": "A password is required",
+    "expiry_too_long": "Expiry: {{days}} days at most",
     "expires": "Expires",
     "never": "Never",
     "days_one": "{{count}} day",

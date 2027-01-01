@@ -39,7 +39,7 @@ Scope: a user shares titles with members or through a public link; the recipient
 16. The signed-in user's payload (`SafeUser`) carries `canShareMembers` and `canSharePublic`.
 17. Taking a right away closes the user's shares of that kind at once; giving it back reopens them.
 18. `shares.manage` (role permission) lets its holder list and delete everyone's shares, not edit them.
-19. Settings: `shares.link_password_required` (`true`/`false`, default `false`), `shares.link_max_days` (1..3650, empty for none). Checked when a link is created or edited.
+19. Settings: `shares.link_password_required` (`true`/`false`, default `false`), `shares.link_max_days` (1..3650, empty for none). Checked when a link is created; an edit checks what it sends (a `password`, an `expiresAt`) and a new link the expiry.
 
 ## Types
 
@@ -73,13 +73,13 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 | Route | Request | Answer | Errors |
 |---|---|---|---|
 | `GET /api/shares` | `?all=true` needs `shares.manage` | `{ items: Share[], options: { linkPasswordRequired, linkMaxDays: number \| null, linkBaseUrl, linkBaseLocal } }` | 403 |
-| `POST /api/shares` | `{ kind, name?, message?, targets: Target[] (1..200), memberIds? (1..50), password? (8 characters to 72 bytes), expiresAt?, maxViewers? }` | 201 `Share` | 400, 403 `share_not_allowed`, 404 title or user not found |
+| `POST /api/shares` | `{ kind, name?, message?, targets: Target[] (1..200), memberIds? (1..50), password? (8 characters to 72 bytes), expiresAt?, maxViewers? }` | 201 `Share` | 400 (`share_nothing_to_play` `{ targets }`, the ones a share cannot play), 403 `share_not_allowed`, 404 title or user not found |
 | `PATCH /api/shares/{id}` | any of `name, message, targets, memberIds, password` (null removes), `expiresAt, maxViewers` | `Share` | 400, 403, 404 |
 | `POST /api/shares/{id}/renew-link` | none | `Share` with a new `url` | 404 |
 | `DELETE /api/shares/{id}` | owner or `shares.manage` | 204 | 404 |
 
-20. Unknown fields are refused. `password` is for links, `memberIds` for members. Someone else's share is 404. `url` is null under `?all=true`.
-21. A user shares only what they can see. The right is checked at creation and edit. An ebook the reader cannot open (MOBI, AZW3) and podcasts cannot be shared.
+20. Unknown fields are refused. `password` is for links, `memberIds` for members. Someone else's share is 404. `url` is null under `?all=true`. An API key is refused (403). Without a `name` the share takes the first title's. An edit checks only the members and targets it adds.
+21. A user shares only what they can see. The right is checked at creation and edit. An ebook the reader cannot open (MOBI, AZW3) and podcasts cannot be shared: a target with nothing a share can play is `share_nothing_to_play`. A listed target is `available` while the owner sees it and it has something to play.
 22. The reach of a member share is that of `GET /api/social/connectable`.
 
 ## Members (session)
@@ -90,7 +90,7 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 | `POST /api/shares/{id}/open` | as `POST /api/share/open` | 404 |
 | `POST /api/shares/{id}/dismiss` | 204 | 404 |
 
-23. `inLibrary`: the member can already see the title, so the client opens its normal page.
+23. Only shares open to the member now are received, with the targets they may see; one with none is left out. `inLibrary`: the member can already see the title, so the client opens its normal page.
 
 ## Opening and content
 
@@ -145,4 +145,4 @@ interface Title {                   // names follow the client's Media
 
 ## Events
 
-37. SSE `social.share_received` `{ userId, username, avatar, shareId, title }` to each newly added member; push category `social`, kind `share_received`, opening `/share/with-me/<shareId>`.
+37. SSE `social.share_received` `{ userId, username, avatar, shareId, title }` to each newly added member; push category `social`, kind `share_received`, opening `/share/with-me/<shareId>`. `title` is the first shared title the member's age limit admits; without one nothing is sent. Narrowing or ending a share (delete, new link, new password, shorter expiry, removed target or member) revokes its live sessions.

@@ -7066,6 +7066,10 @@
       "title": "Recommandation",
       "body": "{{user}} recommande « {{title}} »."
     },
+    "share_received": {
+      "title": "Nouveau partage",
+      "body": "{{user}} a partagé « {{title}} » avec vous."
+    },
     "episode_one": {
       "title": "Nouvel épisode",
       "body": "{{title}} {{episode}} est disponible."
@@ -8009,6 +8013,8 @@
     "copied": "Lien copié",
     "copy_failed": "Copie impossible",
     "local_link": "Ce lien ne marche que sur votre réseau local.",
+    "password_needed": "Mot de passe obligatoire",
+    "expiry_too_long": "Expiration : {{days}} jours maximum",
     "expires": "Expiration",
     "never": "Jamais",
     "days_one": "{{count}} jour",

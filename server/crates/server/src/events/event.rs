@@ -829,6 +829,14 @@ pub enum SseEvent {
         avatar: Option<String>,
         media_title: String,
     },
+    #[serde(rename = "social.share_received")]
+    SocialShareReceived {
+        user_id: i64,
+        username: String,
+        avatar: Option<String>,
+        share_id: i64,
+        title: String,
+    },
     #[serde(rename = "party.state")]
     PartyState {
         party_id: i64,
@@ -1145,6 +1153,7 @@ mod tests {
             SocialFollowRequest => json!({"type":"social.follow_request","userId":1,"username":"u","avatar":"a"}),
             SocialFollowAccepted => json!({"type":"social.follow_accepted","userId":1,"username":"u","avatar":null}),
             SocialContentRecommended => json!({"type":"social.content_recommended","userId":1,"username":"u","avatar":null,"mediaTitle":"m"}),
+            SocialShareReceived => json!({"type":"social.share_received","userId":1,"username":"u","avatar":null,"shareId":2,"title":"m"}),
             PartyState => json!({"type":"party.state","partyId":1,"rev":2,"state":"playing","item":{"mediaId":1},"anchor":{"position":1.5,"serverTimeMs":3},"whenMs":null,"by":{"userId":1,"username":"u"},"action":"play"}),
             PartyMembers => json!({"type":"party.members","partyId":1,"rev":2,"members":[]}),
             PartySettings => json!({"type":"party.settings","partyId":1,"rev":2,"name":"n","policy":"host_only",

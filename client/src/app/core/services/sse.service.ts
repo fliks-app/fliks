@@ -39,7 +39,7 @@ export const SSE_STREAM_TYPES = [
   'livetv.recordings.changed', 'livetv.session.ended',
   'media.move.completed', 'metadata.failed', 'metadata.refreshed', 'player.command', 'playlist.changed', 'queue.updated',
   'remote.ack', 'remote.screen', 'remote.targets_changed', 'request.changed', 'rescan.completed', 'seerr.import.completed', 'seerr.import.failed',
-  'social.content_recommended', 'social.follow_request', 'stalled.removed', 'stream.reload', 'subtitle.downloaded',
+  'social.content_recommended', 'social.follow_request', 'social.share_received', 'stalled.removed', 'stream.reload', 'subtitle.downloaded',
   'subtitle.failed', 'subtitle.list_changed', 'subtitle.synced', 'task.changed', 'watch-history.import.completed',
   'watch-history.import.failed',
 ] as const;

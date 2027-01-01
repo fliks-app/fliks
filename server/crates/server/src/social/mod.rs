@@ -7,7 +7,11 @@ mod profile;
 mod recommend;
 mod stats;
 
-use crate::{http::AppError, libraries::Visibility, state::AppState};
+use crate::{
+    http::{AppError, auth::Authed},
+    libraries::Visibility,
+    state::AppState,
+};
 use axum::{
     Router,
     routing::{get, post},
@@ -109,6 +113,15 @@ pub async fn follows(db: &PgPool, from: i32, to: i32) -> sqlx::Result<bool> {
     )
     .fetch_one(db)
     .await
+}
+
+/// The member `a` may send a title to (`shares.md` rule 22), else the 404 of a missing one.
+pub async fn require_reachable(db: &PgPool, a: &Authed, id: i32) -> Result<Person, AppError> {
+    let to = require_user(db, id).await?;
+    if to.share_disabled || !(a.unlimited() || to.public || follows(db, a.user.id, to.id).await?) {
+        return Err(user_not_found(to.id));
+    }
+    Ok(to)
 }
 
 /// The media title, or 404 `<what> #<id> not found` for the first of media, season, episode that is

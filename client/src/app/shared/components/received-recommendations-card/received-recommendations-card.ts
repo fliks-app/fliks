@@ -31,7 +31,7 @@ import { SERVER_SINCE, ServerVersionService } from '../../../core/services/serve
 /** A recommendation, or a share (`shareId`), as the row shows it. */
 type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[]; menu: boolean };
 
-/** Home widget of content other members shared or recommended (linked, dismissible), live via `social.content_recommended` SSE;
+/** Home widget of content other members shared or recommended (linked, dismissible), live via the `social.content_recommended` and `social.share_received` SSE;
  *  renders nothing when empty or on TV, where the social surface is hidden. */
 @Component({
   selector: 'app-received-recommendations-card',
@@ -87,6 +87,7 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
     // Refresh the moment a new recommendation SSE arrives, without waiting for
     // the next page load.
     this.sse.on('social.content_recommended').pipe(takeUntilDestroyed()).subscribe(() => void this.load());
+    this.sse.on('social.share_received').pipe(takeUntilDestroyed()).subscribe(() => void this.load());
   }
 
   ngOnInit(): void {
