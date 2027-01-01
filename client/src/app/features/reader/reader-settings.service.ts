@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { TextAlignment, type IEpubPreferences } from '@readium/navigator';
-import { StorageScopeService } from '../../core/services/storage-scope.service';
 import { ANNOTATION_COLOURS, type AnnotationColour } from './annotations-api.service';
 import { COMIC_MODES, COMIC_PREFS_DEFAULT, type ComicPrefs } from './comic-layout';
 import type { SidebarTab } from './reader-sidebar';
@@ -156,10 +156,10 @@ export function sanitizeReaderSettings(raw: unknown): ReaderSettings {
 /** Provided per reader page, so each opening reads the signed-in user's own settings. */
 @Injectable()
 export class ReaderSettingsService {
-  private readonly scope = inject(StorageScopeService);
-  private readonly key = `reader.settings:${this.scope.suffix()}`;
-  private readonly comicKey = `reader.comics:${this.scope.suffix()}`;
-  private readonly panelKey = `reader.panel:${this.scope.suffix()}`;
+  private readonly access = inject(PlaybackAccess);
+  private readonly key = `reader.settings:${this.access.storageSuffix()}`;
+  private readonly comicKey = `reader.comics:${this.access.storageSuffix()}`;
+  private readonly panelKey = `reader.panel:${this.access.storageSuffix()}`;
 
   readonly settings = signal<ReaderSettings>(sanitizeReaderSettings(this.read(this.key)));
   readonly panel = signal<ReaderPanelState>(sanitizePanel(this.read(this.panelKey)));
@@ -196,7 +196,7 @@ export class ReaderSettingsService {
 
   /** Storage blocked or full: the value lasts for this page only. */
   private write(key: string, value: unknown): void {
-    if (!this.scope.canPersist()) return;
+    if (!this.access.canPersist()) return;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {

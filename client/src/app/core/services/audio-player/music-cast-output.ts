@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../auth.service';
 import { CastPlayerService } from '../cast-player.service';
@@ -74,6 +75,7 @@ export class MusicCastOutput {
   private readonly castPlayer = inject(CastPlayerService);
   private readonly streaming = inject(StreamingApiService);
   private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly images = inject(ImageUrls);
   private readonly nowPlaying = inject(NowPlayingMetadataService);
   private readonly translate = inject(TranslateService);
@@ -390,7 +392,7 @@ export class MusicCastOutput {
   }
 
   private async loadStem(t: MusicTrackRequest, fileId: number, url: string, contentType: string, stem: string, position: number, autoplay: boolean) {
-    this.cast.setCastStreamBase((await this.auth.getCastInfo(fileId)).streamBaseUrl);
+    this.cast.setCastStreamBase((await this.access.castInfo(fileId)).streamBaseUrl);
     try {
       await this.cast.loadMedia({
         url,
@@ -416,7 +418,7 @@ export class MusicCastOutput {
   }
 
   private async stemUrl(fileId: number, path: string): Promise<string | null> {
-    const token = await this.auth.ensureStreamToken(fileId);
+    const token = await this.access.ensureStreamToken(fileId);
     return token && `${this.streaming.absoluteUrl(`/api/media-files/${fileId}/stems/${path}`)}?token=${encodeURIComponent(token)}`;
   }
 
@@ -442,7 +444,7 @@ export class MusicCastOutput {
   /** The server's playback info of a music track and the receiver media that plays it. */
   private async prepareTrack(t: MusicTrackRequest, startAt = 0): Promise<{ pi: PlaybackInfoResponse; media: CastMediaInfo }> {
     const pi = await this.streaming.getItemPlaybackInfo(t.itemId, this.castPlayer.getCastDeviceProfile(), { startAt });
-    const castInfo = await this.auth.getCastInfo(pi.mediaFileId);
+    const castInfo = await this.access.castInfo(pi.mediaFileId);
     this.cast.setCastStreamBase(castInfo.streamBaseUrl);
     const { url, contentType } = this.streaming.buildAbsolutePlayUrl(pi, castInfo.token, { sid: pi.sessionId });
     const media: CastMediaInfo = {

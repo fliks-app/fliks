@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
-import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import type { ComicPageSize } from './comics.models';
 
@@ -10,7 +10,7 @@ import type { ComicPageSize } from './comics.models';
 export class ComicsApiService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(ServerConfigService);
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
 
   /** The reader reports a failure itself, and a PDF issue answers 404 by design. */
   async pages(itemId: number): Promise<ComicPageSize[]> {
@@ -22,16 +22,16 @@ export class ComicsApiService {
     return res.pages;
   }
 
-  /** Mints or renews the stream token of the issue's file, which the native page URLs carry. */
+  /** Mints or renews the stream token of the issue's file, which page URLs carry where they name one. */
   async prepare(fileId: number): Promise<void> {
-    if (this.config.isNative) await this.auth.ensureStreamToken(fileId);
+    if (this.access.sendsToken) await this.access.ensureStreamToken(fileId);
   }
 
-  /** `index` is 0-based. A native client is cross-origin, so the file's stream token rides in the query. */
+  /** `index` is 0-based. Where URLs name a token, the file's stream token rides in the query. */
   pageUrl(itemId: number, fileId: number, index: number, width?: number): string {
     const q = new URLSearchParams();
     if (width) q.set('width', String(width));
-    const token = this.config.isNative ? this.auth.playbackTokenFor(fileId) : null;
+    const token = this.access.sendsToken ? this.access.tokenFor(fileId) : null;
     if (token) q.set('token', token);
     const qs = q.toString();
     return this.config.resolveUrl(`/api/comics/${itemId}/pages/${index}${qs ? `?${qs}` : ''}`);

@@ -6,6 +6,7 @@ import { StreamingApiService } from '../api/streaming-api.service';
 import { SubtitlesApiService } from '../api/subtitles-api.service';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
+import { StorageScopeService } from '../storage-scope.service';
 
 type Season = NonNullable<Media['seasons']>[number];
 type Episode = NonNullable<Season['episodes']>[number];
@@ -33,9 +34,11 @@ export interface PlaybackAllows {
   qoe: boolean;
   /** The account queue chaining after the playing item. */
   queue: boolean;
+  /** Bookmarks, highlights and notes. */
+  marks: boolean;
 }
 
-const ACCOUNT: PlaybackAllows = { history: true, downloads: true, remote: true, sync: true, qoe: true, queue: true };
+const ACCOUNT: PlaybackAllows = { history: true, downloads: true, remote: true, sync: true, qoe: true, queue: true, marks: true };
 
 /** Who is playing: its credentials, data and rights. Today that is the signed-in account. */
 @Injectable({ providedIn: 'root' })
@@ -44,6 +47,20 @@ export class PlaybackAccess {
   private readonly injector = inject(Injector);
 
   readonly allows = signal(ACCOUNT).asReadonly();
+
+  /** Resource URLs name a token: a standalone bundle's cross-origin requests carry no cookie. */
+  get sendsToken(): boolean {
+    return this.injector.get(ServerConfigService).isNative;
+  }
+
+  /** Keeps what this player stores on the device apart from another one's. */
+  storageSuffix(): string {
+    return this.injector.get(StorageScopeService).suffix();
+  }
+
+  canPersist(): boolean {
+    return this.injector.get(StorageScopeService).canPersist();
+  }
 
   /** The latest stream token, for URLs not bound to a file. */
   get token(): string | null {
@@ -69,7 +86,7 @@ export class PlaybackAccess {
 
   /** What a `fetch` carries: the bearer token on standalone bundles, the cookie on web. */
   requestAuth(): { headers: Record<string, string>; credentials?: RequestCredentials } {
-    if (!this.injector.get(ServerConfigService).isNative) return { headers: {}, credentials: 'include' };
+    if (!this.sendsToken) return { headers: {}, credentials: 'include' };
     const token = this.injector.get(AuthService).accessToken;
     return { headers: token ? { Authorization: `Bearer ${token}` } : {} };
   }
@@ -97,8 +114,8 @@ export class PlaybackAccess {
     return this.injector.get(StreamingApiService).getEdl(mediaFileId);
   }
 
-  readPosition(mediaId: number, episodeId?: number) {
-    return this.injector.get(StreamingApiService).getPlaybackState(mediaId, episodeId, undefined, { silent: true });
+  readPosition(mediaId: number, episodeId?: number, itemId?: number) {
+    return this.injector.get(StreamingApiService).getPlaybackState(mediaId, episodeId, itemId, { silent: true });
   }
 
   writePosition(mediaId: number, payload: Parameters<StreamingApiService['updatePlaybackState']>[1]) {
