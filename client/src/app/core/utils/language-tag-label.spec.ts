@@ -90,7 +90,7 @@ describe('without Intl.DisplayNames', () => {
 describe('language tag plumbing', () => {
   const streams = [{ streamIndex: 10, languageTag: 'es-419' }, { streamIndex: 11 }];
   const row = (id: number, streamIndex: number | null, relativePath: string | null = null) =>
-    ({ id, mediaFileId: 1, language: 'spa', streamIndex, relativePath });
+    ({ id, mediaFileId: 1, language: 'spa', streamIndex, relativePath, external: !!relativePath });
 
   it('reads the tag from the stream with the same index, never for a sidecar', () => {
     expect(embeddedSubtitleTag(row(1, 10), streams)).toBe('es-419');

@@ -4,7 +4,7 @@ import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
 import { isImageBasedSubtitleCodec, isSingleFileImageSubtitle } from '../utils/subtitle-codecs';
-import { embeddedSubtitleTag, embeddedSubtitleTitle, subtitleTrackKey } from '../utils/subtitle-tracks';
+import { embeddedSubtitleTag, embeddedSubtitleTitle, subtitleTrackKey, withExternal } from '../utils/subtitle-tracks';
 import { formatSubtitleLabel } from '../utils/player.utils';
 import { DownloadCacheService, type DownloadTask, type OfflineSubtitle } from './download-cache.service';
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
@@ -149,7 +149,7 @@ export class DownloadAssetsService {
     let missing = !media;
     // Text first, each saved as it lands: the server reads the whole video for every bitmap track.
     const ordered = [...subs].sort((a, b) => Number(isImageBasedSubtitleCodec(a.codec)) - Number(isImageBasedSubtitleCodec(b.codec)));
-    for (const row of ordered) {
+    for (const row of ordered.map(withExternal)) {
       const sub = {
         ...row,
         title: embeddedSubtitleTitle(row, si?.subtitles),

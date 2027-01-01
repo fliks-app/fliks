@@ -22,7 +22,7 @@ function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
     positionRequest: vi.fn(() => ({ url: 'u', init: {} })),
   };
   const media = { getOne: vi.fn(async () => ({ id: 1 })), getFileOwner: vi.fn(async () => ({ mediaId: 1, episodeId: null })) };
-  const subtitles = { getForMedia: vi.fn(async () => []) };
+  const subtitles = { getForMedia: vi.fn(async (): Promise<{ id: number; relativePath: string | null }[]> => []) };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -75,6 +75,12 @@ describe('PlaybackAccess, the signed-in account', () => {
     expect(access.credentialUrl('/api/stream/7', '', 't')).toBe('/api/stream/7?token=t');
     expect(access.credentialUrl('/api/stream/7', 'sid=s', null)).toBe('/api/stream/7?sid=s');
     expect(access.credentialUrl('/api/stream/7', '', null)).toBe('/api/stream/7');
+  });
+
+  it('says which library subtitles are sidecar files', async () => {
+    const { access, subtitles } = setup();
+    subtitles.getForMedia.mockResolvedValueOnce([{ id: 1, relativePath: 'a.srt' }, { id: 2, relativePath: null }]);
+    expect((await access.subtitles(1)).map((s) => s.external)).toEqual([true, false]);
   });
 
   it('reads media, file owner, subtitles and EDL from the library routes', async () => {

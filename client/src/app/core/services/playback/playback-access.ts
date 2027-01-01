@@ -1,5 +1,6 @@
 import { Injectable, Injector, inject, signal } from '@angular/core';
 import type { CacheRead } from '../../interceptors/cache.interceptor';
+import { withExternal, type SubtitleRowLike } from '../../utils/subtitle-tracks';
 import { Media, MediaService } from '../api/media.service';
 import { StreamingApiService } from '../api/streaming-api.service';
 import { SubtitlesApiService } from '../api/subtitles-api.service';
@@ -88,8 +89,8 @@ export class PlaybackAccess {
     return this.injector.get(MediaService).getFileOwner(mediaFileId);
   }
 
-  subtitles(mediaId: number, read?: CacheRead) {
-    return this.injector.get(SubtitlesApiService).getForMedia(mediaId, read);
+  async subtitles(mediaId: number, read?: CacheRead): Promise<SubtitleRowLike[]> {
+    return (await this.injector.get(SubtitlesApiService).getForMedia(mediaId, read)).map(withExternal);
   }
 
   edl(mediaFileId: number) {
