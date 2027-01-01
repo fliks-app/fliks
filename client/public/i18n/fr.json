@@ -311,7 +311,8 @@
     "parties.create": "Créer une séance",
     "parties.manage": "Gérer les séances",
     "parties.read_public": "Voir les séances publiques",
-    "books.email": "Envoyer des livres par e-mail"
+    "books.email": "Envoyer des livres par e-mail",
+    "shares.manage": "Gérer les partages de tous"
   },
   "account": {
     "new_password": "Nouveau mot de passe",
@@ -669,16 +670,7 @@
     "empty": "Vous n'avez encore aimé aucun contenu."
   },
   "recommend": {
-    "menu_item": "Recommander",
-    "menu_item_season": "Recommander la saison",
-    "title": "Recommander à un utilisateur",
-    "message_placeholder": "Ajouter un mot (facultatif)",
-    "recipient_title": "Destinataire",
-    "search_placeholder": "Rechercher un utilisateur",
-    "no_recipients": "Aucun utilisateur à qui recommander pour l'instant.",
-    "sent_toast": "Recommandé à {{username}}",
     "received_by": "{{username}} vous recommande",
-    "recommended_by": "Recommandé par {{username}} :",
     "for_you": "Recommandé pour vous",
     "dismiss": "Masquer",
     "profile_tab": "Recommandations",
@@ -4839,7 +4831,10 @@
       "custom": "Personnalisé",
       "back_to_role": "Revenir au rôle",
       "user_title": "Surcharge des limites",
-      "user_hint": "Un champ vide reprend la valeur du rôle. Les administrateurs ne sont jamais limités."
+      "user_hint": "Un champ vide reprend la valeur du rôle. Les administrateurs ne sont jamais limités.",
+      "sharing": "Partage",
+      "share_members": "Partager avec les membres",
+      "share_public": "Créer des liens publics"
     },
     "api_keys": {
       "title": "Clés d'API",
@@ -8037,5 +8032,50 @@
   "services": {
     "add": "Ajouter",
     "mail_kind": "{{kind}} par e-mail"
+  },
+  "share": {
+    "menu_item": "Partager",
+    "menu_item_season": "Partager la saison",
+    "title": "Partager",
+    "edit_title": "Modifier le partage",
+    "tab_member": "Membre",
+    "tab_link": "Lien",
+    "message": "Message (facultatif)",
+    "search_member": "Chercher un membre",
+    "no_member": "Aucun membre avec qui partager.",
+    "send": "Partager",
+    "create_link": "Créer le lien",
+    "link": "Lien",
+    "copy": "Copier le lien",
+    "copied": "Lien copié",
+    "local_link": "Ce lien ne marche que sur votre réseau local.",
+    "expires": "Expiration",
+    "never": "Jamais",
+    "days": "{{n}} jours",
+    "expiry_keep": "Inchangée",
+    "viewers": "Écrans en même temps",
+    "password": "Mot de passe",
+    "password_keep": "Inchangé",
+    "password_remove": "Retirer le mot de passe",
+    "required": "Obligatoire",
+    "optional": "Facultatif",
+    "sent_toast": "Recommandé à {{username}}",
+    "shared_toast": "Partagé",
+    "from": "De {{username}} :",
+    "titles": "{{n}} titres",
+    "mine_title": "Mes partages",
+    "all_title": "Partages",
+    "none": "Aucun partage.",
+    "expires_on": "Expire le {{date}}",
+    "opens": "Ouvertures : {{n}}",
+    "last_opened": "Dernière ouverture {{date}}",
+    "state_active": "Actif",
+    "state_expired": "Expiré",
+    "state_suspended": "Suspendu",
+    "renew": "Nouveau lien",
+    "renew_confirm": "Le lien actuel ne marchera plus.",
+    "delete_confirm": "L'accès sera coupé.",
+    "rule_password": "Mot de passe obligatoire sur les liens",
+    "rule_max_days": "Durée maximale d'un lien (jours)"
   }
 }

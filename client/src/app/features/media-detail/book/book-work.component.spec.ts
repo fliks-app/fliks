@@ -41,7 +41,7 @@ describe('BookWorkComponent', () => {
     play.mockClear();
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
-        { provide: AuthService, useValue: { user: () => null, hasPermission: (p: string) => canEdit && p === 'media.edit' } },
+        { provide: AuthService, useValue: { sharingDisabled: () => false, user: () => null, hasPermission: (p: string) => canEdit && p === 'media.edit' } },
         { provide: SseService, useValue: sseStub() },
         { provide: AudioPlayerService, useValue: { play, bookQueue } },
         { provide: PlayableMediaService, useValue: {} },
@@ -115,7 +115,7 @@ describe('BookWorkComponent', () => {
   it('renders the title and cover from a card handoff before the editions arrive', async () => {
     TestBed.configureTestingModule({
       providers: bookSpecProviders(
-        { provide: AuthService, useValue: { user: () => null, hasPermission: () => false } },
+        { provide: AuthService, useValue: { sharingDisabled: () => false, user: () => null, hasPermission: () => false } },
         { provide: SseService, useValue: sseStub() },
         { provide: AudioPlayerService, useValue: { play } },
         { provide: PlayableMediaService, useValue: {} },

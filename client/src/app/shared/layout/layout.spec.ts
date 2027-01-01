@@ -33,7 +33,6 @@ import { DownloadManagerService } from '../../core/services/download-manager.ser
 import { NavigationHistoryService } from '../../core/services/navigation-history.service';
 import { NetworkService, type Reach } from '../../core/services/network.service';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
-import { RecommendService } from '../../core/services/recommend.service';
 import { PartyService } from '../../core/services/party/party.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { IdentifyModalService } from '../../core/services/identify-modal.service';
@@ -163,7 +162,6 @@ async function createFixture(f: Fixture): Promise<ComponentFixture<LayoutCompone
       { provide: DownloadManagerService, useValue: { tasks: () => f.downloads ?? [] } },
       { provide: NavigationHistoryService, useValue: { resetNavHistory: () => {} } },
       { provide: AddToPlaylistService, useValue: { request: () => null, clear: () => {} } },
-      { provide: RecommendService, useValue: { request: () => null, clear: () => {} } },
       { provide: PartyService, useValue: { createRequest: () => null, reconnecting: () => false } },
       { provide: TrackingModalService, useValue: { request: () => null } },
       { provide: IdentifyModalService, useValue: { request: () => null } },

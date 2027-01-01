@@ -16,12 +16,15 @@ export interface RoleLimits {
   downloadRateKbps: number | null;
   unratedVisible: boolean;
   downloadsAllowed: boolean;
+  /** Absent on a server older than shares, which refuses them. */
+  shareMembers?: boolean;
+  sharePublic?: boolean;
 }
 
 export type LimitKey = keyof RoleLimits;
 
 /** A user's overrides: null on a key inherits the role. */
-export type UserLimits = { [K in LimitKey]: RoleLimits[K] | null };
+export type UserLimits = { [K in keyof RoleLimits]: RoleLimits[K] | null };
 
 export type LimitSource = 'role' | 'user' | 'default';
 

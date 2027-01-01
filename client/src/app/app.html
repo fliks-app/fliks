@@ -10,6 +10,10 @@
 @defer (when reportProblem.request(); prefetch on idle) {
   <app-report-problem-dialog />
 }
+<!-- At the root: Settings and Administration, outside the layout, open it too. -->
+@defer (when shares.request(); prefetch on idle) {
+  <app-share-modal />
+}
 <router-outlet />
 <!-- The player whose video a receiver shows, once its page is left. -->
 <div hidden inert><ng-container #offPage /></div>

@@ -47,7 +47,7 @@ import { PlayableMediaService } from '../../../../core/services/playable-media.s
 import { AddToPlaylistService } from '../../../../core/services/add-to-playlist.service';
 import { WatchQueueService } from '../../../../core/services/watch-queue.service';
 import { TvService } from '../../../../core/services/tv.service';
-import { AuthService } from '../../../../core/services/auth.service';
+import { ShareRequest, ShareService, titleShare } from '../../../../core/services/share.service';
 import { SpoilerService } from '../../../../core/services/spoiler.service';
 import { DeviceService } from '../../../../core/services/device.service';
 import { DisplaySettingsService } from '../../../../core/services/display-settings.service';
@@ -100,7 +100,7 @@ export class MediaDetailSeasonsComponent {
   /** Tailwind `lg`, where the season column stands beside the episodes. */
   protected readonly wide = mediaQuerySignal('(min-width: 1024px)');
   protected readonly editor = inject(MetadataEditorService);
-  readonly auth = inject(AuthService);
+  readonly shares = inject(ShareService);
   private readonly spoilers = inject(SpoilerService);
   private readonly device = inject(DeviceService);
   private readonly displaySettings = inject(DisplaySettingsService);
@@ -176,8 +176,6 @@ export class MediaDetailSeasonsComponent {
   readonly downloadSelected = output<Season[]>();
   readonly toggleSeasonLike = output<number>();
   readonly toggleEpisodeLike = output<number>();
-  /** Recommend this season to another member (emits the season id). */
-  readonly recommendSeason = output<number>();
   readonly seasonWatchedBusyId = input<number | null>(null);
 
   /** The season dropdown's plugin rows (`media.group.actions`); empty without plugins. */
@@ -321,6 +319,19 @@ export class MediaDetailSeasonsComponent {
   readonly selectMode = signal(false);
   readonly selectedEpisodeIds = signal<ReadonlySet<number>>(new Set());
   protected readonly emptySelection: ReadonlySet<number> = new Set();
+  protected seasonShare(seasonId: number): ShareRequest {
+    return titleShare(this.media().id, { seasonId });
+  }
+
+  /** The selected episodes as a share request, when sharing them is offered. */
+  readonly selectedShare = computed<ShareRequest | null>(() => {
+    const ids = [...this.selectedEpisodeIds()];
+    if (!ids.length) return null;
+    const mediaId = this.media().id;
+    const request: ShareRequest = ids.length === 1 ? titleShare(mediaId, { episodeId: ids[0] }) : { targets: ids.map((itemId) => ({ mediaId, itemId })) };
+    return this.shares.offers(request) ? request : null;
+  });
+
   readonly canSelect = computed(() => !this.hideControls() && !this.tv.isTv());
 
   toggleSelectMode() {

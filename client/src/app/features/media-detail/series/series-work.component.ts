@@ -6,7 +6,6 @@ import { TranslatePipe } from '@ngx-translate/core';
 import type { Episode, Media, Season } from '../../../core/services/api/media.service';
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { OptimizeModalService } from '../../../core/services/optimize-modal.service';
-import { RecommendService } from '../../../core/services/recommend.service';
 import { episodeTarget, type DownloadTarget } from '../../../core/services/download-manager.service';
 import type { MediaActionHandlers } from '../../../core/plugin-ui/media-action-registry';
 import { MediaLinkPipe } from '../../../core/pipes/media-link.pipe';
@@ -75,7 +74,6 @@ function readEpisodesHasFileOnlyFromStorage(): boolean {
 export class SeriesWorkComponent extends VideoWorkBase {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly recommend = inject(RecommendService);
   private readonly optimizeModal = inject(OptimizeModalService);
 
   /** Signal mirror of paramMap: the page is reused across episode URLs, so a snapshot misses changes. */
@@ -345,10 +343,6 @@ export class SeriesWorkComponent extends VideoWorkBase {
       mediaIds: [m.id],
       episodeIds: season.episodes.filter((e) => e.hasFile).map((e) => e.id),
     });
-  }
-
-  protected recommendSeason(seasonId: number): void {
-    this.recommend.open({ mediaId: this.media().id, seasonId });
   }
 
   // ── Playback state ──

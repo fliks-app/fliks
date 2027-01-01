@@ -220,14 +220,14 @@
         <span class="flex-1">{{ 'media_detail.episodes_available_only' | translate }}</span>
       </label>
       @if (selSeason) {
-        @if (!tv.isTv() && !auth.sharingDisabled()) {
+        @if (shares.offers(seasonShare(selSeason.id))) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="recommendSeason.emit(selSeason.id)"
+            (click)="shares.open(seasonShare(selSeason.id))"
           >
-            <svg [lucideIcon]="icons.UserPlus" class="h-5 w-5 shrink-0 opacity-80"></svg>
-            <span class="flex-1">{{ 'recommend.menu_item_season' | translate }}</span>
+            <svg [lucideIcon]="icons.Share2" class="h-5 w-5 shrink-0 opacity-80"></svg>
+            <span class="flex-1">{{ 'share.menu_item_season' | translate }}</span>
           </button>
         }
         <button
@@ -505,6 +505,12 @@
           <button type="button" class="btn btn-sm btn-ghost" (click)="allEpisodesSelected() ? selectedEpisodeIds.set(emptySelection) : selectAllEpisodes()">
             {{ (allEpisodesSelected() ? 'library.bulk_deselect' : 'library.bulk_select_all') | translate }}
           </button>
+          @if (selectedShare(); as request) {
+            <button type="button" class="btn btn-sm btn-ghost" [attr.aria-label]="'share.menu_item' | translate" (click)="shares.open(request)">
+              <svg [lucideIcon]="icons.Share2" class="h-4 w-4"></svg>
+              <span class="hidden sm:inline">{{ 'share.menu_item' | translate }}</span>
+            </button>
+          }
           <button type="button" class="btn btn-sm btn-primary" [disabled]="selectedEpisodeIds().size === 0"
                   [attr.aria-label]="'downloads.download' | translate" (click)="downloadSelectedEpisodes()">
             <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>

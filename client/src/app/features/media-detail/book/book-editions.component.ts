@@ -13,9 +13,10 @@ import { BookDownloadRefused } from '../../../core/services/download-transport/f
 import { DeviceService } from '../../../core/services/device.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { deliverFiles } from '../../../core/plugins/save-file.plugin';
-import { bookDownloadTarget, editionFileNames, offlinable } from '../../../core/services/api/book-media';
+import { bookDownloadTarget, editionFileNames, offlinable, readable } from '../../../core/services/api/book-media';
 import { formatTime } from '../../../core/utils/player.utils';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
+import { ShareService, itemShare } from '../../../core/services/share.service';
 
 @Component({
   selector: 'app-book-editions',
@@ -31,6 +32,7 @@ export class BookEditionsComponent implements OnInit {
   private readonly mail = inject(EmailDevicesApiService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly shares = inject(ShareService);
 
   private readonly device = inject(DeviceService);
   private readonly streaming = inject(StreamingApiService);
@@ -51,6 +53,14 @@ export class BookEditionsComponent implements OnInit {
     const ts = this.offline.tasks().filter((t) => t.book?.itemId === e.itemId);
     return ts.find((t) => t.status !== 'failed') ?? ts[0];
   };
+  /** Audio editions, and text editions the reader opens. */
+  protected readonly canShare = (e: BookEdition) =>
+    e.itemId != null && e.hasFile && (e.family === 'audio' || readable(e)) && this.shares.offers(itemShare(this.mediaId(), e.itemId));
+
+  protected share(e: BookEdition): void {
+    this.shares.open(itemShare(this.mediaId(), e.itemId!));
+  }
+
   protected readonly canDeliver = (e: BookEdition) => !this.device.isTv() && e.hasFile && e.fileIds.length > 0;
 
   async ngOnInit(): Promise<void> {

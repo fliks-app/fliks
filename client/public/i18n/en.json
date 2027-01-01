@@ -311,7 +311,8 @@
     "parties.create": "Create a party",
     "parties.manage": "Manage parties",
     "parties.read_public": "See public parties",
-    "books.email": "Mail books to e-readers"
+    "books.email": "Mail books to e-readers",
+    "shares.manage": "Manage everyone's shares"
   },
   "account": {
     "new_password": "New password",
@@ -669,16 +670,7 @@
     "empty": "You haven't liked any content yet."
   },
   "recommend": {
-    "menu_item": "Recommend",
-    "menu_item_season": "Recommend season",
-    "title": "Recommend to a user",
-    "message_placeholder": "Add a note (optional)",
-    "recipient_title": "Recipient",
-    "search_placeholder": "Search for a user",
-    "no_recipients": "No users to recommend to for now.",
-    "sent_toast": "Recommended to {{username}}",
     "received_by": "{{username}} recommends",
-    "recommended_by": "Recommended by {{username}}:",
     "for_you": "Recommended for you",
     "dismiss": "Hide",
     "profile_tab": "Recommendations",
@@ -4839,7 +4831,10 @@
       "custom": "Custom",
       "back_to_role": "Back to role",
       "user_title": "Limit overrides",
-      "user_hint": "An empty field uses the role's value. Administrators are never limited."
+      "user_hint": "An empty field uses the role's value. Administrators are never limited.",
+      "sharing": "Sharing",
+      "share_members": "Share with members",
+      "share_public": "Create public links"
     },
     "api_keys": {
       "title": "API keys",
@@ -8037,5 +8032,50 @@
   "services": {
     "add": "Add",
     "mail_kind": "{{kind}} by e-mail"
+  },
+  "share": {
+    "menu_item": "Share",
+    "menu_item_season": "Share season",
+    "title": "Share",
+    "edit_title": "Edit share",
+    "tab_member": "Member",
+    "tab_link": "Link",
+    "message": "Message (optional)",
+    "search_member": "Search for a member",
+    "no_member": "No member to share with.",
+    "send": "Share",
+    "create_link": "Create link",
+    "link": "Link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "local_link": "This link only works on your local network.",
+    "expires": "Expires",
+    "never": "Never",
+    "days": "{{n}} days",
+    "expiry_keep": "Unchanged",
+    "viewers": "Screens at once",
+    "password": "Password",
+    "password_keep": "Unchanged",
+    "password_remove": "Remove password",
+    "required": "Required",
+    "optional": "Optional",
+    "sent_toast": "Recommended to {{username}}",
+    "shared_toast": "Shared",
+    "from": "From {{username}}:",
+    "titles": "{{n}} titles",
+    "mine_title": "My shares",
+    "all_title": "Shares",
+    "none": "Nothing shared yet.",
+    "expires_on": "Expires {{date}}",
+    "opens": "Opens: {{n}}",
+    "last_opened": "Last opened {{date}}",
+    "state_active": "Active",
+    "state_expired": "Expired",
+    "state_suspended": "Suspended",
+    "renew": "New link",
+    "renew_confirm": "The current link will stop working.",
+    "delete_confirm": "Access will stop.",
+    "rule_password": "Links need a password",
+    "rule_max_days": "Longest link life (days)"
   }
 }

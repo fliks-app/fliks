@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import type { TrackingScope } from '../../shared/components/tracking-status-modal/tracking-status-modal';
 
-/** App-wide broker for the tracking-status dialog (like {@link RecommendService}); `n` is monotonic so reopening the same target still fires. */
+/** App-wide broker for the tracking-status dialog (like {@link ShareService}); `n` is monotonic so reopening the same target still fires. */
 @Injectable({ providedIn: 'root' })
 export class TrackingModalService {
   private counter = 0;
