@@ -13,6 +13,7 @@ pub mod fetch;
 pub mod imports;
 pub mod ingest;
 pub mod install;
+pub mod issues;
 pub mod jobs;
 pub mod links;
 mod live;
@@ -174,6 +175,7 @@ pub struct Plugins {
     pub namespaces: Arc<namespaces::Known>,
     pub counts: counts::Counts,
     pub notify: notify::Limiter,
+    pub issues: issues::Issues,
     pub pickers: crate::acquisition::picker::Pickers,
     pub sweeps: crate::acquisition::sweep::Sweeps,
     /// In-flight placeholders and the tracks a per-track grab holds, cleared with the plugin.
@@ -228,6 +230,7 @@ impl Plugins {
             namespaces: Arc::default(),
             counts: counts::Counts::default(),
             notify: notify::Limiter::default(),
+            issues: issues::Issues::default(),
             pickers: crate::acquisition::picker::Pickers::default(),
             sweeps: crate::acquisition::sweep::Sweeps::default(),
             progress: events::Progress::default(),
@@ -355,6 +358,7 @@ impl Plugins {
         self.stop_rt(id).await;
         self.drop_crons(id);
         self.counts.forget(id);
+        self.issues.forget(id);
         self.registry
             .withdraw(id, registry::installed_but_not_running(f.reason));
         f
@@ -366,6 +370,7 @@ impl Plugins {
         self.stop_rt(id).await;
         self.drop_crons(id);
         self.counts.forget(id);
+        self.issues.forget(id);
         if let Some(app) = self.app() {
             app.images.forget_hosts(id);
             self.drop_acquisition(app, id).await;

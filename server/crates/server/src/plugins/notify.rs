@@ -19,8 +19,8 @@ const PER_HOUR: usize = 10;
 const WINDOW: Duration = Duration::from_secs(3600);
 const DAY: u32 = 86_400;
 const MAX_USERS: usize = 500;
-const MAX_PARAMS: usize = 16;
-const MAX_TEXT: usize = 500;
+pub(super) const MAX_PARAMS: usize = 16;
+pub(super) const MAX_TEXT: usize = 500;
 
 /// Sends of each plugin in the last hour, one entry per call whatever its audience.
 #[derive(Default)]
@@ -49,13 +49,13 @@ impl Limiter {
     }
 }
 
-fn invalid(m: impl Into<String>) -> HostError {
+pub(super) fn invalid(m: impl Into<String>) -> HostError {
     host_err("ERR_VALIDATION", m)
 }
 
 /// `path` must stay on this server: it joins a foreign base to the same host, whatever the browser
 /// makes of backslashes or encoded slashes.
-fn local_path(what: &str, path: &str) -> Result<(), HostError> {
+pub(super) fn local_path(what: &str, path: &str) -> Result<(), HostError> {
     let lower = path.to_lowercase().replace("%2f", "/").replace("%5c", "\\");
     let same_host = reqwest::Url::parse("http://x.invalid")
         .and_then(|base| base.join(path))
@@ -66,11 +66,8 @@ fn local_path(what: &str, path: &str) -> Result<(), HostError> {
         && same_host
         && path.len() <= MAX_TEXT
         && !path.chars().any(char::is_control);
-    ok.then_some(()).ok_or_else(|| {
-        invalid(format!(
-            "notify.users: {what} must be a path of this server"
-        ))
-    })
+    ok.then_some(())
+        .ok_or_else(|| invalid(format!("{what} must be a path of this server")))
 }
 
 /// The stored-image path of a plugin's `image` without its key and with its query; `None` when it is
@@ -130,7 +127,7 @@ async fn split_by_image(st: &AppState, to: Vec<i32>, image: &str) -> (Vec<i32>, 
 
 /// The texts of `key` by base language: the plain tag (`fr`) before a regional one (`fr-CA`, then `fr-FR`);
 /// English is required, it is the fallback of every other language.
-fn table(manifest: &Value, key: &str) -> Result<BTreeMap<String, String>, HostError> {
+pub(super) fn table(manifest: &Value, key: &str) -> Result<BTreeMap<String, String>, HostError> {
     let mut found: Vec<(bool, &str, &'static str, &str)> = vec![];
     for (tag, dict) in manifest["i18n"].as_object().into_iter().flatten() {
         let base = tag
@@ -153,7 +150,7 @@ fn table(manifest: &Value, key: &str) -> Result<BTreeMap<String, String>, HostEr
     }
     if !by_locale.contains_key("en") {
         return Err(invalid(format!(
-            "notify.users: \"{key}\" needs an English entry in the manifest i18n"
+            "\"{key}\" needs an English entry in the manifest i18n"
         )));
     }
     Ok(by_locale)

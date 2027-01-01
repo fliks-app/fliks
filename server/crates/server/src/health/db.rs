@@ -87,6 +87,14 @@ pub async fn reconcile(
     Ok(out)
 }
 
+/// The stored keys that start with `prefix`.
+pub async fn keys(db: &PgPool, prefix: &str) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(r#"SELECT "key" FROM health_checks WHERE starts_with("key", $1)"#)
+        .bind(prefix)
+        .fetch_all(db)
+        .await
+}
+
 /// The open checks, errors first, then the oldest.
 pub async fn list(db: &PgPool) -> sqlx::Result<Vec<Value>> {
     let rows = sqlx::query(

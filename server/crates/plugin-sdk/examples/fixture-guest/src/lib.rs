@@ -580,6 +580,16 @@ fn test_route(req: &Request) -> Result<Response, String> {
             n.image = req.query("image").map(str::to_owned);
             host_result(fliks_plugin_sdk::notify::users(audience, &n))
         }
+        "issues" => {
+            let issues: Vec<_> = req
+                .query("keys")
+                .unwrap_or_default()
+                .split(',')
+                .filter(|k| !k.is_empty())
+                .map(|k| fliks_plugin_sdk::health::Issue::new(k, "fixture.nav.queue"))
+                .collect();
+            host_result(fliks_plugin_sdk::health::issues_set(&issues))
+        }
         "watched/linked-users" => host_result(fliks_plugin_sdk::watched::linked_users()),
         "watched/list" => {
             let n = |k: &str| {

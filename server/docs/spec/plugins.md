@@ -190,6 +190,8 @@ The contract is `provider-plugins.md`; these rules are the part the plugin pipel
     - `watchlist-request(user-id, title)` asks for one title as the user, with the whole of `requests.md`: permission, quota, auto-approval, duplicate guard and library choice. It needs a `tmdb` id. It answers `requested`, `already` (held by a library the user can open, or requested before), `quota` (try later) or `refused` (logged with the reason: no permission, no library or several accept the kind); a provider outage is a host error. The create outlives the call's deadline, so a retry after `ERR_TIMEOUT` finds it.
     - The plugin decides when to ask: it asks for a title only when the user chose so, and once.
     - Compatibility as rule 76.
+88. Issues (`Since fliks 7.10.0.`; WIT interface `health`, scope `events:emit`). `issues-set(issues)` replaces what the plugin finds broken, kept in memory and dropped when the plugin stops or fails. An issue is `{key, textKey, params, link?}`: at most 20, `key` unique and 1-64 bytes, `textKey` in the manifest `i18n` with an English entry, `params` and `link` bounded as the `params` and `url` of rule 76 (`ERR_VALIDATION` otherwise). The health checks read them (`system.md` rule 45): they are the only announcer, so the plugin debounces but never counts announcements.
+    - Compatibility as rule 76.
 
 ## SQL
 
@@ -708,6 +710,25 @@ interface watchlist {
   watchlist-request: func(user-id: u32, title: watch-title) -> result<request-outcome, host-error>;
 }
 
+/// Optional import (the manifest `fliks` names the release): what the plugin finds broken. The core's health checks show
+/// it to the admins and announce it once when it opens and once when it closes.
+interface health {
+  use types.{host-error};
+
+  /// `key` tells the issue apart from one call to the next; `text-key` names an entry of the manifest `i18n`, whose
+  /// `{{name}}` slots `params` fill; `link` is an in-app path.
+  record issue {
+    key: string,
+    text-key: string,
+    params: list<tuple<string, string>>,
+    link: option<string>,
+  }
+
+  /// Replaces the plugin's open issues: one missing from `issues` is fixed; needs `events:emit`.
+  /// Since fliks 7.10.0.
+  issues-set: func(issues: list<issue>) -> result<_, host-error>;
+}
+
 interface guest {
   use types.{manifest-check, health-report, http-request, http-response, json};
 
@@ -883,6 +904,7 @@ world plugin {
   import watched;
   import ratings;
   import watchlist;
+  import health;
   export guest;
 }
 

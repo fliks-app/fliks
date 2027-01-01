@@ -49,6 +49,7 @@ pub mod build;
 pub mod db;
 #[cfg(all(feature = "harness", not(target_arch = "wasm32")))]
 pub mod harness;
+pub mod health;
 pub mod http;
 pub mod log;
 pub mod notify;

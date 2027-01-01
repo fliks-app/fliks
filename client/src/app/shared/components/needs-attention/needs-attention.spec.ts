@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateLoader, provideTranslateService } from '@ngx-translate/core';
+import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { NeedsAttentionComponent } from './needs-attention';
@@ -71,6 +71,19 @@ describe('NeedsAttentionComponent', () => {
     expect(p['verdict']).toBe('qoe.verdict.network');
     expect(p['stallPct']).toBe(31);
     expect(String(p['device'])).not.toContain('Mozilla');
+  });
+
+  it('words a plugin issue with the text of the plugin', async () => {
+    const { http, fixture, el } = await render();
+    TestBed.inject(TranslateService).setTranslation('en', { 'x.down': '{{name}} is unavailable' });
+    http.expectOne('/api/system/checks').flush({
+      checkedAt: SINCE,
+      checks: [
+        { key: 'issue:x:c', state: 'error', code: 'plugin_issue', params: { plugin: 'X', textKey: 'x.down', text: 'qBit is unavailable', name: 'qBit' }, link: '/admin/settings/plugins/x', since: SINCE },
+      ],
+    });
+    await settle(fixture);
+    expect(el.querySelector('li')?.textContent).toContain('qBit is unavailable');
   });
 
   it('says all good when nothing is listed', async () => {

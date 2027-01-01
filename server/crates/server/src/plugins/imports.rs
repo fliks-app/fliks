@@ -3,7 +3,7 @@ use super::db::UNAVAILABLE;
 use super::logs::Level;
 use super::outbound::Gates;
 use super::runtime::fliks::plugin::{
-    db, host, log, notify, ratings, types as t, watched, watchlist,
+    db, health, host, log, notify, ratings, types as t, watched, watchlist,
 };
 use super::runtime::{Ctx, HostError};
 use super::scheduled;
@@ -220,6 +220,20 @@ impl notify::Host for Ctx {
         call!(self, "notify.users", ["notify:users"], HOST_CALL, async {
             super::notify::send(&app?, &id, audience, notification).await
         })
+    }
+}
+
+impl health::Host for Ctx {
+    async fn issues_set(&mut self, issues: Vec<health::Issue>) -> Result<(), HostError> {
+        let app = self.app();
+        let id = self.sh.id.clone();
+        call!(
+            self,
+            "health.issuesSet",
+            ["events:emit"],
+            HOST_CALL,
+            async { super::issues::set(&app?, &id, issues) }
+        )
     }
 }
 
