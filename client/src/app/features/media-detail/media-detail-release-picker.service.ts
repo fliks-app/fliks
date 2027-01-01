@@ -6,6 +6,7 @@ import { SseService } from '../../core/services/sse.service';
 import { releaseSearchContext } from './release-search-stream.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PluginUiRegistryService } from '../../core/plugin-ui/plugin-ui-registry.service';
+import { formatRelativeTime } from '../../core/utils/relative-time';
 import type { ReleasePickerPair } from '@fliks/plugin-ui';
 import type { AcquisitionProvider } from '../../core/plugin-ui/plugin-ui-response';
 import type { AcquisitionTarget } from '../../core/acquisition/acquisition';
@@ -134,7 +135,13 @@ export class MediaDetailReleasePickerService {
       this.toast.warning(this.translate.instant('media_detail.grab_best_kept'));
       return;
     }
-    this.toast.error(this.translate.instant(`media_detail.grab_best_${result}`));
+    const readyAt = result === 'busy' ? String(payloadOf(found!)['detail'] ?? '') : '';
+    if (Date.parse(readyAt) - Date.now() >= 60_000) {
+      const when = formatRelativeTime(readyAt, this.translate.currentLang() || 'en');
+      this.toast.error(this.translate.instant('media_detail.grab_best_unavailable', { when }));
+    } else {
+      this.toast.error(this.translate.instant(`media_detail.grab_best_${result}`));
+    }
     throw new Error(`grab-best: ${result}`);
   }
 
