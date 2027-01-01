@@ -32,6 +32,7 @@ pub type Member = (i32, i32);
 #[derive(Debug, Clone)]
 pub struct Share {
     pub id: i32,
+    /// The typed name, else the first title this viewer sees.
     pub name: String,
     pub message: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
@@ -58,6 +59,59 @@ struct Seen {
 const SEEN: &str = r#"media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
     AND media_visible(m."libraryId", m.type, m."ageRating", $2, $5, $6)"#;
 
+/// Whether the target `t` of the media `m` has something a share can play (`shares.md` rule 21).
+pub(crate) const PLAYABLE: &str = r#"EXISTS (
+  SELECT 1 FROM items x
+    JOIN item_parts p ON p."itemId" = x.id
+    JOIN media_files f ON f.id = p."mediaFileId"
+    LEFT JOIN editions xe ON xe.id = x."editionId"
+    LEFT JOIN track_details td ON td."itemId" = x.id
+   WHERE x."mediaId" = t."mediaId" AND (t."groupId" IS NULL OR x."groupId" = t."groupId")
+     AND (t."itemId" IS NULL OR x.id = t."itemId")
+     AND CASE m.type::text
+           WHEN 'podcast' THEN false
+           WHEN 'album' THEN td."itemId" IS NOT NULL AND td."orphanedAt" IS NULL
+           WHEN 'book' THEN xe.family = 'audio'
+             OR (xe.family = 'text' AND lower(f."relativePath") ~ '\.(epub|pdf|cbz)$')
+           ELSE true END)"#;
+
+pub(crate) const NAME_MAX: usize = 120;
+
+/// The name of a share its sender did not name: never stored, as members see different titles.
+pub(crate) fn default_name(title: &str) -> String {
+    title.chars().take(NAME_MAX).collect()
+}
+
+/// The first title of `share` that `seen` admits and can play.
+async fn first_title(db: &PgPool, share: i32, s: &Seen) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        r#"SELECT m.title FROM share_targets t JOIN media m ON m.id = t."mediaId"
+           WHERE t."shareId" = $1 AND {SEEN} AND {PLAYABLE} ORDER BY t.id LIMIT 1"#
+    )))
+    .bind(share)
+    .bind(&s.libs)
+    .bind(s.max_age)
+    .bind(s.unrated)
+    .bind(s.member_max_age)
+    .bind(s.member_unrated)
+    .fetch_optional(db)
+    .await
+}
+
+/// The age limit `user` opens a share of `owner` under; `None` when they may open none (rule 9).
+fn member_limits(
+    user: &UserRow,
+    role: Option<&RoleRow>,
+    owner: &UserRow,
+) -> Option<(Option<i16>, bool)> {
+    let perms = Permissions::from(role.map_or(&[][..], |r| &r.permissions), user.is_admin);
+    if user.share_disabled || owner.share_disabled || !perms.can(Action::Read, &Subject::Media) {
+        return None;
+    }
+    let limits = policy_of(user, role);
+    Some((limits.max_age(), limits.unrated_visible()))
+}
+
 impl Share {
     async fn exists(&self, db: &PgPool, from: &str, id: Option<i32>) -> sqlx::Result<bool> {
         let s = &self.seen;
@@ -78,22 +132,21 @@ impl Share {
         .await
     }
 
-    /// Whether any title is left to show.
-    async fn has_titles(&self, db: &PgPool) -> sqlx::Result<bool> {
-        self.exists(
-            db,
-            r#"share_targets t JOIN media m ON m.id = t."mediaId" WHERE t."shareId" = $1"#,
-            None,
-        )
-        .await
+    /// What the owner sees, without the member's age limit.
+    pub fn owner_visibility(&self) -> Visibility {
+        Visibility {
+            libs: self.seen.libs.clone(),
+            max_age: self.seen.max_age,
+            unrated: self.seen.unrated,
+        }
     }
 
-    /// The shared media still visible, in the order they were picked.
+    /// The shared media this viewer sees something playable of, in the order they were picked.
     pub async fn media_ids(&self, db: &PgPool) -> sqlx::Result<Vec<i32>> {
         let s = &self.seen;
         sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             r#"SELECT m.id FROM share_targets t JOIN media m ON m.id = t."mediaId"
-               WHERE t."shareId" = $1 AND {SEEN} GROUP BY m.id ORDER BY min(t.id)"#
+               WHERE t."shareId" = $1 AND {SEEN} AND {PLAYABLE} GROUP BY m.id ORDER BY min(t.id)"#
         )))
         .bind(self.id)
         .bind(&s.libs)
@@ -186,7 +239,7 @@ pub fn new_guest() -> String {
 #[derive(sqlx::FromRow)]
 struct Row {
     owner_id: i32,
-    name: String,
+    name: Option<String>,
     message: Option<String>,
     link: bool,
     expires_at: Option<DateTime<Utc>>,
@@ -197,14 +250,49 @@ fn policy_of(user: &UserRow, role: Option<&RoleRow>) -> Policy {
     Policy::resolve(&user.limits, role.map(|r| &r.limits), user.unlimited(role))
 }
 
-/// The share `id` as `stamp` and `member` may use it now, else `None` (`shares.md` rules 8-9). Rights are
-/// never copied: the owner, the member and the share are read again at every call.
-pub async fn load(
+/// The owner, their policy and what they see, while they may still share this way (rule 8).
+pub(crate) async fn owner_rights(
+    db: &PgPool,
+    id: i32,
+    link: bool,
+) -> sqlx::Result<Option<(UserRow, Policy, Visibility)>> {
+    let Some((owner, role)) = load_enabled(db, id).await? else {
+        return Ok(None);
+    };
+    let perms = Permissions::from(
+        role.as_ref().map_or(&[][..], |r| &r.permissions),
+        owner.is_admin,
+    );
+    let policy = policy_of(&owner, role.as_ref());
+    let allowed = if link {
+        policy.share_public()
+    } else {
+        policy.share_members()
+    };
+    if !allowed || !perms.can(Action::Read, &Subject::Media) {
+        return Ok(None);
+    }
+    let libs = library_ids_of(db, owner.id, owner.unlimited(role.as_ref())).await?;
+    let vis = Visibility::under(libs, &policy);
+    Ok(Some((owner, policy, vis)))
+}
+
+/// A share as one viewer may use it now.
+struct Sight {
+    row: Row,
+    owner: UserRow,
+    policy: Policy,
+    seen: Seen,
+    title: String,
+}
+
+/// `None` when the share shows `reader` (a member; `None` for a link) nothing (`shares.md` rules 8-9).
+async fn sight(
     db: &PgPool,
     id: i32,
     stamp: &str,
-    member: Option<Member>,
-) -> sqlx::Result<Option<Share>> {
+    reader: Option<(UserRow, Option<RoleRow>)>,
+) -> sqlx::Result<Option<Sight>> {
     let Some(row) = sqlx::query_as::<_, Row>(
         r#"SELECT "ownerId" AS owner_id, name, message, token IS NOT NULL AS link,
                   "expiresAt" AS expires_at, "maxViewers" AS max_viewers
@@ -216,49 +304,87 @@ pub async fn load(
     )
     .bind(id)
     .bind(stamp)
-    .bind(member.map(|m| m.0))
+    .bind(reader.as_ref().map(|r| r.0.id))
     .fetch_optional(db)
     .await?
     else {
         return Ok(None);
     };
-    let Some((owner, role)) = load_enabled(db, row.owner_id).await? else {
+    let Some((owner, policy, vis)) = owner_rights(db, row.owner_id, row.link).await? else {
         return Ok(None);
     };
-    let perms = Permissions::from(
-        role.as_ref().map_or(&[][..], |r| &r.permissions),
-        owner.is_admin,
-    );
-    let policy = policy_of(&owner, role.as_ref());
-    let allowed = if row.link {
-        policy.share_public()
-    } else {
-        policy.share_members()
-    };
-    if !allowed || !perms.can(Action::Read, &Subject::Media) {
-        return Ok(None);
-    }
     let (mut member_max_age, mut member_unrated) = (None, true);
-    if let Some((user, sid)) = member {
-        let Some((user, member_role)) = load_session_user(db, user, sid, None).await? else {
+    if let Some((user, role)) = &reader {
+        let Some(limits) = member_limits(user, role.as_ref(), &owner) else {
             return Ok(None);
         };
-        let perms = Permissions::from(
-            member_role.as_ref().map_or(&[][..], |r| &r.permissions),
-            user.is_admin,
-        );
-        if user.share_disabled || owner.share_disabled || !perms.can(Action::Read, &Subject::Media)
-        {
-            return Ok(None);
-        }
-        let limits = policy_of(&user, member_role.as_ref());
-        (member_max_age, member_unrated) = (limits.max_age(), limits.unrated_visible());
+        (member_max_age, member_unrated) = limits;
     }
-    let libs = library_ids_of(db, owner.id, owner.unlimited(role.as_ref())).await?;
-    let vis = Visibility::under(libs, &policy);
-    let share = Share {
+    let seen = Seen {
+        libs: vis.libs,
+        max_age: vis.max_age,
+        unrated: vis.unrated,
+        member_max_age,
+        member_unrated,
+    };
+    let Some(title) = first_title(db, id, &seen).await? else {
+        return Ok(None);
+    };
+    Ok(Some(Sight {
+        row,
+        owner,
+        policy,
+        seen,
+        title,
+    }))
+}
+
+/// The title `member` would find first in `share`, `None` when they would find nothing.
+pub(crate) async fn title_for(
+    db: &PgPool,
+    share: i32,
+    member: i32,
+) -> sqlx::Result<Option<String>> {
+    let stamp: Option<String> = sqlx::query_scalar("SELECT stamp FROM shares WHERE id = $1")
+        .bind(share)
+        .fetch_optional(db)
+        .await?;
+    let (Some(stamp), Some(reader)) = (stamp, load_enabled(db, member).await?) else {
+        return Ok(None);
+    };
+    Ok(sight(db, share, &stamp, Some(reader))
+        .await?
+        .map(|s| s.title))
+}
+
+/// The share `id` as `stamp` and `member` may use it now. Rights are never copied: the owner, the
+/// member and the share are read again at every call.
+pub async fn load(
+    db: &PgPool,
+    id: i32,
+    stamp: &str,
+    member: Option<Member>,
+) -> sqlx::Result<Option<Share>> {
+    let reader = match member {
+        Some((user, sid)) => match load_session_user(db, user, sid, None).await? {
+            Some(reader) => Some(reader),
+            None => return Ok(None),
+        },
+        None => None,
+    };
+    let Some(Sight {
+        row,
+        owner,
+        policy,
+        seen,
+        title,
+    }) = sight(db, id, stamp, reader).await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Share {
         id,
-        name: row.name,
+        name: row.name.unwrap_or_else(|| default_name(&title)),
         message: row.message,
         expires_at: row.expires_at,
         max_viewers: row.max_viewers,
@@ -266,15 +392,8 @@ pub async fn load(
         owner,
         policy,
         member,
-        seen: Seen {
-            libs: vis.libs,
-            max_age: vis.max_age,
-            unrated: vis.unrated,
-            member_max_age,
-            member_unrated,
-        },
-    };
-    Ok(share.has_titles(db).await?.then_some(share))
+        seen,
+    }))
 }
 
 /// A request made with a share token.

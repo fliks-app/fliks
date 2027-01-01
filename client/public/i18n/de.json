@@ -7102,6 +7102,10 @@
       "title": "Empfehlung",
       "body": "{{user}} empfiehlt „{{title}}“."
     },
+    "share_received": {
+      "title": "Neue Freigabe",
+      "body": "{{user}} hat „{{title}}“ mit dir geteilt."
+    },
     "episode_one": {
       "title": "Neue Folge",
       "body": "{{title}} {{episode}} ist verfügbar."
@@ -8051,6 +8055,9 @@
     "copied": "Link kopiert",
     "copy_failed": "Kopieren fehlgeschlagen",
     "local_link": "Dieser Link funktioniert nur in Ihrem lokalen Netzwerk.",
+    "password_needed": "Passwort erforderlich",
+    "expiry_too_long": "Ablauf: höchstens {{days}} Tage",
+    "too_many": "Höchstens {{max}} Freigaben",
     "expires": "Läuft ab",
     "never": "Nie",
     "days_one": "{{count}} Tag",

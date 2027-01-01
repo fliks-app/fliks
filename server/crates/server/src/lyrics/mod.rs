@@ -35,11 +35,13 @@ pub fn router() -> Router<AppState> {
 }
 
 /// The entry of rule 66; `enhanced` adds the agents and the word cues, `bg` the background lines.
+/// A share learns no plugin name, sidecar file name or provider id.
 fn entry(
     r: &Row,
     label: Option<String>,
     enhanced: bool,
     bg: bool,
+    shared: bool,
     artist: &str,
     title: &str,
 ) -> Value {
@@ -52,12 +54,18 @@ fn entry(
     o.insert("offset".into(), json!(r.offset_ms));
     o.insert("displayArtist".into(), json!(artist));
     o.insert("displayTitle".into(), json!(title));
-    o.insert("source".into(), json!(r.source));
-    if let Some(l) = label {
-        o.insert("sourceLabel".into(), json!(l));
-    }
-    if let Some(s) = &r.source_ref {
-        o.insert("sourceRef".into(), json!(s));
+    let source = match r.source.starts_with("provider:") {
+        true if shared => "provider",
+        _ => &r.source,
+    };
+    o.insert("source".into(), json!(source));
+    if !shared {
+        if let Some(l) = label {
+            o.insert("sourceLabel".into(), json!(l));
+        }
+        if let Some(s) = &r.source_ref {
+            o.insert("sourceRef".into(), json!(s));
+        }
     }
     o.insert("reviewed".into(), json!(r.reviewed));
     o.insert("preferred".into(), json!(r.preferred));
@@ -142,6 +150,7 @@ pub(crate) async fn body(
     item: i32,
     enhanced: bool,
     bg: bool,
+    shared: bool,
     kind: Option<&str>,
     lang: Option<&str>,
 ) -> Result<Value, AppError> {
@@ -163,7 +172,7 @@ pub(crate) async fn body(
         Some(known.label(ns))
     };
     let mut out = json!({
-        "structuredLyrics": rows.iter().map(|r| entry(r, label(r), enhanced, bg, &artist, &title)).collect::<Vec<_>>(),
+        "structuredLyrics": rows.iter().map(|r| entry(r, label(r), enhanced, bg, shared, &artist, &title)).collect::<Vec<_>>(),
     });
     if rows.iter().all(|r| r.kind != "main") {
         let instrumental: bool = sqlx::query_scalar(
@@ -211,34 +220,16 @@ pub async fn list(
             }
         }
     }
-    let mut out = body(
+    let out = body(
         &st,
         item,
         q.enhanced == Some(true),
         false,
+        a.viewer.share().is_some(),
         q.kind.as_deref(),
         q.lang.as_deref(),
     )
     .await?;
-    // A share learns no plugin label, sidecar file name or provider id.
-    if a.viewer.share().is_some() {
-        let entries = out["structuredLyrics"].as_array_mut();
-        for o in entries
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_object_mut)
-        {
-            o.remove("sourceLabel");
-            o.remove("sourceRef");
-            // The plugin namespace says what is installed.
-            if o["source"]
-                .as_str()
-                .is_some_and(|s| s.starts_with("provider:"))
-            {
-                o.insert("source".into(), json!("provider"));
-            }
-        }
-    }
     Ok(Json(out))
 }
 
@@ -347,7 +338,9 @@ pub async fn put(
         .execute(&st.db)
         .await?;
     providers::write_back(&st, id).await;
-    Ok(Json(body(&st, item, false, false, None, None).await?))
+    Ok(Json(
+        body(&st, item, false, false, false, None, None).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -418,7 +411,7 @@ pub async fn update(
         tx.commit().await?;
     }
     Ok(Json(
-        body(&st, row.item_id, false, false, None, None).await?,
+        body(&st, row.item_id, false, false, false, None, None).await?,
     ))
 }
 
@@ -486,5 +479,7 @@ pub async fn fetch(
     providers::fetch(&st, item, dto.force == Some(true), Priority::Interactive)
         .await
         .map_err(AppError::internal)?;
-    Ok(Json(body(&st, item, false, false, None, None).await?))
+    Ok(Json(
+        body(&st, item, false, false, false, None, None).await?,
+    ))
 }

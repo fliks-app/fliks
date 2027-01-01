@@ -36,7 +36,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedMutexGuard, Semaphore};
 
 /// Pages decoded at once: a job peaks near 340 MB (page bytes, decoder allocation, RGB copy).
 const PAGE_JOBS: usize = 3;
@@ -171,7 +171,15 @@ pub async fn pages(
         Some(e) => e,
         None => {
             let path = src.path.clone();
-            run(move || fill(&path, key), item).await?
+            let turn = turn(&st, &a.viewer).await;
+            run(
+                move || {
+                    let _turn = turn;
+                    fill(&path, key)
+                },
+                item,
+            )
+            .await?
         }
     };
     let list = &entry.pages;
@@ -257,6 +265,14 @@ fn require_read(viewer: &Viewer) -> Result<(), AppError> {
     }
 }
 
+/// Moved into the job, so a dropped request does not give up the share's turn early.
+pub(crate) async fn turn(st: &AppState, viewer: &Viewer) -> Option<OwnedMutexGuard<()>> {
+    match viewer.share() {
+        Some(s) => Some(st.rooms.page_job(s.share.id).await),
+        None => None,
+    }
+}
+
 /// The page route's answer for an account: the OPDS-PSE route calls it.
 pub(crate) async fn serve_page(
     st: &AppState,
@@ -294,8 +310,10 @@ async fn viewer_page(
         return Ok(r);
     }
     let key = src.key;
+    let turn = turn(st, viewer).await;
     let (content_type, body) = run(
         move || {
+            let _turn = turn;
             let bytes = read_page(&src.path, key, index)?;
             render(&bytes, width).map_err(|m| Failed::App(unprocessable(m)))
         },
@@ -333,7 +351,7 @@ pub(crate) async fn blocking_ingest<T: Send + 'static>(
     run_in(&INGEST_JOB, work).await
 }
 
-async fn run_in<T: Send + 'static>(
+pub(crate) async fn run_in<T: Send + 'static>(
     slots: &Arc<Semaphore>,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {

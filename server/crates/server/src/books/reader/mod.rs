@@ -28,7 +28,14 @@ use fliks_domain::{
     books::{opf, package},
 };
 use manifest::Class;
-use std::{collections::HashSet, fs::File, io::BufReader, path::PathBuf};
+use std::{
+    collections::HashSet,
+    fs::File,
+    io::BufReader,
+    path::PathBuf,
+    sync::{Arc, LazyLock},
+};
+use tokio::sync::Semaphore;
 use zip::ZipArchive;
 
 const CORP: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
@@ -36,6 +43,9 @@ const MARKUP_CAP: u64 = 8 * 1024 * 1024;
 const ASSET_CAP: u64 = 32 * 1024 * 1024;
 const RESOURCE_CSP: &str = "default-src 'none'; script-src 'none'; img-src 'self' data:; \
 style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; sandbox";
+
+/// EPUB work holds up to 32 MB a request; its own slots, so a book never waits for comics.
+static JOBS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(3)));
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/api/books/{itemId}/pub/{*path}", get(resource))
@@ -104,9 +114,14 @@ pub async fn resource(
         )
             .into_response());
     }
-    let (content_type, body) = tokio::task::spawn_blocking(move || serve(&path, item, &rest))
+    let turn = comics::turn(&st, &a.viewer).await;
+    let work = move || {
+        let _turn = turn;
+        serve(&path, item, &rest)
+    };
+    let (content_type, body) = comics::run_in(&JOBS, work)
         .await
-        .map_err(|e| AppError::internal(e.to_string()))??;
+        .ok_or_else(|| AppError::internal("book job failed"))??;
     Ok((
         [
             (CONTENT_TYPE, content_type.as_str()),

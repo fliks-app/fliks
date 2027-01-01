@@ -161,6 +161,25 @@ fn from_event(ev: &SseEvent) -> Option<Notification> {
             n.actions = vec![open(&url)];
             n
         }
+        SseEvent::SocialShareReceived {
+            user_id,
+            username,
+            avatar: a,
+            share_id,
+            title,
+        } => {
+            let url = format!("/share/with-me/{share_id}");
+            let mut n = Notification::core(
+                "social",
+                "share_received",
+                &params(json!({"user": username, "title": title})),
+                url.clone(),
+                DAY,
+            );
+            n.image = avatar(*user_id, a);
+            n.actions = vec![open(&url)];
+            n
+        }
         SseEvent::PairingRequested { device_name, .. } => {
             let url = "/pending-requests";
             let mut n = Notification::core(

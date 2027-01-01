@@ -538,7 +538,7 @@ async fn run(
         .and_then(|v| v.frame_rate.as_deref())
         .and_then(parse_source_fps);
     let room = match guest {
-        Some(v) => Some(play::admit(st, v).await?),
+        Some(v) => Some(play::admit(st, v, file.id).await?),
         None => None,
     };
     let (open, (markers, chapters, pre_roll, edl)) = tokio::join!(

@@ -48,6 +48,7 @@
   {"avatar":"a","type":"social.follow_request","userId":1,"username":"u"},
   {"avatar":null,"type":"social.follow_accepted","userId":1,"username":"u"},
   {"avatar":null,"mediaTitle":"m","type":"social.content_recommended","userId":1,"username":"u"},
+  {"avatar":null,"shareId":2,"title":"m","type":"social.share_received","userId":1,"username":"u"},
   {"action":"play","anchor":{"position":1.5,"serverTimeMs":3},"by":{"userId":1,"username":"u"},"item":{"mediaId":1},"partyId":1,"rev":2,"state":"playing","type":"party.state","whenMs":null},
   {"members":[],"partyId":1,"rev":2,"type":"party.members"},
   {"chatEnabled":true,"linkSharing":false,"name":"n","partyId":1,"policy":"host_only","public":true,"reactionsEnabled":true,"rev":2,"rotation":false,"type":"party.settings"},
