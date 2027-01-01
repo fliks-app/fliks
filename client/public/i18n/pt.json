@@ -8015,6 +8015,7 @@
     "local_link": "Esta ligação só funciona na sua rede local.",
     "password_needed": "Palavra-passe obrigatória",
     "expiry_too_long": "Validade: {{days}} dias no máximo",
+    "too_many": "{{max}} partilhas no máximo",
     "expires": "Expira",
     "never": "Nunca",
     "days_one": "{{count}} dia",

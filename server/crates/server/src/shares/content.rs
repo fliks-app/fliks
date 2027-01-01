@@ -142,7 +142,7 @@ const TRACKS: &str = r#"SELECT COALESCE(jsonb_agg(jsonb_build_object(
      WHERE p."itemId" = i.id ORDER BY p.version DESC, p.position LIMIT 1) f ON true
   WHERE i.id = ANY($1)"#;
 
-/// A text edition lists the files the reader opens, and is left out without one.
+/// A text edition lists the files the reader opens, latest version first, and is left out without one.
 const EDITIONS: &str = r#"SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'itemId', i.id, 'family', e.family, 'format', e.format, 'language', e.language,
     'narrators', COALESCE((SELECT jsonb_agg(p.name ORDER BY c.position, c.id)
@@ -151,7 +151,8 @@ const EDITIONS: &str = r#"SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'coverUrl', image_url(e."coverUrl"), 'durationSeconds', e."durationSeconds", 'pageCount', e."pageCount",
     'fileIds', f.ids) ORDER BY e.family DESC, e.id), '[]'::jsonb)
   FROM items i JOIN editions e ON e.id = i."editionId" AND e.family IN ('text', 'audio')
-  JOIN LATERAL (SELECT jsonb_agg(p."mediaFileId" ORDER BY p.version, p.position, p."mediaFileId") AS ids
+  JOIN LATERAL (SELECT jsonb_agg(p."mediaFileId"
+        ORDER BY CASE e.family WHEN 'text' THEN -p.version ELSE p.version END, p.position, p."mediaFileId") AS ids
       FROM item_parts p JOIN media_files mf ON mf.id = p."mediaFileId"
      WHERE p."itemId" = i.id
        AND (e.family = 'audio' OR lower(mf."relativePath") ~ '\.(epub|pdf|cbz)$')) f ON f.ids IS NOT NULL

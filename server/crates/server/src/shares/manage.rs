@@ -1,6 +1,6 @@
 //! The owner's routes: list, create, edit, renew, delete (`shares.md`, "Managing shares").
 use crate::{
-    access::share::owner_rights,
+    access::share::{NAME_MAX, PLAYABLE, default_name, owner_rights, title_for},
     auth::hash_password,
     events::SseEvent,
     http::{
@@ -14,7 +14,7 @@ use crate::{
     libraries::{Visibility, visibility},
     settings,
     shares::play::revoke_share,
-    social::{assert_targets, fk_missing, require_reachable},
+    social::{assert_targets, fk_missing, likes::like_key, require_reachable},
     state::AppState,
 };
 use axum::{
@@ -34,12 +34,13 @@ use sqlx::PgPool;
 use std::collections::HashMap;
 use utoipa::OpenApi;
 
-const NAME_MAX: usize = 120;
 const MESSAGE_MAX: usize = 500;
 const TARGETS_MAX: usize = 200;
 const MEMBERS_MAX: usize = 50;
 const VIEWERS: std::ops::RangeInclusive<i32> = 1..=20;
 const VIEWERS_DEFAULT: i32 = 2;
+/// Per owner: it bounds both lists, which are not paged.
+const SHARES_MAX: i64 = 200;
 const PASSWORD_MIN: usize = 8;
 /// bcrypt reads no further.
 const PASSWORD_MAX_BYTES: usize = 72;
@@ -72,6 +73,11 @@ impl Target {
     pub(super) fn media_id(&self) -> i32 {
         self.media_id
     }
+
+    /// The title, season or episode a like names.
+    pub(super) fn like_key(&self) -> String {
+        like_key(self.media_id, self.group_id, self.item_id)
+    }
 }
 
 /// The three columns of `targets`, for `unnest`.
@@ -82,22 +88,6 @@ fn columns(targets: &[Target]) -> (Vec<i32>, Vec<Option<i32>>, Vec<Option<i32>>)
         targets.iter().map(|t| t.item_id).collect(),
     )
 }
-
-/// Whether the target `t` of the media `m` has something a share can play (`shares.md` rule 21).
-const PLAYABLE: &str = r#"EXISTS (
-  SELECT 1 FROM items x
-    JOIN item_parts p ON p."itemId" = x.id
-    JOIN media_files f ON f.id = p."mediaFileId"
-    LEFT JOIN editions xe ON xe.id = x."editionId"
-    LEFT JOIN track_details td ON td."itemId" = x.id
-   WHERE x."mediaId" = t."mediaId" AND (t."groupId" IS NULL OR x."groupId" = t."groupId")
-     AND (t."itemId" IS NULL OR x.id = t."itemId")
-     AND CASE m.type::text
-           WHEN 'podcast' THEN false
-           WHEN 'album' THEN td."itemId" IS NOT NULL AND td."orphanedAt" IS NULL
-           WHEN 'book' THEN xe.family = 'audio'
-             OR (xe.family = 'text' AND lower(f."relativePath") ~ '\.(epub|pdf|cbz)$')
-           ELSE true END)"#;
 
 /// A target as its owner or a member reads it.
 #[derive(sqlx::FromRow)]
@@ -219,7 +209,10 @@ fn bad(message: &str) -> AppError {
 /// `raw` trimmed, `None` when empty.
 fn text(raw: Option<&str>, max: usize, field: &str) -> Result<Option<String>, AppError> {
     let t = raw.map(str::trim).filter(|t| !t.is_empty());
-    if t.is_some_and(|t| t.chars().count() > max || t.contains('\0')) {
+    if t.is_some_and(|t| t.contains('\0')) {
+        return Err(bad(&format!("{field}: no NUL character")));
+    }
+    if t.is_some_and(|t| t.chars().count() > max) {
         return Err(bad(&format!("{field}: {max} characters at most")));
     }
     Ok(t.map(str::to_owned))
@@ -244,16 +237,14 @@ async fn hashed(password: String) -> Result<String, AppError> {
     hash_password(password).await
 }
 
-/// Each new target is seen by `a` and playable; answers the title of the first one.
-async fn check_targets(st: &AppState, a: &Authed, new: &[Target]) -> Result<String, AppError> {
+/// Each new target is seen by `a` and playable.
+async fn check_targets(st: &AppState, a: &Authed, new: &[Target]) -> Result<(), AppError> {
     let vis = visibility(&st.db, a).await?;
-    let mut first = None;
     for t in new {
         if t.group_id.is_some() && t.item_id.is_some() {
             return Err(bad("A target takes groupId or itemId, not both"));
         }
-        let title = assert_targets(&st.db, &vis, t.media_id, t.group_id, t.item_id).await?;
-        first.get_or_insert(title);
+        assert_targets(&st.db, &vis, t.media_id, t.group_id, t.item_id).await?;
     }
     let (media, groups, items) = columns(new);
     let unplayable: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -279,7 +270,7 @@ async fn check_targets(st: &AppState, a: &Authed, new: &[Target]) -> Result<Stri
             json!({ "targets": targets }),
         ));
     }
-    Ok(first.unwrap_or_default())
+    Ok(())
 }
 
 async fn check_members(st: &AppState, a: &Authed, new: &[i32]) -> Result<(), AppError> {
@@ -299,6 +290,13 @@ fn check_count(len: usize, max: usize, field: &str) -> Result<(), AppError> {
         .ok_or_else(|| bad(&format!("{field}: 1 to {max}")))
 }
 
+/// A repeated id would be told as many times.
+fn unique(mut ids: Vec<i32>) -> Vec<i32> {
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 /// SSE and push to each new member who can be shown something, naming the first title they may see.
 async fn notify(st: &AppState, from: &Authed, share: i32, members: &[i32]) -> Result<(), AppError> {
     if members.is_empty() {
@@ -310,19 +308,7 @@ async fn notify(st: &AppState, from: &Authed, share: i32, members: &[i32]) -> Re
         .await
         .wrap_opt(from.user.avatar.as_deref());
     for &to in members {
-        // Only the member's age limit counts: their libraries do not (rule 9).
-        let theirs = crate::requests::services::visibility_of_user(st, to).await?;
-        let title: Option<String> = sqlx::query_scalar(
-            r#"SELECT m.title FROM share_targets t JOIN media m ON m.id = t."mediaId"
-               WHERE t."shareId" = $1
-                 AND media_visible(m."libraryId", m.type, m."ageRating", ARRAY[m."libraryId"], $2, $3)
-               ORDER BY t.id LIMIT 1"#,
-        )
-        .bind(share)
-        .bind(theirs.max_age)
-        .bind(theirs.unrated)
-        .fetch_optional(&st.db)
-        .await?;
+        let title = title_for(&st.db, share, to).await?;
         if let Some(title) = title {
             st.hub.emit_to_user(
                 to,
@@ -345,7 +331,7 @@ struct Row {
     owner_id: i32,
     owner_name: String,
     owner_avatar: Option<String>,
-    name: String,
+    name: Option<String>,
     message: Option<String>,
     token: Option<String>,
     locked: bool,
@@ -427,9 +413,12 @@ async fn views(
         .map(|r| {
             let link = r.token.is_some();
             let shown = targets.remove(&r.id).unwrap_or_default();
+            let members = members.remove(&r.id).unwrap_or_default();
+            let nobody = !link && members.is_empty();
             let state = if r.expires_at.is_some_and(|e| e <= Utc::now()) {
                 "expired"
-            } else if suspended[&(r.owner_id, link)] || !shown.iter().any(|t| t.available) {
+            } else if nobody || suspended[&(r.owner_id, link)] || !shown.iter().any(|t| t.available)
+            {
                 "suspended"
             } else {
                 "active"
@@ -437,6 +426,10 @@ async fn views(
             let url = link_base
                 .zip(r.token.as_deref())
                 .map(|(base, token)| format!("{base}/share#{token}"));
+            let name = r.name.unwrap_or_else(|| {
+                let first = shown.iter().find(|t| t.available).or(shown.first());
+                first.map_or_else(String::new, |t| default_name(&t.title))
+            });
             let targets: Vec<Value> = shown
                 .iter()
                 .map(|t| {
@@ -448,10 +441,10 @@ async fn views(
             let mut v = json!({
                 "id": r.id,
                 "kind": if link { "link" } else { "members" },
-                "name": r.name,
-                "message": r.message,
+                "name": name,
+                "message": r.message.filter(|_| owner.is_some()),
                 "targets": targets,
-                "members": members.remove(&r.id).unwrap_or_default(),
+                "members": members,
                 "url": url,
                 "hasPassword": r.locked,
                 "expiresAt": r.expires_at.map(iso),
@@ -560,7 +553,7 @@ async fn create(
         (true, None) => vec![],
         (true, Some(_)) => return Err(bad("memberIds is for a member share")),
         (false, ids) => {
-            let ids = ids.unwrap_or_default();
+            let ids = unique(ids.unwrap_or_default());
             check_count(ids.len(), MEMBERS_MAX, "memberIds")?;
             ids
         }
@@ -574,13 +567,26 @@ async fn create(
         rules.life(dto.expires_at)?;
     }
     check_members(&st, &a, &members).await?;
-    let title = check_targets(&st, &a, &dto.targets).await?;
-    let name = name.unwrap_or_else(|| title.chars().take(NAME_MAX).collect());
+    check_targets(&st, &a, &dto.targets).await?;
     let hash = match dto.password {
         Some(p) => Some(hashed(p).await?),
         None => None,
     };
     let mut tx = st.db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('shares:' || $1::text))")
+        .bind(a.user.id)
+        .execute(&mut *tx)
+        .await?;
+    let owned: i64 = sqlx::query_scalar(r#"SELECT count(*) FROM shares WHERE "ownerId" = $1"#)
+        .bind(a.user.id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if owned >= SHARES_MAX {
+        return Err(
+            AppError::bad_request(format!("{SHARES_MAX} shares at most"))
+                .keyed("share.too_many", json!({ "max": SHARES_MAX })),
+        );
+    }
     let id: i32 = sqlx::query_scalar(
         r#"INSERT INTO shares ("ownerId", name, message, token, "passwordHash", stamp, "expiresAt", "maxViewers")
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id"#,
@@ -647,7 +653,8 @@ async fn add_members(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Edit {
-    name: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    name: Option<Option<String>>,
     #[serde(default, deserialize_with = "present")]
     message: Option<Option<String>>,
     targets: Option<Vec<Target>>,
@@ -667,17 +674,10 @@ async fn edit(
     PathParams(id): PathParams<i32>,
     ValidJson(dto): ValidJson<Edit>,
 ) -> Result<Json<Value>, AppError> {
-    let current: Option<(bool, bool, Option<DateTime<Utc>>)> = sqlx::query_as(
-        r#"SELECT token IS NOT NULL, "passwordHash" IS NOT NULL, "expiresAt"
-           FROM shares WHERE id = $1 AND "ownerId" = $2"#,
-    )
-    .bind(id)
-    .bind(a.user.id)
-    .fetch_optional(&st.db)
-    .await?;
-    let (link, locked, expires_at) = current.ok_or_else(not_found)?;
-    check_right(&a, link)?;
-    let name = text(dto.name.as_deref(), NAME_MAX, "name")?;
+    let name = match &dto.name {
+        Some(n) => Some(text(n.as_deref(), NAME_MAX, "name")?),
+        None => None,
+    };
     let message = match &dto.message {
         Some(m) => Some(text(m.as_deref(), MESSAGE_MAX, "message")?),
         None => None,
@@ -686,16 +686,33 @@ async fn edit(
     if let Some(e) = dto.expires_at {
         check_expiry(e)?;
     }
+    let hash = match dto.password.clone().flatten() {
+        Some(p) => Some(hashed(p).await?),
+        None => None,
+    };
+    let rules = link_rules(&st.db).await?;
+
+    // Held before the row lock, so waiting edits hold no database connection.
+    let room = st.rooms.lock(id).await;
+    let mut tx = st.db.begin().await?;
+    let current: Option<(bool, bool, Option<DateTime<Utc>>)> = sqlx::query_as(
+        r#"SELECT token IS NOT NULL, "passwordHash" IS NOT NULL, "expiresAt"
+           FROM shares WHERE id = $1 AND "ownerId" = $2 FOR UPDATE"#,
+    )
+    .bind(id)
+    .bind(a.user.id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (link, locked, expires_at) = current.ok_or_else(not_found)?;
+    check_right(&a, link)?;
     if link && dto.member_ids.is_some() {
         return Err(bad("memberIds is for a member share"));
     }
     if !link && dto.password.is_some() {
         return Err(bad("password is for a link"));
     }
-    let until = dto.expires_at.unwrap_or(expires_at);
     // Only what the edit sends is checked: what stays grants nothing new.
     if link {
-        let rules = link_rules(&st.db).await?;
         if let Some(p) = &dto.password {
             rules.password(p.is_some())?;
         }
@@ -703,13 +720,14 @@ async fn edit(
             rules.life(e)?;
         }
     }
-    let new_members = match &dto.member_ids {
+    let member_ids = dto.member_ids.map(unique);
+    let new_members = match &member_ids {
         Some(ids) => {
             check_count(ids.len(), MEMBERS_MAX, "memberIds")?;
             let old: Vec<i32> =
                 sqlx::query_scalar(r#"SELECT "userId" FROM share_members WHERE "shareId" = $1"#)
                     .bind(id)
-                    .fetch_all(&st.db)
+                    .fetch_all(&mut *tx)
                     .await?;
             let new: Vec<i32> = ids.iter().copied().filter(|i| !old.contains(i)).collect();
             check_members(&st, &a, &new).await?;
@@ -717,13 +735,41 @@ async fn edit(
         }
         None => vec![],
     };
+    let password_changes = dto.password.as_ref().is_some_and(|p| p.is_some() || locked);
+    let mut narrowed = password_changes
+        || dto
+            .expires_at
+            .flatten()
+            .is_some_and(|u| expires_at.is_none_or(|old| u < old));
+    sqlx::query(
+        r#"UPDATE shares SET name = CASE WHEN $10 THEN $2 ELSE name END,
+             message = CASE WHEN $3 THEN $4 ELSE message END,
+             "maxViewers" = COALESCE($5, "maxViewers"),
+             "expiresAt" = CASE WHEN $11 THEN $6 ELSE "expiresAt" END,
+             "passwordHash" = CASE WHEN $7 THEN $8 ELSE "passwordHash" END,
+             stamp = COALESCE($9, stamp)
+           WHERE id = $1"#,
+    )
+    .bind(id)
+    .bind(name.clone().flatten())
+    .bind(message.is_some())
+    .bind(message.flatten())
+    .bind(dto.max_viewers)
+    .bind(dto.expires_at.flatten())
+    .bind(password_changes)
+    .bind(hash)
+    .bind(password_changes.then(new_token))
+    .bind(name.is_some())
+    .bind(dto.expires_at.is_some())
+    .execute(&mut *tx)
+    .await?;
     if let Some(targets) = &dto.targets {
         check_count(targets.len(), TARGETS_MAX, "targets")?;
         let old: Vec<Target> = sqlx::query_as(
             r#"SELECT "mediaId", "groupId", "itemId" FROM share_targets WHERE "shareId" = $1"#,
         )
         .bind(id)
-        .fetch_all(&st.db)
+        .fetch_all(&mut *tx)
         .await?;
         let new: Vec<Target> = targets
             .iter()
@@ -731,52 +777,15 @@ async fn edit(
             .filter(|t| !old.contains(t))
             .collect();
         check_targets(&st, &a, &new).await?;
-    }
-    let password_changes = dto.password.as_ref().is_some_and(|p| p.is_some() || locked);
-    let hash = match dto.password.clone().flatten() {
-        Some(p) => Some(hashed(p).await?),
-        None => None,
-    };
-    let mut narrowed =
-        password_changes || until.is_some_and(|u| expires_at.is_none_or(|old| u < old));
-    let mut tx = st.db.begin().await?;
-    sqlx::query(
-        r#"UPDATE shares SET name = COALESCE($2, name),
-             message = CASE WHEN $3 THEN $4 ELSE message END,
-             "maxViewers" = COALESCE($5, "maxViewers"), "expiresAt" = $6,
-             "passwordHash" = CASE WHEN $7 THEN $8 ELSE "passwordHash" END,
-             stamp = COALESCE($9, stamp)
-           WHERE id = $1"#,
-    )
-    .bind(id)
-    .bind(name)
-    .bind(message.is_some())
-    .bind(message.flatten())
-    .bind(dto.max_viewers)
-    .bind(until)
-    .bind(password_changes)
-    .bind(hash)
-    .bind(password_changes.then(new_token))
-    .execute(&mut *tx)
-    .await?;
-    if let Some(targets) = &dto.targets {
-        let (media, groups, items) = columns(targets);
-        let removed = sqlx::query(
-            r#"DELETE FROM share_targets t WHERE t."shareId" = $1 AND NOT EXISTS (
-                 SELECT 1 FROM unnest($2::int[], $3::int[], $4::int[]) k(m, g, i)
-                  WHERE k.m = t."mediaId" AND k.g IS NOT DISTINCT FROM t."groupId"
-                    AND k.i IS NOT DISTINCT FROM t."itemId")"#,
-        )
-        .bind(id)
-        .bind(media)
-        .bind(groups)
-        .bind(items)
-        .execute(&mut *tx)
-        .await?;
-        narrowed |= removed.rows_affected() > 0;
+        narrowed |= old.iter().any(|t| !targets.contains(t));
+        // Written again so that the rows follow the order sent.
+        sqlx::query(r#"DELETE FROM share_targets WHERE "shareId" = $1"#)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         add_targets(&mut tx, id, targets).await?;
     }
-    if let Some(ids) = &dto.member_ids {
+    if let Some(ids) = &member_ids {
         let removed = sqlx::query(
             r#"DELETE FROM share_members WHERE "shareId" = $1 AND "userId" <> ALL($2)"#,
         )
@@ -788,6 +797,8 @@ async fn edit(
         add_members(&mut tx, id, ids).await?;
     }
     tx.commit().await?;
+    // The revoke takes the same lock.
+    drop(room);
     if narrowed {
         revoke_share(&st, id).await;
     }

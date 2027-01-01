@@ -8015,6 +8015,7 @@
     "local_link": "This link only works on your local network.",
     "password_needed": "A password is required",
     "expiry_too_long": "Expiry: {{days}} days at most",
+    "too_many": "{{max}} shares at most",
     "expires": "Expires",
     "never": "Never",
     "days_one": "{{count}} day",

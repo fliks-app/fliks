@@ -23,7 +23,7 @@ pub async fn by_song_id(st: &AppState, c: &Caller, p: &Params) -> Answer {
     {
         return Err(SubError::not_found());
     }
-    let mut body = lyrics::body(st, item, true, true, None, None).await?;
+    let mut body = lyrics::body(st, item, true, true, false, None, None).await?;
     let list = body["structuredLyrics"].take();
     one("lyricsList", json!({"structuredLyrics": list}))
 }

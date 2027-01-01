@@ -4,6 +4,7 @@ use crate::{
     access::share::{self, Share},
     http::{AppError, auth::Authed, auth::SessionAuthed, validate::PathParams},
     libraries::visibility,
+    social::likes::liked_keys,
     state::AppState,
 };
 use axum::{
@@ -81,6 +82,7 @@ async fn received(
         .bind(mine.unrated)
         .fetch_all(&st.db)
         .await?;
+        let liked = liked_keys(&st.db, a.user.id, &visible).await?;
         let mut v = summary(&st, &share).await;
         v["id"] = json!(id);
         v["createdAt"] = json!(iso(created_at));
@@ -89,6 +91,7 @@ async fn received(
             .map(|t| {
                 let mut v = t.json();
                 v["inLibrary"] = json!(library.contains(&t.target.media_id()));
+                v["liked"] = json!(liked.contains(&t.target.like_key()));
                 v
             })
             .collect();

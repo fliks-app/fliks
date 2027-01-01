@@ -502,6 +502,15 @@ async fn content_shows_only_what_is_covered(pool: PgPool) {
         whole(15),
     ];
     let id = new_share(&c, Some("l"), &targets).await;
+    // A second version of the ebook, newer than 131.
+    sqlx::raw_sql(
+        r#"INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+             VALUES (933, 13, 1, '933.epub', 1, 'Q', '{}');
+           INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (131, 933, 13, 1, 0);"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
     let token = link_token(&c, id, None).await;
     let (status, list) = content(&c, &token, "").await;
     assert_eq!(status, 200);
@@ -555,7 +564,7 @@ async fn content_shows_only_what_is_covered(pool: PgPool) {
     assert_eq!(titles[2]["tracks"][0]["mediaFileId"], 123);
     assert_eq!(titles[2]["tracks"][0]["artist"], "Ana");
     let editions = titles[3]["editions"].as_array().unwrap();
-    assert_eq!(editions[0]["fileIds"], json!([131]));
+    assert_eq!(editions[0]["fileIds"], json!([933, 131]), "latest first");
     assert_eq!(editions[1]["fileIds"], json!([132]));
     assert_eq!(titles[4]["issues"][0]["format"], "cbz");
     for other in ["?mediaId=15", "?mediaId=16", "?mediaId=x"] {
@@ -888,7 +897,7 @@ async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: Pg
     assert_eq!(
         list[0]["targets"],
         json!([{"mediaId": 10, "title": "Film", "subtitle": null, "posterUrl": null, "type": "movie",
-                "inLibrary": false}])
+                "inLibrary": false, "liked": false}])
     );
     let id = share["id"].as_i64().unwrap();
     let (open_uri, dismiss) = (
@@ -944,6 +953,175 @@ async fn a_member_share_reaches_who_the_owner_may_and_follows_their_age(pool: Pg
     let (status, body) = api(&c, &owner, "PATCH", &uri, json!({"memberIds": [1]})).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(content(&c, token, "").await.0, 401);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_share_is_named_by_what_each_member_sees(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (admin, owner, member) = signed_in(&c).await;
+    run(
+        &c,
+        r#"INSERT INTO user_follows ("followerId", "followingId", status) VALUES (2, 1, 'accepted'), (2, 3, 'accepted');
+           UPDATE users SET "maxAge" = 12, "unratedVisible" = true WHERE id = 3"#,
+    )
+    .await;
+    let told: std::sync::Arc<std::sync::Mutex<Vec<(Vec<i32>, String)>>> = Default::default();
+    let sink = told.clone();
+    c.st.hub.register_users_hook(move |ev, users| {
+        if let fliks_server::events::SseEvent::SocialShareReceived { title, .. } = ev {
+            sink.lock().unwrap().push((users.to_vec(), title.clone()));
+        }
+    });
+    let create = |name: Option<&str>| {
+        json!({"kind": "members", "name": name, "targets": [{"mediaId": 16}, {"mediaId": 10}],
+               "memberIds": [1, 3]})
+    };
+    let (status, share) = api(&c, &owner, "POST", "/api/shares", create(None)).await;
+    assert_eq!((status, &share["name"]), (201, &json!("Adult")), "{share}");
+    // The push is built from the same per-member event.
+    assert_eq!(
+        *told.lock().unwrap(),
+        [(vec![1], "Adult".to_owned()), (vec![3], "Film".to_owned())]
+    );
+
+    let open_uri = format!("/api/shares/{}/open", share["id"]);
+    for (who, name) in [(&admin, "Adult"), (&member, "Film")] {
+        let list = api(&c, who, "GET", "/api/shares/received", Value::Null)
+            .await
+            .1;
+        assert_eq!(
+            (&list[0]["name"], &list[0]["targets"][0]["liked"]),
+            (&json!(name), &json!(false))
+        );
+        let opened = api(&c, who, "POST", &open_uri, Value::Null).await.1;
+        assert_eq!(opened["share"]["name"], name);
+        let token = opened["token"].as_str().unwrap();
+        assert_eq!(content(&c, token, "").await.1["share"]["name"], name);
+    }
+    run(
+        &c,
+        r#"INSERT INTO likes ("userId", "mediaId") VALUES (3, 10)"#,
+    )
+    .await;
+    let list = api(&c, &member, "GET", "/api/shares/received", Value::Null)
+        .await
+        .1;
+    assert_eq!(list[0]["targets"][0]["liked"], true);
+
+    // A typed name is shown as typed.
+    let (_, named) = api(&c, &owner, "POST", "/api/shares", create(Some("Evening"))).await;
+    let list = api(&c, &member, "GET", "/api/shares/received", Value::Null)
+        .await
+        .1;
+    assert_eq!(
+        (&named["name"], &list[0]["name"]),
+        (&json!("Evening"), &json!("Evening"))
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_edit_keeps_what_it_does_not_send_and_tells_only_who_can_open(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (admin, owner, member) = signed_in(&c).await;
+    run(
+        &c,
+        r#"INSERT INTO roles (id, name, permissions) VALUES (12, 'moderator', '["media.read","shares.manage"]'),
+             (13, 'blind', '[]');
+           INSERT INTO users (id, username, "roleId") VALUES (4, 'moderator', 12), (5, 'blind', 13);
+           INSERT INTO user_follows ("followerId", "followingId", status)
+             VALUES (2, 3, 'accepted'), (2, 4, 'accepted'), (2, 5, 'accepted')"#,
+    )
+    .await;
+    let told: std::sync::Arc<std::sync::Mutex<Vec<Vec<i32>>>> = Default::default();
+    let sink = told.clone();
+    c.st.hub.register_users_hook(move |ev, users| {
+        if let fliks_server::events::SseEvent::SocialShareReceived { .. } = ev {
+            sink.lock().unwrap().push(users.to_vec());
+        }
+    });
+    let told = move || std::mem::take(&mut *told.lock().unwrap());
+    let body = json!({"kind": "members", "message": "hi", "expiresAt": days(3), "memberIds": [3, 3],
+                      "targets": [{"mediaId": 10}, {"mediaId": 11}]});
+    let (status, share) = api(&c, &owner, "POST", "/api/shares", body).await;
+    assert_eq!(status, 201, "{share}");
+    assert_eq!(told(), [vec![3]], "once for a repeated id");
+    let uri = format!("/api/shares/{}", share["id"]);
+
+    // Targets follow the order sent, the expiry stays, and `null` takes the name back.
+    let edit = json!({"name": "Evening", "targets": [{"mediaId": 11}, {"mediaId": 10}]});
+    let (_, body) = api(&c, &owner, "PATCH", &uri, edit).await;
+    assert_eq!(
+        (&body["name"], &body["targets"][0]["mediaId"]),
+        (&json!("Evening"), &json!(11))
+    );
+    assert_eq!(body["expiresAt"], share["expiresAt"]);
+    let (_, body) = api(&c, &owner, "PATCH", &uri, json!({"name": null})).await;
+    assert_eq!(body["name"], "Show");
+    let nul = json!({"message": "a\u{0}"});
+    assert_eq!(api(&c, &owner, "PATCH", &uri, nul).await.0, 400);
+
+    // An edit tells the members it adds, but not one who may open nothing.
+    let add = json!({"memberIds": [3, 4, 5]});
+    assert_eq!(api(&c, &owner, "PATCH", &uri, add).await.0, 200);
+    assert_eq!(told(), [vec![4]]);
+    run(
+        &c,
+        r#"UPDATE shares SET "expiresAt" = now() - interval '1 hour';
+           DELETE FROM share_members WHERE "userId" = 4"#,
+    )
+    .await;
+    let add = json!({"memberIds": [3, 4]});
+    assert_eq!(api(&c, &owner, "PATCH", &uri, add).await.0, 200);
+    assert!(told().is_empty(), "an expired share");
+
+    // `shares.manage` without being an administrator reads every share, but no message, and deletes.
+    let moderator = session::token(&c.st, 4, "moderator").await;
+    let (status, all) = api(&c, &moderator, "GET", "/api/shares?all=true", Value::Null).await;
+    assert_eq!(
+        (status, &all["items"][0]["message"]),
+        (200, &Value::Null),
+        "{all}"
+    );
+    run(&c, r#"DELETE FROM share_members"#).await;
+    let (_, mine) = api(&c, &owner, "GET", "/api/shares", Value::Null).await;
+    assert_eq!(mine["items"][0]["message"], "hi");
+    run(&c, r#"UPDATE shares SET "expiresAt" = NULL"#).await;
+    let (_, mine) = api(&c, &owner, "GET", "/api/shares", Value::Null).await;
+    assert_eq!(mine["items"][0]["state"], "suspended", "no member left");
+    run(
+        &c,
+        r#"UPDATE users SET "shareDisabled" = true WHERE id = 2"#,
+    )
+    .await;
+    assert_eq!(
+        api(&c, &owner, "PATCH", &uri, json!({"message": "x"}))
+            .await
+            .0,
+        403
+    );
+    assert_eq!(
+        api(&c, &moderator, "DELETE", &uri, Value::Null).await.0,
+        204
+    );
+    assert_eq!(
+        api(&c, &member, "GET", "/api/shares/received", Value::Null)
+            .await
+            .1,
+        json!([])
+    );
+
+    run(
+        &c,
+        r#"INSERT INTO shares ("ownerId", token, stamp) SELECT 1, 't' || n, 's' FROM generate_series(1, 200) n"#,
+    )
+    .await;
+    let one = json!({"kind": "link", "targets": [{"mediaId": 10}]});
+    let (status, body) = api(&c, &admin, "POST", "/api/shares", one).await;
+    assert_eq!(
+        (status, &body["key"]),
+        (400, &json!("share.too_many")),
+        "{body}"
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -1237,10 +1415,15 @@ async fn every_other_route_is_closed_to_a_share_token(pool: PgPool) {
     let narrow = link_token(&c, id, None).await;
     for route in SHARE.iter().filter(|r| **r != "post /api/share/open") {
         let (method, path) = route.split_once(' ').unwrap();
-        // `122` is a track and its file, which the owner sees and `narrow` does not cover.
+        // A track, an ebook (131) and a comic issue (141) the owner sees and `narrow` does not cover.
+        let item = match path.split('/').nth(2) {
+            Some("books") => "131",
+            Some("comics") => "141",
+            _ => "122",
+        };
         let uri = path
             .split('/')
-            .map(|s| if s.starts_with('{') { "122" } else { s })
+            .map(|s| if s.starts_with('{') { item } else { s })
             .collect::<Vec<_>>()
             .join("/");
         let method = method.to_uppercase();

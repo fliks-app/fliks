@@ -194,7 +194,8 @@ pub async fn resolve(
 
 /// A share token, which then decides alone: it never falls back to another credential.
 fn share_credential(req: &ResolveRequest) -> Option<String> {
-    (req.credential_source != Some(ResolveCredentialSource::Basic))
+    use ResolveCredentialSource::{Basic, Cookie};
+    (!matches!(req.credential_source, Some(Basic | Cookie)))
         .then(|| token_of(&req.credential))
         .flatten()
         .filter(|t| share::is_share(t))

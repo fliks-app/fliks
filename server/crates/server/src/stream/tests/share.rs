@@ -286,7 +286,7 @@ async fn only_its_guest_beats_or_stops_a_session(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn an_admin_stop_ends_the_guest_for_good(pool: PgPool) {
+async fn an_admin_stop_ends_the_guest(pool: PgPool) {
     let (c, id) = shared(pool, 1).await;
     let one = token(&c, id, "g1", None).await;
     assert_eq!(open(&c, &one, "").await.0, 201);
@@ -384,6 +384,9 @@ async fn the_engine_resolves_a_bound_share_token_for_its_file_only(pool: PgPool)
         );
     }
     assert_eq!(resolve(&c, other_file, &bound, "stream").await, denied);
+    let cookie = json!({"mediaId": c.file, "credential": format!("fliks_access={bound}"),
+        "credentialSource": "cookie", "purpose": "stream"});
+    assert_eq!(ask(&c, cookie).await["allow"], false);
     let unbound = token(&c, id, "g1", None).await;
     assert_eq!(resolve(&c, c.file, &unbound, "stream").await, denied);
     let foreign = token(&c, id, "g1", Some((c.file, ShareScope::Cast))).await;

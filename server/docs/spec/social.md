@@ -191,6 +191,7 @@ SSE, delivered to **one user only** (`emitToUser`), after the DB write succeeded
 | `social.follow_request` | the followed user, when the new edge is `pending` (target private) | same | `follow` |
 | `social.follow_accepted` | the requester | `{userId: <accepter id>, username, avatar}` | `acceptRequest` |
 | `social.content_recommended` | the recipient | `{userId: <sender id>, username, avatar, mediaTitle: string}` | `recommend` |
+| `social.share_received` | each member added to a share who can see a title of it | `{userId: <sender id>, username, avatar, shareId, title}` | `shares.md` rule 37 |
 
 47. No event for: an existing edge returned by `follow` (rule 9 step 5), `unfollow`, `reject`, `dismiss`, the teardown. A like has its own event, rule 60. Types are in the closed `SseEvent` union; the client switch is `client/src/app/core/services/sse.service.ts`. Events are emitted in process on the hub.
 

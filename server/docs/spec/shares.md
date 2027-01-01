@@ -4,7 +4,7 @@ Scope: a user shares titles with members or through a public link; the recipient
 
 ## Data
 
-1. `shares` (`ownerId`, `name` 1..120, `message` at most 500, `token` unique, `passwordHash`, `stamp`, `expiresAt`, `maxViewers` 1..20 default 2, `opens`, `lastOpenedAt`, `createdAt`). A link share has a `token` (`images::paths::new_token`, stored in clear so the owner can copy it again); a member share has none and no password.
+1. `shares` (`ownerId`, `name` 1..120 or null, `message` at most 500, `token` unique, `passwordHash`, `stamp`, `expiresAt`, `maxViewers` 1..20 default 2, `opens`, `lastOpenedAt`, `createdAt`). A link share has a `token` (`images::paths::new_token`, stored in clear so the owner can copy it again); a member share has none and no password.
 2. `share_targets` (`shareId`, `mediaId`, `groupId`, `itemId`): at most one of `groupId` and `itemId`; `(groupId, mediaId)` and `(itemId, mediaId)` are composite foreign keys, so a target never names another media's group or item. A book merge moves the targets with the items; a whole-media target follows the surviving work.
 3. `share_members` (`shareId`, `userId`, `dismissedAt`).
 4. Everything cascades from its share, its user and its media. A new password or link changes `stamp`.
@@ -50,7 +50,7 @@ type UserRef = { id: number; username: string; avatar: string | null };
 interface Share {
   id: number;
   kind: 'link' | 'members';
-  name: string;
+  name: string; // the typed one, else the first title this viewer sees; '' when none is left
   message: string | null;
   targets: (Target & { title: string; subtitle: string | null; posterUrl: string | null; type: MediaType; available: boolean })[];
   members: UserRef[];               // [] for a link
@@ -61,7 +61,7 @@ interface Share {
   opens: number;
   lastOpenedAt: string | null;
   createdAt: string;
-  state: 'active' | 'expired' | 'suspended';   // suspended: right, account or every title lost
+  state: 'active' | 'expired' | 'suspended';   // suspended: right, account, every title or every member lost
   owner?: UserRef;                  // only with ?all=true
 }
 ```
@@ -78,19 +78,21 @@ JSON in camelCase, dates ISO 8601 in UTC, the `expiresAt` of a token in epoch mi
 | `POST /api/shares/{id}/renew-link` | none | `Share` with a new `url` | 404 |
 | `DELETE /api/shares/{id}` | owner or `shares.manage` | 204 | 404 |
 
-20. Unknown fields are refused. `password` is for links, `memberIds` for members. Someone else's share is 404. `url` is null under `?all=true`. An API key is refused (403). Without a `name` the share takes the first title's. An edit checks only the members and targets it adds.
+20. Unknown fields are refused. `password` is for links, `memberIds` for members. Someone else's share is 404. `url` is null under `?all=true`. An API key is refused (403). A `name` is stored only when sent; else the answer takes the first title that viewer sees. An edit checks only the members and targets it adds, keeps the targets in the order sent, and takes `name: null` to go back to no name. A user owns 200 shares at most (400 `share.too_many` `{ max }`).
 21. A user shares only what they can see. The right is checked at creation and edit. An ebook the reader cannot open (MOBI, AZW3) and podcasts cannot be shared: a target with nothing a share can play is `share_nothing_to_play`. A listed target is `available` while the owner sees it and it has something to play.
 22. The reach of a member share is that of `GET /api/social/connectable`.
+
+`shares.manage` reads the titles and members of every share, including libraries and ages closed to the reader; `message` and `url` are null under `?all=true`. Turning sharing off closes shares without deleting them (follows and recommendations are deleted): they come back with it.
 
 ## Members (session)
 
 | Route | Answer | Errors |
 |---|---|---|
-| `GET /api/shares/received` | `{ id, name, message, from: UserRef, createdAt, expiresAt, targets: (Target & { title, subtitle, posterUrl, type, inLibrary })[] }[]` | |
+| `GET /api/shares/received` | `{ id, name, message, from: UserRef, createdAt, expiresAt, targets: (Target & { title, subtitle, posterUrl, type, inLibrary, liked })[] }[]` | |
 | `POST /api/shares/{id}/open` | as `POST /api/share/open` | 404 |
 | `POST /api/shares/{id}/dismiss` | 204 | 404 |
 
-23. Only shares open to the member now are received, with the targets they may see; one with none is left out. `inLibrary`: the member can already see the title, so the client opens its normal page.
+23. A viewer sees a target under the owner's view, their own age limit and something to play: `received`, `open`, the notice and the name of an unnamed share all follow that. Only shares open to the member now are received, with the targets they may see; one with none is left out. `inLibrary`: the member can already see the title, so the client opens its normal page. `liked`: the member likes that title, season or episode.
 
 ## Opening and content
 
@@ -116,7 +118,7 @@ interface Title {                   // names follow the client's Media
   metadata?: { originalLanguage: string | null };   // with mediaId only
   seasons?: { id; seasonNumber; posterUrl; overview; episodes: { id; episodeNumber; endEpisodeNumber; title; overview; airDate; runtime; stillUrl; hasFile }[] }[];
   tracks?: { itemId; discNumber; trackNumber; title; artist; durationSeconds; coverUrl; mediaFileId }[];
-  editions?: { itemId; family: 'text' | 'audio'; format; language; narrators: string[]; coverUrl; durationSeconds; pageCount; fileIds: number[] }[];
+  editions?: { itemId; family: 'text' | 'audio'; format; language; narrators: string[]; coverUrl; durationSeconds; pageCount; fileIds: number[] }[]; // text: latest version first
   issues?: { itemId; mediaFileId; format; number; title; coverUrl; pageCount }[];
   files?: { id; episodeId: number | null; quality: string; streamInfo: { video; audio; subtitles; formatBitRate; durationSeconds; chapters };
             subtitles: { id; language; forced; hearingImpaired; codec; streamIndex; external: boolean; burnIn }[] }[];
@@ -138,11 +140,11 @@ interface Title {                   // names follow the client's Media
 
 ## Playback
 
-33. Session owner: `share-<id>-<guest>`. Presence and every stop or beat compare the owner key; an unknown owner is refused. The admin streams list shows a guest with `userId: null` and the share's name as `username`.
-34. The owner's quality limits apply. `maxViewers` counts the guests with a live session, under one lock per share; a guest holds at most 3 sessions (a fourth open ends the oldest) and plays on one device. Guests do not use up the owner's own streams. Reading opens no session.
-35. An admin stop ends the guest's sessions and marks the guest stopped: the next open answers 409 `share_stopped` and the engine refuses the guest. Stop is the only admin command a guest takes. Deleting a share, a new link or password, an earlier expiry, a removed target or member revoke the live sessions.
-36. `engine/resolve`: purposes `stream`, `sprite`, `subtitle` only, a file-bound token whose `mf` is the media id, `ownerId` = the owner key, `ttlS: min(30, time left)` (a denial too), no download rates; `probe`, `download` and live are refused.
+33. Session owner: `share-<id>-<guest>`. Presence and every stop or beat compare the owner key; an unknown owner is refused, and one the engine cannot be read for is 503. The admin streams list shows a guest with `userId: null` and the share's name as `username`.
+34. The owner's quality limits apply. `maxViewers` counts the guests with a live session, under one lock per share; a guest holds at most 3 sessions (a fourth open ends the oldest) and plays on one device. Guests do not use up the owner's own streams. Reading opens no session. Not counted: a raw file or audio part read with a stream token, which opens no session either.
+35. An admin stop ends the guest's sessions and marks the guest stopped: the next open answers 409 `share_stopped` and the engine refuses the guest. Stop is the only admin command a guest takes. Deleting a share, a new link or password, an earlier expiry, a removed target or member revoke the live sessions. A request already started is not cut, and a stopped guest can open the link again: renew or delete it to keep them out.
+36. `engine/resolve`: purposes `stream`, `sprite`, `subtitle` only, a file-bound token whose `mf` is the media id, never from a cookie, `ownerId` = the owner key, `ttlS: min(30, time left)` (a denial too), no download rates; `probe`, `download` and live are refused.
 
 ## Events
 
-37. SSE `social.share_received` `{ userId, username, avatar, shareId, title }` to each newly added member; push category `social`, kind `share_received`, opening `/share/with-me/<shareId>`. `title` is the first shared title the member's age limit admits; without one nothing is sent. Narrowing or ending a share (delete, new link, new password, shorter expiry, removed target or member) revokes its live sessions.
+37. SSE `social.share_received` `{ userId, username, avatar, shareId, title }` to each newly added member; push category `social`, kind `share_received`, opening `/share/with-me/<shareId>`. `title` is the first shared title that member can see; a member who can see none gets nothing. Narrowing or ending a share (delete, new link, new password, shorter expiry, removed target or member) revokes its live sessions.

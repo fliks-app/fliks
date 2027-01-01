@@ -8015,6 +8015,7 @@
     "local_link": "Ce lien ne marche que sur votre réseau local.",
     "password_needed": "Mot de passe obligatoire",
     "expiry_too_long": "Expiration : {{days}} jours maximum",
+    "too_many": "{{max}} partages maximum",
     "expires": "Expiration",
     "never": "Jamais",
     "days_one": "{{count}} jour",
