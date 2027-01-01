@@ -4,7 +4,7 @@ import type { ReloadWhy } from './player-qoe';
 import type { PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { PlaybackMode } from '../../core/utils/player.utils';
 import { burnsInTrack, subtitleManifestRank } from '../../core/utils/subtitle-tracks';
-import { AuthService } from '../../core/services/auth.service';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { BrowserDeviceProfileService } from '../../core/services/browser-device-profile.service';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { SubtitleOption, TrackManagerService } from '../../core/services/track-manager.service';
@@ -29,7 +29,7 @@ export interface SubtitleHost {
 @Injectable()
 export class SubtitleController {
   private readonly session = inject(PlaybackSession);
-  private readonly authService = inject(AuthService);
+  private readonly playbackAccess = inject(PlaybackAccess);
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly trackManager = inject(TrackManagerService);
   private readonly toast = inject(ToastService);
@@ -74,7 +74,7 @@ export class SubtitleController {
   textNeedsHls(): boolean {
     return (
       !this.deviceProfileService.engineTraits().sideloadsDirectPlaySubtitles &&
-      this.authService.hasServerFeature(HLS_SUBTITLE_REQUEST_FEATURE)
+      this.playbackAccess.current().hasFeature(HLS_SUBTITLE_REQUEST_FEATURE)
     );
   }
 

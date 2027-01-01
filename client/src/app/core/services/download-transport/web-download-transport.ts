@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Subject } from 'rxjs';
-import { StreamingApiService } from '../api/streaming-api.service';
+import { AccountStreamingApi } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
@@ -34,7 +34,7 @@ interface Gate {
 /** The browser: Shaka's offline store (IndexedDB). A transfer dies with the page. */
 @Injectable({ providedIn: 'root' })
 export class WebDownloadTransport implements VideoTransport {
-  private readonly api = inject(StreamingApiService);
+  private readonly api = inject(AccountStreamingApi);
   private readonly auth = inject(AuthService);
   private readonly profile = inject(BrowserDeviceProfileService);
   private readonly cache = inject(DownloadCacheService);

@@ -220,11 +220,12 @@
         <span class="flex-1">{{ 'media_detail.episodes_available_only' | translate }}</span>
       </label>
       @if (selSeason) {
-        @if (shares.offers(seasonShare(selSeason.id))) {
+        @let label = selSeason.seasonNumber | seasonLabel;
+        @if (shares.offers(seasonShare(selSeason.id, label))) {
           <button
             type="button"
             class="dropdown-item text-white"
-            (click)="shares.open(seasonShare(selSeason.id))"
+            (click)="shares.open(seasonShare(selSeason.id, label))"
           >
             <svg [lucideIcon]="icons.Share2" class="h-5 w-5 shrink-0 opacity-80"></svg>
             <span class="flex-1">{{ 'share.menu_item_season' | translate }}</span>

@@ -671,7 +671,8 @@ export class MediaCardComponent {
   private shareRequest() {
     const mediaId = this.media()?.id ?? this.playlistMediaId();
     if (mediaId == null) return null;
-    return titleShare(mediaId, { episodeId: this.playlistEpisodeId() ?? undefined, type: this.media()?.type });
+    const name = [this.title(), this.subtitle()].filter(Boolean).join(' · ');
+    return titleShare(mediaId, name, { episodeId: this.playlistEpisodeId() ?? undefined, type: this.media()?.type });
   }
 
   /** What a list or the queue takes from this card: its episode, else its title. */

@@ -10,7 +10,10 @@ import type { ComicPageSize } from './comics.models';
 export class ComicsApiService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(ServerConfigService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
 
   /** The reader reports a failure itself, and a PDF issue answers 404 by design. */
   async pages(itemId: number): Promise<ComicPageSize[]> {

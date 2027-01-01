@@ -7,6 +7,7 @@ import { PlayerSettingsService } from './player-settings.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { AppSettingsService } from './app-settings.service';
 import { TranslateService } from '@ngx-translate/core';
+import { withExternal } from '../utils/subtitle-tracks';
 
 function sub(id: string, language: string, extra: Partial<SubtitleOption> = {}): SubtitleOption {
   return { id, label: id, url: `/${id}`, language, ...extra };
@@ -259,7 +260,7 @@ describe('TrackManagerService.loadSubtitles: bitmap delivery', () => {
   const getForMedia = vi.fn();
 
   function load(rows: unknown[], media: Parameters<TrackManagerService['loadSubtitles']>[3] = null) {
-    getForMedia.mockReset().mockResolvedValue(rows);
+    getForMedia.mockReset().mockResolvedValue((rows as { relativePath?: string }[]).map(withExternal));
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),

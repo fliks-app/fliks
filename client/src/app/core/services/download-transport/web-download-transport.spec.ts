@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebDownloadTransport } from './web-download-transport';
-import { StreamingApiService } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
 import { DownloadSettingsService } from '../download-settings.service';
 import { scopeHash } from '../../utils/scope-hash';
+import { AccountStreamingApi } from '../api/streaming-api.service';
 
 const shakaMock = vi.hoisted(() => ({ listener: null as null | ((e: unknown) => void), store: vi.fn() }));
 vi.mock('shaka-player', () => ({
@@ -44,7 +44,7 @@ function service(scope: string | (() => string)) {
   TestBed.configureTestingModule({
     providers: [
       { provide: AuthService, useValue: { accessToken: 't' } },
-      { provide: StreamingApiService, useValue: {} },
+      { provide: AccountStreamingApi, useValue: {} },
       { provide: BrowserDeviceProfileService, useValue: {} },
       { provide: DownloadSettingsService, useValue: { maxConcurrent: () => 1 } },
       { provide: DownloadCacheService, useValue: { scopeSuffix: typeof scope === 'string' ? () => scope : scope } },

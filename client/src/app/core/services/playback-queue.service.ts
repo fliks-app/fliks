@@ -200,9 +200,10 @@ export class PlaybackQueueService extends PlaybackList {
 
   /** Puts the row of `item` out of the rule; call the answer with whether the next item loaded. */
   leaving(item: PlayingItem | null): (loaded: boolean) => void {
-    const store = item && this.use(WatchQueueService);
+    // Only a row of the queue this source may read.
+    const store = item && this.accountQueue().some((q) => isSame(item, q)) ? this.use(WatchQueueService) : null;
     const row = store?.rows().find((r) => isSame(item, queueRowItem(r)));
-    if (!store || !row) return () => {};
+    if (!item || !store || !row) return () => {};
     this.hide(row.itemId);
     return (loaded) => {
       if (loaded) void store.remove(row, { silent: true });
@@ -246,7 +247,7 @@ export class PlaybackQueueService extends PlaybackList {
     if (this.follow(item)) return;
     const context = this._items();
     const media = item.episodeId
-      ? await this.injector.get(PlaybackAccess).media(item.mediaId, { silent: true }).catch((err) => {
+      ? await this.injector.get(PlaybackAccess).current().media(item.mediaId, { silent: true }).catch((err) => {
           console.warn('[playback-queue] series lookup failed', item.mediaId, err);
           return null;
         })
@@ -289,7 +290,7 @@ export class PlaybackQueueService extends PlaybackList {
   async resolveFileId(item: QueueItem): Promise<number | null | undefined> {
     if (item.mediaFileId != null) return item.mediaFileId;
     try {
-      const media = await this.injector.get(PlaybackAccess).media(item.mediaId, { silent: true });
+      const media = await this.injector.get(PlaybackAccess).current().media(item.mediaId, { silent: true });
       return resolvePlayableFile(media, item.episodeId)?.id ?? null;
     } catch (err) {
       return (err as HttpErrorResponse).status === 404 ? null : undefined;

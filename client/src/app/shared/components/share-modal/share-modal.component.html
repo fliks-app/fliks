@@ -26,6 +26,7 @@
     }
 
     <div class="flex flex-col gap-3">
+      <p class="truncate font-semibold">{{ request()?.name }}</p>
       @if (!editing() && request()?.choices; as choices) {
         <ul class="flex max-h-40 flex-col overflow-y-auto scroll-ring-safe">
           @for (c of choices; track c.target.itemId) {
@@ -80,7 +81,7 @@
           <input
             type="password"
             autocomplete="new-password"
-            minlength="4"
+            minlength="8"
             maxlength="72"
             class="input input-bordered w-full"
             [attr.aria-label]="'share.password' | translate"

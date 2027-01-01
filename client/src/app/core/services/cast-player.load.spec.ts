@@ -18,6 +18,7 @@ function make(loadMedia: ReturnType<typeof vi.fn>, connected = true) {
   svc['translate'] = { instant: (k: string) => k };
   svc['streamingApi'] = { buildAbsolutePlayUrl: () => ({ url: 'u', contentType: 'c' }) };
   svc['authService'] = { user: () => null };
+  Object.defineProperty(svc, 'access', { value: { castOwner: 1 } });
   svc['playbackMode'] = signal('transcode');
   svc['liveSessionId'] = signal<string | null>(null);
   svc['availableSubtitles'] = signal([]);

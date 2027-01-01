@@ -14,7 +14,10 @@ const MAX_PER_REQUEST = 50;
 @Injectable({ providedIn: 'root' })
 export class QoeReporter {
   private readonly api = inject(StreamingApiService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly buffers = new Map<string, { event: QoeEvent; playbackId?: string }[]>();
 
   /** `immediate` flushes right away (a fatal error ends the heartbeat). */

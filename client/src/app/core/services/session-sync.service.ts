@@ -11,6 +11,7 @@ import { KIND_REGISTRY, playsInAudioPlayer, type MediaFamily } from '../media-ki
 import { AuthService } from './auth.service';
 import { ClockService } from './party/clock.service';
 import { SseService, type SessionEvent } from './sse.service';
+import { PlaybackAccess } from './playback/playback-access';
 
 export type SessionState = 'playing' | 'paused' | 'buffering' | 'parked';
 
@@ -77,13 +78,14 @@ export class SessionSyncService {
   private readonly router = inject(Router);
   private readonly clock = inject(ClockService);
   private readonly translate = inject(TranslateService);
+  private readonly access = inject(PlaybackAccess);
   private liveSource: () => LiveReport | null = () => null;
   private livePosition: () => number = () => 0;
 
   private readonly _session = signal<AccountSession | null>(null);
   readonly session = this._session.asReadonly();
 
-  readonly enabled = computed(() => this.auth.user()?.sessionSync === true);
+  readonly enabled = computed(() => this.access.allows().sync && this.auth.user()?.sessionSync === true);
 
   readonly role = computed<SessionRole>(() => {
     const s = this._session();

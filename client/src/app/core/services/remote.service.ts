@@ -21,6 +21,7 @@ import { parseAudioIndex } from '../utils/player.utils';
 import { projectPosition } from '../utils/position-anchor';
 import type { PlaybackSnapshot } from './playback/playback-output';
 import { DETAIL_SEGMENTS_PATTERN, KIND_REGISTRY, isMediaKind, kindFromSegment, kindOf, type MediaFamily } from '../media-kinds';
+import { PlaybackAccess } from './playback/playback-access';
 
 /** `key` and `text` are only ever sent: a web target declares neither. */
 export type RemoteAction = RemoteCommand['action'] | 'key' | 'text';
@@ -232,6 +233,9 @@ export class RemoteService {
   private readonly fullPlayer = inject(FullPlayerState);
   private readonly auth = inject(AuthService);
   private readonly clock = inject(ClockService);
+  private readonly access = inject(PlaybackAccess);
+  /** Whether the source playing may send playback to another device. */
+  readonly allowed = computed(() => this.access.allows().remote);
 
   // ── Controllee ──
 
@@ -266,7 +270,7 @@ export class RemoteService {
   private readonly selectedRow = signal<RemoteTarget | null>(null);
 
   /** Where state is read from and commands go: the selection, else the account session's owner. Reading it hijacks nothing. */
-  readonly observedTargetId = computed(() => this.selectedTargetId() ?? this.sessionSync.observedOwnerTargetId());
+  readonly observedTargetId = computed(() => (this.allowed() ? (this.selectedTargetId() ?? this.sessionSync.observedOwnerTargetId()) : null));
 
   readonly selectedTarget = computed(() => {
     const id = this.selectedTargetId();
@@ -291,6 +295,7 @@ export class RemoteService {
   /** Whether `targetId` takes a `load` of `fileId`; the one check before any load is sent.
    *  The server's `holds` is by device and over every account's row; this reads the own account's only, so a household device's resume is left to the server. */
   canLoad(targetId: string, fileId: number | null | undefined): boolean {
+    if (!this.allowed()) return false;
     const held = this.sessionSync.session();
     const holds = !!fileId && !!held?.owner.targetId && deviceIdOf(held.owner.targetId) === deviceIdOf(targetId) && held.item.mediaFileId === fileId;
     return targetCanLoad(faceOf(this.targets(), targetId), holds);
@@ -316,6 +321,7 @@ export class RemoteService {
   /** Where a play of `kind` started on this device goes: the selected device, else the account session's live owner
    *  when the session covers that kind, which stays the active device until a play here takes it back. Null plays here. */
   playTarget(kind: MediaType): string | null {
+    if (!this.allowed()) return null;
     return this.selectedTargetId() ?? (this.sessionSync.covers(kind) ? this.liveOwner() : null);
   }
   /** A selection, not its live listing: an offline target stays selected so the overlay shows that instead of unmounting. */
@@ -489,6 +495,7 @@ export class RemoteService {
   }
 
   constructor() {
+    this.access.beforeSwitch(() => this.releaseSelection());
     inject(DestroyRef).onDestroy(() => {
       for (const t of [this.ackTimer, this.offlineTimer, ...this.coalesceTimers.values()]) clearTimeout(t ?? undefined);
       clearInterval(this.tickHandle ?? undefined);
@@ -831,6 +838,7 @@ export class RemoteService {
   }
 
   selectTarget(targetId: string | null): void {
+    if (targetId && !this.allowed()) return;
     const observed = this.observedTargetId();
     if (targetId) this.startedHere.next();
     // One destination at a time: a Cast session left behind a remote target would play with nothing on screen to reach it.

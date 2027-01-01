@@ -11,6 +11,7 @@ import { ConfirmationService } from './confirmation.service';
 import { ClockService } from './party/clock.service';
 import { SessionSyncService, type AccountSession, type SessionPlayer } from './session-sync.service';
 import { SseService, type SessionEvent } from './sse.service';
+import { PlaybackAccess, type PlaybackSource } from './playback/playback-access';
 
 function session(over: Partial<AccountSession> = {}): AccountSession {
   return {
@@ -545,5 +546,18 @@ describe('SessionSyncService setting and local playback', () => {
     expect(service.observedOwnerTargetId()).toBeNull();
     busy.set(false);
     expect(service.observedOwnerTargetId()).toBe('pc#1');
+  });
+});
+
+describe('SessionSyncService, a source outside the account session', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('forgets the account session', async () => {
+    const { service, flush } = setup();
+    await flush(session());
+    await TestBed.inject(PlaybackAccess).use({ allows: () => ({ history: false, downloads: false, remote: false, sync: false, qoe: false, queue: false, marks: false }) } as unknown as PlaybackSource);
+    TestBed.tick();
+    expect(service.session()).toBeNull();
+    expect(service.role()).toBe('none');
   });
 });

@@ -11,6 +11,8 @@ export interface ShareChoice {
 }
 
 export interface ShareRequest {
+  /** What is being shared, as the dialog names it. */
+  name: string;
   targets: ShareTarget[];
   /** The plain recommendation naming the same thing, where there is one. */
   recommend?: { mediaId: number; seasonId?: number; episodeId?: number };
@@ -30,15 +32,16 @@ export interface ShareTabs {
 /** A movie, series, book or album; one of its seasons; or one of its episodes. */
 export function titleShare(
   mediaId: number,
+  name: string,
   { seasonId, episodeId, type }: { seasonId?: number; episodeId?: number; type?: MediaType } = {},
 ): ShareRequest {
   const part = episodeId ? { itemId: episodeId } : seasonId ? { groupId: seasonId } : {};
-  return { type, targets: [{ mediaId, ...part }], recommend: { mediaId, seasonId, episodeId } };
+  return { name, type, targets: [{ mediaId, ...part }], recommend: { mediaId, seasonId, episodeId } };
 }
 
 /** Tracks, editions and issues: no recommendation names them. */
-export function itemShare(mediaId: number, itemId: number, choices?: ShareChoice[]): ShareRequest {
-  return { targets: [{ mediaId, itemId }], choices };
+export function itemShare(mediaId: number, name: string, itemId: number, choices?: ShareChoice[]): ShareRequest {
+  return { name, targets: [{ mediaId, itemId }], choices };
 }
 
 /** App-wide broker of the share dialog; `n` is monotonic so asking again for the same thing still opens it. */

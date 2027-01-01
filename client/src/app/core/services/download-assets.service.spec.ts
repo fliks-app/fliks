@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DownloadAssetsService } from './download-assets.service';
-import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
@@ -14,6 +13,8 @@ import { ImageUrls } from '../pipes/resolve-url.pipe';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { AuthService } from './auth.service';
 import { NetworkService } from './network.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
+import { withExternal } from '../utils/subtitle-tracks';
 
 /** Runs the fetch of task 5 over `rows`; returns the task, the subtitle URLs fetched and the keys dropped. */
 async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStore?: () => void; previews?: boolean; fails?: Set<string>; oldServer?: boolean; timelineFails?: boolean; store?: Promise<void> } = {}) {
@@ -42,7 +43,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
       { provide: AuthService, useValue: { ensureStreamToken } },
       { provide: NetworkService, useValue: { reach: () => 'online' } },
       {
-        provide: StreamingApiService,
+        provide: AccountStreamingApi,
         useValue: {
           getEmbeddedSubtitleUrl: (_: number, i: number) => `emb-${i}.vtt`,
           getEmbeddedSubtitleDownloadUrl: (_: number, i: number) => `emb-${i}/download`,
@@ -55,7 +56,7 @@ async function fetchAssets(rows: object[], opts: { traits?: EngineTraits; onStor
           getTimeline,
         },
       },
-      { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows) } },
+      { provide: SubtitlesApiService, useValue: { getForMedia: () => Promise.resolve(rows.map(withExternal)) } },
       { provide: MediaService, useValue: { getOne: () => Promise.resolve({ files: [{ id: 9, streamInfo: { durationSeconds: 600 } }] }) } },
       {
         provide: DownloadCacheService,

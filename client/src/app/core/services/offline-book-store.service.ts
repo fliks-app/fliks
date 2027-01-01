@@ -7,6 +7,8 @@ import { ServerConfigService } from './server-config.service';
 import { scopeHash } from '../utils/scope-hash';
 import { downloadToFile } from '../utils/native-download';
 import { DOWNLOAD_CAPACITY_TRIES, retryAfterMs } from '../utils/retry-after';
+import { AccountSource } from './playback/account-source';
+import type { PlaybackSource } from './playback/playback-source';
 
 const DB = 'fliks-offline-books';
 const STORE = 'blobs';
@@ -25,7 +27,12 @@ const RESOURCE_ATTRS: [string, string][] = [
  *  file on disk for the audio of the apps (mobile and desktop), which is streamed by range instead of held in memory. */
 @Injectable({ providedIn: 'root' })
 export class OfflineBookStoreService {
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  /** Downloads take the account's credentials whatever the reader shows. */
+  private readonly account = inject(AccountSource);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly serverConfig = inject(ServerConfigService);
   private readonly cache = inject(DownloadCacheService);
 
@@ -303,8 +310,8 @@ export class OfflineBookStoreService {
     return this.key(`file|${key}`);
   }
 
-  private async network(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    const auth = this.access.requestAuth();
+  private async network(input: RequestInfo | URL, init?: RequestInit, source: PlaybackSource = this.access): Promise<Response> {
+    const auth = source.requestAuth();
     const headers = new Headers(init?.headers);
     for (const [name, value] of Object.entries(auth.headers)) headers.set(name, value);
     return fetch(input, { ...init, headers, credentials: auth.credentials ?? 'omit' });
@@ -312,7 +319,7 @@ export class OfflineBookStoreService {
 
   private async ok(url: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<Response> {
     for (let tries = 1; ; tries++) {
-      const res = await this.network(url, { signal, headers });
+      const res = await this.network(url, { signal, headers }, this.account);
       if (res.ok) return res;
       if (res.status !== 429 || tries >= DOWNLOAD_CAPACITY_TRIES) throw new Error(`${res.status} ${url}`);
       await new Promise((r) => setTimeout(r, retryAfterMs(res.headers.get('retry-after'))));

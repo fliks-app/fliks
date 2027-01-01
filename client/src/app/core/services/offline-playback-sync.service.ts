@@ -1,6 +1,7 @@
 import { Injectable, Injector, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { DownloadCacheService } from './download-cache.service';
 import { StreamingApiService } from './api/streaming-api.service';
+import { PlaybackAccess } from './playback/playback-access';
 import { NetworkService } from './network.service';
 import { StorageScopeService } from './storage-scope.service';
 import { AppResumeService } from './app-resume.service';
@@ -72,6 +73,7 @@ export class OfflinePlaybackSyncService {
   private readonly appResume = inject(AppResumeService);
   private readonly injector = inject(Injector);
   private readonly clock = inject(ClockService);
+  private readonly access = inject(PlaybackAccess);
 
   /** Re-read the moment the account changes: an effect would leave the last one's queue readable for a tick. */
   private readonly _pending = linkedSignal({ source: () => this.scope.scope(), computation: () => this.loadPending() });
@@ -176,9 +178,10 @@ export class OfflinePlaybackSyncService {
     }
   }
 
-  /** The account a write belongs to: captured before a request, then handed to {@link queue} or {@link record}. */
-  owner(): string {
-    return this.scope.suffix();
+  /** The account a write belongs to: captured before a request, then handed to {@link queue} or {@link record}.
+   *  Null while the players read a source without history: nothing is kept, read back or replayed. */
+  owner(): string | null {
+    return this.access.allows().history ? this.scope.suffix() : null;
   }
 
   /** The date of a position read now: saved places are compared with the server's, so in its time. */
@@ -193,6 +196,7 @@ export class OfflinePlaybackSyncService {
 
   /** Record a position the server hasn't got; `send` is false when the caller makes the request itself. */
   queue(update: Omit<PendingUpdate, 'updatedAt'> & { updatedAt?: number }, owner = this.owner(), send = true) {
+    if (owner === null) return;
     const key = entryKey(update.mediaId, update.episodeId ?? undefined, update.itemId);
     const prev = this.pendingOf(owner).find((p) => entryKey(p.mediaId, p.episodeId, p.itemId) === key);
     const at = update.updatedAt ?? this.now();
@@ -219,6 +223,7 @@ export class OfflinePlaybackSyncService {
       episodeId: update.episodeId ?? undefined,
       updatedAt: update.updatedAt ?? this.now(),
     };
+    if (owner === null) return entry;
     const key = entryKey(entry.mediaId, entry.episodeId, entry.itemId);
     const known = this.knownOf(owner);
     const same = (p: PendingUpdate) => entryKey(p.mediaId, p.episodeId, p.itemId) === key;
@@ -242,6 +247,7 @@ export class OfflinePlaybackSyncService {
   /** Position the server has not seen yet, or null. Overlay it on API reads:
    *  by construction it is newer than anything they can return. */
   queuedPositionFor(mediaId: number, episodeId?: number, itemId?: number): PendingUpdate | null {
+    if (this.owner() === null) return null;
     return this.byKey().get(entryKey(mediaId, episodeId ?? undefined, itemId)) ?? null;
   }
 
@@ -275,6 +281,7 @@ export class OfflinePlaybackSyncService {
   /** Best resume point known without the server: the queued position if there
    *  is one, else the last one this device played. */
   resumePositionFor(mediaId: number, episodeId?: number, itemId?: number): PendingUpdate | null {
+    if (this.owner() === null) return null;
     const queued = this.queuedPositionFor(mediaId, episodeId, itemId);
     const key = entryKey(mediaId, episodeId ?? undefined, itemId);
     const known = this.lastKnown().get(key) ?? null;
@@ -305,6 +312,7 @@ export class OfflinePlaybackSyncService {
 
   /** Push the queue; a call during a pass joins it and schedules one more, so mid-flush entries are neither stranded nor sent twice. */
   flush(): Promise<void> {
+    if (this.owner() === null) return Promise.resolve();
     if (this.flushing) {
       this.rerun = true;
       return this.flushing;

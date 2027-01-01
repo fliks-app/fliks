@@ -45,7 +45,7 @@
                 }
               </p>
               <p class="flex flex-wrap gap-x-3 text-sm text-base-content/60">
-                <span>{{ s.expiresAt ? ('share.expires_on' | translate: { date: (s.expiresAt | date: 'mediumDate') }) : ('share.never' | translate) }}</span>
+                <span>{{ s.expiresAt ? ('share.expires_on' | translate: { date: (s.expiresAt | date: 'mediumDate') }) : ('share.never_expires' | translate) }}</span>
                 <span>{{ 'share.opens' | translate: { n: s.opens } }}</span>
                 @if (s.lastOpenedAt) {
                   <span>{{ 'share.last_opened' | translate: { date: (s.lastOpenedAt | date: 'short') } }}</span>

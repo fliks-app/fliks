@@ -42,7 +42,7 @@ async function open() {
       provideTranslateService({ lang: 'en', loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
       ReaderSettingsService,
       { provide: StorageScopeService, useValue: { suffix: () => 's::1', canPersist: () => true } },
-      { provide: AuthService, useValue: { accessToken: null } },
+      { provide: AuthService, useValue: { accessToken: null, ensureStreamToken: async () => 't', playbackTokenFor: () => 't' } },
       { provide: OfflineBookStoreService, useValue: {} },
       { provide: ServerConfigService, useValue: { resolveUrl: (u: string) => u, isNative: false } },
       { provide: ToastService, useValue: { error: vi.fn() } },

@@ -2,8 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import type { StemMode } from '../audio-player/stem-mix';
-import { AuthService } from '../auth.service';
 import { PlaybackAccess } from '../playback/playback-access';
+import type { PlaybackSource } from '../playback/playback-source';
+import { AccountSource } from '../playback/account-source';
 import { ServerConfigService } from '../server-config.service';
 import { CastService } from '../cast.service';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
@@ -302,13 +303,17 @@ export const WARM_TTL_MS = 5000;
 @Injectable({ providedIn: 'root' })
 export class StreamingApiService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playback = inject(PlaybackAccess);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly castService = inject(CastService);
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly sse = inject(SseService);
   private readonly serverVersion = inject(ServerVersionService);
+
+  /** Who the requests are made for; `AccountStreamingApi` pins the account. */
+  protected get access(): PlaybackSource {
+    return this.playback.current();
+  }
 
   private sseConnectionHeaders(): Record<string, string> | undefined {
     const id = this.sse.connectionId();
@@ -540,7 +545,7 @@ export class StreamingApiService {
     download?: boolean,
     opts?: { skipErrorToast?: boolean; replaces?: string; preRollFirst?: boolean; timeoutMs?: number },
   ): Promise<PlaybackInfoResponse> {
-    const context = new HttpContext().set(SKIP_ERROR_TOAST, !!opts?.skipErrorToast);
+    const context = this.access.context().set(SKIP_ERROR_TOAST, !!opts?.skipErrorToast);
     if (opts?.timeoutMs) context.set(API_TIMEOUT_MS, opts.timeoutMs);
     const query = this.buildQuery({
       token: this.access.token ?? undefined,
@@ -580,7 +585,7 @@ export class StreamingApiService {
       this.http.post<PlaybackInfoResponse>(
         `/api/items/${itemId}/playback-info${query ? `?${query}` : ''}`,
         deviceProfile,
-        { headers: this.sseConnectionHeaders() },
+        { headers: this.sseConnectionHeaders(), context: this.access.context() },
       ),
     );
   }
@@ -590,7 +595,7 @@ export class StreamingApiService {
     if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.keyframes))) return [];
     const res = await firstValueFrom(
       this.http.get<{ keyframes: number[] }>(`/api/stream/${mediaFileId}/keyframes`, {
-        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        context: this.access.context().set(SKIP_ERROR_TOAST, true),
       }),
     );
     return res.keyframes ?? [];
@@ -605,7 +610,7 @@ export class StreamingApiService {
   getTimeline(mediaFileId: number): Promise<Pick<PlaybackInfoResponse, 'markers' | 'chapters'>> {
     return firstValueFrom(
       this.http.get<Pick<PlaybackInfoResponse, 'markers' | 'chapters'>>(`/api/stream/${mediaFileId}/timeline`, {
-        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        context: this.access.context().set(SKIP_ERROR_TOAST, true),
       }),
     );
   }
@@ -639,8 +644,13 @@ export class StreamingApiService {
   }
 
   /** `fetch` url and init for an authenticated request. `keepalive` lets it outlive a page unload. */
-  private authedRequest(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', keepalive = true): { url: string; init: RequestInit } {
-    const auth = this.access.requestAuth();
+  private authedRequest(
+    path: string,
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    keepalive = true,
+    source: PlaybackSource = this.access,
+  ): { url: string; init: RequestInit } {
+    const auth = source.requestAuth();
     return {
       url: this.serverConfig.isNative ? this.serverConfig.resolveUrl(path) : path,
       init: { ...auth, headers: { 'Content-Type': 'application/json', ...auth.headers }, keepalive, method },
@@ -657,8 +667,8 @@ export class StreamingApiService {
   }
 
   /** Resume-point write for a page going away; carries no sid so it cannot revive the session the stop ends. */
-  positionRequest(mediaId: number) {
-    return this.authedRequest(`/api/playback/media/${mediaId}/state`, 'PUT');
+  positionRequest(mediaId: number, source?: PlaybackSource) {
+    return this.authedRequest(`/api/playback/media/${mediaId}/state`, 'PUT', true, source);
   }
 
   /** The stop of a page going away, where an HttpClient request would be cancelled. */
@@ -668,7 +678,7 @@ export class StreamingApiService {
 
   stopSession(sessionId: string) {
     return firstValueFrom(
-      this.http.delete(`/api/stream/sessions/${encodeURIComponent(sessionId)}`),
+      this.http.delete(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, { context: this.access.context() }),
     );
   }
 
@@ -676,7 +686,7 @@ export class StreamingApiService {
    *  inside `playback-info` when it can (`replaces`), else it is stopped first. */
   async retireSession(sid: string | undefined): Promise<{ replaces?: string }> {
     if (!sid) return {};
-    if (this.auth.hasServerFeature('sessionReplaces')) return { replaces: sid };
+    if (this.access.hasFeature('sessionReplaces')) return { replaces: sid };
     await this.stopSession(sid).catch(() => {});
     return {};
   }
@@ -984,4 +994,15 @@ export interface DownloadQuality {
   key: string;
   label: string;
   estimatedSize: number;
+}
+
+/** The streaming API with the account's credentials whatever the players read: what downloads use.
+ *  Declared here: a subclass in its own file can be evaluated before its base in an import cycle. */
+@Injectable({ providedIn: 'root' })
+export class AccountStreamingApi extends StreamingApiService {
+  private readonly account = inject(AccountSource);
+
+  protected override get access(): PlaybackSource {
+    return this.account;
+  }
 }
