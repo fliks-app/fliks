@@ -8,9 +8,8 @@ import { QoeReporter, newPlaybackId } from './qoe-reporter.service';
 import type { QoeRecoveryReason } from './api/qoe-api.service';
 import { CastDeviceCapabilities, CastSettingsService } from './cast-settings.service';
 import { StreamingApiService, type PlayMethod } from './api/streaming-api.service';
-import type { SubtitleFileRow } from './api/subtitles-api.service';
 import { PlaybackAccess, type PlaybackMedia } from './playback/playback-access';
-import { buildSubtitleTracks, burnsInTrack, dropClearsPick } from '../utils/subtitle-tracks';
+import { buildSubtitleTracks, burnsInTrack, dropClearsPick, type SubtitleRowLike } from '../utils/subtitle-tracks';
 import { normalizeLangCode } from '../utils/language.utils';
 import { LatestWins } from '../utils/latest-wins';
 import { AuthService } from './auth.service';
@@ -1150,7 +1149,7 @@ export class CastPlayerService {
     // Phase 1: fetches independent of streamInfo run in parallel; `original` audio needs the media payload's language.
     const [mediaResult, subsResult, castInfo] = await Promise.all([
       this.nowPlaying.media(opts.mediaId, opts.media).catch(() => null),
-      this.access.subtitles(opts.mediaId).catch(() => [] as SubtitleFileRow[]),
+      this.access.subtitles(opts.mediaId).catch(() => [] as SubtitleRowLike[]),
       this.access.castInfo(opts.mediaFileId),
     ]);
     if (!this.reloads.isCurrent(token)) return;
