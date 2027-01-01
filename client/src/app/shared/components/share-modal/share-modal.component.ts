@@ -21,6 +21,7 @@ import { ShareRequest, ShareService, ShareTabs } from '../../../core/services/sh
 import { ToastService } from '../../../core/services/toast.service';
 import { TvRowDirective } from '../../directives/tv-row.directive';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
+import { EmptyStateComponent } from '../empty-state/empty-state';
 import { ModalComponent } from '../modal';
 import { ModalFooterComponent } from '../modal-footer';
 import { ModalHeaderComponent } from '../modal-header';
@@ -40,6 +41,7 @@ const MAX_VIEWERS = 20;
 @Component({
   selector: 'app-share-modal',
   imports: [
+    EmptyStateComponent,
     ModalComponent,
     ModalHeaderComponent,
     ModalFooterComponent,
@@ -74,6 +76,7 @@ export class ShareModalComponent {
   readonly tabs = signal<ShareTabs>({ member: null, link: false });
   readonly tab = signal<'member' | 'link'>('member');
   readonly options = signal<ShareOptions | null>(null);
+  readonly rulesFailed = signal(false);
   readonly message = signal('');
   readonly query = signal('');
   readonly results = signal<ShareUser[]>([]);
@@ -119,8 +122,8 @@ export class ShareModalComponent {
     const viewers = this.viewers() ?? 0;
     if (!Number.isInteger(viewers) || viewers < 1 || viewers > MAX_VIEWERS) return false;
     if (this.tab() === 'member') return this.members().length > 0 && this.members().length <= MAX_MEMBERS;
-    // The link rules come from the server.
-    if (!this.options()) return false;
+    // The link rules come from the server; an edit that sends nothing they govern can do without.
+    if (!this.options() && (this.expiry() !== 'keep' || this.password() || this.removePassword())) return false;
     const length = this.password().length;
     return !this.passwordMissing() && (length === 0 || length >= 8);
   });
@@ -157,11 +160,19 @@ export class ShareModalComponent {
     this.picked.set(new Set(request.targets.map((t) => t.itemId!)));
     this.created.set(null);
     this.options.set(null);
+    this.rulesFailed.set(false);
     this.dialogEl()?.nativeElement.showModal();
     // Members are proposed before anything is typed.
     if (tabs.member) void this.onQuery('');
-    if (tabs.link) {
-      this.options.set(await this.api.list().then((r) => r.options, () => null));
+    if (tabs.link) await this.loadRules();
+  }
+
+  async loadRules(): Promise<void> {
+    this.rulesFailed.set(false);
+    try {
+      this.options.set((await this.api.list()).options);
+    } catch {
+      this.rulesFailed.set(true);
     }
   }
 
@@ -266,8 +277,8 @@ export class ShareModalComponent {
 
   /** A title with nothing to play is recommended instead; listed items that cannot be shared are unticked. */
   private async refused(error: HttpErrorResponse): Promise<void> {
-    const body = error.error as { code?: string; message?: string; targets?: ShareTarget[] } | null;
-    if ((body?.code ?? body?.message) === 'share_nothing_to_play') {
+    const body = error.error as { code?: string; targets?: ShareTarget[] } | null;
+    if (body?.code === 'share_nothing_to_play') {
       if (this.tab() === 'member' && this.request()?.recommend) {
         // The global interceptor shows a recommendation's error.
         await this.recommend(this.members()).catch(() => undefined);

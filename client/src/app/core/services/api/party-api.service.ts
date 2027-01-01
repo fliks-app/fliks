@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
@@ -201,14 +202,16 @@ export class PartyApiService {
   private readonly http = inject(HttpClient);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly serverVersion = inject(ServerVersionService);
 
   supported(): boolean {
     return this.serverVersion.supports(PARTY_SINCE);
   }
 
+  /** A party starts with the account, on a title of its library. */
   canCreate(): boolean {
-    return this.supported() && this.auth.hasPermission('parties.create');
+    return this.supported() && this.access.allows().library && this.auth.hasPermission('parties.create');
   }
 
   create(body: CreatePartyBody) {

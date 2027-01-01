@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, untracked } from '@angular/core';
+import { homeOf } from '../../core/utils/app-urls';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
@@ -285,9 +286,9 @@ export class QueueController {
       return true;
     }
 
-    // Local copy / Cast fallback: detour through `/` to force a remount, as the router would reuse the component.
+    // Local copy / Cast fallback: detour through home to force a remount, as the router would reuse the component.
     void this.router
-      .navigateByUrl('/', { skipLocationChange: true })
+      .navigateByUrl(homeOf(this.router.url), { skipLocationChange: true })
       .then(() =>
         this.router.navigate([this.access.playerPath, mediaFileId], {
           queryParams: qp,

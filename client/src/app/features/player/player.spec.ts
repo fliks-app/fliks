@@ -4838,16 +4838,15 @@ describe('PlayerComponent recovery reload', () => {
   });
 });
 
-describe('PlayerComponent: a source without server history', () => {
+describe('PlayerComponent: a source that names where an item starts', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('starts where that source last stopped', async () => {
+  it('starts there when the address says nothing', async () => {
     const h = await createHarness();
     const component = h.component as unknown as { access: PlaybackSource };
     const account = component.access;
     component.access = Object.assign(Object.create(account) as PlaybackSource, {
-      allows: () => ({ ...account.allows(), history: false }),
-      readPosition: async () => ({ positionSeconds: 42, completed: false }) as never,
+      startAt: () => 42,
     });
     h.component.createShakaEngine = async () => {
       h.component.engine = h.engine;

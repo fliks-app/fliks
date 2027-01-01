@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { credentialsInterceptor } from '../../interceptors/credentials.interceptor';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
+import { StorageScopeService } from '../storage-scope.service';
 import { ShareSource } from './share-source';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -13,16 +14,21 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 describe('ShareSource', () => {
   let source: ShareSource;
   let ctrl: HttpTestingController;
+  let scope: string;
+  let server: string;
 
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
+    scope = '::0';
+    server = '';
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([credentialsInterceptor])),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: {} },
-        { provide: ServerConfigService, useValue: { serverUrl: () => '', isNative: false, resolveUrl: (p: string) => p } },
+        { provide: ServerConfigService, useValue: { serverUrl: () => server, isNative: false, resolveUrl: (p: string) => p } },
+        { provide: StorageScopeService, useValue: { scope: () => scope } },
       ],
     });
     source = TestBed.inject(ShareSource);
@@ -42,8 +48,22 @@ describe('ShareSource', () => {
     expect(source.holds('link')).toBe(true);
     expect(source.holds('other')).toBe(false);
     expect(source.hasFeature('sessionReplaces')).toBe(true);
-    expect(source.castOwner).toMatch(/^share:\d+$/);
     expect(sessionStorage.getItem('share.session')).toContain('"T"');
+  });
+
+  // A released sender only recognises another owner when it is a number: with anything else it takes the
+  // guest's Cast session for its own, and can reload the film under its account.
+  it('names its Cast sessions with a number no account has', async () => {
+    await open();
+    expect(typeof source.castOwner).toBe('number');
+    expect(source.castOwner).toBeLessThan(0);
+  });
+
+  it('no longer serves the tab once the account or the server changed', async () => {
+    await open();
+    scope = '::7';
+    expect(source.holds('link')).toBe(false);
+    expect(source.via).toBe('link');
   });
 
   it('sends its token as bearer, without the account interceptor', async () => {
@@ -71,7 +91,6 @@ describe('ShareSource', () => {
   });
 
   for (const [status, code, refusal] of [
-    [401, undefined, 'ended'],
     [409, 'share_stopped', 'stopped'],
     [409, 'share_at_capacity', 'full'],
   ] as const) {
@@ -84,18 +103,29 @@ describe('ShareSource', () => {
     });
   }
 
+  it('drops a session its token no longer opens, keeping what opened it', async () => {
+    await open();
+    const done = source.content().catch(() => 'failed');
+    ctrl.expectOne('/api/share/content').flush({}, { status: 401, statusText: 'x' });
+    await done;
+    expect([source.lost(), source.holds(), source.via, source.refused()]).toEqual([true, false, 'link', null]);
+    expect(source.detailUrl(3, 'movie' as never)).toBe('/share?mediaId=3#link');
+  });
+
   it('keeps a position in the browser and only beats the session to the server', async () => {
     await open();
-    await source.writePosition(3, { positionSeconds: 10, durationSeconds: 100, mediaFileId: 5, episodeId: 7 });
+    await source.writePosition(3, { positionSeconds: 11, durationSeconds: 100, mediaFileId: 5, episodeId: 7 });
     ctrl.expectNone(() => true);
-    expect(source.resumeAt(3, 7)).toBe(10);
+    expect(source.startAt(3, 7)).toBe(11);
     const beat = source.writePosition(3, { positionSeconds: 98, durationSeconds: 100, mediaFileId: 5, episodeId: 7, sessionId: 's', state: 'playing' });
     await settle();
     const req = ctrl.expectOne('/api/share/sessions/s/beat');
     expect(req.request.body).toEqual({ positionSeconds: 98, state: 'playing' });
     req.flush({});
     await beat;
-    expect(source.resumeAt(3, 7)).toBe(0);
-    expect(localStorage.getItem('share.positions')).toContain('"3:7"');
+    expect(source.startAt(3, 7)).toBe(0);
+    expect(localStorage.getItem('share.positions:')).toContain('"3:7"');
+    server = 'https://other';
+    expect(source.startAt(3, 7)).toBe(0);
   });
 });

@@ -57,7 +57,7 @@ export interface ReceivedShare {
   from: ShareUser;
   createdAt: string;
   expiresAt: string | null;
-  targets: (SharedTitle & { inLibrary: boolean })[];
+  targets: (SharedTitle & { inLibrary: boolean; liked: boolean })[];
 }
 
 export interface ShareBody {

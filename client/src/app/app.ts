@@ -1,4 +1,4 @@
-import { isPlayerUrl } from './core/utils/app-urls';
+import { homeOf, isPlayerUrl } from './core/utils/app-urls';
 import { Component, ViewContainerRef, computed, effect, inject, untracked, viewChild, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterOutlet } from '@angular/router';
@@ -300,8 +300,9 @@ export class App implements OnInit, OnDestroy {
       return;
     }
     // A top-level page other than home steps back to home before leaving the app; an entry screen leaves at once (home bounces back to it).
-    if (this.router.url.split(/[?#]/)[0] !== '/' && !isRootEntryRoute(this.router.routerState.snapshot.root)) {
-      void this.router.navigateByUrl('/', { state: { rootEntry: true } });
+    const home = homeOf(this.router.url);
+    if (this.router.url.split(/[?#]/)[0] !== home && !isRootEntryRoute(this.router.routerState.snapshot.root)) {
+      void this.router.navigateByUrl(home, { state: { rootEntry: true } });
       return;
     }
     // Top level without in-app history: leave the app; Return was preventDefault'd, so ask the platform to exit.

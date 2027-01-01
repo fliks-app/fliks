@@ -8037,6 +8037,7 @@
     "load_failed": "Could not load",
     "max_items": "{{n}} items at most",
     "max_members": "{{n}} members at most",
+    "max_viewers": "{{n}} screens at most",
     "expires_on": "Expires {{date}}",
     "expired_on": "Expired {{date}}",
     "opens": "Opens: {{n}}",

@@ -48,6 +48,10 @@ export class AccountSource implements PlaybackSource {
     return this.auth.hasServerFeature(feature);
   }
 
+  startAt(_mediaId: number, _id?: number): undefined {
+    return undefined;
+  }
+
   detailUrl(mediaId: number, kind: MediaType, episodeId?: number): string {
     const { segment, hasSeasons } = kindOf(kind);
     return episodeId && hasSeasons ? `/${segment}/${mediaId}/episode/${episodeId}` : `/${segment}/${mediaId}`;

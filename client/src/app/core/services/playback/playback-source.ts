@@ -55,7 +55,7 @@ export interface PlaybackSource {
   /** A video on a receiver may go on once its page is left. */
   keepsPlaying(): boolean;
   /** Names the sender of a Cast session, so another one only remote-controls it. */
-  readonly castOwner: number | string | undefined;
+  readonly castOwner: number | undefined;
   hasFeature(feature: string): boolean;
   /** The page of a title, where its player exits to. */
   detailUrl(mediaId: number, kind: MediaType, episodeId?: number): string;
@@ -83,6 +83,8 @@ export interface PlaybackSource {
   subtitles(mediaId: number, read?: CacheRead): Promise<SubtitleRowLike[]>;
   edl(mediaFileId: number): Promise<EdlRange[]>;
 
+  /** Where an item starts when nothing says; undefined: the server answers it with the playback info. */
+  startAt(mediaId: number, id?: number): number | undefined;
   readPosition(mediaId: number, episodeId?: number, itemId?: number): Promise<PlaybackState | null>;
   writePosition(mediaId: number, payload: PositionWrite): Promise<HeartbeatResponse | null>;
   /** The position write of a page going away; resolves false when it was refused. */

@@ -8037,6 +8037,7 @@
     "load_failed": "Laden fehlgeschlagen",
     "max_items": "Höchstens {{n}} Elemente",
     "max_members": "Höchstens {{n}} Mitglieder",
+    "max_viewers": "Höchstens {{n}} Bildschirme",
     "expires_on": "Läuft am {{date}} ab",
     "expired_on": "Abgelaufen am {{date}}",
     "opens": "Aufrufe: {{n}}",

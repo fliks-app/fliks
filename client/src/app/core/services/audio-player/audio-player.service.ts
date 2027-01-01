@@ -448,7 +448,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
           } as PlaybackInfoResponse)
         : opened!;
       if (queued) info.startAtSeconds = queued.positionSeconds;
-      if (opts.startAt !== undefined) info.startAtSeconds = opts.startAt;
+      const startAt = opts.startAt ?? this.access.startAt(req.mediaId, req.itemId);
+      if (startAt !== undefined) info.startAtSeconds = startAt;
       const start = info.startAtSeconds ?? 0;
       // Ahead of the info: from then on a beat publishes the position.
       this._position.set(start);
@@ -1265,7 +1266,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     extra: { rejectCopy?: boolean } = {},
   ): Promise<PlaybackInfoResponse> {
     const info = await this.streaming.getItemPlaybackInfo(itemId, { ...this.deviceProfile.getProfile(), ...extra }, opts);
-    if (this.access.sendsToken) await this.access.ensureStreamToken(info.mediaFileId).catch(() => null);
+    // No fallback to the cookie: it names the account, which a share's session refuses.
+    if (this.access.sendsToken && !(await this.access.ensureStreamToken(info.mediaFileId))) throw new Error('stream token unavailable');
     return info;
   }
 

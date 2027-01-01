@@ -39,8 +39,16 @@ describe('LinkShareService', () => {
     expect(toast.error).toHaveBeenCalledWith('share.copy_failed');
   });
 
+  it('copies beside a sheet without opening it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const { links, share } = await setup({ sheet: true, clipboard: { writeText } });
+    await links.copy('https://x');
+    expect(writeText).toHaveBeenCalledWith('https://x');
+    expect(share).not.toHaveBeenCalled();
+  });
+
   it('offers nothing on plain HTTP without a sheet', async () => {
     const { links } = await setup({});
-    expect(links.available()).toBe(false);
+    expect(links.canCopy).toBe(false);
   });
 });

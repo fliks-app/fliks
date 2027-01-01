@@ -133,7 +133,7 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
       stillUrl: null,
       seasonId: first.groupId ?? null,
       episodeId,
-      liked: false,
+      liked: first.liked,
       menu: own && (episodeId != null || first.itemId == null),
       link: own ? mediaDetailLink(first.type, first.mediaId, episodeId) : ['/share/with-me', String(share.id)],
     };

@@ -1,7 +1,7 @@
-import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { AccountSource } from '../../core/services/playback/account-source';
 import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import { AudioPlayerComponent } from '../../shared/audio-player/audio-player';
@@ -23,11 +23,21 @@ export class ShareShellComponent {
   protected readonly playing = computed(() => this.access.current() === this.source);
 
   constructor() {
-    effect(() => {
-      if (this.refused()) untracked(() => void (this.playing() && this.access.stopAll()));
+    const router = inject(Router);
+    this.source.clearRefusal();
+    // Back changes the address: the refusal goes with the page it was about.
+    router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
+      if (e instanceof NavigationStart && e.navigationTrigger === 'popstate') this.source.clearRefusal();
     });
-    const account = inject(AccountSource);
-    inject(DestroyRef).onDestroy(() => void this.access.use(account));
+    // Either way what the share plays stops; a dropped session also returns to the page, which opens it again.
+    effect(() => {
+      const lost = this.source.lost();
+      if (!lost && !this.refused()) return;
+      untracked(() => {
+        if (this.playing()) void this.access.stopAll();
+        if (lost) void router.navigate(['/share'], { queryParamsHandling: 'preserve', preserveFragment: true });
+      });
+    });
   }
 
   protected retry(): void {
