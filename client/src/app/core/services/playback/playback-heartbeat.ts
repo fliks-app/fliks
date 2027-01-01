@@ -72,7 +72,10 @@ export type HeartbeatRank = 'page' | 'receiver';
 @Injectable({ providedIn: 'root' })
 export class PlaybackHeartbeat {
   private readonly streamingApi = inject(StreamingApiService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly network = inject(NetworkService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   // Resolved on use: it pulls in the download stack for one rare answer.
@@ -186,8 +189,10 @@ export class PlaybackHeartbeat {
     if (!force && now - this.lastSaveAt < MIN_BEAT_GAP_MS) return;
     this.lastSaveAt = now;
     const offline = !!source.offline?.();
+    // Held across the awaits: a beat is written for the source it was read from.
+    const access = this.access;
     // Cache hit until 30 min remain; later URLs (sprites, subtitles, reloads) then carry a fresh token.
-    if (!offline) void this.access.ensureStreamToken(fileId);
+    if (!offline) void access.ensureStreamToken(fileId);
 
     const sessionId = out.sessionId();
     const payload: HeartbeatBody = {
@@ -217,18 +222,14 @@ export class PlaybackHeartbeat {
     }
 
     const owner = this.offlineSync.owner();
-    const getToken = () => this.access.backgroundToken(fileId);
-    const background = source.background?.({
-      url: this.access.positionUrl(mediaId),
-      body: { ...payload, qoe: undefined },
-      token: getToken,
-    });
-    if (background instanceof Promise) await background;
+    const beat = access.backgroundBeat(mediaId, fileId, { ...payload, qoe: undefined });
+    const mirrored = beat && source.background?.(beat);
+    if (mirrored instanceof Promise) await mirrored;
 
     // The offline queue persists position only; heartbeat fields are pointless once the backend session expired.
     const offlinePayload = { mediaId, mediaFileId: fileId, episodeId, positionSeconds: position, durationSeconds: duration || 0, updatedAt: readAt };
-    const { history, sync, downloads } = this.access.allows();
-    if (history) {
+    // Null: this source keeps no history on the device.
+    if (owner !== null) {
       if (this.network.isOnline() && this.offlineSync.owesWatched(mediaId, episodeId)) await this.offlineSync.flush();
       // Another account by now: kept for this one, not sent as the next.
       if (this.offlineSync.owner() !== owner) return void this.offlineSync.queue(offlinePayload, owner);
@@ -239,18 +240,18 @@ export class PlaybackHeartbeat {
       }
     }
     try {
-      const response = await this.access.writePosition(mediaId, payload);
+      const response = await access.writePosition(mediaId, payload);
       if (sessionId) void this.qoe.flush(sessionId);
       // The backend lost our session (restart, long idle): the owner reloads with a fresh one before the buffer drains.
       if (lostCurrentSession(response, sessionId, source.output().sessionId())) void source.onLostSession(position);
-      if (sync && response?.superseded && sessionId) void this.sessionSync.handleSuperseded(sessionId);
+      if (response?.superseded && sessionId) void this.sessionSync.handleSuperseded(sessionId);
       // Auto-delete-after-watched: the moment the server marks this item completed, drop its auto-managed download.
-      if (downloads && response?.state?.completed) void this.injector.get(AutoDownloadService).onItemCompleted(fileId);
+      if (access.allows().downloads && response?.state?.completed) void this.injector.get(AutoDownloadService).onItemCompleted(fileId);
       // Keep the device's own resume point current on the happy path: /state is uncacheable, so an offline replay has only this.
-      if (history) this.offlineSync.record(offlinePayload, owner);
+      this.offlineSync.record(offlinePayload, owner);
     } catch (e) {
       if (refused(e)) return;
-      if (history) this.offlineSync.queue(offlinePayload, owner);
+      this.offlineSync.queue(offlinePayload, owner);
       // The session's fate is unknown: re-run the resume path once online rather than wait for a 410 on the next segment.
       source.onBeatFailed?.();
     }

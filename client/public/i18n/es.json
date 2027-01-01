@@ -8076,6 +8076,7 @@
     "renew_confirm": "El enlace actual dejará de funcionar.",
     "delete_confirm": "El acceso se cortará.",
     "rule_password": "Los enlaces necesitan contraseña",
-    "rule_max_days": "Duración máxima de un enlace (días)"
+    "rule_max_days": "Duración máxima de un enlace (días)",
+    "never_expires": "No caduca"
   }
 }

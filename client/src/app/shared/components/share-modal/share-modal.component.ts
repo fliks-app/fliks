@@ -101,7 +101,7 @@ export class ShareModalComponent {
     if (this.busy() || (!this.editing() && !this.targets().length)) return false;
     if (this.tab() === 'member') return this.members().length > 0;
     const length = this.password().length;
-    return !this.passwordMissing() && (length === 0 || length >= 4);
+    return !this.passwordMissing() && (length === 0 || length >= 8);
   });
 
   constructor() {

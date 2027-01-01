@@ -4,7 +4,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { PlayerSettingsService } from './player-settings.service';
 import { DeviceService } from './device.service';
 import { ServerConfigService } from './server-config.service';
-import { AuthService } from './auth.service';
+import { PlaybackAccess } from './playback/playback-access';
 import { ENGINE_TRAITS, engineKindFor, type EngineTraits } from './engine-traits';
 import { SystemInfoService } from './system-info.service';
 import { applyTizenAudioCodecs, tizenVideo } from './tizen-capabilities';
@@ -185,7 +185,7 @@ export class BrowserDeviceProfileService {
   private readonly device = inject(DeviceService);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly systemInfo = inject(SystemInfoService);
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private cachedProfile: DeviceProfile | null = null;
   private nativeHdr: boolean | null = null;
   private nativeDolbyVision: boolean | null = null;
@@ -325,15 +325,15 @@ export class BrowserDeviceProfileService {
       forceDisableHdr || useTsOverride !== !!base.useTs;
     // systemName resolves asynchronously, so overlay it on every call instead of caching it.
     const systemName = this.systemInfo.systemName() || undefined;
-    const deviceId = this.auth.hasServerFeature('deviceProfileExtensions') ? this.deviceId : undefined;
+    const deviceId = this.access.current().hasFeature('deviceProfileExtensions') ? this.deviceId : undefined;
     // An unadvertised server 400s on an unknown field; an empty list is
     // redundant with the boolean fallback. Omit it in both cases.
     const dolbyVisionProfiles =
-      this.auth.hasServerFeature('deviceProfileExtensions') &&
+      this.access.current().hasFeature('deviceProfileExtensions') &&
       base.dolbyVisionProfiles?.length
         ? base.dolbyVisionProfiles
         : undefined;
-    const supportsMuxedAudioRendition = this.auth.hasServerFeature('muxedAudioRendition')
+    const supportsMuxedAudioRendition = this.access.current().hasFeature('muxedAudioRendition')
       ? base.supportsMuxedAudioRendition
       : undefined;
     if (!needsOverride) {

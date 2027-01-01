@@ -201,7 +201,10 @@ export class CastPlayerService {
   private readonly castSettings = inject(CastSettingsService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly qoeReporter = inject(QoeReporter);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly authService = inject(AuthService);
   private readonly sse = inject(SseService);
   private readonly images = inject(ImageUrls);
@@ -502,8 +505,8 @@ export class CastPlayerService {
   /** The receiver plays a session another user's sender loaded: this sender is a remote control and makes no
    *  server-side session call for it. */
   readonly controlOnly = computed(() => {
-    const owner = this.cast.receiverMedia()?.['userId'];
-    return typeof owner === 'number' && owner !== this.authService.user()?.id;
+    const media = this.cast.receiverMedia();
+    return typeof media?.['mediaFileId'] === 'number' && media['userId'] !== this.access.castOwner;
   });
 
   private followReceiver(data: Record<string, unknown> | null): void {
@@ -599,7 +602,7 @@ export class CastPlayerService {
     // The receiver plays this device's session: a takeover leaves it, as this device then plays nothing there.
     this.sessionSync.registerPlayer({
       sessionId: () => this.liveSessionId() ?? undefined,
-      active: () => this.access.allows().sync && this.hasMedia() && !this.controlOnly(),
+      active: () => this.hasMedia() && !this.controlOnly(),
       // A takeover by another sender of the receiver leaves its playback alone.
       yield: async () => (this.cast.receiverPlaysSession(this.liveSessionId()) ? this.leave() : this.clear()),
     });
@@ -839,7 +842,7 @@ export class CastPlayerService {
       mediaFileId: mfId,
       playbackId: this.playbackId ?? undefined,
       sid: pi.sessionId,
-      userId: this.authService.user()?.id,
+      userId: this.access.castOwner,
       autoSkipCommercials: this.authService.user()?.edlAutoSkipCommercials !== false,
       intro: pi.markers?.intro,
       outro: pi.markers?.outro,

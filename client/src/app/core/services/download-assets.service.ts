@@ -1,10 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
 import { isImageBasedSubtitleCodec, isSingleFileImageSubtitle } from '../utils/subtitle-codecs';
-import { embeddedSubtitleTag, embeddedSubtitleTitle, subtitleTrackKey, withExternal } from '../utils/subtitle-tracks';
+import { embeddedSubtitleTag, embeddedSubtitleTitle, subtitleTrackKey } from '../utils/subtitle-tracks';
 import { formatSubtitleLabel } from '../utils/player.utils';
 import { DownloadCacheService, type DownloadTask, type OfflineSubtitle } from './download-cache.service';
 import { BrowserDeviceProfileService } from './browser-device-profile.service';
@@ -20,7 +20,7 @@ import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 export class DownloadAssetsService {
   private readonly video = inject(VIDEO_TRANSPORT);
   private readonly cache = inject(DownloadCacheService);
-  private readonly api = inject(StreamingApiService);
+  private readonly api = inject(AccountStreamingApi);
   private readonly subtitlesApi = inject(SubtitlesApiService);
   private readonly mediaService = inject(MediaService);
   private readonly deviceProfile = inject(BrowserDeviceProfileService);
@@ -117,15 +117,15 @@ export class DownloadAssetsService {
    *  the track itself (a `.sup`, or the server's Matroska copy of an embedded track). */
   private subtitleUrl(
     fileId: number,
-    sub: { id: number; codec?: string | null; streamIndex?: number | null; relativePath?: string | null },
+    sub: { id: number; codec?: string | null; streamIndex?: number | null; external: boolean },
   ): string | null {
     if (isImageBasedSubtitleCodec(sub.codec)) {
       if (!this.deviceProfile.engineTraits().sideloadsImageSubtitles) return null;
       if (sub.streamIndex != null) return this.api.getEmbeddedSubtitleDownloadUrl(fileId, sub.streamIndex);
-      return sub.relativePath && isSingleFileImageSubtitle(sub.codec) ? this.api.getSubtitleDownloadUrl(fileId, sub.id) : null;
+      return sub.external && isSingleFileImageSubtitle(sub.codec) ? this.api.getSubtitleDownloadUrl(fileId, sub.id) : null;
     }
     if (sub.streamIndex != null) return this.api.getEmbeddedSubtitleUrl(fileId, sub.streamIndex);
-    return sub.relativePath ? this.api.getSubtitleUrl(fileId, sub.id) : null;
+    return sub.external ? this.api.getSubtitleUrl(fileId, sub.id) : null;
   }
 
   private async subtitles(task: DownloadTask): Promise<void> {
@@ -149,7 +149,7 @@ export class DownloadAssetsService {
     let missing = !media;
     // Text first, each saved as it lands: the server reads the whole video for every bitmap track.
     const ordered = [...subs].sort((a, b) => Number(isImageBasedSubtitleCodec(a.codec)) - Number(isImageBasedSubtitleCodec(b.codec)));
-    for (const row of ordered.map(withExternal)) {
+    for (const row of ordered) {
       const sub = {
         ...row,
         title: embeddedSubtitleTitle(row, si?.subtitles),

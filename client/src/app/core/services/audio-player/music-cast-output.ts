@@ -75,7 +75,10 @@ export class MusicCastOutput {
   private readonly castPlayer = inject(CastPlayerService);
   private readonly streaming = inject(StreamingApiService);
   private readonly auth = inject(AuthService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly images = inject(ImageUrls);
   private readonly nowPlaying = inject(NowPlayingMetadataService);
   private readonly translate = inject(TranslateService);
@@ -353,7 +356,7 @@ export class MusicCastOutput {
     const itemId = media?.['itemId'];
     const mediaFileId = media?.['mediaFileId'];
     if (!media) return;
-    if (typeof itemId !== 'number' || typeof mediaFileId !== 'number' || media['userId'] !== this.auth.user()?.id) return this.dropPending();
+    if (typeof itemId !== 'number' || typeof mediaFileId !== 'number' || media['userId'] !== this.access.castOwner) return this.dropPending();
     const same = itemId === pending.itemId;
     const q = pending.queue;
     const upNext = q && (q.itemIds[q.index + 1] ?? (q.repeat === 'all' ? q.itemIds[0] : undefined));
@@ -404,7 +407,7 @@ export class MusicCastOutput {
         itemId: t.itemId,
         stem,
         mediaFileId: fileId,
-        userId: this.auth.user()?.id,
+        userId: this.access.castOwner,
         sid: this.loaded()?.sid ?? undefined,
         currentTime: position,
         autoplay,
@@ -457,7 +460,7 @@ export class MusicCastOutput {
       itemId: t.itemId,
       mediaFileId: pi.mediaFileId,
       sid: pi.sessionId,
-      userId: this.auth.user()?.id,
+      userId: this.access.castOwner,
       currentTime: startAt,
     };
     return { pi, media };

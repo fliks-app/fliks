@@ -64,7 +64,10 @@ type MediaFiles = { files?: { id: number; streamInfo?: any }[] };
 @Injectable({ providedIn: 'root' })
 export class TrackManagerService {
   private readonly playerSettings = inject(PlayerSettingsService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly appSettings = inject(AppSettingsService);
   private readonly translate = inject(TranslateService);
 

@@ -404,7 +404,7 @@ export class AlbumPageComponent {
     const choices = this.tracks()
       .filter((x) => x.hasFile)
       .map((x) => ({ target: { mediaId: this.media().id, itemId: x.itemId }, label: `${x.position}. ${x.title}` }));
-    return itemShare(this.media().id, t.itemId, choices);
+    return itemShare(this.media().id, this.media().title, t.itemId, choices);
   }
 
   /** The track's own actions, then the acquisition rows, in the panel the other kinds use. */

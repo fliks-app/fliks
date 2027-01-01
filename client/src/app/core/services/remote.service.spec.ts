@@ -13,6 +13,7 @@ import { ToastService } from './toast.service';
 import { SessionSyncService } from './session-sync.service';
 import { FullPlayerState } from './playback/full-player-state';
 import { SKIP_ERROR_TOAST } from '../interceptors/error.interceptor';
+import { PlaybackAccess, type PlaybackSource } from './playback/playback-access';
 
 const account = signal<{ id: number } | null>({ id: 1 });
 
@@ -1332,5 +1333,17 @@ describe('RemoteService target actions', () => {
     service.targets.set([{ ...row(['play', 'resume']), targetId: 'tv#native' }]);
     expect(service.canLoad('tv#native', 5)).toBe(true);
     expect(service.canLoad('tv#native', 6)).toBe(false);
+  });
+});
+
+describe('RemoteService, a source that stays on this device', () => {
+  it('drops the selection and sends no play elsewhere', async () => {
+    const { service, owner } = setup();
+    owner.set('tv#1');
+    await TestBed.inject(PlaybackAccess).use({ allows: () => ({ history: false, downloads: false, remote: false, sync: false, qoe: false, queue: false, marks: false }) } as unknown as PlaybackSource);
+    service.selectTarget('pc#1');
+    expect(service.selectedTargetId()).toBeNull();
+    expect(service.observedTargetId()).toBeNull();
+    expect(service.playTarget('movie')).toBeNull();
   });
 });

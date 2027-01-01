@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DesktopDownloadTransport } from './desktop-download-transport';
-import { StreamingApiService } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
 import type { DesktopDownloadStatus } from '../../plugins/desktop-downloader.bridge';
 import type { TransportEvent } from './download-transport';
+import { AccountStreamingApi } from '../api/streaming-api.service';
 
 const shell = {
   status: (_: unknown) => {},
@@ -22,7 +22,7 @@ function setup() {
   vi.stubGlobal('fliksDownloader', shell);
   TestBed.configureTestingModule({
     providers: [
-      { provide: StreamingApiService, useValue: {} },
+      { provide: AccountStreamingApi, useValue: {} },
       { provide: AuthService, useValue: { ensureStreamToken: async () => 'fresh' } },
       { provide: BrowserDeviceProfileService, useValue: {} },
       { provide: DownloadCacheService, useValue: { scopeSuffix: () => 's' } },

@@ -21,6 +21,7 @@ export interface QoeFailure {
 export function redactSecrets(text: string): string {
   return text
     .replace(/([?&]token=)[^&\s]+/gi, '$1<redacted>')
+    .replace(/(\/cred\/)[^/\s]+/gi, '$1<redacted>')
     .replace(/(Bearer\s+)[\w.-]+/gi, '$1<redacted>');
 }
 

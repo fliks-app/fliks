@@ -54,7 +54,10 @@ export class ReaderSession {
   private readonly injector = inject(Injector);
   private readonly inputs = signal<ReaderInputs | null>(null);
 
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   readonly features = computed(() => {
     const f = READER_FEATURES[this.inputs()?.format() ?? 'epub'];
     return this.access.allows().marks ? f : { ...f, bookmarks: false, notes: false };

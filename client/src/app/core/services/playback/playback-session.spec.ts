@@ -100,6 +100,7 @@ function setup() {
     targetState: signal<{ mediaFileId: number; mediaType?: string; mediaId?: number; itemId?: number } | null>({ mediaFileId: 7 }),
     selectTarget: vi.fn(),
     canLoad: vi.fn(() => true),
+    allowed: signal(true),
     send: vi.fn(async () => {}),
     registerLoader: vi.fn((_family: string, _loader: (cmd: any) => Promise<void>) => {}),
     releaseSelection: vi.fn(),
