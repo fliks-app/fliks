@@ -219,6 +219,50 @@ public key and the secret used to encrypt for it, the platform, the language,
 and for browsers the address of the browser's push service. It also keeps which
 categories each user muted. It deletes them when the session ends.
 
+## Connected mail account (Gmail)
+
+Fliks can send its e-mails (password reset links, books sent to an
+e-reader, test messages) from a Gmail account. This is **optional and off
+by default**: it starts only when an administrator of your Fliks server
+chooses Google in the mail settings and accepts Google's consent screen.
+
+**What Fliks accesses.** Two things only:
+
+| Permission | What it gives | Why |
+|---|---|---|
+| `openid`, `email` | The address of the connected account | Show which account is connected, and use it as the sender |
+| `gmail.send` | Sending e-mail from that account | Send the messages listed above |
+
+Fliks **cannot read, search, change or delete** the e-mails, contacts or
+any other data of the account: it never asks for those permissions.
+
+**How it is used.** Only to send the messages your server's users and
+administrators ask for. Never for advertising, profiling, resale, or
+training artificial intelligence models.
+
+**Where it is stored.** Your Fliks server keeps the account's address and
+the authorisation Google gave it (a token, encrypted) in its own database,
+on your infrastructure. The publisher of Fliks never receives them, nor
+the e-mails sent.
+
+**Who it is shared with.** Nobody. Your server talks to Google directly.
+The sign-in passes through a page of this website,
+`https://fliks.media/oauth/google`, which hands Google's single-use code
+to your server and keeps nothing. That code is useless without a key that
+only your server holds. The website is hosted by GitHub, which may log the
+visit as for any page (address of the page, IP address, browser).
+
+**Stopping it and deleting the data.** *Disconnect*, in the mail settings,
+deletes the address and the token from your server and revokes the access
+at Google. You can also remove Fliks from
+[your Google account](https://myaccount.google.com/connections) at any
+time. Messages already sent stay in the account's *Sent* folder.
+
+Fliks's use and transfer to any other app of information received from
+Google APIs will adhere to the [Google API Services User Data
+Policy](https://developers.google.com/terms/api-services-user-data-policy),
+including the Limited Use requirements.
+
 ## Android permissions requested
 
 - **Storage**: to cache video segments currently being played and
