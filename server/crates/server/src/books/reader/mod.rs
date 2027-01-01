@@ -4,10 +4,10 @@ mod manifest;
 pub mod sanitize;
 
 use crate::{
+    access::share::{OrShare, Viewer},
     comics,
     http::{AppError, auth::Authed, validate::PathParams},
     ingest::books::archive::{EntryError, OPF_CAP, read_entry, rootfile},
-    libraries::visibility,
     state::AppState,
     stream::resolve_file,
 };
@@ -45,16 +45,15 @@ fn item_missing(item: i32) -> AppError {
     AppError::not_found(format!("Item #{item} not found"))
 }
 
-/// One lookup applies the ACL, so a hidden item costs what a missing one does and reads like it.
+/// The ACL comes first, so a hidden item reads like a missing one.
 async fn epub_path(
     st: &AppState,
-    a: &Authed,
+    viewer: &Viewer,
     item: i32,
 ) -> Result<(PathBuf, comics::cache::Key), AppError> {
-    let vis = visibility(&st.db, a).await?;
+    viewer.check_item(&st.db, item).await?;
     let file: Option<i32> = sqlx::query_scalar(
         r#"SELECT mf.id FROM items i
-           JOIN media m ON m.id = i."mediaId" AND media_visible(m."libraryId", m.type, m."ageRating", $2, $3, $4)
            JOIN editions e ON e.id = i."editionId" AND e.family = 'text'
            JOIN item_parts ip ON ip."itemId" = i.id
            JOIN media_files mf ON mf.id = ip."mediaFileId" AND lower(mf."relativePath") LIKE '%.epub'
@@ -62,9 +61,6 @@ async fn epub_path(
            ORDER BY ip.version DESC, ip.position, mf.id LIMIT 1"#,
     )
     .bind(item)
-    .bind(&vis.libs)
-    .bind(vis.max_age)
-    .bind(vis.unrated)
     .fetch_optional(&st.db)
     .await?;
     let id = file.ok_or_else(|| item_missing(item))?;
@@ -82,13 +78,16 @@ async fn epub_path(
 #[utoipa::path(get, path = "/api/books/{itemId}/pub/{path}", responses((status = 200)))]
 pub async fn resource(
     axum::extract::State(st): axum::extract::State<AppState>,
-    a: Authed,
+    a: OrShare<Authed>,
     headers: HeaderMap,
     p: Result<PathParams<(i32, String)>, AppError>,
 ) -> Result<Response, AppError> {
-    a.require(Action::Read, Subject::Media)?;
+    // A share's owner is checked for this right when the share is loaded.
+    if let Some(u) = a.viewer.user() {
+        u.require(Action::Read, Subject::Media)?;
+    }
     let PathParams((item, rest)) = p?;
-    let (path, key) = epub_path(&st, &a, item).await?;
+    let (path, key) = epub_path(&st, &a.viewer, item).await?;
     // The server version is in the tag: a new sanitizer must not be answered 304.
     let etag = format!("\"e-{}-{}\"", crate::system::VERSION, key.tag());
     if headers

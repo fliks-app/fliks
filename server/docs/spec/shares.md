@@ -132,6 +132,7 @@ interface Title {                   // names follow the client's Media
 31. `POST /api/stream/{mediaFileId}/playback-info`, `POST /api/items/{itemId}/playback-info`, `GET /api/stream/{id}/keyframes`, `GET /api/stream/{id}/timeline`, `DELETE /api/stream/sessions/{sessionId}`, `GET /api/items/{itemId}/lyrics`, `GET /api/books/{itemId}/pub/{*path}`, `GET /api/comics/{itemId}/pages` and `/pages/{n}`. Same bodies and answers, except for a share:
     - `startAtSeconds` is the `startAt` sent, else 0; no `preRoll`, no `edl`; the latest version is used;
     - `download=1` is 403, anything not covered 404, an ended share 401;
+    - lyrics carry no `sourceLabel` and no `sourceRef`;
     - 409 `share_at_capacity` `{ limit }` and `share_stopped` at open.
 32. Every other route answers 401 to a share token. Nothing of the account is written or read: no history, progress, likes, requests, downloads, subtitle search, watch party, remote control, karaoke, bookmarks or highlights.
 

@@ -4,6 +4,7 @@ pub mod providers;
 pub mod store;
 
 use crate::{
+    access::share::OrShare,
     http::{
         AppError,
         auth::Authed,
@@ -188,23 +189,50 @@ pub struct ListQuery {
 #[utoipa::path(get, path = "/api/items/{itemId}/lyrics", responses((status = 200), (status = 404)))]
 pub async fn list(
     State(st): State<AppState>,
-    a: Authed,
+    a: OrShare<Authed>,
     PathParams(item): PathParams<i32>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
-    a.require(Action::Read, Subject::Media)?;
-    assert_track(&st, &a, item).await?;
-    Ok(Json(
-        body(
-            &st,
-            item,
-            q.enhanced == Some(true),
-            false,
-            q.kind.as_deref(),
-            q.lang.as_deref(),
-        )
-        .await?,
-    ))
+    match a.viewer.user() {
+        Some(u) => {
+            u.require(Action::Read, Subject::Media)?;
+            assert_track(&st, u, item).await?;
+        }
+        None => {
+            a.viewer.check_item(&st.db, item).await?;
+            let track: bool = sqlx::query_scalar(
+                r#"SELECT EXISTS (SELECT 1 FROM track_details WHERE "itemId" = $1)"#,
+            )
+            .bind(item)
+            .fetch_one(&st.db)
+            .await?;
+            if !track {
+                return Err(AppError::not_found(format!("Item #{item} not found")));
+            }
+        }
+    }
+    let mut out = body(
+        &st,
+        item,
+        q.enhanced == Some(true),
+        false,
+        q.kind.as_deref(),
+        q.lang.as_deref(),
+    )
+    .await?;
+    // A share learns no plugin label, sidecar file name or provider id.
+    if a.viewer.share().is_some() {
+        let entries = out["structuredLyrics"].as_array_mut();
+        for o in entries
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            o.remove("sourceLabel");
+            o.remove("sourceRef");
+        }
+    }
+    Ok(Json(out))
 }
 
 #[derive(Deserialize)]

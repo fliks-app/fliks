@@ -5,12 +5,12 @@ use super::{
 };
 use crate::sync::MutexExt;
 use crate::{
+    access::share::{OrShare, Viewer},
     http::{
         AppError,
         auth::{Authed, FileBoundAuthed},
         validate::PathParams,
     },
-    libraries::visibility,
     state::AppState,
     stream::resolve_file,
 };
@@ -89,27 +89,24 @@ impl Source {
     }
 }
 
-/// One lookup applies the ACL, so a hidden issue costs what a missing one does and reads like it.
+/// The ACL comes first, so a hidden issue reads like a missing one.
 async fn source(
     st: &AppState,
-    auth: &Authed,
+    viewer: &Viewer,
     bound_file: Option<u32>,
     item: i32,
 ) -> Result<Source, AppError> {
-    let vis = visibility(&st.db, auth).await?;
+    viewer.check_item(&st.db, item).await?;
     let row: Option<(i32, String)> = sqlx::query_as(
         r#"SELECT mf.id, mf."relativePath" FROM items i
-           JOIN media m ON m.id = i."mediaId" AND media_visible(m."libraryId", m.type, m."ageRating", $2, $4, $5)
            JOIN editions e ON e.id = i."editionId" AND (e.family = 'image'
              OR (e.family = 'text' AND lower(e.format) = 'cbz'))
-           JOIN media_files mf ON mf.id = comic_part(i.id, $3)
+           JOIN media_files mf ON mf.id = comic_part(i.id, $2)
            WHERE i.id = $1"#,
     )
     .bind(item)
-    .bind(&vis.libs)
-    .bind(auth.user.id)
-    .bind(vis.max_age)
-    .bind(vis.unrated)
+    // A share has no saved version: the latest one is read.
+    .bind(viewer.user().map(|a| a.user.id))
     .fetch_optional(&st.db)
     .await?;
     let (file, rel) = row.ok_or_else(|| item_missing(item))?;
@@ -158,13 +155,13 @@ fn cached(headers: &HeaderMap, etag: &str) -> Option<Response> {
 #[utoipa::path(get, path = "/api/comics/{itemId}/pages", responses((status = 200)))]
 pub async fn pages(
     axum::extract::State(st): axum::extract::State<AppState>,
-    a: FileBoundAuthed,
+    a: OrShare<FileBoundAuthed>,
     headers: HeaderMap,
     p: Result<PathParams<i32>, AppError>,
 ) -> Result<Response, AppError> {
-    a.auth.require(Action::Read, Subject::Media)?;
+    require_read(&a.viewer)?;
     let PathParams(item) = p?;
-    let src = source(&st, &a.auth, a.bound_file, item).await?;
+    let src = source(&st, &a.viewer, a.bound_file, item).await?;
     let etag = format!("\"p-{}\"", src.tag());
     if let Some(r) = cached(&headers, &etag) {
         return Ok(r);
@@ -242,20 +239,41 @@ fn read_page(path: &Path, key: Key, index: usize) -> Result<Vec<u8>, Failed> {
 #[utoipa::path(get, path = "/api/comics/{itemId}/pages/{index}", responses((status = 200)))]
 pub async fn page(
     axum::extract::State(st): axum::extract::State<AppState>,
-    a: FileBoundAuthed,
+    a: OrShare<FileBoundAuthed>,
     headers: HeaderMap,
     p: Result<PathParams<(i32, i64)>, AppError>,
     Query(q): Query<PageQuery>,
 ) -> Result<Response, AppError> {
-    a.auth.require(Action::Read, Subject::Media)?;
+    require_read(&a.viewer)?;
     let PathParams((item, index)) = p?;
-    serve_page(&st, &a.auth, a.bound_file, &headers, item, index, q.width).await
+    viewer_page(&st, &a.viewer, a.bound_file, &headers, item, index, q.width).await
 }
 
-/// The page route's answer for any credential: the OPDS-PSE route calls it too.
+/// A share's owner is checked for this right when the share is loaded.
+fn require_read(viewer: &Viewer) -> Result<(), AppError> {
+    match viewer.user() {
+        Some(u) => u.require(Action::Read, Subject::Media),
+        None => Ok(()),
+    }
+}
+
+/// The page route's answer for an account: the OPDS-PSE route calls it.
 pub(crate) async fn serve_page(
     st: &AppState,
     auth: &Authed,
+    bound_file: Option<u32>,
+    headers: &HeaderMap,
+    item: i32,
+    index: i64,
+    width: Option<u32>,
+) -> Result<Response, AppError> {
+    let viewer = Viewer::User(Box::new(auth.clone()));
+    viewer_page(st, &viewer, bound_file, headers, item, index, width).await
+}
+
+async fn viewer_page(
+    st: &AppState,
+    viewer: &Viewer,
     bound_file: Option<u32>,
     headers: &HeaderMap,
     item: i32,
@@ -270,7 +288,7 @@ pub(crate) async fn serve_page(
     // Widths snap up to the next 256 px step, so the client's steps share one answer.
     let width = width.map(|w| w.div_ceil(256) * 256);
     let index = usize::try_from(index).map_err(|_| AppError::not_found("Page not found"))?;
-    let src = source(st, auth, bound_file, item).await?;
+    let src = source(st, viewer, bound_file, item).await?;
     let etag = format!("\"{}-{index}-{}\"", src.tag(), width.unwrap_or(0));
     if let Some(r) = cached(headers, &etag) {
         return Ok(r);
