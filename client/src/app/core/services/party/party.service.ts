@@ -1,4 +1,3 @@
-import { Share } from '@capacitor/share';
 import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -27,6 +26,7 @@ import { DeviceService } from '../device.service';
 import { SseService, type PartyEvent } from '../sse.service';
 import { ConfirmationService } from '../confirmation.service';
 import { ToastService } from '../toast.service';
+import { LinkShareService } from '../link-share.service';
 import { isUnreachable } from '../../interceptors/error.interceptor';
 import { translatedServerMessage } from '../../utils/server-message';
 import { resolvePlayableFile } from '../../../shared/utils/media-play.util';
@@ -86,10 +86,6 @@ const REJOIN_RETRY_MS = 2000;
 export const REACTION_MS = 2000;
 const MAX_MESSAGES = 200;
 
-/** Closing the sheet rejects with an AbortError on the web and "Share canceled" on Android and iOS. */
-const isShareDismissal = (e: unknown): boolean =>
-  (e as DOMException)?.name === 'AbortError' || (e as Error)?.message === 'Share canceled';
-
 /** Party-wide state: usable outside the player (invites, join links), the player's PartyController drives the engine from it. */
 @Injectable({ providedIn: 'root' })
 export class PartyService {
@@ -106,6 +102,7 @@ export class PartyService {
   private readonly mediaService = inject(MediaService);
   private readonly device = inject(DeviceService);
   private readonly injector = inject(Injector);
+  private readonly links = inject(LinkShareService);
 
   readonly party = signal<PartyDto | null>(null);
   /** What plays: null in the lobby, before the host starts. */
@@ -183,7 +180,6 @@ export class PartyService {
   private queuedFor: PartyItem | null = null;
 
   constructor() {
-    void Share.canShare().then((r) => this.canShare.set(r.value), () => undefined);
     this.sse.partyEvents.subscribe((e) => this.onEvent(e));
     // The stream dropped: the server marked us away, so a fresh join rebinds the connection and returns the snapshot.
     effect(() => {
@@ -222,26 +218,10 @@ export class PartyService {
     );
   }
 
-  /** True where the OS share sheet exists (native shells, browsers with navigator.share). */
-  readonly canShare = signal(false);
+  readonly canShare = this.links.hasSheet;
 
-  /** Opens the system share sheet when there is one, else copies the link. */
-  async shareLink(link: string, title: string): Promise<void> {
-    if (!this.canShare()) return this.copyLink(link);
-    try {
-      await Share.share({ title, url: link });
-    } catch (e) {
-      if (!isShareDismissal(e)) await this.copyLink(link);
-    }
-  }
-
-  async copyLink(link: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(link);
-      this.toast.success(this.translate.instant('party.link_copied'));
-    } catch {
-      this.toast.error(this.translate.instant('party.error_generic'));
-    }
+  shareLink(link: string, title: string): Promise<void> {
+    return this.links.send(link, title);
   }
 
   inviteLink(token: string | null): string {

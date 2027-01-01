@@ -66,7 +66,7 @@ export class ComicVolumeComponent {
   private readonly translate = inject(TranslateService);
 
   private readonly auth = inject(AuthService);
-  protected readonly shares = inject(ShareService);
+  private readonly shares = inject(ShareService);
   private readonly editor = inject(MetadataEditorService);
   protected readonly canEdit = this.editor.canEdit;
   protected readonly comic = computed<ComicDetail | null>(() => asComicMedia(this.media())?.comic ?? null);

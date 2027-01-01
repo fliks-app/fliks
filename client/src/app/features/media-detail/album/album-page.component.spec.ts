@@ -69,6 +69,12 @@ function setup(tracks: Track[], perms: string[] = [], extra: Partial<Media> = {}
 describe('AlbumPageComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('offers to share neither a leftover track nor two look-alike numbers', () => {
+    const { fixture } = setup([track(1), track(2, { orphaned: true }), track(3, { discNumber: 2, position: 1 })]);
+    const page = fixture.componentInstance as unknown as { trackShare: (t: Track) => { choices: { label: string }[] } };
+    expect(page.trackShare(track(1)).choices.map((c) => c.label)).toEqual(['1-1. T1', '2-1. T3']);
+  });
+
   it('lists the whole tracklist, greying the tracks nobody wants', () => {
     const { el } = setup([track(1), track(2), track(3, { hasFile: false, monitored: false })]);
     const rows = el.querySelectorAll('[data-testid="track"]');

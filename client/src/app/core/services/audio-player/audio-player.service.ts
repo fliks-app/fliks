@@ -448,7 +448,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
           } as PlaybackInfoResponse)
         : opened!;
       if (queued) info.startAtSeconds = queued.positionSeconds;
-      if (opts.startAt !== undefined) info.startAtSeconds = opts.startAt;
+      const startAt = opts.startAt ?? this.access.startAt(req.mediaId, req.itemId);
+      if (startAt !== undefined) info.startAtSeconds = startAt;
       const start = info.startAtSeconds ?? 0;
       // Ahead of the info: from then on a beat publishes the position.
       this._position.set(start);
@@ -1172,7 +1173,8 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
   /** Looks the playing track's stems up again, e.g. once a preparation made them. */
   async refreshStems(): Promise<void> {
     const run = ++this.stemsRun;
-    const itemId = this._musicMode() && this._pitch() === 0 ? this._track()?.itemId : undefined;
+    const library = this.playbackAccess.allows().library;
+    const itemId = library && this._musicMode() && this._pitch() === 0 ? this._track()?.itemId : undefined;
     if (itemId === undefined) return this.dropStems();
     try {
       const state = await this.injector.get(KaraokeApiService).itemState(itemId);
@@ -1264,7 +1266,11 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     extra: { rejectCopy?: boolean } = {},
   ): Promise<PlaybackInfoResponse> {
     const info = await this.streaming.getItemPlaybackInfo(itemId, { ...this.deviceProfile.getProfile(), ...extra }, opts);
-    if (this.access.sendsToken) await this.access.ensureStreamToken(info.mediaFileId).catch(() => null);
+    if (this.access.sendsToken) {
+      await this.access.ensureStreamToken(info.mediaFileId);
+      // No fallback to the cookie: it names the account, which a share's session refuses.
+      if (!this.access.tokenFor(info.mediaFileId)) throw new Error('stream token unavailable');
+    }
     return info;
   }
 

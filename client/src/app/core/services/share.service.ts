@@ -17,6 +17,8 @@ export interface ShareRequest {
   /** The plain recommendation naming the same thing, where there is one. */
   recommend?: { mediaId: number; seasonId?: number; episodeId?: number };
   type?: MediaType;
+  /** A film or episode without a file: only the plain recommendation can name it. */
+  nothingToPlay?: boolean;
   /** Siblings the user may add: other episodes, tracks or issues. */
   choices?: ShareChoice[];
   /** Edits this share instead of creating one. */
@@ -33,10 +35,10 @@ export interface ShareTabs {
 export function titleShare(
   mediaId: number,
   name: string,
-  { seasonId, episodeId, type }: { seasonId?: number; episodeId?: number; type?: MediaType } = {},
+  { seasonId, episodeId, type, nothingToPlay }: { seasonId?: number; episodeId?: number; type?: MediaType; nothingToPlay?: boolean } = {},
 ): ShareRequest {
   const part = episodeId ? { itemId: episodeId } : seasonId ? { groupId: seasonId } : {};
-  return { name, type, targets: [{ mediaId, ...part }], recommend: { mediaId, seasonId, episodeId } };
+  return { name, type, nothingToPlay, targets: [{ mediaId, ...part }], recommend: { mediaId, seasonId, episodeId } };
 }
 
 /** Tracks, editions and issues: no recommendation names them. */
@@ -57,9 +59,9 @@ export class ShareService {
   readonly changed = signal(0);
 
   /** The one place deciding who sees the entry and which tabs. */
-  tabs(r: Pick<ShareRequest, 'type' | 'recommend'>): ShareTabs {
+  tabs(r: Pick<ShareRequest, 'type' | 'recommend' | 'nothingToPlay'>): ShareTabs {
     const social = !this.auth.sharingDisabled();
-    const shareable = r.type !== 'podcast' && this.serverVersion.supports(SERVER_SINCE.shares);
+    const shareable = r.type !== 'podcast' && !r.nothingToPlay && this.serverVersion.supports(SERVER_SINCE.shares);
     const user = this.auth.user();
     return {
       member: social && shareable && user?.canShareMembers ? 'share' : social && r.recommend ? 'recommend' : null,
@@ -67,7 +69,7 @@ export class ShareService {
     };
   }
 
-  offers(r: Pick<ShareRequest, 'type' | 'recommend'>): boolean {
+  offers(r: Pick<ShareRequest, 'type' | 'recommend' | 'nothingToPlay'>): boolean {
     // No entry on a TV: too much to type. A share is still edited from its list.
     if (this.tv.isTv()) return false;
     const t = this.tabs(r);

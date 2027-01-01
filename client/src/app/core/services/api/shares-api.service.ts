@@ -1,8 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { MediaType } from '../../enums/media-type.enum';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
+import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 
 /** A whole title, one of its seasons (`groupId`) or one episode, track, edition or issue (`itemId`). */
 export interface ShareTarget {
@@ -56,7 +58,7 @@ export interface ReceivedShare {
   from: ShareUser;
   createdAt: string;
   expiresAt: string | null;
-  targets: (SharedTitle & { inLibrary: boolean })[];
+  targets: (SharedTitle & { inLibrary: boolean; liked: boolean })[];
 }
 
 export interface ShareBody {
@@ -80,6 +82,11 @@ export type ShareChanges = Partial<{
 @Injectable({ providedIn: 'root' })
 export class SharesApiService {
   private readonly http = inject(HttpClient);
+  private readonly serverVersion = inject(ServerVersionService);
+
+  supported(): boolean {
+    return this.serverVersion.supports(SERVER_SINCE.shares);
+  }
 
   /** `all`: everyone's shares, for `shares.manage`. */
   list(all = false) {
@@ -91,8 +98,9 @@ export class SharesApiService {
     );
   }
 
+  /** The dialog reports its refusals itself. */
   create(body: ShareBody) {
-    return firstValueFrom(this.http.post<Share>('/api/shares', body));
+    return firstValueFrom(this.http.post<Share>('/api/shares', body, { context: new HttpContext().set(SKIP_ERROR_TOAST, true) }));
   }
 
   update(id: number, changes: ShareChanges) {

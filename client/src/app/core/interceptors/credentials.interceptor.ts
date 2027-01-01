@@ -9,6 +9,7 @@ import { catchError, from, Observable, switchMap, throwError } from 'rxjs';
 import { ServerConfigService } from '../services/server-config.service';
 import { AuthService } from '../services/auth.service';
 import { targetsActiveServer } from '../utils/targets-active-server';
+import { PLAYBACK_SOURCE } from '../services/playback/playback-source';
 
 /** Web: sends cookies; native (Capacitor) and Smart TV: adds `Authorization: Bearer`, as `file://` bundles get no cross-origin cookies.
  * On 401, refreshes once (single-flight in AuthService) and replays the request; a token known to be expired is refreshed first. */
@@ -18,6 +19,9 @@ export const credentialsInterceptor: HttpInterceptorFn = (req, next) => {
 
   // Credentials go only to the active server: an absolute URL elsewhere is a typed host being probed.
   if (!targetsActiveServer(req.url, serverConfig.serverUrl())) return next(req);
+
+  const source = req.context.get(PLAYBACK_SOURCE);
+  if (source?.intercept) return source.intercept(req, next);
 
   // The refresh endpoint takes only the body refreshToken, never the Bearer header or a retry; its 401 is terminal.
   const isRefreshCall = req.url.includes('/api/auth/refresh');

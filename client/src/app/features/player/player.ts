@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { homeOf } from '../../core/utils/app-urls';
 import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BrandingService } from '../../core/services/branding.service';
@@ -163,7 +164,7 @@ import { isMutedAt, muteRangesOf } from '../../core/utils/edl-policy';
 import { PlayerStatsOverlayComponent, PlayerStats } from './overlay/player-stats-overlay';
 import { SubtitleSyncPanelComponent } from './overlay/subtitle-sync-panel/subtitle-sync-panel';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
-import { mediaDetailLink, kindOf } from '../../core/media-kinds';
+import { kindOf } from '../../core/media-kinds';
 
 @Component({
   imports: [TranslatePipe, PlayerControlsComponent, PlayerStatsOverlayComponent, SubtitleSyncPanelComponent, PlayerErrorOverlayComponent, DefaultFocusDirective, PartyPanelComponent, PartyFloatersComponent, PartyReactionDockComponent, PartyReactionSettingsComponent, PartySettingsComponent, PartyInviteComponent, LucideDynamicIcon],
@@ -327,9 +328,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly network = inject(NetworkService);
   private readonly dlCache = inject(DownloadCacheService);
   private readonly playbackAccess = inject(PlaybackAccess);
-  private get access() {
-    return this.playbackAccess.current();
-  }
+  /** Taken once: a player ends its session as whoever opened it, whatever the app switched to since. */
+  private readonly access = this.playbackAccess.current();
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly sseService = inject(SseService);
   readonly remoteService = inject(RemoteService);
@@ -896,7 +896,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly serverVersion = inject(ServerVersionService);
 
   protected get reportable(): boolean {
-    return this.source.served && this.mediaId > 0 && problemsSupported(this.serverVersion);
+    return this.access.allows().library && this.source.served && this.mediaId > 0 && problemsSupported(this.serverVersion);
   }
 
   /** From the error panel the kind is locked to `playback`; from the menu the user picks it. */
@@ -1031,7 +1031,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Low-quality `fanartUrl` for the backdrop LQIP layer. */
   readonly fanartThumbUrl = computed(() => this.backdrop(this.nowPlaying().backdropUrl, 'thumb'));
   protected readonly loader = new PlayerLoader({
-    stopSession: (sid) => void this.streamingApi.stopSession(sid).catch(() => {}),
+    stopSession: (sid) => void this.streamingApi.stopSession(sid, this.access).catch(() => {}),
     canReplace: () => this.access.hasFeature('sessionReplaces'),
     discardEngine: (engine, releaseSurface) => this.discardEngine(engine, releaseSurface),
     ended: (kind) => {
@@ -1321,7 +1321,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       const completed = await this.openLocal({ position: resumeTime, paused: launchPaused, tracks: this.launchTracks }, 'launch');
       if (!completed || this.destroyed) return;
     } else {
-      await this.openOnOutput(resumeTime, launchPaused);
+      await this.openOnOutput(resumeTime ?? this.access.startAt(this.mediaId, this.episodeId), launchPaused);
       this.state.loading.set(false);
       if (this.destroyed) return;
       this.loadMediaAside();
@@ -1376,6 +1376,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         resumeTime = startTime = startsAt;
       }
       this.source = local ?? this.stream;
+
+      if (startTime === undefined && !local) resumeTime = startTime = this.access.startAt(this.mediaId, this.episodeId);
 
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
       // built.
@@ -1685,7 +1687,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         return null;
       });
       if (!info) continue; // this candidate failed to negotiate — try the next
-      if (mainSid) await op.wait(this.streamingApi.stopSession(mainSid).catch(() => {}));
+      if (mainSid) await op.wait(this.streamingApi.stopSession(mainSid, this.access).catch(() => {}));
       this.preRollMainFileId = mainFileId;
       this.preRollRest = rest;
       this.preRollCurrent.set(item);
@@ -1742,7 +1744,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // cleared the trailer's playhead would land on the main film's row.
     const qp = { ...this.route.snapshot.queryParams, noPreRoll: '1' };
     void this.router
-      .navigateByUrl('/', { skipLocationChange: true })
+      .navigateByUrl(homeOf(this.router.url), { skipLocationChange: true })
       .then(() =>
         this.router.navigate([this.access.playerPath, this.preRollMainFileId], {
           queryParams: qp,
@@ -2552,11 +2554,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
       // The new file's token goes into its own playback-info call.
       await op.wait(this.requireStreamToken());
+      const at = opts.at ?? (opts.noResumeLookup ? undefined : this.access.startAt(this.mediaId, this.episodeId));
       await this.negotiateAndLoad(op, {
-        negotiateAt: opts.at,
+        negotiateAt: at,
         start: (pi) => {
           // Skipped for a pre-roll transition: the ids stay on the main film, so it would seek a trailer.
-          startTime = opts.at ?? (opts.noResumeLookup ? undefined : pi.startAtSeconds || undefined);
+          startTime = at ?? (opts.noResumeLookup ? undefined : pi.startAtSeconds || undefined);
           this.pendingStartTime = startTime ?? 0;
           startTime = op.start(this.edlStartTime(startTime));
           this.pendingStartTime = startTime ?? 0;
@@ -3625,6 +3628,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** What the shared heartbeat reports for this page, including its final beat after the output is detached. */
   private readonly heartbeatSource: HeartbeatSource = {
+    access: this.access,
     output: () => this.currentOutput(),
     item: () => ({ mediaId: this.mediaId, fileId: this.mediaFileId, episodeId: this.episodeId }),
     reportable: () => {
@@ -3756,7 +3760,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private closePlayer(): void {
     this.over = true;
     if (this.offPage.active()) this.offPage.close();
-    else this.onBack();
+    // A navigation already takes the viewer elsewhere: a back of our own would cancel it.
+    else if (!this.router.getCurrentNavigation()) this.onBack();
   }
 
   /** The viewer leaves the page; a video a receiver shows plays on. */
@@ -3769,12 +3774,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.savePosition();
     const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
     const next = this.queue.peekNext();
+    const landing = this.episodeFinished() && next?.mediaId === this.mediaId ? (next.episodeId ?? this.episodeId) : this.episodeId;
     const target = backTarget({
       origin: this.navHistory.originUrl,
       mediaId: this.mediaId,
-      kind,
-      episodeId: this.episodeId,
-      landingEpisodeId: this.episodeFinished() && next?.mediaId === this.mediaId ? (next.episodeId ?? this.episodeId) : this.episodeId,
+      detail: this.access.detailUrl(this.mediaId, kind, landing),
     });
     // Same handoff as a media card: the detail page paints from the record the player holds.
     const handoff = this.media && target.startsWith(`/${kindOf(kind).segment}/${this.mediaId}`) ? { media: this.media } : undefined;
@@ -3816,7 +3820,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.state.error.set(null);
     const target = this.router.url;
     void this.router
-      .navigateByUrl('/', { skipLocationChange: true })
+      .navigateByUrl(homeOf(this.router.url), { skipLocationChange: true })
       .then(() => this.router.navigateByUrl(target, { replaceUrl: true }));
   }
 
@@ -3827,14 +3831,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     }
     this.savePosition();
     const kind = this.media?.type ?? 'movie';
-    if (this.episodeId && kindOf(kind).hasSeasons) {
-      this.router.navigate(
-        [...mediaDetailLink(kind, this.mediaId), 'episode', this.episodeId],
-        { replaceUrl: true },
-      );
-    } else {
-      this.router.navigate(mediaDetailLink(kind, this.mediaId), { replaceUrl: true });
-    }
+    void this.router.navigateByUrl(this.access.detailUrl(this.mediaId, kind, this.episodeId), { replaceUrl: true });
   }
 
   // ── Offline subtitles ──
@@ -4282,7 +4279,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // Release this device's session on exit, DirectPlay included, so its "now watching" row clears at once
     // instead of lingering until the backend idle reap.
     if (!sid) return;
-    const { url, init } = this.streamingApi.stopSessionRequest(sid);
+    const { url, init } = this.streamingApi.stopSessionRequest(sid, this.access);
     fetch(url, init).catch(() => {});
   }
 

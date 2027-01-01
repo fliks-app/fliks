@@ -690,7 +690,9 @@ export class DetailHeroComponent {
 
   private shareRequest() {
     const name = [this.title(), this.menuSubtitle()].filter(Boolean).join(' · ');
-    return titleShare(this.mediaId(), name, { episodeId: this.episodeId() ?? undefined, type: this.mediaType() });
+    const episodeId = this.episodeId() ?? undefined;
+    const nothingToPlay = (episodeId != null || this.mediaType() === 'movie') && !this.files().length;
+    return titleShare(this.mediaId(), name, { episodeId, type: this.mediaType(), nothingToPlay });
   }
 
   private reportProblem(m: Media): void {

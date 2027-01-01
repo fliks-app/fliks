@@ -1,6 +1,8 @@
 import { Injectable, Injector, signal, computed, inject, untracked } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Location } from '@angular/common';
 import { sameOriginPath } from '../utils/same-origin';
+import { isPublicShareUrl } from '../utils/app-urls';
 import { PushService } from './push.service';
 import { DownloadManagerService } from './download-manager.service';
 import { Router } from '@angular/router';
@@ -1230,6 +1232,8 @@ export class AuthService {
     if (active) await this.sessions.remove(active.serverUrl, active.user.id);
     this.clearInMemorySession();
     await this.serverCache.clearAll();
+    // A visitor of a share needs no account: a dead session must not throw them off the page.
+    if (isPublicShareUrl(this.injector.get(Location).path())) return;
     void this.router.navigate(['/select-user'], {
       replaceUrl: true,
       queryParams: autoLaunch ? undefined : { autoLaunch: 0 },

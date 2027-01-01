@@ -1,3 +1,4 @@
+import { isPlayerUrl } from '../utils/app-urls';
 import { Location } from '@angular/common';
 import { DestroyRef, Injectable, Signal, TemplateRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, Scroll } from '@angular/router';
@@ -163,7 +164,7 @@ export class NavbarService {
         } else if (
           lastUrl &&
           // A player is never a back target, whichever way it was left; nor is an entry screen once signed in.
-          !lastUrl.startsWith('/watch') &&
+          !isPlayerUrl(lastUrl) &&
           !lastWasEntry &&
           this.pathOf(lastUrl) !== this.pathOf(e.urlAfterRedirects)
         ) {

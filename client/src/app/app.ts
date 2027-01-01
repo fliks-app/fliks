@@ -1,3 +1,4 @@
+import { homeOf, isPlayerUrl } from './core/utils/app-urls';
 import { Component, ViewContainerRef, computed, effect, inject, untracked, viewChild, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterOutlet } from '@angular/router';
@@ -289,18 +290,21 @@ export class App implements OnInit, OnDestroy {
     // A top-level page opens the rail before exiting; deeper, the open rail hands focus back to the page.
     if (this.tv.isTv() && this.tvSpatialNav.railBack(!this.navbar.canGoBack())) return;
     // On /watch defer to the player's back handler, which replaces the URL with the detail page instead of history.back().
-    if (this.router.url.startsWith('/watch')) {
+    if (isPlayerUrl(this.router.url)) {
       window.dispatchEvent(new CustomEvent('app:playerBack'));
       return;
     }
+    const home = homeOf(this.router.url);
+    // A visitor's home is the share itself: what came before it is not the app's.
+    const visitorHome = home !== '/' && this.router.url.split('#')[0] === home && !this.auth.isAuthenticated();
     // Capacitor's `canGoBack` never grows for pushState SPAs, and `history.back()` is unreliable on Android's WebView; NavbarService navigates explicitly.
-    if (this.navbar.canGoBack()) {
+    if (!visitorHome && this.navbar.canGoBack()) {
       this.navbar.goBack();
       return;
     }
     // A top-level page other than home steps back to home before leaving the app; an entry screen leaves at once (home bounces back to it).
-    if (this.router.url.split(/[?#]/)[0] !== '/' && !isRootEntryRoute(this.router.routerState.snapshot.root)) {
-      void this.router.navigateByUrl('/', { state: { rootEntry: true } });
+    if (this.router.url.split(/[?#]/)[0] !== home && !isRootEntryRoute(this.router.routerState.snapshot.root)) {
+      void this.router.navigateByUrl(home, { state: { rootEntry: true } });
       return;
     }
     // Top level without in-app history: leave the app; Return was preventDefault'd, so ask the platform to exit.

@@ -619,8 +619,8 @@ export class StreamingApiService {
   async hasThumbnails(mediaFileId: number): Promise<boolean> {
     try {
       await firstValueFrom(
-        this.http.get(`/api/stream/${mediaFileId}/thumbnails/sprite.json`, {
-          context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        this.http.get(this.getThumbnailMetadataUrl(mediaFileId), {
+          context: this.access.context().set(SKIP_ERROR_TOAST, true),
         }),
       );
       return true;
@@ -672,13 +672,14 @@ export class StreamingApiService {
   }
 
   /** The stop of a page going away, where an HttpClient request would be cancelled. */
-  stopSessionRequest(sessionId: string) {
-    return this.authedRequest(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
+  stopSessionRequest(sessionId: string, source?: PlaybackSource) {
+    return this.authedRequest(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, 'DELETE', true, source);
   }
 
-  stopSession(sessionId: string) {
+  /** `source`: who opened the session, when the players may have switched since. */
+  stopSession(sessionId: string, source: PlaybackSource = this.access) {
     return firstValueFrom(
-      this.http.delete(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, { context: this.access.context() }),
+      this.http.delete(`/api/stream/sessions/${encodeURIComponent(sessionId)}`, { context: source.context() }),
     );
   }
 

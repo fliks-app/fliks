@@ -2,13 +2,13 @@
   <div class="pointer-events-none absolute inset-x-0 top-1 z-10 flex justify-center px-2" aria-live="polite" data-testid="karaoke-bubble">
     @if (kState(); as k) {
       @if (k.state === 'queued' || k.state === 'running') {
-        <span class="pointer-events-auto flex items-center gap-1 rounded-full bg-base-300 py-1 pl-3 text-sm shadow" [class.pr-3]="!canEdit" [class.pr-1]="canEdit">
+        <span class="pointer-events-auto flex items-center gap-1 rounded-full bg-base-300 py-1 pl-3 text-sm shadow" [class.pr-3]="!canEdit()" [class.pr-1]="canEdit()">
           @if (k.state === 'queued') {
             {{ 'karaoke.queued' | translate }}
           } @else {
             {{ 'karaoke.stage_' + (k.stage ?? 'separate') | translate: { pct: session.prepPct() } }}
           }
-          @if (canEdit) {
+          @if (canEdit()) {
             <button type="button" class="btn btn-ghost btn-circle btn-sm" [disabled]="session.busy()" (click)="removeKaraoke()" [attr.aria-label]="'karaoke.cancel' | translate" data-testid="karaoke-cancel">
               <svg [lucideIcon]="icons.X" class="h-4 w-4"></svg>
             </button>
@@ -34,7 +34,7 @@
           class="block h-full min-h-0"
           [doc]="d"
           [output]="output()"
-          [canEdit]="canEdit"
+          [canEdit]="canEdit()"
           [busy]="session.busy()"
           [seekable]="seekable()"
           [cdgFile]="current() ? session.cdgFile() : null"
@@ -121,7 +121,7 @@
     }
   </div>
 
-  @if (canEdit && edit() && mode() === 'view') {
+  @if (canEdit() && edit() && mode() === 'view') {
     <div class="flex shrink-0 flex-wrap gap-2" appTvSection data-testid="lyrics-tools">
       @if (shown(); as d) {
         <button type="button" class="btn btn-sm" [disabled]="busy() || d.preferred" (click)="prefer(d)">{{ 'lyrics.prefer' | translate }}</button>

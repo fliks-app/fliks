@@ -12,7 +12,7 @@ import { autoCapReached } from './auto-download-cap';
 import { StorageScopeService } from './storage-scope.service';
 import { MediaService } from './api/media.service';
 import { pickNextEpisodes } from './auto-download-series';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
 import { asBookMedia, bookDownloadTarget, offlinable } from './api/book-media';
 import {
   PlaylistsApiService,
@@ -47,7 +47,7 @@ export class AutoDownloadService {
   private readonly appResume = inject(AppResumeService);
   private readonly downloads = inject(DownloadManagerService);
   private readonly cache = inject(DownloadCacheService);
-  private readonly streamingApi = inject(StreamingApiService);
+  private readonly streamingApi = inject(AccountStreamingApi);
   private readonly settings = inject(DownloadSettingsService);
   private readonly playlistsApi = inject(PlaylistsApiService);
   private readonly scope = inject(StorageScopeService);

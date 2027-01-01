@@ -74,6 +74,7 @@ function setup(opts: { selected?: string | null; held?: { targetId: string; medi
     connectionId,
     connected: computed(() => connectionId() !== null),
     targetId: signal<string | null>('phone#1'),
+    suspend: vi.fn(),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -888,7 +889,7 @@ describe('RemoteService browse', () => {
 describe('RemoteService mirrors navigation to a target', () => {
   async function routerSetup() {
     const remoteState = signal<RemoteState | null>(null);
-    const sse = { commands: new Subject<RemoteCommand>(), stopped: new Subject<{ targetId: string; sessionId: string | null }>(), remoteState, remoteStates: new Subject<RemoteState>(), on: () => EMPTY, connectionId: signal<string | null>(null), targetId: signal<string | null>('phone#1') };
+    const sse = { commands: new Subject<RemoteCommand>(), stopped: new Subject<{ targetId: string; sessionId: string | null }>(), remoteState, remoteStates: new Subject<RemoteState>(), on: () => EMPTY, connectionId: signal<string | null>(null), targetId: signal<string | null>('phone#1'), suspend: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         RemoteService,
@@ -1227,6 +1228,20 @@ describe('RemoteService late commands', () => {
     sse.commands.next(play(Date.now() + 10_000));
     expect(applied).toHaveBeenCalledOnce();
     TestBed.inject(HttpTestingController).expectNone('/api/time');
+  });
+});
+
+describe('RemoteService during a share', () => {
+  it('refuses commands and leaves the event stream', async () => {
+    const { service, sse } = setup({ selected: null });
+    const loader = vi.fn();
+    service.registerLoader('video', loader);
+    await TestBed.inject(PlaybackAccess).use({ allows: () => ({ remote: false }) } as unknown as PlaybackSource);
+    TestBed.tick();
+    sse.commands.next({ type: 'remote.command', cmdId: 'c', expiresAt: Date.now() + 10_000, byTargetId: null, action: 'load', mediaFileId: 1 });
+    expect(loader).not.toHaveBeenCalled();
+    expect(service.lastCmdRefused()).toBe('busy');
+    expect(sse.suspend).toHaveBeenLastCalledWith(true);
   });
 });
 

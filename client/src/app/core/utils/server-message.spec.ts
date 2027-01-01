@@ -38,6 +38,12 @@ describe('translatedServerMessage', () => {
   });
 });
 
+describe('translatedServerMessage, a code alone', () => {
+  it('reads a code that came as the message, without a body', () => {
+    expect(() => translatedServerMessage('share_stopped', translate)).not.toThrow();
+  });
+});
+
 describe('serverMessage', () => {
   it('prefers the translated server message', () => {
     const err = { error: { message: 'errors.plugin_timeout' } };

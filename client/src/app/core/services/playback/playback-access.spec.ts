@@ -160,3 +160,43 @@ describe('PlaybackAccess', () => {
     expect(players.allows().sync).toBe(false);
   });
 });
+
+describe('PlaybackAccess.use, under pressure', () => {
+  const other = (access: AccountSource) => ({ ...access }) as unknown as AccountSource;
+
+  it('lets a switch made during another one win', async () => {
+    const { players, access } = setup();
+    let release!: () => void;
+    players.beforeSwitch(() => new Promise<void>((done) => (release = done)));
+    const first = players.use(other(access));
+    await new Promise((done) => setTimeout(done));
+    const second = players.use(access);
+    release();
+    expect([await first, await second]).toEqual([false, true]);
+    expect(players.current()).toBe(access);
+  });
+
+  it('stops nothing for a switch that was taken back before it began', async () => {
+    const { players, access } = setup();
+    const stop = vi.fn();
+    players.beforeSwitch(stop);
+    const first = players.use(other(access));
+    const second = players.use(access);
+    expect([await first, await second]).toEqual([false, true]);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('is not blocked by a stop that rejects or throws', async () => {
+    const { players, access } = setup();
+    const last = vi.fn();
+    players.beforeSwitch(() => Promise.reject(new Error('no')));
+    players.beforeSwitch(() => {
+      throw new Error('no');
+    });
+    players.beforeSwitch(last);
+    const next = other(access);
+    expect(await players.use(next)).toBe(true);
+    expect(last).toHaveBeenCalled();
+    expect(await players.use(access)).toBe(true);
+  });
+});

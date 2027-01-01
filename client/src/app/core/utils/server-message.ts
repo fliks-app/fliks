@@ -10,7 +10,7 @@ export interface ServerErrorKey {
   resetsAt?: string;
 }
 
-/** Limit refusals the API names by `code`: the i18n key of each. */
+/** Refusals the API names by `code`, or by its whole message: the i18n key of each. */
 const LIMIT_CODE_KEYS: Record<string, string> = {
   stream_user_at_capacity: 'errors.stream_user_at_capacity',
   transcode_user_at_capacity: 'errors.transcode_user_at_capacity',
@@ -21,14 +21,18 @@ const LIMIT_CODE_KEYS: Record<string, string> = {
   downloads_at_capacity: 'errors.downloads_at_capacity',
   playback_node_unavailable: 'errors.playback_node_unavailable',
   video_conversion_off: 'errors.video_conversion_off',
+  share_at_capacity: 'share.public.full',
+  share_stopped: 'share.public.stopped',
+  share_nothing_to_play: 'errors.share_nothing_to_play',
+  share_not_allowed: 'errors.share_not_allowed',
 };
 
-function limitCodeMessage(body: ServerErrorKey | null | undefined, translate: TranslateService): string | null {
-  const key = body?.code ? LIMIT_CODE_KEYS[body.code] : undefined;
+function limitCodeMessage(message: unknown, body: ServerErrorKey | null | undefined, translate: TranslateService): string | null {
+  const key = LIMIT_CODE_KEYS[body?.code ?? String(message)];
   if (!key) return null;
   const lang = translate.currentLang?.() || 'en';
-  const resetsAt = body!.resetsAt ? new Date(body!.resetsAt).toLocaleDateString(lang, { dateStyle: 'medium' }) : '';
-  return translate.instant(key, { limit: body!.limit, periodDays: body!.periodDays, resetsAt });
+  const resetsAt = body?.resetsAt ? new Date(body.resetsAt).toLocaleDateString(lang, { dateStyle: 'medium' }) : '';
+  return translate.instant(key, { limit: body?.limit, periodDays: body?.periodDays, resetsAt });
 }
 
 /** What a server-supplied message should read as: a translation key (the API keeps user-facing copy English-only), an English sentence,
@@ -38,7 +42,7 @@ export function translatedServerMessage(
   translate: TranslateService,
   body?: ServerErrorKey | null,
 ): string | null {
-  const byCode = limitCodeMessage(body, translate);
+  const byCode = limitCodeMessage(message, body, translate);
   if (byCode) return byCode;
   if (typeof body?.key === 'string' && body.key) {
     const byKey = translate.instant(body.key, body.params);

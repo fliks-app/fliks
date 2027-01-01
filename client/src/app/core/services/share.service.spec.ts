@@ -45,6 +45,12 @@ describe('ShareService, who sees which entry and tab', () => {
     expect(setup({ members: true, link: true }).tabs(podcast)).toEqual({ member: 'recommend', link: false });
   });
 
+  it('only recommends a title with nothing to play, whatever the rights', () => {
+    const upcoming = titleShare(7, 'Dune', { type: 'movie', nothingToPlay: true });
+    expect(setup({ members: true, link: true }).tabs(upcoming)).toEqual({ member: 'recommend', link: false });
+    expect(setup({ link: true, sharingDisabled: true }).offers(upcoming)).toBe(false);
+  });
+
   it('offers no entry on a TV', () => {
     expect(setup({ members: true, link: true, tv: true }).offers(movie)).toBe(false);
   });

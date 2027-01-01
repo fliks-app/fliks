@@ -11,7 +11,7 @@ import { AudioPlayerService } from './audio-player/audio-player.service';
 import { DownloadManagerService } from './download-manager.service';
 import { DownloadCacheService, DownloadTask } from './download-cache.service';
 import { DownloadSettingsService } from './download-settings.service';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from './api/streaming-api.service';
 
 const task = (id: number, itemId: number, createdAt: string): DownloadTask => ({
   id, mediaId: 3, mediaFileId: 1, quality: 'file', status: 'ready', progress: 100, createdAt,
@@ -25,6 +25,7 @@ function setup(tasks: DownloadTask[], state: unknown, open: { playing?: number; 
     providers: [
       { provide: DownloadManagerService, useValue: { deleteDownload, tasks: signal([]) } },
       { provide: DownloadCacheService, useValue: { load: () => tasks } },
+      { provide: AccountStreamingApi, useExisting: StreamingApiService },
       { provide: StreamingApiService, useValue: { getPlaybackState } },
       { provide: DownloadSettingsService, useValue: { autoDeleteBooks: () => true, removeWatchedSince: () => 0 } },
       { provide: PlaybackSession, useValue: {} },

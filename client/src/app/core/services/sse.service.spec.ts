@@ -206,8 +206,21 @@ describe('SseService: dial credential', () => {
     Object.assign(sse, { deviceIdPromise: Promise.resolve('dev'), tabNoncePromise: Promise.resolve('tab') });
     await sse.connect();
     sse.close();
+    dialled = sse;
     return urls[0]!;
   }
+  let dialled: SseService;
+
+  it('stays closed while suspended, and dials again once it is not', async () => {
+    await dial('t1');
+    urls.length = 0;
+    dialled.suspend(true);
+    await dialled.connect();
+    expect(urls).toHaveLength(0);
+    dialled.suspend(false);
+    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    dialled.close();
+  });
 
   afterEach(() => {
     vi.useRealTimers();
