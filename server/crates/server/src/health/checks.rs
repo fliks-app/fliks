@@ -163,6 +163,17 @@ pub fn backup_disabled() -> Check {
     )
 }
 
+/// Google refused the connected mail account: nothing is mailed until an admin signs in again.
+pub fn mail_disconnected() -> Check {
+    check(
+        "mail:account".into(),
+        Level::Error,
+        "mail_disconnected",
+        json!({}),
+        "/admin/settings/email",
+    )
+}
+
 /// Accounts that differ only by case still sign in (the password picks one); an admin renames one.
 pub fn accounts_differ_by_case(names: &[String]) -> Option<Check> {
     (!names.is_empty()).then(|| {
@@ -229,6 +240,7 @@ pub fn text(code: &str, p: &Value) -> String {
         "data_volatile" => "The data directory is not persistent".into(),
         "job_failed" => format!("Scheduled job {} failed", s("job")),
         "backup_disabled" => "Backups are turned off: no automatic backup is made".into(),
+        "mail_disconnected" => "The mail account is disconnected".into(),
         "tasks_paused" => format!("Activity has been paused for {} days", p["days"]),
         "accounts_differ_by_case" => format!("Accounts differ only by case: {}", s("names")),
         "update_available" => format!(

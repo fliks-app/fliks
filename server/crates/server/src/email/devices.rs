@@ -1,4 +1,4 @@
-use super::{config, message::parse_address};
+use super::{message::parse_address, sender::sender};
 use crate::{
     http::{
         AppError,
@@ -134,7 +134,7 @@ pub async fn list(
     State(st): State<AppState>,
     SessionAuthed(a): SessionAuthed,
 ) -> Result<Json<Devices>, AppError> {
-    let smtp = config::load(&st.db).await?;
+    let mail = sender(&st).await?;
     let devices = sqlx::query_as!(
         EmailDevice,
         r#"SELECT id, name, kind, address, formats, "createdAt" AS created_at
@@ -144,9 +144,9 @@ pub async fn list(
     .fetch_all(&st.db)
     .await?;
     Ok(Json(Devices {
-        enabled: smtp.is_some(),
+        enabled: mail.is_some(),
         can_send: a.perms.can(Action::Create, &Subject::EmailDevice),
-        max_bytes: smtp.map(|s| s.max_bytes),
+        max_bytes: mail.map(|m| m.max_bytes()),
         devices,
     }))
 }

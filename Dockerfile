@@ -74,7 +74,10 @@ COPY server/ .
 COPY engine.lock /engine.lock
 # Main images report the next minor as a pre-release (`docker-publish.yml`); empty = the workspace version.
 ARG FLIKS_VERSION=
-RUN SQLX_OFFLINE=true FLIKS_VERSION=$FLIKS_VERSION cargo build --release --locked -p fliks-server \
+# The Google app behind "Connect Gmail", compiled in; without the secrets the build has no such button.
+RUN --mount=type=secret,id=google_client_id,env=FLIKS_GOOGLE_CLIENT_ID \
+    --mount=type=secret,id=google_client_secret,env=FLIKS_GOOGLE_CLIENT_SECRET \
+    SQLX_OFFLINE=true FLIKS_VERSION=$FLIKS_VERSION cargo build --release --locked -p fliks-server \
     && cp target/release/fliks-server /usr/local/bin/fliks-server
 
 # Dev stage for the engine compose service: the engine image + a Rust toolchain, the

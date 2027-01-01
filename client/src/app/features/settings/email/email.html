@@ -9,32 +9,91 @@
       <p class="text-sm text-base-content/60">{{ 'settings.email.subtitle' | translate }}</p>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <app-input-field [value]="host()" (valueChange)="host.set($event)" [label]="'settings.email.host' | translate" placeholder="smtp.example.com" size="sm" />
-      <app-input-field [value]="port()" (valueChange)="port.set($event)" [label]="'settings.email.port' | translate" placeholder="587" size="sm" />
-      <app-select-field [value]="security()" (valueChange)="security.set($event)" [label]="'settings.email.security' | translate" size="sm">
-        <option value="starttls">{{ 'settings.email.security_starttls' | translate }}</option>
-        <option value="tls">{{ 'settings.email.security_tls' | translate }}</option>
-        <option value="none">{{ 'settings.email.security_none' | translate }}</option>
-      </app-select-field>
-      <app-input-field [value]="from()" (valueChange)="from.set($event)" [label]="'settings.email.from' | translate" placeholder="Fliks &lt;books@example.com&gt;" size="sm" />
-      <app-input-field [value]="username()" (valueChange)="username.set($event)" [label]="'settings.email.username' | translate" size="sm" />
-      <app-input-field
-        type="password"
-        [value]="password()"
-        (valueChange)="password.set($event)"
-        [label]="'settings.email.password' | translate"
-        [placeholder]="(passwordStored() ? 'settings.email.password_stored' : 'settings.email.password_unset') | translate"
-        size="sm"
-      />
-      <app-input-field [value]="maxMb()" (valueChange)="maxMb.set($event)" [label]="'settings.email.max_mb' | translate" size="sm" />
-    </div>
-    <p class="text-sm text-base-content/60">{{ 'settings.email.security_hint' | translate }}</p>
-    <div>
-      <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="save()">
-        {{ 'settings.email.save' | translate }}
-      </button>
-    </div>
+    @if (canConnect() || account()?.address) {
+      <div class="card bg-panel border border-panel-edge">
+        <div class="card-body gap-3">
+          <h2 class="card-title text-base">{{ 'settings.email.google_title' | translate }}</h2>
+          @if (account()?.address; as address) {
+            <p class="font-medium break-all">{{ address }}</p>
+            @if (account()?.disconnected) {
+              <p class="text-sm text-error">{{ (canConnect() ? 'settings.email.google_disconnected' : 'settings.email.google_unavailable') | translate }}</p>
+            }
+          } @else {
+            <p class="text-sm text-base-content/60">{{ 'settings.email.google_hint' | translate }}</p>
+          }
+          @if (signIn(); as s) {
+            @if (s.popup) {
+              <p class="text-sm">{{ 'settings.email.google_waiting' | translate }}</p>
+            } @else {
+              <a class="btn btn-sm self-start" [href]="s.url" target="_blank" rel="noopener">{{ 'settings.email.google_open' | translate }}</a>
+            }
+            @if (pasting()) {
+              <app-input-field [value]="code()" (valueChange)="code.set($event)" [label]="'settings.email.google_code' | translate" size="sm" />
+            }
+            <div class="card-actions justify-end">
+              <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="endSignIn()">{{ 'common.cancel' | translate }}</button>
+              @if (pasting()) {
+                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !code().trim()" (click)="finish(code())">
+                  {{ 'account_links.connect' | translate }}
+                </button>
+              } @else {
+                <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="pasting.set(true)">{{ 'settings.email.google_paste' | translate }}</button>
+              }
+            </div>
+          } @else {
+            <div class="card-actions justify-end">
+              @if (account()?.address) {
+                <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="disconnect()">{{ 'account_links.disconnect' | translate }}</button>
+              }
+              @if (canConnect() && (!account()?.address || account()?.disconnected)) {
+                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="connect()">
+                  {{ (account()?.address ? 'settings.email.google_reconnect' : 'settings.email.google_connect') | translate }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (!account()?.address) {
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="font-semibold">{{ 'settings.email.smtp_title' | translate }}</h2>
+        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="useGmail()">{{ 'settings.email.gmail_preset' | translate }}</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <app-input-field [value]="host()" (valueChange)="host.set($event)" [label]="'settings.email.host' | translate" placeholder="smtp.example.com" size="sm" />
+        <app-input-field [value]="port()" (valueChange)="port.set($event)" [label]="'settings.email.port' | translate" placeholder="587" size="sm" />
+        <app-select-field [value]="security()" (valueChange)="security.set($event)" [label]="'settings.email.security' | translate" size="sm">
+          <option value="starttls">{{ 'settings.email.security_starttls' | translate }}</option>
+          <option value="tls">{{ 'settings.email.security_tls' | translate }}</option>
+          <option value="none">{{ 'settings.email.security_none' | translate }}</option>
+        </app-select-field>
+        <app-input-field [value]="from()" (valueChange)="from.set($event)" [label]="'settings.email.from' | translate" placeholder="Fliks &lt;books@example.com&gt;" size="sm" />
+        <app-input-field [value]="username()" (valueChange)="username.set($event)" [label]="'settings.email.username' | translate" size="sm" />
+        <app-input-field
+          type="password"
+          [value]="password()"
+          (valueChange)="password.set($event)"
+          [label]="'settings.email.password' | translate"
+          [placeholder]="(passwordStored() ? 'settings.email.password_stored' : 'settings.email.password_unset') | translate"
+          size="sm"
+        />
+        <app-input-field [value]="maxMb()" (valueChange)="maxMb.set($event)" [label]="'settings.email.max_mb' | translate" size="sm" />
+      </div>
+      @if (gmailHost()) {
+        <p class="text-sm text-base-content/60">
+          {{ 'settings.email.gmail_hint' | translate }}
+          <a class="link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">{{ 'settings.email.gmail_link' | translate }}</a>
+        </p>
+      }
+      <p class="text-sm text-base-content/60">{{ 'settings.email.security_hint' | translate }}</p>
+      <div>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="save()">
+          {{ 'settings.email.save' | translate }}
+        </button>
+      </div>
+    }
 
     <div class="card bg-panel border border-panel-edge">
       <div class="card-body gap-3">

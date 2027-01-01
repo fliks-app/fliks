@@ -1211,6 +1211,48 @@
         }
       }
     },
+    "/api/email/account": {
+      "get": {
+        "tags": [
+          "crate::email"
+        ],
+        "operationId": "account",
+        "responses": {
+          "200": {}
+        }
+      },
+      "delete": {
+        "tags": [
+          "crate::email"
+        ],
+        "operationId": "disconnect",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/email/account/connect": {
+      "post": {
+        "tags": [
+          "crate::email"
+        ],
+        "operationId": "connect",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/api/email/account/finish": {
+      "post": {
+        "tags": [
+          "crate::email"
+        ],
+        "operationId": "finish",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
     "/api/email/test": {
       "post": {
         "tags": [

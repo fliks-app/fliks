@@ -2133,7 +2133,8 @@
       "backup_stale": "A última cópia de segurança bem-sucedida tem {{days}} dias.",
       "playback_device_struggling": "{{device}} corta em {{stallPct}} % das reproduções (sobretudo: {{verdict}}).",
       "state_error": "Erro",
-      "state_warn": "Aviso"
+      "state_warn": "Aviso",
+      "mail_disconnected": "A conta de e-mail está desligada: nenhum e-mail é enviado."
     },
     "restore_stop": {
       "title": "Tarefas em curso",
@@ -4177,7 +4178,25 @@
       "test_title": "Enviar uma mensagem de teste",
       "test_hint": "Envia uma mensagem curta para o endereço abaixo.",
       "test_to": "Destinatário",
-      "test_send": "Enviar teste"
+      "test_send": "Enviar teste",
+      "google_title": "Gmail",
+      "google_hint": "Enviar a partir da sua conta Gmail, sem servidor de e-mail.",
+      "google_connect": "Ligar o Gmail",
+      "google_connected": "Gmail ligado",
+      "google_disconnected": "Inicie sessão no Google novamente. Até lá, nenhum e-mail é enviado.",
+      "google_reconnect": "Voltar a ligar",
+      "google_waiting": "Conclua o início de sessão na janela do Google.",
+      "google_open": "Abrir o Google",
+      "google_paste": "Colar um código",
+      "google_code": "Código mostrado após o início de sessão",
+      "google_failed": "Falha ao iniciar sessão no Google. Tente novamente.",
+      "google_expired": "Este início de sessão expirou. Tente novamente.",
+      "google_scope": "Assinale a caixa para enviar e-mails e tente novamente.",
+      "smtp_title": "Servidor de e-mail",
+      "gmail_preset": "Preencher para o Gmail",
+      "gmail_hint": "O Gmail precisa de uma palavra-passe de aplicação, não da habitual.",
+      "gmail_link": "Criar uma",
+      "google_unavailable": "Nenhum e-mail é enviado. Desligue a conta para usar um servidor de e-mail."
     },
     "sso": {
       "title": "Início de sessão único",

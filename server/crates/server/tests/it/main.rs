@@ -20,6 +20,7 @@ mod db_role;
 mod db_start;
 mod device_tokens;
 mod email_devices;
+mod email_google;
 mod events_ticket;
 mod fakes;
 mod health;

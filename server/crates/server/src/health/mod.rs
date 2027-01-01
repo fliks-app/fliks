@@ -143,6 +143,9 @@ async fn gather(st: &AppState, slow: &mut Slow) -> sqlx::Result<(Vec<Check>, Vec
             .iter()
             .map(checks::device_struggling),
     );
+    if crate::email::disconnected(st).await? {
+        out.push(checks::mail_disconnected());
+    }
     out.extend(checks::accounts_differ_by_case(
         &crate::users::names_differing_by_case(&st.db).await?,
     ));

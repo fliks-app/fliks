@@ -152,6 +152,9 @@ jobs:
             ${{ github.event.inputs.engine_image && format('ENGINE_IMAGE={0}', github.event.inputs.engine_image) || '' }}
             FLIKS_VERSION=${{ steps.version.outputs.version }}
             APT_WEEK=${{ steps.week.outputs.week }}
+          secrets: |
+            google_client_id=${{ secrets.FLIKS_GOOGLE_CLIENT_ID }}
+            google_client_secret=${{ secrets.FLIKS_GOOGLE_CLIENT_SECRET }}
           # In the registry, not `gha`: the layers (compiled Rust dependencies included) would
           # take half the repository's 10 GB Actions cache. Ad-hoc builds read it, never replace it.
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ steps.sanitize.outputs.tag }}

@@ -2133,7 +2133,8 @@
       "backup_stale": "La última copia de seguridad correcta tiene {{days}} días.",
       "playback_device_struggling": "{{device}} se corta en el {{stallPct}} % de las reproducciones (sobre todo: {{verdict}}).",
       "state_error": "Error",
-      "state_warn": "Advertencia"
+      "state_warn": "Advertencia",
+      "mail_disconnected": "La cuenta de correo está desconectada: no se envía ningún correo."
     },
     "restore_stop": {
       "title": "Tareas en curso",
@@ -4177,7 +4178,25 @@
       "test_title": "Enviar un mensaje de prueba",
       "test_hint": "Envía un mensaje breve a la dirección de abajo.",
       "test_to": "Destinatario",
-      "test_send": "Enviar prueba"
+      "test_send": "Enviar prueba",
+      "google_title": "Gmail",
+      "google_hint": "Enviar desde tu cuenta de Gmail, sin servidor de correo.",
+      "google_connect": "Conectar Gmail",
+      "google_connected": "Gmail conectado",
+      "google_disconnected": "Vuelve a iniciar sesión en Google. Hasta entonces no se envía ningún correo.",
+      "google_reconnect": "Volver a conectar",
+      "google_waiting": "Termina de iniciar sesión en la ventana de Google.",
+      "google_open": "Abrir Google",
+      "google_paste": "Pegar un código",
+      "google_code": "Código mostrado tras iniciar sesión",
+      "google_failed": "Error al iniciar sesión en Google. Inténtalo de nuevo.",
+      "google_expired": "Este inicio de sesión ha caducado. Inténtalo de nuevo.",
+      "google_scope": "Marca la casilla para enviar correos e inténtalo de nuevo.",
+      "smtp_title": "Servidor de correo",
+      "gmail_preset": "Rellenar para Gmail",
+      "gmail_hint": "Gmail necesita una contraseña de aplicación, no la habitual.",
+      "gmail_link": "Crear una",
+      "google_unavailable": "No se envía ningún correo. Desconecta la cuenta para usar un servidor de correo."
     },
     "sso": {
       "title": "Inicio de sesión único",

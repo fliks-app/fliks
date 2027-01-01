@@ -2133,7 +2133,8 @@
       "backup_stale": "Das letzte erfolgreiche Backup ist {{days}} Tage alt.",
       "playback_device_struggling": "{{device}} setzt bei {{stallPct}} % der Wiedergaben aus (meist: {{verdict}}).",
       "state_error": "Fehler",
-      "state_warn": "Warnung"
+      "state_warn": "Warnung",
+      "mail_disconnected": "Das E-Mail-Konto ist getrennt: Es werden keine E-Mails gesendet."
     },
     "restore_stop": {
       "title": "Laufende Aufgaben",
@@ -4177,7 +4178,25 @@
       "test_title": "Testnachricht senden",
       "test_hint": "Sendet eine kurze Nachricht an die Adresse unten.",
       "test_to": "Empfänger",
-      "test_send": "Test senden"
+      "test_send": "Test senden",
+      "google_title": "Gmail",
+      "google_hint": "Über dein Gmail-Konto senden, ohne Mailserver.",
+      "google_connect": "Gmail verbinden",
+      "google_connected": "Gmail verbunden",
+      "google_disconnected": "Melde dich erneut bei Google an. Bis dahin werden keine E-Mails gesendet.",
+      "google_reconnect": "Erneut verbinden",
+      "google_waiting": "Schließe die Anmeldung im Google-Fenster ab.",
+      "google_open": "Google öffnen",
+      "google_paste": "Stattdessen Code einfügen",
+      "google_code": "Code nach der Anmeldung",
+      "google_failed": "Google-Anmeldung fehlgeschlagen. Versuche es erneut.",
+      "google_expired": "Diese Anmeldung ist abgelaufen. Versuche es erneut.",
+      "google_scope": "Setze das Häkchen zum Senden von E-Mails und versuche es erneut.",
+      "smtp_title": "Mailserver",
+      "gmail_preset": "Für Gmail ausfüllen",
+      "gmail_hint": "Gmail braucht ein App-Passwort, nicht dein übliches.",
+      "gmail_link": "Erstellen",
+      "google_unavailable": "Es werden keine E-Mails gesendet. Trenne das Konto, um einen Mailserver zu nutzen."
     },
     "sso": {
       "title": "OAuth-Authentifizierung",

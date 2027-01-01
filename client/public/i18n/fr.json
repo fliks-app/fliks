@@ -2133,7 +2133,8 @@
       "backup_stale": "La dernière sauvegarde réussie date de {{days}} jours.",
       "playback_device_struggling": "{{device}} coupe dans {{stallPct}} % des lectures (surtout : {{verdict}}).",
       "state_error": "Erreur",
-      "state_warn": "Avertissement"
+      "state_warn": "Avertissement",
+      "mail_disconnected": "Le compte e-mail est déconnecté : aucun e-mail n'est envoyé."
     },
     "restore_stop": {
       "title": "Tâches en cours",
@@ -4177,7 +4178,25 @@
       "test_title": "Envoyer un message de test",
       "test_hint": "Envoie un court message à l'adresse ci-dessous.",
       "test_to": "Destinataire",
-      "test_send": "Envoyer le test"
+      "test_send": "Envoyer le test",
+      "google_title": "Gmail",
+      "google_hint": "Envoyer depuis votre compte Gmail, sans serveur d'e-mails.",
+      "google_connect": "Connecter Gmail",
+      "google_connected": "Gmail connecté",
+      "google_disconnected": "Reconnectez-vous à Google. Aucun e-mail n'est envoyé d'ici là.",
+      "google_reconnect": "Reconnecter",
+      "google_waiting": "Terminez la connexion dans la fenêtre Google.",
+      "google_open": "Ouvrir Google",
+      "google_paste": "Coller un code",
+      "google_code": "Code affiché après la connexion",
+      "google_failed": "Échec de la connexion à Google. Réessayez.",
+      "google_expired": "Cette connexion a expiré. Réessayez.",
+      "google_scope": "Cochez la case pour envoyer des e-mails, puis réessayez.",
+      "smtp_title": "Serveur d'e-mails",
+      "gmail_preset": "Remplir pour Gmail",
+      "gmail_hint": "Gmail demande un mot de passe d'application, pas votre mot de passe habituel.",
+      "gmail_link": "En créer un",
+      "google_unavailable": "Aucun e-mail n'est envoyé. Déconnectez pour utiliser un serveur d'e-mails."
     },
     "sso": {
       "title": "Authentification OAuth",

@@ -1,7 +1,8 @@
 use super::{
-    config::{self, Failure, Sent, Smtp, enabled},
+    config::{Failure, Sent, budget},
     devices::FORMATS,
     message,
+    sender::{enabled, sender},
 };
 use crate::{
     http::{
@@ -78,7 +79,7 @@ pub async fn send(
 ) -> Result<(StatusCode, Json<BookSend>), AppError> {
     a.require(Action::Create, Subject::EmailDevice)?;
     a.require(Action::Read, Subject::Media)?;
-    let smtp = config::load(&st.db)
+    let mail = sender(&st)
         .await?
         .ok_or_else(|| AppError::bad_request("send_to_device.error_not_configured"))?;
     // The same file ACL as a download: a hidden file answers like a missing one.
@@ -87,7 +88,7 @@ pub async fn send(
     if !FORMATS.contains(&ext) {
         return Err(AppError::bad_request("send_to_device.error_format"));
     }
-    if file.size > smtp.max_bytes {
+    if file.size > mail.max_bytes() {
         return Err(AppError::payload_too_large("send_to_device.error_too_big"));
     }
     let name = message::attachment_name(&file.relative_path);
@@ -210,53 +211,53 @@ async fn deliver(st: &AppState, send: i32) -> Result<Sent, Failure> {
     .map_err(|e| Failure::new("file_unreadable", e))?;
     let (path, size) = (file.absolute, file.size);
     let mime = book_format(&file.ext).unwrap_or("application/octet-stream");
-    let smtp = config::load(&st.db)
+    let mail = sender(st)
         .await
         .map_err(|e| Failure::new("internal", e))?
-        .ok_or_else(|| Failure::new("not_configured", "smtp no longer configured"))?;
+        .ok_or_else(|| Failure::new("not_configured", "mail no longer configured"))?;
     let mut data = Vec::new();
     let read = async {
         tokio::fs::File::open(&path)
             .await?
-            .take(smtp.max_bytes + 1)
+            .take(mail.max_bytes() + 1)
             .read_to_end(&mut data)
             .await
     };
-    tokio::time::timeout(Smtp::budget(size as usize), read)
+    tokio::time::timeout(budget(size as usize), read)
         .await
         .map_err(|_| Failure::new("file_unreadable", "file read timed out"))?
         .map_err(|e| Failure::new("file_unreadable", e))?;
-    if data.len() as u64 > smtp.max_bytes {
+    if data.len() as u64 > mail.max_bytes() {
         return Err(Failure::new("too_big", "file grew past the limit"));
     }
     let to =
         message::parse_address(&to).ok_or_else(|| Failure::new("internal", "stored address"))?;
-    let from = smtp.from.clone();
+    let from = mail.from().clone();
     // Encoding the attachment is CPU work, so it stays off the async workers.
     let (envelope, raw) =
         tokio::task::spawn_blocking(move || message::book_raw(&from, to, &name, mime, data))
             .await
             .map_err(|e| Failure::new("internal", e))?
             .map_err(|e| Failure::new("internal", e))?;
-    smtp.send(&envelope, &raw).await
+    mail.send(st, &envelope, raw).await
 }
 
 /// Mails a plain text from the server to one address.
 pub async fn send_text(
-    db: &sqlx::PgPool,
+    st: &AppState,
     to: &str,
     subject: &str,
     body: String,
 ) -> Result<(), Failure> {
-    let smtp = config::load(db)
+    let mail = sender(st)
         .await
         .map_err(|e| Failure::new("internal", e))?
         .ok_or_else(|| Failure::new("not_configured", "mail is not configured"))?;
     let to = message::parse_address(to)
         .ok_or_else(|| Failure::new("internal", "not an e-mail address"))?;
-    let (envelope, raw) = message::text_raw(&smtp.from, to, subject, body)
+    let (envelope, raw) = message::text_raw(mail.from(), to, subject, body)
         .map_err(|e| Failure::new("internal", e))?;
-    smtp.send(&envelope, &raw).await?.close().await;
+    mail.send(st, &envelope, raw).await?.close().await;
     Ok(())
 }
 
@@ -300,11 +301,11 @@ pub async fn test_send(
     authed.require(Action::Manage, Subject::All)?;
     let to = message::parse_address(&dto.to)
         .ok_or_else(|| AppError::bad_request(vec!["to must be an e-mail address"]))?;
-    if !enabled(&st.db).await? {
+    if !enabled(&st).await? {
         return Err(AppError::bad_request("send_to_device.error_not_configured"));
     }
     let body = "The mail settings of your Fliks server work.".to_owned();
-    let outcome = send_text(&st.db, to.as_ref(), "Fliks test message", body).await;
+    let outcome = send_text(&st, to.as_ref(), "Fliks test message", body).await;
     Ok(Json(match outcome {
         Ok(()) => json!({"ok": true, "message": "Test message sent"}),
         Err(e) => json!({"ok": false, "message": message::clean(&e.detail, ERROR_MAX)}),

@@ -64,6 +64,7 @@ impl Secrets {
             || key == "sonarr_api_key"
             || key == "lidarr_api_key"
             || key == "smtp_password"
+            || key == crate::email::ACCOUNT_TOKEN
             || (key.starts_with("subtitle_translation_") && key.ends_with("_api_key"))
             || self.0.contains(key)
     }
