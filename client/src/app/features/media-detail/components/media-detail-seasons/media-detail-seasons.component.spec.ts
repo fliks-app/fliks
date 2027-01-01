@@ -91,7 +91,7 @@ async function createFixture(opts: FixtureOpts = {}): Promise<ComponentFixture<M
       { provide: DownloadManagerService, useValue: { tasks: signal([]) } },
       { provide: DownloadActionsService, useValue: {} },
       { provide: DownloadProgressService, useValue: { progress: signal(new Map()), rereadOnEnd: () => () => {} } },
-      { provide: AuthService, useValue: { hasPermission: () => false, sharingDisabled: () => false } },
+      { provide: AuthService, useValue: { hasPermission: () => false, sharingDisabled: () => false, user: () => null } },
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false } },
       { provide: PlayableMediaService, useValue: { play: () => Promise.resolve() } },
       { provide: AddToPlaylistService, useValue: { open: () => {} } },

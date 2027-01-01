@@ -1,0 +1,85 @@
+<div class="flex flex-col gap-6">
+  <h1 class="text-2xl font-bold">{{ (all() ? 'share.all_title' : 'share.mine_title') | translate }}</h1>
+
+  @if (rules() && items()) {
+    <form appTvRow class="flex flex-wrap items-end gap-4 rounded-box border border-panel-edge bg-panel p-4" (submit)="$event.preventDefault(); saveRules()">
+      <label class="flex cursor-pointer items-center gap-3 py-2">
+        <input type="checkbox" class="toggle toggle-primary" name="passwordRequired" [ngModel]="passwordRequired()" (ngModelChange)="passwordRequired.set($event)" />
+        {{ 'share.rule_password' | translate }}
+      </label>
+      <fieldset class="fieldset p-0">
+        <legend class="fieldset-legend">{{ 'share.rule_max_days' | translate }}</legend>
+        <input type="number" min="1" max="3650" class="input input-bordered w-40" name="maxDays" [attr.aria-label]="'share.rule_max_days' | translate" [placeholder]="'share.never' | translate" [ngModel]="maxDays()" (ngModelChange)="maxDays.set($event)" />
+      </fieldset>
+      <button type="submit" class="btn btn-primary">{{ 'common.save' | translate }}</button>
+    </form>
+  }
+
+  @if (items(); as list) {
+    @if (list.length) {
+      <ul class="flex flex-col gap-2">
+        @for (s of list; track s.id) {
+          <li appTvRow class="flex flex-wrap items-center gap-4 rounded-box border border-panel-edge bg-panel p-3" data-testid="share-row">
+            <div class="h-16 w-12 shrink-0 overflow-hidden rounded-md bg-base-300">
+              @if (s.targets[0]?.posterUrl; as poster) {
+                <img [cachedSrc]="poster | resolveUrl: 'thumb'" alt="" class="size-full object-cover" loading="lazy" />
+              }
+            </div>
+            <div class="min-w-48 flex-1 space-y-0.5">
+              <p class="truncate font-semibold">
+                {{ s.name }}
+                @if (s.targets.length > 1) {
+                  <span class="badge badge-ghost badge-sm ms-1">{{ 'share.titles' | translate: { n: s.targets.length } }}</span>
+                }
+              </p>
+              <p class="truncate text-sm text-base-content/70">
+                @if (s.owner) {
+                  {{ s.owner.username }} →
+                }
+                @if (s.kind === 'link') {
+                  {{ 'share.tab_link' | translate }}
+                } @else {
+                  @for (m of s.members; track m.id; let last = $last) {
+                    {{ m.username }}{{ last ? '' : ', ' }}
+                  }
+                }
+              </p>
+              <p class="flex flex-wrap gap-x-3 text-sm text-base-content/60">
+                <span>{{ s.expiresAt ? ('share.expires_on' | translate: { date: (s.expiresAt | date: 'mediumDate') }) : ('share.never' | translate) }}</span>
+                <span>{{ 'share.opens' | translate: { n: s.opens } }}</span>
+                @if (s.lastOpenedAt) {
+                  <span>{{ 'share.last_opened' | translate: { date: (s.lastOpenedAt | date: 'short') } }}</span>
+                }
+              </p>
+            </div>
+            <span class="badge" [class]="badges[s.state]">{{ 'share.state_' + s.state | translate }}</span>
+            <div class="flex items-center gap-1">
+              @if (canCopy && s.url) {
+                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="copy" [attr.data-tip]="'share.copy' | translate" [attr.aria-label]="'share.copy' | translate" (click)="copy(s.url)">
+                  <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+                </button>
+              }
+              @if (!all()) {
+                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="edit" [attr.data-tip]="'common.edit' | translate" [attr.aria-label]="'common.edit' | translate" (click)="edit(s)">
+                  <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
+                </button>
+                @if (s.kind === 'link') {
+                  <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="renew" [attr.data-tip]="'share.renew' | translate" [attr.aria-label]="'share.renew' | translate" (click)="renew(s)">
+                    <svg [lucideIcon]="icons.RotateCw" class="h-4 w-4"></svg>
+                  </button>
+                }
+              }
+              <button type="button" class="btn btn-ghost btn-square btn-sm text-error tooltip tooltip-left" data-testid="delete" [attr.data-tip]="'common.delete' | translate" [attr.aria-label]="'common.delete' | translate" (click)="remove(s)">
+                <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <app-empty-state icon="share-2" [title]="'share.none' | translate" />
+    }
+  } @else {
+    <span class="loading loading-spinner self-center"></span>
+  }
+</div>

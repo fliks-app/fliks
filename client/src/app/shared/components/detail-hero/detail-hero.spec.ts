@@ -16,7 +16,6 @@ import { BrowserDeviceProfileService } from '../../../core/services/browser-devi
 import { MediaAdminService } from '../../../core/services/media-admin.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { WatchQueueService } from '../../../core/services/watch-queue.service';
-import { RecommendService } from '../../../core/services/recommend.service';
 import { PartyApiService } from '../../../core/services/api/party-api.service';
 import { OfflinePlaybackSyncService } from '../../../core/services/offline-playback-sync.service';
 import { TvService } from '../../../core/services/tv.service';
@@ -199,7 +198,6 @@ async function createFixture(
       { provide: WatchQueueService, useValue: { offered: () => false, add: vi.fn() } },
       { provide: DownloadManagerService, useValue: { rate: () => null } },
       { provide: DownloadActionsService, useValue: { retrying: () => new Set(), run: async () => {} } },
-      { provide: RecommendService, useValue: { open: vi.fn() } },
       { provide: PartyApiService, useValue: { supported: () => true, canCreate: () => true } },
       { provide: OfflinePlaybackSyncService, useValue: { queuedPositionFor: () => null } },
       { provide: TrackManagerService, useValue: { saveAudioSelection: () => {}, saveSubtitleSelection: () => {} } },
@@ -350,7 +348,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('owner (isAdmin): movie root', async () => {
     const fixture = await createFixture(OWNER, { mediaType: 'movie', ...MOVIE });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -371,7 +369,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('owner (isAdmin): series root', async () => {
     const fixture = await createFixture(OWNER, { mediaType: 'series', ...SERIES });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -393,7 +391,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.read only: movie root', async () => {
     const fixture = await createFixture(READER, { mediaType: 'movie', ...MOVIE });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -406,7 +404,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.read only: series root', async () => {
     const fixture = await createFixture(READER, { mediaType: 'series', ...SERIES });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -418,7 +416,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.read + requests.create: movie root', async () => {
     const fixture = await createFixture(REQUESTER, { mediaType: 'movie', ...MOVIE });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -433,7 +431,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.read + requests.create: series root', async () => {
     const fixture = await createFixture(REQUESTER, { mediaType: 'series', ...SERIES });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -447,7 +445,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.delete: movie root', async () => {
     const fixture = await createFixture(DELETER, { mediaType: 'movie', ...MOVIE });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -461,7 +459,7 @@ describe('DetailHeroComponent - media.actions permission matrix', () => {
   it('media.delete: series root', async () => {
     const fixture = await createFixture(DELETER, { mediaType: 'series', ...SERIES });
     expect(labels(fixture)).toEqual([
-      'recommend.menu_item',
+      'share.menu_item',
       'party.watch_together',
       'media_detail.like',
       'media_detail.add_to_list',
@@ -516,12 +514,12 @@ describe('DetailHeroComponent - destructive-item styling and ephemeral guards', 
 
   it('sharing-disabled hides Recommend for every role, including the owner', async () => {
     const fixture = await createFixture(OWNER, { mediaType: 'movie', ...MOVIE, sharingDisabled: true });
-    expect(labels(fixture)).not.toContain('recommend.menu_item');
+    expect(labels(fixture)).not.toContain('share.menu_item');
   });
 
   it('TV form factor hides Recommend for every role, including the owner', async () => {
     const fixture = await createFixture(OWNER, { mediaType: 'movie', ...MOVIE, isTv: true });
-    expect(labels(fixture)).not.toContain('recommend.menu_item');
+    expect(labels(fixture)).not.toContain('share.menu_item');
   });
 
   it('an episode menu leaves out the title-wide entries for an owner: profiles, library, delete, deletion request', async () => {
@@ -594,9 +592,9 @@ describe('DetailHeroComponent - media.actions merges with plugin contributions',
       },
     });
     const shown = labels(fixture);
-    expect(shown.indexOf('recommend.menu_item')).toBe(0);
+    expect(shown.indexOf('share.menu_item')).toBe(0);
     // Relative: an index breaks whenever a row joins the list.
-    expect(shown.indexOf('x.between')).toBeGreaterThan(shown.indexOf('recommend.menu_item'));
+    expect(shown.indexOf('x.between')).toBeGreaterThan(shown.indexOf('share.menu_item'));
     expect(shown.indexOf('x.between')).toBeLessThan(shown.indexOf('tracking.menu_item'));
     expect(shown.indexOf('tracking.menu_item')).toBeGreaterThan(1);
   });

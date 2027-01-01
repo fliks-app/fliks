@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import {
@@ -24,9 +24,14 @@ import { AddToPlaylistService } from '../../../core/services/add-to-playlist.ser
 import { LikesApiService } from '../../../core/services/api/likes-api.service';
 import { CachedSrcDirective } from '../../directives/cached-src.directive';
 import { itemArtwork } from '../../utils/media-artwork.util';
-import { mediaDetailLink } from '../../../core/media-kinds';
+import { KIND_REGISTRY, mediaDetailLink } from '../../../core/media-kinds';
+import { ReceivedShare, SharesApiService } from '../../../core/services/api/shares-api.service';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 
-/** Home widget of content other members recommended (linked, dismissible), live via `social.content_recommended` SSE;
+/** A recommendation, or a share (`shareId`), as the row shows it. */
+type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[] };
+
+/** Home widget of content other members shared or recommended (linked, dismissible), live via `social.content_recommended` SSE;
  *  renders nothing when empty or on TV, where the social surface is hidden. */
 @Component({
   selector: 'app-received-recommendations-card',
@@ -44,13 +49,16 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
   protected readonly icons = icons;
 
   private readonly api = inject(SocialApiService);
+  private readonly shares = inject(SharesApiService);
+  private readonly serverVersion = inject(ServerVersionService);
+  private readonly translate = inject(TranslateService);
   private readonly sse = inject(SseService);
   private readonly addToPlaylistService = inject(AddToPlaylistService);
   private readonly likesApi = inject(LikesApiService);
   readonly tv = inject(TvService);
   protected readonly itemArtwork = itemArtwork;
 
-  readonly items = signal<ReceivedRecommendation[]>([]);
+  readonly items = signal<ReceivedItem[]>([]);
   readonly busyId = signal<number | null>(null);
 
   /** Recommendations grouped by sender, each group keeping the newest-first feed order. */
@@ -58,7 +66,7 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
     const groups: {
       senderId: number;
       senderName: string;
-      items: ReceivedRecommendation[];
+      items: ReceivedItem[];
     }[] = [];
     const byId = new Map<number, (typeof groups)[number]>();
     for (const item of this.items()) {
@@ -85,30 +93,62 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
     if (!this.tv.isTv()) void this.load();
   }
 
-  mediaLink(item: ReceivedRecommendation): string[] {
-    return mediaDetailLink(item.mediaType, item.mediaId, item.episodeId);
-  }
-
   private async load(): Promise<void> {
+    const shares = this.serverVersion.supports(SERVER_SINCE.shares)
+      ? this.shares.received({ force: true }).catch(() => [])
+      : Promise.resolve([]);
     try {
-      this.items.set(await this.api.receivedRecommendations({ force: true }));
+      const recommended = await this.api.receivedRecommendations({ force: true });
+      const items = [
+        ...recommended.map((r) => ({ ...r, link: mediaDetailLink(r.mediaType, r.mediaId, r.episodeId) })),
+        ...(await shares).map((s) => this.shareItem(s)),
+      ];
+      this.items.set(items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch {
       /* interceptor surfaces errors */
     }
   }
 
-  async dismiss(item: ReceivedRecommendation): Promise<void> {
+  /** A title the member already sees opens its own page; anything else opens the share. */
+  private shareItem(share: ReceivedShare): ReceivedItem {
+    const [first] = share.targets;
+    const single = share.targets.length === 1;
+    return {
+      // Negative: a share id and a recommendation id share the list.
+      id: -share.id,
+      shareId: share.id,
+      sender: share.from,
+      message: share.message,
+      createdAt: share.createdAt,
+      mediaId: first.mediaId,
+      mediaType: first.type,
+      title: single ? first.title : share.name,
+      label: single ? first.subtitle : this.translate.instant('share.titles', { n: share.targets.length }),
+      posterUrl: first.posterUrl,
+      fanartUrl: null,
+      stillUrl: null,
+      seasonId: first.groupId ?? null,
+      episodeId: first.itemId ?? null,
+      liked: false,
+      link:
+        single && first.inLibrary
+          ? mediaDetailLink(first.type, first.mediaId, KIND_REGISTRY[first.type].hasSeasons ? first.itemId : undefined)
+          : ['/share/with-me', String(share.id)],
+    };
+  }
+
+  async dismiss(item: ReceivedItem): Promise<void> {
     if (this.busyId()) return;
     this.busyId.set(item.id);
     try {
-      await this.api.dismissRecommendation(item.id);
+      await (item.shareId ? this.shares.dismiss(item.shareId) : this.api.dismissRecommendation(item.id));
       this.items.update((list) => list.filter((r) => r.id !== item.id));
     } finally {
       this.busyId.set(null);
     }
   }
 
-  async toggleLike(item: ReceivedRecommendation): Promise<void> {
+  async toggleLike(item: ReceivedItem): Promise<void> {
     const target = {
       mediaId: item.mediaId,
       seasonId: item.seasonId ?? undefined,

@@ -57,6 +57,7 @@ export const SERVER_SINCE = {
   dashboard: '7.5.0',
   karaokeRequests: '7.7.0',
   boxes: '7.9.0',
+  shares: '7.10.0',
   // First release serving /api/metadata/{provider}/artist and /person.
   catalogPages: '7.7.0',
   artistTabs: '7.7.0',

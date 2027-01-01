@@ -17,7 +17,7 @@ function setup(media: Partial<Media>, isTv = false) {
   TestBed.configureTestingModule({
     providers: bookSpecProviders(
       { provide: WatchQueueService, useValue: { offered: () => false } },
-      { provide: AuthService, useValue: { user: () => null, hasPermission: () => true } },
+      { provide: AuthService, useValue: { sharingDisabled: () => false, user: () => null, hasPermission: () => true } },
       { provide: SseService, useValue: { likeEvents: new Subject() } },
       { provide: TvService, useValue: { isTv: () => isTv } },
     ),

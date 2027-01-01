@@ -11,7 +11,8 @@ import { StreamingApiService } from '../../../core/services/api/streaming-api.se
 import { Media, MediaService } from '../../../core/services/api/media.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { WatchQueueService } from '../../../core/services/watch-queue.service';
-import { RecommendService } from '../../../core/services/recommend.service';
+import { ShareService } from '../../../core/services/share.service';
+import { ServerVersionService } from '../../../core/services/server-version.service';
 import { TvService } from '../../../core/services/tv.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { DeviceService } from '../../../core/services/device.service';
@@ -62,7 +63,6 @@ async function createFixture(
   registry: Partial<Record<SlotId, UiContribution[]>> = {},
 ): Promise<Harness> {
   const addToPlaylist = { open: vi.fn() };
-  const recommend = { open: vi.fn() };
   const watchQueue = { offered: () => !!role.queue, add: vi.fn() };
   const mediaStart = { start: vi.fn().mockResolvedValue(undefined) };
   const navbar = { markAsBackNavigation: vi.fn() };
@@ -89,7 +89,7 @@ async function createFixture(
       { provide: DeviceService, useValue: { input: () => 'mouse', isTouch: () => false, isTv: () => !!role.isTv, isDesktopNative: () => false } },
       { provide: AddToPlaylistService, useValue: addToPlaylist },
       { provide: WatchQueueService, useValue: watchQueue },
-      { provide: RecommendService, useValue: recommend },
+      { provide: ServerVersionService, useValue: { supports: () => true } },
       { provide: MediaStartService, useValue: mediaStart },
       { provide: NavbarService, useValue: navbar },
       {
@@ -109,6 +109,7 @@ async function createFixture(
   await fixture.whenStable();
   fixture.detectChanges();
 
+  const recommend = { open: vi.spyOn(TestBed.inject(ShareService), 'open') };
   return { fixture, router, addToPlaylist, recommend, mediaStart, watchQueue };
 }
 
@@ -179,7 +180,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     expect(shapes(h)).toEqual([
       { labelKey: 'media_card.action_play', icon: 'play', tone: 'default' },
       { labelKey: 'media_card.action_open', icon: 'external-link', tone: 'default' },
-      { labelKey: 'recommend.menu_item', icon: 'user-plus', tone: 'default' },
+      { labelKey: 'share.menu_item', icon: 'share-2', tone: 'default' },
       { labelKey: 'media_detail.add_to_list', icon: 'list-plus', tone: 'default' },
       { labelKey: 'media_card.mark_watched', icon: 'eye', tone: 'default' },
       { labelKey: 'media_card.remove_from_list', icon: 'trash-2', tone: 'danger' },
@@ -198,7 +199,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     expect(labels(h)).toEqual([
       'media_card.action_play',
       'media_card.action_open',
-      'recommend.menu_item',
+      'share.menu_item',
       'media_detail.add_to_list',
       'media_card.mark_watched',
       'media_card.remove_from_list',
@@ -215,7 +216,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     });
     expect(labels(h)).toEqual([
       'media_card.action_open',
-      'recommend.menu_item',
+      'share.menu_item',
       'media_detail.add_to_list',
       'media_card.mark_watched',
       'media_card.remove_from_list',
@@ -231,7 +232,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     expect(labels(h)).toEqual([
       'media_card.action_play',
       'media_card.action_open',
-      'recommend.menu_item',
+      'share.menu_item',
       'media_detail.add_to_list',
       'media_card.mark_watched',
       'media_detail.files_group',
@@ -249,7 +250,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     // what this surface has no handler for.
     expect(labels(h)).toEqual([
       'media_card.action_open',
-      'recommend.menu_item',
+      'share.menu_item',
       'media_detail.add_to_list',
       'media_detail.files_group',
     ]);
@@ -300,7 +301,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
     expect(labels(h)).toEqual([
       'media_card.action_play',
       'media_card.action_open',
-      'recommend.menu_item',
+      'share.menu_item',
       'media_detail.add_to_list',
       'media_card.mark_watched',
     ]);
@@ -315,7 +316,7 @@ describe('MediaCardComponent — card.actions characterisation', () => {
       interactiveWatched: false,
       clickIntent: 'open',
     });
-    expect(labels(h)).toEqual(['media_card.action_open', 'recommend.menu_item', 'media_detail.add_to_list']);
+    expect(labels(h)).toEqual(['media_card.action_open', 'share.menu_item', 'media_detail.add_to_list']);
   });
 
   it('season card (media-detail): interactiveWatched only, no playlist target — Add/Recommend absent without an id', async () => {
@@ -355,15 +356,15 @@ describe('MediaCardComponent — card.actions role variance (Recommend only)', (
 
   it('full member sees Recommend', async () => {
     const h = await createFixture(FULL_MEMBER, base);
-    expect(labels(h)).toContain('recommend.menu_item');
+    expect(labels(h)).toContain('share.menu_item');
   });
   it('TV viewer never sees Recommend', async () => {
     const h = await createFixture(TV_VIEWER, base);
-    expect(labels(h)).not.toContain('recommend.menu_item');
+    expect(labels(h)).not.toContain('share.menu_item');
   });
   it('a sharing-disabled viewer never sees Recommend', async () => {
     const h = await createFixture(SHARING_DISABLED, base);
-    expect(labels(h)).not.toContain('recommend.menu_item');
+    expect(labels(h)).not.toContain('share.menu_item');
   });
 });
 
@@ -505,8 +506,8 @@ describe('MediaCardComponent — card action handlers do what their row promises
 
   it('Recommend opens the modal with the resolved target', async () => {
     const h = await createFixture(FULL_MEMBER, { link: ['/movies', '7'], playlistMediaId: 7 });
-    findAction(h, 'recommend.menu_item').run();
-    expect(h.recommend.open).toHaveBeenCalledWith({ mediaId: 7, episodeId: undefined });
+    findAction(h, 'share.menu_item').run();
+    expect(h.recommend.open).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ mediaId: 7 }], recommend: { mediaId: 7 } }));
   });
 
   it('the watched toggle emits the target state', async () => {

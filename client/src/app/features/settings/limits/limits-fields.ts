@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { EffectiveLimits, LimitKey, UserLimits } from '../../../core/services/api/roles-api.service';
 import { LucideDynamicIcon } from '@lucide/angular';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { icons } from '../../../shared/icons';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 
@@ -14,7 +15,7 @@ interface Field {
   label: string;
 }
 
-const SECTIONS: { title: string; fields: Field[] }[] = [
+const SECTIONS: { title: string; since?: keyof typeof SERVER_SINCE; fields: Field[] }[] = [
   {
     title: 'settings.limits.playback',
     fields: [
@@ -41,6 +42,14 @@ const SECTIONS: { title: string; fields: Field[] }[] = [
       { key: 'downloadRateKbps', kind: 'rate', label: 'settings.limits.download_rate' },
     ],
   },
+  {
+    title: 'settings.limits.sharing',
+    since: 'shares',
+    fields: [
+      { key: 'shareMembers', kind: 'bool', label: 'settings.limits.share_members' },
+      { key: 'sharePublic', kind: 'bool', label: 'settings.limits.share_public' },
+    ],
+  },
 ];
 
 export const HEIGHTS = [2160, 1440, 1080, 720, 480];
@@ -64,6 +73,7 @@ export const mbpsToKbps = (mbps: number | string | null): number | null => {
 })
 export class LimitsFieldsComponent {
   private readonly translate = inject(TranslateService);
+  private readonly serverVersion = inject(ServerVersionService);
 
   readonly limits = input.required<UserLimits>();
   /** Present on a user: fields then inherit from the role and show where the value comes from. */
@@ -71,14 +81,14 @@ export class LimitsFieldsComponent {
   readonly limitsChange = output<UserLimits>();
 
   protected readonly icons = icons;
-  protected readonly sections = SECTIONS;
+  protected readonly sections = computed(() => SECTIONS.filter((s) => !s.since || this.serverVersion.supports(SERVER_SINCE[s.since])));
   protected readonly heights = HEIGHTS;
   protected readonly ages = AGES;
   protected readonly noLimit = NO_AGE_LIMIT;
   protected readonly override = computed(() => this.effective() !== null);
 
   protected get(key: LimitKey): number | boolean | null {
-    return this.limits()[key];
+    return this.limits()[key] ?? null;
   }
 
   protected set(key: LimitKey, value: number | boolean | null) {
@@ -100,7 +110,7 @@ export class LimitsFieldsComponent {
   protected inherited(field: Field): string {
     const eff = this.effective();
     if (!eff) return this.translate.instant('settings.limits.unlimited');
-    const v = eff[field.key];
+    const v = eff[field.key] ?? null;
     const shown =
       field.kind === 'age' && (v === null || v === NO_AGE_LIMIT)
         ? this.translate.instant('settings.limits.all_ages')

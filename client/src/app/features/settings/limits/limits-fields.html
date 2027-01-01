@@ -1,4 +1,4 @@
-@for (section of sections; track section.title; let first = $first) {
+@for (section of sections(); track section.title; let first = $first) {
   @if (!first && !override()) {
     <div class="divider my-0"></div>
   }

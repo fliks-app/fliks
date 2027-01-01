@@ -25,7 +25,7 @@ import { imageUrlWithSize } from '../../../core/pipes/resolve-url.pipe';
 import { CardAction, CardActionsService } from '../../../core/services/card-actions.service';
 import { AddToPlaylistService } from '../../../core/services/add-to-playlist.service';
 import { WatchQueueService } from '../../../core/services/watch-queue.service';
-import { RecommendService } from '../../../core/services/recommend.service';
+import { ShareService, titleShare } from '../../../core/services/share.service';
 import { TvService } from '../../../core/services/tv.service';
 import { ServerVersionService } from '../../../core/services/server-version.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -121,7 +121,7 @@ export class MediaCardComponent {
   private readonly toast = inject(ToastService);
   private readonly identifyModal = inject(IdentifyModalService);
   private readonly trackingModal = inject(TrackingModalService);
-  private readonly recommend = inject(RecommendService);
+  private readonly shares = inject(ShareService);
   private readonly auth = inject(AuthService);
   private readonly mediaStart = inject(MediaStartService);
   private readonly navbar = inject(NavbarService);
@@ -657,8 +657,8 @@ export class MediaCardComponent {
     'core.add_series_to_queue': () => (this.media()?.id ?? this.playlistMediaId()) != null && this._playable() && this.watchQueue.offered(),
     'core.add_episode_to_queue': () => this.watchQueue.offered(),
     'core.recommend': () => {
-      const mediaId = this.media()?.id ?? this.playlistMediaId();
-      return mediaId != null && !this.auth.sharingDisabled();
+      const request = this.shareRequest();
+      return !!request && this.shares.offers(request);
     },
     'core.toggle_watched': () => this.interactiveWatched(),
     'core.like': () => this.liked() !== null,
@@ -667,6 +667,12 @@ export class MediaCardComponent {
     'core.identify': () => this.media()?.id != null && !this.bookInfo(),
     'core.refresh_metadata': () => this.media()?.id != null,
   };
+
+  private shareRequest() {
+    const mediaId = this.media()?.id ?? this.playlistMediaId();
+    if (mediaId == null) return null;
+    return titleShare(mediaId, { episodeId: this.playlistEpisodeId() ?? undefined, type: this.media()?.type });
+  }
 
   /** What a list or the queue takes from this card: its episode, else its title. */
   private listTarget() {
@@ -713,10 +719,7 @@ export class MediaCardComponent {
     },
     'media.add-to-playlist': () => this.addToPlaylist.open(this.listTarget()),
     'media.add-to-queue': () => void this.watchQueue.add(this.listTarget()),
-    'media.recommend': () => {
-      const mediaId = this.media()?.id ?? this.playlistMediaId();
-      this.recommend.open({ mediaId: mediaId!, episodeId: this.playlistEpisodeId() ?? undefined });
-    },
+    'media.recommend': () => this.shares.open(this.shareRequest()!),
   } satisfies MediaActionHandlers;
 
   /** Core list merged with registry contributions, sorted by weight then id and filtered; unknown ids/kinds drop the row.

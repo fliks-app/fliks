@@ -33,7 +33,7 @@
           }
           <div><span class="text-base-content/60">{{ 'books_work.col_file' | translate }} :&nbsp;</span><span class="font-medium">{{ (e.hasFile ? 'books_work.file_yes' : 'books_work.file_no') | translate }}</span></div>
         </div>
-        @if (canDeliver(e) || canOffline(e) || targets(e).length) {
+        @if (canDeliver(e) || canOffline(e) || canShare(e) || targets(e).length) {
           <div class="pt-3 flex flex-wrap items-center gap-2">
             @if (canDeliver(e)) {
               <button type="button" class="btn btn-sm btn-outline" data-testid="deliver" (click)="deliver(e)">
@@ -43,6 +43,12 @@
                   <svg [lucideIcon]="icons.Download" class="h-4 w-4"></svg>
                 }
                 {{ (native ? 'books_work.share' : 'books_work.download') | translate }}
+              </button>
+            }
+            @if (canShare(e)) {
+              <button type="button" class="btn btn-sm btn-outline" data-testid="share" (click)="share(e)">
+                <svg [lucideIcon]="icons.Share2" class="h-4 w-4"></svg>
+                {{ 'share.menu_item' | translate }}
               </button>
             }
             @if (canOffline(e)) {

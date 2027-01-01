@@ -17,7 +17,7 @@ export const PERMISSION_GROUPS: readonly { id: string; permissions: readonly str
   { id: 'subtitles', permissions: ['subtitles.manage'] },
   { id: 'parties', permissions: ['parties.create', 'parties.manage', 'parties.read_public'] },
   { id: 'books', permissions: ['books.email'] },
-  { id: 'admin', permissions: ['settings.access', 'users.manage', 'roles.manage'] },
+  { id: 'admin', permissions: ['settings.access', 'users.manage', 'roles.manage', 'shares.manage'] },
 ];
 
 /** True when `held` grants `perm` itself or through a broader permission that includes it. */

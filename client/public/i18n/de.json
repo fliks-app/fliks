@@ -311,7 +311,8 @@
     "parties.create": "Sitzung erstellen",
     "parties.manage": "Sitzungen verwalten",
     "parties.read_public": "Öffentliche Sitzungen sehen",
-    "books.email": "Bücher per E-Mail an E-Reader senden"
+    "books.email": "Bücher per E-Mail an E-Reader senden",
+    "shares.manage": "Freigaben aller verwalten"
   },
   "account": {
     "new_password": "Neues Passwort",
@@ -669,16 +670,7 @@
     "empty": "Sie haben noch keine Inhalte mit „Gefällt mir“ markiert."
   },
   "recommend": {
-    "menu_item": "Empfehlen",
-    "menu_item_season": "Staffel empfehlen",
-    "title": "Einem Benutzer empfehlen",
-    "message_placeholder": "Eine Nachricht hinzufügen (optional)",
-    "recipient_title": "Empfänger",
-    "search_placeholder": "Benutzer suchen",
-    "no_recipients": "Momentan niemand zum Empfehlen vorhanden.",
-    "sent_toast": "An {{username}} empfohlen",
     "received_by": "{{username}} empfiehlt Ihnen",
-    "recommended_by": "Empfohlen von {{username}}:",
     "for_you": "Für Sie empfohlen",
     "dismiss": "Ausblenden",
     "profile_tab": "Empfehlungen",
@@ -4839,7 +4831,10 @@
       "custom": "Angepasst",
       "back_to_role": "Zurück zur Rolle",
       "user_title": "Limits überschreiben",
-      "user_hint": "Ein leeres Feld übernimmt den Wert der Rolle. Administratoren werden nie begrenzt."
+      "user_hint": "Ein leeres Feld übernimmt den Wert der Rolle. Administratoren werden nie begrenzt.",
+      "sharing": "Teilen",
+      "share_members": "Mit Mitgliedern teilen",
+      "share_public": "Öffentliche Links erstellen"
     },
     "api_keys": {
       "title": "API-Schlüssel",
@@ -8037,5 +8032,50 @@
   "services": {
     "add": "Hinzufügen",
     "mail_kind": "{{kind}} per E-Mail"
+  },
+  "share": {
+    "menu_item": "Teilen",
+    "menu_item_season": "Staffel teilen",
+    "title": "Teilen",
+    "edit_title": "Freigabe bearbeiten",
+    "tab_member": "Mitglied",
+    "tab_link": "Link",
+    "message": "Nachricht (optional)",
+    "search_member": "Mitglied suchen",
+    "no_member": "Kein Mitglied zum Teilen.",
+    "send": "Teilen",
+    "create_link": "Link erstellen",
+    "link": "Link",
+    "copy": "Link kopieren",
+    "copied": "Link kopiert",
+    "local_link": "Dieser Link funktioniert nur in Ihrem lokalen Netzwerk.",
+    "expires": "Läuft ab",
+    "never": "Nie",
+    "days": "{{n}} Tage",
+    "expiry_keep": "Unverändert",
+    "viewers": "Gleichzeitige Bildschirme",
+    "password": "Passwort",
+    "password_keep": "Unverändert",
+    "password_remove": "Passwort entfernen",
+    "required": "Erforderlich",
+    "optional": "Optional",
+    "sent_toast": "An {{username}} empfohlen",
+    "shared_toast": "Geteilt",
+    "from": "Von {{username}}:",
+    "titles": "{{n}} Titel",
+    "mine_title": "Meine Freigaben",
+    "all_title": "Freigaben",
+    "none": "Noch nichts geteilt.",
+    "expires_on": "Läuft am {{date}} ab",
+    "opens": "Aufrufe: {{n}}",
+    "last_opened": "Zuletzt geöffnet {{date}}",
+    "state_active": "Aktiv",
+    "state_expired": "Abgelaufen",
+    "state_suspended": "Ausgesetzt",
+    "renew": "Neuer Link",
+    "renew_confirm": "Der aktuelle Link funktioniert dann nicht mehr.",
+    "delete_confirm": "Der Zugriff endet.",
+    "rule_password": "Links brauchen ein Passwort",
+    "rule_max_days": "Maximale Link-Dauer (Tage)"
   }
 }

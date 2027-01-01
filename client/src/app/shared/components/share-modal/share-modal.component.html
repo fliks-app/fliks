@@ -1,0 +1,149 @@
+<dialog #dialog appModal boxClass="max-w-md">
+  <app-modal-header [title]="(editing() ? 'share.edit_title' : 'share.title') | translate" />
+
+  @if (created(); as share) {
+    <div class="flex flex-col gap-3">
+      <input type="text" readonly class="input input-bordered w-full" [value]="share.url" [attr.aria-label]="'share.link' | translate" (focus)="$any($event.target).select()" />
+      @if (options()?.linkBaseLocal) {
+        <p class="text-sm text-warning">{{ 'share.local_link' | translate }}</p>
+      }
+      <app-modal-footer>
+        <button type="button" class="btn btn-ghost" (click)="close()">{{ 'common.close' | translate }}</button>
+        @if (canCopy && share.url) {
+          <button type="button" class="btn btn-primary" (click)="copy(share.url)">
+            <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+            {{ 'share.copy' | translate }}
+          </button>
+        }
+      </app-modal-footer>
+    </div>
+  } @else {
+    @if (tabs().member && tabs().link) {
+      <div role="tablist" appTvRow class="tabs tabs-border mb-3">
+        <button type="button" role="tab" class="tab" [class.tab-active]="tab() === 'member'" [attr.aria-selected]="tab() === 'member'" (click)="tab.set('member')">{{ 'share.tab_member' | translate }}</button>
+        <button type="button" role="tab" class="tab" [class.tab-active]="tab() === 'link'" [attr.aria-selected]="tab() === 'link'" (click)="tab.set('link')">{{ 'share.tab_link' | translate }}</button>
+      </div>
+    }
+
+    <div class="flex flex-col gap-3">
+      @if (!editing() && request()?.choices; as choices) {
+        <ul class="flex max-h-40 flex-col overflow-y-auto scroll-ring-safe">
+          @for (c of choices; track c.target.itemId) {
+            <li appTvRow>
+              <label class="flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-base-200">
+                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" [checked]="picked().has(c.target.itemId!)" (change)="toggleChoice(c.target.itemId!)" />
+                <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
+              </label>
+            </li>
+          }
+        </ul>
+      }
+
+      <textarea
+        class="textarea textarea-bordered w-full"
+        rows="2"
+        maxlength="500"
+        [attr.aria-label]="'share.message' | translate"
+        [placeholder]="'share.message' | translate"
+        [ngModel]="message()"
+        (ngModelChange)="message.set($event)"
+      ></textarea>
+
+      @if (!recommending()) {
+        <div class="grid grid-cols-2 gap-3">
+          <fieldset class="fieldset p-0">
+            <legend class="fieldset-legend">{{ 'share.expires' | translate }}</legend>
+            <select appTvSelect class="select select-bordered w-full" [attr.aria-label]="'share.expires' | translate" [ngModel]="expiry()" (ngModelChange)="days.set($event)">
+              @for (d of expiryChoices(); track d) {
+                <option [ngValue]="d">
+                  @if (d === 'keep') {
+                    {{ 'share.expiry_keep' | translate }}
+                  } @else if (d === 'never') {
+                    {{ 'share.never' | translate }}
+                  } @else {
+                    {{ 'share.days' | translate: { n: d } }}
+                  }
+                </option>
+              }
+            </select>
+          </fieldset>
+          <fieldset class="fieldset p-0">
+            <legend class="fieldset-legend">{{ 'share.viewers' | translate }}</legend>
+            <input type="number" min="1" max="20" class="input input-bordered w-full" [attr.aria-label]="'share.viewers' | translate" [ngModel]="viewers()" (ngModelChange)="viewers.set($event || 1)" />
+          </fieldset>
+        </div>
+      }
+
+      @if (tab() === 'link') {
+        <fieldset class="fieldset p-0">
+          <legend class="fieldset-legend">{{ 'share.password' | translate }}</legend>
+          <input
+            type="password"
+            autocomplete="new-password"
+            minlength="4"
+            maxlength="72"
+            class="input input-bordered w-full"
+            [attr.aria-label]="'share.password' | translate"
+            [placeholder]="(editing()?.hasPassword ? 'share.password_keep' : options()?.linkPasswordRequired ? 'share.required' : 'share.optional') | translate"
+            [disabled]="removePassword()"
+            [ngModel]="password()"
+            (ngModelChange)="password.set($event)"
+          />
+          @if (editing()?.hasPassword && !options()?.linkPasswordRequired) {
+            <label class="mt-2 flex cursor-pointer items-center gap-2">
+              <input type="checkbox" class="checkbox checkbox-sm" [ngModel]="removePassword()" (ngModelChange)="removePassword.set($event); password.set('')" />
+              {{ 'share.password_remove' | translate }}
+            </label>
+          }
+        </fieldset>
+      } @else {
+        <input
+          type="text"
+          class="input input-bordered w-full"
+          [attr.aria-label]="'share.search_member' | translate"
+          [placeholder]="'share.search_member' | translate"
+          [ngModel]="query()"
+          (ngModelChange)="onQuery($event)"
+        />
+        @if (people().length) {
+          <ul class="flex max-h-48 flex-col gap-1 overflow-y-auto scroll-ring-safe">
+            @for (u of people(); track u.id) {
+              <li appTvRow>
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-base-200"
+                  [class.bg-base-200]="isMember(u)"
+                  [attr.aria-pressed]="recommending() ? null : isMember(u)"
+                  [disabled]="busy()"
+                  (click)="pick(u)"
+                >
+                  <app-user-avatar [username]="u.username" [avatar]="u.avatar" size="w-8 h-8 text-sm" />
+                  <span class="min-w-0 flex-1 truncate">{{ u.username }}</span>
+                  @if (recommending()) {
+                    <svg [lucideIcon]="icons.Send" class="h-4 w-4 text-base-content/60"></svg>
+                  } @else if (isMember(u)) {
+                    <svg [lucideIcon]="icons.Check" class="h-4 w-4 text-primary"></svg>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="text-sm text-base-content/60">{{ 'share.no_member' | translate }}</p>
+        }
+      }
+    </div>
+
+    @if (!recommending()) {
+      <app-modal-footer>
+        <button type="button" class="btn btn-ghost" (click)="close()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="btn btn-primary" [disabled]="!ready()" (click)="submit()">
+          @if (busy()) {
+            <span class="loading loading-spinner loading-sm"></span>
+          }
+          {{ (editing() ? 'common.save' : tab() === 'link' ? 'share.create_link' : 'share.send') | translate }}
+        </button>
+      </app-modal-footer>
+    }
+  }
+</dialog>
