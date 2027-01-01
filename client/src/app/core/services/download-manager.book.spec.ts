@@ -8,7 +8,6 @@ import { DownloadManagerService } from './download-manager.service';
 import { FilesDownloadTransport, type BookDownloadTarget } from './download-transport/files-download-transport';
 import { VIDEO_TRANSPORT } from './download-transport/video-transport';
 import { PushService } from './push.service';
-import { StreamingApiService } from './api/streaming-api.service';
 import { SubtitlesApiService } from './api/subtitles-api.service';
 import { MediaService } from './api/media.service';
 import { OfflineBookStoreService } from './offline-book-store.service';
@@ -23,6 +22,7 @@ import { ServerConfigService } from './server-config.service';
 import { NetworkService } from './network.service';
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { ImageUrls } from '../pipes/resolve-url.pipe';
+import { AccountStreamingApi } from './api/streaming-api.service';
 
 const text: BookDownloadTarget = {
   mediaId: 3, itemId: 30, family: 'text', format: 'epub', fileIds: [300], title: 'Book', posterUrl: null,
@@ -51,7 +51,7 @@ function setup(initial: DownloadTask[] = [], opts: { wifiOnly?: boolean; connect
   TestBed.configureTestingModule({
     providers: [
       DownloadManagerService,
-      { provide: StreamingApiService, useValue: streaming },
+      { provide: AccountStreamingApi, useValue: streaming },
       { provide: SubtitlesApiService, useValue: {} },
       { provide: MediaService, useValue: {} },
       { provide: VIDEO_TRANSPORT, useValue: { events: new Subject(), reconcile: async () => async () => ({ kind: 'lost' }) } },

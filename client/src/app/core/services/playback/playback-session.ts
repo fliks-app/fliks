@@ -190,6 +190,7 @@ export class PlaybackSession {
   });
 
   constructor() {
+    this.injector.get(PlaybackAccess).beforeSwitch(() => this.stop());
     this.remoteSvc().registerLoader('video', async (cmd) => {
       const s = snapshotFromWire(cmd);
       // Without a position on the wire the server's resume point applies, which the snapshot's 0 would hide.
@@ -325,7 +326,7 @@ export class PlaybackSession {
   /** Whether the playing item can be loaded on `deviceId`; only a remote target can refuse it. */
   canMoveTo(kind: OutputKind, deviceId?: string): boolean {
     if (kind !== 'remote' || !deviceId) return true;
-    if (!this.injector.get(PlaybackAccess).allows().remote) return false;
+    if (!this.remoteSvc().allowed()) return false;
     if (this.transfersTo(deviceId)) return true;
     if (this.isLocal() && !this.local() && this.audio().holds()) return false;
     const fileId = this.output()?.snapshot()?.item.fileId;
@@ -425,7 +426,7 @@ export class PlaybackSession {
       if (item.episodeId) query['episodeId'] = item.episodeId;
       if (opts.fromStart) query['t'] = 0;
       // Router state lets the player paint the backdrop on its first tick.
-      void this.router().navigate(['/watch', item.fileId], {
+      void this.router().navigate([this.playerPath(), item.fileId], {
         queryParams: query,
         state: { backdropUrl: item.backdropUrl ?? null, tracks: item.tracks ?? null },
       });
@@ -435,20 +436,24 @@ export class PlaybackSession {
     return targetId ? 'remote' : kind;
   }
 
+  private playerPath(): string {
+    return this.injector.get(PlaybackAccess).current().playerPath;
+  }
+
   /** Opens a video sent to this device: in the player already open when it can switch, else through a new mount of its route. */
   private async openHere(item: PlayItem): Promise<void> {
     if (this.isLocal() && !this.partyActive() && this.local()?.open(item)) return;
     this.offPagePlayer.close(true);
     const router = this.router();
     // The router reuses a mounted player: leaving its route first makes it mount again.
-    const overPlayer = router.url.startsWith('/watch');
+    const overPlayer = router.url.startsWith(this.playerPath());
     if (overPlayer) await router.navigateByUrl('/', { skipLocationChange: true });
     this.remoteSvc().releaseSelection();
     const queryParams: Record<string, number> = {};
     if (item.mediaId) queryParams['mediaId'] = item.mediaId;
     if (item.episodeId) queryParams['episodeId'] = item.episodeId;
     if (item.positionSeconds !== undefined) queryParams['t'] = Math.floor(item.positionSeconds);
-    await router.navigate(['/watch', item.fileId], {
+    await router.navigate([this.playerPath(), item.fileId], {
       queryParams,
       replaceUrl: overPlayer,
       state: { tracks: item.tracks ?? null, paused: item.paused === true },
@@ -481,7 +486,7 @@ export class PlaybackSession {
   openPlayer(item?: { fileId: number; mediaId: number; episodeId?: number }): void {
     if (!item && this.remoteFamily() === 'audio') return this.fullPlayer.show('audio', true);
     const target = item ?? this.playing();
-    if (!target?.fileId || this.router().url.startsWith('/watch')) return;
+    if (!target?.fileId || this.router().url.startsWith(this.playerPath())) return;
     if (!this.isLocal()) this.opened = target.fileId;
     const query: Record<string, number> = { mediaId: target.mediaId };
     if (target.episodeId) query['episodeId'] = target.episodeId;
@@ -490,7 +495,7 @@ export class PlaybackSession {
     // The route drops a playlist it is not named.
     const queue = this.injector.get(PlaybackQueueService);
     if (this.kind() === 'cast' && queue.source() === 'playlist') query['playlistId'] = queue.sourceId()!;
-    void this.router().navigate(['/watch', target.fileId], { queryParams: query });
+    void this.router().navigate([this.playerPath(), target.fileId], { queryParams: query });
   }
 
   /** The player route asks whether the output was already opened on this file; true once, so a reload loads normally. */

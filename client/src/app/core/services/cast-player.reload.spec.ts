@@ -22,7 +22,6 @@ function harness(infos: Promise<Info>[], paused = false) {
     landed: true,
     cast: { currentTime: () => 10, isPaused: () => paused },
     getCastPlaybackInfo: vi.fn(() => next.shift()),
-    access: { castInfo: async () => ({ token: 't', streamBaseUrl: 'b' }) },
     streamingApi: {
       stopSession: vi.fn(async (sid: string) => void order.push(`stop:${sid}`)),
       retireSession: vi.fn(async (sid?: string) => ({ replaces: sid })),
@@ -33,6 +32,7 @@ function harness(infos: Promise<Info>[], paused = false) {
       return 'done';
     }),
   });
+  Object.defineProperty(svc, 'access', { value: { castInfo: async () => ({ token: 't', streamBaseUrl: 'b' }) } });
   return { svc: svc as unknown as CastPlayerService, order, info: svc['getCastPlaybackInfo'] as ReturnType<typeof vi.fn> };
 }
 

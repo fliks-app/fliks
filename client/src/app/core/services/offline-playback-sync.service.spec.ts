@@ -9,6 +9,7 @@ import { AppResumeService } from './app-resume.service';
 import { AutoDownloadService } from './auto-download.service';
 import { ClockService } from './party/clock.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
+import { PlaybackAccess, type PlaybackSource } from './playback/playback-access';
 
 /** Resolve every already-queued microtask, including chained flush passes. */
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -424,5 +425,19 @@ describe('OfflinePlaybackSyncService, an entry the server answers with an error'
       await svc.pullResumePoints();
       expect(extra(svc)).toBeUndefined();
     });
+  });
+});
+
+describe('OfflinePlaybackSyncService, a source without history', () => {
+  it('keeps nothing, reads nothing back and sends nothing', async () => {
+    const { svc, online, updatePlaybackState } = setup();
+    svc.queue(update(100));
+    await TestBed.inject(PlaybackAccess).use({ allows: () => ({ history: false, downloads: false, remote: false, sync: false, qoe: false, queue: false, marks: false }) } as unknown as PlaybackSource);
+    expect(svc.queuedPositionFor(7)).toBeNull();
+    svc.queue(update(300));
+    online.set(true);
+    await svc.flush();
+    expect(updatePlaybackState).not.toHaveBeenCalled();
+    expect(svc.pending().map((p) => p.positionSeconds)).toEqual([100]);
   });
 });

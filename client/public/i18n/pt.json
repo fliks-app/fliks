@@ -8034,6 +8034,7 @@
     "renew_confirm": "A ligação atual deixará de funcionar.",
     "delete_confirm": "O acesso será cortado.",
     "rule_password": "As ligações exigem palavra-passe",
-    "rule_max_days": "Duração máxima de uma ligação (dias)"
+    "rule_max_days": "Duração máxima de uma ligação (dias)",
+    "never_expires": "Nunca expira"
   }
 }

@@ -6,7 +6,9 @@ import { SubtitlesApiService } from '../api/subtitles-api.service';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { StorageScopeService } from '../storage-scope.service';
+import { AccountSource } from './account-source';
 import { PlaybackAccess } from './playback-access';
+import { PLAYBACK_SOURCE } from './playback-source';
 
 function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
   const auth = {
@@ -15,6 +17,8 @@ function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
     playbackTokenFor: vi.fn((id: number) => `tok-${id}`),
     ensureStreamToken: vi.fn(async (): Promise<string | null> => 'st'),
     getCastInfo: vi.fn(async () => ({ token: 'c', streamBaseUrl: 'b' })),
+    user: () => ({ id: 3 }),
+    hasServerFeature: (f: string) => f === 'sessionReplaces',
   };
   const streaming = {
     getEdl: vi.fn(async () => []),
@@ -23,7 +27,7 @@ function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
     positionRequest: vi.fn(() => ({ url: 'u', init: {} })),
   };
   const media = { getOne: vi.fn(async () => ({ id: 1 })), getFileOwner: vi.fn(async () => ({ mediaId: 1, episodeId: null })) };
-  const subtitles = { getForMedia: vi.fn(async (): Promise<{ id: number; relativePath: string | null }[]> => []) };
+  const subtitles = { getForMedia: vi.fn(async () => []) };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -35,10 +39,10 @@ function setup({ native = false, accessToken = 'acc' as string | null } = {}) {
       { provide: ServerConfigService, useValue: { isNative: native, resolveUrl: (p: string) => (native ? `https://srv${p}` : p) } },
     ],
   });
-  return { access: TestBed.inject(PlaybackAccess), auth, streaming, media, subtitles };
+  return { access: TestBed.inject(AccountSource), players: TestBed.inject(PlaybackAccess), auth, streaming, media, subtitles };
 }
 
-describe('PlaybackAccess, the signed-in account', () => {
+describe('AccountSource', () => {
   it('allows everything', () => {
     const allows = setup().access.allows();
     expect(Object.values(allows).every(Boolean)).toBe(true);
@@ -52,11 +56,21 @@ describe('PlaybackAccess, the signed-in account', () => {
     expect(auth.ensureStreamToken).toHaveBeenCalledWith(7);
   });
 
-  it('falls back to the access token for the native beat only', async () => {
-    const { access, auth } = setup();
-    expect(await access.backgroundToken(7)).toBe('st');
+  it('hands the native beat its URL and a token that falls back to the access token', async () => {
+    const { access, auth } = setup({ native: true });
+    const beat = access.backgroundBeat(1, 7, { positionSeconds: 3 });
+    expect(beat.url).toBe('https://srv/api/playback/media/1/state');
+    expect(beat.body).toEqual({ positionSeconds: 3 });
+    expect(await beat.token()).toBe('st');
     auth.ensureStreamToken.mockResolvedValueOnce(null);
-    expect(await access.backgroundToken(7)).toBe('acc');
+    expect(await beat.token()).toBe('acc');
+  });
+
+  it('names the account as the sender, its route and its server features', () => {
+    const { access } = setup();
+    expect([access.castOwner, access.playerPath, access.nativeAudio, access.keepsPlaying()]).toEqual([3, '/watch', true, true]);
+    expect(access.hasFeature('sessionReplaces')).toBe(true);
+    expect(access.context().get(PLAYBACK_SOURCE)).toBe(access);
   });
 
   it('asks for Cast credentials of one file', async () => {
@@ -90,12 +104,6 @@ describe('PlaybackAccess, the signed-in account', () => {
     expect(access.canPersist()).toBe(true);
   });
 
-  it('says which library subtitles are sidecar files', async () => {
-    const { access, subtitles } = setup();
-    subtitles.getForMedia.mockResolvedValueOnce([{ id: 1, relativePath: 'a.srt' }, { id: 2, relativePath: null }]);
-    expect((await access.subtitles(1)).map((s) => s.external)).toEqual([true, false]);
-  });
-
   it('reads media, file owner, subtitles and EDL from the library routes', async () => {
     const { access, media, subtitles, streaming } = setup();
     await access.media(1);
@@ -118,7 +126,37 @@ describe('PlaybackAccess, the signed-in account', () => {
     const payload = { positionSeconds: 3, durationSeconds: 10, mediaFileId: 7 };
     await access.writePosition(1, payload);
     expect(streaming.updatePlaybackState).toHaveBeenCalledWith(1, payload);
-    expect(access.positionRequest(1)).toEqual({ url: 'u', init: {} });
-    expect(access.positionUrl(1)).toBe('https://srv/api/playback/media/1/state');
+  });
+
+  it('writes the position of a leaving page with a request that outlives it', async () => {
+    const { access, streaming } = setup();
+    const send = vi.fn(async () => ({ ok: true }));
+    vi.stubGlobal('fetch', send);
+    expect(await access.writePositionOnExit(1, { positionSeconds: 3, durationSeconds: 10, mediaFileId: 7 })).toBe(true);
+    expect(streaming.positionRequest).toHaveBeenCalledWith(1, access);
+    expect(send).toHaveBeenCalledWith('u', { body: '{"positionSeconds":3,"durationSeconds":10,"mediaFileId":7}' });
+    send.mockRejectedValueOnce(new Error('offline'));
+    expect(await access.writePositionOnExit(1, { positionSeconds: 3, durationSeconds: 10, mediaFileId: 7 })).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('PlaybackAccess', () => {
+  it('hands the players the account until another source takes over', () => {
+    const { players, access } = setup();
+    expect(players.current()).toBe(access);
+    expect(players.allows()).toBe(access.allows());
+  });
+
+  it('stops what plays before it switches, once', async () => {
+    const { players, access } = setup();
+    const other = { ...access, allows: () => ({ ...access.allows(), sync: false }) } as unknown as AccountSource;
+    const seen: unknown[] = [];
+    players.beforeSwitch(() => seen.push(players.current()));
+    await players.use(other);
+    await players.use(other);
+    expect(seen).toEqual([access]);
+    expect(players.current()).toBe(other);
+    expect(players.allows().sync).toBe(false);
   });
 });

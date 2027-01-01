@@ -1,9 +1,10 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
+import { withExternal } from '../../utils/subtitle-tracks';
 
 export interface SubtitleFileRow {
   id: number;
@@ -17,6 +18,8 @@ export interface SubtitleFileRow {
   providerFileId?: string | null;
   /** Relative to media folder (same idea as video MediaFile.relativePath) */
   relativePath?: string | null;
+  /** A sidecar file, not a stream of the container. */
+  external: boolean;
   status: string;
   score: number;
   synced: boolean;
@@ -69,10 +72,9 @@ export class SubtitlesApiService {
    *  not a stale body served while a reconnect-driven revalidation catches up. */
   getForMedia(mediaId: number, opts: CacheRead = {}) {
     return firstValueFrom(
-      this.http.get<SubtitleFileRow[]>(`/api/media/${mediaId}/subtitles`, {
-        headers: cacheHeaders(opts),
-      }
-      ),
+      this.http
+        .get<SubtitleFileRow[]>(`/api/media/${mediaId}/subtitles`, { headers: cacheHeaders(opts) })
+        .pipe(map((rows) => rows.map(withExternal))),
     );
   }
 

@@ -8034,6 +8034,7 @@
     "renew_confirm": "Il link attuale non funzionerà più.",
     "delete_confirm": "L'accesso verrà interrotto.",
     "rule_password": "I link richiedono una password",
-    "rule_max_days": "Durata massima di un link (giorni)"
+    "rule_max_days": "Durata massima di un link (giorni)",
+    "never_expires": "Senza scadenza"
   }
 }

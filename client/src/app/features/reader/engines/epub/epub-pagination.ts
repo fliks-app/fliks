@@ -22,7 +22,10 @@ const PAGINATE_SETTLE_MS = 600;
 export class EpubPagination {
   private readonly book = inject(EpubBook);
   private readonly session = inject(ReaderSession);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
 
   private readonly order = signal<string[]>([]);
   private readonly counts = signal<ReadonlyMap<string, number>>(new Map());

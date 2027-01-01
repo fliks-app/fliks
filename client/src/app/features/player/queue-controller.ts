@@ -45,7 +45,10 @@ export class QueueController {
   private readonly device = inject(DeviceService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly heartbeat = inject(PlaybackHeartbeat);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly navbar = inject(NavbarService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -128,15 +131,13 @@ export class QueueController {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
     const dur = this.duration();
     if (dur <= 0) return;
-    if (this.access.allows().history) {
-      this.offlineSync.queue({
-        mediaId: this.host.mediaId(),
-        mediaFileId: this.host.mediaFileId(),
-        episodeId: this.host.episodeId(),
-        positionSeconds: dur,
-        durationSeconds: dur,
-      });
-    }
+    this.offlineSync.queue({
+      mediaId: this.host.mediaId(),
+      mediaFileId: this.host.mediaFileId(),
+      episodeId: this.host.episodeId(),
+      positionSeconds: dur,
+      durationSeconds: dur,
+    });
     this.heartbeat.holdWatched(this.host.mediaFileId(), this.host.episodeId(), dur);
   }
 
@@ -272,14 +273,14 @@ export class QueueController {
       // Off its page the player leaves the URL to the page on screen.
       if (!this.session.offPage()) {
         this.navbar.markAsBackNavigation();
-        void this.router.navigate(['/watch', mediaFileId], { queryParams: qp, replaceUrl: true });
+        void this.router.navigate([this.access.playerPath, mediaFileId], { queryParams: qp, replaceUrl: true });
       }
       return this.host.reloadForEpisode(mediaFileId, item.mediaId, item.episodeId);
     }
 
     // Off its page the player's route opens anew, and Back returns to the page it covers.
     if (this.session.offPage()) {
-      void this.router.navigate(['/watch', mediaFileId], { queryParams: qp });
+      void this.router.navigate([this.access.playerPath, mediaFileId], { queryParams: qp });
       return true;
     }
 
@@ -287,7 +288,7 @@ export class QueueController {
     void this.router
       .navigateByUrl('/', { skipLocationChange: true })
       .then(() =>
-        this.router.navigate(['/watch', mediaFileId], {
+        this.router.navigate([this.access.playerPath, mediaFileId], {
           queryParams: qp,
           replaceUrl: true,
         }),

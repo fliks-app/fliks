@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Subject } from 'rxjs';
-import { StreamingApiService } from '../api/streaming-api.service';
+import { AccountStreamingApi } from '../api/streaming-api.service';
 import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
@@ -12,7 +12,7 @@ import { URL_RENEW_MS, renewUrl } from './held-url';
 /** Electron: files on disk, played back through mpv. The original is fetched as is, a rung mirrors its HLS bundle. */
 @Injectable({ providedIn: 'root' })
 export class DesktopDownloadTransport implements VideoTransport {
-  private readonly api = inject(StreamingApiService);
+  private readonly api = inject(AccountStreamingApi);
   private readonly auth = inject(AuthService);
   private readonly profile = inject(BrowserDeviceProfileService);
   private readonly cache = inject(DownloadCacheService);

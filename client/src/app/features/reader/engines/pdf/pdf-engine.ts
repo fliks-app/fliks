@@ -49,7 +49,10 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
   readonly target = input.required<ReaderTarget>();
 
   private readonly api = inject(ReaderApiService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly serverConfig = inject(ServerConfigService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -153,6 +156,13 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
     void this.loadingTask?.destroy();
   }
 
+  /** The URL names its own file-bound token: pdf.js fetches it without the app's headers. */
+  private async fileUrl(fileId: number): Promise<string> {
+    await this.access.ensureStreamToken(fileId);
+    const path = this.access.credentialUrl(this.serverConfig.resolveUrl(`/api/stream/${fileId}`), '', this.access.tokenFor(fileId));
+    return new URL(path, document.baseURI).href;
+  }
+
   private async open(): Promise<void> {
     try {
       const pdfjs = await import('pdfjs-dist');
@@ -160,8 +170,7 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
       const target = this.target();
       const local = target.localKey ? await this.books.fileUrl({ family: 'text' }, target.localKey) : null;
       const task = pdfjs.getDocument({
-        url: local ?? new URL(this.serverConfig.resolveUrl(`/api/stream/${target.fileId}`), document.baseURI).href,
-        httpHeaders: local ? undefined : this.access.requestAuth().headers,
+        url: local ?? (await this.fileUrl(target.fileId)),
         useWasm: false,
         wasmUrl: new URL('pdfjs/wasm/', document.baseURI).href,
         enableXfa: false,

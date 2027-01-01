@@ -326,7 +326,10 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly network = inject(NetworkService);
   private readonly dlCache = inject(DownloadCacheService);
-  private readonly access = inject(PlaybackAccess);
+  private readonly playbackAccess = inject(PlaybackAccess);
+  private get access() {
+    return this.playbackAccess.current();
+  }
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly sseService = inject(SseService);
   readonly remoteService = inject(RemoteService);
@@ -986,7 +989,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     return this.mediaFileId;
   }
   hasServerFeature(feature: string): boolean {
-    return this.authService.hasServerFeature(feature);
+    return this.access.hasFeature(feature);
   }
   fail(e: unknown): void {
     this.recovery.fail({ thrown: e });
@@ -1029,7 +1032,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   readonly fanartThumbUrl = computed(() => this.backdrop(this.nowPlaying().backdropUrl, 'thumb'));
   protected readonly loader = new PlayerLoader({
     stopSession: (sid) => void this.streamingApi.stopSession(sid).catch(() => {}),
-    canReplace: () => this.authService.hasServerFeature('sessionReplaces'),
+    canReplace: () => this.access.hasFeature('sessionReplaces'),
     discardEngine: (engine, releaseSurface) => this.discardEngine(engine, releaseSurface),
     ended: (kind) => {
       if (kind === 'launch') return;
@@ -1741,7 +1744,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     void this.router
       .navigateByUrl('/', { skipLocationChange: true })
       .then(() =>
-        this.router.navigate(['/watch', this.preRollMainFileId], {
+        this.router.navigate([this.access.playerPath, this.preRollMainFileId], {
           queryParams: qp,
           replaceUrl: true,
         }),
@@ -3578,7 +3581,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const { episodeId: _prev, ...rest } = params;
     const queryParams = { ...rest, mediaId: item.mediaId, ...(item.episodeId ? { episodeId: item.episodeId } : {}) };
     this.navbar.markAsBackNavigation();
-    void this.router.navigate(['/watch', item.fileId], { queryParams, replaceUrl: true });
+    void this.router.navigate([this.access.playerPath, item.fileId], { queryParams, replaceUrl: true });
   }
 
   /** A reload negotiates from the player's own picks, so the ones made on the other output are moved over
@@ -3669,7 +3672,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly unregisterSession = this.sessionSync.registerPlayer({
     sessionId: () => this.activeSessionId(),
     // Watching another device's session is not playing: observing it must not stop.
-    active: () => this.access.allows().sync && !this.session.viewing(),
+    active: () => !this.session.viewing(),
     report: () => void this.savePosition(),
     yield: async (keepOpen) => {
       const { mediaId, mediaFileId: fileId } = this;
@@ -3704,7 +3707,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly detachOffPage = this.offPage.attach({
     // A remount detours through `/`: that one must destroy this player.
     outlivesPage: () =>
-      !this.over && !this.destroyed && this.onReceiver() && this.session.isLocal() && !!this.engine && !this.error() && !!this.authService.user()
+      !this.over && !this.destroyed && this.onReceiver() && this.session.isLocal() && !!this.engine && !this.error() && this.access.keepsPlaying()
       && !this.partyCtl.active() && !this.router.getCurrentNavigation()?.extras.skipLocationChange,
     fileId: () => this.mediaFileId,
     left: () => {
@@ -4267,14 +4270,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const pos = this.state.seekLocked() ? this.state.currentTime() : (this.engine?.currentTime ?? 0);
     if (!this.mediaId || !this.mediaFileId || this.preRollActive() || !this.session.isLocal() || this.loader.switching()) return;
     if (!Number.isFinite(pos) || pos <= 0) return;
-    const { url, init } = this.access.positionRequest(this.mediaId);
-    const body = JSON.stringify({
+    void this.access.writePositionOnExit(this.mediaId, {
       positionSeconds: pos,
       durationSeconds: this.engine?.duration || this.duration() || 0,
       mediaFileId: this.mediaFileId,
       episodeId: this.episodeId,
     });
-    fetch(url, { ...init, body }).catch(() => {});
   }
 
   private fireAndForgetStopSessions(sid: string | undefined) {

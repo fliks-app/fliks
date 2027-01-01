@@ -2,7 +2,7 @@ import { Injectable, inject, computed, effect, signal, untracked, type Signal } 
 import { OfflinePlaybackSyncService } from './offline-playback-sync.service';
 import { merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
-import { StreamingApiService } from './api/streaming-api.service';
+import { AccountStreamingApi } from './api/streaming-api.service';
 import { MediaService, type Episode, type Media } from './api/media.service';
 import { DownloadCacheService, type DownloadTask } from './download-cache.service';
 import { isActive, type DownloadFailure, type DownloadStatus, isPausable, isTransferring, meanPercent } from './download-status';
@@ -86,7 +86,7 @@ export class DownloadManagerService {
   private readonly video = inject(VIDEO_TRANSPORT);
   private readonly files = inject(FilesDownloadTransport);
   private readonly assets = inject(DownloadAssetsService);
-  private readonly streamingApi = inject(StreamingApiService);
+  private readonly streamingApi = inject(AccountStreamingApi);
   private readonly mediaService = inject(MediaService);
   private readonly cache = inject(DownloadCacheService);
   private readonly auth = inject(AuthService);

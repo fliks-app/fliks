@@ -168,7 +168,7 @@ export class ComicVolumeComponent {
     const choices = this.issues()
       .filter((x) => x.mediaFileId != null)
       .map((x) => ({ target: { mediaId, itemId: x.itemId }, label: `#${x.number} ${x.title ?? ''}`.trim() }));
-    return itemShare(mediaId, i.itemId, choices);
+    return itemShare(mediaId, this.media().title, i.itemId, choices);
   }
 
   protected openIssue(i: ComicIssue): void {

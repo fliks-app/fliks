@@ -18,8 +18,8 @@ function setup({ members = false, link = false, sharingDisabled = false, server 
 }
 
 describe('ShareService, who sees which entry and tab', () => {
-  const movie = titleShare(7, { type: 'movie' });
-  const track = itemShare(7, 9);
+  const movie = titleShare(7, 'Dune', { type: 'movie' });
+  const track = itemShare(7, 'Dune', 9);
 
   it('keeps the plain recommendation for a user without any right', () => {
     const shares = setup();
@@ -41,7 +41,7 @@ describe('ShareService, who sees which entry and tab', () => {
 
   it('only recommends on a server older than shares, and for a podcast', () => {
     expect(setup({ members: true, link: true, server: false }).tabs(movie)).toEqual({ member: 'recommend', link: false });
-    const podcast = titleShare(7, { type: 'podcast' });
+    const podcast = titleShare(7, 'Show', { type: 'podcast' });
     expect(setup({ members: true, link: true }).tabs(podcast)).toEqual({ member: 'recommend', link: false });
   });
 
@@ -50,7 +50,7 @@ describe('ShareService, who sees which entry and tab', () => {
   });
 
   it('names the season or episode in both the share and the recommendation', () => {
-    expect(titleShare(1, { seasonId: 2 }).targets).toEqual([{ mediaId: 1, groupId: 2 }]);
-    expect(titleShare(1, { episodeId: 3 })).toMatchObject({ targets: [{ mediaId: 1, itemId: 3 }], recommend: { mediaId: 1, episodeId: 3 } });
+    expect(titleShare(1, 'Show', { seasonId: 2 }).targets).toEqual([{ mediaId: 1, groupId: 2 }]);
+    expect(titleShare(1, 'Show', { episodeId: 3 })).toMatchObject({ targets: [{ mediaId: 1, itemId: 3 }], recommend: { mediaId: 1, episodeId: 3 } });
   });
 });

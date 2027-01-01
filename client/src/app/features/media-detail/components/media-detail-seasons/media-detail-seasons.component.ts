@@ -319,8 +319,8 @@ export class MediaDetailSeasonsComponent {
   readonly selectMode = signal(false);
   readonly selectedEpisodeIds = signal<ReadonlySet<number>>(new Set());
   protected readonly emptySelection: ReadonlySet<number> = new Set();
-  protected seasonShare(seasonId: number): ShareRequest {
-    return titleShare(this.media().id, { seasonId });
+  protected seasonShare(seasonId: number, label: string): ShareRequest {
+    return titleShare(this.media().id, `${this.media().title} · ${label}`, { seasonId });
   }
 
   /** The selected episodes as a share request, when sharing them is offered. */
@@ -328,7 +328,8 @@ export class MediaDetailSeasonsComponent {
     const ids = [...this.selectedEpisodeIds()];
     if (!ids.length) return null;
     const mediaId = this.media().id;
-    const request: ShareRequest = ids.length === 1 ? titleShare(mediaId, { episodeId: ids[0] }) : { targets: ids.map((itemId) => ({ mediaId, itemId })) };
+    const name = this.media().title;
+    const request: ShareRequest = ids.length === 1 ? titleShare(mediaId, name, { episodeId: ids[0] }) : { name, targets: ids.map((itemId) => ({ mediaId, itemId })) };
     return this.shares.offers(request) ? request : null;
   });
 
