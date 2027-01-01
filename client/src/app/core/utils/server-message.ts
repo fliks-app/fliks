@@ -31,8 +31,8 @@ function limitCodeMessage(message: unknown, body: ServerErrorKey | null | undefi
   const key = LIMIT_CODE_KEYS[body?.code ?? String(message)];
   if (!key) return null;
   const lang = translate.currentLang?.() || 'en';
-  const resetsAt = body!.resetsAt ? new Date(body!.resetsAt).toLocaleDateString(lang, { dateStyle: 'medium' }) : '';
-  return translate.instant(key, { limit: body!.limit, periodDays: body!.periodDays, resetsAt });
+  const resetsAt = body?.resetsAt ? new Date(body.resetsAt).toLocaleDateString(lang, { dateStyle: 'medium' }) : '';
+  return translate.instant(key, { limit: body?.limit, periodDays: body?.periodDays, resetsAt });
 }
 
 /** What a server-supplied message should read as: a translation key (the API keeps user-facing copy English-only), an English sentence,
