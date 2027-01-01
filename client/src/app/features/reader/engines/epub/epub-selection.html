@@ -29,25 +29,27 @@
         </div>
       </form>
     } @else {
-      @for (c of colours; track c) {
+      @if (session.features().notes) {
+        @for (c of colours; track c) {
+          <button
+            type="button"
+            class="rd-swatch"
+            [attr.aria-label]="'reader.highlight_' + c | translate"
+            (click)="highlight(c)"
+          >
+            <span class="size-8 rounded-full" [style.background-color]="hex[c]"></span>
+          </button>
+        }
+        <span class="mx-1 h-7 w-px bg-base-content/15"></span>
         <button
           type="button"
-          class="rd-swatch"
-          [attr.aria-label]="'reader.highlight_' + c | translate"
-          (click)="highlight(c)"
+          class="btn btn-ghost btn-circle size-11"
+          [attr.aria-label]="'reader.add_note' | translate"
+          (click)="writing.set(true)"
         >
-          <span class="size-8 rounded-full" [style.background-color]="hex[c]"></span>
+          <svg [lucideIcon]="icons.StickyNote" class="h-5 w-5"></svg>
         </button>
       }
-      <span class="mx-1 h-7 w-px bg-base-content/15"></span>
-      <button
-        type="button"
-        class="btn btn-ghost btn-circle size-11"
-        [attr.aria-label]="'reader.add_note' | translate"
-        (click)="writing.set(true)"
-      >
-        <svg [lucideIcon]="icons.StickyNote" class="h-5 w-5"></svg>
-      </button>
       <button
         type="button"
         class="btn btn-ghost btn-circle size-11"

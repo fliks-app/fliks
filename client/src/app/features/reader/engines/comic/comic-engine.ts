@@ -193,7 +193,7 @@ export class ComicEngineComponent implements ReaderEngine, OnDestroy {
     this.page.set(at);
     this.index.set(spreadIndexOf(this.spreads(), at));
     this.ready.set(true);
-    void this.bookmarks.load();
+    if (this.session.features().bookmarks) void this.bookmarks.load();
     if (this.webtoon()) afterNextRender(() => this.scrollToPage(at), { injector: this.injector });
     else if (this.total() === 1) this.report(1);
   }

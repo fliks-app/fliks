@@ -1,8 +1,7 @@
-import { HttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { Subject } from 'rxjs';
+import { Subject, firstValueFrom } from 'rxjs';
 import { NetworkService } from '../../core/services/network.service';
 import { OfflineBookStoreService } from '../../core/services/offline-book-store.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
@@ -23,12 +22,18 @@ describe('ReaderApiService, progress', () => {
     const http = { put: vi.fn(() => sent) };
     TestBed.configureTestingModule({
       providers: [
-        { provide: HttpClient, useValue: http },
         { provide: OfflineBookStoreService, useValue: {} },
         { provide: NetworkService, useValue: { isOnline: () => true } },
         { provide: OfflinePlaybackSyncService, useValue: sync },
         { provide: SseService, useValue: { connectionId: () => 'c' } },
-        { provide: StreamingApiService, useValue: { positionRequest: () => ({ url: '/x', init: {} }) } },
+        {
+          provide: StreamingApiService,
+          useValue: {
+            positionRequest: () => ({ url: '/x', init: {} }),
+            updatePlaybackState: () => firstValueFrom(http.put()),
+            getPlaybackState: async () => null,
+          },
+        },
         { provide: ToastService, useValue: toast },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
       ],

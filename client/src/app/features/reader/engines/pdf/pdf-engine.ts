@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
-import { AuthService } from '../../../../core/services/auth.service';
+import { PlaybackAccess } from '../../../../core/services/playback/playback-access';
 import { OfflineBookStoreService } from '../../../../core/services/offline-book-store.service';
 import { ServerConfigService } from '../../../../core/services/server-config.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -49,7 +49,7 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
   readonly target = input.required<ReaderTarget>();
 
   private readonly api = inject(ReaderApiService);
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -158,11 +158,10 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', document.baseURI).href;
       const target = this.target();
-      const token = this.auth.accessToken;
       const local = target.localKey ? await this.books.fileUrl({ family: 'text' }, target.localKey) : null;
       const task = pdfjs.getDocument({
         url: local ?? new URL(this.serverConfig.resolveUrl(`/api/stream/${target.fileId}`), document.baseURI).href,
-        httpHeaders: !local && this.serverConfig.isNative && token ? { Authorization: `Bearer ${token}` } : undefined,
+        httpHeaders: local ? undefined : this.access.requestAuth().headers,
         useWasm: false,
         wasmUrl: new URL('pdfjs/wasm/', document.baseURI).href,
         enableXfa: false,
@@ -193,7 +192,7 @@ export class PdfEngineComponent implements ReaderEngine, OnDestroy {
       afterNextRender(() => this.scrollToPage(resumeAt), { injector: this.injector });
       if (doc.numPages === 1) this.reportPage(1);
       void this.loadOutline(doc);
-      void this.bookmarks.load();
+      if (this.session.features().bookmarks) void this.bookmarks.load();
     } catch {
       if (this.destroyed) return;
       this.toast.error(this.translate.instant('reader.open_failed'));

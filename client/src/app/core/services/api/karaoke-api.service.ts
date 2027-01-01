@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
+import { PlaybackAccess } from '../playback/playback-access';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import type { KaraokeItemState, KaraokeRequest, KaraokeRequestBody, KaraokeLanguage, KaraokeModel, KaraokeModels, KaraokeStaleCount, KaraokeStalePage, KaraokeStatus, StemKind } from './karaoke.models';
@@ -9,7 +9,7 @@ import type { KaraokeItemState, KaraokeRequest, KaraokeRequestBody, KaraokeLangu
 @Injectable({ providedIn: 'root' })
 export class KaraokeApiService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly serverConfig = inject(ServerConfigService);
   /** Callers show their own state for these failures (engine absent, no stems). */
   private readonly quiet = { context: new HttpContext().set(SKIP_ERROR_TOAST, true) };
@@ -93,8 +93,8 @@ export class KaraokeApiService {
   }
 
   private credentialed(path: string, mediaFileId: number): string {
-    if (!this.serverConfig.isNative) return path;
-    const token = this.auth.playbackTokenFor(mediaFileId);
+    if (!this.access.sendsToken) return path;
+    const token = this.access.tokenFor(mediaFileId);
     return `${this.serverConfig.resolveUrl(path)}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   }
 }

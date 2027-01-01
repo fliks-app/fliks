@@ -46,7 +46,7 @@ export class EpubSelectionComponent {
   private readonly book = inject(EpubBook);
   private readonly notes = inject(EpubNotes);
   private readonly search = inject(EpubSearch);
-  private readonly session = inject(ReaderSession);
+  protected readonly session = inject(ReaderSession);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
