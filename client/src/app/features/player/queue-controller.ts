@@ -1,7 +1,6 @@
 import { Injectable, computed, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import type { Media } from '../../core/services/api/media.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { DeviceService } from '../../core/services/device.service';
 import { NavbarService } from '../../core/services/navbar.service';
@@ -11,6 +10,7 @@ import { PlayerStateService } from '../../core/services/player-state.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { PlaybackQueueService, type QueueItem } from '../../core/services/playback-queue.service';
 import { ToastService } from '../../core/services/toast.service';
+import { PlaybackAccess, type PlaybackMedia } from '../../core/services/playback/playback-access';
 import { PlaybackSession } from '../../core/services/playback/playback-session';
 import { PartyService } from '../../core/services/party/party.service';
 import { PlaybackHeartbeat } from '../../core/services/playback/playback-heartbeat';
@@ -18,7 +18,7 @@ import { NativePlayer } from '../../core/plugins/native-player.plugin';
 import { videoFinished } from '../../core/utils/player.utils';
 
 export interface QueueHost {
-  media(): Media | null;
+  media(): PlaybackMedia | null;
   mediaId(): number;
   mediaFileId(): number;
   episodeId(): number | undefined;
@@ -45,6 +45,7 @@ export class QueueController {
   private readonly device = inject(DeviceService);
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly heartbeat = inject(PlaybackHeartbeat);
+  private readonly access = inject(PlaybackAccess);
   private readonly navbar = inject(NavbarService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -127,13 +128,15 @@ export class QueueController {
     if (!this.host.mediaId() || this.host.preRollActive()) return;
     const dur = this.duration();
     if (dur <= 0) return;
-    this.offlineSync.queue({
-      mediaId: this.host.mediaId(),
-      mediaFileId: this.host.mediaFileId(),
-      episodeId: this.host.episodeId(),
-      positionSeconds: dur,
-      durationSeconds: dur,
-    });
+    if (this.access.allows().history) {
+      this.offlineSync.queue({
+        mediaId: this.host.mediaId(),
+        mediaFileId: this.host.mediaFileId(),
+        episodeId: this.host.episodeId(),
+        positionSeconds: dur,
+        durationSeconds: dur,
+      });
+    }
     this.heartbeat.holdWatched(this.host.mediaFileId(), this.host.episodeId(), dur);
   }
 

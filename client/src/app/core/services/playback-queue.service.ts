@@ -2,9 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, Injector, ProviderToken, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { buildSeriesQueueItems, playlistQueueItem, resolvePlayableFile } from '../../shared/utils/media-play.util';
-import { Media, MediaService } from './api/media.service';
 import type { PlaylistItem } from './api/playlists-api.service';
 import { NetworkService } from './network.service';
+import { PlaybackAccess, type PlaybackMedia } from './playback/playback-access';
 import { DeviceLibraryService } from './device-library.service';
 import { PlayerSettingsService } from './player-settings.service';
 import { PartyService } from './party/party.service';
@@ -124,9 +124,9 @@ export class PlaybackQueueService extends PlaybackList {
   /** The context a queue row plays over, to resume after the queue. */
   private readonly _suspended = signal<QueueItem[] | null>(null);
 
-  /** The account queue; empty while a party drives, and offline. */
+  /** The account queue; empty while a party drives, offline, and for a viewer without one. */
   private readonly accountQueue = computed<QueueItem[]>(() => {
-    if (this.use(PartyService).drives() || !this.use(NetworkService).isOnline()) return [];
+    if (!this.use(PlaybackAccess).allows().queue || this.use(PartyService).drives() || !this.use(NetworkService).isOnline()) return [];
     return this.use(WatchQueueService).rows().map(queueRowItem);
   });
   /** Rows left or found unplayable here, forgotten once a refresh drops them. */
@@ -231,7 +231,7 @@ export class PlaybackQueueService extends PlaybackList {
 
   /** An item starts, with its series record at hand (the downloads stand in for it offline): a playlist
    *  or a party that holds it follows, else its series becomes the context. */
-  itemStarts(item: PlayingItem, media: Media | null, served = true): void {
+  itemStarts(item: PlayingItem, media: PlaybackMedia | null, served = true): void {
     if (this.follow(item)) return;
     const items = media
       ? buildSeriesQueueItems(media)
@@ -246,7 +246,7 @@ export class PlaybackQueueService extends PlaybackList {
     if (this.follow(item)) return;
     const context = this._items();
     const media = item.episodeId
-      ? await this.injector.get(MediaService).getOne(item.mediaId, { silent: true }).catch((err) => {
+      ? await this.injector.get(PlaybackAccess).media(item.mediaId, { silent: true }).catch((err) => {
           console.warn('[playback-queue] series lookup failed', item.mediaId, err);
           return null;
         })
@@ -289,7 +289,7 @@ export class PlaybackQueueService extends PlaybackList {
   async resolveFileId(item: QueueItem): Promise<number | null | undefined> {
     if (item.mediaFileId != null) return item.mediaFileId;
     try {
-      const media = await this.injector.get(MediaService).getOne(item.mediaId, { silent: true });
+      const media = await this.injector.get(PlaybackAccess).media(item.mediaId, { silent: true });
       return resolvePlayableFile(media, item.episodeId)?.id ?? null;
     } catch (err) {
       return (err as HttpErrorResponse).status === 404 ? null : undefined;

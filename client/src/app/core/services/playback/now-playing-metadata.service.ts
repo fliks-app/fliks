@@ -1,10 +1,10 @@
 import { Injectable, Signal, effect, inject, signal, untracked } from '@angular/core';
 import { episodeLabel, seriesEpisodeLabel } from '../../../shared/utils/media-play.util';
-import { Media, MediaService } from '../api/media.service';
 import { MusicApiService } from '../api/music-api.service';
 import type { MusicTrackRequest } from '../audio-player/music-queue';
 import { downloadEpisode, type DownloadTask } from '../download-cache.service';
 import type { MediaType } from '../../enums/media-type.enum';
+import { PlaybackAccess, type PlaybackMedia } from './playback-access';
 
 /** What identifies a playing item; every output exposes this and nothing more. */
 export interface NowPlayingId {
@@ -50,7 +50,7 @@ export const NO_NOW_PLAYING: NowPlayingMetadata = {
 const TTL_MS = 10 * 60_000;
 
 /** Display metadata of the item being played, whichever output plays it. */
-export function describeNowPlaying(media: Media, episodeId?: number, track?: MusicTrackRequest): NowPlayingMetadata {
+export function describeNowPlaying(media: PlaybackMedia, episodeId?: number, track?: MusicTrackRequest): NowPlayingMetadata {
   const episode =
     episodeId != null
       ? media.seasons?.flatMap((s) => s.episodes ?? []).find((e) => e.id === episodeId)
@@ -84,15 +84,15 @@ export function nowPlayingLine(meta: Pick<NowPlayingMetadata, 'title' | 'artist'
 /** The one place that turns an item identity into display metadata: title, episode label, artwork. */
 @Injectable({ providedIn: 'root' })
 export class NowPlayingMetadataService {
-  private readonly mediaService = inject(MediaService);
-  private readonly cache = new Map<number, { media: Media; at: number }>();
-  private readonly inflight = new Map<number, Promise<Media>>();
+  private readonly access = inject(PlaybackAccess);
+  private readonly cache = new Map<number, { media: PlaybackMedia; at: number }>();
+  private readonly inflight = new Map<number, Promise<PlaybackMedia>>();
   private readonly music = inject(MusicApiService);
   private readonly tracks = new Map<number, { track: MusicTrackRequest | null; at: number }>();
   private readonly trackInflight = new Map<number, Promise<MusicTrackRequest | null>>();
 
   /** Keeps a media a caller already loaded, so the next read of it does not refetch. */
-  prime(media: Media): void {
+  prime(media: PlaybackMedia): void {
     this.cache.set(media.id, { media, at: Date.now() });
   }
 
@@ -113,7 +113,7 @@ export class NowPlayingMetadataService {
     for (const track of rows) this.tracks.set(track.itemId, { track, at });
   }
 
-  private wantsTrack(media: Media, id: NowPlayingId): boolean {
+  private wantsTrack(media: PlaybackMedia, id: NowPlayingId): boolean {
     return media.type === 'album' && id.itemId != null;
   }
 
@@ -137,13 +137,13 @@ export class NowPlayingMetadataService {
   }
 
   /** The media, fetched once however many callers ask; a `preloaded` one skips the fetch. */
-  async media(mediaId: number, preloaded?: Media): Promise<Media> {
+  async media(mediaId: number, preloaded?: PlaybackMedia): Promise<PlaybackMedia> {
     if (preloaded) this.prime(preloaded);
     const hit = this.cache.get(mediaId);
     if (hit && Date.now() - hit.at <= TTL_MS) return hit.media;
     let pending = this.inflight.get(mediaId);
     if (!pending) {
-      pending = this.mediaService.getOne(mediaId);
+      pending = this.access.media(mediaId);
       this.inflight.set(mediaId, pending);
       const done = () => this.inflight.delete(mediaId);
       pending.then((m) => { this.prime(m); done(); }, done);
@@ -151,7 +151,7 @@ export class NowPlayingMetadataService {
     return pending;
   }
 
-  async load(id: NowPlayingId, preloaded?: Media): Promise<NowPlayingMetadata> {
+  async load(id: NowPlayingId, preloaded?: PlaybackMedia): Promise<NowPlayingMetadata> {
     let media = await this.media(id.mediaId, preloaded);
     // The cached media predates the episode: read it again once.
     if (id.episodeId != null && !episodeLabel(media, id.episodeId)) {

@@ -1,3 +1,4 @@
+import { PlaybackAccess } from '../playback/playback-access';
 import { StreamingApiService } from './streaming-api.service';
 
 /**
@@ -9,18 +10,19 @@ function build(opts: { isNative?: boolean; token?: string | null } = {}) {
   const service = Object.create(StreamingApiService.prototype) as StreamingApiService;
   const wired = service as unknown as {
     serverConfig: unknown;
-    auth: unknown;
+    access: unknown;
   };
   wired.serverConfig = {
     isNative: opts.isNative ?? false,
     resolveUrl: (p: string) => `https://server.test${p}`,
   };
-  wired.auth = {
+  const auth = {
     get playbackToken() {
       return opts.token === undefined ? 'tok' : opts.token;
     },
     playbackTokenFor: () => (opts.token === undefined ? 'tok' : opts.token),
   };
+  wired.access = Object.assign(Object.create(PlaybackAccess.prototype), { injector: { get: () => auth } });
   return service;
 }
 

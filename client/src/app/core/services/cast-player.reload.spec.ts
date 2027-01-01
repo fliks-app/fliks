@@ -22,7 +22,7 @@ function harness(infos: Promise<Info>[], paused = false) {
     landed: true,
     cast: { currentTime: () => 10, isPaused: () => paused },
     getCastPlaybackInfo: vi.fn(() => next.shift()),
-    authService: { getCastInfo: async () => ({ token: 't', streamBaseUrl: 'b' }) },
+    access: { castInfo: async () => ({ token: 't', streamBaseUrl: 'b' }) },
     streamingApi: {
       stopSession: vi.fn(async (sid: string) => void order.push(`stop:${sid}`)),
       retireSession: vi.fn(async (sid?: string) => ({ replaces: sid })),
