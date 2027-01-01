@@ -12,7 +12,7 @@ mod throttle;
 
 pub(crate) use db::REFRESH_LOCK;
 pub use jobs::{prune_refresh_tokens, spawn as spawn_jobs};
-pub use password::hash_password;
+pub use password::{hash_password, password_matches};
 pub(crate) use reset::forget as forget_reset;
 pub use routes::*;
 pub use throttle::LoginThrottle;

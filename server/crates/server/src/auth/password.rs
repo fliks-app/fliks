@@ -9,3 +9,10 @@ pub async fn hash_password(password: String) -> Result<String, AppError> {
         .map_err(|e| AppError::internal(e.to_string()))?
         .map_err(|e| AppError::internal(e.to_string()))
 }
+
+/// Whether `password` is the one of `hash`, off the async threads; a hash that cannot be read matches nothing.
+pub async fn password_matches(password: String, hash: String) -> Result<bool, AppError> {
+    tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash).unwrap_or(false))
+        .await
+        .map_err(|e| AppError::internal(e.to_string()))
+}

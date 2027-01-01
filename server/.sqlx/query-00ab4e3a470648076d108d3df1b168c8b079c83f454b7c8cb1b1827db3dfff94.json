@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n        u.\"id\", u.\"createdAt\" AS created_at, u.\"updatedAt\" AS updated_at,\n        u.\"username\" AS username, u.\"email\" AS email, u.\"roleId\" AS role_id,\n        u.\"mediaServerType\"::text AS \"media_server_type!\",\n        u.\"mediaServerId\" AS media_server_id, u.\"avatar\" AS avatar,\n        u.\"lastLogin\" AS last_login, u.\"isAdmin\" AS is_admin, u.\"enabled\" AS enabled,\n        u.\"requirePasswordChange\" AS require_password_change,\n        COALESCE((SELECT jsonb_object_agg(q.\"kind\", q.\"limit\") FROM user_quotas q\n            WHERE q.\"userId\" = u.\"id\"), '{}'::jsonb) AS \"quotas!: Json<HashMap<MediaKind, i32>>\",\n        u.\"quotaPeriodDays\" AS quota_period_days,\n        u.\"libraryOrder\" AS \"library_order: Json<Vec<i32>>\",\n        u.\"hiddenLibraryIds\" AS \"hidden_library_ids: Json<Vec<i32>>\",\n        u.\"profileVisibility\"::text AS \"profile_visibility!\",\n        u.\"shareTastes\" AS share_tastes, u.\"shareRecommendations\" AS share_recommendations,\n        u.\"shareWatchHistory\" AS share_watch_history, u.\"shareLikes\" AS share_likes,\n        u.\"shareStats\" AS share_stats, u.\"shareDisabled\" AS share_disabled,\n        u.\"hideSpoilers\" AS hide_spoilers, u.\"edlEnabled\" AS edl_enabled,\n        u.\"edlAutoSkipCommercials\" AS edl_auto_skip_commercials,\n        u.\"spoilerHideStills\" AS spoiler_hide_stills,\n        u.\"spoilerHideOverviews\" AS spoiler_hide_overviews,\n        u.\"spoilerHideTitles\" AS spoiler_hide_titles,\n        u.\"sessionSync\" AS session_sync, u.\"sessionKinds\" AS session_kinds,\n        u.\"pushMuted\" AS \"push_muted!\",\n        u.\"whatsNewEnabled\" AS whats_new_enabled, u.\"whatsNewSeen\" AS whats_new_seen,\n        u.\"maxStreams\" AS u_max_streams,\n        u.\"maxTranscodes\" AS u_max_transcodes,\n        u.\"maxBitrateKbps\" AS u_max_bitrate_kbps,\n        u.\"maxHeight\" AS u_max_height,\n        u.\"maxAge\" AS u_max_age,\n        u.\"downloadsConcurrent\" AS u_downloads_concurrent,\n        u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n        u.\"downloadPeriodDays\" AS u_download_period_days,\n        u.\"downloadRateKbps\" AS u_download_rate_kbps,\n        u.\"unratedVisible\" AS u_unrated_visible,\n        u.\"downloadsAllowed\" AS u_downloads_allowed,\n        r.\"maxStreams\" AS \"r_max_streams?\",\n        r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n        r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\",\n        r.\"maxHeight\" AS \"r_max_height?\",\n        r.\"maxAge\" AS \"r_max_age?\",\n        r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\",\n        r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n        r.\"downloadPeriodDays\" AS \"r_download_period_days?\",\n        r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n        r.\"unratedVisible\" AS \"r_unrated_visible?\",\n        r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n        r.\"id\" AS \"role_row_id?\", r.\"createdAt\" AS \"role_created_at?\", r.\"updatedAt\" AS \"role_updated_at?\",\n        r.\"name\" AS \"role_name?\", r.\"permissions\" AS \"role_permissions?: Json<Vec<String>>\", r.\"isDefault\" AS \"role_is_default?\",\n        EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.\"id\" = $4 AND t.\"sessionId\" = $3\n            AND t.\"lastUsedAt\" IS NULL AND t.\"revokedAt\" IS NULL) AS \"unreceived!\"\n    FROM users u LEFT JOIN roles r ON r.\"id\" = u.\"roleId\"\n    WHERE ($1::int IS NULL OR u.\"id\" = $1) AND (NOT $2 OR u.\"enabled\")\n        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM sessions s\n            WHERE s.\"id\" = $3 AND s.\"userId\" = u.\"id\" AND s.\"revokedAt\" IS NULL))\n    ORDER BY u.\"username\" ASC",
+  "query": "SELECT\n        u.\"id\", u.\"createdAt\" AS created_at, u.\"updatedAt\" AS updated_at,\n        u.\"username\" AS username, u.\"email\" AS email, u.\"roleId\" AS role_id,\n        u.\"mediaServerType\"::text AS \"media_server_type!\",\n        u.\"mediaServerId\" AS media_server_id, u.\"avatar\" AS avatar,\n        u.\"lastLogin\" AS last_login, u.\"isAdmin\" AS is_admin, u.\"enabled\" AS enabled,\n        u.\"requirePasswordChange\" AS require_password_change,\n        COALESCE((SELECT jsonb_object_agg(q.\"kind\", q.\"limit\") FROM user_quotas q\n            WHERE q.\"userId\" = u.\"id\"), '{}'::jsonb) AS \"quotas!: Json<HashMap<MediaKind, i32>>\",\n        u.\"quotaPeriodDays\" AS quota_period_days,\n        u.\"libraryOrder\" AS \"library_order: Json<Vec<i32>>\",\n        u.\"hiddenLibraryIds\" AS \"hidden_library_ids: Json<Vec<i32>>\",\n        u.\"profileVisibility\"::text AS \"profile_visibility!\",\n        u.\"shareTastes\" AS share_tastes, u.\"shareRecommendations\" AS share_recommendations,\n        u.\"shareWatchHistory\" AS share_watch_history, u.\"shareLikes\" AS share_likes,\n        u.\"shareStats\" AS share_stats, u.\"shareDisabled\" AS share_disabled,\n        u.\"hideSpoilers\" AS hide_spoilers, u.\"edlEnabled\" AS edl_enabled,\n        u.\"edlAutoSkipCommercials\" AS edl_auto_skip_commercials,\n        u.\"spoilerHideStills\" AS spoiler_hide_stills,\n        u.\"spoilerHideOverviews\" AS spoiler_hide_overviews,\n        u.\"spoilerHideTitles\" AS spoiler_hide_titles,\n        u.\"sessionSync\" AS session_sync, u.\"sessionKinds\" AS session_kinds,\n        u.\"pushMuted\" AS \"push_muted!\",\n        u.\"whatsNewEnabled\" AS whats_new_enabled, u.\"whatsNewSeen\" AS whats_new_seen,\n        u.\"maxStreams\" AS u_max_streams,\n        u.\"maxTranscodes\" AS u_max_transcodes,\n        u.\"maxBitrateKbps\" AS u_max_bitrate_kbps,\n        u.\"maxHeight\" AS u_max_height,\n        u.\"maxAge\" AS u_max_age,\n        u.\"downloadsConcurrent\" AS u_downloads_concurrent,\n        u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n        u.\"downloadPeriodDays\" AS u_download_period_days,\n        u.\"downloadRateKbps\" AS u_download_rate_kbps,\n        u.\"unratedVisible\" AS u_unrated_visible,\n        u.\"downloadsAllowed\" AS u_downloads_allowed,\n        u.\"shareMembers\" AS u_share_members,\n        u.\"sharePublic\" AS u_share_public,\n        r.\"maxStreams\" AS \"r_max_streams?\",\n        r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n        r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\",\n        r.\"maxHeight\" AS \"r_max_height?\",\n        r.\"maxAge\" AS \"r_max_age?\",\n        r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\",\n        r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n        r.\"downloadPeriodDays\" AS \"r_download_period_days?\",\n        r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n        r.\"unratedVisible\" AS \"r_unrated_visible?\",\n        r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n        r.\"shareMembers\" AS \"r_share_members?\",\n        r.\"sharePublic\" AS \"r_share_public?\",\n        r.\"id\" AS \"role_row_id?\", r.\"createdAt\" AS \"role_created_at?\", r.\"updatedAt\" AS \"role_updated_at?\",\n        r.\"name\" AS \"role_name?\", r.\"permissions\" AS \"role_permissions?: Json<Vec<String>>\", r.\"isDefault\" AS \"role_is_default?\",\n        EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.\"id\" = $4 AND t.\"sessionId\" = $3\n            AND t.\"lastUsedAt\" IS NULL AND t.\"revokedAt\" IS NULL) AS \"unreceived!\"\n    FROM users u LEFT JOIN roles r ON r.\"id\" = u.\"roleId\"\n    WHERE ($1::int IS NULL OR u.\"id\" = $1) AND (NOT $2 OR u.\"enabled\")\n        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM sessions s\n            WHERE s.\"id\" = $3 AND s.\"userId\" = u.\"id\" AND s.\"revokedAt\" IS NULL))\n    ORDER BY u.\"username\" ASC",
   "describe": {
     "columns": [
       {
@@ -496,6 +496,28 @@
       },
       {
         "ordinal": 46,
+        "name": "u_share_members",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "shareMembers"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "u_share_public",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "sharePublic"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
         "name": "r_max_streams?",
         "type_info": "Int4",
         "origin": {
@@ -506,7 +528,7 @@
         }
       },
       {
-        "ordinal": 47,
+        "ordinal": 49,
         "name": "r_max_transcodes?",
         "type_info": "Int4",
         "origin": {
@@ -517,7 +539,7 @@
         }
       },
       {
-        "ordinal": 48,
+        "ordinal": 50,
         "name": "r_max_bitrate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -528,7 +550,7 @@
         }
       },
       {
-        "ordinal": 49,
+        "ordinal": 51,
         "name": "r_max_height?",
         "type_info": "Int4",
         "origin": {
@@ -539,7 +561,7 @@
         }
       },
       {
-        "ordinal": 50,
+        "ordinal": 52,
         "name": "r_max_age?",
         "type_info": "Int2",
         "origin": {
@@ -550,7 +572,7 @@
         }
       },
       {
-        "ordinal": 51,
+        "ordinal": 53,
         "name": "r_downloads_concurrent?",
         "type_info": "Int4",
         "origin": {
@@ -561,7 +583,7 @@
         }
       },
       {
-        "ordinal": 52,
+        "ordinal": 54,
         "name": "r_downloads_per_period?",
         "type_info": "Int4",
         "origin": {
@@ -572,7 +594,7 @@
         }
       },
       {
-        "ordinal": 53,
+        "ordinal": 55,
         "name": "r_download_period_days?",
         "type_info": "Int4",
         "origin": {
@@ -583,7 +605,7 @@
         }
       },
       {
-        "ordinal": 54,
+        "ordinal": 56,
         "name": "r_download_rate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -594,7 +616,7 @@
         }
       },
       {
-        "ordinal": 55,
+        "ordinal": 57,
         "name": "r_unrated_visible?",
         "type_info": "Bool",
         "origin": {
@@ -605,7 +627,7 @@
         }
       },
       {
-        "ordinal": 56,
+        "ordinal": 58,
         "name": "r_downloads_allowed?",
         "type_info": "Bool",
         "origin": {
@@ -616,7 +638,29 @@
         }
       },
       {
-        "ordinal": 57,
+        "ordinal": 59,
+        "name": "r_share_members?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "shareMembers"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "r_share_public?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "sharePublic"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
         "name": "role_row_id?",
         "type_info": "Int4",
         "origin": {
@@ -627,7 +671,7 @@
         }
       },
       {
-        "ordinal": 58,
+        "ordinal": 62,
         "name": "role_created_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -638,7 +682,7 @@
         }
       },
       {
-        "ordinal": 59,
+        "ordinal": 63,
         "name": "role_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -649,7 +693,7 @@
         }
       },
       {
-        "ordinal": 60,
+        "ordinal": 64,
         "name": "role_name?",
         "type_info": "Varchar",
         "origin": {
@@ -660,7 +704,7 @@
         }
       },
       {
-        "ordinal": 61,
+        "ordinal": 65,
         "name": "role_permissions?: Json<Vec<String>>",
         "type_info": "Jsonb",
         "origin": {
@@ -671,7 +715,7 @@
         }
       },
       {
-        "ordinal": 62,
+        "ordinal": 66,
         "name": "role_is_default?",
         "type_info": "Bool",
         "origin": {
@@ -682,7 +726,7 @@
         }
       },
       {
-        "ordinal": 63,
+        "ordinal": 67,
         "name": "unreceived!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -752,6 +796,10 @@
       true,
       true,
       true,
+      true,
+      true,
+      false,
+      false,
       false,
       false,
       false,
@@ -763,5 +811,5 @@
       null
     ]
   },
-  "hash": "5e8de2d5cfaa51a2fb9481b9d43e3670d8aa6b44ffdec49f0889a185052466e5"
+  "hash": "00ab4e3a470648076d108d3df1b168c8b079c83f454b7c8cb1b1827db3dfff94"
 }

@@ -67,6 +67,7 @@ mod routes;
 mod series_monitoring;
 mod session;
 mod settings;
+mod shares;
 mod smart_playlists;
 mod social;
 mod store_reads;
