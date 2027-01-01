@@ -20,7 +20,6 @@ import { BrandingService } from '../../core/services/branding.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/services/toast.service';
 import { StreamingApiService, PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
-import { MediaService, Media } from '../../core/services/api/media.service';
 import { BrowserDeviceProfileService, DeviceProfile } from '../../core/services/browser-device-profile.service';
 import type { PreRollItem } from '@fliks/plugin-ui';
 import { SseService } from '../../core/services/sse.service';
@@ -34,6 +33,7 @@ import { PlayerLoader, isLoadSuperseded, type LoadOp, type LoadOutcome, type Rel
 import type { CastStart, PlaybackOutput, PlaybackSnapshot, VideoHandoff } from '../../core/services/playback/playback-output';
 import { PickerRow } from '../../shared/remote-picker/remote-picker-list';
 import { AuthService } from '../../core/services/auth.service';
+import { PlaybackAccess, type PlaybackMedia } from '../../core/services/playback/playback-access';
 import { CastService } from '../../core/services/cast.service';
 import { DownloadManagerService } from '../../core/services/download-manager.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
@@ -326,7 +326,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly offlineSync = inject(OfflinePlaybackSyncService);
   private readonly network = inject(NetworkService);
   private readonly dlCache = inject(DownloadCacheService);
-  private readonly mediaService = inject(MediaService);
+  private readonly access = inject(PlaybackAccess);
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly sseService = inject(SseService);
   readonly remoteService = inject(RemoteService);
@@ -585,7 +585,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     abandonReload: () => this.loader.supersede(),
     reloadSession: (pos) => this.recoverStream(pos),
     warmSession: async () => {
-      await this.authService.ensureStreamToken(this.mediaFileId);
+      await this.access.ensureStreamToken(this.mediaFileId);
       await this.prewarmCurrentStream();
     },
     beat: () => this.savePosition(),
@@ -690,7 +690,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   warmNext(): void {
     const next = this.queueCtl.upNext();
     if (!next || !this.nearEnd() || !this.source.served) return;
-    untracked(() => void this.mediaService.getOne(next.mediaId, { silent: true }).catch(() => {}));
+    untracked(() => void this.access.media(next.mediaId, { silent: true }).catch(() => {}));
   }
   /** Embedded chapters from playback-info (MKV/MP4). */
   readonly chapters = signal<{ startSeconds: number; endSeconds: number; title?: string }[]>([]);
@@ -867,7 +867,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   // Media info
   /** The item this route plays, set in one place: what reads its ids or record re-runs when it changes. */
-  private readonly current = signal<{ fileId: number; mediaId: number; episodeId: number | undefined; media: Media | null }>({
+  private readonly current = signal<{ fileId: number; mediaId: number; episodeId: number | undefined; media: PlaybackMedia | null }>({
     fileId: 0,
     mediaId: 0,
     episodeId: undefined,
@@ -882,7 +882,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private get episodeId(): number | undefined {
     return this.current().episodeId;
   }
-  private get media(): Media | null {
+  private get media(): PlaybackMedia | null {
     return this.current().media;
   }
   private setItem(patch: Partial<ReturnType<typeof this.current>>): void {
@@ -1018,7 +1018,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** The metadata of `media`, loaded by this route, for the item it plays. */
-  private applyMedia(media: Media): void {
+  private applyMedia(media: PlaybackMedia): void {
     this.nowPlayingMeta.prime(media);
     this.showNowPlaying(describeNowPlaying(media, this.episodeId));
   }
@@ -1156,7 +1156,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // Auth rides in the URL query (?token=); the Bearer header is for
     // AVPlay/ExoPlayer only — the webOS <video> ignores it.
     const token =
-      this.authService.playbackTokenFor(this.mediaFileId);
+      this.access.tokenFor(this.mediaFileId);
     const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
 
     const { url: tizenUrl, mimeType: tizenMimeType } = this.buildPlayUrl({
@@ -1187,7 +1187,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (this.engine instanceof NativeEngine) this.applyVideoCrop();
 
     const token =
-      this.authService.playbackTokenFor(this.mediaFileId);
+      this.access.tokenFor(this.mediaFileId);
     const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
 
     // Pin the quality constraint before load so ExoPlayer can't pick 4K on a phone (A/V desync): `auto`
@@ -1309,7 +1309,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (this.destroyed) return;
     // A bookmarked or typed /watch/<fileId> names no media.
     if (!this.mediaId) {
-      const owner = await this.mediaService.getFileOwner(this.mediaFileId).catch(() => null);
+      const owner = await this.access.fileOwner(this.mediaFileId).catch(() => null);
       if (this.destroyed || this.loader.aborted()) return;
       if (owner) this.setItem({ mediaId: owner.mediaId, episodeId: owner.episodeId ?? undefined });
     }
@@ -1348,7 +1348,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     try {
       // A finished download plays locally whatever the connectivity; `offline=1` (downloads page) insists on it.
       const forced = qp['offline'] === '1';
-      const download = downloadFor(this.dlCache.load(), this.mediaFileId, !forced && !this.session.isLocal());
+      const download = this.deviceDownload(this.mediaFileId, !forced && !this.session.isLocal());
       const copy = download ? await op.wait(this.downloadManager.localSource(download)) : null;
       if (forced && !copy) {
         this.state.setError(this.translate.instant('player.offline_not_found'), {
@@ -1362,7 +1362,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           ? downloadResume(
               this.offlineSync.resumePositionFor(this.mediaId, this.episodeId),
               this.network.isOnline()
-                ? this.streamingApi.getPlaybackState(this.mediaId, this.episodeId, undefined, { silent: true })
+                ? this.access.readPosition(this.mediaId, this.episodeId)
                 : undefined,
             )
           : undefined;
@@ -1379,7 +1379,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       const streamTokenPromise = local ? null : this.requireStreamToken();
       streamTokenPromise?.catch(() => {});
       // None needs the device probe: media, subtitle list and the EDL negotiatePlayback reads run alongside it.
-      const mediaPromise = this.mediaId && !local ? this.mediaService.getOne(this.mediaId, { silent: true }) : null;
+      const mediaPromise = this.mediaId && !local ? this.access.media(this.mediaId, { silent: true }) : null;
       mediaPromise?.catch(() => {});
       if (mediaPromise) void this.itemSubtitles(mediaPromise);
       if (!local) void this.hasMuteRanges(this.mediaFileId);
@@ -2337,6 +2337,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly notificationNavEffect = effect(() => this.queueCtl.syncNotificationNav());
   private readonly autoAdvanceEffect = effect(() => this.queueCtl.autoAdvance());
 
+  /** The download of a file on this device, for a viewer who may have one. */
+  private deviceDownload(fileId: number, finishedOnly: boolean): DownloadTask | undefined {
+    return this.access.allows().downloads ? downloadFor(this.dlCache.load(), fileId, finishedOnly) : undefined;
+  }
+
   private deviceSource(copy: LocalCopy, task: DownloadTask | undefined): LocalSource {
     return localSource(
       copy,
@@ -2373,7 +2378,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  than what plays. */
   private async copyTakingOver(at: number): Promise<LocalSource | null> {
     if (!this.session.isLocal()) return null;
-    const task = downloadFor(this.dlCache.load(), this.mediaFileId, false);
+    const task = this.deviceDownload(this.mediaFileId, false);
     const copy = task && (await this.downloadManager.localSource(task));
     if (!copy) return null;
     const next = this.deviceSource(copy, task);
@@ -2465,7 +2470,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private loadMediaAside(): void {
     if (!this.mediaId || !this.network.isOnline()) return;
     const fileId = this.mediaFileId;
-    void this.mediaService.getOne(this.mediaId, { silent: true }).then(
+    void this.access.media(this.mediaId, { silent: true }).then(
       (media) => {
         if (fileId !== this.mediaFileId) return;
         this.setItem({ media });
@@ -2529,7 +2534,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       // (a queue can cross media). Refresh the title/logo when it does.
       if (mediaId && mediaId !== this.mediaId) {
         this.setItem({ mediaId });
-        this.setItem({ media: await op.wait(this.mediaService.getOne(mediaId, { silent: true })) });
+        this.setItem({ media: await op.wait(this.access.media(mediaId, { silent: true })) });
       }
       if (this.media) this.applyMedia(this.media);
       this.queueCtl.itemStarted();
@@ -2575,7 +2580,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
    *  a pre-roll, or a copy on the device on either side. */
   private openInPlace(item: PlayItem): boolean {
     if (!this.engine || !this.postLoadDone || !item.mediaId || this.preRollActive() || !this.source.served) return false;
-    if (downloadFor(this.dlCache.load(), item.fileId, false)) return false;
+    if (this.deviceDownload(item.fileId, false)) return false;
     const sameFile = item.fileId === this.mediaFileId;
     if (sameFile && (this.state.error() || item.episodeId !== this.episodeId)) return false;
     this.state.ended.set(false);
@@ -3011,7 +3016,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.deviceProfileService.offersPassthrough()) return Promise.resolve(false);
     let known = this.muteRangesByFile.get(fileId);
     if (!known) {
-      known = this.streamingApi.getEdl(fileId).then((r) => muteRangesOf(r).length > 0, () => true);
+      known = this.access.edl(fileId).then((r) => muteRangesOf(r).length > 0, () => true);
       this.muteRangesByFile.set(fileId, known);
     }
     return known;
@@ -3030,7 +3035,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** The subtitle list of the file on screen, fetched on first use. */
-  private itemSubtitles(media: Media | null | Promise<Media> = this.media): Promise<SubtitleOption[]> {
+  private itemSubtitles(media: PlaybackMedia | null | Promise<PlaybackMedia> = this.media): Promise<SubtitleOption[]> {
     if (this.subtitleFetch?.fileId !== this.mediaFileId) {
       this.subtitleFetch = {
         fileId: this.mediaFileId,
@@ -3320,7 +3325,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** Segment URLs bake the token at load: a failed mint must fail the load, not fall back to the 1 h access token. */
   private async requireStreamToken(): Promise<void> {
-    if (!(await this.authService.ensureStreamToken(this.mediaFileId))) throw new Error('stream token unavailable');
+    if (!(await this.access.ensureStreamToken(this.mediaFileId))) throw new Error('stream token unavailable');
   }
 
   /** Wires the two ways a live session goes bad: `sessionExpired` (a backend 410) and `error`, both handed to the
@@ -3551,7 +3556,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.followItemInUrl(item);
     if (item.mediaId !== this.mediaId) {
       this.setItem({ mediaId: item.mediaId });
-      const media = await this.mediaService.getOne(item.mediaId, { silent: true }).catch((e) => {
+      const media = await this.access.media(item.mediaId, { silent: true }).catch((e) => {
         console.warn('[player] media fetch failed for the adopted item', item.mediaId, e);
         return null;
       });
@@ -3664,7 +3669,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly unregisterSession = this.sessionSync.registerPlayer({
     sessionId: () => this.activeSessionId(),
     // Watching another device's session is not playing: observing it must not stop.
-    active: () => !this.session.viewing(),
+    active: () => this.access.allows().sync && !this.session.viewing(),
     report: () => void this.savePosition(),
     yield: async (keepOpen) => {
       const { mediaId, mediaFileId: fileId } = this;
@@ -4262,7 +4267,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const pos = this.state.seekLocked() ? this.state.currentTime() : (this.engine?.currentTime ?? 0);
     if (!this.mediaId || !this.mediaFileId || this.preRollActive() || !this.session.isLocal() || this.loader.switching()) return;
     if (!Number.isFinite(pos) || pos <= 0) return;
-    const { url, init } = this.streamingApi.positionRequest(this.mediaId);
+    const { url, init } = this.access.positionRequest(this.mediaId);
     const body = JSON.stringify({
       positionSeconds: pos,
       durationSeconds: this.engine?.duration || this.duration() || 0,

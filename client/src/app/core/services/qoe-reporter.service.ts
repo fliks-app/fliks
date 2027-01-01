@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { StreamingApiService } from './api/streaming-api.service';
 import type { QoeEvent } from './api/qoe-api.service';
+import { PlaybackAccess } from './playback/playback-access';
 
 export const QOE_BUFFER_CAP = 100;
 
@@ -13,6 +14,7 @@ const MAX_PER_REQUEST = 50;
 @Injectable({ providedIn: 'root' })
 export class QoeReporter {
   private readonly api = inject(StreamingApiService);
+  private readonly access = inject(PlaybackAccess);
   private readonly buffers = new Map<string, { event: QoeEvent; playbackId?: string }[]>();
 
   /** `immediate` flushes right away (a fatal error ends the heartbeat). */
@@ -50,6 +52,7 @@ export class QoeReporter {
   private take(sessionId: string): { events: QoeEvent[]; playbackId?: string }[] {
     const buf = this.buffers.get(sessionId) ?? [];
     this.buffers.delete(sessionId);
+    if (!this.access.allows().qoe) return [];
     const out: { events: QoeEvent[]; playbackId?: string }[] = [];
     for (const { event, playbackId } of buf) {
       const last = out[out.length - 1];
