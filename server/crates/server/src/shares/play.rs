@@ -41,20 +41,33 @@ pub fn router() -> Router<AppState> {
 #[derive(Clone, Default)]
 pub struct Rooms {
     locks: Arc<Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>>,
+    page_jobs: Arc<Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>>,
     /// Owner keys an admin stopped.
     stopped: Arc<Mutex<HashSet<String>>>,
 }
 
 impl Rooms {
-    /// One opening or ending of a share at a time.
-    async fn lock(&self, share: i32) -> OwnedMutexGuard<()> {
-        let room = self.locks.lock_clean().entry(share).or_default().clone();
-        room.lock_owned().await
+    /// One opening, edit or ending of a share at a time.
+    pub(super) async fn lock(&self, share: i32) -> OwnedMutexGuard<()> {
+        lock_share(&self.locks, share).await
+    }
+
+    /// A share holds one comic page job at a time, so a public link cannot take every slot.
+    pub async fn page_job(&self, share: i32) -> OwnedMutexGuard<()> {
+        lock_share(&self.page_jobs, share).await
     }
 
     pub fn is_stopped(&self, owner_key: &str) -> bool {
         self.stopped.lock_clean().contains(owner_key)
     }
+}
+
+async fn lock_share(
+    locks: &Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>,
+    share: i32,
+) -> OwnedMutexGuard<()> {
+    let room = locks.lock_clean().entry(share).or_default().clone();
+    room.lock_owned().await
 }
 
 fn prefix(share: i32) -> String {
@@ -67,13 +80,20 @@ pub fn share_of(owner_key: &str) -> Option<i32> {
     share.parse().ok()
 }
 
-/// Lets `v` open a session; the share stays locked until the caller has registered it.
-pub async fn admit(st: &AppState, v: &ShareViewer) -> Result<OwnedMutexGuard<()>, AppError> {
+/// Lets `v` open a session on `file`; the share stays locked until the caller has registered it.
+pub async fn admit(
+    st: &AppState,
+    v: &ShareViewer,
+    file: i32,
+) -> Result<OwnedMutexGuard<()>, AppError> {
     let room = st.rooms.lock(v.share.id).await;
     // Read again: an open queued behind a change of the share must see it.
     let share = share::load(&st.db, v.share.id, &v.share.stamp, v.share.member)
         .await?
         .ok_or_else(|| AppError::bare(StatusCode::UNAUTHORIZED))?;
+    if !share.covers_file(&st.db, file).await? {
+        return Err(AppError::not_found(format!("MediaFile #{file} not found")));
+    }
     let key = v.owner_key();
     if st.rooms.is_stopped(&key) {
         return Err(AppError::coded(
@@ -142,15 +162,23 @@ async fn end_guests(st: &AppState, of: impl Fn(&str) -> bool) {
 
 /// Ends every live guest of `share`: deleted, new link or password, shorter expiry, removed target or member.
 pub async fn revoke_share(st: &AppState, share: i32) {
-    let _room = st.rooms.lock(share).await;
-    let prefix = prefix(share);
-    end_guests(st, |k| k.starts_with(&prefix)).await;
+    let st = st.clone();
+    // Its own task: a caller that hangs up must not leave the guests running.
+    let ended = tokio::spawn(async move {
+        let _room = st.rooms.lock(share).await;
+        let prefix = prefix(share);
+        end_guests(&st, |k| k.starts_with(&prefix)).await;
+    });
+    if let Err(e) = ended.await {
+        tracing::error!("share {share}: revoke failed: {e}");
+    }
 }
 
 /// The admin stop of one guest, who stays refused until the server restarts.
 pub async fn stop_guest(st: &AppState, share: i32, owner_key: &str) {
-    let _room = st.rooms.lock(share).await;
+    // Marked before the lock: opens already queued fail in `admit` instead of starting.
     st.rooms.stopped.lock_clean().insert(owner_key.to_owned());
+    let _room = st.rooms.lock(share).await;
     end_guests(st, |k| k == owner_key).await;
 }
 
