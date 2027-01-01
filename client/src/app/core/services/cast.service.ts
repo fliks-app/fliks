@@ -74,7 +74,7 @@ export interface CastMediaInfo {
   /** Live-session id of this load; the receiver echoes it in each qoe message. */
   sid?: string;
   /** Owner of the load's session: another sender adopting the media must not call the server for it. */
-  userId?: number;
+  userId?: number | string;
   /** Translated notice texts the receiver shows when it skips. */
   edlLabels?: { cut: string; commercial: string };
   /** False: the receiver never skips commercials. Absent means true. */

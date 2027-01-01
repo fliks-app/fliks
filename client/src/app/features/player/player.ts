@@ -327,9 +327,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly network = inject(NetworkService);
   private readonly dlCache = inject(DownloadCacheService);
   private readonly playbackAccess = inject(PlaybackAccess);
-  private get access() {
-    return this.playbackAccess.current();
-  }
+  /** Taken once: a player ends its session as whoever opened it, whatever the app switched to since. */
+  private readonly access = this.playbackAccess.current();
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
   private readonly sseService = inject(SseService);
   readonly remoteService = inject(RemoteService);
@@ -1031,7 +1030,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** Low-quality `fanartUrl` for the backdrop LQIP layer. */
   readonly fanartThumbUrl = computed(() => this.backdrop(this.nowPlaying().backdropUrl, 'thumb'));
   protected readonly loader = new PlayerLoader({
-    stopSession: (sid) => void this.streamingApi.stopSession(sid).catch(() => {}),
+    stopSession: (sid) => void this.streamingApi.stopSession(sid, this.access).catch(() => {}),
     canReplace: () => this.access.hasFeature('sessionReplaces'),
     discardEngine: (engine, releaseSurface) => this.discardEngine(engine, releaseSurface),
     ended: (kind) => {
@@ -1685,7 +1684,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         return null;
       });
       if (!info) continue; // this candidate failed to negotiate — try the next
-      if (mainSid) await op.wait(this.streamingApi.stopSession(mainSid).catch(() => {}));
+      if (mainSid) await op.wait(this.streamingApi.stopSession(mainSid, this.access).catch(() => {}));
       this.preRollMainFileId = mainFileId;
       this.preRollRest = rest;
       this.preRollCurrent.set(item);
@@ -3625,6 +3624,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** What the shared heartbeat reports for this page, including its final beat after the output is detached. */
   private readonly heartbeatSource: HeartbeatSource = {
+    access: this.access,
     output: () => this.currentOutput(),
     item: () => ({ mediaId: this.mediaId, fileId: this.mediaFileId, episodeId: this.episodeId }),
     reportable: () => {
@@ -4274,7 +4274,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // Release this device's session on exit, DirectPlay included, so its "now watching" row clears at once
     // instead of lingering until the backend idle reap.
     if (!sid) return;
-    const { url, init } = this.streamingApi.stopSessionRequest(sid);
+    const { url, init } = this.streamingApi.stopSessionRequest(sid, this.access);
     fetch(url, init).catch(() => {});
   }
 

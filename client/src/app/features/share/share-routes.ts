@@ -12,16 +12,18 @@ const page = () => import('./share-page').then((m) => m.SharePageComponent);
 
 /** A player or reader address needs an opened share; without one, its page says what to do. */
 const opened = () => inject(ShareSource).holds() || inject(Router).createUrlTree(['/share']);
+/** Playing or reading takes the players over from the account, never looking at the page. */
+const taken = () => inject(PlaybackAccess).use(inject(ShareSource));
 
 /** `/share`: top level, with no account guard but on the member's own entry. */
 export const shareRoute: Routes[number] = {
   path: 'share',
-  canActivate: [serverConfigGuard, () => inject(PlaybackAccess).use(inject(ShareSource)).then(() => true)],
+  canActivate: [serverConfigGuard],
   loadComponent: () => import('./share-shell').then((m) => m.ShareShellComponent),
   children: [
     { path: '', loadComponent: page },
     { path: 'with-me/:shareId', canActivate: [authGuard], loadComponent: page },
-    { path: 'watch/:mediaFileId', canActivate: [opened, offPagePlayerGuard], data: { player: true }, loadComponent: () => loadPlayer().then((m) => m.PlayerComponent) },
-    { path: 'read/:itemId', canActivate: [opened, noTvGuard], loadComponent: () => import('./share-read').then((m) => m.ShareReadComponent) },
+    { path: 'watch/:mediaFileId', canActivate: [opened, offPagePlayerGuard, taken], data: { player: true }, loadComponent: () => loadPlayer().then((m) => m.PlayerComponent) },
+    { path: 'read/:itemId', canActivate: [opened, noTvGuard, taken], loadComponent: () => import('./share-read').then((m) => m.ShareReadComponent) },
   ],
 };

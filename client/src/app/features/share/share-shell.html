@@ -7,6 +7,8 @@
   </main>
 } @else {
   <router-outlet />
-  <app-cast-overlay />
-  <app-audio-player />
+  @if (playing()) {
+    <app-cast-overlay />
+    <app-audio-player />
+  }
 }

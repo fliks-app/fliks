@@ -8,6 +8,7 @@ import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { SeasonLabelPipe } from '../../core/pipes/season-label.pipe';
 import { LocalizeLanguagePipe } from '../../core/pipes/localize-language.pipe';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import type { ShareEdition, ShareEpisode, ShareFile, ShareInfo, ShareTitle, ShareTrack } from '../../core/services/playback/share.models';
 import { formatTime } from '../../core/utils/player.utils';
@@ -26,6 +27,7 @@ export class SharePageComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly audio = inject(AudioPlayerService);
+  private readonly access = inject(PlaybackAccess);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly state = signal<State>('loading');
@@ -145,8 +147,9 @@ export class SharePageComponent {
     });
   }
 
-  protected playTracks(from: ShareTrack | null): void {
+  protected async playTracks(from: ShareTrack | null): Promise<void> {
     const album = this.title()!;
+    if (!(await this.access.use(this.source))) return;
     const tracks = album.tracks ?? [];
     void this.audio.playTracks(
       tracks.map((t) => ({
@@ -166,8 +169,9 @@ export class SharePageComponent {
     );
   }
 
-  protected listen(edition: ShareEdition): void {
+  protected async listen(edition: ShareEdition): Promise<void> {
     const book = this.title()!;
+    if (!(await this.access.use(this.source))) return;
     void this.audio.play(
       { mediaId: book.id, itemId: edition.itemId, title: book.title, artist: book.authors?.join(', '), coverUrl: edition.coverUrl ?? book.posterUrl },
       { startAt: this.resumeAt(book.id, edition.itemId) },

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { MediaService } from '../api/media.service';
-import { StreamingApiService } from '../api/streaming-api.service';
+import { AccountStreamingApi, StreamingApiService } from '../api/streaming-api.service';
 import { ServerConfigService } from '../server-config.service';
 import { StorageScopeService } from '../storage-scope.service';
 import { AudioPlayerService } from './audio-player.service';
@@ -61,7 +61,8 @@ describe('AudioPlayerService', () => {
         provideZonelessChangeDetection(),
         { provide: PlaybackSession, useValue: { offPage, stop: stopVideo, toParty: (c: never, p: string) => partyRouter()?.(c, p) ?? false } },
         { provide: PlayerStateService, useValue: { volume: signal(1) } },
-        {
+        { provide: AccountStreamingApi, useExisting: StreamingApiService },
+      {
           provide: StreamingApiService,
           useValue: {
             getItemPlaybackInfo,

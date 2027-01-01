@@ -406,9 +406,18 @@ export class SseService implements OnDestroy {
     this.retryDelay = FIRST_RETRY_MS;
   }
 
+  private suspended = false;
+
+  suspend(suspended: boolean): void {
+    if (suspended === this.suspended) return;
+    this.suspended = suspended;
+    if (suspended) this.close();
+    else void this.connect();
+  }
+
   async connect() {
     // Signed out, the ticket's 401 would retry until the next sign-in.
-    if (this.eventSource || !this.auth.isAuthenticated()) return;
+    if (this.suspended || this.eventSource || !this.auth.isAuthenticated()) return;
 
     const generation = this.generation;
     const targetId = await this.resolveTargetId();

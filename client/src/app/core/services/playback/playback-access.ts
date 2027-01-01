@@ -17,13 +17,25 @@ export class PlaybackAccess {
     this.stops.push(stop);
   }
 
-  async use(next: PlaybackSource): Promise<void> {
-    if (next === this.current()) return;
-    await this.stopAll();
-    this.source.set(next);
+  private wanted = this.source();
+  private switching: Promise<unknown> = Promise.resolve();
+
+  /** Switches in turn, the last wanted source winning; resolves whether `next` is the one. */
+  use(next: PlaybackSource): Promise<boolean> {
+    this.wanted = next;
+    const done = this.switching.then(async () => {
+      if (this.wanted !== this.current()) {
+        await this.stopAll();
+        this.source.set(this.wanted);
+      }
+      return this.current() === next;
+    });
+    this.switching = done;
+    return done;
   }
 
+  /** A failed stop never blocks the others, nor the switch. */
   async stopAll(): Promise<void> {
-    await Promise.all(this.stops.map((stop) => stop()));
+    await Promise.allSettled(this.stops.map(async (stop) => stop()));
   }
 }

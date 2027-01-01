@@ -29,7 +29,7 @@ interface Opened {
 interface ShareSession extends Opened {
   /** The link token or member share id it was opened with. */
   via: string;
-  /** Names this guest on a Cast session; negative, so no account has it. */
+  /** Names this guest on a Cast session. */
   owner: number;
 }
 
@@ -63,8 +63,9 @@ export class ShareSource implements PlaybackSource {
     return false;
   }
 
-  get castOwner(): number | undefined {
-    return this._session()?.owner;
+  get castOwner(): string | undefined {
+    const s = this._session();
+    return s ? `share:${s.owner}` : undefined;
   }
 
   hasFeature(feature: string): boolean {
@@ -122,7 +123,7 @@ export class ShareSource implements PlaybackSource {
   private async open(via: string, url: string, body: object, context: HttpContext): Promise<void> {
     this.forget();
     const res = await firstValueFrom(this.http.post<Opened>(url, body, { context: context.set(SKIP_ERROR_TOAST, true) }));
-    const session = { ...res, via, owner: -Math.ceil(Math.random() * 1e9) };
+    const session = { ...res, via, owner: Math.ceil(Math.random() * 1e9) };
     this._session.set(session);
     writeJson(() => sessionStorage, SESSION_KEY, session);
   }

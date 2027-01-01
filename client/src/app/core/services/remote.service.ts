@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { isPlayerUrl } from '../utils/app-urls';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { NavigationEnd, Router } from '@angular/router';
 import type { MediaType } from '../enums/media-type.enum';
@@ -501,6 +502,11 @@ export class RemoteService {
       clearInterval(this.tickHandle ?? undefined);
     });
     this.sse.commands.subscribe((cmd) => void this.onCommand(cmd));
+    // Off the event stream, this device stops being listed as a target.
+    effect(() => {
+      const allowed = this.allowed();
+      untracked(() => this.sse.suspend(!allowed));
+    });
 
     this.sse.on('remote.targets_changed').subscribe(() => void this.refreshTargets());
     this.sse.on('remote.screen').subscribe((e) => this.ingestScreen(e as unknown as ScreenEvent));
@@ -653,6 +659,8 @@ export class RemoteService {
       this.markApplied(cmd.cmdId, 'unknown_action');
       return;
     }
+    // A share has the players: nothing of the account reaches them.
+    if (!this.allowed()) return this.markApplied(cmd.cmdId, 'busy');
     if (cmd.action === 'load') {
       void this.applyLoad(cmd);
       return;
@@ -696,7 +704,7 @@ export class RemoteService {
     // Claimed before the video player closes: a view this device shows must not close over the load.
     await this.sessionSync.claim(async () => {
       if (family !== 'video') {
-        if (this.router.url.startsWith('/watch')) await this.router.navigateByUrl('/', { replaceUrl: true });
+        if (isPlayerUrl(this.router.url)) await this.router.navigateByUrl('/', { replaceUrl: true });
         this.releaseSelection();
       }
       await loader(cmd);
@@ -715,7 +723,7 @@ export class RemoteService {
       console.warn('[remote] browse without a media', cmd.cmdId);
       return;
     }
-    if (this.router.url.startsWith('/watch')) return;
+    if (isPlayerUrl(this.router.url)) return;
     this.appliedBrowseKey = browseKey(cmd);
     const base = '/' + kindOf(cmd.mediaType).segment;
     const path = cmd.episodeId ? [base, cmd.mediaId, 'episode', cmd.episodeId] : [base, cmd.mediaId];

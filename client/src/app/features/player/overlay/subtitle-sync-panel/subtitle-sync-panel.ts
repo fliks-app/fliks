@@ -407,7 +407,7 @@ export class SubtitleSyncPanelComponent {
         this.subtitlesApi.getForMedia(this.mediaId()),
       ]);
       this.streams.set(streams);
-      this.externalRefs.set(subs.filter((s) => s.relativePath && s.id !== this.subtitle().subtitleDbId));
+      this.externalRefs.set(subs.filter((s) => s.external && s.id !== this.subtitle().subtitleDbId));
     } catch { /* global interceptor */ }
   }
 
