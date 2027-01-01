@@ -495,6 +495,7 @@ mod tests {
         assert_eq!(at("watched", "watched-set"), Some((7, 4, 0)));
         assert_eq!(at("ratings", "rating-set"), Some((7, 8, 0)));
         assert_eq!(at("watchlist", "watchlist-set"), Some((7, 8, 0)));
+        assert_eq!(at("health", "issues-set"), Some((7, 10, 0)));
         assert_eq!(at("host", "library-ingest"), Some((7, 2, 0)));
         assert_eq!(at("host", "releases-score"), Some((7, 2, 0)));
         assert_eq!(at("host", "library-ingest-from"), Some((7, 5, 0)));
