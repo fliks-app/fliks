@@ -1,14 +1,18 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { PlaybackAccess } from '../playback/playback-access';
 import type { LyricsResponse, LyricsWrite } from './lyrics.models';
 
 @Injectable({ providedIn: 'root' })
 export class LyricsApiService {
   private readonly http = inject(HttpClient);
 
+  private readonly playbackAccess = inject(PlaybackAccess);
+
   get(itemId: number): Promise<LyricsResponse> {
-    return firstValueFrom(this.http.get<LyricsResponse>(`/api/items/${itemId}/lyrics`, { params: { enhanced: true } }));
+    const context = this.playbackAccess.current().context();
+    return firstValueFrom(this.http.get<LyricsResponse>(`/api/items/${itemId}/lyrics`, { params: { enhanced: true }, context }));
   }
 
   put(itemId: number, body: LyricsWrite): Promise<void> {

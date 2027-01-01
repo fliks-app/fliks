@@ -8035,6 +8035,15 @@
     "delete_confirm": "Access will stop.",
     "rule_password": "Links need a password",
     "rule_max_days": "Longest link life (days)",
-    "never_expires": "Never expires"
+    "never_expires": "Never expires",
+    "public": {
+      "share_password_wrong": "Wrong password",
+      "too_many": "Too many tries. Try again later.",
+      "open": "Open",
+      "closed": "This link is closed",
+      "ended": "This share has ended",
+      "stopped": "Playback was stopped",
+      "full": "Too many screens are watching"
+    }
   }
 }

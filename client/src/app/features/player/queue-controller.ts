@@ -80,6 +80,7 @@ export class QueueController {
   }
 
   trackNotificationLike(): void {
+    if (!this.access.allows().library) return;
     const mediaId = this.host.mediaId();
     const episodeId = this.host.episodeId();
     if (!this.device.isAndroidNative() || !this.playerSettings.settings().backgroundAudio) return;

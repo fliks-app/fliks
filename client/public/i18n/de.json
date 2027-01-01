@@ -8035,6 +8035,15 @@
     "delete_confirm": "Der Zugriff endet.",
     "rule_password": "Links brauchen ein Passwort",
     "rule_max_days": "Maximale Link-Dauer (Tage)",
-    "never_expires": "Läuft nie ab"
+    "never_expires": "Läuft nie ab",
+    "public": {
+      "share_password_wrong": "Falsches Passwort",
+      "too_many": "Zu viele Versuche. Bitte später erneut.",
+      "open": "Öffnen",
+      "closed": "Dieser Link ist geschlossen",
+      "ended": "Diese Freigabe ist beendet",
+      "stopped": "Die Wiedergabe wurde beendet",
+      "full": "Zu viele Bildschirme schauen bereits"
+    }
   }
 }

@@ -252,7 +252,7 @@ export class RemoteService {
 
   /** The account's: another one starts from an empty list. */
   readonly targets = linkedSignal<number | null, RemoteTarget[]>({
-    source: () => this.auth.user()?.id ?? null,
+    source: () => (this.allowed() ? (this.auth.user()?.id ?? null) : null),
     computation: () => [],
   });
   private screenEvents = 0;
@@ -782,6 +782,7 @@ export class RemoteService {
 
   /** `replaceReport` takes the listing as the truth over the held report, as after a resume. */
   async refreshTargets(replaceReport = false): Promise<void> {
+    if (!this.allowed()) return;
     const self = this.sse.targetId();
     const account = this.auth.user()?.id;
     const seen = this.screenEvents;

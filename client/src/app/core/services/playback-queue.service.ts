@@ -124,6 +124,12 @@ export class PlaybackQueueService extends PlaybackList {
   /** The context a queue row plays over, to resume after the queue. */
   private readonly _suspended = signal<QueueItem[] | null>(null);
 
+  constructor() {
+    super();
+    // Another source's list must not chain after what plays next.
+    inject(PlaybackAccess).beforeSwitch(() => this.playerClosed());
+  }
+
   /** The account queue; empty while a party drives, offline, and for a viewer without one. */
   private readonly accountQueue = computed<QueueItem[]>(() => {
     if (!this.use(PlaybackAccess).allows().queue || this.use(PartyService).drives() || !this.use(NetworkService).isOnline()) return [];

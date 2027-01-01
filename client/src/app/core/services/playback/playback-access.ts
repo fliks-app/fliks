@@ -19,7 +19,11 @@ export class PlaybackAccess {
 
   async use(next: PlaybackSource): Promise<void> {
     if (next === this.current()) return;
-    await Promise.all(this.stops.map((stop) => stop()));
+    await this.stopAll();
     this.source.set(next);
+  }
+
+  async stopAll(): Promise<void> {
+    await Promise.all(this.stops.map((stop) => stop()));
   }
 }

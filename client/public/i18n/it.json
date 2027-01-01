@@ -8035,6 +8035,15 @@
     "delete_confirm": "L'accesso verrà interrotto.",
     "rule_password": "I link richiedono una password",
     "rule_max_days": "Durata massima di un link (giorni)",
-    "never_expires": "Senza scadenza"
+    "never_expires": "Senza scadenza",
+    "public": {
+      "share_password_wrong": "Password errata",
+      "too_many": "Troppi tentativi. Riprova più tardi.",
+      "open": "Apri",
+      "closed": "Questo link è chiuso",
+      "ended": "Questa condivisione è terminata",
+      "stopped": "La riproduzione è stata interrotta",
+      "full": "Troppi schermi stanno guardando"
+    }
   }
 }

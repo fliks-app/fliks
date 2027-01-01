@@ -1,3 +1,4 @@
+import { isPlayerUrl } from '../utils/app-urls';
 import { Injectable, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
@@ -18,8 +19,8 @@ export class NavigationHistoryService {
         if (this.router.getCurrentNavigation()?.extras.skipLocationChange) return;
         // The first page after a load keeps the stored origin only when it is the player itself.
         if (this._currentUrl === null) {
-          if (!e.urlAfterRedirects.startsWith('/watch')) this._originUrl = null;
-        } else if (!this._currentUrl.startsWith('/watch')) {
+          if (!isPlayerUrl(e.urlAfterRedirects)) this._originUrl = null;
+        } else if (!isPlayerUrl(this._currentUrl)) {
           this._originUrl = this._currentUrl;
         }
         this._currentUrl = e.urlAfterRedirects;

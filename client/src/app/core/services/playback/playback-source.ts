@@ -1,6 +1,8 @@
-import type { HttpContext } from '@angular/common/http';
+import type { HttpContext, HttpEvent, HttpHandlerFn, HttpRequest } from '@angular/common/http';
 import { HttpContextToken } from '@angular/common/http';
 import type { Signal } from '@angular/core';
+import type { Observable } from 'rxjs';
+import type { MediaType } from '../../enums/media-type.enum';
 import type { CacheRead } from '../../interceptors/cache.interceptor';
 import type { SubtitleRowLike } from '../../utils/subtitle-tracks';
 import type { Media } from '../api/media.service';
@@ -35,6 +37,8 @@ export interface PlaybackAllows {
   queue: boolean;
   /** Bookmarks, highlights and notes. */
   marks: boolean;
+  /** The viewer's library around what plays: likes, playlists, reports, parties, karaoke, edits, detail pages. */
+  library: boolean;
 }
 
 export type PositionWrite = Parameters<StreamingApiService['updatePlaybackState']>[1];
@@ -53,8 +57,12 @@ export interface PlaybackSource {
   /** Names the sender of a Cast session, so another one only remote-controls it. */
   readonly castOwner: number | undefined;
   hasFeature(feature: string): boolean;
+  /** The page of a title, where its player exits to. */
+  detailUrl(mediaId: number, kind: MediaType, episodeId?: number): string;
   /** What an `HttpClient` request of this source carries. */
   context(): HttpContext;
+  /** Sends its requests its own way; without it they are the account's. */
+  intercept?(req: HttpRequest<unknown>, next: HttpHandlerFn): Observable<HttpEvent<unknown>>;
 
   /** Keeps what this player stores on the device apart from another one's. */
   storageSuffix(): string;

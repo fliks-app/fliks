@@ -1,3 +1,4 @@
+import { isPlayerUrl } from '../utils/app-urls';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Navigation, Router } from '@angular/router';
 import { AuthService } from './auth.service';
@@ -93,5 +94,5 @@ export class BackgroundService {
 }
 
 function isPlayer(url: string): boolean {
-  return url.startsWith('/watch');
+  return isPlayerUrl(url);
 }

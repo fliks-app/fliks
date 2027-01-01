@@ -8035,6 +8035,15 @@
     "delete_confirm": "El acceso se cortará.",
     "rule_password": "Los enlaces necesitan contraseña",
     "rule_max_days": "Duración máxima de un enlace (días)",
-    "never_expires": "No caduca"
+    "never_expires": "No caduca",
+    "public": {
+      "share_password_wrong": "Contraseña incorrecta",
+      "too_many": "Demasiados intentos. Prueba más tarde.",
+      "open": "Abrir",
+      "closed": "Este enlace está cerrado",
+      "ended": "Este uso compartido ha terminado",
+      "stopped": "Se ha detenido la reproducción",
+      "full": "Demasiadas pantallas viendo"
+    }
   }
 }
