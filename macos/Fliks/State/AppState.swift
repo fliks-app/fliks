@@ -132,9 +132,9 @@ final class AppState: ObservableObject {
         healthCheckTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             guard let self else { return }
             Task {
-                let pgOk = await self.postgresManager.isReady()
-                if !pgOk && self.serverState == .running {
-                    self.logger.warning("PostgreSQL health check failed — restarting")
+                let pgStopped = await self.postgresManager.hasStopped()
+                if pgStopped && self.serverState == .running {
+                    self.logger.warning("PostgreSQL has stopped, restarting")
                     await self.restart()
                 }
             }
