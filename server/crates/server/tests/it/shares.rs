@@ -563,6 +563,59 @@ async fn content_shows_only_what_is_covered(pool: PgPool) {
     }
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_share_reads_the_lyrics_of_its_tracks_only(pool: PgPool) {
+    let c = ctx(pool).await;
+    run(
+        &c,
+        r#"INSERT INTO lyrics ("itemId", kind, lang, sync, source, "sourceRef", doc)
+           SELECT i, 'main', 'und', 'none', 'provider:musicbrainz', 'ref-' || i, '{"agents":[],"lines":[]}'::jsonb
+           FROM unnest(ARRAY[122, 123]) i"#,
+    )
+    .await;
+    // Track 123, and a movie: covered, but no track.
+    let id = new_share(&c, Some("l"), &[(12, None, Some(123)), whole(10)]).await;
+    let token = link_token(&c, id, None).await;
+    let get = async |item: i32, bearer: &str| {
+        let uri = format!("/api/items/{item}/lyrics");
+        let call = Call {
+            uri: &uri,
+            bearer: Some(bearer),
+            ..Default::default()
+        };
+        send(&c.app, call).await
+    };
+    let account = session::token(&c.st, OWNER, "owner").await;
+    let (_, own) = get(123, &account).await;
+    assert_eq!(own["structuredLyrics"][0]["sourceLabel"], "MusicBrainz");
+    assert_eq!(own["structuredLyrics"][0]["sourceRef"], "ref-123");
+    let (status, body) = get(123, &token).await;
+    assert_eq!(status, 200, "{body}");
+    let entry = &body["structuredLyrics"][0];
+    assert_eq!(entry["source"], "provider");
+    assert!(entry.get("sourceLabel").is_none() && entry.get("sourceRef").is_none());
+    for item in [122, 101, 999] {
+        assert_eq!(get(item, &token).await.0, 404, "item {item}");
+    }
+    for (method, uri) in [
+        ("PUT", "/api/items/123/lyrics"),
+        ("POST", "/api/items/123/lyrics/fetch"),
+        ("PATCH", "/api/lyrics/1"),
+        ("DELETE", "/api/lyrics/1"),
+    ] {
+        let call = Call {
+            method,
+            uri,
+            bearer: Some(&token),
+            body: json!({}),
+            ..Default::default()
+        };
+        assert_eq!(send(&c.app, call).await.0, 401, "{method} {uri}");
+    }
+    run(&c, "DELETE FROM shares").await;
+    assert_eq!(get(123, &token).await.0, 401);
+}
+
 /// Correction 9: a share token decides alone, and only a file-bound one is read from the URL.
 #[sqlx::test(migrations = false)]
 async fn a_share_token_never_falls_back_to_the_account(pool: PgPool) {
@@ -668,6 +721,10 @@ const SHARE: &[&str] = &[
     "get /api/stream/{mediaFileId}/keyframes",
     "get /api/stream/{mediaFileId}/timeline",
     "delete /api/stream/sessions/{sessionId}",
+    "get /api/books/{itemId}/pub/{path}",
+    "get /api/comics/{itemId}/pages",
+    "get /api/comics/{itemId}/pages/{index}",
+    "get /api/items/{itemId}/lyrics",
 ];
 
 /// The status an upgrade request of `uri` gets.
