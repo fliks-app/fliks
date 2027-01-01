@@ -246,9 +246,10 @@ camera, or calendar.
 
 ## Cookies / advertising trackers
 
-None of our own. The app sets no third-party cookies, except those of the
-YouTube player while you watch a trailer. Fliks itself has no advertising
-pixels, no behavioural trackers and no ads.
+No advertising or tracking cookies. In the web app, your own server sets a
+sign-in cookie, and the YouTube player may set its own while you watch a
+trailer. Fliks itself has no advertising pixels, no behavioural trackers
+and no ads.
 
 ## Your rights
 
