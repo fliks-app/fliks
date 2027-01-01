@@ -18,7 +18,7 @@ const share = (id: number, o: Partial<Share> = {}) =>
     lastOpenedAt: null, state: 'active', ...o,
   }) as unknown as Share;
 
-async function setup(list: () => Promise<unknown>, links = { canCopy: false, hasSheet: () => false }) {
+async function setup(list: () => Promise<unknown>, links = { canCopy: false, hasSheet: () => false }, admin = true) {
   const api = { list: vi.fn(list), renewLink: vi.fn().mockResolvedValue(share(1, { url: 'https://x/new' })) };
   const dialog = { changed: signal(0), open: vi.fn() };
   TestBed.resetTestingModule();
@@ -29,7 +29,7 @@ async function setup(list: () => Promise<unknown>, links = { canCopy: false, has
       { provide: ActivatedRoute, useValue: { data: of({ all: true }) } },
       { provide: SharesApiService, useValue: api },
       { provide: SettingsApiService, useValue: {} },
-      { provide: AuthService, useValue: { hasPermission: () => true } },
+      { provide: AuthService, useValue: { hasPermission: (p: string) => admin || p !== 'manage:all' } },
       { provide: ShareService, useValue: dialog },
       { provide: ConfirmationService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       { provide: LinkShareService, useValue: links },
@@ -48,6 +48,12 @@ describe('SharesPageComponent', () => {
     expect(el.querySelector('form')).toBeNull();
     expect(el.textContent).not.toContain('share.none');
     expect(el.textContent).toContain('share.load_failed');
+  });
+
+  it('offers the link rules to admins only', async () => {
+    const list = async () => ({ items: [], options });
+    expect((await setup(list)).el.querySelector('form')).not.toBeNull();
+    expect((await setup(list, undefined, false)).el.querySelector('form')).toBeNull();
   });
 
   it('keeps Copy beside Share', async () => {

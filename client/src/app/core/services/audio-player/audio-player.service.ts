@@ -1266,8 +1266,11 @@ export class AudioPlayerService implements LocalPlayer<MusicHandoff> {
     extra: { rejectCopy?: boolean } = {},
   ): Promise<PlaybackInfoResponse> {
     const info = await this.streaming.getItemPlaybackInfo(itemId, { ...this.deviceProfile.getProfile(), ...extra }, opts);
-    // No fallback to the cookie: it names the account, which a share's session refuses.
-    if (this.access.sendsToken && !(await this.access.ensureStreamToken(info.mediaFileId))) throw new Error('stream token unavailable');
+    if (this.access.sendsToken) {
+      await this.access.ensureStreamToken(info.mediaFileId);
+      // No fallback to the cookie: it names the account, which a share's session refuses.
+      if (!this.access.tokenFor(info.mediaFileId)) throw new Error('stream token unavailable');
+    }
     return info;
   }
 

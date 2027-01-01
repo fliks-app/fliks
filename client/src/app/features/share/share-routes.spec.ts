@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Component, runInInjectionContext, Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree, provideRouter, type CanActivateFn } from '@angular/router';
+import { Router, RouterOutlet, UrlTree, provideRouter, type CanActivateFn } from '@angular/router';
 import { AccountSource } from '../../core/services/playback/account-source';
 import { OffPagePlayer } from '../../core/services/playback/off-page-player';
 import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import { TvService } from '../../core/services/tv.service';
-import { shareRoute } from './share-routes';
-import { ShareTakeover } from './share-takeover';
+import { besideShare, shareRoute } from './share-routes';
 
 @Component({ template: '' })
 class Page {}
+@Component({ imports: [RouterOutlet], template: '<router-outlet />' })
+class RouterOutletHost {}
 
 function setup({ holds = false, tv = false } = {}) {
   const use = vi.fn(async () => true);
@@ -53,12 +54,25 @@ describe('share routes', () => {
     expect(use).toHaveBeenCalledWith(source);
   });
 
-  it('hands the players back once a navigation settles outside the share', async () => {
-    const { use, account, router } = setup();
-    TestBed.inject(ShareTakeover);
-    await router.navigateByUrl('/share');
-    expect(use).not.toHaveBeenCalled();
-    await router.navigateByUrl('/films');
+  it('gives the players back before a page outside the share is built', async () => {
+    const built: number[] = [];
+    const { use, account } = setup();
+    @Component({ template: '' })
+    class Films {
+      constructor() {
+        built.push(use.mock.calls.length);
+      }
+    }
+    const router = TestBed.inject(Router);
+    router.resetConfig(besideShare([{ path: 'films', component: Films }, { path: 'old', redirectTo: 'films' }]));
+    const root = TestBed.createComponent(RouterOutletHost);
+    await router.navigateByUrl('/old');
+    root.detectChanges();
     expect(use).toHaveBeenCalledWith(account);
+    expect(built).toEqual([1]);
+  });
+
+  it('leaves the share entry as it is', () => {
+    expect(besideShare([shareRoute])[0]).toBe(shareRoute);
   });
 });

@@ -294,13 +294,15 @@ export class App implements OnInit, OnDestroy {
       window.dispatchEvent(new CustomEvent('app:playerBack'));
       return;
     }
+    const home = homeOf(this.router.url);
+    // A visitor's home is the share itself: what came before it is not the app's.
+    const visitorHome = home !== '/' && this.router.url.split('#')[0] === home && !this.auth.isAuthenticated();
     // Capacitor's `canGoBack` never grows for pushState SPAs, and `history.back()` is unreliable on Android's WebView; NavbarService navigates explicitly.
-    if (this.navbar.canGoBack()) {
+    if (!visitorHome && this.navbar.canGoBack()) {
       this.navbar.goBack();
       return;
     }
     // A top-level page other than home steps back to home before leaving the app; an entry screen leaves at once (home bounces back to it).
-    const home = homeOf(this.router.url);
     if (this.router.url.split(/[?#]/)[0] !== home && !isRootEntryRoute(this.router.routerState.snapshot.root)) {
       void this.router.navigateByUrl(home, { state: { rootEntry: true } });
       return;

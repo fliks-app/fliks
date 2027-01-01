@@ -21,7 +21,6 @@ import { ShareRequest, ShareService, ShareTabs } from '../../../core/services/sh
 import { ToastService } from '../../../core/services/toast.service';
 import { TvRowDirective } from '../../directives/tv-row.directive';
 import { TvSelectDirective } from '../../directives/tv-select.directive';
-import { EmptyStateComponent } from '../empty-state/empty-state';
 import { ModalComponent } from '../modal';
 import { ModalFooterComponent } from '../modal-footer';
 import { ModalHeaderComponent } from '../modal-header';
@@ -41,7 +40,6 @@ const MAX_VIEWERS = 20;
 @Component({
   selector: 'app-share-modal',
   imports: [
-    EmptyStateComponent,
     ModalComponent,
     ModalHeaderComponent,
     ModalFooterComponent,

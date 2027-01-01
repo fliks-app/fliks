@@ -7,6 +7,7 @@ import { credentialsInterceptor } from '../../interceptors/credentials.intercept
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { StorageScopeService } from '../storage-scope.service';
+import { PlaybackAccess } from './playback-access';
 import { ShareSource } from './share-source';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -16,12 +17,15 @@ describe('ShareSource', () => {
   let ctrl: HttpTestingController;
   let scope: string;
   let server: string;
+  const access = { current: vi.fn((): unknown => null), stopAll: vi.fn(async () => {}) };
 
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
     scope = '::0';
     server = '';
+    access.current.mockReturnValue(null);
+    access.stopAll.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([credentialsInterceptor])),
@@ -29,6 +33,7 @@ describe('ShareSource', () => {
         { provide: AuthService, useValue: {} },
         { provide: ServerConfigService, useValue: { serverUrl: () => server, isNative: false, resolveUrl: (p: string) => p } },
         { provide: StorageScopeService, useValue: { scope: () => scope } },
+        { provide: PlaybackAccess, useValue: access },
       ],
     });
     source = TestBed.inject(ShareSource);

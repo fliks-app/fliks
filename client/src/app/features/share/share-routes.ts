@@ -3,11 +3,12 @@ import { Router, type CanActivateFn, type GuardResult, type Routes } from '@angu
 import { firstValueFrom, isObservable } from 'rxjs';
 import { authGuard } from '../../core/guards/auth.guard';
 import { serverConfigGuard } from '../../core/guards/server-config.guard';
+import { AccountSource } from '../../core/services/playback/account-source';
 import { offPagePlayerGuard } from '../../core/services/playback/off-page-player';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import { TvService } from '../../core/services/tv.service';
 import { loadPlayer } from '../player/load-player';
-import { ShareTakeover } from './share-takeover';
 
 const page = () => import('./share-page').then((m) => m.SharePageComponent);
 
@@ -29,7 +30,7 @@ const toShare = () => inject(Router).createUrlTree(['/share']);
 const opened: CanActivateFn = () => inject(ShareSource).holds() || toShare();
 const notTv: CanActivateFn = () => !inject(TvService).isTv() || toShare();
 /** Playing or reading takes the players over from the account, never looking at the page. */
-const taken: CanActivateFn = () => inject(ShareTakeover).take();
+const taken: CanActivateFn = () => inject(PlaybackAccess).use(inject(ShareSource));
 
 /** Opens a member's share before its address is recorded, so Back never returns to it. */
 const openMember: CanActivateFn = async (route) => {
@@ -56,3 +57,10 @@ export const shareRoute: Routes[number] = {
     { path: 'read/:itemId', canActivate: [inTurn(opened, notTv, taken)], loadComponent: () => import('./share-read').then((m) => m.ShareReadComponent) },
   ],
 };
+
+/** Outside the share the players are the account's again, before anything is built on them. */
+const handBack: CanActivateFn = () => inject(PlaybackAccess).use(inject(AccountSource)).then(() => true);
+
+/** Every other entry of the table hands them back; a redirect takes no guard. */
+export const besideShare = (routes: Routes): Routes =>
+  routes.map((r) => (r === shareRoute || r.redirectTo !== undefined ? r : { ...r, canActivate: [handBack, ...(r.canActivate ?? [])] }));

@@ -2,6 +2,7 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
+import { AccountSource } from '../playback/account-source';
 import { MediaService } from '../api/media.service';
 import { AccountStreamingApi, StreamingApiService } from '../api/streaming-api.service';
 import { ServerConfigService } from '../server-config.service';
@@ -273,5 +274,18 @@ describe('AudioPlayerService', () => {
       if (calls === 1) await audio.seek(20);
       expect(audio.position()).toBe(15);
     }
+  });
+
+  it.each([
+    ['plays on the token it still holds', 'held', 30],
+    ['fails the track with no usable token', null, 0],
+  ])('%s when none can be minted', async (_name, held, duration) => {
+    const account = TestBed.inject(AccountSource);
+    Object.defineProperty(account, 'sendsToken', { value: true });
+    vi.spyOn(account, 'ensureStreamToken').mockResolvedValue(null);
+    vi.spyOn(account, 'tokenFor').mockReturnValue(held);
+    const audio = TestBed.inject(AudioPlayerService);
+    await audio.play(req);
+    expect(audio.duration()).toBe(duration);
   });
 });

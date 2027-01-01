@@ -92,9 +92,11 @@
 
       @if (tab() === 'link') {
         @if (rulesFailed()) {
-          <app-empty-state icon="share-2" [title]="'share.load_failed' | translate">
+          <div role="alert" class="flex items-center gap-2 text-sm text-error">
+            <svg [lucideIcon]="icons.CircleAlert" class="h-4 w-4 shrink-0"></svg>
+            <span class="flex-1">{{ 'share.load_failed' | translate }}</span>
             <button type="button" class="btn btn-sm" (click)="loadRules()">{{ 'common.retry' | translate }}</button>
-          </app-empty-state>
+          </div>
         }
         <fieldset class="fieldset p-0">
           <legend class="fieldset-legend">{{ 'share.password' | translate }}</legend>

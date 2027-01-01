@@ -1,6 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse, type HttpEvent, type HttpHandlerFn, type HttpRequest } from '@angular/common/http';
 import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { type Observable, catchError, firstValueFrom, throwError } from 'rxjs';
+import { PlaybackAccess } from './playback-access';
 import type { MediaType } from '../../enums/media-type.enum';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { audiobookFinished, resumeAt, videoFinished } from '../../utils/player.utils';
@@ -149,6 +150,9 @@ export class ShareSource implements PlaybackSource {
   }
 
   private async open(via: string, url: string, body: object, context: HttpContext): Promise<void> {
+    // Another share takes the place of one that may still be playing.
+    const access = this.injector.get(PlaybackAccess);
+    if (access.current() === this && via !== this.via) await access.stopAll();
     this.forget();
     const res = await firstValueFrom(this.http.post<Opened>(url, body, { context: context.set(SKIP_ERROR_TOAST, true) }));
     this.store({ ...res, via, owner: Math.ceil(Math.random() * 1e9), scope: this.scope });
@@ -205,7 +209,8 @@ export class ShareSource implements PlaybackSource {
   // ── Credentials ──
 
   tokenFor(mediaFileId: number): string | null {
-    return this.streamTokens.get(mediaFileId)?.token ?? null;
+    const held = this.streamTokens.get(mediaFileId);
+    return held && held.expiresAt > Date.now() ? held.token : null;
   }
 
   async ensureStreamToken(mediaFileId: number): Promise<string | null> {

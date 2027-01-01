@@ -11,11 +11,11 @@ import { LocalizeLanguagePipe } from '../../core/pipes/localize-language.pipe';
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { AuthService } from '../../core/services/auth.service';
 import { TvService } from '../../core/services/tv.service';
+import { PlaybackAccess } from '../../core/services/playback/playback-access';
 import { ShareSource } from '../../core/services/playback/share-source';
 import type { ShareEdition, ShareEpisode, ShareFile, ShareInfo, ShareTitle, ShareTrack } from '../../core/services/playback/share.models';
 import { formatTime } from '../../core/utils/player.utils';
 import { TvRowDirective } from '../../shared/directives/tv-row.directive';
-import { ShareTakeover } from './share-takeover';
 
 type State = 'loading' | 'password' | 'closed' | 'ended' | 'failed' | 'ready';
 
@@ -27,10 +27,10 @@ type State = 'loading' | 'password' | 'closed' | 'ended' | 'failed' | 'ready';
 })
 export class SharePageComponent {
   private readonly source = inject(ShareSource);
+  private readonly access = inject(PlaybackAccess);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly audio = inject(AudioPlayerService);
-  private readonly takeover = inject(ShareTakeover);
   protected readonly signedIn = computed(() => !!this.auth.user());
   private readonly auth = inject(AuthService);
   protected readonly isTv = inject(TvService).isTv;
@@ -170,7 +170,7 @@ export class SharePageComponent {
 
   protected async playTracks(from: ShareTrack | null): Promise<void> {
     const album = this.title()!;
-    if (!(await this.takeover.take())) return;
+    if (!(await this.access.use(this.source))) return;
     const tracks = album.tracks ?? [];
     void this.audio.playTracks(
       tracks.map((t) => ({
@@ -192,7 +192,7 @@ export class SharePageComponent {
 
   protected async listen(edition: ShareEdition): Promise<void> {
     const book = this.title()!;
-    if (!(await this.takeover.take())) return;
+    if (!(await this.access.use(this.source))) return;
     void this.audio.play({ mediaId: book.id, itemId: edition.itemId, title: book.title, artist: book.authors?.join(', '), coverUrl: edition.coverUrl ?? book.posterUrl });
   }
 
