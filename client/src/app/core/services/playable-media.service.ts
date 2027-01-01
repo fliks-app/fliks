@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Media, MediaService } from './api/media.service';
 import { ContinueWatchingItem, StreamingApiService } from './api/streaming-api.service';
 import { PlaybackQueueService, QueueItem } from './playback-queue.service';
-import { resolvePlayableFile } from '../../shared/utils/media-play.util';
+import { resolvePlayableFile, type MediaFile } from '../../shared/utils/media-play.util';
 import { PlaybackSession } from './playback/playback-session';
 import type { LaunchTracks } from './track-manager.service';
 
@@ -83,7 +83,7 @@ export class PlayableMediaService {
     // Scan forward from the requested start for the first item with an available
     // file, skipping any that aren't playable (e.g. not downloaded yet).
     let index = Math.max(0, startIndex);
-    let file: ReturnType<typeof resolvePlayableFile> = null;
+    let file: MediaFile | null = null;
     for (; index < items.length; index++) {
       const media = await this.mediaService.getOne(items[index].mediaId).catch(() => null);
       file = media ? resolvePlayableFile(media, items[index].episodeId) : null;

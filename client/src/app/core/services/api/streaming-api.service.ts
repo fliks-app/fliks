@@ -3,6 +3,7 @@ import { HttpClient, HttpContext, type HttpErrorResponse } from '@angular/common
 import { firstValueFrom } from 'rxjs';
 import type { StemMode } from '../audio-player/stem-mix';
 import { AuthService } from '../auth.service';
+import { PlaybackAccess } from '../playback/playback-access';
 import { ServerConfigService } from '../server-config.service';
 import { CastService } from '../cast.service';
 import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
@@ -302,6 +303,7 @@ export const WARM_TTL_MS = 5000;
 export class StreamingApiService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly access = inject(PlaybackAccess);
   private readonly serverConfig = inject(ServerConfigService);
   private readonly castService = inject(CastService);
   private readonly deviceProfileService = inject(BrowserDeviceProfileService);
@@ -313,15 +315,10 @@ export class StreamingApiService {
     return id ? { [SSE_CONNECTION_HEADER]: id } : undefined;
   }
 
-  /** Token embedded in every streaming URL: the long-lived stream token when present (engines bake the URL at `load()`), else the access token. */
-  private get playbackToken(): string | null {
-    return this.auth.playbackToken;
-  }
-
   /** The file-bound token of the `/api/stream/<id>/...` path a URL points at (the server refuses another file's). */
   private tokenFor(path: string): string | null {
     const id = /\/api\/stream\/(\d+)(?:[/?]|$)/.exec(path)?.[1];
-    return id ? this.auth.playbackTokenFor(+id) : this.playbackToken;
+    return id ? this.access.tokenFor(+id) : this.access.token;
   }
 
   /** URL-encoded `key=value&...` in insertion order, skipping undefined and empty
@@ -367,14 +364,8 @@ export class StreamingApiService {
     const base = this.serverConfig.isNative
       ? this.serverConfig.resolveUrl(`/api/stream/${mediaFileId}/master.m3u8`)
       : `/api/stream/${mediaFileId}/master.m3u8`;
-    const query = this.hlsQuery({
-      token: token ?? this.tokenFor(base),
-      sid: sessionId,
-      startQuality,
-      startAt,
-      device: true,
-    });
-    return query ? `${base}?${query}` : base;
+    const query = this.hlsQuery({ sid: sessionId, startQuality, startAt, device: true });
+    return this.access.credentialUrl(base, query, token ?? this.tokenFor(base));
   }
 
   /** The one URL builder for local (non-Cast) playback: rebuilds the query
@@ -389,14 +380,13 @@ export class StreamingApiService {
       return this.withTokenAndSid(base, opts.sid, opts.token);
     }
     const query = this.hlsQuery({
-      token: opts.token ?? this.tokenFor(path),
       sid: opts.sid,
       remux,
       startQuality: opts.startQuality,
       startAt: opts.startAt,
       device: true,
     });
-    return `${base}?${query}`;
+    return this.access.credentialUrl(base, query, opts.token ?? this.tokenFor(path));
   }
 
   /** Path + whether the backend's `playUrl` carries `remux=1`, without its
@@ -441,8 +431,7 @@ export class StreamingApiService {
     const base = this.serverConfig.isNative
       ? this.serverConfig.resolveUrl(`/api/stream/${mediaFileId}`)
       : `/api/stream/${mediaFileId}`;
-    const query = this.buildQuery({ download: true, token: this.tokenFor(base) ?? undefined });
-    return `${base}?${query}`;
+    return this.access.credentialUrl(base, this.buildQuery({ download: true }), this.tokenFor(base));
   }
 
   /** URL for an "original"-quality download: DirectStream goes through
@@ -461,8 +450,7 @@ export class StreamingApiService {
   /** Token+sid query shared by `buildPlayUrl`'s DirectPlay branch and the
    *  sidecar/thumbnail URL builders below. */
   private withTokenAndSid(base: string, sessionId?: string, token?: string): string {
-    const query = this.hlsQuery({ token: token ?? this.tokenFor(base), sid: sessionId });
-    return query ? `${base}?${query}` : base;
+    return this.access.credentialUrl(base, this.hlsQuery({ sid: sessionId }), token ?? this.tokenFor(base));
   }
 
   /** Absolute-when-native, token-carrying URL for a `/api/stream` path. */
@@ -555,7 +543,7 @@ export class StreamingApiService {
     const context = new HttpContext().set(SKIP_ERROR_TOAST, !!opts?.skipErrorToast);
     if (opts?.timeoutMs) context.set(API_TIMEOUT_MS, opts.timeoutMs);
     const query = this.buildQuery({
-      token: this.playbackToken ?? undefined,
+      token: this.access.token ?? undefined,
       burnInSubtitleId: burnInSubtitleId || undefined,
       audioStreamIndex: audioStreamIndex ?? undefined,
       startQuality: startQuality || undefined,
@@ -583,7 +571,7 @@ export class StreamingApiService {
     opts: { startAt?: number; version?: number; pitchSemitones?: number } = {},
   ): Promise<PlaybackInfoResponse> {
     const query = this.buildQuery({
-      token: this.playbackToken ?? undefined,
+      token: this.access.token ?? undefined,
       startAt: opts.startAt ?? undefined,
       version: opts.version ?? undefined,
       pitchSemitones: opts.pitchSemitones || undefined,
@@ -650,17 +638,12 @@ export class StreamingApiService {
     );
   }
 
-  /** `fetch` url and init for an authenticated request: bearer on standalone bundles, the cookie on web. `keepalive` lets it outlive a page unload. */
+  /** `fetch` url and init for an authenticated request. `keepalive` lets it outlive a page unload. */
   private authedRequest(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', keepalive = true): { url: string; init: RequestInit } {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (!this.serverConfig.isNative) {
-      return { url: path, init: { headers, credentials: 'include', keepalive, method } };
-    }
-    const token = this.auth.accessToken;
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const auth = this.access.requestAuth();
     return {
-      url: this.serverConfig.resolveUrl(path),
-      init: { headers, keepalive, method },
+      url: this.serverConfig.isNative ? this.serverConfig.resolveUrl(path) : path,
+      init: { ...auth, headers: { 'Content-Type': 'application/json', ...auth.headers }, keepalive, method },
     };
   }
 

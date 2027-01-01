@@ -22,6 +22,7 @@ import { deviceLabelText } from '../../utils/format-device-label';
 import { isMediaKind, playsInAudioPlayer, videoKindOf } from '../../media-kinds';
 import { sameTarget } from '../remote-target-id';
 import { launchPickFor, type LaunchTracks } from '../track-manager.service';
+import { PlaybackAccess } from './playback-access';
 import { launchTracksToWire, RemoteService, snapshotFromWire, snapshotToWire } from '../remote.service';
 import { ToastService } from '../toast.service';
 import type { LocalOutput, MusicSnapshot, PlaybackOutput, PlaybackSnapshot, VideoHandoff } from './playback-output';
@@ -324,6 +325,7 @@ export class PlaybackSession {
   /** Whether the playing item can be loaded on `deviceId`; only a remote target can refuse it. */
   canMoveTo(kind: OutputKind, deviceId?: string): boolean {
     if (kind !== 'remote' || !deviceId) return true;
+    if (!this.injector.get(PlaybackAccess).allows().remote) return false;
     if (this.transfersTo(deviceId)) return true;
     if (this.isLocal() && !this.local() && this.audio().holds()) return false;
     const fileId = this.output()?.snapshot()?.item.fileId;
