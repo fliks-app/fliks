@@ -160,9 +160,9 @@ internal sealed class AppState
     {
         _healthTimer = new System.Threading.Timer(async _ =>
         {
-            if (State.Phase != ServerPhase.Running) return;
-            if (!await _postgres.IsReadyAsync() && State.Phase == ServerPhase.Running)
-                await RestartAsync();
+            if (State.Phase != ServerPhase.Running || !_postgres.HasStopped()) return;
+            Log.Info("postgres has stopped, restarting");
+            await RestartAsync();
         }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
     }
 }

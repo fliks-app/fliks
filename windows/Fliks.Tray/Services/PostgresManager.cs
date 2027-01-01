@@ -339,13 +339,32 @@ internal sealed class PostgresManager(ushort port = 5433)
         return r.Succeeded && r.Stdout.Trim() == "1";
     }
 
+    /// <summary>Whether the postmaster is gone. A connection probe can't tell that from a busy disk,
+    /// which delays every answer for seconds.</summary>
+    public bool HasStopped()
+    {
+        try
+        {
+            if (ReadPostmasterPid() is not { } pid) return true;
+            using var process = Process.GetProcessById(pid);
+            // Windows reuses pids quickly.
+            return !process.ProcessName.Equals("postgres", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private int? ReadPostmasterPid()
+    {
+        var pidFile = Path.Combine(_dataDir, "postmaster.pid");
+        return File.Exists(pidFile) && int.TryParse(File.ReadLines(pidFile).FirstOrDefault(), out var pid) ? pid : null;
+    }
+
     /// <summary>Fast shutdown sent straight to the postmaster's signal pipe, as pg_ctl does:
     /// Windows refuses to start pg_ctl.exe once the session is logging off.</summary>
     public async Task StopAsync()
     {
-        var pidFile = Path.Combine(_dataDir, "postmaster.pid");
-        if (!File.Exists(pidFile) ||
-            !int.TryParse(File.ReadLines(pidFile).FirstOrDefault(), out var pid)) return;
+        if (ReadPostmasterPid() is not { } pid) return;
 
         try
         {

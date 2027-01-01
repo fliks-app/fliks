@@ -178,6 +178,12 @@ actor PostgresManager {
         }
     }
 
+    /// Whether the postmaster is gone. A connection probe can't tell that from a busy disk, which delays
+    /// every answer for seconds; `pg_ctl status` exits 3 only when the process no longer exists.
+    func hasStopped() async -> Bool {
+        await postmasterStatus() == 3
+    }
+
     /// Check if PostgreSQL is currently accepting connections.
     func isReady() async -> Bool {
         guard let result = try? await ProcessRunner.run(
@@ -215,13 +221,18 @@ actor PostgresManager {
     }
 
     private func isPostmasterRunning() async -> Bool {
+        await postmasterStatus() == 0
+    }
+
+    /// Exit code of `pg_ctl status`, nil when it could not run.
+    private func postmasterStatus() async -> Int32? {
         let result = try? await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: ["-D", dataDir.path, "status"],
             environment: pgEnv,
             timeout: 10
         )
-        return result?.succeeded ?? false
+        return result?.exitCode
     }
 
     private func reload() async throws {
