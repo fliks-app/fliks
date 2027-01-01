@@ -85,6 +85,7 @@ pub(crate) struct Info {
     user_picker: bool,
     origin: String,
     passkeys: bool,
+    password_reset: bool,
 }
 
 #[utoipa::path(get, path = "/api/auth/oidc", responses((status = 200)))]
@@ -120,6 +121,7 @@ pub(crate) async fn info(State(st): State<AppState>) -> Result<Json<Info>, AppEr
         user_picker,
         origin,
         passkeys: crate::auth::passkeys::available(&st).await?,
+        password_reset: crate::auth::reset::available(&st).await?,
     }))
 }
 

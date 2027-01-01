@@ -26,6 +26,7 @@ export type QuotaLimits = Partial<Record<`${MediaType}QuotaLimit`, number>>;
 export interface UserRow extends QuotaLimits {
   id: number;
   username: string;
+  email?: string | null;
   roleId: number | null;
   role: string | null;
   isAdmin: boolean;
@@ -63,7 +64,9 @@ export interface CreateUserBody {
 export interface UpdateUserBody extends QuotaLimits {
   username?: string;
   password?: string;
-  /** Required with `password` when changing one's own password. */
+  /** null removes it. */
+  email?: string | null;
+  /** Required when changing one's own password or e-mail. */
   currentPassword?: string;
   roleId?: number;
   isAdmin?: boolean;

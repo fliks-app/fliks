@@ -18,6 +18,9 @@ pub fn spawn(pool: PgPool) {
             if let Err(e) = super::oidc::cleanup_logins(&pool, Utc::now()).await {
                 tracing::warn!(error = %e, "oidc login cleanup failed");
             }
+            if let Err(e) = super::reset::cleanup(&pool).await {
+                tracing::warn!(error = %e, "password reset cleanup failed");
+            }
         }
     });
 }

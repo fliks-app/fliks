@@ -346,7 +346,11 @@
     "sso_link_origin": "Il collegamento funziona dall'indirizzo impostato come URL pubblico del server.",
     "sso_link_password": "Password attuale, per confermare che sei tu",
     "recent_sign_in_required": "Accedi di nuovo per farlo, poi riprova.",
-    "sign_in_again": "Accedi di nuovo"
+    "sign_in_again": "Accedi di nuovo",
+    "email": "E-mail",
+    "email_none": "Nessun indirizzo e-mail",
+    "email_hint": "Serve se dimentichi la password",
+    "email_saved": "E-mail salvata"
   },
   "account_settings": {
     "recommendations": {
@@ -1070,6 +1074,18 @@
     "admin_sign_in": "Accesso amministratore",
     "or": "oppure",
     "powered_by": "Offerto da Fliks"
+  },
+  "password_reset": {
+    "forgot": "Password dimenticata?",
+    "title": "Password dimenticata",
+    "login": "Nome utente o e-mail",
+    "send": "Invia il link",
+    "sent": "Se questo account ha un indirizzo e-mail, il link è in arrivo.",
+    "new_title": "Nuova password",
+    "done": "Password cambiata. Accedi.",
+    "expired": "Questo link è scaduto.",
+    "again": "Richiedi un nuovo link",
+    "back": "Torna all'accesso"
   },
   "create_admin": {
     "title": "Crea l'amministratore",
@@ -4141,7 +4157,7 @@
     },
     "email": {
       "title": "Posta in uscita",
-      "subtitle": "L'account SMTP che il server usa per inviare libri agli e-reader.",
+      "subtitle": "L'account da cui il server invia le e-mail: password dimenticate, libri agli e-reader.",
       "host": "Host",
       "port": "Porta",
       "security": "Sicurezza",
@@ -7117,6 +7133,12 @@
     "device_signed_in": {
       "title": "Nuovo dispositivo sul suo account",
       "body": "{{user}} ha collegato {{device}} per lei"
+    }
+  },
+  "mail": {
+    "password_reset": {
+      "subject": "Reimposta la password di {{server}}",
+      "body": "Ciao {{username}},\n\nscegli una nuova password (link valido {{minutes}} minuti):\n{{link}}\n\nSe non l'hai richiesto tu, ignora questa e-mail."
     }
   },
   "problems": {

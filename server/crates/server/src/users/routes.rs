@@ -157,7 +157,9 @@ pub async fn update(
     let dto: UpdateUser = body(req).await?;
     dto.validate()?;
     let is_self = a.user.id == id;
-    if is_self && dto.password.is_some() {
+    let email_changed = |old: &Option<String>| dto.email.as_ref().is_some_and(|e| e != old);
+    // A reset link goes to the e-mail, so moving it is as sensitive as the password.
+    if is_self && (dto.password.is_some() || email_changed(&a.user.email)) {
         check_current_password(&st, &a, dto.current_password.as_deref(), &headers, peer).await?;
     }
 
@@ -195,6 +197,9 @@ pub async fn update(
     };
     merge_fields(&mut t, &dto);
     save_user(&mut tx, id, &t, hashed.as_deref()).await?;
+    if password_changed || email_changed(&target.email) {
+        crate::auth::forget_reset(&mut tx, id).await?;
+    }
     for kind in MediaKind::ALL {
         if let Some(limit) = dto.quota_limit(kind) {
             db::set_quota(&mut tx, id, kind, limit).await?;
@@ -214,16 +219,15 @@ pub async fn update(
     tx.commit().await?;
     st.hub.invalidate_scopes();
 
-    if role_changing || enabled_changing || password_changed {
+    if role_changing || enabled_changing {
         st.hub.drop_connections_for_user(id);
     }
     if password_changed {
-        db::revoke_other_sessions(&st.db, id, a.session.filter(|_| is_self)).await?;
-        if !is_self {
-            revoke_in_background(&st, id);
-        }
+        let keep = a.session.filter(|_| is_self);
+        db::revoke_other_sessions(&st.db, id, keep).await?;
+        signed_out(&st, id, keep.is_none());
     }
-    if password_changed || dto.enabled == Some(false) {
+    if dto.enabled == Some(false) {
         st.push.spawn_sweep(&st);
     }
     if dto.enabled == Some(false) || role_changing || admin_changing || dto.library_ids.is_some() {
@@ -231,6 +235,15 @@ pub async fn update(
         crate::livetv::session::revoke_lost_access(&st).await;
     }
     public(&st, id).await
+}
+
+/// What follows `revoke_other_sessions`: live connections and pushes end, and the streams when no session is kept.
+pub(crate) fn signed_out(st: &AppState, id: i32, everywhere: bool) {
+    st.hub.drop_connections_for_user(id);
+    if everywhere {
+        revoke_in_background(st, id);
+    }
+    st.push.spawn_sweep(st);
 }
 
 /// Longest age of a session's login for an account without a password to prove it is still the owner.
@@ -313,9 +326,7 @@ pub async fn revoke_sessions(
         return Err(forbidden());
     }
     db::revoke_other_sessions(&st.db, id, None).await?;
-    st.push.spawn_sweep(&st);
-    st.hub.drop_connections_for_user(id);
-    revoke_in_background(&st, id);
+    signed_out(&st, id, true);
     Ok(StatusCode::NO_CONTENT)
 }
 

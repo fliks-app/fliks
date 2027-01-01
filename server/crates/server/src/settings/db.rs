@@ -73,10 +73,12 @@ pub async fn delete_keys(db: impl PgExecutor<'_>, keys: &[String]) -> sqlx::Resu
 
 /// The base URL the server is reached on, trimmed and without a trailing slash.
 pub async fn public_url(db: impl PgExecutor<'_>) -> sqlx::Result<Option<String>> {
-    Ok(text(db, "public_url")
-        .await?
-        .map(|u| u.trim().trim_end_matches('/').to_owned())
-        .filter(|u| !u.is_empty()))
+    Ok(trim_url(text(db, "public_url").await?.as_deref()))
+}
+
+pub(super) fn trim_url(url: Option<&str>) -> Option<String> {
+    url.map(|u| u.trim().trim_end_matches('/').to_owned())
+        .filter(|u| !u.is_empty())
 }
 
 /// A read that falls back to the default: the error is logged, never the caller's problem.

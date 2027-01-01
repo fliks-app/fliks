@@ -1,4 +1,5 @@
-//! Notification text: the `push` branch of the client's `i18n/<lang>.json`, English constants as fallback.
+//! Notification and mail text: the `push` and `mail` branches of the client's
+//! `i18n/<lang>.json`, English constants as fallback.
 use crate::sync::MutexExt;
 use fliks_domain::push::{LOCALES, english, interpolate, locale};
 use serde_json::{Map, Value};
@@ -25,7 +26,15 @@ pub enum Msg {
 impl Msg {
     pub fn core(path: impl Into<String>, params: &Map<String, Value>) -> Self {
         Self::Core {
-            path: path.into(),
+            path: format!("push.{}", path.into()),
+            params: params.clone(),
+        }
+    }
+
+    /// A text of the `mail` branch.
+    pub fn mail(path: &str, params: &Map<String, Value>) -> Self {
+        Self::Core {
+            path: format!("mail.{path}"),
             params: params.clone(),
         }
     }
@@ -88,7 +97,7 @@ impl Texts {
 
     fn lookup(&self, lang: &'static str, path: &str) -> Option<String> {
         let file = self.file(lang)?;
-        let mut at = file.get("push")?;
+        let mut at = &*file;
         for part in path.split('.') {
             at = at.get(part)?;
         }

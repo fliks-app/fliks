@@ -8,6 +8,7 @@
         <input
           type="text"
           class="input input-bordered input-sm w-full"
+          autocomplete="off"
           [ngModel]="formUsername()"
           (ngModelChange)="formUsername.set($event)"
         />
@@ -18,6 +19,7 @@
         <input
           type="email"
           class="input input-bordered input-sm w-full"
+          autocomplete="off"
           [ngModel]="formEmail()"
           (ngModelChange)="formEmail.set($event)"
           placeholder="email@example.com"
@@ -43,6 +45,7 @@
         <input
           type="password"
           class="input input-bordered input-sm w-full"
+          autocomplete="new-password"
           [ngModel]="formPassword()"
           (ngModelChange)="formPassword.set($event)"
           placeholder="••••••••"

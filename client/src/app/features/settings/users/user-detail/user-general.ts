@@ -60,7 +60,7 @@ export class UserGeneralComponent implements OnInit {
   readonly canAssignRole = this.auth.hasPermission('roles.manage');
   private readonly versions = inject(ServerVersionService);
   readonly whatsNew = computed(() => this.versions.supports(SERVER_SINCE.whatsNew));
-  /** Changing one's own password proves the current one; an admin resetting another user's does not. */
+  /** Changing one's own password or e-mail proves the current one; an admin resetting another user's does not. */
   readonly isSelf = computed(() => this.state.user()?.id === this.auth.user()?.id);
   /** Not on one's own page, and only an admin signs out an admin. */
   readonly canSignOutEverywhere = computed(
@@ -97,6 +97,7 @@ export class UserGeneralComponent implements OnInit {
     const user = this.state.user();
     if (user) {
       this.formUsername.set(user.username);
+      this.formEmail.set(user.email ?? '');
       this.formRoleId.set(user.roleId);
       this.formIsAdmin.set(user.isAdmin ?? false);
       this.formEnabled.set(user.enabled);
@@ -225,13 +226,13 @@ export class UserGeneralComponent implements OnInit {
       ...this.changedQuotas(user),
       limits: this.changedLimits(user),
     };
-    if (this.formPassword()) {
-      body.password = this.formPassword();
-      if (this.isSelf() && this.formCurrentPassword()) body.currentPassword = this.formCurrentPassword();
-    }
-    const ownPassword = !!body.password && this.isSelf();
+    const email = this.formEmail().trim() || null;
+    if (email !== (user.email || null)) body.email = email;
+    if (this.formPassword()) body.password = this.formPassword();
+    const ownSensitive = this.isSelf() && (!!body.password || body.email !== undefined);
+    if (ownSensitive && this.formCurrentPassword()) body.currentPassword = this.formCurrentPassword();
     try {
-      const updated = await this.api.update(user.id, body, { skipErrorToast: ownPassword });
+      const updated = await this.api.update(user.id, body, { skipErrorToast: ownSensitive });
       this.state.user.set(updated);
       this.formLimits.set(updated.limits ?? null);
       this.formCurrentPassword.set('');
@@ -239,7 +240,7 @@ export class UserGeneralComponent implements OnInit {
       this.toast.success(this.translate.instant('settings.users.save_success'));
     } catch (err) {
       // The interceptor toasts every other failure; a wrong current password reads translated here.
-      if (ownPassword) this.toast.error(passwordErrorMessage(err, this.translate));
+      if (ownSensitive) this.toast.error(passwordErrorMessage(err, this.translate));
     } finally {
       this.saving.set(false);
     }

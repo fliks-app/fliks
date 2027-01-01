@@ -1,5 +1,5 @@
 use super::{
-    config::{self, ConnectError, Smtp},
+    config::{self, Failure, Sent, Smtp, enabled},
     devices::FORMATS,
     message,
 };
@@ -17,17 +17,14 @@ use crate::{
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
 use fliks_domain::acl::{Action, Subject};
-use lettre::{AsyncTransport, transport::smtp::client::AsyncSmtpConnection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::Duration;
 use tokio::io::AsyncReadExt;
 
 const PER_HOUR: i64 = 20;
 const IN_FLIGHT: i64 = 3;
 const RECENT: i64 = 20;
 const ERROR_MAX: usize = 300;
-const QUIT_WAIT: Duration = Duration::from_secs(5);
 
 /// The `book_sends` row with the live status of its task: the stored one is only ever terminal.
 const SELECT: &str = r#"SELECT b.id, b."deviceName" AS device_name, b."fileName" AS file_name, b.bytes,
@@ -166,8 +163,8 @@ pub async fn send_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .as_i64()
         .and_then(|i| i32::try_from(i).ok())
         .ok_or_else(|| TaskError::Failed("email.send.internal".into()))?;
-    let (status, error, conn) = match deliver(&ctx.st, id).await {
-        Ok(conn) => ("sent", None, Some(conn)),
+    let (status, error, sent) = match deliver(&ctx.st, id).await {
+        Ok(sent) => ("sent", None, Some(sent)),
         Err(e) => {
             tracing::warn!(send = id, "book send failed: {}", e.detail);
             ("failed", Some(e.code), None)
@@ -179,9 +176,8 @@ pub async fn send_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .bind(error)
         .execute(&ctx.st.db)
         .await?;
-    // The mail is accepted: a QUIT that fails or stalls changes nothing.
-    if let Some(mut conn) = conn {
-        let _ = tokio::time::timeout(QUIT_WAIT, conn.abort()).await;
+    if let Some(sent) = sent {
+        sent.close().await;
     }
     match error {
         None => Ok(None),
@@ -189,49 +185,35 @@ pub async fn send_body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     }
 }
 
-struct Failure {
-    /// What the user sees: never a host name or a server answer.
-    code: &'static str,
-    detail: String,
-}
-
-fn fail(code: &'static str, detail: impl ToString) -> Failure {
-    Failure {
-        code,
-        detail: detail.to_string(),
-    }
-}
-
-/// The open session once the server accepted the message.
-async fn deliver(st: &AppState, send: i32) -> Result<AsyncSmtpConnection, Failure> {
+async fn deliver(st: &AppState, send: i32) -> Result<Sent, Failure> {
     let (device, file, name): (Option<i32>, Option<i32>, String) =
         sqlx::query_as(r#"SELECT "deviceId", "fileId", "fileName" FROM book_sends WHERE id = $1"#)
             .bind(send)
             .fetch_one(&st.db)
             .await
-            .map_err(|e| fail("internal", e))?;
+            .map_err(|e| Failure::new("internal", e))?;
     let to: String = match device {
         Some(d) => sqlx::query_scalar("SELECT address FROM email_devices WHERE id = $1")
             .bind(d)
             .fetch_optional(&st.db)
             .await
-            .map_err(|e| fail("internal", e))?,
+            .map_err(|e| Failure::new("internal", e))?,
         None => None,
     }
-    .ok_or_else(|| fail("internal", "device deleted"))?;
+    .ok_or_else(|| Failure::new("internal", "device deleted"))?;
     let file = resolve_file(
         st,
         None,
-        i64::from(file.ok_or_else(|| fail("file_unreadable", "file deleted"))?),
+        i64::from(file.ok_or_else(|| Failure::new("file_unreadable", "file deleted"))?),
     )
     .await
-    .map_err(|e| fail("file_unreadable", e))?;
+    .map_err(|e| Failure::new("file_unreadable", e))?;
     let (path, size) = (file.absolute, file.size);
     let mime = book_format(&file.ext).unwrap_or("application/octet-stream");
     let smtp = config::load(&st.db)
         .await
-        .map_err(|e| fail("internal", e))?
-        .ok_or_else(|| fail("not_configured", "smtp no longer configured"))?;
+        .map_err(|e| Failure::new("internal", e))?
+        .ok_or_else(|| Failure::new("not_configured", "smtp no longer configured"))?;
     let mut data = Vec::new();
     let read = async {
         tokio::fs::File::open(&path)
@@ -242,35 +224,40 @@ async fn deliver(st: &AppState, send: i32) -> Result<AsyncSmtpConnection, Failur
     };
     tokio::time::timeout(Smtp::budget(size as usize), read)
         .await
-        .map_err(|_| fail("file_unreadable", "file read timed out"))?
-        .map_err(|e| fail("file_unreadable", e))?;
+        .map_err(|_| Failure::new("file_unreadable", "file read timed out"))?
+        .map_err(|e| Failure::new("file_unreadable", e))?;
     if data.len() as u64 > smtp.max_bytes {
-        return Err(fail("too_big", "file grew past the limit"));
+        return Err(Failure::new("too_big", "file grew past the limit"));
     }
-    let to = message::parse_address(&to).ok_or_else(|| fail("internal", "stored address"))?;
+    let to =
+        message::parse_address(&to).ok_or_else(|| Failure::new("internal", "stored address"))?;
     let from = smtp.from.clone();
     // Encoding the attachment is CPU work, so it stays off the async workers.
     let (envelope, raw) =
         tokio::task::spawn_blocking(move || message::book_raw(&from, to, &name, mime, data))
             .await
-            .map_err(|e| fail("internal", e))?
-            .map_err(|e| fail("internal", e))?;
-    let session = async {
-        let mut conn = smtp.connect().await?;
-        conn.send(&envelope, &raw)
-            .await
-            .map_err(ConnectError::Smtp)?;
-        Ok(conn)
-    };
-    match tokio::time::timeout(Smtp::budget(raw.len()), session).await {
-        Err(_) => Err(fail("timeout", "smtp i/o timed out")),
-        Ok(Ok(conn)) => Ok(conn),
-        Ok(Err(ConnectError::Config(e))) => Err(fail("not_configured", e)),
-        Ok(Err(ConnectError::Smtp(e))) if e.is_permanent() || e.is_transient() => {
-            Err(fail("rejected", e))
-        }
-        Ok(Err(ConnectError::Smtp(e))) => Err(fail("connection", e)),
-    }
+            .map_err(|e| Failure::new("internal", e))?
+            .map_err(|e| Failure::new("internal", e))?;
+    smtp.send(&envelope, &raw).await
+}
+
+/// Mails a plain text from the server to one address.
+pub async fn send_text(
+    db: &sqlx::PgPool,
+    to: &str,
+    subject: &str,
+    body: String,
+) -> Result<(), Failure> {
+    let smtp = config::load(db)
+        .await
+        .map_err(|e| Failure::new("internal", e))?
+        .ok_or_else(|| Failure::new("not_configured", "mail is not configured"))?;
+    let to = message::parse_address(to)
+        .ok_or_else(|| Failure::new("internal", "not an e-mail address"))?;
+    let (envelope, raw) = message::text_raw(&smtp.from, to, subject, body)
+        .map_err(|e| Failure::new("internal", e))?;
+    smtp.send(&envelope, &raw).await?.close().await;
+    Ok(())
 }
 
 /// The daily prune: a send log older than 30 days is of no use, and `book_sends` grows by up to 20
@@ -310,24 +297,16 @@ pub async fn test_send(
     authed: Authed,
     ValidJson(dto): ValidJson<TestDto>,
 ) -> Result<Json<Value>, AppError> {
-    authed.require(Action::Manage, Subject::Settings)?;
+    authed.require(Action::Manage, Subject::All)?;
     let to = message::parse_address(&dto.to)
         .ok_or_else(|| AppError::bad_request(vec!["to must be an e-mail address"]))?;
-    let smtp = config::load(&st.db)
-        .await?
-        .ok_or_else(|| AppError::bad_request("send_to_device.error_not_configured"))?;
-    let outcome = async {
-        let mail = message::test(&smtp.from, to)?;
-        let transport = smtp.transport()?;
-        tokio::time::timeout(Smtp::budget(0), transport.send(mail))
-            .await
-            .map_err(|_| "the mail server took too long".to_owned())?
-            .map(drop)
-            .map_err(|e| e.to_string())
+    if !enabled(&st.db).await? {
+        return Err(AppError::bad_request("send_to_device.error_not_configured"));
     }
-    .await;
+    let body = "The mail settings of your Fliks server work.".to_owned();
+    let outcome = send_text(&st.db, to.as_ref(), "Fliks test message", body).await;
     Ok(Json(match outcome {
         Ok(()) => json!({"ok": true, "message": "Test message sent"}),
-        Err(e) => json!({"ok": false, "message": message::clean(&e, ERROR_MAX)}),
+        Err(e) => json!({"ok": false, "message": message::clean(&e.detail, ERROR_MAX)}),
     }))
 }

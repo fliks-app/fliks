@@ -43,7 +43,8 @@ function setup(confirmed = true) {
       {
         provide: AuthService,
         useValue: {
-          user: () => ({ id: 7, isAdmin: false }),
+          user: () => ({ id: 7, isAdmin: false, email: 'old@example.com' }),
+          refreshUser: vi.fn(async () => undefined),
           oidcInfo: vi.fn(async () => undefined),
           ssoProviders: () => [],
           ssoOtherOrigin: () => false,
@@ -81,6 +82,17 @@ describe('AccountComponent', () => {
     expect(cmp.formCurrentPassword()).toBe('');
     expect(cmp.editingPassword()).toBe(false);
     await vi.waitFor(() => expect(sessions.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('sends a new e-mail with the current password, null when emptied', async () => {
+    const { users, cmp } = setup();
+    cmp.toggleEmailForm();
+    expect(cmp.formEmail()).toBe('old@example.com');
+    cmp.formEmail.set(' ');
+    cmp.emailPassword.set('my-pass');
+    await cmp.saveEmail();
+    expect(users.update).toHaveBeenCalledWith(7, { email: null, currentPassword: 'my-pass' }, { skipErrorToast: true });
+    expect(cmp.editingEmail()).toBe(false);
   });
 
   it('shows a wrong current password translated and keeps the form', async () => {

@@ -138,6 +138,9 @@ async fn settings_access_alone_cannot_reach_the_host(pool: PgPool) {
         "password_login",
         "oidc_auto_launch",
         "trusted_proxies",
+        "public_url",
+        "smtp_host",
+        "smtp_password",
     ] {
         let uri = format!("/api/settings/{key}");
         assert_eq!(
@@ -162,6 +165,14 @@ async fn settings_access_alone_cannot_reach_the_host(pool: PgPool) {
         None,
         "a refused bulk writes nothing"
     );
+    let save = |t, url: &str| {
+        let body = json!({"data": {"public_url": url, "users_public_mode": "lan"}});
+        call(&c.app, "PUT", "/api/settings", t, body)
+    };
+    assert_eq!(save(a, "https://fliks.test").await.0, 200);
+    assert_eq!(save(l, "https://fliks.test/").await.0, 200, "unchanged");
+    assert_eq!(save(l, "https://evil.test").await.0, 403);
+    assert_eq!(save(l, "").await.0, 403);
     let (s, _) = call(
         &c.app,
         "PUT",

@@ -9,6 +9,8 @@ import { FormsModule } from '@angular/forms';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DEFAULT_LOCALE } from '../../../core/constants/app-locale';
+import { FULL_ACCESS } from '../../../core/permissions';
+import { AuthService } from '../../../core/services/auth.service';
 import { SettingsApiService } from '../../../core/services/api/settings-api.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { SetupChecklistComponent } from '../../../shared/components/setup-checklist/setup-checklist';
@@ -33,6 +35,7 @@ export class GeneralSettingsComponent implements OnInit {
 
   // Server
   readonly publicUrl = signal('');
+  protected readonly canSetPublicUrl = inject(AuthService).hasPermission(FULL_ACCESS);
   readonly usersPublicMode = signal('everyone');
   readonly savingServer = signal(false);
 

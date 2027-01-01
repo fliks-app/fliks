@@ -391,7 +391,7 @@ pub async fn add_library_access(
 
 /// Revokes every live session of the user except `keep`.
 pub async fn revoke_other_sessions(
-    db: &PgPool,
+    db: impl sqlx::Acquire<'_, Database = sqlx::Postgres>,
     user_id: i32,
     keep: Option<i32>,
 ) -> Result<(), sqlx::Error> {

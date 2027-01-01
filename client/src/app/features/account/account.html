@@ -1,5 +1,53 @@
 <div class="flex flex-col gap-4 lg:gap-6">
   <h1 class="text-2xl font-bold">{{ 'app_settings.nav.security' | translate }}</h1>
+  <div class="card bg-panel border border-panel-edge" data-testid="account-email">
+    <div class="card-body gap-0">
+      <div class="flex items-center gap-4">
+        <div class="flex-1 min-w-0">
+          <h2 class="card-title text-base">{{ 'account.email' | translate }}</h2>
+          <p class="text-sm text-base-content/60 truncate">{{ email() || ('account.email_none' | translate) }}</p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-testid="email-edit"
+          aria-controls="email-form"
+          [class.btn-ghost]="editingEmail()"
+          [attr.aria-expanded]="editingEmail()"
+          [disabled]="savingEmail()"
+          (click)="toggleEmailForm()"
+        >
+          {{ (editingEmail() ? 'common.cancel' : 'common.edit') | translate }}
+        </button>
+      </div>
+
+      <app-collapse [open]="editingEmail()">
+        <form id="email-form" class="flex max-w-sm flex-col gap-1 pt-3" (ngSubmit)="saveEmail()">
+          <fieldset class="fieldset">
+            <label class="fieldset-label" for="account-email">{{ 'account.email' | translate }}</label>
+            <input id="account-email" name="email" type="email" class="input input-bordered w-full" autocomplete="email" [ngModel]="formEmail()" (ngModelChange)="formEmail.set($event)" />
+            <p class="text-sm text-base-content/60">{{ 'account.email_hint' | translate }}</p>
+          </fieldset>
+          @if (hasPassword()) {
+            <fieldset class="fieldset">
+              <label class="fieldset-label" for="email-password">{{ 'account.current_password' | translate }}</label>
+              <input id="email-password" name="email-password" type="password" class="input input-bordered w-full" autocomplete="current-password" [ngModel]="emailPassword()" (ngModelChange)="emailPassword.set($event)" />
+            </fieldset>
+          }
+          <button
+            type="submit"
+            class="btn btn-primary mt-3 w-full sm:w-fit"
+            [disabled]="savingEmail() || formEmail().trim() === email() || (hasPassword() && !emailPassword())"
+          >
+            @if (savingEmail()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            }
+            {{ 'common.save' | translate }}
+          </button>
+        </form>
+      </app-collapse>
+    </div>
+  </div>
   @if (!passwordHidden()) {
   <div class="card bg-panel border border-panel-edge">
     <div class="card-body gap-0">

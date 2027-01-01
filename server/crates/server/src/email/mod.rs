@@ -1,4 +1,4 @@
-//! Mailing books to e-readers (`docs/spec/email-devices.md`): admin SMTP settings, per-user e-mail
+//! Outgoing mail (`docs/spec/email-devices.md`): admin SMTP settings, `send_text`, per-user e-mail
 //! devices and "Send to…".
 mod config;
 mod devices;
@@ -11,7 +11,7 @@ use axum::{
     routing::{get, post, put},
 };
 
-pub use config::validate as validate_setting;
+pub use config::{KEYS as SETTING_KEYS, enabled, validate as validate_setting};
 pub use devices::*;
 pub use send::*;
 

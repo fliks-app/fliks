@@ -26,6 +26,7 @@
           <input
             type="url"
             class="input input-bordered input-sm w-full"
+            [disabled]="!canSetPublicUrl"
             [ngModel]="publicUrl()"
             (ngModelChange)="publicUrl.set($event)"
             placeholder="https://fliks.example.com"

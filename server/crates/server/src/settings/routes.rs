@@ -1,5 +1,5 @@
 use super::{
-    db::{self, Setting},
+    db::{self, Setting, trim_url},
     secrets::{Incoming, Secrets, Write, endpoint_changed, secret_of_endpoint},
 };
 use crate::http::json::present;
@@ -122,13 +122,15 @@ pub(crate) async fn notify(st: &AppState, keys: &[String], origin: Option<&str>)
 }
 
 /// Keys only an admin may write (`settings.access` can be granted to a non-admin role): who can
-/// sign in, and what code the host may run.
-const ADMIN_ONLY: [&str; 5] = [
+/// sign in, and what code the host may run. The `smtp_*` keys too: who holds the mail server or the
+/// public URL receives the password reset links.
+const ADMIN_ONLY: [&str; 6] = [
     "password_login",
     "passkey_login",
     "oidc_auto_launch",
     "plugins.allow_unsigned",
     "trusted_proxies",
+    "public_url",
 ];
 
 /// `ADMIN_ONLY` keys need `manage:all`; `password_login` and `oidc_auto_launch` are also checked
@@ -139,11 +141,16 @@ async fn check_admin_key(
     key: &str,
     value: Option<&str>,
 ) -> Result<(), AppError> {
-    if !ADMIN_ONLY.contains(&key) {
+    let mail = crate::email::SETTING_KEYS.contains(&key);
+    if !mail && !ADMIN_ONLY.contains(&key) {
+        return Ok(());
+    }
+    // The General page saves `public_url` beside a key that is not admin only.
+    if key == "public_url" && db::public_url(&st.db).await.map_err(db_err)? == trim_url(value) {
         return Ok(());
     }
     authed.require(Action::Manage, Subject::All)?;
-    if key == "plugins.allow_unsigned" || key == "trusted_proxies" {
+    if mail || ["plugins.allow_unsigned", "trusted_proxies", "public_url"].contains(&key) {
         return Ok(());
     }
     if key == "passkey_login" {

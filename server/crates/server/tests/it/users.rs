@@ -457,6 +457,14 @@ async fn a_self_password_change_needs_the_current_password_and_an_admin_reset_do
             "a missing current password is never counted"
         );
     }
+    assert_eq!(put(&ta, json!({"email": "a@b.test"})).await.0, 400);
+    let proven = json!({"email": "a@b.test", "currentPassword": "oldpassword"});
+    assert_eq!(put(&ta, proven).await.0, 200);
+    assert_eq!(
+        put(&ta, json!({"email": "a@b.test"})).await.0,
+        200,
+        "unchanged"
+    );
     let wrong = json!({"password": "newpassword", "currentPassword": "nope-nope"});
     for _ in 0..5 {
         assert_eq!(put(&ta, wrong.clone()).await.0, 400);

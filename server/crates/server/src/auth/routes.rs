@@ -42,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/register", post(register))
         .merge(oidc::router())
         .merge(super::passkeys::router())
+        .merge(super::reset::router())
         .route("/api/auth/branding", get(crate::settings::branding::public))
         .route("/api/auth/setup", get(setup_status).post(setup))
         .route("/api/auth/me", get(me))
@@ -194,7 +195,11 @@ pub(crate) async fn login(
     )
     .await;
     let row = verify_password(&st, ip, &dto.username, &dto.password).await?;
-    sign_in(&st, &headers, row.id, SessionKind::Password).await
+    sign_in(&st, &headers, row.id, SessionKind::Password(row.hash)).await
+}
+
+fn invalid_credentials() -> AppError {
+    AppError::unauthorized("Invalid credentials").keyed("login.invalid_credentials", json!({}))
 }
 
 /// The account `username` names when `password` is its own and it may sign in with one: throttled by client
@@ -212,9 +217,6 @@ pub(crate) async fn verify_password(
         )
         .keyed("login.too_many_attempts", json!({})));
     }
-    let invalid = || {
-        AppError::unauthorized("Invalid credentials").keyed("login.invalid_credentials", json!({}))
-    };
     let mut verified = vec![];
     for c in crate::users::login_candidates(&st.db, username).await? {
         let Some(stored) = c.hash.clone() else {
@@ -230,7 +232,7 @@ pub(crate) async fn verify_password(
         }
     }
     let [row] = verified.as_slice() else {
-        return Err(invalid());
+        return Err(invalid_credentials());
     };
     st.login_throttle.clear(ip, username);
     if !row.enabled {
@@ -247,7 +249,8 @@ pub(crate) async fn verify_password(
 
 /// How a session was opened.
 pub(crate) enum SessionKind {
-    Password,
+    /// The hash the password matched.
+    Password(Option<String>),
     Passkey,
     Oidc(db::OidcSession),
 }
@@ -270,12 +273,21 @@ pub(crate) async fn sign_in(
     let (user, role) = load_enabled(&st.db, user_id)
         .await?
         .ok_or_else(|| AppError::unauthorized("Account disabled"))?;
+    let mut tx = st.db.begin().await?;
     let origin = match kind {
-        SessionKind::Password => db::Origin::New("password"),
+        SessionKind::Password(hash) => {
+            // The lock makes a password change wait, then revoke this session too.
+            sqlx::query(r#"SELECT 1 FROM users WHERE id = $1 AND "passwordHash" = $2 FOR SHARE"#)
+                .bind(user_id)
+                .bind(hash)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(invalid_credentials)?;
+            db::Origin::New("password")
+        }
         SessionKind::Passkey => db::Origin::New("passkey"),
         SessionKind::Oidc(o) => db::Origin::Oidc(o),
     };
-    let mut tx = st.db.begin().await?;
     let refresh = db::issue(
         &mut tx,
         user.id,

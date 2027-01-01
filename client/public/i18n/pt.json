@@ -346,7 +346,11 @@
     "sso_link_origin": "A ligação funciona a partir do endereço definido como URL público do servidor.",
     "sso_link_password": "Palavra-passe atual, para confirmar que é você",
     "recent_sign_in_required": "Inicie sessão novamente para fazer isto e tente de novo.",
-    "sign_in_again": "Iniciar sessão novamente"
+    "sign_in_again": "Iniciar sessão novamente",
+    "email": "E-mail",
+    "email_none": "Nenhum e-mail",
+    "email_hint": "Usado se se esquecer da palavra-passe",
+    "email_saved": "E-mail guardado"
   },
   "account_settings": {
     "recommendations": {
@@ -1070,6 +1074,18 @@
     "admin_sign_in": "Início de sessão de administrador",
     "or": "ou",
     "powered_by": "Com tecnologia Fliks"
+  },
+  "password_reset": {
+    "forgot": "Esqueceu-se da palavra-passe?",
+    "title": "Palavra-passe esquecida",
+    "login": "Nome de utilizador ou e-mail",
+    "send": "Enviar a ligação",
+    "sent": "Se esta conta tiver um e-mail, a ligação vai a caminho.",
+    "new_title": "Nova palavra-passe",
+    "done": "Palavra-passe alterada. Inicie sessão.",
+    "expired": "Esta ligação expirou.",
+    "again": "Pedir uma nova ligação",
+    "back": "Voltar ao início de sessão"
   },
   "create_admin": {
     "title": "Criar o administrador",
@@ -4141,7 +4157,7 @@
     },
     "email": {
       "title": "E-mail de saída",
-      "subtitle": "A conta SMTP que o servidor usa para enviar livros aos leitores.",
+      "subtitle": "A conta a partir da qual o servidor envia e-mails: palavras-passe esquecidas, livros para e-readers.",
       "host": "Anfitrião",
       "port": "Porta",
       "security": "Segurança",
@@ -7117,6 +7133,12 @@
     "device_signed_in": {
       "title": "Novo aparelho na sua conta",
       "body": "{{user}} ligou {{device}} para si"
+    }
+  },
+  "mail": {
+    "password_reset": {
+      "subject": "Redefinir a sua palavra-passe de {{server}}",
+      "body": "Olá {{username}},\n\nEscolha uma nova palavra-passe (ligação válida durante {{minutes}} minutos):\n{{link}}\n\nSe não fez este pedido, ignore este e-mail."
     }
   },
   "problems": {

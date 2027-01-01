@@ -1,6 +1,6 @@
 //! The admin's SMTP settings (`app_settings`, `docs/spec/email-devices.md` rules 1-4).
 use lettre::{
-    AsyncSmtpTransport, Tokio1Executor,
+    address::Envelope,
     message::Mailbox,
     transport::smtp::{
         authentication::{Credentials, DEFAULT_MECHANISMS},
@@ -23,6 +23,7 @@ pub const KEYS: [&str; 7] = [
 /// Amazon's own limit; a mail holds 3-4 times the file in memory.
 const MAX_MB: u64 = 50;
 const TIMEOUT: Duration = Duration::from_secs(30);
+const QUIT_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Security {
@@ -91,6 +92,11 @@ pub async fn load(db: &PgPool) -> sqlx::Result<Option<Smtp>> {
     }))
 }
 
+/// Whether the server can send mail.
+pub async fn enabled(db: &PgPool) -> sqlx::Result<bool> {
+    Ok(load(db).await?.is_some())
+}
+
 impl std::fmt::Debug for Smtp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Smtp")
@@ -104,7 +110,32 @@ impl std::fmt::Debug for Smtp {
     }
 }
 
-pub enum ConnectError {
+pub struct Failure {
+    /// What a user may see: never a host name or a server answer.
+    pub code: &'static str,
+    pub detail: String,
+}
+
+impl Failure {
+    pub fn new(code: &'static str, detail: impl ToString) -> Self {
+        Self {
+            code,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+/// A mail the server accepted, its session still open.
+pub struct Sent(AsyncSmtpConnection);
+
+impl Sent {
+    /// A QUIT that fails or stalls changes nothing: the mail is accepted.
+    pub async fn close(mut self) {
+        let _ = tokio::time::timeout(QUIT_WAIT, self.0.abort()).await;
+    }
+}
+
+enum ConnectError {
     Config(String),
     Smtp(lettre::transport::smtp::Error),
 }
@@ -131,8 +162,7 @@ impl Smtp {
         ClientId::Domain(self.from.email.domain().to_owned())
     }
 
-    /// A connected, secured and authenticated session, so the caller owns the DATA and QUIT steps.
-    pub async fn connect(&self) -> Result<AsyncSmtpConnection, ConnectError> {
+    async fn connect(&self) -> Result<AsyncSmtpConnection, ConnectError> {
         let creds = self.credentials().map_err(ConnectError::Config)?;
         let tls = || TlsParameters::new(self.host.clone()).map_err(ConnectError::Smtp);
         let hello = self.hello();
@@ -159,25 +189,22 @@ impl Smtp {
         Ok(conn)
     }
 
-    /// Certificates are always verified.
-    pub fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
-        let creds = self.credentials()?;
-        let builder = match self.security {
-            Security::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.host),
-            Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.host),
-            Security::None => Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(
-                &self.host,
-            )),
+    /// Mails one message; certificates are always verified.
+    pub async fn send(&self, envelope: &Envelope, raw: &[u8]) -> Result<Sent, Failure> {
+        let session = async {
+            let mut conn = self.connect().await?;
+            conn.send(envelope, raw).await.map_err(ConnectError::Smtp)?;
+            Ok(Sent(conn))
+        };
+        match tokio::time::timeout(Self::budget(raw.len()), session).await {
+            Err(_) => Err(Failure::new("timeout", "the mail server took too long")),
+            Ok(Ok(sent)) => Ok(sent),
+            Ok(Err(ConnectError::Config(e))) => Err(Failure::new("not_configured", e)),
+            Ok(Err(ConnectError::Smtp(e))) if e.is_permanent() || e.is_transient() => {
+                Err(Failure::new("rejected", e))
+            }
+            Ok(Err(ConnectError::Smtp(e))) => Err(Failure::new("connection", e)),
         }
-        .map_err(|e| e.to_string())?
-        .port(self.port)
-        .hello_name(self.hello())
-        .timeout(Some(TIMEOUT));
-        Ok(match creds {
-            Some(c) => builder.credentials(c),
-            None => builder,
-        }
-        .build())
     }
 }
 
@@ -248,11 +275,11 @@ mod tests {
             from: "a@example.com".parse().unwrap(),
             max_bytes: 1,
         };
-        assert!(c.transport().is_err());
+        assert!(c.credentials().is_err());
         let ok = Smtp {
             username: None,
             ..c
         };
-        assert!(ok.transport().is_ok());
+        assert!(ok.credentials().is_ok());
     }
 }

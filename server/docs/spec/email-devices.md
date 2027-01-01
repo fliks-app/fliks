@@ -4,7 +4,7 @@ Scope: mailing the file of a book edition to an e-reader (Kindle, PocketBook or 
 
 ## SMTP settings
 
-Plain `app_settings` keys written through `PUT /api/settings` (`settings.md`), admin only (`manage:settings`).
+Plain `app_settings` keys written through `PUT /api/settings` (`settings.md`), admin only (`manage:all`, a `settings.access` role is 403): whoever holds the mail server reads the password reset links. Used for books and for password resets (`auth.md` rule 103).
 
 1. Keys: `smtp_host`, `smtp_port` (default by security: starttls 587, tls 465, none 25), `smtp_security` (`starttls` default, `tls` implicit TLS, `none`), `smtp_username`, `smtp_password` (secret: `settings.md` rule 16, listed in `secretsSet`, never returned), `smtp_from` (an address, optionally with a name), `smtp_max_attachment_mb` (1 to 50, default 50: Amazon's own limit, a mail holds 3-4 times the file in memory, so one is built at a time).
 2. Mail is enabled once `smtp_host` and a parsable `smtp_from` are set; until then `GET /api/email-devices` answers `enabled: false` and a send is `400 send_to_device.error_not_configured`.
