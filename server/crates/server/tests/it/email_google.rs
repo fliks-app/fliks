@@ -293,7 +293,7 @@ async fn a_sign_in_works_once_for_its_own_admin(pool: PgPool) {
     let c = ctx(pool).await;
     let expired = |(s, b): (u16, Value)| {
         assert_eq!(
-            (s, &b["errorKey"]),
+            (s, &b["key"]),
             (400, &json!("settings.email.google_expired")),
             "{b}"
         );
@@ -306,7 +306,7 @@ async fn a_sign_in_works_once_for_its_own_admin(pool: PgPool) {
 
     let (s, b) = c.finish(&c.admin, &state, "wrong").await;
     assert_eq!(
-        (s, &b["errorKey"]),
+        (s, &b["key"]),
         (400, &json!("settings.email.google_failed"))
     );
     expired(c.finish(&c.admin, &state, "good").await);
@@ -314,10 +314,7 @@ async fn a_sign_in_works_once_for_its_own_admin(pool: PgPool) {
     c.world.lock_clean().scope = Some("openid");
     let state = c.start().await;
     let (s, b) = c.finish(&c.admin, &state, "good").await;
-    assert_eq!(
-        (s, &b["errorKey"]),
-        (400, &json!("settings.email.google_scope"))
-    );
+    assert_eq!((s, &b["key"]), (400, &json!("settings.email.google_scope")));
     assert_eq!(c.account().await["address"], Value::Null);
 }
 
