@@ -1,7 +1,9 @@
 //! The comic page routes (`docs/spec/comics.md`, pages rules) on synthetic archives built here.
 use crate::session;
 use axum::{Router, body::Body, http::Request};
-use fliks_server::{comics, config::Config, state::AppState};
+use fliks_server::{
+    access::share, auth_token::ShareScope, comics, config::Config, state::AppState,
+};
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{io::Write, path::PathBuf};
@@ -38,12 +40,13 @@ impl Drop for Dir {
 
 struct Ctx {
     app: Router,
+    st: AppState,
     admin: String,
     plain: String,
     stream: String,
     bound1: String,
     bound2: String,
-    _dir: Dir,
+    dir: Dir,
 }
 
 struct Res {
@@ -134,8 +137,9 @@ async fn ctx(pool: PgPool, tag: &str) -> Ctx {
         stream: session::stream(&st, 2, "plain").await,
         bound1: session::stream_for(&st, 2, "plain", 1).await,
         bound2: session::stream_for(&st, 2, "plain", 2).await,
-        app: comics::router().with_state(st),
-        _dir: dir,
+        app: comics::router().with_state(st.clone()),
+        st,
+        dir,
     }
 }
 
@@ -363,4 +367,80 @@ async fn a_7z_header_asking_for_gigabytes_dies_in_the_child(pool: PgPool) {
         "the parent grew by {} kB",
         rss_kb() - before
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_share_reads_the_latest_version_of_its_issue_only(pool: PgPool) {
+    let c = ctx(pool, "share").await;
+    // Issue 1 gets a one page second version; issue 7 is another issue of the same comic.
+    for name in ["v2.cbz", "g.cbz"] {
+        std::fs::write(
+            c.dir.0.join("one").join(name),
+            cbz(&[("p1.png", png(4, 4))]),
+        )
+        .unwrap();
+    }
+    sqlx::raw_sql(
+        r#"INSERT INTO items (id, "mediaId", "editionId") VALUES (7, 10, 1);
+           INSERT INTO comic_issues ("itemId", "mediaId", kind, "sortNumber", label) VALUES (7, 10, 'issue', 2, '2');
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality) VALUES
+             (7, 10, 1, 'g.cbz', 1, 'cbz'), (8, 10, 1, 'v2.cbz', 1, 'cbz');
+           INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES
+             (7, 7, 10, 0, 0), (1, 8, 10, 1, 0);
+           INSERT INTO playback_states ("userId", "itemId", "mediaFileId") VALUES (1, 1, 1);
+           INSERT INTO shares (id, "ownerId", name, token, stamp) VALUES (1, 1, 'n', 'l', 'st');
+           INSERT INTO share_targets ("shareId", "mediaId", "itemId") VALUES (1, 10, 1)"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    let open = share::load(&c.st.db, 1, "st", None).await.unwrap().unwrap();
+    let token = |file: Option<u32>| {
+        let bound = file.map(|f| (f, ShareScope::Stream));
+        open.token(&c.st, "g", bound).unwrap().token
+    };
+    let (unbound, latest, older) = (token(None), token(Some(8)), token(Some(1)));
+    let pages = async |t: &str| {
+        let r = c.get(Some(t), "/api/comics/1/pages", &[]).await;
+        r.json()["pages"].as_array().map(Vec::len)
+    };
+    assert_eq!(
+        pages(&c.admin).await,
+        Some(3),
+        "the account's saved version"
+    );
+    assert_eq!(pages(&unbound).await, Some(1));
+    for item in [2, 6, 7, 99] {
+        for path in ["pages", "pages/0"] {
+            let uri = format!("/api/comics/{item}/{path}");
+            assert_eq!(c.get(Some(&unbound), &uri, &[]).await.status, 404, "{uri}");
+        }
+    }
+    for path in ["/api/comics/1/pages", "/api/comics/1/pages/0"] {
+        let in_url = |t: &str| format!("{path}?token={t}");
+        assert_eq!(c.get(None, &in_url(&latest), &[]).await.status, 200);
+        assert_eq!(c.get(None, &in_url(&older), &[]).await.status, 404);
+        assert_eq!(c.get(None, &in_url(&unbound), &[]).await.status, 401);
+    }
+    let path = "/api/comics/1/pages/0";
+    let etag = c
+        .get(Some(&unbound), path, &[])
+        .await
+        .header("etag")
+        .to_owned();
+    let held = [("if-none-match", etag.as_str())];
+    assert_eq!(c.get(Some(&unbound), path, &held).await.status, 304);
+    std::fs::remove_file(c.dir.0.join("one/v2.cbz")).unwrap();
+    let gone = c.get(Some(&unbound), path, &[]).await;
+    assert_eq!(
+        (gone.status, gone.json()["message"].clone()),
+        (404, "Item #1 not found".into())
+    );
+    sqlx::query(r#"UPDATE shares SET "expiresAt" = now() - interval '1 second'"#)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    for uri in ["/api/comics/1/pages", path] {
+        assert_eq!(c.get(Some(&unbound), uri, &held).await.status, 401, "{uri}");
+    }
 }

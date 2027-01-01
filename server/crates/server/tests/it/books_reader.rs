@@ -2,7 +2,7 @@
 //! synthetic EPUBs built here.
 use crate::session;
 use axum::{Router, body::Body, http::Request};
-use fliks_server::{books, config::Config, state::AppState};
+use fliks_server::{access::share, books, config::Config, state::AppState};
 use serde_json::Value;
 use sqlx::PgPool;
 use std::{io::Write, path::PathBuf};
@@ -91,10 +91,11 @@ impl Drop for Dir {
 
 struct Ctx {
     app: Router,
+    st: AppState,
     admin: String,
     plain: String,
     noperm: String,
-    _dir: Dir,
+    dir: Dir,
 }
 
 /// Library 1 is readable by `plain`, library 2 is not. Items: 1 the book, 2 a second book,
@@ -154,8 +155,9 @@ async fn ctx(pool: PgPool, tag: &str, big: &[(&str, Vec<u8>)], big_manifest: &st
         admin: session::token(&st, 1, "admin").await,
         plain: session::token(&st, 2, "plain").await,
         noperm: session::token(&st, 3, "noperm").await,
-        app: books::router().with_state(st),
-        _dir: dir,
+        app: books::router().with_state(st.clone()),
+        st,
+        dir,
     }
 }
 
@@ -182,11 +184,17 @@ impl Res {
 
 impl Ctx {
     async fn get(&self, token: &str, uri: &str) -> Res {
-        let req = Request::builder()
+        self.get_if(token, uri, "").await
+    }
+
+    async fn get_if(&self, token: &str, uri: &str, etag: &str) -> Res {
+        let mut req = Request::builder()
             .uri(uri)
-            .header("authorization", format!("Bearer {token}"))
-            .body(Body::empty())
-            .unwrap();
+            .header("authorization", format!("Bearer {token}"));
+        if !etag.is_empty() {
+            req = req.header("if-none-match", etag);
+        }
+        let req = req.body(Body::empty()).unwrap();
         let res = self.app.clone().oneshot(req).await.unwrap();
         Res {
             status: res.status().as_u16(),
@@ -365,33 +373,38 @@ async fn resources_are_sanitised_and_hardened(pool: PgPool) {
     assert_eq!(c.pub_(1, "OEBPS/ch%203.xhtml").await.status, 200);
 }
 
+/// Paths that name no manifest resource.
+const TRICKS: &[&str] = &[
+    "OEBPS/script.js",  // JavaScript is never served
+    "OEBPS/secret.txt", // in the archive, not in the manifest
+    "OEBPS/content.opf",
+    "META-INF/container.xml",
+    "mimetype",
+    "OEBPS/ghost.xhtml", // in the manifest, not in the archive
+    "OEBPS/missing.png",
+    "https://evil.example/a.png", // an item with a URL scheme
+    "../META-INF/container.xml",  // traversal
+    "OEBPS/../META-INF/container.xml",
+    "OEBPS/%2e%2e/OEBPS/ch2.xhtml",
+    "%2e%2e/%2e%2e/etc/passwd",
+    "OEBPS/./ch2.xhtml",
+    "OEBPS//ch2.xhtml",
+    "/etc/passwd", // absolute
+    "OEBPS%2Fch2.xhtml/..",
+    "OEBPS\\ch2.xhtml",
+    "OEBPS%5Cch2.xhtml",
+    "OEBPS/ch2.xhtml%00",
+    "OEBPS/",
+    "secret.png", // the manifest's `..` clamps to the root
+    "etc/passwd",
+    "%252e%252e/%252e%252e/etc/passwd", // double encoded
+    "OEBPS/%252e%252e/OEBPS/ch2.xhtml",
+];
+
 #[sqlx::test(migrations = false)]
 async fn only_manifest_resources_are_served(pool: PgPool) {
     let c = ctx(pool, "refusals", &[], "").await;
-    for path in [
-        "OEBPS/script.js",  // JavaScript is never served
-        "OEBPS/secret.txt", // in the archive, not in the manifest
-        "OEBPS/content.opf",
-        "META-INF/container.xml",
-        "mimetype",
-        "OEBPS/ghost.xhtml", // in the manifest, not in the archive
-        "OEBPS/missing.png",
-        "https://evil.example/a.png", // an item with a URL scheme
-        "../META-INF/container.xml",  // traversal
-        "OEBPS/../META-INF/container.xml",
-        "OEBPS/%2e%2e/OEBPS/ch2.xhtml",
-        "%2e%2e/%2e%2e/etc/passwd",
-        "OEBPS/./ch2.xhtml",
-        "OEBPS//ch2.xhtml",
-        "/etc/passwd", // absolute
-        "OEBPS%2Fch2.xhtml/..",
-        "OEBPS\\ch2.xhtml",
-        "OEBPS%5Cch2.xhtml",
-        "OEBPS/ch2.xhtml%00",
-        "OEBPS/",
-        "secret.png", // the manifest's `..` clamps to the root
-        "etc/passwd",
-    ] {
+    for path in TRICKS {
         let r = c.pub_(1, path).await;
         assert_eq!(r.status, 404, "{path}: {}", r.text());
     }
@@ -524,4 +537,52 @@ async fn media_type_tricks_and_wrong_roots_are_refused(pool: PgPool) {
         ),
         "{t}"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_share_reads_its_edition_only(pool: PgPool) {
+    let c = ctx(pool, "share", &[], "").await;
+    // Item 8 is a second EPUB edition of the shared book.
+    std::fs::copy(c.dir.0.join("one/a.epub"), c.dir.0.join("one/g.epub")).unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO editions (id, "mediaId", family, format) VALUES (8, 10, 'text', 'epub');
+           INSERT INTO items (id, "mediaId", "editionId") VALUES (8, 10, 8);
+           INSERT INTO media_files (id, "mediaId", "folderId", "relativePath", size, quality, "streamInfo")
+             VALUES (8, 10, 1, 'g.epub', 1, 'EPUB', '{}');
+           INSERT INTO item_parts ("itemId", "mediaFileId", "mediaId", version, position) VALUES (8, 8, 10, 0, 0);
+           INSERT INTO shares (id, "ownerId", name, token, stamp) VALUES (1, 1, 'n', 'l', 'st');
+           INSERT INTO share_targets ("shareId", "mediaId", "itemId") VALUES (1, 10, 1)"#,
+    )
+    .execute(&c.st.db)
+    .await
+    .unwrap();
+    let open = share::load(&c.st.db, 1, "st", None).await.unwrap().unwrap();
+    let token = open.token(&c.st, "g", None).unwrap().token;
+    let uri = |item: i32, path: &str| format!("/api/books/{item}/pub/{path}");
+    let chapter = uri(1, "OEBPS/ch2.xhtml");
+    for path in ["manifest.json", "positions.json", "OEBPS/ch2.xhtml"] {
+        assert_eq!(c.get(&token, &uri(1, path)).await.status, 200, "{path}");
+        assert_eq!(c.get(&c.admin, &uri(8, path)).await.status, 200, "{path}");
+        for item in [2, 3, 7, 8, 99] {
+            let r = c.get(&token, &uri(item, path)).await;
+            assert_eq!(r.status, 404, "item {item} {path}");
+        }
+    }
+    for path in TRICKS {
+        let r = c.get(&token, &uri(1, path)).await;
+        assert_eq!(r.status, 404, "{path}: {}", r.text());
+    }
+    let etag = c.get(&token, &chapter).await.header("etag").to_owned();
+    assert_eq!(c.get_if(&token, &chapter, &etag).await.status, 304);
+    std::fs::remove_file(c.dir.0.join("one/a.epub")).unwrap();
+    let gone = c.get(&token, &chapter).await;
+    assert_eq!(
+        (gone.status, gone.json()["message"].clone()),
+        (404, "Item #1 not found".into())
+    );
+    sqlx::query(r#"UPDATE shares SET "expiresAt" = now() - interval '1 second'"#)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    assert_eq!(c.get_if(&token, &chapter, &etag).await.status, 401);
 }
