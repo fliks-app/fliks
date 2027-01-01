@@ -44,6 +44,8 @@ pub struct AppState {
     pub setup_throttle: Arc<crate::auth::LoginThrottle>,
     /// Problem reports created per user, apart from login so no username can collide with its key.
     pub problem_throttle: Arc<crate::auth::LoginThrottle>,
+    /// Password reset requests, apart from login so no username can collide with its keys.
+    pub reset_throttle: Arc<crate::auth::LoginThrottle>,
     /// OpenID Connect caches and outbound network; a test harness swaps the network.
     pub oidc: Arc<crate::auth::oidc::Oidc>,
     pub passkeys: Arc<crate::auth::passkeys::Ceremonies>,
@@ -120,6 +122,7 @@ impl AppState {
             pairing_throttle: Arc::default(),
             setup_throttle: Arc::default(),
             problem_throttle: Arc::default(),
+            reset_throttle: Arc::default(),
             oidc: Arc::default(),
             passkeys: Arc::default(),
             sse_tickets: Arc::default(),

@@ -346,7 +346,11 @@
     "sso_link_origin": "La liaison fonctionne depuis l'adresse réglée comme URL publique du serveur.",
     "sso_link_password": "Mot de passe actuel, pour confirmer que c'est vous",
     "recent_sign_in_required": "Reconnectez-vous pour faire cela, puis réessayez.",
-    "sign_in_again": "Se reconnecter"
+    "sign_in_again": "Se reconnecter",
+    "email": "E-mail",
+    "email_none": "Aucune adresse e-mail",
+    "email_hint": "Sert si vous oubliez votre mot de passe",
+    "email_saved": "E-mail enregistré"
   },
   "account_settings": {
     "recommendations": {
@@ -1070,6 +1074,18 @@
     "admin_sign_in": "Connexion administrateur",
     "or": "ou",
     "powered_by": "Propulsé par Fliks"
+  },
+  "password_reset": {
+    "forgot": "Mot de passe oublié ?",
+    "title": "Mot de passe oublié",
+    "login": "Nom d'utilisateur ou e-mail",
+    "send": "Envoyer le lien",
+    "sent": "Si ce compte a une adresse e-mail, un lien vient de partir.",
+    "new_title": "Nouveau mot de passe",
+    "done": "Mot de passe changé. Connectez-vous.",
+    "expired": "Ce lien a expiré.",
+    "again": "Demander un nouveau lien",
+    "back": "Retour à la connexion"
   },
   "create_admin": {
     "title": "Créer l'administrateur",
@@ -4141,7 +4157,7 @@
     },
     "email": {
       "title": "Envoi d'e-mails",
-      "subtitle": "Le compte SMTP que le serveur utilise pour envoyer des livres aux liseuses.",
+      "subtitle": "Le compte depuis lequel le serveur envoie ses e-mails : mots de passe oubliés, livres vers les liseuses.",
       "host": "Hôte",
       "port": "Port",
       "security": "Sécurité",
@@ -7117,6 +7133,12 @@
     "device_signed_in": {
       "title": "Nouvel appareil sur votre compte",
       "body": "{{user}} a connecté {{device}} pour vous"
+    }
+  },
+  "mail": {
+    "password_reset": {
+      "subject": "Réinitialiser votre mot de passe {{server}}",
+      "body": "Bonjour {{username}},\n\nChoisissez un nouveau mot de passe (lien valable {{minutes}} minutes) :\n{{link}}\n\nSi vous n'avez rien demandé, ignorez cet e-mail."
     }
   },
   "problems": {

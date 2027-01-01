@@ -81,6 +81,13 @@ export const routes: Routes = [
       import('./features/quick-connect/quick-connect-wait').then((m) => m.QuickConnectWaitComponent),
   },
   {
+    path: 'reset-password',
+    data: { rootEntry: true },
+    canActivate: [serverConfigGuard],
+    loadComponent: () =>
+      import('./features/password-reset/password-reset').then((m) => m.PasswordResetComponent),
+  },
+  {
     path: 'oidc/complete',
     data: { rootEntry: true },
     loadComponent: () =>
@@ -626,7 +633,7 @@ export const routes: Routes = [
             redirectTo: () => inject(Router).createUrlTree(['/admin/activity'], { queryParams: { tab: 'planned' } }),
           },
           { path: 'auto-approval', loadComponent: () => import('./features/settings/auto-approval/auto-approval').then((m) => m.AutoApprovalSettingsComponent) },
-          { path: 'email', loadComponent: () => import('./features/settings/email/email').then((m) => m.EmailSettingsComponent) },
+          { path: 'email', canActivate: [permissionGuard(FULL_ACCESS)], loadComponent: () => import('./features/settings/email/email').then((m) => m.EmailSettingsComponent) },
           { path: 'metadata', loadComponent: () => import('./features/settings/metadata/metadata').then((m) => m.MetadataSettingsComponent) },
           { path: 'cleanup', loadComponent: () => import('./features/settings/cleanup/cleanup').then((m) => m.CleanupSettingsComponent) },
           { path: 'streaming', loadComponent: () => import('./features/settings/streaming/streaming').then((m) => m.StreamingSettingsComponent) },

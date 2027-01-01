@@ -30,7 +30,6 @@ const BASELINE_SIDEBAR = [
     { label: 'settings.nav.appearance', href: '/admin/settings/appearance' },
     { label: 'settings.nav.libraries', href: '/admin/settings/libraries' },
     { label: 'settings.nav.naming', href: '/admin/settings/naming' },
-    { label: 'settings.nav.email', href: '/admin/settings/email' },
   ] },
   { label: 'admin.section_media', links: [
     { label: 'settings.nav.quality_profiles', href: '/admin/settings/quality-profiles' },
@@ -147,14 +146,17 @@ function createFixture(opts: { isAdmin?: boolean; permissions?: string[]; entrie
 const ALL_PERMISSIONS = ['users.manage', 'roles.manage', 'media.read'];
 
 describe('AdminShellComponent — sidebar characterisation', () => {
-  // Entries gate on the permission their own pages need; Single sign-on and API keys are admin only.
+  // Entries gate on the permission their own pages need; E-mail, Single sign-on and API keys are admin only.
   it('renders the unchanged 8-section sidebar for a non-admin holding every permission', () => {
     const fixture = createFixture({ isAdmin: false, permissions: ALL_PERMISSIONS });
     expect(readSidebar(fixture)).toEqual(BASELINE_SIDEBAR);
   });
 
-  it('adds Boxes, Single sign-on and API keys, and only those, for an admin', () => {
+  it('adds E-mail, Boxes, Single sign-on and API keys, and only those, for an admin', () => {
     const expected = BASELINE_SIDEBAR.map((s) => {
+      if (s.label === 'admin.section_settings') {
+        return { ...s, links: [...s.links, { label: 'settings.nav.email', href: '/admin/settings/email' }] };
+      }
       if (s.label === 'admin.section_users') {
         const added = [
           { label: 'boxes.title', href: '/admin/settings/boxes' },
@@ -262,7 +264,7 @@ describe('AdminShellComponent sidebar filter', () => {
   }
 
   it('matches the translated label and the synonym words, and hides the sections left empty', () => {
-    const fixture = createFixture({ permissions: ALL_PERMISSIONS, translations });
+    const fixture = createFixture({ isAdmin: true, translations });
     type(fixture, 'smtp');
     expect(readSidebar(fixture)).toEqual([
       { label: 'admin.section_settings', links: [{ label: 'Outgoing mail', href: '/admin/settings/email' }] },
@@ -281,7 +283,7 @@ describe('AdminShellComponent sidebar filter', () => {
   });
 
   it('opens the first match on Enter', () => {
-    const fixture = createFixture({ permissions: ALL_PERMISSIONS, translations });
+    const fixture = createFixture({ isAdmin: true, translations });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const input = type(fixture, 'mail');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));

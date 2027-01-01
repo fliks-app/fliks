@@ -94,10 +94,10 @@ async fn ctx(pool: PgPool, tag: &str) -> Ctx {
     }
 }
 
-type Mails = Arc<Mutex<Vec<String>>>;
+pub type Mails = Arc<Mutex<Vec<String>>>;
 
 /// A one-shot-per-connection SMTP server with no TLS: `data_reply` answers every message.
-async fn smtp(data_reply: &'static str) -> (u16, Mails) {
+pub async fn smtp(data_reply: &'static str) -> (u16, Mails) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mails: Mails = Arc::default();
@@ -585,6 +585,12 @@ async fn the_list_reads_the_status_of_the_task(pool: PgPool) {
 async fn the_admin_test_reports_the_outcome(pool: PgPool) {
     let c = ctx(pool, "test").await;
     let body = || Some(json!({"to": "me@example.com"}));
+    sqlx::query(
+        r#"UPDATE roles SET permissions = permissions || '["settings.access"]' WHERE id = 1"#,
+    )
+    .execute(&c.pool)
+    .await
+    .unwrap();
     assert_eq!(c.call("POST", "/api/email/test", &c.a, body()).await.0, 403);
     assert_eq!(
         c.call("POST", "/api/email/test", &c.admin, body()).await.0,

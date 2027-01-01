@@ -50,3 +50,6 @@
 /api/optimize/encodes
 /api/optimize/encodes/{}
 /api/optimize/encodes/{}/restore
+# Password reset: the link shows only when the server says `passwordReset`, and the mailed page comes from such a server.
+/api/auth/password-reset
+/api/auth/password-reset/confirm

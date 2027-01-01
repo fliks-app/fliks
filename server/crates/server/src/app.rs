@@ -54,6 +54,8 @@ pub const BODY_LIMIT_BYTES: usize = 100 * 1024;
         auth::oidc::routes::backchannel_logout,
         auth::oidc::routes::identities,
         auth::oidc::routes::unlink,
+        auth::reset::request,
+        auth::reset::confirm,
         auth::passkeys::list,
         auth::passkeys::rename,
         auth::passkeys::remove,

@@ -39,6 +39,7 @@ export class LoginComponent {
   private conditional: AbortController | null = null;
   private renewal: ReturnType<typeof setInterval> | undefined;
   readonly passkeyMode = this.auth.passkeyMode;
+  readonly passwordReset = this.auth.passwordReset;
   /** The keyboard slides over the page and the card follows it up, instead of the WebView resizing at once. */
   protected readonly keyboard = inject(KeyboardOverlayService);
 
@@ -185,6 +186,11 @@ export class LoginComponent {
   /** Keep the stored server URL and sessions: /setup is a picker, not a reset. */
   changeServer() {
     void this.router.navigate(['/setup']);
+  }
+
+  forgotPassword() {
+    const login = this.form.getRawValue().username.trim();
+    void this.router.navigate(['/reset-password'], { queryParams: { login: login || null } });
   }
 
   goToQuickConnect() {

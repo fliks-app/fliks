@@ -68,6 +68,11 @@
               }
               {{ 'login.submit' | translate }}
             </button>
+            @if (passwordReset()) {
+              <button type="button" class="btn btn-ghost btn-sm self-center" data-testid="forgot-password" (click)="forgotPassword()">
+                {{ 'password_reset.forgot' | translate }}
+              </button>
+            }
           </form>
 
           <div class="divider my-0 text-sm text-base-content/60">{{ 'login.or' | translate }}</div>

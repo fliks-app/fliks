@@ -61,6 +61,12 @@ export class AccountComponent implements OnInit {
   readonly formPasswordConfirm = signal('');
   readonly sessions = signal<AuthSession[]>([]);
 
+  readonly email = computed(() => this.auth.user()?.email ?? '');
+  readonly editingEmail = signal(false);
+  readonly savingEmail = signal(false);
+  readonly formEmail = signal('');
+  readonly emailPassword = signal('');
+
   readonly mismatch = computed(
     () => !!this.formPasswordConfirm() && this.formPassword() !== this.formPasswordConfirm(),
   );
@@ -208,6 +214,32 @@ export class AccountComponent implements OnInit {
       this.sessions.set(await this.sessionsApi.list());
     } catch {
       // The interceptor surfaces the error; an empty list would read as "no device".
+    }
+  }
+
+  toggleEmailForm() {
+    this.formEmail.set(this.email());
+    this.emailPassword.set('');
+    this.editingEmail.update((open) => !open);
+  }
+
+  async saveEmail() {
+    const user = this.auth.user();
+    if (!user) return;
+    this.savingEmail.set(true);
+    try {
+      await this.api.update(
+        user.id,
+        { email: this.formEmail().trim() || null, currentPassword: this.emailPassword() || undefined },
+        { skipErrorToast: true },
+      );
+      await this.auth.refreshUser();
+      this.toggleEmailForm();
+      this.toast.success(this.translate.instant('account.email_saved'));
+    } catch (err) {
+      this.failedSensitive(err);
+    } finally {
+      this.savingEmail.set(false);
     }
   }
 

@@ -346,7 +346,11 @@
     "sso_link_origin": "Das Verknüpfen funktioniert über die als öffentliche URL des Servers festgelegte Adresse.",
     "sso_link_password": "Aktuelles Passwort, zur Bestätigung",
     "recent_sign_in_required": "Melde dich dafür erneut an und versuche es dann noch einmal.",
-    "sign_in_again": "Erneut anmelden"
+    "sign_in_again": "Erneut anmelden",
+    "email": "E-Mail",
+    "email_none": "Keine E-Mail-Adresse",
+    "email_hint": "Für den Fall, dass du dein Passwort vergisst",
+    "email_saved": "E-Mail gespeichert"
   },
   "account_settings": {
     "recommendations": {
@@ -1070,6 +1074,18 @@
     "admin_sign_in": "Administrator-Anmeldung",
     "or": "oder",
     "powered_by": "Powered by Fliks"
+  },
+  "password_reset": {
+    "forgot": "Passwort vergessen?",
+    "title": "Passwort vergessen",
+    "login": "Benutzername oder E-Mail",
+    "send": "Link senden",
+    "sent": "Wenn dieses Konto eine E-Mail-Adresse hat, ist ein Link unterwegs.",
+    "new_title": "Neues Passwort",
+    "done": "Passwort geändert. Bitte anmelden.",
+    "expired": "Dieser Link ist abgelaufen.",
+    "again": "Neuen Link anfordern",
+    "back": "Zurück zur Anmeldung"
   },
   "create_admin": {
     "title": "Administrator anlegen",
@@ -4141,7 +4157,7 @@
     },
     "email": {
       "title": "E-Mail-Versand",
-      "subtitle": "Das SMTP-Konto, mit dem der Server Bücher an E-Reader sendet.",
+      "subtitle": "Das Konto, von dem der Server seine E-Mails sendet: vergessene Passwörter, Bücher an E-Reader.",
       "host": "Host",
       "port": "Port",
       "security": "Sicherheit",
@@ -7117,6 +7133,12 @@
     "device_signed_in": {
       "title": "Neues Gerät in Ihrem Konto",
       "body": "{{user}} hat {{device}} für Sie angemeldet"
+    }
+  },
+  "mail": {
+    "password_reset": {
+      "subject": "Passwort für {{server}} zurücksetzen",
+      "body": "Hallo {{username}},\n\nneues Passwort festlegen (Link {{minutes}} Minuten gültig):\n{{link}}\n\nFalls du das nicht angefordert hast, ignoriere diese E-Mail."
     }
   },
   "problems": {

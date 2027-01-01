@@ -49,7 +49,7 @@ import {
 export interface User {
   id: number;
   username: string;
-  email: string;
+  email: string | null;
   role: string | null;
   roleId: number | null;
   isAdmin: boolean;
@@ -214,6 +214,7 @@ export class AuthService {
     oidcPlatform() && !this.tv.isTv() ? this._oidc().providers : [],
   );
   readonly passwordLogin = computed(() => this._oidc().passwordLogin);
+  readonly passwordReset = computed(() => !!this._oidc().passwordReset);
   /** The server offers passkeys (the account page still lists existing ones when it does not). */
   readonly passkeysEnabled = computed(() => !!this._oidc().passkeys);
   /** Where a passkey ceremony can run: in the page (web at the public origin), through the auth sheet (shells), or nowhere. */
@@ -1034,6 +1035,27 @@ export class AuthService {
         if (err instanceof HttpErrorResponse && err.status === 404) return null;
         throw err;
       },
+    );
+  }
+
+  /** Mails a reset link in `locale`; the answer never says whether the account exists. */
+  async requestPasswordReset(login: string, locale: string): Promise<void> {
+    await firstValueFrom(
+      this.http.post(
+        '/api/auth/password-reset',
+        { login, locale },
+        { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
+      ),
+    );
+  }
+
+  async confirmPasswordReset(token: string, password: string): Promise<void> {
+    await firstValueFrom(
+      this.http.post(
+        '/api/auth/password-reset/confirm',
+        { token, password },
+        { context: new HttpContext().set(SKIP_ERROR_TOAST, true) },
+      ),
     );
   }
 

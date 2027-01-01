@@ -122,7 +122,7 @@ This domain stores every key; the semantics belong to consumers. Registry of doc
 | `naming_*`, `companion_file_extensions`, `search_missing_auto`, `markers_auto_detect_on_import`, `sprites_auto_generate_on_import`, `rss_sync_interval` | read on demand | none |
 | `images.keyless_until` (an ISO instant; protected, written by `end-keyless`) | `images.md` rule 24 | `Keys` holds it in memory, reloaded by `end-keyless`, a rotation and a restore |
 | `branding.server_name` (at most 60 characters), `branding.accent` (empty or one of `violet, blue, teal, green, yellow, orange, red, pink`; else 400), `branding.logo` (an image id, written only by rule 28) | `GET /api/auth/branding` (rule 26), read per request | none |
-| `public_url` | cast-info | none |
+| `public_url` | cast-info, sign-in and reset links (`auth.md`); changed by an admin only (`manage:all`, 403 for a `settings.access` role, which may still send the stored value back) | none |
 | `seerr_api_key`, seerr URL key | seerr import | none |
 | `setup_checklist_dismissed_keys` (JSON array) | setup checklist; written by the server with no origin | none |
 

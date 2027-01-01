@@ -18,6 +18,8 @@ export interface OidcInfo {
   origin: string;
   /** Passkey sign-in is on and the server's public URL can host it. */
   passkeys?: boolean;
+  /** The server can mail a reset link; absent on older servers. */
+  passwordReset?: boolean;
 }
 
 export const NO_OIDC: OidcInfo = { providers: [], autoLaunch: null, passwordLogin: 'everyone', origin: '' };

@@ -4,7 +4,7 @@ Covers the auth controllers, services, extractors, `casl/*` and `pairing/*`. Env
 
 ## Routes
 
-18 routes, plus the OpenID Connect routes of rules 68 to 86 and the passkey routes of rules 93 to 102. The extractor `Authed` accepts a session JWT only (an `X-Api-Key` or `fka_` Bearer is 401; rules 88-91).
+18 routes, plus the two password reset routes of rules 103 to 106, the OpenID Connect routes of rules 68 to 86 and the passkey routes of rules 93 to 102. The extractor `Authed` accepts a session JWT only (an `X-Api-Key` or `fka_` Bearer is 401; rules 88-91).
 
 `SafeUser` = JSON object defined in rule 40. `TokenPair` = `{accessToken: string, refreshToken: string, accessTokenExpiresAt: number (unix s), refreshTokenExpiresAt: number (unix s)}`.
 
@@ -15,7 +15,9 @@ Covers the auth controllers, services, extractors, `casl/*` and `pairing/*`. Env
 | `POST /api/auth/logout` | none (credentials optional) | body `{refreshToken?: string, targetId?: string}` | 204, no body | none (always 204) | clear cookie; revoke the session of the refresh token and close its SSE connections; drop the device's SSE connections |
 | `GET /api/auth/sessions` | `SessionAuthed` | none | 200, `[{id: number, method: string\|null, providerName?: string (the provider of an `oidc` session), userAgent: string\|null, createdAt: ISO, lastSeenAt: ISO, current: bool, approvedBy?: string}]`, the caller's live sessions (not revoked, with an unexpired refresh token), `lastSeenAt DESC` | 401 | none |
 | `DELETE /api/auth/sessions/:id` | `SessionAuthed` | path `id` integer | 204, no body | 400 `Validation failed (numeric string is expected)`; 404 `Session not found` for another user's, unknown or already revoked | revokes the session and its refresh tokens (rule 66); closes the SSE connections of that session |
-| `GET /api/auth/oidc` | none | none | 200 `{providers: [{id, name}], autoLaunch: number\|null, passwordLogin: 'everyone'\|'admins', userPicker: boolean, origin: string}` (enabled providers by `position`; `origin` = origin of `public_url`, `''` unset) | none | none |
+| `GET /api/auth/oidc` | none | none | 200 `{providers: [{id, name}], autoLaunch: number\|null, passwordLogin: 'everyone'\|'admins', userPicker: boolean, passwordReset: boolean (rule 103), origin: string}` (enabled providers by `position`; `origin` = origin of `public_url`, `''` unset) | none | none |
+| `POST /api/auth/password-reset` | none | body `{login: string 1 to 255 characters after trim, locale?: string}`; unknown keys 400 | 202, no body, whoever `login` is | 400 validation; 409 `Password reset is not available` (rule 103); 429 `login.too_many_attempts` | mails the links (rule 104) |
+| `POST /api/auth/password-reset/confirm` | none | body `{token: string, password: string, length >= 8}`; unknown keys 400 | 204 | 400 validation or `password_reset.expired` (unknown, expired, used or replaced link); 429 `login.too_many_attempts` | sets the password, revokes every session (rule 106) |
 | `POST /api/auth/oidc/:id/start` | none (login) or `SessionAuthed` (`link`) | body `{challenge: base64url SHA-256, returnTo, link?: bool, currentPassword?: string, prompt?: 'none', expectUserId?: int}` (rule 69) | 201 `{authorizeUrl, state}` | 400 validation, provider without S256 or (`link`) a missing or wrong `currentPassword`; 403 `account.recent_sign_in_required` (`link`, account without a password);  404 unknown or disabled provider; 409 `public_url is not set`; 429; 502 provider unreachable | INSERT `oidc_logins` |
 | `GET /api/auth/oidc/:id/callback` | none (the provider) | query `code, state[, iss]` or `error, state` | 302 to the return target (rule 70) | none | none |
 | `POST /api/auth/oidc/exchange` | none (login) or `SessionAuthed` (link) | body `{state, code, verifier}` | login: 201 as `POST /api/auth/login`; link: 204 | 4xx `{error: kind}` (rule 71) | DELETE `oidc_logins`; INSERT `sessions`, `refresh_tokens`, `user_identities`; `Set-Cookie fliks_access` |
@@ -215,9 +217,17 @@ No auth route has a policy beyond the extractor.
 101. `GET /api/auth/passkeys` (own, by id), `PATCH /api/auth/passkeys/:id` `{name}` and `DELETE /api/auth/passkeys/:id` are `SessionAuthed` and own-only (another user's id is 404). Deleting a passkey revokes no session. An admin (`Manage User`; an admin's passkeys need an admin, else 403) lists a user's passkeys with `GET /api/users/:id/passkeys` and removes one with `DELETE /api/users/:id/passkeys/:passkeyId` (204, 404 unknown), the way back from a passkey added on a stolen account. A passkey is a credential of the Fliks account: removing the user's identity at a provider does not end it; disabling the Fliks user does (rule 97).
 102. Clients: the web runs the ceremony in the page only at the `public_url` origin (else no passkey button) and also offers passkeys through browser autofill (`mediation: 'conditional'`); the phone apps and the desktop app run the handoff through their SSO sheet or loopback listener and return through the same callback as rule 70. TVs show no passkey UI.
 
+### R. Password reset
+
+103. Available (`passwordReset` of `GET /api/auth/oidc`) when the server can send mail (`email-devices.md` rule 2) and `public_url` is set. The link starts with `public_url` only, never the request's `Host`.
+104. `password-reset` answers before it looks the account up, so neither the body nor the delay tells whether it exists. `login` matches a username or an e-mail, case-insensitively; every matching account (5 at most, `users.email` is not unique) gets its own mail naming its username. Only an enabled account with an e-mail and a password is mailed, and only an admin while `password_login` is `admins` (rule 78): an account that signs in with SSO or a passkey does not gain a password this way. The address is not verified: its owner is trusted because changing it takes the current password (`users.md` rule 17).
+105. The link is `<public_url>/reset-password#token=<32 random bytes, base64url>`, the fragment keeping it out of logs. `password_resets` holds its SHA-256 for 30 minutes, one row per user: a new request replaces it, and a password or e-mail changed another way deletes it. The mail is plain text from the `mail` branch of the client's i18n file for `locale`, English otherwise.
+106. `confirm` deletes the row, sets the password and revokes every session of the user in one transaction, so a link works once even when sent twice at the same time. It clears `requirePasswordChange` and drops the login throttle entry; it does not sign in. A password sign-in rechecks the hash it verified in the transaction that opens its session, so one in progress with the old password is refused.
+107. Limits per 15 minutes, counted apart from logins: 10 requests and 10 confirms per client network, 3 mails per account (a mail that fails is not counted; beyond that the answer stays 202 and nothing is sent).
+
 ## SQL
 
-Tables `users`, `roles`, `sessions`, `refresh_tokens`, `pairing_requests`, `oidc_providers`, `oidc_role_mappings`, `user_identities`, `oidc_logins`, `passkeys` (base columns `id, "createdAt", "updatedAt"`). `roles.permissions` is a `jsonb` array of strings. `pairing_requests."userId"` is an `ON DELETE CASCADE` foreign key to `users`, `oidc_logins."expectUserId"` has none (an unknown id is refused at `exchange`), `pairing_requests."approvedByUserId"` is `ON DELETE SET NULL`. Table DDL is in the sqlx migrations.
+Tables `users`, `roles`, `sessions`, `refresh_tokens`, `pairing_requests`, `oidc_providers`, `oidc_role_mappings`, `user_identities`, `oidc_logins`, `passkeys`, `password_resets` (`"userId"` primary key, cascade; `"tokenHash"` unique) (base columns `id, "createdAt", "updatedAt"`). `roles.permissions` is a `jsonb` array of strings. `pairing_requests."userId"` is an `ON DELETE CASCADE` foreign key to `users`, `oidc_logins."expectUserId"` has none (an unknown id is refused at `exchange`), `pairing_requests."approvedByUserId"` is `ON DELETE SET NULL`. Table DDL is in the sqlx migrations.
 
 - Extractor, per request: `SELECT u.*, r.* FROM users u LEFT JOIN roles r ON r.id = u."roleId" WHERE u.id = $1 AND u.enabled = true AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = $sid AND s."userId" = u.id AND s."revokedAt" IS NULL) LIMIT 1`; `u."passwordHash"` is never selected here.
 - Login: `SELECT id, username, "passwordHash", enabled, "isAdmin" FROM users WHERE lower(username) = lower($1) ORDER BY id`, narrowed to the exact-case row when there is one.
@@ -240,7 +250,7 @@ Tables `users`, `roles`, `sessions`, `refresh_tokens`, `pairing_requests`, `oidc
 
 | Key | Use |
 |---|---|
-| `public_url` | read by `cast-info` (rule 44); empty/unset falls back to the `Host` header. Owned by the settings spec. Also the base of the provider URIs (rule 69) and the return targets. |
+| `public_url` | read by `cast-info` (rule 44); empty/unset falls back to the `Host` header. Owned by the settings spec. Also the base of the provider URIs (rule 69) and the return targets, and of the reset link (rule 103). Admin-only write. |
 | `password_login` | `everyone` (default) or `admins` (rule 78). Admin-only write. |
 | `passkey_login` | absent or `true` = on, `false` = off (rule 94). Admin-only write; any other value is 400. |
 | `oidc_auto_launch` | a provider id or empty; the login page starts it at once (`?autoLaunch=0` skips). Admin-only write. |
@@ -254,6 +264,7 @@ Env vars: see `config.md` (Auth table). No other settings keys.
 | pairing cleanup | hourly | rule 60 |
 | refresh-token prune | the daily prune tick (`PRUNE_CRON`, 03:00 server timezone; none under `FLIKS_DISABLE_CRON`) | rule 61 |
 | sign-in row cleanup | hourly | rule 85 |
+| expired reset link cleanup | hourly | rule 105 |
 
 ## Vectors
 

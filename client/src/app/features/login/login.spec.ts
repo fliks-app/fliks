@@ -11,7 +11,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { LoginComponent } from './login';
 
-function setup(opts: { query?: Record<string, string>; providers?: { id: number; name: string }[]; passwordLogin?: string; oidcInfo?: () => Promise<undefined> } = {}) {
+function setup(opts: { query?: Record<string, string>; providers?: { id: number; name: string }[]; passwordLogin?: string; passwordReset?: boolean; oidcInfo?: () => Promise<undefined> } = {}) {
   const auth = {
     listUsersPublic: vi.fn(async () => []),
     resumableSessions: () => [],
@@ -24,6 +24,7 @@ function setup(opts: { query?: Record<string, string>; providers?: { id: number;
     passwordLogin: signal(opts.passwordLogin ?? 'everyone'),
     userPicker: signal(true),
     passkeyMode: signal(null),
+    passwordReset: signal(opts.passwordReset ?? false),
   };
   const queryParamMap = new Map(Object.entries(opts.query ?? {}));
   const queryParams$ = new BehaviorSubject(convertToParamMap(opts.query ?? {}));
@@ -47,6 +48,17 @@ function setup(opts: { query?: Record<string, string>; providers?: { id: number;
   fixture.detectChanges();
   return { auth, router, fixture, queryParams$, el: fixture.nativeElement as HTMLElement };
 }
+
+describe('LoginComponent forgotten password', () => {
+  it('is offered only when the server can mail a link', () => {
+    expect(setup().el.querySelector('[data-testid="forgot-password"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const { el, router, fixture } = setup({ passwordReset: true });
+    fixture.componentInstance.form.patchValue({ username: 'ana' });
+    (el.querySelector('[data-testid="forgot-password"]') as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/reset-password'], { queryParams: { login: 'ana' } });
+  });
+});
 
 describe('LoginComponent SSO', () => {
   it('shows no SSO button and keeps the form when there is no provider', () => {

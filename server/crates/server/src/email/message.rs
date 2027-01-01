@@ -81,13 +81,20 @@ fn book(
         .map_err(|e| e.to_string())
 }
 
-pub fn test(from: &Mailbox, to: Address) -> Result<Message, String> {
-    Message::builder()
+pub fn text_raw(
+    from: &Mailbox,
+    to: Address,
+    subject: &str,
+    body: String,
+) -> Result<(Envelope, Vec<u8>), String> {
+    let m = Message::builder()
         .from(from.clone())
         .to(Mailbox::new(None, to))
-        .subject("Fliks test message")
-        .body("The SMTP settings of your Fliks server work.".to_owned())
-        .map_err(|e| e.to_string())
+        .subject(clean(subject, NAME_MAX))
+        .header(ContentType::TEXT_PLAIN)
+        .body(body)
+        .map_err(|e| e.to_string())?;
+    Ok((m.envelope().clone(), m.formatted()))
 }
 
 #[cfg(test)]

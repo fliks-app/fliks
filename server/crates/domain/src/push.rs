@@ -24,9 +24,14 @@ pub fn locale(tag: &str) -> &'static str {
         .unwrap_or("en")
 }
 
-/// English text of a `push.<path>`; `None` for an unknown path.
+/// English text of a `push.<path>` or `mail.<path>`; `None` for an unknown path.
 pub fn english(path: &str) -> Option<&'static str> {
+    let path = path.strip_prefix("push.").unwrap_or(path);
     Some(match path {
+        "mail.password_reset.subject" => "Reset your {{server}} password",
+        "mail.password_reset.body" => {
+            "Hi {{username}},\n\nSet a new password (link valid {{minutes}} minutes):\n{{link}}\n\nIf you didn't ask for this, ignore this e-mail."
+        }
         "request_approved.title" => "Request approved",
         "request_approved.body" => "{{title}} was approved",
         "request_declined.title" => "Request declined",

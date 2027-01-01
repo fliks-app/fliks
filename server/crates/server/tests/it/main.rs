@@ -50,6 +50,7 @@ mod opds;
 mod optimize;
 mod party;
 mod passkeys;
+mod password_reset;
 mod playback;
 mod playlists;
 mod plugins;

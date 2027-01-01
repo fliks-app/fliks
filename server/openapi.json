@@ -547,6 +547,29 @@
         }
       }
     },
+    "/api/auth/password-reset": {
+      "post": {
+        "tags": [
+          "auth::reset"
+        ],
+        "summary": "Always 202, and the lookup runs after the answer: neither says whether the account exists.",
+        "operationId": "request",
+        "responses": {
+          "202": {}
+        }
+      }
+    },
+    "/api/auth/password-reset/confirm": {
+      "post": {
+        "tags": [
+          "auth::reset"
+        ],
+        "operationId": "confirm",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
     "/api/auth/refresh": {
       "post": {
         "tags": [
