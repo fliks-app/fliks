@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { PlaybackAccess } from '../playback/playback-access';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { ServerConfigService } from '../server-config.service';
@@ -19,7 +19,7 @@ export class ComicsApiService {
   async pages(itemId: number): Promise<ComicPageSize[]> {
     const res = await firstValueFrom(
       this.http.get<{ pages: ComicPageSize[] }>(`/api/comics/${itemId}/pages`, {
-        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        context: this.access.context().set(SKIP_ERROR_TOAST, true),
       }),
     );
     return res.pages;

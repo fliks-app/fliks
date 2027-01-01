@@ -1,3 +1,4 @@
+import { isPlayerUrl } from '../utils/app-urls';
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter, take } from 'rxjs';
@@ -49,7 +50,7 @@ export class BackGestureService {
     const enabled =
       this.navbar.canGoBack() &&
       // The player has its own back.
-      !url.startsWith('/watch') &&
+      !isPlayerUrl(url) &&
       !(this.navbar.isLargeScreen() && SETTINGS_SHELLS.some((prefix) => url.startsWith(prefix))) &&
       !this.dismissStack.hasAny();
     if (!this.available || enabled === this.enabled) return;

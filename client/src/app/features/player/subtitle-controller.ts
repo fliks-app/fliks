@@ -58,7 +58,7 @@ export class SubtitleController {
   /** The resync control is on offer: a soft text track exists and the one on screen is one of them. A
    *  download keeps its own copy, which a resync on the server never reaches. */
   readonly canSync = computed(() => {
-    if (!this.host.served()) return false;
+    if (!this.playbackAccess.allows().library || !this.host.served()) return false;
     const tracks = this.syncTextTracks();
     const active = this.syncSubtitle();
     return tracks.length > 0 && (!active || tracks.includes(active));

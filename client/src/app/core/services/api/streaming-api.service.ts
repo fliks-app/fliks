@@ -619,8 +619,8 @@ export class StreamingApiService {
   async hasThumbnails(mediaFileId: number): Promise<boolean> {
     try {
       await firstValueFrom(
-        this.http.get(`/api/stream/${mediaFileId}/thumbnails/sprite.json`, {
-          context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+        this.http.get(this.getThumbnailMetadataUrl(mediaFileId), {
+          context: this.access.context().set(SKIP_ERROR_TOAST, true),
         }),
       );
       return true;

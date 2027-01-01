@@ -8035,6 +8035,15 @@
     "delete_confirm": "L'accès sera coupé.",
     "rule_password": "Mot de passe obligatoire sur les liens",
     "rule_max_days": "Durée maximale d'un lien (jours)",
-    "never_expires": "N’expire jamais"
+    "never_expires": "N’expire jamais",
+    "public": {
+      "share_password_wrong": "Mot de passe incorrect",
+      "too_many": "Trop d’essais. Réessayez plus tard.",
+      "open": "Ouvrir",
+      "closed": "Ce lien est fermé",
+      "ended": "Ce partage est terminé",
+      "stopped": "La lecture a été arrêtée",
+      "full": "Trop d’écrans regardent déjà"
+    }
   }
 }

@@ -7,6 +7,7 @@ import type { AudioOutput } from '../audio-player/audio-output';
 import { AudioPlayerService, WIRE_QUEUE_MAX } from '../audio-player/audio-player.service';
 import { RemoteAudioOutput } from '../audio-player/remote-audio-output';
 import { AuthService } from '../auth.service';
+import { PlaybackAccess } from '../playback/playback-access';
 import { SseService } from '../sse.service';
 import { readFlag, writeFlag } from '../../utils/local-flag';
 import { failureText } from './karaoke-failure';
@@ -30,6 +31,7 @@ export class KaraokeService {
   private readonly remoteOut = inject(RemoteAudioOutput);
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
+  private readonly allows = inject(PlaybackAccess).allows;
 
   /** The karaoke view of the full player: state of the playback session, so every device showing it agrees. A stem mode lasts as long. */
   readonly stage = computed(() => this.audio.karaokeStage?.() ?? false);
@@ -43,7 +45,7 @@ export class KaraokeService {
   /** Item ids whose preparation ended: their generated lyrics changed. */
   readonly prepared = new Subject<number>();
   /** The displayed music track, while karaoke is on. */
-  readonly itemId = computed(() => (this.status()?.enabled && this.audio.musicMode() ? this.audio.track()?.itemId : undefined));
+  readonly itemId = computed(() => (this.allows().library && this.status()?.enabled && this.audio.musicMode() ? this.audio.track()?.itemId : undefined));
   /** Karaoke drives the displayed track: an output that applies stems and the stage, and a server that can prepare it or stems already made. */
   readonly available = computed(
     () => this.itemId() !== undefined && (!this.remoteOut.expanded() || (this.remoteOut.supports('karaoke') && this.remoteOut.stageable())) && (!!this.status()?.ready || stemsReady(this.itemState())),

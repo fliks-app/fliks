@@ -8035,6 +8035,15 @@
     "delete_confirm": "O acesso será cortado.",
     "rule_password": "As ligações exigem palavra-passe",
     "rule_max_days": "Duração máxima de uma ligação (dias)",
-    "never_expires": "Nunca expira"
+    "never_expires": "Nunca expira",
+    "public": {
+      "share_password_wrong": "Palavra-passe errada",
+      "too_many": "Demasiadas tentativas. Tente mais tarde.",
+      "open": "Abrir",
+      "closed": "Esta ligação está fechada",
+      "ended": "Esta partilha terminou",
+      "stopped": "A reprodução foi interrompida",
+      "full": "Demasiados ecrãs a ver"
+    }
   }
 }

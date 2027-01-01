@@ -1,3 +1,4 @@
+import { isPlayerUrl } from './core/utils/app-urls';
 import { Component, ViewContainerRef, computed, effect, inject, untracked, viewChild, OnInit, OnDestroy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterOutlet } from '@angular/router';
@@ -289,7 +290,7 @@ export class App implements OnInit, OnDestroy {
     // A top-level page opens the rail before exiting; deeper, the open rail hands focus back to the page.
     if (this.tv.isTv() && this.tvSpatialNav.railBack(!this.navbar.canGoBack())) return;
     // On /watch defer to the player's back handler, which replaces the URL with the detail page instead of history.back().
-    if (this.router.url.startsWith('/watch')) {
+    if (isPlayerUrl(this.router.url)) {
       window.dispatchEvent(new CustomEvent('app:playerBack'));
       return;
     }

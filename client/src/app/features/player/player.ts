@@ -163,7 +163,7 @@ import { isMutedAt, muteRangesOf } from '../../core/utils/edl-policy';
 import { PlayerStatsOverlayComponent, PlayerStats } from './overlay/player-stats-overlay';
 import { SubtitleSyncPanelComponent } from './overlay/subtitle-sync-panel/subtitle-sync-panel';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
-import { mediaDetailLink, kindOf } from '../../core/media-kinds';
+import { kindOf } from '../../core/media-kinds';
 
 @Component({
   imports: [TranslatePipe, PlayerControlsComponent, PlayerStatsOverlayComponent, SubtitleSyncPanelComponent, PlayerErrorOverlayComponent, DefaultFocusDirective, PartyPanelComponent, PartyFloatersComponent, PartyReactionDockComponent, PartyReactionSettingsComponent, PartySettingsComponent, PartyInviteComponent, LucideDynamicIcon],
@@ -803,7 +803,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** A solo, local, real item (no pre-roll, no download) the host may turn into a party. */
   protected canStartParty(): boolean {
-    return !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && this.source.served && !!this.mediaFileId && !!this.mediaId;
+    return this.access.allows().library && !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && this.source.served && !!this.mediaFileId && !!this.mediaId;
   }
 
   protected async startParty(): Promise<void> {
@@ -896,7 +896,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private readonly serverVersion = inject(ServerVersionService);
 
   protected get reportable(): boolean {
-    return this.source.served && this.mediaId > 0 && problemsSupported(this.serverVersion);
+    return this.access.allows().library && this.source.served && this.mediaId > 0 && problemsSupported(this.serverVersion);
   }
 
   /** From the error panel the kind is locked to `playback`; from the menu the user picks it. */
@@ -3769,12 +3769,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.savePosition();
     const kind = this.media?.type ?? this.source.mediaType ?? 'movie';
     const next = this.queue.peekNext();
+    const landing = this.episodeFinished() && next?.mediaId === this.mediaId ? (next.episodeId ?? this.episodeId) : this.episodeId;
     const target = backTarget({
       origin: this.navHistory.originUrl,
       mediaId: this.mediaId,
-      kind,
-      episodeId: this.episodeId,
-      landingEpisodeId: this.episodeFinished() && next?.mediaId === this.mediaId ? (next.episodeId ?? this.episodeId) : this.episodeId,
+      detail: this.access.detailUrl(this.mediaId, kind, landing),
     });
     // Same handoff as a media card: the detail page paints from the record the player holds.
     const handoff = this.media && target.startsWith(`/${kindOf(kind).segment}/${this.mediaId}`) ? { media: this.media } : undefined;
@@ -3827,14 +3826,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     }
     this.savePosition();
     const kind = this.media?.type ?? 'movie';
-    if (this.episodeId && kindOf(kind).hasSeasons) {
-      this.router.navigate(
-        [...mediaDetailLink(kind, this.mediaId), 'episode', this.episodeId],
-        { replaceUrl: true },
-      );
-    } else {
-      this.router.navigate(mediaDetailLink(kind, this.mediaId), { replaceUrl: true });
-    }
+    void this.router.navigateByUrl(this.access.detailUrl(this.mediaId, kind, this.episodeId), { replaceUrl: true });
   }
 
   // ── Offline subtitles ──

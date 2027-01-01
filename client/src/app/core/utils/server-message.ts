@@ -21,6 +21,8 @@ const LIMIT_CODE_KEYS: Record<string, string> = {
   downloads_at_capacity: 'errors.downloads_at_capacity',
   playback_node_unavailable: 'errors.playback_node_unavailable',
   video_conversion_off: 'errors.video_conversion_off',
+  share_at_capacity: 'share.public.full',
+  share_stopped: 'share.public.stopped',
 };
 
 function limitCodeMessage(body: ServerErrorKey | null | undefined, translate: TranslateService): string | null {

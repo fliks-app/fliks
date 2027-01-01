@@ -5,12 +5,14 @@ import type { SubtitleRowLike } from '../../utils/subtitle-tracks';
 import { MediaService } from '../api/media.service';
 import { StreamingApiService } from '../api/streaming-api.service';
 import { SubtitlesApiService } from '../api/subtitles-api.service';
+import type { MediaType } from '../../enums/media-type.enum';
+import { kindOf } from '../../media-kinds';
 import { AuthService } from '../auth.service';
 import { ServerConfigService } from '../server-config.service';
 import { StorageScopeService } from '../storage-scope.service';
 import { PLAYBACK_SOURCE, type PlaybackAllows, type PlaybackMedia, type PlaybackSource, type PositionWrite } from './playback-source';
 
-const ALL: PlaybackAllows = { history: true, downloads: true, remote: true, sync: true, qoe: true, queue: true, marks: true };
+const ALL: PlaybackAllows = { history: true, downloads: true, remote: true, sync: true, qoe: true, queue: true, marks: true, library: true };
 
 /** The signed-in account. */
 @Injectable({ providedIn: 'root' })
@@ -44,6 +46,11 @@ export class AccountSource implements PlaybackSource {
 
   hasFeature(feature: string): boolean {
     return this.auth.hasServerFeature(feature);
+  }
+
+  detailUrl(mediaId: number, kind: MediaType, episodeId?: number): string {
+    const { segment, hasSeasons } = kindOf(kind);
+    return episodeId && hasSeasons ? `/${segment}/${mediaId}/episode/${episodeId}` : `/${segment}/${mediaId}`;
   }
 
   context(): HttpContext {

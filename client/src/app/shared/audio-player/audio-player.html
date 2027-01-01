@@ -236,7 +236,7 @@
                   <span class="min-w-0 flex-1 truncate text-left">{{ 'karaoke.settings' | translate }}</span>
                 </button>
               }
-              @if (canEditLyrics) {
+              @if (canEditLyrics()) {
                 <button type="button" class="dropdown-item" (click)="editLyrics(); closeMenu()" data-testid="lyrics-edit">
                   <svg [lucideIcon]="icons.Pencil" class="h-4 w-4"></svg>
                   {{ 'lyrics.edit' | translate }}
@@ -404,21 +404,23 @@
               </div>
             }
           </div>
-          <div class="flex shrink-0 items-center" appTvRow>
-            <button type="button" class="btn btn-ghost btn-circle tooltip tooltip-top" (click)="addToPlaylist()" [attr.aria-label]="'playlists.add_to_playlist_title' | translate" [attr.data-tip]="'playlists.add_to_playlist_title' | translate" data-testid="audio-add-to-playlist">
-              <svg [lucideIcon]="icons.ListPlus" class="h-6 w-6"></svg>
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-circle"
-              [class.text-error]="fav()"
-              [attr.aria-pressed]="fav()"
-              (click)="toggleFavourite()"
-              [attr.aria-label]="'music_player.favourite' | translate"
-            >
-              <svg [lucideIcon]="icons.Heart" class="h-6 w-6" [attr.fill]="fav() ? 'currentColor' : 'none'"></svg>
-            </button>
-          </div>
+          @if (allows().library) {
+            <div class="flex shrink-0 items-center" appTvRow>
+              <button type="button" class="btn btn-ghost btn-circle tooltip tooltip-top" (click)="addToPlaylist()" [attr.aria-label]="'playlists.add_to_playlist_title' | translate" [attr.data-tip]="'playlists.add_to_playlist_title' | translate" data-testid="audio-add-to-playlist">
+                <svg [lucideIcon]="icons.ListPlus" class="h-6 w-6"></svg>
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-circle"
+                [class.text-error]="fav()"
+                [attr.aria-pressed]="fav()"
+                (click)="toggleFavourite()"
+                [attr.aria-label]="'music_player.favourite' | translate"
+              >
+                <svg [lucideIcon]="icons.Heart" class="h-6 w-6" [attr.fill]="fav() ? 'currentColor' : 'none'"></svg>
+              </button>
+            </div>
+          }
         </div>
       </ng-template>
 

@@ -1,0 +1,12 @@
+@if (refused(); as why) {
+  <main class="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+    <h1 class="text-xl font-semibold">{{ 'share.public.' + why | translate }}</h1>
+    @if (why === 'full') {
+      <button type="button" class="btn btn-primary" (click)="retry()">{{ 'common.retry' | translate }}</button>
+    }
+  </main>
+} @else {
+  <router-outlet />
+  <app-cast-overlay />
+  <app-audio-player />
+}
