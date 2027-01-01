@@ -329,7 +329,11 @@ export class MediaDetailSeasonsComponent {
     if (!ids.length) return null;
     const mediaId = this.media().id;
     const name = this.media().title;
-    const request: ShareRequest = ids.length === 1 ? titleShare(mediaId, name, { episodeId: ids[0] }) : { name, targets: ids.map((itemId) => ({ mediaId, itemId })) };
+    const one = ids.length === 1 ? this.media().seasons?.flatMap((s) => s.episodes ?? []).find((e) => e.id === ids[0]) : undefined;
+    const request: ShareRequest =
+      ids.length === 1
+        ? titleShare(mediaId, name, { episodeId: ids[0], nothingToPlay: one?.hasFile === false })
+        : { name, targets: ids.map((itemId) => ({ mediaId, itemId })) };
     return this.shares.offers(request) ? request : null;
   });
 

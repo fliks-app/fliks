@@ -9,6 +9,7 @@ import { Share, SharesApiService } from '../../core/services/api/shares-api.serv
 import { SettingsApiService } from '../../core/services/api/settings-api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmationService } from '../../core/services/confirmation.service';
+import { LinkShareService } from '../../core/services/link-share.service';
 import { ShareService } from '../../core/services/share.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CachedSrcDirective } from '../../shared/directives/cached-src.directive';
@@ -37,7 +38,7 @@ const BADGES: Record<Share['state'], string> = { active: 'badge-success', expire
 export class SharesPageComponent {
   protected readonly icons = icons;
   protected readonly badges = BADGES;
-  protected readonly canCopy = !!navigator.clipboard;
+  protected readonly links = inject(LinkShareService);
 
   private readonly api = inject(SharesApiService);
   private readonly dialog = inject(ShareService);
@@ -50,6 +51,7 @@ export class SharesPageComponent {
 
   readonly all = computed(() => !!this.data()?.['all']);
   readonly items = signal<Share[] | null>(null);
+  readonly failed = signal(false);
   /** The two link rules of the server, edited here by who may change settings. */
   readonly rules = computed(() => this.all() && this.auth.hasPermission('settings.access'));
   readonly passwordRequired = signal(false);
@@ -63,14 +65,16 @@ export class SharesPageComponent {
     });
   }
 
-  private async load(all: boolean): Promise<void> {
+  protected async load(all: boolean): Promise<void> {
+    this.failed.set(false);
     try {
       const { items, options } = await this.api.list(all);
       this.items.set(items);
       this.passwordRequired.set(options.linkPasswordRequired);
       this.maxDays.set(options.linkMaxDays);
     } catch {
-      this.items.set([]);
+      // No list and no rules form: saving their defaults would erase the server's.
+      this.failed.set(true);
     }
   }
 
@@ -91,16 +95,12 @@ export class SharesPageComponent {
     this.dialog.open({ name: share.name, targets: share.targets, share });
   }
 
-  async copy(url: string): Promise<void> {
-    await navigator.clipboard.writeText(url);
-    this.toast.success(this.translate.instant('share.copied'));
-  }
-
   async renew(share: Share): Promise<void> {
     if (!(await this.confirm('share.renew', 'share.renew_confirm'))) return;
     try {
       const renewed = await this.api.renewLink(share.id);
       this.replace(share.id, renewed);
+      this.edit(renewed);
     } catch {
       // The global interceptor shows the error.
     }

@@ -101,7 +101,6 @@ const PAIRING_TTL_MS = 600_000;
     AudioPlayerComponent,
     CardActionsPanelComponent,
     AddToPlaylistModalComponent,
-    
     PartyCreateModalComponent,
     PartyReconnectComponent,
     TrackingModalHostComponent,

@@ -1,20 +1,26 @@
 <dialog #dialog appModal boxClass="max-w-md">
   <app-modal-header [title]="(editing() ? 'share.edit_title' : 'share.title') | translate" />
 
+  <ng-template #linkRow let-url>
+    <div class="flex gap-2">
+      <input #link type="text" readonly class="input input-bordered min-w-0 flex-1" [value]="url" [attr.aria-label]="'share.link' | translate" (focus)="$any($event.target).select()" />
+      @if (links.available()) {
+        <button type="button" class="btn btn-primary" data-testid="copy" (click)="links.send(url, request()!.name)">
+          <svg [lucideIcon]="links.hasSheet() ? icons.Share2 : icons.Copy" class="h-4 w-4"></svg>
+          {{ (links.hasSheet() ? 'share.menu_item' : 'share.copy') | translate }}
+        </button>
+      }
+    </div>
+    @if (options()?.linkBaseLocal) {
+      <p class="text-sm text-warning">{{ 'share.local_link' | translate }}</p>
+    }
+  </ng-template>
+
   @if (created(); as share) {
     <div class="flex flex-col gap-3">
-      <input type="text" readonly class="input input-bordered w-full" [value]="share.url" [attr.aria-label]="'share.link' | translate" (focus)="$any($event.target).select()" />
-      @if (options()?.linkBaseLocal) {
-        <p class="text-sm text-warning">{{ 'share.local_link' | translate }}</p>
-      }
+      <ng-container *ngTemplateOutlet="linkRow; context: { $implicit: share.url }" />
       <app-modal-footer>
         <button type="button" class="btn btn-ghost" (click)="close()">{{ 'common.close' | translate }}</button>
-        @if (canCopy && share.url) {
-          <button type="button" class="btn btn-primary" (click)="copy(share.url)">
-            <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
-            {{ 'share.copy' | translate }}
-          </button>
-        }
       </app-modal-footer>
     </div>
   } @else {
@@ -27,6 +33,9 @@
 
     <div class="flex flex-col gap-3">
       <p class="truncate font-semibold">{{ request()?.name }}</p>
+      @if (editing()?.url; as url) {
+        <ng-container *ngTemplateOutlet="linkRow; context: { $implicit: url }" />
+      }
       @if (!editing() && request()?.choices; as choices) {
         <ul class="flex max-h-40 flex-col overflow-y-auto scroll-ring-safe">
           @for (c of choices; track c.target.itemId) {
@@ -62,7 +71,7 @@
                   } @else if (d === 'never') {
                     {{ 'share.never' | translate }}
                   } @else {
-                    {{ 'share.days' | translate: { n: d } }}
+                    {{ 'share.days' | translatePlural: +d }}
                   }
                 </option>
               }
@@ -70,7 +79,7 @@
           </fieldset>
           <fieldset class="fieldset p-0">
             <legend class="fieldset-legend">{{ 'share.viewers' | translate }}</legend>
-            <input type="number" min="1" max="20" class="input input-bordered w-full" [attr.aria-label]="'share.viewers' | translate" [ngModel]="viewers()" (ngModelChange)="viewers.set($event || 1)" />
+            <input type="number" min="1" [max]="maxViewers" class="input input-bordered w-full" [attr.aria-label]="'share.viewers' | translate" [ngModel]="viewers()" (ngModelChange)="viewers.set($event)" />
           </fieldset>
         </div>
       }
@@ -132,6 +141,12 @@
         } @else {
           <p class="text-sm text-base-content/60">{{ 'share.no_member' | translate }}</p>
         }
+      }
+      @if (!editing() && targets().length > maxTargets) {
+        <p class="text-sm text-warning">{{ 'share.max_items' | translate: { n: maxTargets } }}</p>
+      }
+      @if (!recommending() && tab() === 'member' && members().length > maxMembers) {
+        <p class="text-sm text-warning">{{ 'share.max_members' | translate: { n: maxMembers } }}</p>
       }
     </div>
 

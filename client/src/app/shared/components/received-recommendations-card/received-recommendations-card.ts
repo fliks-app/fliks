@@ -29,7 +29,7 @@ import { ReceivedShare, SharesApiService } from '../../../core/services/api/shar
 import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 
 /** A recommendation, or a share (`shareId`), as the row shows it. */
-type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[] };
+type ReceivedItem = ReceivedRecommendation & { shareId?: number; link: string[]; menu: boolean };
 
 /** Home widget of content other members shared or recommended (linked, dismissible), live via `social.content_recommended` SSE;
  *  renders nothing when empty or on TV, where the social surface is hidden. */
@@ -100,8 +100,8 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
     try {
       const recommended = await this.api.receivedRecommendations({ force: true });
       const items = [
-        ...recommended.map((r) => ({ ...r, link: mediaDetailLink(r.mediaType, r.mediaId, r.episodeId) })),
-        ...(await shares).map((s) => this.shareItem(s)),
+        ...recommended.map((r) => ({ ...r, link: mediaDetailLink(r.mediaType, r.mediaId, r.episodeId), menu: true })),
+        ...(await shares).filter((s) => s.targets.length).map((s) => this.shareItem(s)),
       ];
       this.items.set(items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch {
@@ -113,6 +113,9 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
   private shareItem(share: ReceivedShare): ReceivedItem {
     const [first] = share.targets;
     const single = share.targets.length === 1;
+    const own = single && first.inLibrary;
+    // Elsewhere `itemId` is a track, edition or issue, which likes cannot name.
+    const episodeId = KIND_REGISTRY[first.type].hasSeasons ? (first.itemId ?? null) : null;
     return {
       // Negative: a share id and a recommendation id share the list.
       id: -share.id,
@@ -128,12 +131,10 @@ export class ReceivedRecommendationsCardComponent implements OnInit {
       fanartUrl: null,
       stillUrl: null,
       seasonId: first.groupId ?? null,
-      episodeId: first.itemId ?? null,
+      episodeId,
       liked: false,
-      link:
-        single && first.inLibrary
-          ? mediaDetailLink(first.type, first.mediaId, KIND_REGISTRY[first.type].hasSeasons ? first.itemId : undefined)
-          : ['/share/with-me', String(share.id)],
+      menu: own && (episodeId != null || first.itemId == null),
+      link: own ? mediaDetailLink(first.type, first.mediaId, episodeId) : ['/share/with-me', String(share.id)],
     };
   }
 

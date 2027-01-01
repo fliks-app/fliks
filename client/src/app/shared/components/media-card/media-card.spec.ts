@@ -510,6 +510,18 @@ describe('MediaCardComponent — card action handlers do what their row promises
     expect(h.recommend.open).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ mediaId: 7 }], recommend: { mediaId: 7 } }));
   });
 
+  it('names the kind of a card that only has ids, from where it leads', async () => {
+    const h = await createFixture(FULL_MEMBER, { link: ['/podcasts', '7'], playlistMediaId: 7 });
+    findAction(h, 'share.menu_item').run();
+    expect(h.recommend.open).toHaveBeenCalledWith(expect.objectContaining({ type: 'podcast' }));
+  });
+
+  it('flags a film without a file as nothing to play', async () => {
+    const h = await createFixture(FULL_MEMBER, { media: makeMedia({ files: [] }) });
+    findAction(h, 'share.menu_item').run();
+    expect(h.recommend.open).toHaveBeenCalledWith(expect.objectContaining({ nothingToPlay: true }));
+  });
+
   it('the watched toggle emits the target state', async () => {
     const h = await createFixture(FULL_MEMBER, { link: ['/movies', '7'], interactiveWatched: true, status: null });
     let emitted: boolean | undefined;
