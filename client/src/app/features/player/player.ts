@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { homeOf } from '../../core/utils/app-urls';
 import { ActivatedRoute, Router, type Params } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BrandingService } from '../../core/services/branding.service';
@@ -802,7 +803,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
   /** A solo, local, real item (no pre-roll, no download) the host may turn into a party. */
   protected canStartParty(): boolean {
-    return this.access.allows().library && !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && this.source.served && !!this.mediaFileId && !!this.mediaId;
+    return !this.partyCtl.active() && this.partyApi.canCreate() && this.session.isLocal() && !this.preRollActive() && this.source.served && !!this.mediaFileId && !!this.mediaId;
   }
 
   protected async startParty(): Promise<void> {
@@ -1320,7 +1321,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       const completed = await this.openLocal({ position: resumeTime, paused: launchPaused, tracks: this.launchTracks }, 'launch');
       if (!completed || this.destroyed) return;
     } else {
-      await this.openOnOutput(resumeTime, launchPaused);
+      await this.openOnOutput(resumeTime ?? this.access.startAt(this.mediaId, this.episodeId), launchPaused);
       this.state.loading.set(false);
       if (this.destroyed) return;
       this.loadMediaAside();
@@ -1376,11 +1377,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
       this.source = local ?? this.stream;
 
-      // The server holds no position for a source without history: it starts where that source last stopped.
-      if (startTime === undefined && !local && !this.access.allows().history) {
-        const kept = await op.wait(this.access.readPosition(this.mediaId, this.episodeId));
-        if (kept && !kept.completed) resumeTime = startTime = kept.positionSeconds;
-      }
+      if (startTime === undefined && !local) resumeTime = startTime = this.access.startAt(this.mediaId, this.episodeId);
 
       // Minted in parallel with the other loads (time-to-first-frame critical path); awaited before headers are
       // built.
@@ -1747,7 +1744,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     // cleared the trailer's playhead would land on the main film's row.
     const qp = { ...this.route.snapshot.queryParams, noPreRoll: '1' };
     void this.router
-      .navigateByUrl('/', { skipLocationChange: true })
+      .navigateByUrl(homeOf(this.router.url), { skipLocationChange: true })
       .then(() =>
         this.router.navigate([this.access.playerPath, this.preRollMainFileId], {
           queryParams: qp,
@@ -2557,11 +2554,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
       // The new file's token goes into its own playback-info call.
       await op.wait(this.requireStreamToken());
+      const at = opts.at ?? (opts.noResumeLookup ? undefined : this.access.startAt(this.mediaId, this.episodeId));
       await this.negotiateAndLoad(op, {
-        negotiateAt: opts.at,
+        negotiateAt: at,
         start: (pi) => {
           // Skipped for a pre-roll transition: the ids stay on the main film, so it would seek a trailer.
-          startTime = opts.at ?? (opts.noResumeLookup ? undefined : pi.startAtSeconds || undefined);
+          startTime = at ?? (opts.noResumeLookup ? undefined : pi.startAtSeconds || undefined);
           this.pendingStartTime = startTime ?? 0;
           startTime = op.start(this.edlStartTime(startTime));
           this.pendingStartTime = startTime ?? 0;
@@ -3821,7 +3819,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     this.state.error.set(null);
     const target = this.router.url;
     void this.router
-      .navigateByUrl('/', { skipLocationChange: true })
+      .navigateByUrl(homeOf(this.router.url), { skipLocationChange: true })
       .then(() => this.router.navigateByUrl(target, { replaceUrl: true }));
   }
 

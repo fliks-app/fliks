@@ -8037,6 +8037,7 @@
     "load_failed": "No se pudo cargar",
     "max_items": "Máximo {{n}} elementos",
     "max_members": "Máximo {{n}} miembros",
+    "max_viewers": "Máximo {{n}} pantallas",
     "expires_on": "Caduca el {{date}}",
     "expired_on": "Caducó el {{date}}",
     "opens": "Aperturas: {{n}}",

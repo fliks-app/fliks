@@ -1,11 +1,13 @@
 import { HttpClient, HttpContext, HttpErrorResponse, type HttpEvent, type HttpHandlerFn, type HttpRequest } from '@angular/common/http';
-import { Injectable, Injector, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { type Observable, catchError, firstValueFrom, throwError } from 'rxjs';
 import type { MediaType } from '../../enums/media-type.enum';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import { audiobookFinished, resumeAt, videoFinished } from '../../utils/player.utils';
 import type { SubtitleRowLike } from '../../utils/subtitle-tracks';
 import type { HeartbeatResponse, PlaybackState } from '../api/streaming-api.service';
 import { ServerConfigService } from '../server-config.service';
+import { StorageScopeService } from '../storage-scope.service';
 import { PLAYBACK_SOURCE, type PlaybackAllows, type PlaybackMedia, type PlaybackSource, type PositionWrite } from './playback-source';
 import type { ShareInfo, ShareTitle } from './share.models';
 
@@ -16,7 +18,7 @@ const POSITIONS_KEY = 'share.positions';
 const RENEW_MS = 5 * 60_000;
 
 /** Why a share stopped answering. */
-export type ShareRefusal = 'ended' | 'stopped' | 'full';
+export type ShareRefusal = 'stopped' | 'full';
 
 interface Opened {
   token: string;
@@ -31,6 +33,8 @@ interface ShareSession extends Opened {
   via: string;
   /** Names this guest on a Cast session. */
   owner: number;
+  /** The server and account that opened it: another one opens it again. */
+  scope: string;
 }
 
 type Positions = Record<string, PlaybackState>;
@@ -63,17 +67,20 @@ export class ShareSource implements PlaybackSource {
     return false;
   }
 
-  get castOwner(): string | undefined {
+  /** Negative, so it is no account: released senders only leave a session alone when the owner is a number. */
+  get castOwner(): number | undefined {
     const s = this._session();
-    return s ? `share:${s.owner}` : undefined;
+    return s ? -s.owner : undefined;
   }
 
   hasFeature(feature: string): boolean {
     return !!this._session()?.features?.includes(feature);
   }
 
+  /** Keeps the link, so the address can be opened again. */
   detailUrl(mediaId: number, _kind: MediaType): string {
-    return `/share?mediaId=${mediaId}`;
+    const via = this.via;
+    return `/share?mediaId=${mediaId}${via && !via.startsWith('member:') ? `#${via}` : ''}`;
   }
 
   context(): HttpContext {
@@ -94,7 +101,7 @@ export class ShareSource implements PlaybackSource {
 
   private noteRefusal(err: HttpErrorResponse): void {
     const code = (err.error as { code?: string } | null)?.code;
-    if (err.status === 401) this._refused.set('ended');
+    if (err.status === 401) this.drop();
     else if (code === 'share_stopped') this._refused.set('stopped');
     else if (code === 'share_at_capacity') this._refused.set('full');
   }
@@ -103,12 +110,33 @@ export class ShareSource implements PlaybackSource {
     this._refused.set(null);
   }
 
+  /** The server no longer takes the token: what it was opened with stays, to open it again. */
+  private drop(): void {
+    const s = this._session();
+    if (s) this.store({ ...s, token: '', expiresAt: 0 });
+  }
+
+  readonly lost = computed(() => this._session()?.expiresAt === 0);
+
+  get via(): string | undefined {
+    return this._session()?.via;
+  }
+
   // ── Opening ──
+
+  private get scope(): string {
+    return this.injector.get(StorageScopeService).scope();
+  }
 
   /** Whether the stored session still serves `via`; with no `via`, whatever it was opened with. */
   holds(via?: string): boolean {
     const s = this._session();
-    return !!s && s.expiresAt > Date.now() && (via === undefined || s.via === via);
+    return !!s && s.expiresAt > Date.now() && s.scope === this.scope && (via === undefined || s.via === via);
+  }
+
+  /** `via` is a link token or `member:<share id>`. */
+  openVia(via: string, password?: string): Promise<void> {
+    return via.startsWith('member:') ? this.openAsMember(Number(via.slice(7))) : this.openLink(via, password);
   }
 
   async openLink(link: string, password?: string): Promise<void> {
@@ -123,17 +151,19 @@ export class ShareSource implements PlaybackSource {
   private async open(via: string, url: string, body: object, context: HttpContext): Promise<void> {
     this.forget();
     const res = await firstValueFrom(this.http.post<Opened>(url, body, { context: context.set(SKIP_ERROR_TOAST, true) }));
-    const session = { ...res, via, owner: Math.ceil(Math.random() * 1e9) };
+    this.store({ ...res, via, owner: Math.ceil(Math.random() * 1e9), scope: this.scope });
+  }
+
+  private store(session: ShareSession | null): void {
     this._session.set(session);
     writeJson(() => sessionStorage, SESSION_KEY, session);
   }
 
   private forget(): void {
-    this._session.set(null);
+    this.store(null);
     this._refused.set(null);
     this.titles.clear();
     this.streamTokens.clear();
-    writeJson(() => sessionStorage, SESSION_KEY, null);
   }
 
   // ── Content ──
@@ -150,6 +180,7 @@ export class ShareSource implements PlaybackSource {
   async media(mediaId: number): Promise<ShareTitle & PlaybackMedia> {
     const res = await firstValueFrom(this.http.get<{ titles: ShareTitle[] }>(`/api/share/content?mediaId=${mediaId}`, this.options()));
     const title = res.titles[0];
+    if (!title) throw new Error(`media ${mediaId} is not in the share`);
     this.titles.set(mediaId, title);
     return title;
   }
@@ -213,14 +244,17 @@ export class ShareSource implements PlaybackSource {
     return true;
   }
 
-  /** Where to start an item again; 0 when it was never started or is nearly over. */
-  resumeAt(mediaId: number, id?: number): number {
+  startAt(mediaId: number, id?: number): number {
     const s = this.stored(mediaId, id);
-    return s && s.positionSeconds < s.durationSeconds * 0.95 ? s.positionSeconds : 0;
+    return s ? resumeAt(s.positionSeconds, s.durationSeconds, s.completed) : 0;
+  }
+
+  private get positionsKey(): string {
+    return `${POSITIONS_KEY}:${this.injector.get(ServerConfigService).serverUrl()}`;
   }
 
   private stored(mediaId: number, id?: number): PlaybackState | null {
-    return readJson<Positions>(() => localStorage, POSITIONS_KEY)?.[`${mediaId}:${id ?? 0}`] ?? null;
+    return readJson<Positions>(() => localStorage, this.positionsKey)?.[`${mediaId}:${id ?? 0}`] ?? null;
   }
 
   async readPosition(mediaId: number, episodeId?: number, itemId?: number): Promise<PlaybackState | null> {
@@ -229,7 +263,8 @@ export class ShareSource implements PlaybackSource {
 
   private keep(mediaId: number, p: PositionWrite): void {
     const id = p.itemId ?? p.episodeId;
-    const all = readJson<Positions>(() => localStorage, POSITIONS_KEY) ?? {};
+    const all = readJson<Positions>(() => localStorage, this.positionsKey) ?? {};
+    const finished = p.itemId != null ? audiobookFinished : videoFinished;
     all[`${mediaId}:${id ?? 0}`] = {
       id: 0,
       mediaId,
@@ -238,12 +273,12 @@ export class ShareSource implements PlaybackSource {
       episodeId: p.episodeId ?? null,
       positionSeconds: p.positionSeconds,
       durationSeconds: p.durationSeconds,
-      completed: p.durationSeconds > 0 && p.positionSeconds >= p.durationSeconds * 0.95,
+      completed: finished(p.positionSeconds, p.durationSeconds),
       lastPlayedAt: new Date().toISOString(),
       progression: p.progression,
       locator: p.locator,
     };
-    writeJson(() => localStorage, POSITIONS_KEY, all);
+    writeJson(() => localStorage, this.positionsKey, all);
   }
 
   /** The browser keeps the position; the server only hears that the session lives. */

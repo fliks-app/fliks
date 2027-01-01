@@ -54,10 +54,14 @@
             </div>
             <span class="badge" [class]="badges[s.state]">{{ 'share.state_' + s.state | translate }}</span>
             <div class="flex items-center gap-1">
-              @if (links.available() && s.url) {
-                @let label = (links.hasSheet() ? 'share.menu_item' : 'share.copy') | translate;
-                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="copy" [attr.data-tip]="label" [attr.aria-label]="label" (click)="links.send(s.url, s.name)">
-                  <svg [lucideIcon]="links.hasSheet() ? icons.Share2 : icons.Copy" class="h-4 w-4"></svg>
+              @if (links.canCopy && s.url) {
+                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="copy" [attr.data-tip]="'share.copy' | translate" [attr.aria-label]="'share.copy' | translate" (click)="links.copy(s.url)">
+                  <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+                </button>
+              }
+              @if (links.hasSheet() && s.url) {
+                <button type="button" class="btn btn-ghost btn-square btn-sm tooltip" data-testid="share" [attr.data-tip]="'share.menu_item' | translate" [attr.aria-label]="'share.menu_item' | translate" (click)="links.send(s.url, s.name)">
+                  <svg [lucideIcon]="icons.Share2" class="h-4 w-4"></svg>
                 </button>
               }
               @if (!all()) {

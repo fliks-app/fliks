@@ -116,6 +116,31 @@ describe('ShareModalComponent', () => {
     expect(modal.ready()).toBe(true);
   });
 
+  it('offers a retry when the rules fail, and still saves an edit that needs none', async () => {
+    const { fixture, modal, api, el } = await setup({ canSharePublic: true });
+    api.list.mockRejectedValueOnce(new Error('down'));
+    await modal.open(shared({}));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('share.load_failed');
+    modal.message.set('hi');
+    expect(modal.ready()).toBe(true);
+    modal.password.set('secret12');
+    expect(modal.ready()).toBe(false);
+    await modal.loadRules();
+    expect(modal.ready()).toBe(true);
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('share.load_failed');
+  });
+
+  it('says how many screens at most', async () => {
+    const { fixture, modal, el } = await setup({ canSharePublic: true });
+    await modal.open(titleShare(7, 'Dune'));
+    modal.tab.set('link');
+    modal.viewers.set(21);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('share.max_viewers');
+  });
+
   it('recommends when the server finds nothing to play', async () => {
     const { modal, api, social, toast } = await setup({ canShareMembers: true });
     api.create.mockRejectedValue(refusal(400, { message: 'share_nothing_to_play', code: 'share_nothing_to_play', targets: [{ mediaId: 7 }] }));
@@ -139,7 +164,7 @@ describe('ShareModalComponent', () => {
 
   it('says so when sharing is not allowed', async () => {
     const { modal, api, toast } = await setup({ canShareMembers: true });
-    api.create.mockRejectedValue(refusal(403, { message: 'share_not_allowed' }));
+    api.create.mockRejectedValue(refusal(403, { message: 'share_not_allowed', code: 'share_not_allowed' }));
     await modal.open(titleShare(7, 'Dune'));
     await modal.pick(bo);
     await modal.submit();

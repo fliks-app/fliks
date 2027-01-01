@@ -20,7 +20,7 @@ describe('ReceivedRecommendationsCardComponent, shares', () => {
   it('skips a share with no title, and keeps the menu only where it names what was shared', async () => {
     const received = [
       share(1, []),
-      share(2, [target('movie')]),
+      share(2, [target('movie', { liked: true })]),
       share(3, [target('movie', { inLibrary: false })]),
       share(4, [target('album', { itemId: 9 })]),
       share(5, [target('series', { itemId: 9 })]),
@@ -49,5 +49,6 @@ describe('ReceivedRecommendationsCardComponent, shares', () => {
       [4, false, null],
       [5, true, 9],
     ]);
+    expect(items.find((i) => i.shareId === 2)!.liked).toBe(true);
   });
 });

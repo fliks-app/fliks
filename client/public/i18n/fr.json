@@ -8037,6 +8037,7 @@
     "load_failed": "Chargement impossible",
     "max_items": "{{n}} éléments au maximum",
     "max_members": "{{n}} membres au maximum",
+    "max_viewers": "{{n}} écrans au maximum",
     "expires_on": "Expire le {{date}}",
     "expired_on": "Expiré le {{date}}",
     "opens": "Ouvertures : {{n}}",

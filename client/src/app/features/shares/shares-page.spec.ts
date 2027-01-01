@@ -18,7 +18,7 @@ const share = (id: number, o: Partial<Share> = {}) =>
     lastOpenedAt: null, state: 'active', ...o,
   }) as unknown as Share;
 
-async function setup(list: () => Promise<unknown>) {
+async function setup(list: () => Promise<unknown>, links = { canCopy: false, hasSheet: () => false }) {
   const api = { list: vi.fn(list), renewLink: vi.fn().mockResolvedValue(share(1, { url: 'https://x/new' })) };
   const dialog = { changed: signal(0), open: vi.fn() };
   TestBed.resetTestingModule();
@@ -32,7 +32,7 @@ async function setup(list: () => Promise<unknown>) {
       { provide: AuthService, useValue: { hasPermission: () => true } },
       { provide: ShareService, useValue: dialog },
       { provide: ConfirmationService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
-      { provide: LinkShareService, useValue: { available: () => false, hasSheet: () => false } },
+      { provide: LinkShareService, useValue: links },
     ],
   });
   const fixture = TestBed.createComponent(SharesPageComponent);
@@ -48,6 +48,12 @@ describe('SharesPageComponent', () => {
     expect(el.querySelector('form')).toBeNull();
     expect(el.textContent).not.toContain('share.none');
     expect(el.textContent).toContain('share.load_failed');
+  });
+
+  it('keeps Copy beside Share', async () => {
+    const { el } = await setup(async () => ({ items: [share(1)], options }), { canCopy: true, hasSheet: () => true });
+    expect(el.querySelector('[data-testid="copy"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="share"]')).not.toBeNull();
   });
 
   it('says an expired share has expired and offers it no new link', async () => {

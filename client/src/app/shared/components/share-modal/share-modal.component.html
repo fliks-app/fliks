@@ -2,12 +2,18 @@
   <app-modal-header [title]="(editing() ? 'share.edit_title' : 'share.title') | translate" />
 
   <ng-template #linkRow let-url>
-    <div class="flex gap-2">
-      <input #link type="text" readonly class="input input-bordered min-w-0 flex-1" [value]="url" [attr.aria-label]="'share.link' | translate" (focus)="$any($event.target).select()" />
-      @if (links.available()) {
-        <button type="button" class="btn btn-primary" data-testid="copy" (click)="links.send(url, request()!.name)">
-          <svg [lucideIcon]="links.hasSheet() ? icons.Share2 : icons.Copy" class="h-4 w-4"></svg>
-          {{ (links.hasSheet() ? 'share.menu_item' : 'share.copy') | translate }}
+    <div class="flex flex-wrap gap-2">
+      <input #link type="text" readonly class="input input-bordered min-w-48 flex-1" [value]="url" [attr.aria-label]="'share.link' | translate" (focus)="$any($event.target).select()" />
+      @if (links.canCopy) {
+        <button type="button" class="btn btn-primary" data-testid="copy" (click)="links.copy(url)">
+          <svg [lucideIcon]="icons.Copy" class="h-4 w-4"></svg>
+          {{ 'share.copy' | translate }}
+        </button>
+      }
+      @if (links.hasSheet()) {
+        <button type="button" class="btn btn-primary" data-testid="share" (click)="links.send(url, request()!.name)">
+          <svg [lucideIcon]="icons.Share2" class="h-4 w-4"></svg>
+          {{ 'share.menu_item' | translate }}
         </button>
       }
     </div>
@@ -85,6 +91,11 @@
       }
 
       @if (tab() === 'link') {
+        @if (rulesFailed()) {
+          <app-empty-state icon="share-2" [title]="'share.load_failed' | translate">
+            <button type="button" class="btn btn-sm" (click)="loadRules()">{{ 'common.retry' | translate }}</button>
+          </app-empty-state>
+        }
         <fieldset class="fieldset p-0">
           <legend class="fieldset-legend">{{ 'share.password' | translate }}</legend>
           <input
@@ -141,6 +152,9 @@
         } @else {
           <p class="text-sm text-base-content/60">{{ 'share.no_member' | translate }}</p>
         }
+      }
+      @if (!recommending() && (viewers() ?? 0) > maxViewers) {
+        <p class="text-sm text-warning">{{ 'share.max_viewers' | translate: { n: maxViewers } }}</p>
       }
       @if (!editing() && targets().length > maxTargets) {
         <p class="text-sm text-warning">{{ 'share.max_items' | translate: { n: maxTargets } }}</p>

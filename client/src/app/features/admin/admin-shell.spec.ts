@@ -157,6 +157,7 @@ describe('AdminShellComponent — sidebar characterisation', () => {
     const expected = BASELINE_SIDEBAR.map((s) => {
       if (s.label === 'admin.section_users') {
         const added = [
+          { label: 'share.all_title', href: '/admin/settings/shares' },
           { label: 'boxes.title', href: '/admin/settings/boxes' },
           { label: 'settings.nav.sso', href: '/admin/settings/sso' },
         ];
