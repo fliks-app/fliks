@@ -58,14 +58,12 @@ import { IdentifyModalHostComponent } from '../components/identify-modal-host/id
 import { TrackingModalHostComponent } from '../components/tracking-modal-host/tracking-modal-host';
 import { WhatsNewModalComponent } from '../components/whats-new-modal/whats-new-modal';
 import { AddToPlaylistModalComponent } from '../components/add-to-playlist-modal/add-to-playlist-modal.component';
-import { RecommendModalComponent } from '../components/recommend-modal/recommend-modal.component';
 import { AppUpdateModalComponent } from '../components/app-update-modal/app-update-modal';
 import { PartyService } from '../../core/services/party/party.service';
 import { TrackingModalService } from '../../core/services/tracking-modal.service';
 import { IdentifyModalService } from '../../core/services/identify-modal.service';
 import { OptimizeModalService } from '../../core/services/optimize-modal.service';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
-import { RecommendService } from '../../core/services/recommend.service';
 import { LucideIconComponent } from '../components/lucide-icon';
 import { NavRailComponent } from '../nav-rail/nav-rail';
 import { TvRowDirective } from '../directives/tv-row.directive';
@@ -103,7 +101,7 @@ const PAIRING_TTL_MS = 600_000;
     AudioPlayerComponent,
     CardActionsPanelComponent,
     AddToPlaylistModalComponent,
-    RecommendModalComponent,
+    
     PartyCreateModalComponent,
     PartyReconnectComponent,
     TrackingModalHostComponent,
@@ -151,17 +149,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (req && modal) {
       this.addToPlaylistSvc.clear();
       modal.open(req.target);
-    }
-  });
-  protected readonly recommendSvc = inject(RecommendService);
-  private readonly recommendModal = viewChild<RecommendModalComponent>('recommendModal');
-  // Bridge the global "recommend to a member" requests to the layout modal.
-  private readonly recommendBridge = effect(() => {
-    const req = this.recommendSvc.request();
-    const modal = this.recommendModal();
-    if (req && modal) {
-      this.recommendSvc.clear();
-      void modal.open(req.target);
     }
   });
   private readonly pageScroller = inject(PageScrollerService);

@@ -311,7 +311,8 @@
     "parties.create": "Criar uma sessão",
     "parties.manage": "Gerir as sessões",
     "parties.read_public": "Ver as sessões públicas",
-    "books.email": "Enviar livros por e-mail para leitores"
+    "books.email": "Enviar livros por e-mail para leitores",
+    "shares.manage": "Gerir as partilhas de todos"
   },
   "account": {
     "new_password": "Nova palavra-passe",
@@ -665,16 +666,7 @@
     "empty": "Ainda não gostou de nenhum conteúdo."
   },
   "recommend": {
-    "menu_item": "Recomendar",
-    "menu_item_season": "Recomendar a temporada",
-    "title": "Recomendar a um utilizador",
-    "message_placeholder": "Adicionar uma nota (opcional)",
-    "recipient_title": "Destinatário",
-    "search_placeholder": "Procurar um utilizador",
-    "no_recipients": "Nenhum utilizador a quem recomendar de momento.",
-    "sent_toast": "Recomendado a {{username}}",
     "received_by": "{{username}} recomenda-lhe",
-    "recommended_by": "Recomendado por {{username}}:",
     "for_you": "Recomendado para si",
     "dismiss": "Ocultar",
     "profile_tab": "Recomendações",
@@ -4803,7 +4795,10 @@
       "custom": "Personalizado",
       "back_to_role": "Voltar à função",
       "user_title": "Limites personalizados",
-      "user_hint": "Um campo vazio usa o valor da função. Os administradores nunca são limitados."
+      "user_hint": "Um campo vazio usa o valor da função. Os administradores nunca são limitados.",
+      "sharing": "Partilha",
+      "share_members": "Partilhar com membros",
+      "share_public": "Criar ligações públicas"
     },
     "api_keys": {
       "title": "Chaves de API",
@@ -7995,5 +7990,50 @@
   "services": {
     "add": "Adicionar",
     "mail_kind": "{{kind}} por e-mail"
+  },
+  "share": {
+    "menu_item": "Partilhar",
+    "menu_item_season": "Partilhar temporada",
+    "title": "Partilhar",
+    "edit_title": "Editar partilha",
+    "tab_member": "Membro",
+    "tab_link": "Ligação",
+    "message": "Mensagem (opcional)",
+    "search_member": "Procurar um membro",
+    "no_member": "Nenhum membro com quem partilhar.",
+    "send": "Partilhar",
+    "create_link": "Criar ligação",
+    "link": "Ligação",
+    "copy": "Copiar ligação",
+    "copied": "Ligação copiada",
+    "local_link": "Esta ligação só funciona na sua rede local.",
+    "expires": "Expira",
+    "never": "Nunca",
+    "days": "{{n}} dias",
+    "expiry_keep": "Sem alteração",
+    "viewers": "Ecrãs em simultâneo",
+    "password": "Palavra-passe",
+    "password_keep": "Sem alteração",
+    "password_remove": "Remover palavra-passe",
+    "required": "Obrigatória",
+    "optional": "Opcional",
+    "sent_toast": "Recomendado a {{username}}",
+    "shared_toast": "Partilhado",
+    "from": "De {{username}}:",
+    "titles": "{{n}} títulos",
+    "mine_title": "As minhas partilhas",
+    "all_title": "Partilhas",
+    "none": "Ainda nada partilhado.",
+    "expires_on": "Expira em {{date}}",
+    "opens": "Aberturas: {{n}}",
+    "last_opened": "Última abertura {{date}}",
+    "state_active": "Ativa",
+    "state_expired": "Expirada",
+    "state_suspended": "Suspensa",
+    "renew": "Nova ligação",
+    "renew_confirm": "A ligação atual deixará de funcionar.",
+    "delete_confirm": "O acesso será cortado.",
+    "rule_password": "As ligações exigem palavra-passe",
+    "rule_max_days": "Duração máxima de uma ligação (dias)"
   }
 }

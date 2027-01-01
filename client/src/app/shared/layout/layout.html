@@ -296,10 +296,6 @@
     <app-add-to-playlist-modal #addToPlaylistModal />
   }
 
-  <!-- Recommend-to-a-member dialog — single instance, opened via RecommendService -->
-  @defer (when recommendSvc.request(); prefetch on idle) {
-    <app-recommend-modal #recommendModal />
-  }
 
   <!-- Watch-party creation dialog, single instance, opened via PartyService.createRequest -->
   @defer (when party.createRequest(); prefetch on idle) {

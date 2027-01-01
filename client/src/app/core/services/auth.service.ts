@@ -75,6 +75,9 @@ export interface User {
   shareStats: boolean;
   /** Opt out of the whole social layer (undiscoverable + can't use sharing). */
   shareDisabled: boolean;
+  /** Rights to share with members and by public link. */
+  canShareMembers?: boolean;
+  canSharePublic?: boolean;
   /** Apply the `.edl` sidecar (cuts, commercial skips, mutes) during playback. */
   edlEnabled: boolean;
   edlAutoSkipCommercials?: boolean;

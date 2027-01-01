@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, model } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { FULL_ACCESS, PERMISSION_GROUPS, scopeLabel } from '../../../core/permissions';
+import { SERVER_SINCE, ServerVersionService } from '../../../core/services/server-version.service';
 import { parsePluginGrant } from '../../../core/utils/plugin-grant';
 
 /** Scope picker for an API key: an unlimited admin may grant any core permission, the plugin grants on offer, or full access. */
@@ -11,6 +12,7 @@ import { parsePluginGrant } from '../../../core/utils/plugin-grant';
 })
 export class ApiKeyScopesComponent {
   private readonly translate = inject(TranslateService);
+  private readonly serverVersion = inject(ServerVersionService);
 
   readonly selected = model<string[]>([]);
   readonly pluginGrants = input<string[]>([]);
@@ -21,7 +23,7 @@ export class ApiKeyScopesComponent {
     const groups = PERMISSION_GROUPS.map((g) => ({
       id: g.id,
       labelKey: `settings.roles.group_${g.id}`,
-      permissions: [...g.permissions],
+      permissions: g.permissions.filter((p) => p !== 'shares.manage' || this.serverVersion.supports(SERVER_SINCE.shares)),
     }));
     const plugins = [...new Set([...this.pluginGrants(), ...this.selected()])].filter((p) => parsePluginGrant(p));
     groups.push({ id: 'plugins', labelKey: 'settings.roles.plugin_permissions', permissions: plugins });

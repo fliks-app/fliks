@@ -46,6 +46,8 @@ import { IS_STANDALONE_BUNDLE } from './core/utils/standalone-bundle';
 import { vegaShell } from './core/utils/vega-shell';
 import { detectDevice } from './core/services/device.service';
 import { ReportProblemDialogComponent } from './shared/components/report-problem-dialog/report-problem-dialog';
+import { ShareModalComponent } from './shared/components/share-modal/share-modal.component';
+import { ShareService } from './core/services/share.service';
 import { ReportProblemService } from './core/services/report-problem.service';
 import { FolderPickerService } from './core/services/folder-picker.service';
 
@@ -54,12 +56,13 @@ import { FolderPickerService } from './core/services/folder-picker.service';
   imports: [
     BackgroundComponent,
     RouterOutlet, ToastContainerComponent, PageScrollbarComponent, ConfirmationModalComponent, FolderPickerModalComponent, SelectPickerComponent,
-    BlockingOverlayComponent, ReportProblemDialogComponent, TranslatePipe],
+    BlockingOverlayComponent, ReportProblemDialogComponent, ShareModalComponent, TranslatePipe],
   templateUrl: './app.html',
 })
 export class App implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   protected readonly reportProblem = inject(ReportProblemService);
+  protected readonly shares = inject(ShareService);
   protected readonly folderPicker = inject(FolderPickerService);
   private readonly tvKeyboard = inject(TvKeyboardDeferralService);
   private readonly sse = inject(SseService);

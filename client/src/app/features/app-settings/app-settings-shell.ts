@@ -38,6 +38,7 @@ export class AppSettingsShellComponent {
         item('hidden', icons.EyeOff),
         ...(this.push.serverSupported() ? [item('notifications', icons.Bell)] : []),
         item('services', icons.Link),
+        ...(this.serverVersion.supports(SERVER_SINCE.shares) ? [{ id: 'shares', route: '/settings/shares', labelKey: 'share.mine_title', icon: icons.Share2 }] : []),
         ...(!this.tv.isTv() && this.serverVersion.supports(SERVER_SINCE.problems)
           ? [{ id: 'problems', route: '/settings/problems', labelKey: 'problems.title', icon: icons.TriangleAlert }]
           : []),

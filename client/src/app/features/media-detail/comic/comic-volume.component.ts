@@ -8,6 +8,7 @@ import type { MediaActionHandlers } from '../../../core/plugin-ui/media-action-r
 import type { Media } from '../../../core/services/api/media.service';
 import type { ComicDetail, ComicIssue } from '../../../core/services/api/comics.models';
 import { AuthService } from '../../../core/services/auth.service';
+import { ShareService, itemShare } from '../../../core/services/share.service';
 import { MetadataEditorService } from '../../../core/services/metadata-editor.service';
 import { CardActionsService } from '../../../core/services/card-actions.service';
 import { MediaActionsController } from '../../../shared/utils/media-actions-controller';
@@ -65,6 +66,7 @@ export class ComicVolumeComponent {
   private readonly translate = inject(TranslateService);
 
   private readonly auth = inject(AuthService);
+  protected readonly shares = inject(ShareService);
   private readonly editor = inject(MetadataEditorService);
   protected readonly canEdit = this.editor.canEdit;
   protected readonly comic = computed<ComicDetail | null>(() => asComicMedia(this.media())?.comic ?? null);
@@ -151,7 +153,22 @@ export class ComicVolumeComponent {
   protected openIssueMenu(i: ComicIssue, anchor: HTMLElement): void {
     this.activeIssue.set(i);
     const title = this.translate.instant('comic.' + i.kind + '_number', { n: i.number });
-    openMediaMenu(this.cardActions, this.issueActions.rows(), anchor, { title, imageUrl: null });
+    const share = this.canShare(i)
+      ? [{ labelKey: 'share.menu_item', icon: 'share-2', run: () => this.shares.open(this.issueShare(i)) }]
+      : [];
+    openMediaMenu(this.cardActions, this.canAcquire() ? this.issueActions.rows() : [], anchor, { title, imageUrl: null }, undefined, share);
+  }
+
+  protected canShare(i: ComicIssue): boolean {
+    return i.mediaFileId != null && this.shares.offers(this.issueShare(i));
+  }
+
+  private issueShare(i: ComicIssue) {
+    const mediaId = this.media().id;
+    const choices = this.issues()
+      .filter((x) => x.mediaFileId != null)
+      .map((x) => ({ target: { mediaId, itemId: x.itemId }, label: `#${x.number} ${x.title ?? ''}`.trim() }));
+    return itemShare(mediaId, i.itemId, choices);
   }
 
   protected openIssue(i: ComicIssue): void {

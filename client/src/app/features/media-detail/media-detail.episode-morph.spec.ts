@@ -23,7 +23,7 @@ import { DownloadProgressService } from '../../core/services/download-progress.s
 import { TvService } from '../../core/services/tv.service';
 import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { AddToPlaylistService } from '../../core/services/add-to-playlist.service';
-import { RecommendService } from '../../core/services/recommend.service';
+import { ShareService } from '../../core/services/share.service';
 import { LikesApiService } from '../../core/services/api/likes-api.service';
 import { ServerConfigService } from '../../core/services/server-config.service';
 import { sseStub } from '../../testing/sse.stub';
@@ -80,7 +80,7 @@ function createFixture(media: Promise<unknown> = new Promise(() => {}), extras?:
         useValue: { activate: vi.fn(), deactivateIf: vi.fn(), restoreSticky: vi.fn() },
       },
       { provide: AddToPlaylistService, useValue: {} },
-      { provide: RecommendService, useValue: {} },
+      { provide: ShareService, useValue: {} },
       {
         provide: LikesApiService,
         useValue: {
