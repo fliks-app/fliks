@@ -5,6 +5,7 @@ use crate::{
     events::{Num, SseEvent, Subject},
     metadata::service::Details,
     state::AppState,
+    stream,
     sync::MutexExt,
     tasks::{self, NewTask, Origin, OriginKind, TaskCtx, TaskError, band},
 };
@@ -636,23 +637,13 @@ async fn settle(st: &AppState, media_id: i32, task: i64) -> bool {
     .fetch_all(&st.db)
     .await
     .unwrap_or_default();
-    // A job that starts now rewrites the file and the commit requeues its sprites.
-    let mut immediate = std::collections::HashSet::new();
-    for &id in &ids {
-        match crate::queue::queue_new(st, id).await {
-            Ok(q) if q.outcome == crate::queue::Outcome::Queued && starts_now(st, id).await => {
-                immediate.insert(id);
-            }
-            Ok(_) => {}
-            Err(e) => tracing::warn!(
-                "Post-import[media #{media_id}]: optimize queueing of file #{id} failed: {e}"
-            ),
-        }
-    }
     for id in ids {
-        if !immediate.contains(&id) {
-            sprite_under(st, id, task).await;
+        if let Err(e) = crate::queue::queue_new(st, id).await {
+            tracing::warn!(
+                "Post-import[media #{media_id}]: optimize queueing of file #{id} failed: {e}"
+            );
         }
+        queue_sprite(st, id, task).await;
     }
     if let Err(e) = crate::markers::auto_detect_missing(st, media_id, Some(task)).await {
         tracing::warn!("Post-import[media #{media_id}]: marker detection failed: {e}");
@@ -660,31 +651,25 @@ async fn settle(st: &AppState, media_id: i32, task: i64) -> bool {
     true
 }
 
-/// The file's seek sprite as a child of `task`, when the import setting asks for sprites.
-async fn sprite_under(st: &AppState, id: i32, task: i64) {
+/// The file's seek sprite, when the import setting asks for sprites: a child of `task`, or a root of its own
+/// that waits for an optimize job already due, so that the import never stays open behind a worker.
+pub(crate) async fn queue_sprite(st: &AppState, id: i32, task: i64) {
     if !super::setting_on(&st.db, "sprites_auto_generate_on_import")
         .await
         .unwrap_or(true)
     {
         return;
     }
+    let link = match due_optimize(&st.db, id).await {
+        Ok(Some(job)) => stream::Link::After(job),
+        Ok(None) => stream::Link::Child(task),
+        Err(e) => {
+            tracing::warn!("optimize job of file #{id} not read: {e}");
+            stream::Link::Child(task)
+        }
+    };
     let origin = Origin::new(OriginKind::Library);
-    if let Err(e) =
-        crate::stream::enqueue_sprite(st, id, false, band::PROGRAMME, origin, Some(task)).await
-    {
-        tracing::warn!("sprite of file #{id} failed: {e:?}");
-    }
-}
-
-/// Asks the engine for the seek sprites of a file (it answers a cached sheet at once), when the import setting asks for them.
-pub(crate) async fn sprite_if_missing(st: &AppState, id: i32) {
-    if !super::setting_on(&st.db, "sprites_auto_generate_on_import")
-        .await
-        .unwrap_or(true)
-    {
-        return;
-    }
-    if let Err(e) = crate::stream::sprite_file(st, id, false, JobPriority::Low, None).await {
+    if let Err(e) = stream::enqueue_sprite(st, id, false, band::PROGRAMME, origin, link).await {
         tracing::warn!("sprite of file #{id} failed: {e:?}");
     }
 }
@@ -699,23 +684,21 @@ pub async fn scan_sources(st: &AppState, media_id: i32) {
     .await
     .unwrap_or_default();
     for id in ids {
-        if let Err(e) = crate::stream::scan_file(st, id, JobPriority::Low).await {
+        if let Err(e) = stream::scan_file(st, id, JobPriority::Low).await {
             tracing::warn!("Source scan failed for file #{id}: {e:?}");
         }
     }
 }
 
-/// Whether the file's queued job may start at once (its profile has no minimum age).
-pub(crate) async fn starts_now(st: &AppState, file_id: i32) -> bool {
-    sqlx::query_scalar::<_, bool>(
-        r#"SELECT "notBefore" <= now() FROM tasks WHERE "mediaFileId" = $1 AND state = 'queued' AND kind = 'optimize'"#,
+/// The file's optimize task that is running or may start now; one held by its minimum age is not.
+async fn due_optimize(db: &sqlx::PgPool, file_id: i32) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        r#"SELECT id FROM tasks WHERE "mediaFileId" = $1 AND kind = 'optimize'
+           AND (state = 'running' OR (state = 'queued' AND attempt = 0 AND "notBefore" <= now()))"#,
     )
     .bind(file_id)
-    .fetch_optional(&st.db)
+    .fetch_optional(db)
     .await
-    .ok()
-    .flatten()
-    .unwrap_or(false)
 }
 
 /// A season's id, its episode stills and its poster URL.
@@ -815,10 +798,9 @@ pub async fn auto_sync_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         automatic: true,
         ..Default::default()
     };
-    crate::subtitles::sync::do_sync(&ctx.st, id, &o)
+    crate::subtitles::sync::run(&ctx, id, &o)
         .await
         .map(|()| None)
-        .map_err(TaskError::Failed)
 }
 
 /// The follow-ups of files registered in `tx`: one `Enrich` each and the media's `Settle` after them (D1).

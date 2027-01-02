@@ -48,6 +48,7 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
                 )
             })
         }),
+        retry_delays: &[10, 60],
         ..Kind::server("SubtitleSync", "subtitles")
     };
     let ocr = Kind {
@@ -68,6 +69,8 @@ pub fn sync_ocr_kinds() -> Vec<Kind> {
                 )
             })
         }),
+        retry_delays: &[10, 60],
+        on_end: Some(|st, ended| ocr::ended(st, ended).boxed()),
         ..Kind::server("SubtitleOcr", "subtitles")
     };
     let transcribe = Kind {

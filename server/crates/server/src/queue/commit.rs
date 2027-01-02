@@ -14,10 +14,14 @@ use crate::{
         transfer,
     },
     state::AppState,
-    tasks::exec::worker::{self, FROM, Finish, LEGACY_STATE},
+    stream,
+    tasks::{
+        Origin, OriginKind, band,
+        exec::worker::{self, FROM, Finish, LEGACY_STATE},
+    },
 };
 use chrono::{DateTime, Utc};
-use fliks_engine_core::api::{JobPriority, MediaInfo, OptimizeContainer, OptimizePlan};
+use fliks_engine_core::api::{MediaInfo, OptimizeContainer, OptimizePlan};
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::{
@@ -606,10 +610,20 @@ pub async fn sync_rows(
         tracing::warn!("stems of file #{file_id} not invalidated: {e}");
     }
     st.engine.revoke_files(&[file_id]).await;
-    let st2 = st.clone();
-    tokio::spawn(async move {
-        let _ = crate::stream::sprite_file(&st2, file_id, true, JobPriority::Low, None).await;
-    });
+    // Before the job ends: it joins a sprite waiting for that end and hands it the file's new path.
+    let origin = Origin::new(OriginKind::Library);
+    if let Err(e) = stream::enqueue_sprite(
+        st,
+        file_id,
+        true,
+        band::PROGRAMME,
+        origin,
+        stream::Link::Alone,
+    )
+    .await
+    {
+        tracing::warn!("sprite of file #{file_id} not queued: {e:?}");
+    }
     Ok(())
 }
 

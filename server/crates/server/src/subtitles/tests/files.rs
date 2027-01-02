@@ -353,7 +353,9 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
     assert_eq!(q[0]["status"], "completed");
     assert!(q[0]["completedAt"].is_i64());
 
-    // A failed job records the failure on the row and the queue item.
+    // A failed job is retried; only the last failure is recorded, on the row and the queue item.
+    crate::tasks::core_tests::hurry_retries(&c.st);
+    let sent = c.fake.seen("POST", "/v1/jobs").len();
     script_job(
         &c,
         "j2",
@@ -382,6 +384,7 @@ async fn a_sync_job_runs_end_to_end_and_a_failure_is_recorded(pool: PgPool) {
             .await
             .unwrap();
     assert!(failed && msg.unwrap().contains("no speech"));
+    assert_eq!(c.fake.seen("POST", "/v1/jobs").len(), sent + 3);
     let q = sfiles_sync::queue(&c.st).await.unwrap();
     assert!(q.iter().any(|i| {
         i["error"]
@@ -609,8 +612,39 @@ async fn an_ocr_job_runs_end_to_end_and_a_failed_run_stays_failed(pool: PgPool) 
             Some("tesseract died"),
         ),
     );
+    let status = async |id: i32| -> String {
+        sqlx::query_scalar("SELECT status::text FROM subtitle_files WHERE id = $1")
+            .bind(id)
+            .fetch_one(&c.pool)
+            .await
+            .unwrap()
+    };
+    let retrying = async || -> Option<i64> {
+        sqlx::query_scalar(
+            "SELECT id FROM tasks WHERE kind = 'SubtitleOcr' AND state = 'queued' AND attempt = 1",
+        )
+        .fetch_optional(&c.pool)
+        .await
+        .unwrap()
+    };
+    // Its placeholder stays `processing` until the last attempt, and a stop in between settles it.
     let (_, ph) = call(&c, "POST", &uri(img), &c.admin, Some(json!({}))).await;
     let pid = ph["id"].as_i64().unwrap() as i32;
+    until("ocr waits for its retry", async || {
+        retrying().await.is_some()
+    })
+    .await;
+    assert_eq!(status(pid).await, "processing");
+    let task = retrying().await.unwrap();
+    crate::tasks::control::stop(&c.st, task, None)
+        .await
+        .unwrap();
+    assert_eq!(status(pid).await, "failed");
+
+    let (_, ph) = call(&c, "POST", &uri(img), &c.admin, Some(json!({}))).await;
+    let pid = ph["id"].as_i64().unwrap() as i32;
+    until("second ocr waits", async || retrying().await.is_some()).await;
+    crate::tasks::core_tests::hurry_retries(&c.st);
     until("ocr failed", || async {
         let s: String = sqlx::query_scalar("SELECT status::text FROM subtitle_files WHERE id = $1")
             .bind(pid)

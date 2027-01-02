@@ -39,7 +39,7 @@ pub(super) fn spawn_backfill(st: AppState) {
                         false,
                         band::BACKGROUND,
                         Origin::system(),
-                        None,
+                        super::Link::Alone,
                     )
                     .await
                     {

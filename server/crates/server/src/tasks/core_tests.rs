@@ -16,6 +16,25 @@ async fn state(pool: &PgPool) -> AppState {
     AppState::new(pool.clone(), Config::from_lookup(|_| None), SECRET)
 }
 
+/// Makes every automatic retry due at once, until the test's runtime ends.
+pub(crate) fn hurry_retries(st: &AppState) {
+    let st = st.clone();
+    tokio::spawn(async move {
+        loop {
+            let due = sqlx::query(
+                r#"UPDATE tasks SET "notBefore" = now()
+                   WHERE state = 'queued' AND attempt > 0 AND "notBefore" > now()"#,
+            )
+            .execute(&st.db)
+            .await;
+            if due.is_ok_and(|n| n.rows_affected() > 0) {
+                st.tasks.wake();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    });
+}
+
 async fn put(
     pool: &PgPool,
     parent: Option<i64>,

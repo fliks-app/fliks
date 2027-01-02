@@ -383,10 +383,17 @@ async fn a_season_whose_fingerprints_all_failed_is_not_stamped(pool: PgPool) {
         "/v1/jobs",
         vec![crate::engine::testkit::status(500); 24],
     );
+    crate::tasks::core_tests::hurry_retries(&c.st);
     let err = detect::run_detection_inline(&c.st, c.season)
         .await
         .unwrap_err();
     assert!(err.contains("fingerprint"), "{err}");
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempt FROM tasks WHERE kind = 'IntroDetection'")
+            .fetch_one(&c.pool)
+            .await
+            .unwrap();
+    assert_eq!(attempts, 2, "two automatic retries");
     let stamped: i64 = sqlx::query_scalar(
         r#"SELECT count(*) FROM items WHERE "groupId" = $1 AND "markersScannedAt" IS NOT NULL"#,
     )
