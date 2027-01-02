@@ -365,7 +365,7 @@ describe('SseService: resume refresh', () => {
           loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } },
         }),
         { provide: ToastService, useValue: {} },
-        { provide: ServerConfigService, useValue: { apiUrl: () => '' } },
+        { provide: ServerConfigService, useValue: { apiUrl: () => '', resolveUrl: (p: string) => p } },
         { provide: ServerVersionService, useValue: { supports: () => true, supportsWhenKnown: async () => true } },
         { provide: AuthService, useValue: { accessToken: () => null, isAuthenticated: () => false, sessionEpoch: () => 0 } },
         { provide: AppResumeService, useValue: { refresh } },
@@ -399,6 +399,31 @@ describe('SseService: resume refresh', () => {
   it('dials again on a resume even when the stream was healthy', () => {
     const h = dialled();
     redial(h, { readyState: OPEN }, Date.now());
+    expect(h.sse.reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  /** A slow request raised the doubt while a stream is up. */
+  async function doubt(h: ReturnType<typeof dialled>, answer: () => Promise<unknown>) {
+    const probe = vi.fn(answer);
+    vi.stubGlobal('fetch', probe);
+    // The first pass of the constructor effects closes the stream.
+    TestBed.tick();
+    h.sse.connectionId.set('a');
+    TestBed.inject(NetworkService).reportDoubt();
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r));
+    expect(probe).toHaveBeenCalledWith('/api/system/liveness', expect.anything());
+  }
+
+  it('keeps the stream when the server still answers after a slow request', async () => {
+    const h = dialled();
+    await doubt(h, async () => ({ status: 200 }));
+    expect(h.sse.reconnect).not.toHaveBeenCalled();
+  });
+
+  it('re-dials when nothing answers the probe', async () => {
+    const h = dialled();
+    await doubt(h, () => Promise.reject(new TypeError('no route')));
     expect(h.sse.reconnect).toHaveBeenCalledTimes(1);
   });
 

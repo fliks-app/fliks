@@ -21,6 +21,8 @@ services:
       POSTGRES_USER: fliks
       POSTGRES_PASSWORD: changeme
       POSTGRES_DB: fliks
+    # Docker's 10 s would cut the shutdown checkpoint on a slow disk.
+    stop_grace_period: 5m
     volumes:
       - fliks_pgdata:/var/lib/postgresql/18/docker
     healthcheck:
@@ -29,6 +31,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      # Crash recovery: failures in this window don't mark it unhealthy.
+      start_period: 5m
 
   # Creates `fliks_app` and hands it the database. It exits 0 at once when that is already done, so
   # only a real failure blocks `fliks`. The admin password stays here and in postgres, never in `fliks`.

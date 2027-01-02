@@ -71,3 +71,26 @@ describe('NetworkService.reach', () => {
     expect(network.linkChanges()).toBe(1);
   });
 });
+
+describe('NetworkService.serverAnswers', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each<[string, () => Promise<unknown>, boolean]>([
+    ['an answer', async () => ({ status: 200 }), true],
+    ['a gateway with no upstream', async () => ({ status: 502 }), false],
+    ['a server still starting', async () => ({ status: 503, json: async () => ({ message: 'errors.starting' }) }), false],
+    ['no route', () => Promise.reject(new TypeError()), false],
+  ])('%s', async (_, answer, alive) => {
+    vi.stubGlobal('fetch', vi.fn(answer));
+    await expect(setup(true, 'live').serverAnswers()).resolves.toBe(alive);
+  });
+
+  it('shares the request in flight, then asks again', async () => {
+    const fetch = vi.fn(async () => ({ status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const network = setup(true, 'live');
+    await Promise.all([network.serverAnswers(), network.serverAnswers()]);
+    await network.serverAnswers();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});

@@ -13,6 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ErrorBadgeComponent } from '../../../shared/components/error-badge';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { visiblePoll } from '../../../core/utils/visible-poll';
 import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import { LibrariesApiService, Library } from '../../../core/services/api/libraries-api.service';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
@@ -280,9 +281,8 @@ export class OptimizeQueueComponent implements OnInit {
         this.scheduleReload();
       }
     });
-    const poll = setInterval(() => void this.loadStatus(), WORKERS_REFRESH_MS);
+    visiblePoll(WORKERS_REFRESH_MS).pipe(takeUntilDestroyed()).subscribe(() => void this.loadStatus());
     this.destroyRef.onDestroy(() => {
-      clearInterval(poll);
       if (this.reloadTimer) clearTimeout(this.reloadTimer);
       if (this.workersTimer) clearTimeout(this.workersTimer);
     });

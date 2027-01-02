@@ -9,6 +9,11 @@ import Foundation
 /// Where playback begins: `nil` lets the server resume, a value (0 included) overrides it.
 func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? server ?? 0 }
 
+/// A playhead frozen with data ahead is a wedged player. With none, a server that answers is still working:
+/// wait past the engine's 60 s segment wait, as the web's `SERVER_WAIT_TIMEOUT_MS`.
+private let wedgedAfter: TimeInterval = 15
+func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5 ? wedgedAfter : 75 }
+
 @MainActor @Observable final class PlaybackService {
     private let api = APIClient.shared
 
@@ -42,10 +47,8 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
     private var lastHeartbeatAt = Date.distantPast
     private var lastProgressPos: Double = 0
     private var lastProgressAt = Date()
-    private let stallTimeoutSeconds: TimeInterval = 15
-    /// A load or a seek waits on a transcode (re)spawn and AVPlayer's first variant pick: the web player's seek grace.
-    private let seekStallGraceSeconds: TimeInterval = 32
-    private var lastSeekAt = Date.distantPast
+    /// The freeze the server was already asked about.
+    private var askedFor: Date?
     private var recoverAttempts = 0
     // ponytail: no "sustained playback clears the counter" tracking (player.ts's
     // recoverConfirmPending) — a reload that keeps re-stalling just burns through
@@ -159,7 +162,6 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
         let started = try await requestPlaybackInfo(startAt: startAt, generation: generation)
         lastProgressPos = started.startAt
         lastProgressAt = Date()
-        lastSeekAt = lastProgressAt
         return started
     }
 
@@ -517,7 +519,6 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
 
     private func checkStall(position: Double, paused: Bool) {
         let moved = abs(position - lastProgressPos)
-        if moved > 2 { lastSeekAt = Date() }
         if paused || moved > 0.25 {
             if !paused, let at = recoveredAt, Date().timeIntervalSince(at) >= recoverConfirmSeconds {
                 recoveredAt = nil
@@ -527,11 +528,26 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             lastProgressAt = Date()
             return
         }
-        let timeout = Date().timeIntervalSince(lastSeekAt) < seekStallGraceSeconds ? seekStallGraceSeconds : stallTimeoutSeconds
-        guard Date().timeIntervalSince(lastProgressAt) >= timeout else { return }
+        let frozenFor = Date().timeIntervalSince(lastProgressAt)
+        if frozenFor >= stallTimeout(bufferAhead: bufferAhead) {
+            recoverStall(position: position)
+        } else if frozenFor >= wedgedAfter, askedFor != lastProgressAt {
+            recoverIfServerSilent(position: position, frozenSince: lastProgressAt)
+        }
+    }
+
+    private func recoverStall(position: Double) {
         let frozenSince = lastProgressAt
         lastProgressAt = Date()
         Task { await recover(position: position, reason: "stall", frozenSince: frozenSince) }
+    }
+
+    private func recoverIfServerSilent(position: Double, frozenSince: Date) {
+        askedFor = frozenSince
+        Task {
+            guard !(await api.serverAnswers()), lastProgressAt == frozenSince, !destroyed, !failed else { return }
+            recoverStall(position: position)
+        }
     }
 
     /// Called when the AVPlayerItem itself reports a hard failure (unsupported
@@ -590,7 +606,6 @@ func resolveStart(_ intent: Double?, server: Double?) -> Double { intent ?? serv
             let url = try await requestPlaybackInfo(startAt: position, generation: gen).url
             lastProgressPos = position
             lastProgressAt = Date()
-            lastSeekAt = lastProgressAt
             recovering = false
             recoveringGuard = false
             recoveredAt = Date()

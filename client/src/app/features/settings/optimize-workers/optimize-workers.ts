@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { visiblePoll } from '../../../core/utils/visible-poll';
 import { OptimizeService } from '../../../core/services/api/optimize.service';
 import { SseService } from '../../../core/services/sse.service';
 import { ConfirmationService } from '../../../core/services/confirmation.service';
@@ -172,8 +173,7 @@ export class OptimizeWorkersComponent implements OnInit {
   async ngOnInit() {
     await this.load();
     this.loading.set(false);
-    const poll = setInterval(() => void this.refresh(), NODE_REFRESH_MS);
-    this.destroyRef.onDestroy(() => clearInterval(poll));
+    visiblePoll(NODE_REFRESH_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.refresh());
   }
 
   private async load(saved?: number) {

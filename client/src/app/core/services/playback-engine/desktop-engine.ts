@@ -137,6 +137,7 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
 
   private async open(opts: DesktopLoadOptions): Promise<void> {
     this.currentLoad = opts;
+    this._buffered = 0;
     await this.bridge.load(opts);
     // The position may not have been pushed yet: a loaded engine reports where it starts.
     this._currentTime ||= opts.startTime ?? 0;
@@ -172,6 +173,8 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
   async seek(position: number): Promise<void> {
     if (this.dead) return;
     await this.bridge.seek(position);
+    // The old position's read-ahead.
+    this._buffered = 0;
     // No optimistic _currentTime: the landed position arrives via timeUpdate.
   }
 

@@ -375,13 +375,23 @@ export class SseService implements OnDestroy {
     this.reconnect();
   }
 
-  /** A stalled stream sends no error: re-dial so a dead link surfaces in seconds. */
+  /** A slow answer says nothing about the link: only a failed probe re-dials and rereads. */
   private readonly doubtEffect = effect(() => {
     if (this.network.connectivityDoubt() === 0) return;
     untracked(() => {
-      if (this.connected() || this.network.server() === 'answered') this.reconnect();
+      if (this.connected() || this.network.server() === 'answered') void this.probe();
     });
   });
+
+  private async probe(): Promise<void> {
+    const since = Date.now();
+    const generation = this.generation;
+    const alive = await this.network.serverAnswers();
+    // A frame or a newer dial since the probe left knows better.
+    if (alive || generation !== this.generation || this.lastMessageAt > since) return;
+    this.refreshOnConnect = true;
+    this.reconnect();
+  }
 
   /** Force reconnect (e.g. after app resume from background) */
   reconnect() {

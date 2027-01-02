@@ -4,7 +4,8 @@ import { NgClass } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { debounceTime, filter, fromEvent, merge, timer } from 'rxjs';
+import { debounceTime } from 'rxjs';
+import { visiblePoll } from '../../core/utils/visible-poll';
 import { CountsApiService, type SidebarCounts } from '../../core/services/api/counts-api.service';
 import { LibrariesApiService } from '../../core/services/api/libraries-api.service';
 import { MediaService } from '../../core/services/api/media.service';
@@ -225,10 +226,7 @@ export class DashboardComponent implements OnInit {
       this.streams.set(s);
       this.liveAt.set(new Date());
     });
-    merge(timer(LOAD_REFRESH_MS, LOAD_REFRESH_MS), fromEvent(document, 'visibilitychange')).pipe(
-      filter(() => !document.hidden),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe(() => void Promise.all([this.loadEngine(), this.loadEgress()]));
+    visiblePoll(LOAD_REFRESH_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void Promise.all([this.loadEngine(), this.loadEgress()]));
     this.sse.on('task.changed').pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadTasks());
     this.sse.optimizeEvents.pipe(debounceTime(1_000), takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.loadQueue());
     void this.load();

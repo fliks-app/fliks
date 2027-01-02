@@ -9,8 +9,8 @@ internal readonly record struct ProcessResult(int ExitCode, string Stdout, strin
 }
 
 /// <summary>Async wrapper around <see cref="Process"/> for the CLI tools
-/// (initdb, pg_ctl, psql, createdb) with output capture and a wall-clock
-/// timeout.</summary>
+/// (initdb, pg_ctl, psql, createdb) with output capture. Waits as long as the
+/// process lives: a busy disk is not a failure.</summary>
 internal static class ProcessRunner
 {
     /// <param name="captureOutput">Capture stdout/stderr. Set false for
@@ -25,10 +25,10 @@ internal static class ProcessRunner
         IEnumerable<string> arguments,
         IReadOnlyDictionary<string, string>? environment = null,
         string? workingDirectory = null,
-        TimeSpan? timeout = null,
         bool captureOutput = true,
         JobObject? job = null,
-        string? stdin = null)
+        string? stdin = null,
+        CancellationToken ct = default)
     {
         using var process = new Process();
         process.StartInfo.FileName = executable;
@@ -72,18 +72,18 @@ internal static class ProcessRunner
             process.BeginErrorReadLine();
         }
 
-        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(30));
         try
         {
-            await process.WaitForExitAsync(cts.Token);
+            await process.WaitForExitAsync(ct);
         }
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+            throw;
         }
 
         return new ProcessResult(
-            process.HasExited ? process.ExitCode : -1,
+            process.ExitCode,
             stdout.ToString().Trim(),
             stderr.ToString().Trim());
     }

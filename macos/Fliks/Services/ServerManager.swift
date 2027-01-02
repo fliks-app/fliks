@@ -89,12 +89,12 @@ actor ServerManager {
         logger.info("Engine process started (PID \(proc.processIdentifier))")
 
         // Wait for the HTTP server to respond.
-        try await waitForHTTPReady(port: config.port, timeout: 120)
+        try await waitForHTTPReady(port: config.port, engine: proc)
         logger.info("Server is ready at http://localhost:\(config.port)")
     }
 
-    /// The engine gives its server 10 s to drain before killing it; this adds a margin.
-    private static let stopGrace: TimeInterval = 15
+    /// Above the engine's own `STOP_TIMEOUT` (25 s), the time it gives its server to drain and flush.
+    private static let stopGrace: TimeInterval = 30
 
     /// Gracefully stop the engine and its server.
     func stop() async {
@@ -157,23 +157,26 @@ actor ServerManager {
         }
     }
 
-    /// Poll `/api/system/health` until the app answers: during boot it is 503, then 401 or 200.
-    private func waitForHTTPReady(port: UInt16, timeout: TimeInterval) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
+    /// Poll `/api/system/health` until the server answers: during boot it is 503, or 502 from the front door.
+    /// Waits as long as the engine lives: a backup and a migration have no bound on a slow disk.
+    private func waitForHTTPReady(port: UInt16, engine: Process) async throws {
         let url = URL(string: "http://localhost:\(port)/api/system/health")!
 
-        while Date() < deadline {
-            do {
-                let (_, response) = try await URLSession.shared.data(from: url)
-                if let http = response as? HTTPURLResponse, http.statusCode != 503 {
-                    return
+        while engine.isRunning {
+            // A refused connection is no answer yet.
+            let response = try? await URLSession.shared.data(from: url).1 as? HTTPURLResponse
+            if let response {
+                if ![502, 503, 504].contains(response.statusCode) { return }
+                // The front door counts the server's exits on its 502: a count, so a slow disk never trips it.
+                let exits = response.value(forHTTPHeaderField: "X-Fliks-Host-Exits").flatMap { Int($0) }
+                if response.statusCode == 502, (exits ?? 0) >= 3 {
+                    await stop()
+                    break
                 }
-            } catch {
-                // Connection refused — server not ready yet.
             }
             try await Task.sleep(for: .seconds(1))
         }
-        throw ServerError.timeout
+        throw ServerError.exited
     }
 }
 
@@ -211,12 +214,12 @@ struct ServerEnvironment {
 // MARK: - Errors
 
 enum ServerError: LocalizedError {
-    case timeout
+    case exited
     case missingEngine
 
     var errorDescription: String? {
         switch self {
-        case .timeout: "Server did not become ready in time"
+        case .exited: "Server stopped during startup, see its log"
         case .missingEngine: "fliks-engine is missing from the app bundle"
         }
     }

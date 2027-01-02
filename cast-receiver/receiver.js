@@ -1268,8 +1268,9 @@ context.addCustomMessageListener(FLIKS_NAMESPACE, (event) => {
 });
 
 // --- Boot ---------------------------------------------------------------
-// Idle timeout stays on so the receiver closes after the media ends. Shaka buffer/retry knobs keep CAF
-// defaults, as Google advises: they are tuned to per-device MediaSource quotas.
+// Idle timeout stays on, to close after the media ends. Buffer knobs stay CAF's, tuned per device.
+// Request timeouts outlast the engine's 60 s segment hold (client server-wait.ts).
+const SERVER_TIMEOUTS = { timeout: 75_000, connectionTimeout: 75_000 };
 
 const options = new cast.framework.CastReceiverOptions();
 options.useShakaForHls = true;
@@ -1281,7 +1282,8 @@ options.playbackConfig = new cast.framework.PlaybackConfig();
 options.playbackConfig.autoResumeDuration = 5;
 options.playbackConfig.shakaConfig = {
   // The engine anchors every tfdt; a playlist-grid realignment opens audio gaps that drift A/V.
-  manifest: { hls: { ignoreManifestTimestampsInSegmentsMode: true } },
+  manifest: { retryParameters: SERVER_TIMEOUTS, hls: { ignoreManifestTimestampsInSegmentsMode: true } },
+  streaming: { retryParameters: SERVER_TIMEOUTS },
   ...(CAST_CMCD && { cmcd: { enabled: true, useHeaders: false } }),
 };
 options.supportedCommands = cast.framework.messages.Command.ALL_BASIC_MEDIA;

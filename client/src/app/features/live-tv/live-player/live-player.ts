@@ -688,6 +688,7 @@ export class LivePlayerComponent implements OnInit, OnDestroy {
       kind: this.surfaceKind,
       video: this.videoEl()!.nativeElement,
       container: this.containerEl()?.nativeElement,
+      live: true,
     });
     const engine = surface.engine;
     if (this.destroyed) {

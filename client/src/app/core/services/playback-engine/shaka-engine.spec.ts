@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShakaEngine } from './shaka-engine';
-import { StartTimeoutError } from './playback-error';
+import { LoadTimeoutError } from './playback-error';
+import { SEGMENT_WAIT_MS } from './server-wait';
 
 const player = vi.hoisted(() => {
   const defaults = {
@@ -61,6 +62,34 @@ async function initEngine(): Promise<ShakaEngine> {
 }
 
 beforeEach(() => player.reset());
+
+describe('ShakaEngine request timeouts', () => {
+  const configured = () => Object.assign({}, ...player.configure.mock.calls.map((c) => c[0]));
+
+  it('configures segment and manifest timeouts above the server segment wait', async () => {
+    await initEngine();
+    for (const part of [configured().streaming, configured().manifest]) {
+      expect(part.retryParameters.timeout).toBeGreaterThan(SEGMENT_WAIT_MS);
+      expect(part.retryParameters.connectionTimeout).toBeGreaterThan(SEGMENT_WAIT_MS);
+    }
+  });
+});
+
+describe('ShakaEngine waiting for data', () => {
+  const ranges = (...r: [number, number][]) => ({ length: r.length, start: (i: number) => r[i][0], end: (i: number) => r[i][1] });
+
+  it.each<[string, [number, number][], boolean]>([
+    ['nothing buffered', [], true],
+    ['little ahead', [[0, 12]], true],
+    ['plenty ahead', [[0, 40]], false],
+    ['a gap with data just past it', [[12, 40]], false],
+    ['data far past the playhead', [[60, 90]], true],
+  ])('%s', async (_, buffered, waiting) => {
+    const engine = await initEngine();
+    Object.defineProperty(engine, 'video', { value: { currentTime: 10, buffered: ranges(...buffered) } });
+    expect(engine.waitingForData).toBe(waiting);
+  });
+});
 
 describe('ShakaEngine audio tracks', () => {
   it('lists one track per audio rendition and flags the one the active variant plays', async () => {
@@ -220,7 +249,7 @@ describe('ShakaEngine.getQoeSample', () => {
   it('keeps the segment timestamps instead of realigning them on the playlist', async () => {
     await initEngine();
     expect(player.configure).toHaveBeenCalledWith(
-      expect.objectContaining({ manifest: { hls: { ignoreManifestTimestampsInSegmentsMode: true } } }),
+      expect.objectContaining({ manifest: expect.objectContaining({ hls: { ignoreManifestTimestampsInSegmentsMode: true } }) }),
     );
   });
 });
@@ -326,7 +355,7 @@ describe('ShakaEngine load and element errors', () => {
   it('names the src= load timeout, which Shaka rejects with no value', async () => {
     const engine = await initEngine();
     player.load.mockReturnValueOnce(Promise.reject(undefined));
-    await expect(engine.load('https://x/video.mp4')).rejects.toBeInstanceOf(StartTimeoutError);
+    await expect(engine.load('https://x/video.mp4')).rejects.toBeInstanceOf(LoadTimeoutError);
   });
 
   it('rethrows a load VIDEO_ERROR as the element error it wraps', async () => {

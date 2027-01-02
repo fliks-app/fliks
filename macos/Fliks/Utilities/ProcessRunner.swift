@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Result of a synchronous process execution.
+/// Result of a finished process.
 struct ProcessResult {
     let exitCode: Int32
     let stdout: String
@@ -16,13 +16,12 @@ enum ProcessRunner {
 
     private static let logger = Logger(subsystem: "app.fliks.macos", category: "ProcessRunner")
 
-    /// Run a command and wait for completion (with optional timeout).
+    /// Run a command and wait as long as it lives; cancelling the task sends it SIGTERM.
     /// - Parameters:
     ///   - executable: Full path to the binary.
     ///   - arguments: Command-line arguments.
     ///   - environment: Merged into the inherited environment.
     ///   - currentDirectory: Working directory for the child process.
-    ///   - timeout: Maximum wall-clock time. `nil` = no limit.
     ///   - stdin: Written to the child's standard input, then closed (keeps secrets out of argv).
     /// - Returns: `ProcessResult` with captured stdout, stderr, and exit code.
     static func run(
@@ -30,7 +29,6 @@ enum ProcessRunner {
         arguments: [String] = [],
         environment: [String: String]? = nil,
         currentDirectory: URL? = nil,
-        timeout: TimeInterval? = 30,
         stdin: String? = nil
     ) async throws -> ProcessResult {
         let process = Process()
@@ -63,23 +61,17 @@ enum ProcessRunner {
             try? stdinPipe.fileHandleForWriting.close()
         }
 
-        // Timeout handling via a detached task.
-        let timeoutTask: Task<Void, Never>?
-        if let timeout {
-            let pid = process.processIdentifier
-            timeoutTask = Task.detached {
-                try? await Task.sleep(for: .seconds(timeout))
-                if process.isRunning {
-                    logger.warning("Process \(pid) timed out after \(timeout)s — sending SIGTERM")
-                    process.terminate()
+        // Off the caller's actor, so a long wait doesn't hold up a stop.
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().async {
+                    process.waitUntilExit()
+                    done.resume()
                 }
             }
-        } else {
-            timeoutTask = nil
+        } onCancel: {
+            process.terminate()
         }
-
-        process.waitUntilExit()
-        timeoutTask?.cancel()
 
         let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
         let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()

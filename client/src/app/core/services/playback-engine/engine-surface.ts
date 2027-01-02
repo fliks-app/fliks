@@ -99,8 +99,11 @@ export async function createEngineSurface(opts: {
   kind: EngineSurfaceKind;
   video: HTMLVideoElement;
   container?: HTMLElement | null;
+  /** A live channel, whose requests the server never holds. */
+  live?: boolean;
 }): Promise<EngineSurface> {
   const engine = await engineFor(opts.kind);
+  engine.serverHoldsRequests = !opts.live;
   const target = applySurfaceContract(opts.kind, opts.video, opts.container);
   await engine.init(target);
   return { engine, kind: opts.kind, usesNativeSurface: usesNativeSurface(opts.kind) };

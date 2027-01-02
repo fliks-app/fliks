@@ -18,6 +18,8 @@ settings:
 
 targets:
   Fliks:
+    # Explicit, since another target's scheme would stop Xcode creating this one.
+    scheme: {}
     type: application
     platform: macOS
     sources:
@@ -58,3 +60,16 @@ targets:
         # allow loading libraries not signed with this app's Team ID.
         com.apple.security.cs.disable-library-validation: true
 
+  # No test host: launching the app would start the server, so the tested files are compiled in.
+  FliksTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+      - path: Fliks/Services/PidFile.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+    scheme:
+      testTargets: [FliksTests]

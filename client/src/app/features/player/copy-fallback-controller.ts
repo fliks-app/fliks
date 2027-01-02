@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { classifyPlaybackError, isUndecodableError, StartTimeoutError, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { classifyPlaybackError, isUndecodableError, LoadTimeoutError, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import type { LoadOutcome } from './player-loader';
 import type { ReloadWhy } from './player-qoe';
 import type { PlaybackMode } from '../../core/utils/player.utils';
 
@@ -12,7 +13,7 @@ export interface CopyFallbackHost {
   currentMediaFileId(): number;
   hasServerFeature(feature: string): boolean;
   /** Reloads the stream; one asked while a load runs waits for it. */
-  reloadStream(position: number, why: ReloadWhy): Promise<'done' | 'superseded' | 'failed'>;
+  reloadStream(position: number, why: ReloadWhy): Promise<LoadOutcome>;
   /** Ends playback on the error card. */
   fail(e: unknown): void;
 }
@@ -39,9 +40,6 @@ export class CopyFallbackController {
   /** The rejectCopy reload in flight, so a second report of the same failure
    *  (an `error` event plus the rejected load()) is absorbed, not carded. */
   private remuxFallback: Promise<void> | null = null;
-  /** Caller setup to run once the fallback reload succeeds; either report may supply it. */
-  private remuxFallbackOnRecovered: (() => Promise<void> | void) | undefined;
-
   attach(host: CopyFallbackHost): void {
     this.host = host;
   }
@@ -63,16 +61,12 @@ export class CopyFallbackController {
     return this.rejectedAudio.get(mediaFileId) ?? new Set();
   }
 
-  /** For a caught load()/reload rejection: Shaka throws load-time fatals (4032/4012) without an `error` event;
-   *  `onRecovered` runs the post-load setup the caller's catch skipped. */
-  fallBackFromLoadError(
-    e: any, position: number, onRecovered?: () => Promise<void> | void,
-  ): boolean {
+  /** For a caught load()/reload rejection: Shaka throws load-time fatals (4032/4012) without an `error` event. */
+  fallBackFromLoadError(e: any, position: number): boolean {
     const { source, code } = classifyPlaybackError(e);
     return this.maybeFallback(
-      { source, code, message: e?.message ?? String(e), startTimeout: e instanceof StartTimeoutError },
+      { source, code, message: e?.message ?? String(e), startTimeout: e instanceof LoadTimeoutError },
       position,
-      onRecovered,
     );
   }
 
@@ -88,7 +82,6 @@ export class CopyFallbackController {
       startTimeout?: boolean;
     },
     position: number,
-    onRecovered?: () => Promise<void> | void,
   ): boolean {
     if (this.host.isDestroyed()) return false;
     // A raw file too slow to open steps down too: the remux starts on a few kB instead of the whole index.
@@ -96,10 +89,7 @@ export class CopyFallbackController {
     if (!slowDirect && !isUndecodableError(err)) return false;
     const sid = this.host.currentSid();
     if (!sid) return false;
-    if (this.remuxFallbackSid === sid) {
-      if (this.remuxFallback && onRecovered) this.remuxFallbackOnRecovered ??= onRecovered;
-      return this.remuxFallback != null;
-    }
+    if (this.remuxFallbackSid === sid) return this.remuxFallback != null;
     const fileId = this.host.currentMediaFileId();
     const audio = err.audioCodec?.toLowerCase();
     const error = { code: err.code, message: err.message, category: err.source };
@@ -123,21 +113,18 @@ export class CopyFallbackController {
       console.warn('[player] copy failed to decode, retrying with rejectCopy');
     }
     this.remuxFallbackSid = sid;
-    this.remuxFallbackOnRecovered = onRecovered;
     this.remuxFallback = this.runRemuxFallback(position, why).finally(() => {
       this.remuxFallback = null;
-      this.remuxFallbackOnRecovered = undefined;
     });
     return true;
   }
 
   /** The load path that reported the failure is still running: the reload waits for it in the loader's slot.
-   *  Always cards on failure: the copy is gone. */
+   *  A failure cards, the copy being gone; a timeout is left to the recovery the reload started. */
   private async runRemuxFallback(position: number, why: ReloadWhy): Promise<void> {
     try {
       const outcome = await this.host.reloadStream(position, why);
       if (outcome === 'failed') throw new Error('remux fallback reload failed');
-      if (outcome === 'done') await this.remuxFallbackOnRecovered?.();
     } catch (e) {
       this.host.fail(e);
     }

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoadTimeoutError } from './playback-error';
+import { SEGMENT_WAIT_MS, SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 import { TizenEngine, isTizenCropSupported } from './tizen-engine';
 
 const rect = { x: 0, y: 138, width: 1920, height: 804 };
@@ -153,8 +155,14 @@ describe('TizenEngine.getQoeSample', () => {
     });
   });
 
-  it('does not claim a read-ahead', () => {
-    expect(new TizenEngine().measuresBuffer).toBe(false);
+  it('claims no read-ahead and waits only while AVPlay buffers', () => {
+    const engine = new TizenEngine();
+    expect(engine.bufferAheadS).toBeNull();
+    expect(engine.waitingForData).toBe(false);
+    (engine as any).handleBufferingStart();
+    expect(engine.waitingForData).toBe(true);
+    (engine as any).handleBufferingComplete();
+    expect(engine.waitingForData).toBe(false);
   });
 
   it('nulls what AVPlay refuses or garbles', async () => {
@@ -397,6 +405,15 @@ describe('TizenEngine seeks and pauses across loads', () => {
     expect(av.play).not.toHaveBeenCalled();
   });
 
+  it('waits for data while its own seek is in flight', async () => {
+    const { engine } = await loaded();
+    expect(engine.waitingForData).toBe(false);
+    void engine.seek(50);
+    expect(engine.waitingForData).toBe(true);
+    await engine.unload();
+    expect(engine.waitingForData).toBe(false);
+  });
+
   it('drops the seek in flight and the queued one when another item loads', async () => {
     const { av, engine } = await loaded();
     const seeks = Promise.all([engine.seek(50), engine.seek(60)]);
@@ -420,5 +437,24 @@ describe('TizenEngine seeks and pauses across loads', () => {
     await seeking;
     av.seeks[0].fail('SEEK_FAILED');
     expect(av.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('TizenEngine load timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (window as unknown as { webapis?: unknown }).webapis;
+    delete (globalThis as unknown as { webapis?: unknown }).webapis;
+  });
+
+  it('waits past the server segment wait, then reports a timeout', async () => {
+    vi.useFakeTimers();
+    stubAvplay({ getState: () => 'NONE', open: vi.fn(), setListener: vi.fn(), prepareAsync: vi.fn(), stop: vi.fn() });
+    let settled: unknown;
+    void new TizenEngine().load('/api/stream/1/master.m3u8').catch((e) => (settled = e));
+    await vi.advanceTimersByTimeAsync(SEGMENT_WAIT_MS);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(SERVER_WAIT_TIMEOUT_MS - SEGMENT_WAIT_MS);
+    expect(settled).toBeInstanceOf(LoadTimeoutError);
   });
 });

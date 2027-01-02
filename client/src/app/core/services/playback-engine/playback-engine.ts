@@ -4,6 +4,7 @@
 import type shaka from 'shaka-player';
 import { isUndecodableError } from './playback-error';
 import type { TimeRange } from '../../utils/edl-policy';
+import { SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 
 // ---- Types ----
 
@@ -76,6 +77,19 @@ export interface QoeStallEpisode {
   bufferAheadS: number | null;
   bandwidthBps: number | null;
   variantBitrate: number | null;
+}
+
+/** More than a starved player holds back while it waits for the rest (ExoPlayer resumes at 5 s). */
+const STARVED_AHEAD_S = 5;
+const LIVE_LOAD_TIMEOUT_MS = 30_000;
+
+/** A playhead in a gap with data just past it: stuck, not short of data. */
+export function stuckBeforeData({ buffered, currentTime }: Pick<HTMLVideoElement, 'buffered' | 'currentTime'>): boolean {
+  for (let i = 0; i < buffered.length; i++) {
+    const gap = buffered.start(i) - currentTime;
+    if (gap > 0 && gap <= STARVED_AHEAD_S) return true;
+  }
+  return false;
 }
 
 /** Seconds buffered ahead of the playhead, null when it sits outside every range. */
@@ -228,6 +242,26 @@ export abstract class AbstractPlaybackEngine {
     return { start: 0, end };
   }
 
+  /** False on live: the server answers a request at once or not at all. */
+  serverHoldsRequests = true;
+
+  /** How long a load may stay unanswered. */
+  get loadTimeoutMs(): number {
+    return this.serverHoldsRequests ? SERVER_WAIT_TIMEOUT_MS : LIVE_LOAD_TIMEOUT_MS;
+  }
+
+  /** Seconds loaded past the playhead; null when the engine cannot tell. */
+  get bufferAheadS(): number | null {
+    const self = this as unknown as Pick<PlaybackEngine, 'currentTime' | 'buffered'>;
+    return Math.max(0, self.buffered - self.currentTime);
+  }
+
+  /** The playhead is short of data the server still owes; false when the engine cannot tell. */
+  get waitingForData(): boolean {
+    const ahead = this.bufferAheadS;
+    return ahead !== null && ahead <= STARVED_AHEAD_S;
+  }
+
   /** Null until an engine implements it. */
   async getQoeSample(): Promise<EngineQoeSample | null> {
     return null;
@@ -346,6 +380,11 @@ export interface PlaybackEngine {
   /** Seconds between `currentTime` updates when the engine reports it in coarse steps. */
   readonly positionStepS?: number;
   readonly buffered: number;
+  /** See {@link AbstractPlaybackEngine} for these four. */
+  serverHoldsRequests: boolean;
+  readonly loadTimeoutMs: number;
+  readonly bufferAheadS: number | null;
+  readonly waitingForData: boolean;
   /** What a seek can land on: on live it is the sliding window, since `duration` is infinite and `buffered` a few seconds. */
   readonly seekRange: SeekRange;
   playbackRate: number;
@@ -353,8 +392,6 @@ export interface PlaybackEngine {
   muted: boolean;
   /** False where the platform owns the level (AVPlay, Capacitor players); the UI must hide its slider. */
   readonly supportsVolume: boolean;
-  /** False when `timeUpdate.buffered` is not a real read-ahead (it then just echoes the playhead). */
-  readonly measuresBuffer?: boolean;
   /** How often `currentTime` refreshes when slower than a frame (native players: 1 s, and only while
    *  playing); a playhead that stays put for less than that is not frozen. */
   readonly positionUpdateMs?: number;

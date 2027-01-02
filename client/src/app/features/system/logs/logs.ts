@@ -1,5 +1,5 @@
 import {
-  Component, signal, inject, OnInit, OnDestroy, ElementRef, viewChild, afterNextRender,
+  Component, signal, inject, ElementRef, viewChild, afterNextRender,
 } from '@angular/core';
 import { DatePipe, NgClass } from '@angular/common';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
@@ -7,6 +7,8 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { visiblePoll } from '../../../core/utils/visible-poll';
 
 @Component({
   selector: 'app-system-logs',
@@ -14,7 +16,7 @@ import { firstValueFrom } from 'rxjs';
   templateUrl: './logs.html',
   host: { '(window:resize)': 'fit()' },
 })
-export class SystemLogsComponent implements OnInit, OnDestroy {
+export class SystemLogsComponent {
   private readonly http = inject(HttpClient);
 
   readonly logs = signal<{ timestamp: string; level: string; context: string; message: string }[]>([]);
@@ -23,9 +25,10 @@ export class SystemLogsComponent implements OnInit, OnDestroy {
   readonly logSearch = signal('');
   readonly height = signal<number | null>(null);
   private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
-  private interval: any;
-
-  constructor() { afterNextRender(() => this.fit()); }
+  constructor() {
+    afterNextRender(() => this.fit());
+    visiblePoll(5_000, 0).pipe(takeUntilDestroyed()).subscribe(() => void this.load());
+  }
 
   // Fill the viewport below the table, minus <main>'s bottom padding, so the page itself never scrolls.
   fit() {
@@ -33,13 +36,6 @@ export class SystemLogsComponent implements OnInit, OnDestroy {
     const pad = parseFloat(getComputedStyle(el.closest('main') ?? el).paddingBottom) || 0;
     this.height.set(window.innerHeight - el.getBoundingClientRect().top - window.scrollY - pad);
   }
-
-  ngOnInit() {
-    this.load();
-    this.interval = setInterval(() => this.load(), 5000);
-  }
-
-  ngOnDestroy() { clearInterval(this.interval); }
 
   async load() {
     this.loading.set(true);

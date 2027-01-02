@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CopyFallbackController, type CopyFallbackHost } from './copy-fallback-controller';
-import { StartTimeoutError } from '../../core/services/playback-engine/playback-error';
+import { LoadTimeoutError } from '../../core/services/playback-engine/playback-error';
 
 const UNDECODABLE = { source: 'shaka' as const, code: 4032 };
 const RECOVERABLE = { source: 'shaka' as const, code: 1002 };
@@ -84,38 +84,32 @@ describe('CopyFallbackController: gating', () => {
 });
 
 describe('CopyFallbackController: one-shot-per-sid reload', () => {
-  it('reloads once, marks the file rejected, then runs onRecovered', async () => {
+  it('reloads once, marks the file rejected, then leaves the card alone', async () => {
     const host = createHost();
     const controller = createController(host);
-    const onRecovered = vi.fn();
 
-    expect(controller.maybeFallback(UNDECODABLE, 42, onRecovered)).toBe(true);
+    expect(controller.maybeFallback(UNDECODABLE, 42)).toBe(true);
     // rejectCopyFileIds is written synchronously, before the reload even starts.
     expect(controller.shouldForceRejectCopy(1)).toBe(true);
 
     await flush();
     expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(42, expect.objectContaining({ reason: 'remux_fallback' }));
-    expect(onRecovered).toHaveBeenCalledTimes(1);
     expect(host.fail).not.toHaveBeenCalled();
   });
 
-  it('absorbs a second report of the same sid while the reload is in flight, keeping either onRecovered', async () => {
-    const reload = deferred<'done' | 'superseded' | 'failed'>();
+  it('absorbs a second report of the same sid while the reload is in flight', async () => {
+    const reload = deferred<'done'>();
     const host = createHost({ reloadStream: vi.fn(() => reload.promise) });
     const controller = createController(host);
-    const onRecovered = vi.fn();
 
-    // The engine's `error` event arrives first, with no onRecovered of its own.
+    // The engine's `error` event and Shaka's rejected load() report the same failure.
     expect(controller.maybeFallback(UNDECODABLE, 12)).toBe(true);
-    // Shaka's rejected load() reports the same failure a tick later, carrying
-    // the post-load setup its own catch skipped.
-    expect(controller.maybeFallback(UNDECODABLE, 12, onRecovered)).toBe(true);
+    expect(controller.maybeFallback(UNDECODABLE, 12)).toBe(true);
 
     reload.resolve('done');
     await flush();
 
     expect(host.reloadStream).toHaveBeenCalledTimes(1);
-    expect(onRecovered).toHaveBeenCalledTimes(1);
   });
 
   it('cards normally once the in-flight fallback has settled, even for the same sid', async () => {
@@ -154,14 +148,11 @@ describe('CopyFallbackController: reload outcome', () => {
     expect(host.reloadStream).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({ reason: 'remux_fallback' }));
   });
 
-  it('runs onRecovered only when the reload is done', async () => {
-    for (const outcome of ['superseded', 'failed'] as const) {
-      const host = createHost({ reloadStream: vi.fn(async () => outcome) });
-      const onRecovered = vi.fn();
-      createController(host).maybeFallback(UNDECODABLE, 0, onRecovered);
-      await flush();
-      expect(onRecovered).not.toHaveBeenCalled();
-    }
+  it('leaves a reload that timed out to the recovery it started', async () => {
+    const host = createHost({ reloadStream: vi.fn(async () => 'timeout' as const) });
+    createController(host).maybeFallback(UNDECODABLE, 0);
+    await flush();
+    expect(host.fail).not.toHaveBeenCalled();
   });
 
   it('a superseded reload leaves the card to the load that took over', async () => {
@@ -247,18 +238,18 @@ describe('CopyFallbackController: DirectPlay steps down to a remux', () => {
 });
 
 describe('CopyFallbackController: slow or dropped direct play', () => {
-  it('steps a direct-play start timeout down to a remux', () => {
+  it('steps a direct-play load timeout down to a remux', () => {
     const host = createHost({ playbackMode: () => 'direct' });
     const controller = createController(host);
-    expect(controller.fallBackFromLoadError(new StartTimeoutError(), 12)).toBe(true);
+    expect(controller.fallBackFromLoadError(new LoadTimeoutError('test'), 12)).toBe(true);
     expect(host.reloadStream).toHaveBeenCalledWith(12, expect.objectContaining({ reason: 'direct_fallback' }));
     expect(controller.shouldForceRemux(1)).toBe(true);
   });
 
-  it('leaves a start timeout outside direct play to the error card', () => {
+  it('leaves a load timeout outside direct play to the caller', () => {
     const host = createHost({ playbackMode: () => 'remux' });
     const controller = createController(host);
-    expect(controller.fallBackFromLoadError(new StartTimeoutError(), 0)).toBe(false);
+    expect(controller.fallBackFromLoadError(new LoadTimeoutError('test'), 0)).toBe(false);
     expect(host.reloadStream).not.toHaveBeenCalled();
   });
 

@@ -113,6 +113,7 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
     const keepFrame = this.keepFrame;
     this.keepFrame = false;
     this.lastTimeUpdatePos = -1;
+    this._buffered = 0;
     // Fresh media → fresh tracks: the previous item's list must not outlive it.
     this._audioTracks = [];
     // Android picks its audio sink at load time from the ranges, so they go first.
@@ -267,6 +268,8 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
   async seek(position: number): Promise<void> {
     await NativePlayer.seek({ position });
     this._currentTime = position;
+    // The old position's read-ahead.
+    this._buffered = 0;
   }
 
   // ── State ──

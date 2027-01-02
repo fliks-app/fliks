@@ -102,6 +102,13 @@ private final class RedirectKeeper: NSObject, URLSessionTaskDelegate {
 /// AuthService doesn't exist yet in P1 — `refreshTokens` is the seam P2
 /// wires up. It must rotate the tokens in `TokenStore` on success and throw
 /// on failure; a 401 triggers one single-flight refresh + one replay.
+/// No answer from the server itself: the front door has no upstream, or the server is still starting.
+func isUnreachable(status: Int, body: Data) -> Bool {
+    if status == 502 || status == 504 { return true }
+    let message = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["message"] as? String
+    return status == 503 && message == "errors.starting"
+}
+
 final class APIClient {
     static let shared = APIClient()
 
@@ -167,6 +174,16 @@ final class APIClient {
 
     func delete<B: Encodable>(_ path: String, body: B) async throws {
         try await requestVoid(path, method: "DELETE", body: try JSONEncoder.fliks.encode(body))
+    }
+
+    /// Whether the server answers at all; its liveness route reads neither disk nor database.
+    func serverAnswers() async -> Bool {
+        guard let url = URL(string: ServerStore.shared.resolveUrl("/api/system/liveness")) else { return false }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.setValue(FliksClient.value, forHTTPHeaderField: "X-Fliks-Client")
+        guard let (data, response) = try? await session.data(for: req),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        return !isUnreachable(status: status, body: data)
     }
 
     // MARK: -

@@ -38,9 +38,15 @@ internal sealed class AppState
         _server.OnCrash = HandleServerCrash;
     }
 
-    // Off the UI context: Quit() blocks the UI thread while shutdown awaits this.
+    private Task? _quit;
+
+    /// <summary>The one shutdown that ends the app: quit and session end share it, and nothing starts after.</summary>
+    public Task QuitAsync() => _quit ??= Task.Run(ShutdownAsync);
+
+    // Off the UI context: a session end blocks the UI thread while shutdown awaits this.
     public Task StartAllAsync()
     {
+        if (_quit is not null) return Task.CompletedTask;
         var ct = _lifetime.Token;
         return _startup = Task.Run(() => StartCoreAsync(ct));
     }
@@ -61,7 +67,7 @@ internal sealed class AppState
             await _postgres.StartAsync(ct);
             ct.ThrowIfCancellationRequested();
             Log.Info("postgres: create database");
-            await _postgres.CreateDatabaseIfNeededAsync();
+            await _postgres.CreateDatabaseIfNeededAsync(ct);
 
             State = ServerState.StartingServer;
             Log.Info("server: start");

@@ -10,6 +10,7 @@ import { SubtitleOverlay, type SubtitleHandle } from './subtitle-overlay.util';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
 import { isTizenAvplayAvailable, isTizenCropSupported } from './tizen-avplay';
+import { LoadTimeoutError } from './playback-error';
 
 /** Samsung Tizen AVPlay backend: a singleton bound to the `<object id="fliks-avplay">` declared at HTML parse time (dynamic creation fails),
  * rendering on a plane behind the WebView; HEVC/AV1/Dolby and ABR are native since Shaka chokes on Tizen 6.5 MSE. */
@@ -272,6 +273,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.settlePending?.();
     this._lastLoadedUrl = url;
     this._preparing = true;
+    this.buffering = false;
     this.resetFirstFrame();
     this._currentTime = 0;
     this.holdStart(startTime);
@@ -334,10 +336,10 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
         if (cancelled()) return;
         this._preparing = false;
         this.stopIfOwner();
-        const msg = 'AVPlay prepareAsync timeout (30s)';
-        this.emit('error', { code: -1, message: msg, errorKey: 'player.playback_error' });
-        reject(new Error(msg));
-      }, 30000);
+        const timeout = new LoadTimeoutError('AVPlay prepareAsync');
+        this.emit('error', { code: -1, message: timeout.message, errorKey: 'player.playback_error' });
+        reject(timeout);
+      }, this.loadTimeoutMs);
       const done = (fn: () => void) => {
         if (settled) return;
         settled = true;
@@ -397,6 +399,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
 
   async unload(): Promise<void> {
     this.loadSeq++;
+    this.buffering = false;
     this.settlePending?.();
     this.dropSeeks();
     this.holdStart(undefined);
@@ -422,9 +425,11 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
 
   private handleBufferingStart(): void {
+    this.buffering = true;
     this.emit('stateChanged', { state: 'buffering' });
   }
   private handleBufferingComplete(): void {
+    this.buffering = false;
     // AVPlay also fires this while PAUSED; emit anyway or `buffering` stays latched until play.
     this.emit('stateChanged', { state: this._paused ? 'paused' : 'playing' });
   }
@@ -637,7 +642,14 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
   get volume(): number { return this._volume; }
   readonly supportsVolume = false;
-  readonly measuresBuffer = false;
+  override get bufferAheadS(): null {
+    return null;
+  }
+  /** AVPlay measures no read-ahead but says when it buffers. */
+  private buffering = false;
+  override get waitingForData(): boolean {
+    return this.buffering || this._preparing || this._seekInFlight;
+  }
   readonly seeksToKeyframe = true;
 
   set volume(v: number) {

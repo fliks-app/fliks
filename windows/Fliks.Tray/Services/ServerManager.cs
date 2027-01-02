@@ -95,7 +95,12 @@ internal sealed class ServerManager
         PumpToLog(proc.StandardError.BaseStream);
         _process = proc;
 
-        await WaitForHttpReadyAsync(config.Port, TimeSpan.FromSeconds(120), ct);
+        try { await WaitForHttpReadyAsync(config.Port, proc, ct); }
+        catch (InvalidOperationException) when (!proc.HasExited)
+        {
+            await StopAsync();
+            throw;
+        }
     }
 
     public async Task StopAsync()
@@ -118,8 +123,8 @@ internal sealed class ServerManager
         Cleanup();
     }
 
-    // The engine gives its server 10 s to drain before killing it; this adds a margin.
-    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(15);
+    // Above the engine's own STOP_TIMEOUT (25 s), the time it gives its server to drain and flush.
+    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(30);
 
     private static async Task<bool> ExitedWithinAsync(Process proc, TimeSpan timeout)
     {
@@ -172,25 +177,31 @@ internal sealed class ServerManager
         }
     });
 
-    /// <summary>Waits for the app: <c>/api/system/health</c> is 503 while the server boots, then 401 or 200.</summary>
-    private static async Task WaitForHttpReadyAsync(ushort port, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Waits for the server while the engine lives: <c>/api/system/health</c> is 503 while it boots, or
+    /// 502 from the front door.</summary>
+    private static async Task WaitForHttpReadyAsync(ushort port, Process engine, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        using var http = new HttpClient();
         var url = $"http://127.0.0.1:{port}/api/system/health";
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        while (!engine.HasExited)
         {
-            try
-            {
-                var response = await http.GetAsync(url, ct);
-                if (response.StatusCode != System.Net.HttpStatusCode.ServiceUnavailable) return;
-            }
+            HttpResponseMessage? response = null;
+            try { response = await http.GetAsync(url, ct); }
             catch when (!ct.IsCancellationRequested)
             {
                 // Connection refused — not up yet.
             }
+            if (response is not null)
+            {
+                var status = (int)response.StatusCode;
+                if (status is not (502 or 503 or 504)) return;
+                // The front door counts the server's exits on its 502: a count, so a slow disk never trips it.
+                if (status == 502 && response.Headers.TryGetValues("X-Fliks-Host-Exits", out var values)
+                    && int.TryParse(values.First(), out var exits) && exits >= 3)
+                    break;
+            }
             await Task.Delay(1000, ct);
         }
-        throw new TimeoutException("Server did not become ready in time");
+        throw new InvalidOperationException("Server stopped during startup, see its log");
     }
 }

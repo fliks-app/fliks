@@ -799,6 +799,10 @@ jobs:
         run: |
           xcodebuild -project Fliks.xcodeproj -scheme Fliks -configuration Debug \
             -derivedDataPath build ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+      - name: Test the Swift app
+        run: |
+          xcodebuild -project Fliks.xcodeproj -scheme FliksTests -destination 'platform=macOS' \
+            -derivedDataPath build ONLY_ACTIVE_ARCH=YES test
 
   # The tests the application role must keep passing, run as `fliks_app` the way a production install connects:
   # the only per-PR proof that a migration needs no superuser. The full suite runs under it nightly.

@@ -52,7 +52,7 @@ import { PlaybackQueueService } from '../../core/services/playback-queue.service
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { downloadResume } from './download-resume';
 import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, downloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type PlaybackMode } from '../../core/utils/player.utils';
-import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { LoadTimeoutError, formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
 import { normalizeLangCode } from '../../core/utils/language.utils';
 import {
@@ -438,8 +438,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private statsInterval: ReturnType<typeof setInterval> | null = null;
   private playheadInterval: ReturnType<typeof setInterval> | null = null;
   private subtitleStyleEl: HTMLStyleElement | null = null;
-  // A backward seek can trigger a 10-30s backend respawn (awaitSeekUnlock's
-  // ceiling) with a frozen-but-healthy playhead; widen the window right after.
+  /** Buffering right after a seek is not a stall. */
   private lastSeekAt = 0;
   /** When the last reload (quality, audio, burn-in) settled: its first segment may still be on the way. */
   private lastReloadAt = 0;
@@ -563,12 +562,12 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isDestroyed: () => this.destroyed,
     isCasting: () => !this.session.isLocal(),
     isOnline: () => this.network.isOnline() || this.copyHasMore(),
+    serverAnswers: () => this.network.serverAnswers(),
     isNetworkAway: () => this.network.away(),
     hasMedia: () => !!this.mediaFileId,
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
     reloadInFlight: () => this.loader.busy(),
-    lastSeekOrReloadAt: () => Math.max(this.lastSeekAt, this.lastReloadAt),
     resumePosition: () => this.resumePosition(),
     setRecovering: (on) => this.state.setRecovering(on),
     isAdvancing: () => this.state.advancing() && this.frozenSince() === 0,
@@ -1243,25 +1242,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           defaultBandwidthEstimate: this.qualityManager.startBandwidthEstimate(),
         },
         streaming: {
-          // connectionTimeout defaults to 10s, well under a legitimate
-          // segment wait; match it to `timeout` so it isn't cut short.
-          retryParameters: {
-            timeout: 60_000,
-            connectionTimeout: 60_000,
-            maxAttempts: 5,
-            baseDelay: 1000,
-          },
+          retryParameters: { maxAttempts: 5, baseDelay: 1000 },
           // 0 opts out of Shaka's disableStream: never silently switch
           // language/quality away from what the user picked.
           maxDisabledTime: 0,
         },
         manifest: {
-          retryParameters: {
-            timeout: 30_000,
-            connectionTimeout: 30_000,
-            maxAttempts: 5,
-            baseDelay: 1000,
-          },
+          retryParameters: { maxAttempts: 5, baseDelay: 1000 },
         },
       });
     }
@@ -1507,8 +1494,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
 
       op.check();
       this.qualityManager.applyQualityPreferenceAfterLoad(this.engine, this.playbackMode());
-      this.firstLoadSetupDone = true;
-      await this.completePostLoadSetup();
+      await this.finishLaunchSetup();
 
     } catch (e: any) {
       if (op.stale()) {
@@ -1516,29 +1502,28 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         return false;
       }
       console.error('[Player] Init error:', e?.code, e?.category, e?.data, e);
-      const recovered = () => {
-        if (this.firstLoadSetupDone) return;
-        this.firstLoadSetupDone = true;
-        return this.completePostLoadSetup();
-      };
-      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, recovered)) {
-        this.state.failWith(e, { dolbyVision: this.isDolbyVisionPassthrough() });
-        // preRollAdvanceEffect handles a pre-roll failure; this teardown would null the engine it needs.
-        if (!this.preRollActive()) {
-          // TV/native engines leave their surface parked over the error overlay
-          // if they die during load(): tear it down so the card is visible.
-          if ((this.isTizenEngine() || this.isDesktopNative || this.isNativeEngine()) && this.engine) {
-            releaseEngineSurface();
-            const video = this.videoEl()?.nativeElement;
-            if (video) video.style.display = '';
-            try {
-              await this.engine.destroy();
-            } catch {
-              /* engine state may already be torn down - fine */
+      // A timeout with no step left down goes to the recovery, not to the card.
+      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0)) {
+        if (e instanceof LoadTimeoutError) this.recoverOnceEnded(op);
+        else {
+          this.state.failWith(e, { dolbyVision: this.isDolbyVisionPassthrough() });
+          // preRollAdvanceEffect handles a pre-roll failure; this teardown would null the engine it needs.
+          if (!this.preRollActive()) {
+            // TV/native engines leave their surface parked over the error overlay
+            // if they die during load(): tear it down so the card is visible.
+            if ((this.isTizenEngine() || this.isDesktopNative || this.isNativeEngine()) && this.engine) {
+              releaseEngineSurface();
+              const video = this.videoEl()?.nativeElement;
+              if (video) video.style.display = '';
+              try {
+                await this.engine.destroy();
+              } catch {
+                /* engine state may already be torn down - fine */
+              }
+              this.engine = null;
+              this.isTizenEngine.set(false);
+              this.isNativeEngine.set(false);
             }
-            this.engine = null;
-            this.isTizenEngine.set(false);
-            this.isNativeEngine.set(false);
           }
         }
       }
@@ -2253,6 +2238,20 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     op.after(() => this.recovery.recoverFromLostSession('other'));
   }
 
+  /** Loads the engine and queues the setup this landing still owes: the launch's, or the switched item's. */
+  private async loadOwingSetup(op: LoadOp, ...args: Parameters<PlaybackEngine['load']>): Promise<void> {
+    const switched = this.loader.switching();
+    await op.load(this.engine!, ...args);
+    if (!this.firstLoadSetupDone) op.after(() => this.finishLaunchSetup());
+    if (switched) op.after(() => this.completeEpisodeSwitchSetup());
+  }
+
+  private async finishLaunchSetup(): Promise<void> {
+    if (this.firstLoadSetupDone) return;
+    this.firstLoadSetupDone = true;
+    await this.completePostLoadSetup();
+  }
+
   // ── Skip-intro UX ──
 
   protected readonly cues = new CueController({
@@ -2425,7 +2424,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       await op.wait(this.prepareLoad());
       const mime = this.isNative && !this.isDesktopNative ? 'application/x-mpegURL' : undefined;
       const from = op.start(at);
-      await op.load(this.engine!, local.url, from, mime);
+      await this.loadOwingSetup(op, local.url, from, mime);
       this.copyRun = { from: from ?? 0, played: false, back: !!opts.back };
       this.restorePlayState(paused);
       op.after(() => this.subs.restoreSubtitle(at));
@@ -2567,11 +2566,11 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         },
         onLoaded: () => this.edl.settle(),
       });
-      op.after(() => this.completeEpisodeSwitchSetup());
     } catch (e: any) {
       if (isLoadSuperseded(e)) throw e;
-      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, () => this.completeEpisodeSwitchSetup())) {
-        this.recovery.fail({ thrown: e });
+      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0)) {
+        if (e instanceof LoadTimeoutError) this.recoverOnceEnded(op);
+        else this.recovery.fail({ thrown: e });
       }
     } finally {
       if (!op.stale()) {
@@ -2769,9 +2768,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       at < this.qoeGraceUntil ||
       at - Math.max(this.lastSeekAt, this.lastReloadAt) < 2_000;
     const position = this.engine?.currentTime ?? 0;
-    const end = this.state.bufferedEnd();
     this.qoe.setStalled(stalled && !this.state.error(), {
-      bufferAheadS: end > 0 && this.engine?.measuresBuffer !== false ? Math.max(0, end - position) : null,
+      bufferAheadS: this.engine?.bufferAheadS ?? null,
       sessionId: this.activeSessionId(),
       position,
       ignored,
@@ -3373,10 +3371,8 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Delegates to {@link CopyFallbackController.fallBackFromLoadError}. */
-  private fallBackFromRemuxOnLoadError(
-    e: any, position: number, onRecovered?: () => Promise<void> | void,
-  ): boolean {
-    return this.copyFallback.fallBackFromLoadError(e, position, onRecovered);
+  private fallBackFromRemuxOnLoadError(e: any, position: number): boolean {
+    return this.copyFallback.fallBackFromLoadError(e, position);
   }
 
   /** Full technical dump for the error card's details block and "copy diagnostics": Shaka
@@ -3495,7 +3491,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
     } catch (e) {
       // No retry path after a handoff: surface a terminal error instead of a silently dead player.
-      if (!this.destroyed) this.recovery.fail({ thrown: e });
+      if (this.destroyed) return;
+      if (e instanceof LoadTimeoutError) void this.recovery.recoverFromLostSession('other');
+      else this.recovery.fail({ thrown: e });
     }
   }
 
@@ -4217,7 +4215,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     const start = o.start(pi);
     const { url, mimeType } = this.buildPlayUrl({ startTime: start.url });
     await op.wait(this.prepareLoad());
-    await op.load(engine, url, start.load, mimeType);
+    await this.loadOwingSetup(op, url, start.load, mimeType);
     op.loaded();
     o.onLoaded?.();
     this.qualityManager.applyQualityPreferenceAfterLoad(engine, this.playbackMode());

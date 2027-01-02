@@ -20,7 +20,8 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, "Fliks.Tray.SingleInstance", out var isNew);
         if (!isNew)
         {
-            if (!autostart) AppState.OpenInBrowser(new ConfigStore().Port);
+            var quitting = EventWaitHandle.TryOpenExisting(TrayApplicationContext.QuittingEvent, out _);
+            if (!autostart && !quitting) AppState.OpenInBrowser(new ConfigStore().Port);
             return;
         }
         // Rewrites an existing login entry with the current exe path and the autostart flag.
