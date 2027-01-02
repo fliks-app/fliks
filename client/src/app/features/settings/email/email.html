@@ -9,58 +9,76 @@
       <p class="text-sm text-base-content/60">{{ 'settings.email.subtitle' | translate }}</p>
     </div>
 
-    @if (canConnect() || account()?.address) {
+    @if (account()?.address; as address) {
       <div class="card bg-panel border border-panel-edge">
         <div class="card-body gap-3">
           <h2 class="card-title text-base">{{ 'settings.email.google_title' | translate }}</h2>
-          @if (account()?.address; as address) {
-            <p class="font-medium break-all">{{ address }}</p>
-            @if (account()?.disconnected) {
-              <p class="text-sm text-error">{{ (canConnect() ? 'settings.email.google_disconnected' : 'settings.email.google_unavailable') | translate }}</p>
-            }
-          } @else {
-            <p class="text-sm text-base-content/60">{{ 'settings.email.google_hint' | translate }}</p>
+          <p class="font-medium break-all">{{ address }}</p>
+          @if (account()?.disconnected) {
+            <p class="text-sm text-error">{{ (canConnect() ? 'settings.email.google_disconnected' : 'settings.email.google_unavailable') | translate }}</p>
           }
-          @if (signIn(); as s) {
-            @if (s.popup) {
-              <p class="text-sm">{{ 'settings.email.google_waiting' | translate }}</p>
-            } @else {
-              <a class="btn btn-sm self-start" [href]="s.url" target="_blank" rel="noopener">{{ 'settings.email.google_open' | translate }}</a>
-            }
-            @if (pasting()) {
-              <app-input-field [value]="code()" (valueChange)="code.set($event)" [label]="'settings.email.google_code' | translate" size="sm" />
-            }
-            <div class="card-actions justify-end">
-              <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="endSignIn()">{{ 'common.cancel' | translate }}</button>
-              @if (pasting()) {
-                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !code().trim()" (click)="finish(code())">
-                  {{ 'account_links.connect' | translate }}
-                </button>
-              } @else {
-                <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="pasting.set(true)">{{ 'settings.email.google_paste' | translate }}</button>
-              }
-            </div>
-          } @else {
-            <div class="card-actions justify-end">
-              @if (account()?.address) {
-                <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="disconnect()">{{ 'account_links.disconnect' | translate }}</button>
-              }
-              @if (canConnect() && (!account()?.address || account()?.disconnected)) {
-                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="connect()">
-                  {{ (account()?.address ? 'settings.email.google_reconnect' : 'settings.email.google_connect') | translate }}
-                </button>
-              }
-            </div>
-          }
+          <ng-container [ngTemplateOutlet]="google" />
         </div>
       </div>
+    } @else if (canConnect()) {
+      <fieldset class="card bg-panel border border-panel-edge">
+        <legend class="sr-only">{{ 'settings.email.source' | translate }}</legend>
+        <div class="card-body gap-4">
+          <span class="card-title text-base" aria-hidden="true">{{ 'settings.email.source' | translate }}</span>
+          @for (s of sources; track s) {
+            <label class="flex items-start gap-4 cursor-pointer">
+              <input type="radio" name="mail-source" class="radio radio-primary radio-sm shrink-0 mt-0.5" [value]="s" [checked]="source() === s" [disabled]="busy()" (change)="choose(s)" />
+              <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span class="font-medium">{{ 'settings.email.' + s + '_title' | translate }}</span>
+                <span class="text-sm text-base-content/60">{{ 'settings.email.' + s + '_hint' | translate }}</span>
+              </span>
+            </label>
+          }
+          @if (source() === 'google') {
+            <ng-container [ngTemplateOutlet]="google" />
+          }
+        </div>
+      </fieldset>
     }
 
-    @if (!account()?.address) {
-      <div class="flex items-center justify-between gap-4">
-        <h2 class="font-semibold">{{ 'settings.email.smtp_title' | translate }}</h2>
-        <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="useGmail()">{{ 'settings.email.gmail_preset' | translate }}</button>
-      </div>
+    <ng-template #google>
+      @if (signIn(); as s) {
+        @if (s.popup) {
+          <p class="text-sm">{{ 'settings.email.google_waiting' | translate }}</p>
+        } @else {
+          <a class="btn btn-sm self-start" [href]="s.url" target="_blank" rel="noopener">{{ 'settings.email.google_open' | translate }}</a>
+        }
+        @if (pasting()) {
+          <app-input-field [value]="code()" (valueChange)="code.set($event)" [label]="'settings.email.google_code' | translate" size="sm" />
+        }
+        <div class="card-actions justify-end">
+          <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="endSignIn()">{{ 'common.cancel' | translate }}</button>
+          @if (pasting()) {
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !code().trim()" (click)="finish(code())">
+              {{ 'account_links.connect' | translate }}
+            </button>
+          } @else {
+            <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="pasting.set(true)">{{ 'settings.email.google_paste' | translate }}</button>
+          }
+        </div>
+      } @else {
+        <div class="card-actions justify-end">
+          @if (account()?.address) {
+            <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="disconnect()">{{ 'account_links.disconnect' | translate }}</button>
+          }
+          @if (canConnect() && (!account()?.address || account()?.disconnected)) {
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="connect()">
+              {{ (account()?.address ? 'settings.email.google_reconnect' : 'settings.email.google_connect') | translate }}
+            </button>
+          }
+        </div>
+      }
+    </ng-template>
+
+    @if (source() === 'smtp') {
+      @if (!canConnect()) {
+        <button type="button" class="btn btn-sm self-start" [disabled]="busy()" (click)="useGmail()">{{ 'settings.email.gmail_preset' | translate }}</button>
+      }
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <app-input-field [value]="host()" (valueChange)="host.set($event)" [label]="'settings.email.host' | translate" placeholder="smtp.example.com" size="sm" />
         <app-input-field [value]="port()" (valueChange)="port.set($event)" [label]="'settings.email.port' | translate" placeholder="587" size="sm" />
@@ -95,20 +113,22 @@
       </div>
     }
 
-    <div class="card bg-panel border border-panel-edge">
-      <div class="card-body gap-3">
-        <h2 class="card-title text-base">{{ 'settings.email.test_title' | translate }}</h2>
-        <p class="text-sm text-base-content/60">{{ 'settings.email.test_hint' | translate }}</p>
-        <app-input-field type="email" [value]="testTo()" (valueChange)="testTo.set($event)" [label]="'settings.email.test_to' | translate" size="sm" />
-        <div class="card-actions justify-end">
-          <button type="button" class="btn btn-sm" [disabled]="busy() || !testTo().trim()" (click)="test()">
-            {{ 'settings.email.test_send' | translate }}
-          </button>
+    @if (canTest()) {
+      <div class="card bg-panel border border-panel-edge">
+        <div class="card-body gap-3">
+          <h2 class="card-title text-base">{{ 'settings.email.test_title' | translate }}</h2>
+          <p class="text-sm text-base-content/60">{{ 'settings.email.test_hint' | translate }}</p>
+          <app-input-field type="email" [value]="testTo()" (valueChange)="testTo.set($event)" [label]="'settings.email.test_to' | translate" size="sm" />
+          <div class="card-actions justify-end">
+            <button type="button" class="btn btn-sm" [disabled]="busy() || !testTo().trim()" (click)="test()">
+              {{ 'settings.email.test_send' | translate }}
+            </button>
+          </div>
+          @if (testResult(); as r) {
+            <div class="alert" [class.alert-success]="r.ok" [class.alert-error]="!r.ok">{{ r.message }}</div>
+          }
         </div>
-        @if (testResult(); as r) {
-          <div class="alert" [class.alert-success]="r.ok" [class.alert-error]="!r.ok">{{ r.message }}</div>
-        }
       </div>
-    </div>
+    }
   </div>
 }

@@ -44,7 +44,11 @@ describe('EmailSettingsComponent', () => {
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     const button = (key: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes(key));
-    return { fixture, el, button };
+    const pick = async (source: string) => {
+      el.querySelector<HTMLInputElement>(`input[type=radio][value=${source}]`)!.click();
+      await settle(fixture);
+    };
+    return { fixture, el, button, pick };
   }
 
   const message = (origin: string, data: unknown) => window.dispatchEvent(new MessageEvent('message', { origin, data }));
@@ -62,7 +66,8 @@ describe('EmailSettingsComponent', () => {
   it('connects with the code of its own sign-in, from our page only', async () => {
     const popup = { location: { href: '' }, close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
-    const { fixture, el, button } = await open(NONE);
+    const { fixture, el, button, pick } = await open(NONE);
+    await pick('google');
     button('google_connect')!.click();
     await settle(fixture);
     expect(api.connectAccount).toHaveBeenCalledWith(location.origin);
@@ -83,7 +88,8 @@ describe('EmailSettingsComponent', () => {
 
   it('asks for the code when the window is blocked', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
-    const { fixture, el, button } = await open(NONE);
+    const { fixture, el, button, pick } = await open(NONE);
+    await pick('google');
     button('google_connect')!.click();
     await settle(fixture);
     expect(el.querySelector<HTMLAnchorElement>('a[href="https://accounts.google.com/x"]')).not.toBeNull();
@@ -92,6 +98,33 @@ describe('EmailSettingsComponent', () => {
     button('account_links.connect')!.click();
     await settle(fixture);
     expect(api.finishAccount).toHaveBeenCalledWith('s1', 'c');
+  });
+
+  it('shows only what the chosen source needs, the saved one first', async () => {
+    const { el, button, pick } = await open(NONE);
+    expect(el.querySelectorAll('button, app-input-field')).toHaveLength(0);
+    await pick('smtp');
+    expect(button('settings.email.save')).toBeDefined();
+    expect(button('google_connect')).toBeUndefined();
+    await pick('google');
+    expect(button('settings.email.save')).toBeUndefined();
+    expect(button('google_connect')).toBeDefined();
+
+    TestBed.resetTestingModule();
+    settings.getAll.mockResolvedValue({ smtp_host: 'smtp.example.com' });
+    const saved = await open(NONE);
+    expect(saved.button('settings.email.save')).toBeDefined();
+    expect(saved.button('settings.email.test_send')).toBeDefined();
+  });
+
+  it('goes back to the saved mail server once Gmail is disconnected', async () => {
+    settings.getAll.mockResolvedValue({ smtp_host: 'smtp.example.com' });
+    api.disconnectAccount.mockResolvedValue(undefined);
+    const { fixture, button } = await open(CONNECTED);
+    expect(button('settings.email.save')).toBeUndefined();
+    button('account_links.disconnect')!.click();
+    await settle(fixture);
+    expect(button('settings.email.save')).toBeDefined();
   });
 
   it('offers to reconnect a refused account, and no sign-in without a Google app or on a TV', async () => {
@@ -106,7 +139,7 @@ describe('EmailSettingsComponent', () => {
   });
 
   it('fills the mail server for Gmail and sends from the username', async () => {
-    const { fixture, button } = await open(NONE);
+    const { fixture, button } = await open({ ...NONE, googleAvailable: false });
     button('gmail_preset')!.click();
     fixture.componentInstance.username.set('me@gmail.com');
     await settle(fixture);

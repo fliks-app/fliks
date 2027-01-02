@@ -4185,6 +4185,8 @@
       "google_failed": "Accesso a Google non riuscito. Riprova.",
       "google_expired": "Questo accesso è scaduto. Riprova.",
       "google_scope": "Seleziona la casella per inviare e-mail, poi riprova.",
+      "source": "Invia le e-mail con",
+      "smtp_hint": "Con l'indirizzo e le credenziali di un server SMTP.",
       "smtp_title": "Server di posta",
       "gmail_preset": "Compila per Gmail",
       "gmail_hint": "Gmail richiede una password per le app, non quella abituale.",

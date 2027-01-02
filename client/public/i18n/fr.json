@@ -4185,6 +4185,8 @@
       "google_failed": "Échec de la connexion à Google. Réessayez.",
       "google_expired": "Cette connexion a expiré. Réessayez.",
       "google_scope": "Cochez la case pour envoyer des e-mails, puis réessayez.",
+      "source": "Envoyer les e-mails avec",
+      "smtp_hint": "Avec l'adresse et les identifiants d'un serveur SMTP.",
       "smtp_title": "Serveur d'e-mails",
       "gmail_preset": "Remplir pour Gmail",
       "gmail_hint": "Gmail demande un mot de passe d'application, pas votre mot de passe habituel.",

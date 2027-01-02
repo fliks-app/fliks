@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { InputFieldComponent } from '../../../shared/components/forms/input-field/input-field';
 import { SelectFieldComponent } from '../../../shared/components/forms/select-field/select-field';
@@ -16,6 +17,8 @@ const GMAIL_HOST = 'smtp.gmail.com';
 /** Where the page that hands over Google's code is served from. */
 const SIGN_IN_ORIGIN = 'https://fliks.media';
 
+type MailSource = 'google' | 'smtp';
+
 interface SignIn {
   state: string;
   url: string;
@@ -26,7 +29,7 @@ interface SignIn {
 /** The account the server mails from: a connected Gmail account, or an SMTP server whose password is write-only. */
 @Component({
   selector: 'app-email-settings',
-  imports: [LoadFailedComponent, TranslatePipe, InputFieldComponent, SelectFieldComponent],
+  imports: [NgTemplateOutlet, LoadFailedComponent, TranslatePipe, InputFieldComponent, SelectFieldComponent],
   templateUrl: './email.html',
   host: { '(window:message)': 'onMessage($event)' },
 })
@@ -48,7 +51,7 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   readonly username = signal('');
   readonly password = signal('');
   readonly passwordStored = signal(false);
-  private savedHost = '';
+  private readonly savedHost = signal('');
   readonly from = signal('');
   readonly maxMb = signal(DEFAULT_MAX_MB);
   readonly testTo = signal('');
@@ -59,6 +62,13 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
   readonly pasting = signal(false);
   readonly code = signal('');
   readonly canConnect = computed(() => !!this.account()?.googleAvailable && !this.tv.isTv());
+  readonly sources: MailSource[] = ['google', 'smtp'];
+  private readonly choice = signal<MailSource | null>(null);
+  /** What the page shows; a connected account always wins, as on the server. */
+  readonly source = computed(() => (this.account()?.address ? 'google' : this.canConnect() ? this.choice() : 'smtp'));
+  readonly canTest = computed(() =>
+    this.account()?.address ? !this.account()?.disconnected : this.source() === 'smtp' && !!this.savedHost(),
+  );
   readonly gmailHost = computed(() => this.host().trim().toLowerCase() === GMAIL_HOST);
 
   ngOnInit(): void {
@@ -77,7 +87,8 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
       const [all, account] = await Promise.all([this.settings.getAll(true), gmail ? this.api.account() : null]);
       this.account.set(account);
       this.host.set(all['smtp_host'] ?? '');
-      this.savedHost = this.host().trim().toLowerCase();
+      this.savedHost.set(this.host().trim().toLowerCase());
+      this.choice.set(this.savedHost() ? 'smtp' : null);
       this.port.set(all['smtp_port'] ?? '');
       this.security.set(all['smtp_security'] || 'starttls');
       this.username.set(all['smtp_username'] ?? '');
@@ -89,6 +100,11 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  choose(source: MailSource): void {
+    this.endSignIn();
+    this.choice.set(source);
   }
 
   async connect(): Promise<void> {
@@ -147,6 +163,7 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
     try {
       await this.api.disconnectAccount();
       this.account.update((a) => a && { ...a, address: null, disconnected: false });
+      this.choice.set(this.savedHost() ? 'smtp' : null);
       this.testResult.set(null);
     } catch {
       // Errors are surfaced by the global HTTP interceptor.
@@ -177,9 +194,9 @@ export class EmailSettingsComponent implements OnInit, OnDestroy {
         smtp_max_attachment_mb: this.maxMb().trim(),
       });
       const host = this.host().trim().toLowerCase();
-      const hostChanged = host !== this.savedHost;
+      const hostChanged = host !== this.savedHost();
       this.passwordStored.update((s) => (s && !hostChanged) || !!this.password());
-      this.savedHost = host;
+      this.savedHost.set(host);
       this.password.set('');
       this.toast.success(this.translate.instant('settings.email.saved'));
     } catch {

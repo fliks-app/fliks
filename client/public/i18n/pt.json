@@ -4185,6 +4185,8 @@
       "google_failed": "Falha ao iniciar sessão no Google. Tente novamente.",
       "google_expired": "Este início de sessão expirou. Tente novamente.",
       "google_scope": "Assinale a caixa para enviar e-mails e tente novamente.",
+      "source": "Enviar os e-mails com",
+      "smtp_hint": "Com o endereço e as credenciais de um servidor SMTP.",
       "smtp_title": "Servidor de e-mail",
       "gmail_preset": "Preencher para o Gmail",
       "gmail_hint": "O Gmail precisa de uma palavra-passe de aplicação, não da habitual.",
