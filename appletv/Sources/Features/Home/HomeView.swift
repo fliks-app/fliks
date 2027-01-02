@@ -6,7 +6,12 @@ import SwiftUI
     static let shared = HomeRefresh()
     private init() {}
     var tick = 0
+    /// When the zones were last asked for.
+    @ObservationIgnored var loadedAt = Date.distantPast
     func bump() { tick += 1 }
+    func bumpIfStale() {
+        if Date().timeIntervalSince(loadedAt) >= 30 { bump() }
+    }
 }
 
 /// Home: resolves the user's zone layout and renders only the visible zones,
@@ -105,7 +110,10 @@ struct HomeView: View {
                 try await APIClient.shared.list("/api/home/featured")
             }
         }
-        .task(id: refresh.tick) { await libraries.load() }
+        .task(id: refresh.tick) {
+            refresh.loadedAt = Date()
+            await libraries.load()
+        }
         .task(id: refresh.tick) { await WatchQueueStore.shared.refresh() }
         .task { await ServerVersion.shared.refresh() }
         // Fetched here, not in the row: an empty rail renders nothing, so a task on it would never run. The

@@ -147,7 +147,7 @@ struct RootView: View {
             .onChange(of: path.count) { _, count in
                 // Back at the Home root — refetch dynamic zones so they reflect
                 // anything that changed behind a pushed screen (e.g. playback).
-                if count == 0 { homeRefresh.bump() }
+                if count == 0 { homeRefresh.bumpIfStale() }
             }
             // After the presentations: a cover or sheet only inherits the environment set outside it.
             .environment(auth)
