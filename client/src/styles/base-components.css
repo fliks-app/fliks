@@ -888,9 +888,7 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 
 /* KeyboardReorderDirective: the held item shows it can move either way, inside its own box so a scrolling row cannot clip it. */
 .reorder-held::before,
-.reorder-held::after,
-.reorder-held-y [cdkDragHandle]::before,
-.reorder-held-y [cdkDragHandle]::after {
+.reorder-held::after {
   position: absolute;
   top: 50%;
   z-index: 1;
@@ -903,19 +901,28 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 }
 .reorder-held::before { content: '\2039'; left: 0.0625rem; }
 .reorder-held::after { content: '\203A'; right: 0.0625rem; }
+/* A vertical list: the row is lifted like a dragged one, the rest steps back, and the grip turns into up/down arrows. */
 .reorder-held-y {
   position: relative;
   z-index: 1;
   scroll-margin-block: 5rem;
-  background-color: var(--color-base-200);
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+  background-color: var(--color-base-300);
+  background-image: linear-gradient(color-mix(in oklab, var(--color-base-content) 12%, transparent) 0 0);
+  border-color: transparent;
+  border-radius: var(--radius-box);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
-.reorder-held-y [cdkDragHandle] { position: relative; }
-.reorder-held-y [cdkDragHandle]::before,
-.reorder-held-y [cdkDragHandle]::after { left: 50%; }
-.reorder-held-y [cdkDragHandle]::before { content: '\2039'; top: 0; transform: translate(-50%, -75%) rotate(90deg); }
-.reorder-held-y [cdkDragHandle]::after { content: '\203A'; top: 100%; transform: translate(-50%, -25%) rotate(90deg); }
+[appKeyboardReorder]:has(> .reorder-held-y) > [cdkDrag]:not(.reorder-held-y) { opacity: 0.5; transition: opacity 180ms ease-out; }
+.reorder-held-y [cdkDragHandle] { position: relative; opacity: 1; }
+.reorder-held-y [cdkDragHandle] > svg { visibility: hidden; }
+.reorder-held-y [cdkDragHandle]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E") center / 1.125rem no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E") center / 1.125rem no-repeat;
+}
 .reorder-trash { border-color: color-mix(in oklab, var(--color-error) 40%, transparent); }
 .reorder-trash.armed,
 .reorder-trash.cdk-drop-list-dragging { border-style: solid; border-color: var(--color-error); background: color-mix(in oklab, var(--color-error) 15%, transparent); }
