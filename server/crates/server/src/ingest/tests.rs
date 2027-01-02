@@ -3322,12 +3322,24 @@ mod book_ingest {
 
     #[sqlx::test(migrations = false)]
     async fn a_title_in_two_library_folders_is_renamed_inside_each(pool: PgPool) {
-        let c = ctx(pool).await;
+        let c = ctx_with(
+            pool,
+            video_provider(fliks_domain::external_id::Namespace::TMDB),
+        )
+        .await;
         let (first, second) = (c.dir.join("films"), c.dir.join("films-b"));
         let l = library(&c, "F", &first, r#"["movie"]"#).await;
         let folder = second_folder(&c, l, &second).await;
         let name = "Placeholder Film (2001)";
         let id = media(&c, l, name, "movie").await;
+        sqlx::query(
+            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+               VALUES ($1, 'movie', 'tmdb', '77')"#,
+        )
+        .bind(id)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
         let file = second.join(name).join("placeholder.2001.1080p.mkv");
         touch(&file, b"x");
         let (s, b) = call(
@@ -3335,7 +3347,7 @@ mod book_ingest {
             "POST",
             "/api/imports/library/orphans/relink",
             &c.admin,
-            json!({"libraryId": l, "folderId": folder, "mediaId": id, "type": "movie",
+            json!({"libraryId": l, "folderId": folder, "externalId": "77", "type": "movie",
                    "folderName": name, "reorganize": true, "files": [{"filePath": file}]}),
         )
         .await;

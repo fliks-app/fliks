@@ -1628,6 +1628,11 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
             {
                 d.media_id = None;
             }
+            // A manual import that names no file joined this one.
+            if d.files.is_empty() {
+                let lib = require_path(st, d.library_id).await?;
+                d.files = folder_files(st, &lib, &d).await?;
+            }
             (unfinished, held) = hold_unfinished(st, &mut d).await;
             if d.files.is_empty() {
                 return Ok((!held.is_empty()).then(|| json!({"linked": 0, "alreadyPresent": 0})));
@@ -1698,6 +1703,33 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
 /// A watch import that found nothing finished yet: the watcher offers the files again later.
 pub const INCOMPLETE: &str = "tasks.skipped.incomplete";
 const PROVIDER_DOWN: &str = "tasks.skipped.provider_down";
+
+/// The episode files of a series relinked without a list (rule 72a).
+async fn folder_files(
+    st: &AppState,
+    lib: &Lib,
+    d: &RelinkDto,
+) -> Result<Vec<RelinkFile>, AppError> {
+    let folder = validate_folder_name(&d.folder_name)
+        .map_err(|_| AppError::bad_request(format!("Invalid folder name \"{}\"", d.folder_name)))?;
+    let (root, linked) = match d.scan_root.as_deref() {
+        Some(r) => (
+            resolve(&crate::libraries::sanitize_path(r), "/"),
+            HashMap::new(),
+        ),
+        None => (
+            resolve(lib.root_of(d.folder_id), "/"),
+            linked_owners(st, lib.id).await?,
+        ),
+    };
+    let files = series_files(PathBuf::from(root), folder, &linked).await;
+    if files.is_empty() {
+        return Err(AppError::bad_request(format!(
+            "No episode file in \"{folder}\""
+        )));
+    }
+    Ok(files)
+}
 
 /// `library-watch.md` rule 21 on the files of a watch import: the whole ones stay and the others are returned,
 /// except that an album or a book held whole keeps none while one of its files is unfinished (second list).
@@ -1931,25 +1963,7 @@ async fn relink_core(
         )));
     }
     if d.files.is_empty() {
-        let folder = validate_folder_name(&d.folder_name).map_err(|_| {
-            AppError::bad_request(format!("Invalid folder name \"{}\"", d.folder_name))
-        })?;
-        let (root, linked) = match d.scan_root.as_deref() {
-            Some(r) => (
-                resolve(&crate::libraries::sanitize_path(r), "/"),
-                HashMap::new(),
-            ),
-            None => (
-                resolve(lib.root_of(d.folder_id), "/"),
-                linked_owners(st, lib.id).await?,
-            ),
-        };
-        d.files = series_files(PathBuf::from(root), folder, &linked).await;
-        if d.files.is_empty() {
-            return Err(AppError::bad_request(format!(
-                "No episode file in \"{folder}\""
-            )));
-        }
+        d.files = folder_files(st, &lib, &d).await?;
     }
     let in_place_reorganize = d.reorganize && d.transfer.is_none();
     if d.external_id.is_none() && in_place_reorganize {

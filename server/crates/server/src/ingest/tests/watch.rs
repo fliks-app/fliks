@@ -742,6 +742,36 @@ async fn a_second_burst_of_one_series_joining_a_queued_import_loses_nothing(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_manual_import_of_a_whole_series_joining_a_watch_one_takes_every_file(pool: PgPool) {
+    let (c, lib, folder, root) = watched(pool, "off").await;
+    let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&c.st.db)
+        .await
+        .unwrap();
+    for e in 1..=3 {
+        touch(&root.join(format!("Show/Show.S01E{e:02}.1080p.mkv")), b"xx");
+    }
+    crate::tasks::pause::set(&c.st, None).await.unwrap();
+    let watch = super::super::disk::import_child(
+        &series_item(lib, folder, &root, &[1]),
+        admin,
+        &stamp(&[1]),
+    );
+    let watch = crate::tasks::enqueue(&c.st, watch).await.unwrap();
+    let mut whole = series_item(lib, folder, &root, &[]);
+    whole.as_object_mut().unwrap().remove("files");
+    let manual = crate::tasks::enqueue(&c.st, manual_import(&whole, admin))
+        .await
+        .unwrap();
+    assert!(manual.joined && manual.id == watch.id);
+    crate::tasks::pause::clear(&c.st).await.unwrap();
+    until(&c, "every episode linked", || async {
+        linked(&c).await == 3
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_second_burst_joining_a_running_import_is_rerun_with_its_files(pool: PgPool) {
     let (c, lib, folder, root) = watched(pool, "off").await;
     let admin: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
