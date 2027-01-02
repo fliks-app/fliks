@@ -14,6 +14,8 @@ struct HeroCarousel: View {
     @State private var index = 0
     @State private var targets: [Int: PlayTarget?] = [:]
     @FocusState private var focus: Focus?
+    @Environment(\.zonesEditing) private var editing
+    @Environment(\.zoneClaim) private var claimed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PlaylistPicker.self) private var playlistPicker
@@ -39,7 +41,7 @@ struct HeroCarousel: View {
                             insertion: .opacity.combined(with: .offset(x: 40)), removal: .opacity))
                     if items.count > 1 { dots.padding(.top, 72) }
                 }
-                .padding(.leading, 60 + heroInset)
+                .padding(.leading, 60 + heroInset + (editing ? HomeView.controlsWidth : 0))
                 .padding(.bottom, 48)
             }
         }
@@ -65,6 +67,7 @@ struct HeroCarousel: View {
             }
         }
         .onAppear(perform: claim)
+        .onChange(of: claimed) { if $1 { focus = .primary } }
         .onChange(of: current?.id) { claim() }
         .onDisappear { backdrop.releaseHero(owner) }
         .preference(key: HeroScrollKey.self, value: [owner: scroll])
