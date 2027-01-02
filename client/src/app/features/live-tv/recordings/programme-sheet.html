@@ -50,6 +50,14 @@
         }
       </div>
       @if (recordings.supported() && !sheet.over) {
+        @if (sheet.active?.plan?.status === 'conflict') {
+          <p class="text-sm text-warning">
+            {{ 'liveTv.recordings.conflict' | translate }}
+            @for (other of sheet.active!.plan!.with; track other.id) {
+              · {{ other.title }} {{ other.startsAt | localeDate:{ hour: 'numeric', minute: '2-digit' } }}
+            }
+          </p>
+        }
         @if (sheet.library !== 'ok') {
           <p class="text-sm text-base-content/60">
             {{ 'liveTv.recordings.unavailable' | translate }}

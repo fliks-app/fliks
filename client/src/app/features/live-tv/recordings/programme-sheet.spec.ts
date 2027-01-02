@@ -58,6 +58,12 @@ describe('ProgrammeSheetComponent', () => {
     expect(button('liveTv.recordings.options')).toBeUndefined();
   });
 
+  it('warns when the recording has no free tuner', async () => {
+    const plan = { status: 'conflict', with: [] };
+    const { el } = await open({ recording: { state: 'scheduled', mine: true, can: { edit: false }, plan } });
+    expect(el.textContent).toContain('liveTv.recordings.conflict');
+  });
+
   it('closes the options once the padding is saved', async () => {
     const { fixture, button } = await open({ recording: { id: 9, state: 'scheduled', mine: true, can: { edit: true } } });
     button('liveTv.recordings.options')!.click();
