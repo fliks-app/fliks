@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { TvService } from './tv.service';
 import { isBackKey } from '../../features/player/player-keymap';
 
@@ -64,10 +64,16 @@ export class CardActionsService {
   constructor() {
     if (typeof window === 'undefined') return;
     // Gate on tv.isTv() inside the handler: the TvService signal can flip after this service is constructed.
-    window.addEventListener('keydown', (e) => this.onTvKey(e), { capture: true });
-    window.addEventListener('contextmenu', (e) => {
+    const onKey = (e: KeyboardEvent) => this.onTvKey(e);
+    const onContextMenu = (e: Event) => {
       if (this.tv.isTv()) e.preventDefault();
-    }, { capture: true });
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    window.addEventListener('contextmenu', onContextMenu, { capture: true });
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('keydown', onKey, { capture: true });
+      window.removeEventListener('contextmenu', onContextMenu, { capture: true });
+    });
   }
 
   register(payload: {
