@@ -21,7 +21,7 @@ services:
       POSTGRES_USER: fliks
       POSTGRES_PASSWORD: changeme
       POSTGRES_DB: fliks
-    # Ceilings for a slow disk: Docker's 10 s cuts the shutdown checkpoint.
+    # Docker's 10 s would cut the shutdown checkpoint on a slow disk.
     stop_grace_period: 5m
     volumes:
       - fliks_pgdata:/var/lib/postgresql/18/docker
