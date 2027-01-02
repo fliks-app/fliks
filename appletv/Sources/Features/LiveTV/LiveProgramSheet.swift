@@ -80,14 +80,9 @@ struct LiveProgramSheet: View {
         }
     }
 
-    /// The sheet stays when the user backs out.
+    /// The sheet stays when the user backs out. Its buttons stay enabled, or the focus would be lost.
     private func remove(_ change: @escaping () async -> Bool) {
-        busy = true
-        Task {
-            let removed = await change()
-            busy = false
-            if removed { dismiss() }
-        }
+        Task { if await change() { dismiss() } }
     }
 
     private func act(_ change: @escaping () async -> Void) {

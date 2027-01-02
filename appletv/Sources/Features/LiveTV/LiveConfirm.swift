@@ -3,7 +3,13 @@ import UIKit
 /// An alert over whatever is on screen: record buttons sit on cards, sheets and the system player.
 @MainActor
 enum LiveConfirm {
+    private static var asking = false
+
     static func delete(_ title: String) async -> Bool {
+        // A second press while the first one is being asked answers nothing.
+        guard !asking else { return false }
+        asking = true
+        defer { asking = false }
         // A context menu is still closing when its action runs.
         try? await Task.sleep(for: .milliseconds(500))
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
