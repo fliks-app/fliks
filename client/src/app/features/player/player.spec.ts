@@ -47,6 +47,7 @@ import { DeviceService } from '../../core/services/device.service';
 import { DesktopEngine } from '../../core/services/playback-engine/desktop-engine';
 import { ENGINE_TRAITS, EngineKind } from '../../core/services/engine-traits';
 import { SessionSyncService } from '../../core/services/session-sync.service';
+import { LoadTimeoutError } from '../../core/services/playback-engine/playback-error';
 
 /*
  * Angular's vitest builder refuses `vi.mock` on relative specifiers, so the
@@ -4587,6 +4588,26 @@ describe('PlayerComponent: leaving during the launch', () => {
     const launching = h.component.ngAfterViewInit();
     return { h, answers, surfaces, launching, answer: (sid: string) => answers[0](buildPi(MAIN_FILE_ID, { sessionId: sid })) };
   }
+
+  it('a load timeout goes to the recovery, never to the codec fallback or the card', async () => {
+    const { h, answer, answers, surfaces, launching } = await slowLaunch();
+    const setUp = vi.spyOn(h.component, 'completePostLoadSetup').mockResolvedValue(undefined);
+    await flush();
+    answer('sid-1');
+    await flush();
+    Object.assign(surfaces[0].engine, { setMuteRanges: vi.fn() });
+    surfaces[0].engine.load.mockRejectedValueOnce(new LoadTimeoutError('test'));
+    surfaces[0].resolve();
+    await launching;
+    await flush();
+    answers[1](buildPi(MAIN_FILE_ID, { sessionId: 'sid-2' }));
+    await flush();
+
+    expect(surfaces[0].engine.load).toHaveBeenCalledTimes(2);
+    expect(h.state.error()).toBeNull();
+    expect(setUp).toHaveBeenCalledTimes(1);
+    h.component.ngOnDestroy();
+  });
 
   it('registers the listeners before the first await', async () => {
     const add = vi.spyOn(window, 'addEventListener');

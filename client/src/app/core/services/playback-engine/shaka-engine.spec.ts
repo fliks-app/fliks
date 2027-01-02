@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShakaEngine } from './shaka-engine';
 import { StartTimeoutError } from './playback-error';
+import { SEGMENT_WAIT_MS } from './server-wait';
 
 const player = vi.hoisted(() => {
   const defaults = {
@@ -61,6 +62,17 @@ async function initEngine(): Promise<ShakaEngine> {
 }
 
 beforeEach(() => player.reset());
+
+describe('ShakaEngine request timeouts', () => {
+  it('waits longer for a segment and a manifest than the server may hold them', async () => {
+    await initEngine();
+    const config = Object.assign({}, ...player.configure.mock.calls.map((c) => c[0]));
+    for (const part of [config.streaming, config.manifest]) {
+      expect(part.retryParameters.timeout).toBeGreaterThan(SEGMENT_WAIT_MS);
+      expect(part.retryParameters.connectionTimeout).toBeGreaterThan(SEGMENT_WAIT_MS);
+    }
+  });
+});
 
 describe('ShakaEngine audio tracks', () => {
   it('lists one track per audio rendition and flags the one the active variant plays', async () => {
@@ -220,7 +232,7 @@ describe('ShakaEngine.getQoeSample', () => {
   it('keeps the segment timestamps instead of realigning them on the playlist', async () => {
     await initEngine();
     expect(player.configure).toHaveBeenCalledWith(
-      expect.objectContaining({ manifest: { hls: { ignoreManifestTimestampsInSegmentsMode: true } } }),
+      expect.objectContaining({ manifest: expect.objectContaining({ hls: { ignoreManifestTimestampsInSegmentsMode: true } }) }),
     );
   });
 });

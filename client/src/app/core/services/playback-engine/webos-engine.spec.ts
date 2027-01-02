@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoadTimeoutError } from './playback-error';
+import { SEGMENT_WAIT_MS, SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 import { WebOsEngine, WebOsLoadError, webOsSourceType } from './webos-engine';
 import { classifyPlaybackError, isUndecodableError } from './playback-error';
 
@@ -121,16 +123,19 @@ describe('WebOsEngine load failures', () => {
     expect(v.load).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects a load timeout the same way, without a second attempt', async () => {
+  it('reports a load timeout as a timeout, past the server wait and without a second attempt', async () => {
     vi.useFakeTimers();
     try {
       const engine = new WebOsEngine();
       const v = loading();
       (engine as unknown as { video: unknown }).video = v;
       const pending = engine.load('/api/stream/1/direct', 0).then(() => null, (err) => err);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(SEGMENT_WAIT_MS);
+      expect(v.load).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(SERVER_WAIT_TIMEOUT_MS - SEGMENT_WAIT_MS);
       const e = await pending;
-      expect(e).toMatchObject({ name: 'WebOsLoadTimeout', source: 'media', code: 4 });
+      expect(e).toBeInstanceOf(LoadTimeoutError);
+      expect(e).not.toHaveProperty('code');
       expect(v.load).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();

@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SEGMENT_WAIT_MS, SERVER_WAIT_TIMEOUT_MS } from '../../core/services/playback-engine/server-wait';
 import { RecoveryController } from './recovery-controller';
 
 function setup(overrides: Record<string, unknown> = {}) {
   const engine = {
     currentTime: 100,
     duration: 3600,
+    bufferAhead: 30,
     resetRecoveryGuard: vi.fn(),
     unload: vi.fn(async () => {}),
     retry: undefined as undefined | (() => Promise<boolean>),
@@ -25,7 +27,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     isAdvancing: () => false,
     isLoading: () => false,
     reloadInFlight: () => false,
-    lastSeekOrReloadAt: () => 0,
     resumePosition: () => 100,
     setRecovering: vi.fn(),
     hasError: () => carded,
@@ -85,24 +86,28 @@ describe('RecoveryController', () => {
     expect(host.reportRecovery).toHaveBeenCalledWith(100, expect.objectContaining({ reason: 'stall' }), undefined);
   });
 
-  it('a frozen playhead gets the longer window right after a seek or a reload', async () => {
-    const { ctl, host } = setup({ lastSeekOrReloadAt: () => Date.now() });
+  it('a starved playhead waits past the server\'s own segment wait', async () => {
+    const { ctl, host, engine } = setup();
+    engine.bufferAhead = 0;
     ctl.resetStallWatchdog();
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(SEGMENT_WAIT_MS + 1_000);
     ctl.checkStall();
     await flush();
     expect(host.reloadSession).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(SERVER_WAIT_TIMEOUT_MS - SEGMENT_WAIT_MS);
+    ctl.checkStall();
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledWith(100);
   });
 
-  it.each(['video_conversion_off', 'livetv_conversion_off'])('does not retry a %s refusal', async (code) => {
-    const reloadSession = vi.fn(async () => {
-      throw new HttpErrorResponse({ status: 409, error: { code } });
-    });
-    const { ctl, host } = setup({ reloadSession });
-    await ctl.recoverFromLostSession();
-    await flush();
-    expect(host.showFailure).toHaveBeenCalledTimes(1);
-    expect(reloadSession).toHaveBeenCalledTimes(1);
+  it('a starved playhead keeps the short window while the server is unreachable', async () => {
+    const { ctl, host, engine, setOnline } = setup();
+    engine.bufferAhead = 0;
+    setOnline(false);
+    ctl.resetStallWatchdog();
+    vi.advanceTimersByTime(16_000);
+    ctl.checkStall();
+    expect(host.setRecovering).toHaveBeenCalledWith(true);
   });
 
   it('gives up after three failed attempts and unloads the engine behind the error card', async () => {
@@ -237,7 +242,7 @@ describe('RecoveryController', () => {
     });
     void ctl.recoverFromLostSession('stall');
     await flush();
-    vi.advanceTimersByTime(44_000);
+    vi.advanceTimersByTime(SERVER_WAIT_TIMEOUT_MS + 14_000);
     ctl.checkStall();
     expect(host.showFailure).not.toHaveBeenCalled();
 
@@ -257,7 +262,7 @@ describe('RecoveryController', () => {
     const { ctl, host, setOnline } = setup();
     setOnline(false);
     await ctl.recoverFromLostSession('stall');
-    vi.advanceTimersByTime(45_000);
+    vi.advanceTimersByTime(SERVER_WAIT_TIMEOUT_MS + 15_000);
     ctl.checkStall();
     expect(host.showFailure).toHaveBeenCalledWith({ source: 'session', code: 0 });
 
@@ -455,7 +460,7 @@ describe('RecoveryController with a picture that moves', () => {
     const { ctl, host } = setup({ isAdvancing: () => advancing, reloadSession: vi.fn(() => new Promise(() => {})) });
     void ctl.recoverFromLostSession('session_lost');
     await flush();
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(SERVER_WAIT_TIMEOUT_MS * 2);
     ctl.checkStall();
     expect(host.showFailure).not.toHaveBeenCalled();
     advancing = false;
@@ -490,7 +495,7 @@ describe('RecoveryController with a picture that moves', () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(reloadSession.mock.calls.length).toBeGreaterThan(3);
     expect(host.showFailure).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(SERVER_WAIT_TIMEOUT_MS);
     ctl.checkStall();
     expect(host.showFailure).toHaveBeenCalledTimes(1);
   });

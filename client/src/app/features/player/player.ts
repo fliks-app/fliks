@@ -52,7 +52,7 @@ import { PlaybackQueueService } from '../../core/services/playback-queue.service
 import { AudioPlayerService } from '../../core/services/audio-player/audio-player.service';
 import { downloadResume } from './download-resume';
 import { buildPlayerStats, formatAudioLabel, formatAudioParts, playbackModeOf, downloadFor, resumeAt, snapToKeyframe, videoFinished, SpriteMetadata, type CropRect, type PlaybackMode } from '../../core/utils/player.utils';
-import { formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { LoadTimeoutError, formatErrorDiagnostics, isNetworkOrAbort, type PlaybackError } from '../../core/services/playback-engine/playback-error';
 import { environment } from '../../../environments/environment';
 import { normalizeLangCode } from '../../core/utils/language.utils';
 import {
@@ -438,8 +438,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   private statsInterval: ReturnType<typeof setInterval> | null = null;
   private playheadInterval: ReturnType<typeof setInterval> | null = null;
   private subtitleStyleEl: HTMLStyleElement | null = null;
-  // A backward seek can trigger a 10-30s backend respawn (awaitSeekUnlock's
-  // ceiling) with a frozen-but-healthy playhead; widen the window right after.
+  /** Buffering right after a seek is not a stall. */
   private lastSeekAt = 0;
   /** When the last reload (quality, audio, burn-in) settled: its first segment may still be on the way. */
   private lastReloadAt = 0;
@@ -568,7 +567,6 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     isPaused: () => this.paused(),
     isLoading: () => this.state.loading(),
     reloadInFlight: () => this.loader.busy(),
-    lastSeekOrReloadAt: () => Math.max(this.lastSeekAt, this.lastReloadAt),
     resumePosition: () => this.resumePosition(),
     setRecovering: (on) => this.state.setRecovering(on),
     isAdvancing: () => this.state.advancing() && this.frozenSince() === 0,
@@ -1243,25 +1241,13 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
           defaultBandwidthEstimate: this.qualityManager.startBandwidthEstimate(),
         },
         streaming: {
-          // connectionTimeout defaults to 10s, well under a legitimate
-          // segment wait; match it to `timeout` so it isn't cut short.
-          retryParameters: {
-            timeout: 60_000,
-            connectionTimeout: 60_000,
-            maxAttempts: 5,
-            baseDelay: 1000,
-          },
+          retryParameters: { maxAttempts: 5, baseDelay: 1000 },
           // 0 opts out of Shaka's disableStream: never silently switch
           // language/quality away from what the user picked.
           maxDisabledTime: 0,
         },
         manifest: {
-          retryParameters: {
-            timeout: 30_000,
-            connectionTimeout: 30_000,
-            maxAttempts: 5,
-            baseDelay: 1000,
-          },
+          retryParameters: { maxAttempts: 5, baseDelay: 1000 },
         },
       });
     }
@@ -1345,6 +1331,7 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
   /** The launch body: every await is `op.wait`, so a leave or a newer launch stops it where it stands. */
   private async launch(op: LoadOp, resumeTime: number | undefined): Promise<boolean> {
     const qp = this.route.snapshot.queryParams;
+    this.setupOwed = null;
     // Hoisted so the catch can anchor a remux fallback at the resume point.
     let startTime: number | undefined = resumeTime ?? undefined;
 
@@ -1521,7 +1508,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
         this.firstLoadSetupDone = true;
         return this.completePostLoadSetup();
       };
-      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, recovered)) {
+      if (e instanceof LoadTimeoutError) {
+        this.retryAfterLoadTimeout(op, () => recovered());
+      } else if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, recovered)) {
         this.state.failWith(e, { dolbyVision: this.isDolbyVisionPassthrough() });
         // preRollAdvanceEffect handles a pre-roll failure; this teardown would null the engine it needs.
         if (!this.preRollActive()) {
@@ -2253,6 +2242,14 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     op.after(() => this.recovery.recoverFromLostSession('other'));
   }
 
+  /** The post-load setup of a load that timed out, owed to the next load that lands. */
+  private setupOwed: (() => Promise<void> | void) | null = null;
+
+  private retryAfterLoadTimeout(op: LoadOp, setup: () => Promise<void> | void): void {
+    this.setupOwed = setup;
+    this.recoverOnceEnded(op);
+  }
+
   // ── Skip-intro UX ──
 
   protected readonly cues = new CueController({
@@ -2570,7 +2567,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       op.after(() => this.completeEpisodeSwitchSetup());
     } catch (e: any) {
       if (isLoadSuperseded(e)) throw e;
-      if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, () => this.completeEpisodeSwitchSetup())) {
+      if (e instanceof LoadTimeoutError) {
+        this.retryAfterLoadTimeout(op, () => this.completeEpisodeSwitchSetup());
+      } else if (!this.fallBackFromRemuxOnLoadError(e, startTime ?? 0, () => this.completeEpisodeSwitchSetup())) {
         this.recovery.fail({ thrown: e });
       }
     } finally {
@@ -3495,7 +3494,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
       }
     } catch (e) {
       // No retry path after a handoff: surface a terminal error instead of a silently dead player.
-      if (!this.destroyed) this.recovery.fail({ thrown: e });
+      if (this.destroyed) return;
+      if (e instanceof LoadTimeoutError) void this.recovery.recoverFromLostSession('other');
+      else this.recovery.fail({ thrown: e });
     }
   }
 
@@ -4220,6 +4221,9 @@ export class PlayerComponent implements AfterViewInit, OnDestroy {
     await op.load(engine, url, start.load, mimeType);
     op.loaded();
     o.onLoaded?.();
+    const owed = this.setupOwed;
+    this.setupOwed = null;
+    if (owed) op.after(async () => owed());
     this.qualityManager.applyQualityPreferenceAfterLoad(engine, this.playbackMode());
     this.restorePlaybackRate();
     this.landAimedSeek(op, start.load ?? start.url ?? 0);

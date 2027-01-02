@@ -10,6 +10,8 @@ import { SubtitleOverlay, type SubtitleHandle } from './subtitle-overlay.util';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
 import { isTizenAvplayAvailable, isTizenCropSupported } from './tizen-avplay';
+import { LoadTimeoutError } from './playback-error';
+import { SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 
 /** Samsung Tizen AVPlay backend: a singleton bound to the `<object id="fliks-avplay">` declared at HTML parse time (dynamic creation fails),
  * rendering on a plane behind the WebView; HEVC/AV1/Dolby and ABR are native since Shaka chokes on Tizen 6.5 MSE. */
@@ -334,10 +336,10 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
         if (cancelled()) return;
         this._preparing = false;
         this.stopIfOwner();
-        const msg = 'AVPlay prepareAsync timeout (30s)';
-        this.emit('error', { code: -1, message: msg, errorKey: 'player.playback_error' });
-        reject(new Error(msg));
-      }, 30000);
+        const timeout = new LoadTimeoutError('AVPlay prepareAsync');
+        this.emit('error', { code: -1, message: timeout.message, errorKey: 'player.playback_error' });
+        reject(timeout);
+      }, SERVER_WAIT_TIMEOUT_MS);
       const done = (fn: () => void) => {
         if (settled) return;
         settled = true;

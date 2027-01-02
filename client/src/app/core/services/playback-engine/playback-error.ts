@@ -110,6 +110,14 @@ export class StartTimeoutError extends Error {
   }
 }
 
+/** A native pipeline that got no stream within the server's wait: slow, not unplayable. */
+export class LoadTimeoutError extends Error {
+  constructor(what: string) {
+    super(`${what}: load timeout`);
+    this.name = 'LoadTimeoutError';
+  }
+}
+
 /** Classifies into `{source, code}`: HttpErrorResponse reports its transport status, a Shaka `category` is Shaka, a `source: 'media'` error keeps it, else an engine failure. */
 export function classifyPlaybackError(
   e: unknown,

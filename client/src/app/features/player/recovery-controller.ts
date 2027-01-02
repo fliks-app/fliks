@@ -3,6 +3,7 @@ import { isUnreachable } from '../../core/interceptors/error.interceptor';
 import type { EngineEventMap, PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { QoeRecoveryReason } from '../../core/services/api/qoe-api.service';
 import { isUndecodableError, limitRefusalOf, type PlaybackError } from '../../core/services/playback-engine/playback-error';
+import { SERVER_WAIT_TIMEOUT_MS } from '../../core/services/playback-engine/server-wait';
 import { HEARTBEAT_MS } from '../../core/services/playback/playback-heartbeat';
 import type { QoeFailure } from './player-qoe';
 
@@ -17,7 +18,7 @@ export type PlaybackFailure =
 const SEVERITY_RECOVERABLE = 1;
 
 /** The playhead the watchdog reads and the stream it can reset or retry: an engine, or whatever mirrors one. */
-export type RecoveryPlayhead = Pick<PlaybackEngine, 'currentTime' | 'duration' | 'resetRecoveryGuard' | 'retry' | 'unload'>;
+export type RecoveryPlayhead = Pick<PlaybackEngine, 'currentTime' | 'duration' | 'bufferAhead' | 'resetRecoveryGuard' | 'retry' | 'unload'>;
 
 /** What the controller needs from its player, so it never reaches into the component directly. Everything
  *  below `isLoading` is optional: a player without that concept leaves it out. */
@@ -53,8 +54,6 @@ export interface RecoveryHost {
   isCasting?(): boolean;
   /** The tab or app is in the background. */
   isHidden?(): boolean;
-  /** The last seek or settled reload: ffmpeg may still be respawning for either. */
-  lastSeekOrReloadAt?(): number;
   /** Reloads with a fallback stream for an error the current copy can't play; false when none applies. */
   tryFallback?(e: EngineError): boolean;
   /** Refresh the stream token, then warm the live session; best effort. */
@@ -71,14 +70,15 @@ export interface RecoveryHost {
 /** A 1 s tick this late means the process was frozen (sleep, throttled tab); `visibilitychange` doesn't
  *  fire for a sleep, so the clock gap is the signal. */
 const WAKE_GAP_MS = 5_000;
+/** A playhead frozen with data ahead of it: the decoder is wedged. */
 const STALL_TIMEOUT_MS = 15_000;
-/** A backward seek can trigger a 10-30s backend respawn with a frozen-but-healthy playhead. */
-const SEEK_STALL_GRACE_MS = 32_000;
+/** More than a starved player holds back while it waits for the rest (ExoPlayer resumes at 5 s). */
+const DATA_AHEAD_S = 5;
 const MAX_RECOVER_ATTEMPTS = 3;
 const RECOVER_CONFIRM_MS = 5_000;
 const RESUME_RETRY_MS = 5_000;
 /** A recovery that has played no frame this long after its first trigger, or the network's return, ends on the error card. */
-const RECOVERY_DEADLINE_MS = 45_000;
+const RECOVERY_DEADLINE_MS = SERVER_WAIT_TIMEOUT_MS + 15_000;
 
 /** The one owner of playback failures: stall watchdog, engine errors, lost-session recovery with backoff,
  *  offline parking with one in-place retry, the wake-gap resume, and the error card once every retry is spent.
@@ -255,8 +255,9 @@ export class RecoveryController {
       }
       return;
     }
-    const timeout =
-      Date.now() - (this.host.lastSeekOrReloadAt?.() ?? 0) < SEEK_STALL_GRACE_MS ? SEEK_STALL_GRACE_MS : STALL_TIMEOUT_MS;
+    // With nothing buffered the server is still working, and a dead session reports itself.
+    const waiting = engine.bufferAhead <= DATA_AHEAD_S && this.host.isOnline();
+    const timeout = waiting ? SERVER_WAIT_TIMEOUT_MS : STALL_TIMEOUT_MS;
     if (Date.now() - this.lastProgressAt >= timeout) {
       const frozenSince = this.lastProgressAt;
       this.resetStallWatchdog();

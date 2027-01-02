@@ -172,6 +172,8 @@ export class DesktopEngine extends AbstractPlaybackEngine implements PlaybackEng
   async seek(position: number): Promise<void> {
     if (this.dead) return;
     await this.bridge.seek(position);
+    // Read-ahead of the old position until the next time update.
+    this._buffered = 0;
     // No optimistic _currentTime: the landed position arrives via timeUpdate.
   }
 

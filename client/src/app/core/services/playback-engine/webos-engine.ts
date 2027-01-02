@@ -12,6 +12,8 @@ import { SubtitleOverlay, type SubtitleHandle } from './subtitle-overlay.util';
 import { WEBOS_CUE_SIZE_BOOST } from '../../utils/subtitle-presets';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
+import { LoadTimeoutError } from './playback-error';
+import { SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 
 /** Open HLS a few rungs up so the picture isn't a soft 256×144 while the
  *  native ABR ramps. ~8 Mbps suits a TV display. */
@@ -20,15 +22,12 @@ const WEBOS_START_BITRATE = 8_000_000;
 /** Debounce for out-of-buffer seeks: rapid `<video>` reloads crash the webOS pipeline, so this is load-bearing. */
 const SEEK_DEBOUNCE_MS = 280;
 
-/** `MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED`: the native pipeline never started the source. */
-const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
-
 /** A rejected `load()`, classified as a `media` error so the copy fallback can retry without the copy. */
 export class WebOsLoadError extends Error {
   readonly source = 'media' as const;
-  constructor(readonly code: number, message: string, name = 'WebOsLoadError') {
+  constructor(readonly code: number, message: string) {
     super(message);
-    this.name = name;
+    this.name = 'WebOsLoadError';
   }
 }
 
@@ -241,8 +240,8 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
         // Preferred path: native resume + start-bitrate via mediaOption.
         await this.attachAndPlay(url, start, true);
       } catch (e) {
-        // A refused <source> retries with plain src; a timeout (another 30s) or a cancelled load never does.
-        if (e instanceof Error && (e.name === 'WebOsLoadTimeout' || e.name === 'WebOsLoadCancelled')) throw e;
+        // A refused <source> retries with plain src; a timeout or a cancelled load never does.
+        if (e instanceof LoadTimeoutError || (e instanceof Error && e.name === 'WebOsLoadCancelled')) throw e;
         await this.attachAndPlay(url, start, false);
       }
     } finally {
@@ -260,11 +259,8 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
     return new Promise<void>((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(
-        () => finish(() => {
-          // Tagged so loadInternal can tell a timeout (no plain-src retry) from a mediaOption schema rejection (plain-src retry).
-          reject(new WebOsLoadError(MEDIA_ERR_SRC_NOT_SUPPORTED, 'webOS <video> load timeout (30s)', 'WebOsLoadTimeout'));
-        }),
-        30000,
+        () => finish(() => reject(new LoadTimeoutError('webOS <video>'))),
+        SERVER_WAIT_TIMEOUT_MS,
       );
       const finish = (fn: () => void) => {
         if (settled) return;
@@ -417,6 +413,9 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
   get duration(): number { return this._duration || this.video?.duration || 0; }
   get paused(): boolean { return this.video?.paused ?? true; }
+  override get bufferAhead(): number {
+    return (this.video && bufferAheadOf(this.video)) ?? 0;
+  }
   override get seekRange(): SeekRange {
     const seekable = this.video?.seekable;
     if (!seekable || seekable.length === 0) return { start: 0, end: this.currentTime };

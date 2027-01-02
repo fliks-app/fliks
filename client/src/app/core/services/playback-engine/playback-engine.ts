@@ -228,6 +228,12 @@ export abstract class AbstractPlaybackEngine {
     return { start: 0, end };
   }
 
+  /** Seconds loaded past the playhead; 0 when the player is starved or cannot tell. */
+  get bufferAhead(): number {
+    const self = this as unknown as Pick<PlaybackEngine, 'currentTime' | 'buffered' | 'measuresBuffer'>;
+    return self.measuresBuffer === false ? 0 : Math.max(0, self.buffered - self.currentTime);
+  }
+
   /** Null until an engine implements it. */
   async getQoeSample(): Promise<EngineQoeSample | null> {
     return null;
@@ -346,6 +352,8 @@ export interface PlaybackEngine {
   /** Seconds between `currentTime` updates when the engine reports it in coarse steps. */
   readonly positionStepS?: number;
   readonly buffered: number;
+  /** Seconds loaded past the playhead, see {@link AbstractPlaybackEngine.bufferAhead}. */
+  readonly bufferAhead: number;
   /** What a seek can land on: on live it is the sliding window, since `duration` is infinite and `buffered` a few seconds. */
   readonly seekRange: SeekRange;
   playbackRate: number;

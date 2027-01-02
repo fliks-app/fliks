@@ -267,6 +267,8 @@ export class NativeEngine extends AbstractPlaybackEngine implements PlaybackEngi
   async seek(position: number): Promise<void> {
     await NativePlayer.seek({ position });
     this._currentTime = position;
+    // Read-ahead of the old position until the next time update.
+    this._buffered = 0;
   }
 
   // ── State ──

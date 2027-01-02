@@ -12,6 +12,8 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
     playhead: () => ({
       currentTime: s.cast.currentTime(),
       duration: s.cast.duration(),
+      // A starved receiver reports buffering, so a frozen one is wedged.
+      bufferAhead: Infinity,
       resetRecoveryGuard: () => {},
       unload: async () => {},
     }),

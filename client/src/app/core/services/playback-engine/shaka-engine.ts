@@ -17,6 +17,7 @@ import { normalizeLangCode } from '../../utils/language.utils';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
 import { StartTimeoutError } from './playback-error';
+import { SHAKA_SERVER_TIMEOUTS } from './server-wait';
 
 const MAX_NETWORK_RETRIES = 10;
 const NETWORK_RETRY_DELAY_S = 2;
@@ -107,6 +108,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
         // A selected subtitle track whose segments 404 or fail to parse is
         // dropped instead of aborting video and audio playback.
         ignoreTextStreamFailures: true,
+        retryParameters: SHAKA_SERVER_TIMEOUTS,
       },
       // The app's selection is the only authority on subtitles: Shaka would
       // otherwise show a forced track in the audio language on every load.
@@ -114,7 +116,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
       cmcd: { enabled: true, useHeaders: false },
       // VOD: the engine anchors every tfdt; a playlist-grid realignment opens audio gaps that drift
       // A/V. Live turns it off (live-player).
-      manifest: { hls: { ignoreManifestTimestampsInSegmentsMode: true } },
+      manifest: { retryParameters: SHAKA_SERVER_TIMEOUTS, hls: { ignoreManifestTimestampsInSegmentsMode: true } },
     });
 
     this.installSessionExpiredFilter();
@@ -271,6 +273,10 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     const buf = this.video?.buffered;
     if (!buf || buf.length === 0) return 0;
     return buf.end(buf.length - 1);
+  }
+
+  override get bufferAhead(): number {
+    return (this.video && bufferAheadOf(this.video)) ?? 0;
   }
 
   get playbackRate(): number {
