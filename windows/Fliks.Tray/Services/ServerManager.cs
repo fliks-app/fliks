@@ -95,7 +95,7 @@ internal sealed class ServerManager
         PumpToLog(proc.StandardError.BaseStream);
         _process = proc;
 
-        await WaitForHttpReadyAsync(config.Port, TimeSpan.FromSeconds(120), ct);
+        await WaitForHttpReadyAsync(config.Port, proc, ct);
     }
 
     public async Task StopAsync()
@@ -118,8 +118,8 @@ internal sealed class ServerManager
         Cleanup();
     }
 
-    // The engine gives its server 10 s to drain before killing it; this adds a margin.
-    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(15);
+    // Above the engine's own STOP_TIMEOUT (25 s), the time it gives its server to drain and flush.
+    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(30);
 
     private static async Task<bool> ExitedWithinAsync(Process proc, TimeSpan timeout)
     {
@@ -172,13 +172,13 @@ internal sealed class ServerManager
         }
     });
 
-    /// <summary>Waits for the app: <c>/api/system/health</c> is 503 while the server boots, then 401 or 200.</summary>
-    private static async Task WaitForHttpReadyAsync(ushort port, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Waits for the app while the engine lives: <c>/api/system/health</c> is 503 while the server boots,
+    /// then 401 or 200.</summary>
+    private static async Task WaitForHttpReadyAsync(ushort port, Process engine, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var url = $"http://127.0.0.1:{port}/api/system/health";
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        while (!engine.HasExited)
         {
             try
             {
@@ -191,6 +191,6 @@ internal sealed class ServerManager
             }
             await Task.Delay(1000, ct);
         }
-        throw new TimeoutException("Server did not become ready in time");
+        throw new InvalidOperationException("Server stopped during startup, see its log");
     }
 }

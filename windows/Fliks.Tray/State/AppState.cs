@@ -92,7 +92,10 @@ internal sealed class AppState
         }
     }
 
-    public async Task ShutdownAsync()
+    // How long the server drains before Postgres is signalled anyway, once the OS is counting down.
+    private static readonly TimeSpan SessionEndDrain = TimeSpan.FromSeconds(3);
+
+    public async Task ShutdownAsync(bool sessionEnding = false)
     {
         State = ServerState.Stopping;
         _healthTimer?.Dispose();
@@ -100,8 +103,11 @@ internal sealed class AppState
         _lifetime.Cancel();
         try { await _startup; } catch { /* cancelled */ }
         _lifetime = new CancellationTokenSource();
-        await _server.StopAsync();
+        var server = _server.StopAsync();
+        if (sessionEnding) await Task.WhenAny(server, Task.Delay(SessionEndDrain));
+        else await server;
         await _postgres.StopAsync();
+        await server;
         State = ServerState.Stopped;
     }
 

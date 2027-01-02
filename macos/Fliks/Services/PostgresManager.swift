@@ -114,8 +114,7 @@ actor PostgresManager {
             try await startPostmaster()
         }
 
-        // Poll pg_isready until the server is accepting connections.
-        try await waitForReady(timeout: 30)
+        try await waitForReady()
         // A postmaster that outlived the app may still trust connections in memory
         // while pg_hba.conf already says scram.
         try await reload()
@@ -140,6 +139,8 @@ actor PostgresManager {
             environment: pgEnv,
             timeout: 10
         )
+
+        guard check.succeeded else { throw PostgresError.createDBFailed(check.stderr) }
 
         if check.stdout.trimmingCharacters(in: .whitespacesAndNewlines) != "1" {
             let result = try await ProcessRunner.run(
@@ -205,6 +206,8 @@ actor PostgresManager {
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: [
+                // No wait: `waitForReady` does it, and stays cancellable through a long crash recovery.
+                "-W",
                 "-D", dataDir.path,
                 "-l", logFile.path,
                 // postgres word-splits -o: the path is single-quoted, and the empty unix_socket_directories turns the socket off.
@@ -402,14 +405,19 @@ actor PostgresManager {
         }
     }
 
-    /// Poll `pg_isready` until success or timeout.
-    private func waitForReady(timeout: TimeInterval) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await isReady() { return }
+    /// Poll `pg_isready` for as long as the postmaster lives: crash recovery has no bound.
+    private func waitForReady() async throws {
+        // `pg_ctl -W` returns before `postmaster.pid` exists: "stopped" counts once it has.
+        let pidFileDue = Date().addingTimeInterval(10)
+        var seen = false
+        while !(await isReady()) {
+            if await hasStopped() {
+                if seen || Date() > pidFileDue { throw PostgresError.exited }
+            } else {
+                seen = true
+            }
             try await Task.sleep(for: .milliseconds(500))
         }
-        throw PostgresError.timeout
     }
 
     /// Write performance-tuned settings to postgresql.conf after initdb.
@@ -435,7 +443,7 @@ enum PostgresError: LocalizedError {
     case createDBFailed(String)
     case authFailed(String)
     case roleFailed(String)
-    case timeout
+    case exited
 
     var errorDescription: String? {
         switch self {
@@ -444,7 +452,7 @@ enum PostgresError: LocalizedError {
         case .createDBFailed(let msg): return "Database creation failed: \(msg)"
         case .authFailed(let msg):    return "PostgreSQL password reset failed: \(msg)"
         case .roleFailed(let msg):    return "Database role setup failed: \(msg)"
-        case .timeout:                return "PostgreSQL did not become ready in time"
+        case .exited:                 return "PostgreSQL stopped during startup, see its log"
         }
     }
 }

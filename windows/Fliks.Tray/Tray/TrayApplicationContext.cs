@@ -42,7 +42,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _restart = _menu.Add("Restart Server", () => _ = _app.RestartAsync());
         _menu.Add("View Logs…", _app.OpenLogsFolder);
         _menu.AddSeparator();
-        _menu.Add("Quit Fliks", Quit);
+        _menu.Add("Quit Fliks", () => Quit());
 
         _icon = new NotifyIcon
         {
@@ -55,7 +55,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _app.StateChanged += OnStateChanged;
         // Logoff / OS shutdown: stop postgres cleanly instead of letting it be killed.
-        Microsoft.Win32.SystemEvents.SessionEnded += (_, _) => Quit();
+        Microsoft.Win32.SystemEvents.SessionEnded += (_, _) => Quit(sessionEnding: true);
         Render(_app.State);
 
         _updateTimer.Tick += async (_, _) =>
@@ -107,7 +107,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             await _updates.DownloadAsync(p => _ui.Post(_ => progress.Report(p), null));
             progress.Installing();
             _updateTimer.Stop();
-            await Task.Run(_app.ShutdownAsync);
+            await Task.Run(() => _app.ShutdownAsync());
             _icon.Visible = false;
             _updates.ApplyAndRestart();
         }
@@ -127,12 +127,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _startAtLogin.Checked = StartupRegistry.IsEnabled;
     }
 
-    private void Quit()
+    private void Quit(bool sessionEnding = false)
     {
         _icon.Visible = false;
-        // Bounded graceful shutdown so a hung child can't wedge exit: the server's grace (15 s)
-        // plus Postgres' (20 s) and the kill fallback.
-        Task.Run(() => _app.ShutdownAsync()).Wait(TimeSpan.FromSeconds(45));
+        // Unbounded: the server stop bounds itself, and Postgres must finish its checkpoint.
+        Task.Run(() => _app.ShutdownAsync(sessionEnding)).Wait();
         _icon.Dispose();
         _menu.Dispose();
         ExitThread();

@@ -93,7 +93,7 @@ internal sealed class PostgresManager(ushort port = 5433)
         else
             await StartPostmasterAsync();
 
-        await WaitForReadyAsync(TimeSpan.FromSeconds(30), ct);
+        await WaitForReadyAsync(ct);
         // A postmaster that outlived the tray may still trust connections in memory
         // while pg_hba.conf already says scram.
         await ReloadAsync();
@@ -303,6 +303,8 @@ internal sealed class PostgresManager(ushort port = 5433)
             timeout: TimeSpan.FromSeconds(10));
 
         LogResult("psql exists-check", check);
+        if (!check.Succeeded)
+            throw new InvalidOperationException($"database check failed: {check.Stderr}");
         if (check.Stdout.Trim() != "1")
         {
             var created = await ProcessRunner.RunAsync(
@@ -311,7 +313,7 @@ internal sealed class PostgresManager(ushort port = 5433)
                 PgEnv,
                 timeout: TimeSpan.FromSeconds(10));
             LogResult("createdb", created);
-            if (!created.Succeeded && !created.Stderr.Contains("already exists"))
+            if (!created.Succeeded)
                 throw new InvalidOperationException($"createdb failed: {created.Stderr}");
         }
 
@@ -382,26 +384,29 @@ internal sealed class PostgresManager(ushort port = 5433)
         try
         {
             using var postmaster = Process.GetProcessById(pid);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await postmaster.WaitForExitAsync(timeout.Token);
+            // No limit: leaving lets the job object kill it in its shutdown checkpoint.
+            await postmaster.WaitForExitAsync();
             Log.Info("pg stop: postmaster exited");
         }
         catch (ArgumentException) { /* already gone */ }
-        catch (OperationCanceledException) { Log.Info("pg stop: postmaster still running after 20s"); }
     }
 
     // PostgreSQL's Windows signal emulation uses the CRT numbers; SIGINT = fast shutdown.
     private const byte SigInt = 2;
 
-    private async Task WaitForReadyAsync(TimeSpan timeout, CancellationToken ct)
+    // Waits as long as the postmaster lives: crash recovery has no bound.
+    private async Task WaitForReadyAsync(CancellationToken ct)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        // `pg_ctl -W` returns before postmaster.pid exists: "stopped" counts once it has.
+        var pidFileDue = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        var seen = false;
+        while (!await IsReadyAsync())
         {
-            if (await IsReadyAsync()) return;
+            if (!HasStopped()) seen = true;
+            else if (seen || DateTime.UtcNow > pidFileDue)
+                throw new InvalidOperationException("PostgreSQL stopped during startup, see its log");
             await Task.Delay(500, ct);
         }
-        throw new TimeoutException("PostgreSQL did not become ready in time");
     }
 
     private void TweakConfig()
