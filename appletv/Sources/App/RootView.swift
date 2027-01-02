@@ -287,9 +287,9 @@ struct RootView: View {
                                 },
                                 onSelectEpisode: { path.append(Route.episodeDetail(mediaId: id, episodeId: $0)) },
                                 onSelectMedia: { path.append(Route.mediaDetail(id: $0)) },
-                                onAlbum: {
+                                onOwnPage: { kind in
                                     if !path.isEmpty { path.removeLast() }
-                                    path.append(Route.album(id: id))
+                                    path.append(Route.forMedia(id, kind))
                                 }
                             )
                         case let .episodeDetail(mediaId, episodeId):
@@ -307,8 +307,13 @@ struct RootView: View {
                             AlbumView(mediaId: id, onSelectArtist: { path.append(Route.artist(id: $0)) })
                         case let .artist(id):
                             ArtistView(personId: id, onSelectAlbum: { path.append(Route.album(id: $0)) })
+                        case let .podcast(id):
+                            PodcastView(mediaId: id, onPlaying: { path.append(Route.nowPlaying) })
+                        case let .audiobook(id):
+                            AudiobookView(mediaId: id, onPlaying: { path.append(Route.nowPlaying) })
                         case .nowPlaying:
                             NowPlayingView(onClose: { if !path.isEmpty { path.removeLast() } },
+                                           onSelectSpoken: { path.append(Route.forMedia($0, $1)) },
                                            onSelectAlbum: { path.append(Route.album(id: $0)) },
                                            onSelectArtist: { path.append(Route.artist(id: $0)) })
                         case let .player(mediaFileId, mediaId, episodeId, startAt, startPaused, launch, handover):

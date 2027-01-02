@@ -47,6 +47,25 @@ enum MusicTransport: Equatable {
     /// The Now Playing page is on screen: a second push is not needed.
     @ObservationIgnored var nowPlayingOpen = false
 
+    // MARK: Spoken audio
+
+    private(set) var chapters: [Chapter] = []
+    var speed = SpokenPrefs.speed {
+        didSet {
+            SpokenPrefs.speed = speed
+            if current?.spoken != nil { setRate(Float(speed)) }
+        }
+    }
+    var skipBack = SpokenPrefs.skipBack { didSet { SpokenPrefs.skipBack = skipBack; publishNowPlaying() } }
+    var skipForward = SpokenPrefs.skipForward { didSet { SpokenPrefs.skipForward = skipForward; publishNowPlaying() } }
+    private(set) var sleep: SleepTimer?
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    /// The stream of the item's timeline that is playing, and where it starts on it.
+    @ObservationIgnored private var streamIndex = 0
+    @ObservationIgnored private var streamOffset: Double = 0
+    @ObservationIgnored private var streamOfItem: [ObjectIdentifier: Int] = [:]
+    private var timeline: SpokenTimeline? { current.flatMap { resolved[$0.itemId]?.timeline } }
+
     var current: QueueTrack? { queue.current }
     var shuffled: Bool { queue.shuffled }
     var repeatMode: RepeatMode { queue.repeatMode }
@@ -59,9 +78,10 @@ enum MusicTransport: Equatable {
     @ObservationIgnored var onTrackEnded: ((QueueTrack) -> Void)?
 
     private struct Resolved {
-        let path: String
+        var path: String
         var sessionId: String?
         let mediaFileId: Int
+        var timeline: SpokenTimeline?
     }
 
     private enum StreamFailure: Error {
@@ -70,7 +90,10 @@ enum MusicTransport: Equatable {
     }
 
     private struct Info: Decodable {
-        struct Part: Decodable { let playUrl: String? }
+        typealias Part = SpokenInfo.Part
+        let startAtSeconds: Double?
+        let durationSeconds: Double?
+        let chapters: [Chapter]?
         let sessionId: String
         let mediaFileId: Int
         let playMethod: String
@@ -95,6 +118,7 @@ enum MusicTransport: Equatable {
     @ObservationIgnored private var lastBeat = Date.distantPast
     /// Where the track opened by `begin` starts: its first item change keeps it instead of zero.
     @ObservationIgnored private var startPosition: Double = 0
+    @ObservationIgnored private var rateIsSpoken = false
     @ObservationIgnored private var artwork: (uid: UUID, art: MPMediaItemArtwork)?
     @ObservationIgnored private var observed: AVQueuePlayer?
     @ObservationIgnored private var timeObserver: Any?
@@ -152,6 +176,7 @@ enum MusicTransport: Equatable {
     /// Replaces the queue and starts it at `start`.
     func play(_ tracks: [QueueTrack], from start: Int = 0, shuffle: Bool = false) {
         guard !tracks.isEmpty else { return }
+        saveSpoken()
         queue.set(tracks, start: start, shuffle: shuffle)
         begin(startAt: 0, autoplay: true)
     }
@@ -159,6 +184,7 @@ enum MusicTransport: Equatable {
     /// Starts a transferred session: the queue as its owner played it, at `start` and `position`.
     func resume(_ tracks: [QueueTrack], from start: Int, shuffle: Bool, repeatMode: RepeatMode, position: Double, autoplay: Bool) {
         guard !tracks.isEmpty else { return }
+        saveSpoken()
         queue.adopt(tracks, start: start, shuffled: shuffle)
         queue.repeatMode = repeatMode
         begin(startAt: position, autoplay: autoplay)
@@ -175,8 +201,8 @@ enum MusicTransport: Equatable {
         case .play: resume()
         case .pause: player.pause()
         case .seek(let seconds): seek(to: seconds)
-        case .next: skip(forward: true)
-        case .previous: skip(forward: false)
+        case .next: current?.spoken == nil ? skip(forward: true) : nextChapter()
+        case .previous: current?.spoken == nil ? skip(forward: false) : previousChapter()
         }
     }
 
@@ -223,8 +249,54 @@ enum MusicTransport: Equatable {
 
     func togglePlayPause() { perform(isPlaying || isBuffering ? .pause : .play) }
 
-    /// Starts the track `track` alone, paused or not, at `startAt`: how a party opens its item.
-    func open(_ track: QueueTrack, startAt: Double = 0, autoplay: Bool) {
+    /// A long item another one replaces keeps its place.
+    private func saveSpoken() {
+        if current?.spoken != nil, !ended { beat(state: "paused") }
+    }
+
+    /// Without chapters these jump like the skip buttons: they never rewind a book to its start.
+    func nextChapter() {
+        guard let timeline, !timeline.chapters.isEmpty else { return seek(to: position + Double(skipForward)) }
+        if let next = timeline.nextChapterStart(at: position) { seek(to: next) }
+    }
+
+    func previousChapter() {
+        guard let timeline, !timeline.chapters.isEmpty else { return seek(to: position - Double(skipBack)) }
+        seek(to: timeline.previousChapterStart(at: position))
+    }
+
+    /// An audiobook or an episode, from `startAt` or from where the account stopped.
+    func playSpoken(_ track: QueueTrack, startAt: Double? = nil, autoplay: Bool = true) {
+        if current?.itemId == track.itemId, !ended, player.currentItem != nil {
+            if let startAt { perform(.seek(startAt)) }
+            if autoplay, !isPlaying { perform(.play) }
+            return
+        }
+        open(track, startAt: startAt, autoplay: autoplay)
+    }
+
+    /// Nil clears it.
+    func setSleep(_ timer: SleepTimer?) {
+        sleepTask?.cancel()
+        sleep = timer
+        guard case .minutes(let minutes) = timer else { return }
+        sleepTask = Task {
+            try? await Task.sleep(for: .seconds(minutes * 60))
+            guard !Task.isCancelled else { return }
+            sleep = nil
+            apply(.pause)
+        }
+    }
+
+    func sleepAtChapterEnd() {
+        let end = timeline.flatMap { t in t.chapterIndex(at: position).map { t.chapters[$0].endSeconds } } ?? duration
+        setSleep(.chapter(end: end))
+    }
+
+    /// Starts the track `track` alone, paused or not, at `startAt` (nil: where the server says).
+    func open(_ track: QueueTrack, startAt: Double? = 0, autoplay: Bool) {
+        setSleep(nil)
+        saveSpoken()
         queue.set([track])
         begin(startAt: startAt, autoplay: autoplay)
     }
@@ -244,6 +316,7 @@ enum MusicTransport: Equatable {
 
     /// A remote "prev" means the previous track, not a restart of this one.
     func previousTrack() {
+        if current?.spoken != nil { return previousChapter() }
         if queue.previous() == nil { seek(to: 0) } else { begin(startAt: 0, autoplay: true) }
     }
 
@@ -304,6 +377,10 @@ enum MusicTransport: Equatable {
         lastItem = nil
         endSessions(keeping: [])
         queue.clear()
+        setSleep(nil)
+        chapters = []
+        streamIndex = 0
+        streamOffset = 0
         position = 0
         duration = 0
         isPlaying = false
@@ -327,7 +404,10 @@ enum MusicTransport: Equatable {
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         endFade()
         refusedUid = nil
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        if let timeline, timeline.stream(at: target) != streamIndex {
+            return begin(startAt: target, autoplay: isPlaying || isBuffering)
+        }
+        player.seek(to: CMTime(seconds: target - streamOffset, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in self?.armFade() }
         }
         position = target
@@ -356,7 +436,7 @@ enum MusicTransport: Equatable {
     // MARK: - Queue
 
     /// Replaces the player's items with the current track, then lines up the next one.
-    private func begin(startAt: Double, autoplay: Bool) {
+    private func begin(startAt: Double?, autoplay: Bool) {
         guard let track = current else { return }
         generation += 1
         let mine = generation
@@ -365,17 +445,30 @@ enum MusicTransport: Equatable {
         lastItem = nil
         endFade()
         dropLinedUp()
+        // The resume point an earlier answer carried is stale.
+        if startAt == nil, let sid = resolved.removeValue(forKey: track.itemId)?.sessionId { end(session: sid) }
         player.pause()
         player.removeAllItems()
         uidOfItem = [:]
+        streamOfItem = [:]
+        // A spoken speed never carries over to music.
+        if track.spoken != nil || rateIsSpoken { player.defaultRate = track.spoken == nil ? 1 : Float(speed) }
+        rateIsSpoken = track.spoken != nil
+        if track.spoken == nil { chapters = [] }
         activateSession()
-        position = startAt
-        startPosition = startAt
+        position = startAt ?? 0
+        startPosition = startAt ?? 0
         duration = track.durationSeconds ?? 0
         publishNowPlaying()
         let uid = track.uid
         Task {
-            guard let (item, _) = await makeItem(from: queue.index), mine == generation else {
+            var at = startAt ?? 0
+            var stream = 0
+            if track.spoken != nil, case .success(let r) = await resolve(itemId: track.itemId, spoken: true), let t = r.timeline {
+                at = startAt ?? t.startAt
+                stream = t.stream(at: at)
+            }
+            guard mine == generation, case .success(let item) = await makeItem(queue.index, stream: stream), mine == generation else {
                 if mine == generation { loading = false; fail(tr("music.load_failed")) }
                 return
             }
@@ -383,10 +476,14 @@ enum MusicTransport: Equatable {
             guard let index = queue.tracks.firstIndex(where: { $0.uid == uid }) else { loading = false; return }
             queue.play(at: index)
             uidOfItem[ObjectIdentifier(item)] = uid
+            streamOfItem[ObjectIdentifier(item)] = stream
+            position = at
+            startPosition = at
             player.insert(item, after: nil)
             loading = false
-            if startAt > 0 {
-                await player.seek(to: CMTime(seconds: startAt, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+            let local = at - (timeline?.offset(stream) ?? 0)
+            if local > 0 {
+                await player.seek(to: CMTime(seconds: local, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
             }
             if autoplay { player.play() }
             currentItemChanged()
@@ -412,9 +509,27 @@ enum MusicTransport: Equatable {
         if fade == nil { standby.removeAllItems() }
     }
 
-    private func nextTrack() -> QueueTrack? { queue.repeatMode == .one ? current : queue.peekNext() }
+    private func nextTrack() -> QueueTrack? {
+        if current?.spoken != nil { return nil }
+        return queue.repeatMode == .one ? current : queue.peekNext()
+    }
+
+    /// The next file of a multi-file book, lined up for a gapless hand-over.
+    private func prefetchStream() {
+        guard let timeline, linedUp == nil, streamIndex + 1 < timeline.streams.count else { return }
+        let mine = generation
+        let stream = streamIndex + 1
+        Task {
+            guard case .success(let item) = await makeItem(queue.index, stream: stream), mine == generation,
+                  stream == streamIndex + 1, linedUp == nil, let uid = current?.uid else { return }
+            uidOfItem[ObjectIdentifier(item)] = uid
+            streamOfItem[ObjectIdentifier(item)] = stream
+            player.insert(item, after: player.items().last)
+        }
+    }
 
     private func prefetchNext() {
+        if current?.spoken != nil { return prefetchStream() }
         guard fade == nil, linedUp == nil, let next = nextTrack(),
               let index = queue.tracks.firstIndex(of: next) else { return }
         let mine = generation
@@ -432,18 +547,14 @@ enum MusicTransport: Equatable {
         }
     }
 
-    private func makeItem(from start: Int) async -> (AVPlayerItem, Int)? {
-        guard case .success(let item) = await makeItem(start) else { return nil }
-        return (item, start)
-    }
-
-    private func makeItem(_ i: Int) async -> Result<AVPlayerItem, StreamFailure> {
+    private func makeItem(_ i: Int, stream: Int = 0) async -> Result<AVPlayerItem, StreamFailure> {
         guard queue.tracks.indices.contains(i) else { return .failure(.unavailable) }
         let track = queue.tracks[i]
-        switch await resolve(itemId: track.itemId, pitch: track.uid == pitchedUid ? pitchSemitones : 0) {
+        switch await resolve(itemId: track.itemId, pitch: track.uid == pitchedUid ? pitchSemitones : 0, spoken: track.spoken != nil) {
         case .failure(let failure):
             return .failure(failure)
-        case .success(let r):
+        case .success(var r):
+            if let t = r.timeline, t.streams.indices.contains(stream) { r.path = t.streams[stream].path.withoutQuery }
             guard let url = await streamUrl(r) else { return .failure(.unavailable) }
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Fliks-Client": FliksClient.value]]))
             item.audioTimePitchAlgorithm = .timeDomain
@@ -454,14 +565,17 @@ enum MusicTransport: Equatable {
     // MARK: - Streams
 
     /// DirectPlay streams the file; any other decision (a key change included) plays the item's HLS timeline.
-    private func resolve(itemId: Int, pitch: Int = 0, at startAt: Double = 0) async -> Result<Resolved, StreamFailure> {
+    private func resolve(itemId: Int, pitch: Int = 0, at startAt: Double = 0, spoken: Bool = false) async -> Result<Resolved, StreamFailure> {
         if let known = resolved[itemId] { return .success(known) }
         do {
-            let query = pitch == 0 ? "startAt=0" : "startAt=\(startAt)&pitchSemitones=\(pitch)"
-            let info: Info = try await api.post("/api/items/\(itemId)/playback-info?\(query)", body: DeviceProfileBuilder.build(), headers: RemoteControlService.shared.deviceHeaders)
-            var path = Self.streamPath(playMethod: info.playMethod, pitched: pitch != 0, partUrl: info.parts?.first?.playUrl, playUrl: info.playUrl)
-            if let q = path.firstIndex(of: "?") { path = String(path[..<q]) }
-            let r = Resolved(path: path, sessionId: info.sessionId, mediaFileId: info.mediaFileId)
+            // No `startAt` for a spoken item: the answer carries where the account stopped.
+            let query = spoken ? "" : pitch == 0 ? "?startAt=0" : "?startAt=\(startAt)&pitchSemitones=\(pitch)"
+            let info: Info = try await api.post("/api/items/\(itemId)/playback-info\(query)", body: DeviceProfileBuilder.build(), headers: RemoteControlService.shared.deviceHeaders)
+            let path = Self.streamPath(playMethod: info.playMethod, pitched: pitch != 0, partUrl: info.parts?.first?.playUrl, playUrl: info.playUrl)
+            let timeline = spoken ? SpokenTimeline(playMethod: info.playMethod, playUrl: info.playUrl, parts: info.parts ?? [],
+                                                   durationSeconds: info.durationSeconds, chapters: info.chapters ?? [],
+                                                   startAtSeconds: info.startAtSeconds) : nil
+            let r = Resolved(path: path.withoutQuery, sessionId: info.sessionId, mediaFileId: info.mediaFileId, timeline: timeline)
             resolved[itemId] = r
             return .success(r)
         } catch APIError.badStatus(503, _) where pitch != 0 {
@@ -504,9 +618,10 @@ enum MusicTransport: Equatable {
 
     private func tick() {
         guard let item = player.currentItem else { return }
-        if player.timeControlStatus == .playing { position = max(player.currentTime().seconds, 0); positionStamp = Date() }
+        if player.timeControlStatus == .playing { position = max(player.currentTime().seconds, 0) + streamOffset; positionStamp = Date() }
+        if case .chapter(let end) = sleep, position >= end - 0.25 { sleep = nil; apply(.pause) }
         let d = item.duration.seconds
-        if d.isFinite, d > 0, abs(d - duration) > 0.5 { duration = d; publishNowPlaying() }
+        if current?.spoken == nil, d.isFinite, d > 0, abs(d - duration) > 0.5 { duration = d; publishNowPlaying() }
         if isPlaying, Date().timeIntervalSince(lastBeat) >= Self.beatInterval { beat() }
     }
 
@@ -526,11 +641,15 @@ enum MusicTransport: Equatable {
             // The fade did not run (paused at its start, a stall): the lined-up track follows without one.
             if fade == nil, standby.currentItem != nil { return promoteStandby() }
             if current != nil, !loading, !ended {
+                // The next file was not lined up in time.
+                if let timeline, streamIndex + 1 < timeline.streams.count {
+                    return begin(startAt: timeline.offset(streamIndex + 1), autoplay: true)
+                }
                 ended = true
                 isPlaying = false
                 position = 0
                 publishNowPlaying()
-                if let last = current { onTrackEnded?(last) }
+                if let last = current { onTrackEnded?(last); playNextVolume(after: last) }
             }
             return
         }
@@ -545,11 +664,14 @@ enum MusicTransport: Equatable {
             Task { @MainActor in self?.recover(item) }
         }
         if let i = queue.tracks.firstIndex(where: { $0.uid == uid }) { queue.play(at: i) }
+        streamIndex = streamOfItem[id] ?? 0
+        streamOffset = timeline?.offset(streamIndex) ?? 0
         let live = Set((player.items() + standby.items()).map(ObjectIdentifier.init))
         uidOfItem = uidOfItem.filter { live.contains($0.key) }
-        position = startPosition
+        position = startPosition > 0 ? startPosition : streamOffset
         startPosition = 0
-        duration = current?.durationSeconds ?? 0
+        duration = timeline?.duration ?? current?.durationSeconds ?? 0
+        if let timeline { chapters = timeline.chapters }
         applyGain()
         prefetchNext()
         endSessions(keeping: keptSessions())
@@ -559,6 +681,16 @@ enum MusicTransport: Equatable {
     }
 
     @ObservationIgnored private var itemStatusObserver: NSKeyValueObservation?
+
+    private func playNextVolume(after track: QueueTrack) {
+        guard let next = track.spoken?.nextMediaId else { return }
+        let mine = generation
+        Task {
+            guard let media = try? await SpokenLoader.media(next), let volume = SpokenLoader.track(media),
+                  mine == generation else { return }
+            open(volume, startAt: nil, autoplay: true)
+        }
+    }
 
     /// The playing track, the lined-up one and, mid-crossfade, the outgoing one.
     private func keptSessions() -> [Int] { [current?.itemId, nextTrack()?.itemId, fade?.track.itemId].compactMap { $0 } }
@@ -572,7 +704,7 @@ enum MusicTransport: Equatable {
 
     /// The fade into the lined-up track: nil when none will happen, 0 while the duration is unknown.
     private func plannedFade() -> Double? {
-        guard crossfade > 0, player.defaultRate == 1, refusedUid != current?.uid, !stemsActive, intercept == nil,
+        guard crossfade > 0, current?.spoken == nil, player.defaultRate == 1, refusedUid != current?.uid, !stemsActive, intercept == nil,
               queue.repeatMode != .one, let next = queue.peekNext(), let item = player.currentItem else { return nil }
         let d = item.duration.seconds
         guard d.isFinite, d > 0 else { return 0 }
@@ -651,7 +783,12 @@ enum MusicTransport: Equatable {
     private func itemEnded(_ item: AVPlayerItem) {
         if fade != nil, item !== player.currentItem { endFade() }
         guard let uid = uidOfItem[ObjectIdentifier(item)], let track = queue.tracks.first(where: { $0.uid == uid }) else { return }
-        let d = item.duration.seconds
+        var d = item.duration.seconds
+        if let timeline = resolved[track.itemId]?.timeline {
+            // Only the last file ends the book.
+            guard let end = timeline.endPosition(stream: streamOfItem[ObjectIdentifier(item)] ?? 0) else { return }
+            d = end
+        }
         beat(track, position: d.isFinite && d > 0 ? d : (track.durationSeconds ?? position), state: "paused")
     }
 
@@ -666,7 +803,7 @@ enum MusicTransport: Equatable {
             if let sid = r.sessionId { end(session: sid) }
             AuthService.shared.discardStreamToken(mediaFileId: r.mediaFileId)
         }
-        begin(startAt: max(player.currentTime().seconds, 0), autoplay: player.timeControlStatus != .paused)
+        begin(startAt: max(player.currentTime().seconds, 0) + streamOffset, autoplay: player.timeControlStatus != .paused)
     }
 
     private func fail(_ text: String) {
@@ -708,7 +845,7 @@ enum MusicTransport: Equatable {
 
     private func queueToSend(sid: String?) -> QueueBeat? {
         let ids = queue.tracks.map(\.itemId)
-        guard !ids.isEmpty, queue.index >= 0 else { return nil }
+        guard current?.spoken == nil, !ids.isEmpty, queue.index >= 0 else { return nil }
         let start = max(0, min(queue.index - 250, ids.count - 500))
         let q = QueueBeat(itemIds: Array(ids[start..<min(start + 500, ids.count)]), index: queue.index - start,
                           shuffle: queue.shuffled, repeat: queue.repeatMode.rawValue)
@@ -767,6 +904,11 @@ enum MusicTransport: Equatable {
                   commands.nextTrackCommand, commands.previousTrackCommand, commands.changePlaybackPositionCommand] {
             c.isEnabled = has
         }
+        let spoken = current?.spoken != nil
+        commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipBack)]
+        commands.skipForwardCommand.preferredIntervals = [NSNumber(value: skipForward)]
+        commands.skipBackwardCommand.isEnabled = spoken
+        commands.skipForwardCommand.isEnabled = spoken
         guard let t = current else {
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
@@ -780,7 +922,7 @@ enum MusicTransport: Equatable {
             MPMediaItemPropertyAlbumTitle: t.albumTitle,
             MPMediaItemPropertyPlaybackDuration: shown,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: duration > 0 ? min(position, shown) : position,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? (t.spoken == nil ? 1.0 : speed) : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
         if let art = artwork, art.uid == t.uid { info[MPMediaItemPropertyArtwork] = art.art }
@@ -810,6 +952,14 @@ enum MusicTransport: Equatable {
         bind(c.pauseCommand, .pause)
         bind(c.nextTrackCommand, .next)
         bind(c.previousTrackCommand, .previous)
+        c.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in if let self { self.perform(.seek(self.position - Double(self.skipBack))) } }
+            return .success
+        }
+        c.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in if let self { self.perform(.seek(self.position + Double(self.skipForward))) } }
+            return .success
+        }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.togglePlayPause() }
             return .success
@@ -820,8 +970,13 @@ enum MusicTransport: Equatable {
             return .success
         }
         for command in [c.playCommand, c.pauseCommand, c.togglePlayPauseCommand, c.nextTrackCommand,
-                        c.previousTrackCommand, c.changePlaybackPositionCommand] {
+                        c.previousTrackCommand, c.changePlaybackPositionCommand, c.skipBackwardCommand, c.skipForwardCommand] {
             command.isEnabled = false
         }
     }
+}
+
+private extension String {
+    /// A stream URL's own query is replaced by the token's.
+    var withoutQuery: String { firstIndex(of: "?").map { String(self[..<$0]) } ?? self }
 }

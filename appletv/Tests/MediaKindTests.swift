@@ -9,7 +9,7 @@ final class MediaKindTests: XCTestCase {
     }
 
     func testVideoAndMusicKindsArePlayable() {
-        XCTAssertEqual([MediaKind.movie, .series, .book, .comic, .album, .unknown("x")].map(\.isPlayable), [true, true, false, false, true, false])
+        XCTAssertEqual([MediaKind.movie, .series, .book, .comic, .album, .podcast, .unknown("x")].map(\.isPlayable), [true, true, true, false, true, true, false])
     }
 
     func testOnlySeriesHasChildren() {

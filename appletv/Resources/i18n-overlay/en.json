@@ -111,6 +111,7 @@
   "media_picker.back": "Back",
   "sidebar.now_playing": "Now Playing",
   "library.type.album": "Albums",
+  "library.type.book": "Audiobooks",
   "music.nothing_playing": "Nothing is playing",
   "music.tab_albums": "Albums",
   "karaoke.unavailable": "Karaoke is not available on this server.",

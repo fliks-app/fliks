@@ -14,6 +14,14 @@ struct QueueTrack: Hashable, Identifiable {
     let peak: Double?
     let albumGain: Double?
     let albumPeak: Double?
+    /// An audiobook or a podcast episode: a long item that resumes, played alone.
+    var spoken: Spoken?
+
+    struct Spoken: Hashable {
+        let podcast: Bool
+        /// The next volume of a book series, played when this one ends.
+        var nextMediaId: Int?
+    }
 
     var id: UUID { uid }
 
@@ -21,7 +29,7 @@ struct QueueTrack: Hashable, Identifiable {
     func copy() -> QueueTrack {
         QueueTrack(itemId: itemId, mediaId: mediaId, title: title, artists: artists, albumTitle: albumTitle,
                    coverUrl: coverUrl, durationSeconds: durationSeconds, gain: gain, peak: peak,
-                   albumGain: albumGain, albumPeak: albumPeak)
+                   albumGain: albumGain, albumPeak: albumPeak, spoken: spoken)
     }
 }
 

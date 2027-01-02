@@ -126,7 +126,7 @@ struct SearchView: View {
             let res: Paginated<Media> = try await APIClient.shared.get("/api/media", query: params)
             // Drop a stale response superseded by a newer query/filter change.
             guard q == query.trimmingCharacters(in: .whitespacesAndNewlines), type == typeFilter else { return }
-            let data = res.data.filter { $0.type.isPlayable && $0.type != .album }
+            let data = res.data.filter { $0.isPlayable && $0.type != .album }
             results = page == 1 ? data : results + data
             total = res.total
             fetched = page == 1 ? res.received : fetched + res.received

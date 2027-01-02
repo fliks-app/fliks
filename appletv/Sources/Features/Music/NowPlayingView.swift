@@ -3,6 +3,7 @@ import SwiftUI
 /// Full-screen Now Playing: cover, lyrics or queue, seek bar and a row of round transport buttons.
 struct NowPlayingView: View {
     var onClose: () -> Void
+    var onSelectSpoken: (Int, MediaKind) -> Void
     var onSelectAlbum: (Int) -> Void
     var onSelectArtist: (Int) -> Void
 
@@ -24,7 +25,9 @@ struct NowPlayingView: View {
 
     var body: some View {
         Group {
-            if let track = player.current {
+            if let track = player.current, let spoken = track.spoken {
+                SpokenPlayerView(track: track) { onSelectSpoken(track.mediaId, spoken.podcast ? .podcast : .book) }
+            } else if let track = player.current {
                 content(track)
             } else {
                 Text(tr("music.nothing_playing")).font(.title3).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,7 +41,7 @@ struct NowPlayingView: View {
         .task { karaokeReady = await KaraokeAPI.status()?.ready == true }
         .task(id: player.current?.itemId) {
             hasCdg = false
-            if let id = player.current?.itemId { hasCdg = await KaraokeAPI.state(itemId: id)?.cdg == true }
+            if let id = player.current?.itemId, player.current?.spoken == nil { hasCdg = await KaraokeAPI.state(itemId: id)?.cdg == true }
         }
         .overlay(alignment: .top) {
             if let notice = player.notice {

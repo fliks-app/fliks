@@ -289,7 +289,7 @@ extension Media {
 extension Media {
     /// Released but nothing on disk (monitored or not); mirrors the web `computeMediaBarStatus`.
     var isMissing: Bool {
-        if type == .album { return false }
+        if type == .album || type.isSpoken { return false }
         let hasFiles = type.hasChildren ? (episodeStats?.downloadedEpisodes ?? 0) > 0 : !(files ?? []).isEmpty
         if hasFiles { return false }
         if type.hasChildren { return status == "continuing" || status == "ended" }
@@ -417,6 +417,10 @@ struct Media: Codable, Identifiable, Hashable {
     let imdbId: String?
     /// The country's age classification ("16+", "PG-13"); nil when unknown.
     let contentRating: String?
+    let book: BookFormats?
+
+    /// A book with no audio has nothing to play here.
+    var isPlayable: Bool { type.isPlayable && book?.formats?.contains("audio") != false }
 }
 
 // MARK: - Cast / crew

@@ -2,15 +2,15 @@ import Foundation
 
 /// Wire `mediaType`; mirrors `MediaKind` in the server and `KIND_REGISTRY` in the client.
 enum MediaKind: Hashable, Codable {
-    case movie, series, book, comic, album
+    case movie, series, book, comic, album, podcast
     /// A kind this build doesn't know yet; keeps the raw value.
     case unknown(String)
 
     /// The kinds this build renders, sent as `X-Fliks-Kinds`: the server omits any other kind.
-    static let known: [MediaKind] = [.movie, .series, .book, .comic, .album]
+    static let known: [MediaKind] = [.movie, .series, .book, .comic, .album, .podcast]
 
     /// Kinds offered by the type filters.
-    static let filterable: [MediaKind] = [.movie, .series, .album]
+    static let filterable: [MediaKind] = [.movie, .series, .album, .book, .podcast]
 
     var rawValue: String {
         switch self {
@@ -19,6 +19,7 @@ enum MediaKind: Hashable, Codable {
         case .book: "book"
         case .comic: "comic"
         case .album: "album"
+        case .podcast: "podcast"
         case .unknown(let raw): raw
         }
     }
@@ -30,6 +31,7 @@ enum MediaKind: Hashable, Codable {
         case "book": self = .book
         case "comic": self = .comic
         case "album": self = .album
+        case "podcast": self = .podcast
         default: self = .unknown(rawValue)
         }
     }
@@ -43,13 +45,16 @@ enum MediaKind: Hashable, Codable {
         try c.encode(rawValue)
     }
 
-    /// The app can play it; books, comics and future kinds need a reader it doesn't have.
+    /// The app can play it (a book by its audio); comics and future kinds need a reader it doesn't have.
     var isPlayable: Bool {
         switch self {
-        case .movie, .series, .album: true
-        case .book, .comic, .unknown: false
+        case .movie, .series, .album, .book, .podcast: true
+        case .comic, .unknown: false
         }
     }
+
+    /// Audiobooks and podcasts: long items the music player resumes.
+    var isSpoken: Bool { self == .book || self == .podcast }
 
     /// Its titles go to the video queue.
     var isQueueable: Bool { self == .movie || self == .series }
@@ -58,7 +63,7 @@ enum MediaKind: Hashable, Codable {
     var hasChildren: Bool {
         switch self {
         case .series: true
-        case .movie, .book, .comic, .album, .unknown: false
+        case .movie, .book, .comic, .album, .podcast, .unknown: false
         }
     }
 
@@ -70,6 +75,7 @@ enum MediaKind: Hashable, Codable {
         case .book: "kinds.book"
         case .comic: "kinds.comic"
         case .album: "kinds.album"
+        case .podcast: "kinds.podcast"
         case .unknown: nil
         }
     }
@@ -82,6 +88,7 @@ enum MediaKind: Hashable, Codable {
         case .book: "library.type.book"
         case .comic: "library.type.comic"
         case .album: "library.type.album"
+        case .podcast: "search.scope_podcast"
         case .unknown: "library.type.all"
         }
     }
