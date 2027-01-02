@@ -4185,6 +4185,8 @@
       "google_failed": "Google sign-in failed. Try again.",
       "google_expired": "This sign-in has expired. Try again.",
       "google_scope": "Tick the box to send e-mail, then try again.",
+      "source": "Send e-mails with",
+      "smtp_hint": "With the address and login of an SMTP server.",
       "smtp_title": "Mail server",
       "gmail_preset": "Fill in for Gmail",
       "gmail_hint": "Gmail needs an app password, not your usual one.",

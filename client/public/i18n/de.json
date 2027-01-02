@@ -4185,6 +4185,8 @@
       "google_failed": "Google-Anmeldung fehlgeschlagen. Versuche es erneut.",
       "google_expired": "Diese Anmeldung ist abgelaufen. Versuche es erneut.",
       "google_scope": "Setze das Häkchen zum Senden von E-Mails und versuche es erneut.",
+      "source": "E-Mails senden über",
+      "smtp_hint": "Mit Adresse und Zugangsdaten eines SMTP-Servers.",
       "smtp_title": "Mailserver",
       "gmail_preset": "Für Gmail ausfüllen",
       "gmail_hint": "Gmail braucht ein App-Passwort, nicht dein übliches.",

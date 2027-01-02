@@ -4185,6 +4185,8 @@
       "google_failed": "Error al iniciar sesión en Google. Inténtalo de nuevo.",
       "google_expired": "Este inicio de sesión ha caducado. Inténtalo de nuevo.",
       "google_scope": "Marca la casilla para enviar correos e inténtalo de nuevo.",
+      "source": "Enviar los correos con",
+      "smtp_hint": "Con la dirección y las credenciales de un servidor SMTP.",
       "smtp_title": "Servidor de correo",
       "gmail_preset": "Rellenar para Gmail",
       "gmail_hint": "Gmail necesita una contraseña de aplicación, no la habitual.",
