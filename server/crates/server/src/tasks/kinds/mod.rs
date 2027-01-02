@@ -125,6 +125,8 @@ pub struct Kind {
     /// A joined task's `notBefore` moves to the later of the two.
     pub rearms: bool,
     pub merge: fn(&Value, &Value) -> Value,
+    /// Whether a request joining a running task (old payload, new payload) needs the run done again.
+    pub outdates: fn(&Value, &Value) -> bool,
     /// Waits before each automatic retry of a failed body; empty fails at once.
     pub retry_delays: &'static [u64],
     pub on_restart: Restart,
@@ -164,6 +166,15 @@ pub fn replace(_old: &Value, new: &Value) -> Value {
 }
 
 impl Kind {
+    /// The wait before the automatic retry of `row` after `e`; `None` when it failed for good.
+    pub fn next_attempt(&self, row: &TaskRow, e: &TaskError) -> Option<u64> {
+        if !matches!(e, TaskError::Failed(_) | TaskError::Db(_)) {
+            return None;
+        }
+        let n = usize::try_from(row.attempt).ok()?;
+        self.retry_delays.get(n).copied()
+    }
+
     /// A server kind with today's scheduled-job defaults; families override with struct update.
     pub fn server(name: &'static str, category: &'static str) -> Self {
         Self {
@@ -191,6 +202,7 @@ impl Kind {
             },
             rearms: false,
             merge: replace,
+            outdates: |_, _| false,
             retry_delays: &[],
             on_restart: Restart::Resume,
             resumes: |_| true,

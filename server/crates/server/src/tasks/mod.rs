@@ -21,7 +21,7 @@ pub mod activity;
 pub mod boot;
 pub mod control;
 #[cfg(test)]
-mod core_tests;
+pub(crate) mod core_tests;
 mod dispatcher;
 pub mod exec;
 pub mod gate;
@@ -46,6 +46,8 @@ pub use store::{Ended, Enqueued, Entry, Outcome};
 pub enum TaskError {
     /// The body's own error: the text becomes `error.key`.
     Failed(String),
+    /// Like `Failed`, for a cause another attempt cannot change: never retried.
+    Final(String),
     /// The body has nothing to do yet: the task ends `skipped` with this reason key (`tasks.skipped.*`).
     Skipped(String),
     /// The body was stopped.
@@ -62,7 +64,7 @@ impl TaskError {
 impl std::fmt::Display for TaskError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Failed(m) | Self::Skipped(m) => f.write_str(m),
+            Self::Failed(m) | Self::Final(m) | Self::Skipped(m) => f.write_str(m),
             Self::Cancelled => f.write_str("cancelled"),
             Self::Db(e) => e.fmt(f),
         }
@@ -74,6 +76,17 @@ impl std::error::Error for TaskError {}
 impl From<sqlx::Error> for TaskError {
     fn from(e: sqlx::Error) -> Self {
         Self::Db(e)
+    }
+}
+
+impl From<crate::engine::EngineError> for TaskError {
+    /// A request the engine refuses is refused again; anything else may pass on another attempt.
+    fn from(e: crate::engine::EngineError) -> Self {
+        let text = e.to_string();
+        match e.status() {
+            Some(400) => Self::Final(text),
+            _ => Self::Failed(text),
+        }
     }
 }
 

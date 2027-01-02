@@ -248,6 +248,7 @@ pub fn kinds() -> Vec<Kind> {
         dedupe: |p| Some(format!("sync:{}", p["subtitleId"].as_i64()?)),
         priority: band::PROGRAMME,
         dup: JOIN,
+        retry_delays: &[10, 60],
         ..Kind::server("SubtitleAutoSync", "subtitles")
     };
     let images = Kind {

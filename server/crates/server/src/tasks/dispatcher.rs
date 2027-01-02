@@ -183,11 +183,8 @@ async fn body_ended(
         Err(_) if cancel.is_cancelled() => store::body_stopped(db, row.id).await?,
         Err(e) => {
             tracing::error!("Task {} {} failed: {e}", row.id, row.kind);
-            if let Some(delay) = usize::try_from(row.attempt)
-                .ok()
-                .and_then(|n| kind.retry_delays.get(n))
-            {
-                store::retry_later(db, row.id, *delay, &e.to_value()).await?;
+            if let Some(delay) = kind.next_attempt(row, &e) {
+                store::retry_later(db, row.id, delay, &e.to_value()).await?;
                 return Ok(());
             }
             let marked = store::body_failed(db, row.id, &e.to_value()).await?;

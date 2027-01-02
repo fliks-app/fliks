@@ -88,6 +88,8 @@ pub fn kinds() -> Vec<Kind> {
         }),
         dedupe: |p| key("sprite", p),
         merge: merge_sprite,
+        // The running job reads the file as it was: a commit has just replaced it.
+        outdates: |old, new| new["force"] == json!(true) && old != new,
         exemption: Exemption::WhenManual,
         interruptible: true,
         retry_delays: &[10, 60],

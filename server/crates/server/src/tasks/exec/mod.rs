@@ -28,7 +28,12 @@ impl TaskCtx {
         self.row.payload[key]
             .as_i64()
             .and_then(|v| i32::try_from(v).ok())
-            .ok_or_else(|| TaskError::Failed(format!("payload has no {key}")))
+            .ok_or_else(|| TaskError::Final(format!("payload has no {key}")))
+    }
+
+    /// Whether the dispatcher runs the body again after `e`: a failure it must not announce yet.
+    pub fn will_retry(&self, e: &TaskError) -> bool {
+        kinds::lookup(&self.row.kind).is_some_and(|k| k.next_attempt(&self.row, e).is_some())
     }
 
     pub fn report(&self, current: u64, total: Option<u64>) {

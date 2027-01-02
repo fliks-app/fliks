@@ -109,6 +109,21 @@ async fn run_batch(w: &W) {
     enqueue::batch(ctx).await.unwrap();
 }
 
+/// The parent and the `after` edges of the sprite an import's settle queues for the file.
+async fn settled_sprite(w: &W) -> (Option<i64>, Vec<i64>) {
+    let settle = crate::tasks::NewTask::new("Settle").payload(json!({"mediaId": 0}));
+    let settle = crate::tasks::enqueue(&w.st, settle).await.unwrap().id;
+    crate::ingest::post_import::queue_sprite(&w.st, w.file, settle).await;
+    sqlx::query_as(
+        r#"SELECT t."parentId", ARRAY(SELECT d."dependsOn" FROM task_deps d
+                                      WHERE d."taskId" = t.id AND d.edge = 'after')
+           FROM tasks t WHERE t.kind = 'GenerateSprite'"#,
+    )
+    .fetch_one(&w.st.db)
+    .await
+    .unwrap()
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_new_file_waits_for_the_minimum_age(pool: PgPool) {
     let w = world(pool, 3, true).await;
@@ -118,7 +133,11 @@ async fn a_new_file_waits_for_the_minimum_age(pool: PgPool) {
     );
     let d = not_before_days(&w).await;
     assert!((2.9..3.1).contains(&d), "notBefore in {d} days");
-    assert!(!crate::ingest::post_import::starts_now(&w.st, w.file).await);
+    let (parent, waits) = settled_sprite(&w).await;
+    assert!(
+        parent.is_some() && waits.is_empty(),
+        "its sprites do not wait for the age"
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -128,7 +147,43 @@ async fn a_new_file_without_minimum_age_starts_at_once(pool: PgPool) {
         enqueue::queue_new(&w.st, w.file).await.unwrap().outcome,
         Outcome::Queued
     );
-    assert!(crate::ingest::post_import::starts_now(&w.st, w.file).await);
+    let (parent, waits) = settled_sprite(&w).await;
+    assert_eq!(parent, None, "the import does not stay open behind the job");
+    let job: i64 = sqlx::query_scalar("SELECT id FROM tasks WHERE kind = 'optimize'")
+        .fetch_one(&w.st.db)
+        .await
+        .unwrap();
+    assert_eq!(waits, [job]);
+
+    // A request for the sprites now does not wait for a worker.
+    let ask = async || {
+        let origin = crate::tasks::Origin::manual(None);
+        let link = crate::stream::Link::Alone;
+        crate::stream::enqueue_sprite(&w.st, w.file, true, crate::tasks::band::USER, origin, link)
+            .await
+            .unwrap();
+        sqlx::query_as::<_, (i64, bool)>(
+            r#"SELECT (SELECT count(*) FROM task_deps d WHERE d."taskId" = t.id), "rerunRequested"
+               FROM tasks t WHERE kind = 'GenerateSprite'"#,
+        )
+        .fetch_one(&w.st.db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(ask().await, (0, false));
+    // One that runs on these bytes is joined; one that runs on the bytes before a commit runs again.
+    sqlx::query("UPDATE tasks SET state = 'running' WHERE kind = 'GenerateSprite'")
+        .execute(&w.st.db)
+        .await
+        .unwrap();
+    assert_eq!(ask().await, (0, false));
+    sqlx::query(
+        r#"UPDATE tasks SET payload = jsonb_set(payload, '{path}', '"/old.avi"') WHERE kind = 'GenerateSprite'"#,
+    )
+    .execute(&w.st.db)
+    .await
+    .unwrap();
+    assert_eq!(ask().await, (0, true));
     let changes: Option<i32> = sqlx::query_scalar(
         r#"SELECT jsonb_array_length(w.diff -> 'changes') FROM worker_jobs w JOIN tasks t ON t.id = w."taskId"
            WHERE t."mediaFileId" = $1"#,

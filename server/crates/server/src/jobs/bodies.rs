@@ -431,8 +431,8 @@ async fn sprites(ctx: &TaskCtx, force: bool) -> Done {
         .enumerate()
     {
         between_chunks(ctx, i, total).await?;
-        let queued =
-            stream::enqueue_sprite(st, *id, force, band, ctx.row.origin(), Some(ctx.row.id)).await;
+        let link = stream::Link::Child(ctx.row.id);
+        let queued = stream::enqueue_sprite(st, *id, force, band, ctx.row.origin(), link).await;
         match queued {
             Ok(Some((new, q))) if q.joined => skipped_child(ctx, &new).await?,
             Ok(_) => {}

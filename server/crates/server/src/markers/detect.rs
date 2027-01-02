@@ -389,10 +389,10 @@ pub async fn run_task(ctx: TaskCtx) -> Result<Option<serde_json::Value>, TaskErr
     let season = ctx.row.payload["seasonId"]
         .as_i64()
         .and_then(|n| i32::try_from(n).ok())
-        .ok_or_else(|| TaskError::Failed("task without a season".into()))?;
+        .ok_or_else(|| TaskError::Final("task without a season".into()))?;
     let info = db::season_info(&st.db, season)
         .await?
-        .ok_or_else(|| TaskError::Failed(format!("Season #{season} not found")))?;
+        .ok_or_else(|| TaskError::Final(format!("Season #{season} not found")))?;
     let progress = |current: i64, total: i64, _: &str| {
         ctx.report(current.max(0) as u64, Some(total.max(0) as u64));
     };

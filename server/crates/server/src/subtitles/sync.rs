@@ -224,12 +224,8 @@ pub async fn enqueue(
 pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let id = ctx.int("subtitleId")?;
     let options: Options = serde_json::from_value(ctx.row.payload["options"].clone())
-        .map_err(|e| TaskError::Failed(e.to_string()))?;
-    let res = run(&ctx.st, id, &options, Some(&ctx)).await;
-    if let Err(e) = &res {
-        tracing::warn!("Sync failed for subtitle #{id}: {e}");
-    }
-    res.map(|()| None).map_err(TaskError::Failed)
+        .map_err(|e| TaskError::Final(e.to_string()))?;
+    run(&ctx, id, &options).await.map(|()| None)
 }
 
 fn format_of(stored: &str) -> Result<SubtitleFormat, String> {
@@ -326,14 +322,16 @@ async fn load(st: &AppState, id: i32) -> Result<(Row, FileRow, MediaCtx), String
     Ok((row, file, media))
 }
 
-/// `doSync`, inline: for the callers that await the sync themselves (auto-sync of a download).
-pub async fn do_sync(st: &AppState, id: i32, o: &Options) -> Result<(), String> {
-    run(st, id, o, None).await
+/// What one sync works on: the subtitle, its media and the engine job.
+struct Prepared {
+    row: Row,
+    media: MediaCtx,
+    dirs: Dirs,
+    stored: String,
+    req: JobRequest,
 }
 
-/// One engine job over the sidecar's text, written back in place on success; a task's stop drops
-/// the wait, which cancels the job.
-async fn run(st: &AppState, id: i32, o: &Options, ctx: Option<&TaskCtx>) -> Result<(), String> {
+async fn prepare(st: &AppState, id: i32, o: &Options) -> Result<Prepared, String> {
     let (row, file, media) = load(st, id).await?;
     let info: MediaInfo = file
         .stream_info
@@ -373,15 +371,42 @@ async fn run(st: &AppState, id: i32, o: &Options, ctx: Option<&TaskCtx>) -> Resu
         }),
         force: false,
     };
-    let job = st.engine.run_job(&req, ctx.map(engine_progress)).await;
-    let outcome = match job {
+    Ok(Prepared {
+        row,
+        media,
+        dirs,
+        stored,
+        req,
+    })
+}
+
+/// One engine job over the sidecar's text, written back in place on success; a stop drops the wait,
+/// which cancels the job. Only the last failed attempt is stored and announced.
+pub async fn run(ctx: &TaskCtx, id: i32, o: &Options) -> Result<(), TaskError> {
+    let st = &ctx.st;
+    let Prepared {
+        row,
+        media,
+        dirs,
+        stored,
+        req,
+    } = prepare(st, id, o).await.map_err(|e| {
+        tracing::warn!("Sync failed for subtitle #{id}: {e}");
+        TaskError::Final(e)
+    })?;
+    let outcome = match st.engine.run_job(&req, Some(engine_progress(ctx))).await {
         Ok(JobResult::SubtitleSync { subtitle }) => dirs
             .rewrite(&stored, subtitle.text.as_bytes())
-            .map_err(|e| e.text()),
-        Ok(_) => Err("engine job answered another kind".to_owned()),
-        Err(e) => Err(e.to_string()),
+            .map_err(|e| TaskError::Final(e.text())),
+        Ok(_) => Err(TaskError::Final("engine job answered another kind".into())),
+        Err(e) => Err(e.into()),
     };
-    if let Err(detail) = outcome {
+    if let Err(failure) = outcome {
+        let detail = failure.to_string();
+        if ctx.will_retry(&failure) {
+            tracing::warn!("Subtitle sync failed for #{id}, retrying: {detail}");
+            return Err(failure);
+        }
         tracing::error!("Subtitle sync failed for #{id}: {detail}");
         let msg: String = detail.chars().take(2000).collect();
         if let Err(e) = sqlx::query(
@@ -404,13 +429,12 @@ async fn run(st: &AppState, id: i32, o: &Options, ctx: Option<&TaskCtx>) -> Resu
             },
         )
         .await;
-        return Err(format!("Sync failed: {detail}"));
+        return Err(TaskError::Final(format!("Sync failed: {detail}")));
     }
     sqlx::query(r#"UPDATE subtitle_files SET synced = true, status = 'synced', "syncFailed" = false, "errorMessage" = NULL WHERE id = $1"#)
         .bind(id)
         .execute(&st.db)
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     crate::notifications::dispatch(
         &st.db,
         "subtitle.synced",

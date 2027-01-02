@@ -360,6 +360,15 @@ async fn join(
             .await?
             .rows_affected()
                 > 0;
+            if (kind.outdates)(&existing.payload, &new.payload) {
+                sqlx::query(
+                    r#"UPDATE tasks SET "rerunRequested" = true, payload = $2 WHERE id = $1 AND state = 'running'"#,
+                )
+                .bind(existing.id)
+                .bind(&merged)
+                .execute(&mut **tx)
+                .await?;
+            }
         }
         _ => {}
     }

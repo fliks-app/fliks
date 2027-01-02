@@ -158,7 +158,6 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .to_owned();
     let automatic = ctx.row.payload["automatic"].as_bool().unwrap_or(false);
     let (media_id, file_id) = (ctx.row.media_id.unwrap_or_default(), ctx.row.media_file_id);
-    let guard = Placeholder::new(st, placeholder, media_id);
     adopt(st, placeholder).await?;
     let media = files::load_media_of(&st.db, media_id, file_id)
         .await
@@ -169,8 +168,15 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             source.language.clone_from(&language);
             try_run(&ctx, placeholder, &source, media.as_ref(), automatic).await
         }
-        None => Err("the source subtitle is gone".into()),
+        None => Err(TaskError::Final("the source subtitle is gone".into())),
     };
+    // Still `processing` for its readers: the next attempt goes on with the same placeholder.
+    if let Err(e) = &result
+        && ctx.will_retry(e)
+    {
+        tracing::warn!("ocr of sub #{placeholder} failed, retrying: {e}");
+        return result.map(|()| None);
+    }
     let title = media.map(|m| m.title).unwrap_or_default();
     finish(
         st,
@@ -182,14 +188,26 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
             automatic,
             title,
         },
-        result.clone(),
+        result.as_ref().copied().map_err(ToString::to_string),
     )
     .await;
-    guard.settled();
-    if let Some(file) = file_id {
+    result.map(|()| None)
+}
+
+/// Settles the placeholder of a run that ended without `finish` (stopped, even before it ran, or panicked).
+pub async fn ended(st: AppState, ended: tasks::Ended) {
+    let row = &ended.row;
+    if ended.state != tasks::TaskState::Done
+        && let Some(id) = row.payload["placeholder"]
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+    {
+        let media = row.media_id.unwrap_or_default();
+        settle_failed(&st, id, media, "activity.subtitle_error_interrupted").await;
+    }
+    if let Some(file) = row.media_file_id {
         st.queue.note_ocr_ended(file);
     }
-    result.map(|()| None).map_err(TaskError::Failed)
 }
 
 /// Revives the placeholder of a requeued run; the row is gone when the user deleted it.
@@ -207,7 +225,7 @@ pub(super) async fn adopt(st: &AppState, placeholder: i32) -> Result<(), TaskErr
         .await?;
     alive
         .map(|_| ())
-        .ok_or_else(|| TaskError::Failed("the subtitle was removed".into()))
+        .ok_or_else(|| TaskError::Final("the subtitle was removed".into()))
 }
 
 /// Fails the placeholder when its run ends without `finish` (stop, panic): a body must not leave a PROCESSING row.
@@ -255,6 +273,7 @@ pub(super) async fn settle_failed(st: &AppState, id: i32, media_id: i32, message
     .execute(&st.db)
     .await;
     match marked {
+        Ok(r) if r.rows_affected() == 0 => {}
         Ok(_) => events::list_changed(st, media_id).await,
         Err(e) => tracing::warn!("Failure of subtitle #{id} not stored: {e}"),
     }
@@ -329,32 +348,29 @@ async fn try_run(
     source: &Row,
     media: Option<&MediaCtx>,
     automatic: bool,
-) -> Result<(), String> {
+) -> Result<(), TaskError> {
     let st = &ctx.st;
-    let sql = |e: sqlx::Error| e.to_string();
-    let media = media.ok_or("media root folder not set")?;
+    let refused = |why: &str| TaskError::Final(why.to_owned());
+    let media = media.ok_or_else(|| refused("media root folder not set"))?;
     let dirs = media
         .dirs("no root")
-        .map_err(|_| "media root folder not set".to_owned())?;
+        .map_err(|_| refused("media root folder not set"))?;
     let file: FileRow = files::file_by_id(&st.db, source.media_file_id.unwrap_or(0))
-        .await
-        .map_err(sql)?
-        .ok_or("media file is gone")?;
+        .await?
+        .ok_or_else(|| refused("media file is gone"))?;
     let video = dirs.l.join(
-        crate::ingest::fsx::safe_rel(&file.relative_path).ok_or("media file path is invalid")?,
+        crate::ingest::fsx::safe_rel(&file.relative_path)
+            .ok_or_else(|| refused("media file path is invalid"))?,
     );
     let info: MediaInfo = file
         .stream_info
         .clone()
         .and_then(|v| serde_json::from_value(v).ok())
-        .ok_or("No probe data for this file; rescan the media first")?;
-    if !st
-        .engine
-        .engine_features()
-        .iter()
-        .any(|f| f == "subtitle-ocr")
-    {
-        return Err("The engine has no subtitle-ocr feature".into());
+        .ok_or_else(|| refused("No probe data for this file; rescan the media first"))?;
+    // No feature at all is an engine that is away: the submit below says so and is retried.
+    let features = st.engine.engine_features();
+    if !features.is_empty() && !features.iter().any(|f| f == "subtitle-ocr") {
+        return Err(refused("The engine has no subtitle-ocr feature"));
     }
     let lang = (source.language.len() == 2
         && source.language.bytes().all(|b| b.is_ascii_alphabetic()))
@@ -376,14 +392,9 @@ async fn try_run(
         }),
         force: false,
     };
-    let srt = match st
-        .engine
-        .run_job(&req, Some(engine_progress(ctx)))
-        .await
-        .map_err(|e| e.to_string())?
-    {
+    let srt = match st.engine.run_job(&req, Some(engine_progress(ctx))).await? {
         JobResult::SubtitleOcr { srt } => srt,
-        _ => return Err("engine job answered another kind".into()),
+        _ => return Err(refused("engine job answered another kind")),
     };
     attach(
         st,
@@ -399,6 +410,7 @@ async fn try_run(
         &srt,
     )
     .await
+    .map_err(TaskError::Final)
 }
 
 pub(super) struct Attach<'a> {

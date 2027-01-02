@@ -3,9 +3,9 @@ use super::{file::resolve_file, scan};
 use crate::{
     http::AppError,
     state::AppState,
-    tasks::{self, Enqueued, NewTask, Origin, OriginKind, TaskState, band},
+    tasks::{self, Enqueued, NewTask, Origin, OriginKind, band},
 };
-use fliks_engine_core::api::{JobPriority, SpriteMeta};
+use fliks_engine_core::api::JobPriority;
 use serde_json::{Value, json};
 
 /// A task of `kind` for the file, carrying its media and subject; `None` when the file is gone.
@@ -45,6 +45,13 @@ fn origin_of(band: i32) -> Origin {
     }
 }
 
+/// How a sprite task hangs on another one.
+pub(crate) enum Link {
+    Alone,
+    Child(i64),
+    After(i64),
+}
+
 /// Enqueues the file's sprite task, joining the one already active; `None` when the file has no probed duration.
 pub(crate) async fn enqueue_sprite(
     st: &AppState,
@@ -52,7 +59,7 @@ pub(crate) async fn enqueue_sprite(
     force: bool,
     band: i32,
     origin: Origin,
-    parent: Option<i64>,
+    link: Link,
 ) -> Result<Option<(NewTask, Enqueued)>, AppError> {
     let file = resolve_file(st, None, i64::from(id)).await?;
     let Some(info) = file
@@ -66,50 +73,24 @@ pub(crate) async fn enqueue_sprite(
         return Ok(None);
     };
     let new = new.priority(band).origin(origin);
-    let new = match parent {
-        Some(p) => new.parent(p),
-        None => new,
+    let waits = matches!(link, Link::After(_));
+    let new = match link {
+        Link::Alone => new,
+        Link::Child(p) => new.parent(p),
+        Link::After(t) => new.after(t),
     };
     let queued = tasks::enqueue(st, new.clone())
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
-    Ok(Some((new, queued)))
-}
-
-/// Enqueues the sprite task and awaits it; a joined task is awaited too. `None` when it fails.
-pub(crate) async fn sprite_task(
-    st: &AppState,
-    id: i32,
-    force: bool,
-    band: i32,
-    parent: Option<i64>,
-) -> Result<Option<SpriteMeta>, AppError> {
-    let Some((_, task)) = enqueue_sprite(st, id, force, band, origin_of(band), parent).await?
-    else {
-        return Ok(None);
-    };
-    let ended = tasks::wait_for(st, task.id)
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?;
-    if ended.state != TaskState::Done {
-        tracing::warn!("Sprite failed for file #{id}: {:?}", ended.error);
-        return Ok(None);
+    // Asked for now: the sprite it joined no longer waits for an optimize job no worker may ever take.
+    if queued.joined && !waits {
+        sqlx::query(r#"DELETE FROM task_deps WHERE "taskId" = $1 AND edge = 'after'"#)
+            .bind(queued.id)
+            .execute(&st.db)
+            .await?;
+        st.tasks.wake();
     }
-    Ok(ended
-        .result
-        .clone()
-        .and_then(|r| serde_json::from_value(r).ok()))
-}
-
-/// The file's seek-bar sprite; `priority` is the caller's engine priority (see `band_of`).
-pub async fn sprite_file(
-    st: &AppState,
-    id: i32,
-    force: bool,
-    priority: JobPriority,
-    parent: Option<i64>,
-) -> Result<Option<SpriteMeta>, AppError> {
-    sprite_task(st, id, force, band_of(priority), parent).await
+    Ok(Some((new, queued)))
 }
 
 /// Enqueues the file's source scan unless its current version was scanned.
