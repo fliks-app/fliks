@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShakaEngine } from './shaka-engine';
-import { StartTimeoutError } from './playback-error';
+import { LoadTimeoutError } from './playback-error';
 import { SEGMENT_WAIT_MS } from './server-wait';
 
 const player = vi.hoisted(() => {
@@ -64,13 +64,30 @@ async function initEngine(): Promise<ShakaEngine> {
 beforeEach(() => player.reset());
 
 describe('ShakaEngine request timeouts', () => {
-  it('waits longer for a segment and a manifest than the server may hold them', async () => {
+  const configured = () => Object.assign({}, ...player.configure.mock.calls.map((c) => c[0]));
+
+  it('configures segment and manifest timeouts above the server segment wait', async () => {
     await initEngine();
-    const config = Object.assign({}, ...player.configure.mock.calls.map((c) => c[0]));
-    for (const part of [config.streaming, config.manifest]) {
+    for (const part of [configured().streaming, configured().manifest]) {
       expect(part.retryParameters.timeout).toBeGreaterThan(SEGMENT_WAIT_MS);
       expect(part.retryParameters.connectionTimeout).toBeGreaterThan(SEGMENT_WAIT_MS);
     }
+  });
+});
+
+describe('ShakaEngine waiting for data', () => {
+  const ranges = (...r: [number, number][]) => ({ length: r.length, start: (i: number) => r[i][0], end: (i: number) => r[i][1] });
+
+  it.each<[string, [number, number][], boolean]>([
+    ['nothing buffered', [], true],
+    ['little ahead', [[0, 12]], true],
+    ['plenty ahead', [[0, 40]], false],
+    ['a gap with data just past it', [[12, 40]], false],
+    ['data far past the playhead', [[60, 90]], true],
+  ])('%s', async (_, buffered, waiting) => {
+    const engine = await initEngine();
+    Object.defineProperty(engine, 'video', { value: { currentTime: 10, buffered: ranges(...buffered) } });
+    expect(engine.waitingForData).toBe(waiting);
   });
 });
 
@@ -338,7 +355,7 @@ describe('ShakaEngine load and element errors', () => {
   it('names the src= load timeout, which Shaka rejects with no value', async () => {
     const engine = await initEngine();
     player.load.mockReturnValueOnce(Promise.reject(undefined));
-    await expect(engine.load('https://x/video.mp4')).rejects.toBeInstanceOf(StartTimeoutError);
+    await expect(engine.load('https://x/video.mp4')).rejects.toBeInstanceOf(LoadTimeoutError);
   });
 
   it('rethrows a load VIDEO_ERROR as the element error it wraps', async () => {

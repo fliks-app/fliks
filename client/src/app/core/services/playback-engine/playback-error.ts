@@ -102,15 +102,7 @@ const MEDIA_ERROR_NAMES: Record<number, string> = {
   4: 'MEDIA_ERR_SRC_NOT_SUPPORTED',
 };
 
-/** A raw file whose metadata didn't load in time: too slow to open over this link, not broken. */
-export class StartTimeoutError extends Error {
-  constructor() {
-    super('direct play: metadata not loaded within the load timeout');
-    this.name = 'StartTimeoutError';
-  }
-}
-
-/** A native pipeline that got no stream within the server's wait: slow, not unplayable. */
+/** No stream within the load timeout: too slow to open, not broken. */
 export class LoadTimeoutError extends Error {
   constructor(what: string) {
     super(`${what}: load timeout`);

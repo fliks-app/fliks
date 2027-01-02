@@ -2,6 +2,7 @@ import {
   AbstractPlaybackEngine,
   AudioTrack,
   bufferAheadOf,
+  stuckBeforeData,
   EngineQoeSample,
   EngineStats,
   PlaybackEngine,
@@ -13,7 +14,6 @@ import { WEBOS_CUE_SIZE_BOOST } from '../../utils/subtitle-presets';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
 import { LoadTimeoutError } from './playback-error';
-import { SERVER_WAIT_TIMEOUT_MS } from './server-wait';
 
 /** Open HLS a few rungs up so the picture isn't a soft 256×144 while the
  *  native ABR ramps. ~8 Mbps suits a TV display. */
@@ -260,7 +260,7 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
       let settled = false;
       const timer = setTimeout(
         () => finish(() => reject(new LoadTimeoutError('webOS <video>'))),
-        SERVER_WAIT_TIMEOUT_MS,
+        this.loadTimeoutMs,
       );
       const finish = (fn: () => void) => {
         if (settled) return;
@@ -413,8 +413,14 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
   }
   get duration(): number { return this._duration || this.video?.duration || 0; }
   get paused(): boolean { return this.video?.paused ?? true; }
-  override get bufferAhead(): number {
-    return (this.video && bufferAheadOf(this.video)) ?? 0;
+  override get waitingForData(): boolean {
+    return super.waitingForData && !(this.video && stuckBeforeData(this.video));
+  }
+
+  override get bufferAheadS(): number | null {
+    // Some webOS builds report no range at all: they cannot tell.
+    if (!this.video?.buffered.length) return null;
+    return bufferAheadOf(this.video) ?? 0;
   }
   override get seekRange(): SeekRange {
     const seekable = this.video?.seekable;

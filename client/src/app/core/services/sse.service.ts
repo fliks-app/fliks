@@ -383,22 +383,12 @@ export class SseService implements OnDestroy {
     });
   });
 
-  private probing = false;
-
-  /** Liveness reads neither disk nor database; `fetch` skips the interceptors, which raise the doubt. */
   private async probe(): Promise<void> {
-    if (this.probing) return;
-    this.probing = true;
     const since = Date.now();
     const generation = this.generation;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), DIAL_TIMEOUT_MS);
-    const dead = await fetch(this.serverConfig.resolveUrl('/api/system/liveness'), { cache: 'no-store', signal: abort.signal })
-      .then((r) => r.status === 502 || r.status === 504, () => true);
-    clearTimeout(timer);
-    this.probing = false;
+    const alive = await this.network.serverAnswers();
     // A frame or a newer dial since the probe left knows better.
-    if (!dead || generation !== this.generation || this.lastMessageAt > since) return;
+    if (alive || generation !== this.generation || this.lastMessageAt > since) return;
     this.refreshOnConnect = true;
     this.reconnect();
   }

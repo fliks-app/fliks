@@ -7,7 +7,9 @@ function setup(overrides: Record<string, unknown> = {}) {
   const engine = {
     currentTime: 100,
     duration: 3600,
-    bufferAhead: 30,
+    waitingForData: false,
+    serverHoldsRequests: true,
+    loadTimeoutMs: SERVER_WAIT_TIMEOUT_MS,
     resetRecoveryGuard: vi.fn(),
     unload: vi.fn(async () => {}),
     retry: undefined as undefined | (() => Promise<boolean>),
@@ -88,7 +90,7 @@ describe('RecoveryController', () => {
 
   it('a starved playhead waits past the server\'s own segment wait', async () => {
     const { ctl, host, engine } = setup();
-    engine.bufferAhead = 0;
+    engine.waitingForData = true;
     ctl.resetStallWatchdog();
     vi.advanceTimersByTime(SEGMENT_WAIT_MS + 1_000);
     ctl.checkStall();
@@ -102,12 +104,59 @@ describe('RecoveryController', () => {
 
   it('a starved playhead keeps the short window while the server is unreachable', async () => {
     const { ctl, host, engine, setOnline } = setup();
-    engine.bufferAhead = 0;
+    engine.waitingForData = true;
     setOnline(false);
     ctl.resetStallWatchdog();
     vi.advanceTimersByTime(16_000);
     ctl.checkStall();
     expect(host.setRecovering).toHaveBeenCalledWith(true);
+  });
+
+  it.each(['video_conversion_off', 'livetv_conversion_off'])('does not retry a %s refusal', async (code) => {
+    const reloadSession = vi.fn(async () => {
+      throw new HttpErrorResponse({ status: 409, error: { code } });
+    });
+    const { ctl, host } = setup({ reloadSession });
+    await ctl.recoverFromLostSession();
+    await flush();
+    expect(host.showFailure).toHaveBeenCalledTimes(1);
+    expect(reloadSession).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['reloads at once when the server gives no answer', false, 1],
+    ['keeps waiting while the server answers', true, 0],
+  ])('a starved playhead %s', async (_, answers, reloads) => {
+    const serverAnswers = vi.fn(async () => answers);
+    const { ctl, host, engine } = setup({ serverAnswers });
+    engine.waitingForData = true;
+    ctl.resetStallWatchdog();
+    vi.advanceTimersByTime(16_000);
+    ctl.checkStall();
+    await flush();
+    ctl.checkStall();
+    await flush();
+    expect(serverAnswers).toHaveBeenCalledTimes(1);
+    expect(host.reloadSession).toHaveBeenCalledTimes(reloads);
+  });
+
+  it('a live playhead keeps the short window, starved or not', async () => {
+    const serverAnswers = vi.fn(async () => true);
+    const { ctl, host, engine } = setup({ serverAnswers });
+    Object.assign(engine, { waitingForData: true, serverHoldsRequests: false });
+    ctl.resetStallWatchdog();
+    vi.advanceTimersByTime(16_000);
+    ctl.checkStall();
+    await flush();
+    expect(host.reloadSession).toHaveBeenCalledTimes(1);
+    expect(serverAnswers).not.toHaveBeenCalled();
+  });
+
+  it('a reload that never lands ends on the card with no host tick', async () => {
+    const { ctl, host } = setup({ reloadSession: vi.fn(() => new Promise<never>(() => {})) });
+    void ctl.recoverFromLostSession('other');
+    await vi.advanceTimersByTimeAsync(SERVER_WAIT_TIMEOUT_MS + 16_000);
+    expect(host.showFailure).toHaveBeenCalledTimes(1);
   });
 
   it('gives up after three failed attempts and unloads the engine behind the error card', async () => {
@@ -464,7 +513,7 @@ describe('RecoveryController with a picture that moves', () => {
     ctl.checkStall();
     expect(host.showFailure).not.toHaveBeenCalled();
     advancing = false;
-    ctl.checkStall();
+    vi.advanceTimersByTime(1_000);
     expect(host.showFailure).toHaveBeenCalled();
   });
 

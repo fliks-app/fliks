@@ -86,4 +86,13 @@ describe('createEngineSurface', () => {
     expect(engine.constructor.name).toBe('WebOsEngine');
     video.remove();
   });
+
+  it('opens a live engine with the short load timeout', async () => {
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'audioTracks', { value: new EventTarget() });
+    document.body.appendChild(video);
+    const { engine } = await createEngineSurface({ kind: 'webos', video, live: true });
+    expect([engine.serverHoldsRequests, engine.loadTimeoutMs]).toEqual([false, 30_000]);
+    video.remove();
+  });
 });

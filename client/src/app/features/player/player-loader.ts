@@ -3,10 +3,11 @@ import { LatestWins } from '../../core/utils/latest-wins';
 import type { PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { PlaybackInfoResponse } from '../../core/services/api/streaming-api.service';
 import type { ReloadWhy } from './player-qoe';
+import { LoadTimeoutError } from '../../core/services/playback-engine/playback-error';
 
 export type LoadKind = 'launch' | 'resume' | 'reload' | 'switch' | 'recover';
 
-export type LoadOutcome = 'done' | 'superseded' | 'failed';
+export type LoadOutcome = 'done' | 'superseded' | 'timeout' | 'failed';
 
 /** Thrown into an op body once a newer op, or a leave, outdated it. */
 export class LoadSuperseded extends Error {
@@ -207,7 +208,7 @@ export class PlayerLoader {
       return ran ? 'done' : 'superseded';
     } catch (e) {
       console.error('[player] reload failed', e);
-      return 'failed';
+      return e instanceof LoadTimeoutError ? 'timeout' : 'failed';
     }
   }
 

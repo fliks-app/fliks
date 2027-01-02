@@ -1,6 +1,7 @@
 import { DestroyRef, effect, type Injector } from '@angular/core';
 import type { CastPlayerService } from '../../core/services/cast-player.service';
 import { RecoveryController } from './recovery-controller';
+import { SERVER_WAIT_TIMEOUT_MS } from '../../core/services/playback-engine/server-wait';
 
 /** Recovery of the Cast receiver's stream; lazy, so the controller stays out of the initial chunk. */
 export function castRecovery(s: CastPlayerService, injector: Injector): RecoveryController {
@@ -13,7 +14,9 @@ export function castRecovery(s: CastPlayerService, injector: Injector): Recovery
       currentTime: s.cast.currentTime(),
       duration: s.cast.duration(),
       // A starved receiver reports buffering, so a frozen one is wedged.
-      bufferAhead: Infinity,
+      waitingForData: false,
+      serverHoldsRequests: true,
+      loadTimeoutMs: SERVER_WAIT_TIMEOUT_MS,
       resetRecoveryGuard: () => {},
       unload: async () => {},
     }),

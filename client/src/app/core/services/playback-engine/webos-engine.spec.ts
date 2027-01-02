@@ -275,3 +275,15 @@ describe('WebOsEngine failed reload-seek', () => {
     expect(events).toEqual([]);
   });
 });
+
+describe('WebOsEngine waiting for data', () => {
+  it.each<[string, [number, number][], boolean]>([
+    ['cannot tell with no buffered range', [], false],
+    ['waits with little ahead', [[0, 12]], true],
+  ])('%s', (_, ranges, waiting) => {
+    const engine = new WebOsEngine();
+    const buffered = { length: ranges.length, start: (i: number) => ranges[i][0], end: (i: number) => ranges[i][1] };
+    Object.defineProperty(engine, 'video', { value: { currentTime: 10, buffered } });
+    expect(engine.waitingForData).toBe(waiting);
+  });
+});

@@ -3,7 +3,6 @@ import { isUnreachable } from '../../core/interceptors/error.interceptor';
 import type { EngineEventMap, PlaybackEngine } from '../../core/services/playback-engine/playback-engine';
 import type { QoeRecoveryReason } from '../../core/services/api/qoe-api.service';
 import { isUndecodableError, limitRefusalOf, type PlaybackError } from '../../core/services/playback-engine/playback-error';
-import { SERVER_WAIT_TIMEOUT_MS } from '../../core/services/playback-engine/server-wait';
 import { HEARTBEAT_MS } from '../../core/services/playback/playback-heartbeat';
 import type { QoeFailure } from './player-qoe';
 
@@ -18,7 +17,7 @@ export type PlaybackFailure =
 const SEVERITY_RECOVERABLE = 1;
 
 /** The playhead the watchdog reads and the stream it can reset or retry: an engine, or whatever mirrors one. */
-export type RecoveryPlayhead = Pick<PlaybackEngine, 'currentTime' | 'duration' | 'bufferAhead' | 'resetRecoveryGuard' | 'retry' | 'unload'>;
+export type RecoveryPlayhead = Pick<PlaybackEngine, 'currentTime' | 'duration' | 'waitingForData' | 'serverHoldsRequests' | 'loadTimeoutMs' | 'resetRecoveryGuard' | 'retry' | 'unload'>;
 
 /** What the controller needs from its player, so it never reaches into the component directly. Everything
  *  below `isLoading` is optional: a player without that concept leaves it out. */
@@ -26,6 +25,8 @@ export interface RecoveryHost {
   playhead(): RecoveryPlayhead | null;
   isDestroyed(): boolean;
   isOnline(): boolean;
+  /** Asks the server itself; absent when no playhead here waits on it. */
+  serverAnswers?(): Promise<boolean>;
   /** The network or the server is gone: the recovery waits, however long. */
   isNetworkAway(): boolean;
   hasMedia(): boolean;
@@ -72,13 +73,11 @@ export interface RecoveryHost {
 const WAKE_GAP_MS = 5_000;
 /** A playhead frozen with data ahead of it: the decoder is wedged. */
 const STALL_TIMEOUT_MS = 15_000;
-/** More than a starved player holds back while it waits for the rest (ExoPlayer resumes at 5 s). */
-const DATA_AHEAD_S = 5;
 const MAX_RECOVER_ATTEMPTS = 3;
 const RECOVER_CONFIRM_MS = 5_000;
 const RESUME_RETRY_MS = 5_000;
-/** A recovery that has played no frame this long after its first trigger, or the network's return, ends on the error card. */
-const RECOVERY_DEADLINE_MS = SERVER_WAIT_TIMEOUT_MS + 15_000;
+/** On top of the load timeout: a recovery that has played no frame by then ends on the error card. */
+const DEADLINE_MARGIN_MS = 15_000;
 
 /** The one owner of playback failures: stall watchdog, engine errors, lost-session recovery with backoff,
  *  offline parking with one in-place retry, the wake-gap resume, and the error card once every retry is spent.
@@ -102,8 +101,11 @@ export class RecoveryController {
   private sessionStopped = false;
   /** One in-place retry per outage: if it fails too, the next recovery mints a new session. */
   private retriedInPlace = false;
-  /** When the recovery in progress gives up, whatever it is waiting on; 0 when none runs. */
+  /** When the recovery in progress gives up, counted again from the network's return; 0 when none runs. */
   private deadlineAt = 0;
+  private deadlineTimer: ReturnType<typeof setInterval> | null = null;
+  /** The freeze the server was already asked about. */
+  private askedFor = 0;
   /** Bumped by a give-up, so a reload still in flight from before it is dropped when it settles. */
   private gen = 0;
   /** The last failure seen in this episode: what the card shows if the retries run out without a newer one. */
@@ -144,7 +146,7 @@ export class RecoveryController {
     this.clearRetry();
     this.host.setRecovering(false);
     this.episode = null;
-    this.deadlineAt = 0;
+    this.stopDeadline();
     this.attempts = 0;
     this.confirmPending = false;
     this.retriedInPlace = false;
@@ -163,6 +165,40 @@ export class RecoveryController {
 
   dispose(): void {
     this.clearRetry();
+    this.stopDeadline();
+  }
+
+  private deadlineFromNow(): number {
+    return Date.now() + (this.host.playhead()?.loadTimeoutMs ?? 0) + DEADLINE_MARGIN_MS;
+  }
+
+  /** Its own clock: a launch that never lands has no host tick. */
+  private startDeadline(): void {
+    if (this.deadlineAt) return;
+    this.deadlineAt = this.deadlineFromNow();
+    this.deadlineTimer = setInterval(() => this.tickDeadline(), 1_000);
+  }
+
+  private stopDeadline(): void {
+    this.deadlineAt = 0;
+    if (this.deadlineTimer) clearInterval(this.deadlineTimer);
+    this.deadlineTimer = null;
+  }
+
+  private tickDeadline(): void {
+    if (this.host.isDestroyed() || this.host.hasError()) return this.stopDeadline();
+    if (this.host.isNetworkAway()) this.deadlineAt = this.deadlineFromNow();
+    if (this.resumeParked()) return;
+    if (Date.now() >= this.deadlineAt && !this.host.isAdvancing()) this.fail();
+  }
+
+  /** Re-runs a recovery that found the network down, once it is back. */
+  private resumeParked(): boolean {
+    if (!this.whenOnline || !this.host.isOnline()) return false;
+    const { reason, frozenSince } = this.whenOnline;
+    this.whenOnline = null;
+    if (!this.healed(reason)) void this.recoverFromLostSession(reason, frozenSince, true);
+    return true;
   }
 
   private clearRetry(): void {
@@ -189,11 +225,7 @@ export class RecoveryController {
       // A frozen interval is not a frozen playhead: skip the stall watchdog's black-screen reload this tick.
       this.resetStallWatchdog();
       void this.resumeAfterGap();
-    } else if (this.whenOnline && this.host.isOnline()) {
-      const { reason, frozenSince } = this.whenOnline;
-      this.whenOnline = null;
-      if (!this.healed(reason)) void this.recoverFromLostSession(reason, frozenSince, true);
-    } else if (this.resumeDue && this.host.isOnline() && now - this.lastResumeAt >= RESUME_RETRY_MS) {
+    } else if (!this.resumeParked() && this.resumeDue && this.host.isOnline() && now - this.lastResumeAt >= RESUME_RETRY_MS) {
       void this.resumeAfterGap();
     }
   }
@@ -221,11 +253,6 @@ export class RecoveryController {
    *  lost-session recovery (re-mint sid + reload at position). */
   checkStall(): void {
     if (this.host.isDestroyed() || this.host.hasError()) return;
-    if (this.deadlineAt && this.host.isNetworkAway()) this.deadlineAt = Date.now() + RECOVERY_DEADLINE_MS;
-    if (this.deadlineAt && Date.now() >= this.deadlineAt && !this.host.isAdvancing()) {
-      this.fail();
-      return;
-    }
     const engine = this.host.playhead();
     if (!engine) return;
     if (this.host.isCasting?.()) return;
@@ -255,14 +282,23 @@ export class RecoveryController {
       }
       return;
     }
-    // With nothing buffered the server is still working, and a dead session reports itself.
-    const waiting = engine.bufferAhead <= DATA_AHEAD_S && this.host.isOnline();
-    const timeout = waiting ? SERVER_WAIT_TIMEOUT_MS : STALL_TIMEOUT_MS;
-    if (Date.now() - this.lastProgressAt >= timeout) {
-      const frozenSince = this.lastProgressAt;
-      this.resetStallWatchdog();
-      void this.recoverFromLostSession('stall', frozenSince);
-    }
+    // A starved playhead waits as long as the server may hold its request; a dead session reports itself.
+    const waiting = engine.serverHoldsRequests && engine.waitingForData && this.host.isOnline();
+    const frozenFor = Date.now() - this.lastProgressAt;
+    if (frozenFor >= (waiting ? engine.loadTimeoutMs : STALL_TIMEOUT_MS)) this.recoverStall();
+    else if (waiting && frozenFor >= STALL_TIMEOUT_MS) void this.recoverIfServerSilent(this.lastProgressAt);
+  }
+
+  private recoverStall(): void {
+    const frozenSince = this.lastProgressAt;
+    this.resetStallWatchdog();
+    void this.recoverFromLostSession('stall', frozenSince);
+  }
+
+  private async recoverIfServerSilent(frozenSince: number): Promise<void> {
+    if (this.askedFor === frozenSince || !this.host.serverAnswers) return;
+    this.askedFor = frozenSince;
+    if (!(await this.host.serverAnswers()) && this.lastProgressAt === frozenSince) this.recoverStall();
   }
 
   /** An engine error is a retry trigger, never the card itself: a fallback stream for an undecodable copy, else
@@ -313,7 +349,7 @@ export class RecoveryController {
     }
     const engine = this.host.playhead();
     if (!engine || !this.host.hasMedia()) return;
-    this.deadlineAt ||= Date.now() + RECOVERY_DEADLINE_MS;
+    this.startDeadline();
     if (!this.host.isOnline()) {
       this.retriedInPlace = false;
       this.whenOnline ??= { reason, frozenSince };
@@ -373,7 +409,7 @@ export class RecoveryController {
           this.attempts = Math.max(0, this.attempts - 1);
           this.host.setRecovering(false);
           this.episode = null;
-          this.deadlineAt = 0;
+          this.stopDeadline();
         }
         return;
       }
@@ -430,7 +466,7 @@ export class RecoveryController {
   /** Keeps the episode counter until the recovered stream proves it plays ({@link checkStall} confirms), so a
    *  re-fail keeps counting. */
   private awaitConfirm(): void {
-    this.deadlineAt = 0;
+    this.stopDeadline();
     this.sessionStopped = false;
     this.resetStallWatchdog();
     this.host.setRecovering(false);
@@ -445,7 +481,7 @@ export class RecoveryController {
     if (this.host.hasError()) return;
     this.gen += 1;
     this.recovering = false;
-    this.deadlineAt = 0;
+    this.stopDeadline();
     this.whenOnline = null;
     this.resumeDue = false;
     this.clearRetry();

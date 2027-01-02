@@ -325,3 +325,15 @@ describe('NativeEngine.setHeartbeat', () => {
     expect(plugin.setHeartbeat).toHaveBeenCalledWith(target);
   });
 });
+
+describe('NativeEngine read-ahead across loads', () => {
+  it("drops the previous stream's buffer on the next load", async () => {
+    const engine = new NativeEngine();
+    await engine.init(document.createElement('div'));
+    window.dispatchEvent(new CustomEvent('nativePlayerTimeUpdate', { detail: { position: 5, duration: 100, buffered: 60 } }));
+    expect(engine.waitingForData).toBe(false);
+    await engine.load('https://x/next.m3u8');
+    expect(engine.waitingForData).toBe(true);
+    await engine.destroy();
+  });
+});

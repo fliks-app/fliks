@@ -155,8 +155,14 @@ describe('TizenEngine.getQoeSample', () => {
     });
   });
 
-  it('does not claim a read-ahead', () => {
-    expect(new TizenEngine().measuresBuffer).toBe(false);
+  it('claims no read-ahead and waits only while AVPlay buffers', () => {
+    const engine = new TizenEngine();
+    expect(engine.bufferAheadS).toBeNull();
+    expect(engine.waitingForData).toBe(false);
+    (engine as any).handleBufferingStart();
+    expect(engine.waitingForData).toBe(true);
+    (engine as any).handleBufferingComplete();
+    expect(engine.waitingForData).toBe(false);
   });
 
   it('nulls what AVPlay refuses or garbles', async () => {

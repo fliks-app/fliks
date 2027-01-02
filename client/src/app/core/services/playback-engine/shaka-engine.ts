@@ -3,6 +3,7 @@ import {
   AbstractPlaybackEngine,
   AudioTrack,
   bufferAheadOf,
+  stuckBeforeData,
   EngineQoeSample,
   EngineStats,
   PlaybackEngine,
@@ -16,7 +17,7 @@ import {
 import { normalizeLangCode } from '../../utils/language.utils';
 import type { TimeRange } from '../../utils/edl-policy';
 import { MuteGate } from './mute-gate';
-import { StartTimeoutError } from './playback-error';
+import { LoadTimeoutError } from './playback-error';
 import { SHAKA_SERVER_TIMEOUTS } from './server-wait';
 
 const MAX_NETWORK_RETRIES = 10;
@@ -28,7 +29,7 @@ const VIDEO_ERROR = 3016;
 
 /** Shaka's src= `loadTimeout` rejects with no value, and its VIDEO_ERROR hides the element's code: both made readable. */
 function loadFailure(e: unknown): unknown {
-  if (e === undefined) return new StartTimeoutError();
+  if (e === undefined) return new LoadTimeoutError('direct play metadata');
   const err = e as shaka.util.Error | null;
   const mediaCode = err?.code === VIDEO_ERROR ? err.data?.[0] : undefined;
   if (typeof mediaCode !== 'number') return e;
@@ -99,6 +100,8 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
 
     await this.player.attach(video);
 
+    // A live request is never held, so Shaka's own timeouts apply there.
+    const held = this.serverHoldsRequests ? { retryParameters: SHAKA_SERVER_TIMEOUTS } : {};
     // Sensible streaming defaults
     this.player.configure({
       streaming: {
@@ -108,7 +111,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
         // A selected subtitle track whose segments 404 or fail to parse is
         // dropped instead of aborting video and audio playback.
         ignoreTextStreamFailures: true,
-        retryParameters: SHAKA_SERVER_TIMEOUTS,
+        ...held,
       },
       // The app's selection is the only authority on subtitles: Shaka would
       // otherwise show a forced track in the audio language on every load.
@@ -116,7 +119,7 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
       cmcd: { enabled: true, useHeaders: false },
       // VOD: the engine anchors every tfdt; a playlist-grid realignment opens audio gaps that drift
       // A/V. Live turns it off (live-player).
-      manifest: { retryParameters: SHAKA_SERVER_TIMEOUTS, hls: { ignoreManifestTimestampsInSegmentsMode: true } },
+      manifest: { ...held, hls: { ignoreManifestTimestampsInSegmentsMode: true } },
     });
 
     this.installSessionExpiredFilter();
@@ -275,8 +278,12 @@ export class ShakaEngine extends AbstractPlaybackEngine implements PlaybackEngin
     return buf.end(buf.length - 1);
   }
 
-  override get bufferAhead(): number {
+  override get bufferAheadS(): number {
     return (this.video && bufferAheadOf(this.video)) ?? 0;
+  }
+
+  override get waitingForData(): boolean {
+    return super.waitingForData && !(this.video && stuckBeforeData(this.video));
   }
 
   get playbackRate(): number {

@@ -1,6 +1,9 @@
-import { Injectable, computed, effect, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import type { ConnectionStatus } from '@capacitor/network';
+import { isUnreachable } from '../interceptors/error.interceptor';
+import { ServerConfigService } from './server-config.service';
 
 export type Reach = 'online' | 'no_network' | 'server_down';
 /** `idle`: signed out. `answered`: HTTP answers but no stream is open. `silent`: no answer yet. */
@@ -9,9 +12,12 @@ export type ServerRestart = 'restarting' | 'upgrading';
 
 /** A Wi-Fi wake-up or a re-dial must not flash the offline signal. */
 export const REACH_GRACE_MS = 5000;
+const PROBE_TIMEOUT_MS = 10_000;
 
 @Injectable({ providedIn: 'root' })
 export class NetworkService {
+  private readonly serverConfig = inject(ServerConfigService);
+  private probing: Promise<boolean> | null = null;
   /** The OS link; wrong on a Wi-Fi without internet (Android), so a live stream outranks it. */
   readonly linkUp = signal(navigator.onLine);
   /** Fed by `SseService`. */
@@ -80,6 +86,27 @@ export class NetworkService {
     if (this.graceTimer) clearTimeout(this.graceTimer);
     this.graceTimer = null;
     this.lost.set(false);
+  }
+
+  /** Whether the server answers at all; callers share the request in flight. */
+  serverAnswers(): Promise<boolean> {
+    return (this.probing ??= this.probe().finally(() => (this.probing = null)));
+  }
+
+  /** Liveness reads neither disk nor database; `fetch` skips the interceptors, which raise the doubt. */
+  private async probe(): Promise<boolean> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
+    try {
+      const r = await fetch(this.serverConfig.resolveUrl('/api/system/liveness'), { cache: 'no-store', signal: abort.signal });
+      // Only a 503 needs its body: the engine's own "still starting".
+      const error = r.status === 503 ? await r.json().catch(() => null) : null;
+      return !isUnreachable(new HttpErrorResponse({ status: r.status, error }));
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   reportDoubt(): void {

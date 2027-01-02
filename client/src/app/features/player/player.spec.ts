@@ -385,7 +385,7 @@ async function createHarness(opts: {
         useValue: { queue: vi.fn(), record: vi.fn(), owner: () => 'a', now: () => Date.now(), owesWatched: () => false, resumePositionFor: vi.fn(() => null) },
       },
       { provide: AutoDownloadService, useValue: { onItemCompleted: vi.fn(async () => {}) } },
-      { provide: NetworkService, useValue: { isOnline: () => true } },
+      { provide: NetworkService, useValue: { isOnline: () => true, away: () => false } },
       { provide: SpeedTestService, useValue: { measureIfStale: vi.fn(async () => {}) } },
       { provide: DownloadCacheService, useValue: { load: vi.fn(() => []) } },
     ],
@@ -2115,13 +2115,10 @@ describe('PlayerComponent remux fallback on a rejected load', () => {
 
     // Shaka can both emit `error` and reject load() for the same failure.
     h.engine.emit('error', { source: 'shaka', code: 4032 });
-    const onRecovered = vi.fn();
-    expect(h.component.fallBackFromRemuxOnLoadError(UNDECODABLE, 12, onRecovered)).toBe(true);
+    expect(h.component.fallBackFromRemuxOnLoadError(UNDECODABLE, 12)).toBe(true);
 
     await vi.waitFor(() => expect(h.state.playbackMode()).toBe('transcode'));
     expect(h.streamingApi.getPlaybackInfo).toHaveBeenCalledTimes(1);
-    // The catch's post-load setup still runs though the event started the fallback.
-    await vi.waitFor(() => expect(onRecovered).toHaveBeenCalledTimes(1));
     // Settled on the transcode: a later failure is no longer the copy's, so it cards normally.
     expect(h.component.fallBackFromRemuxOnLoadError(UNDECODABLE, 12)).toBe(false);
   });
@@ -4088,9 +4085,7 @@ describe('PlayerComponent stall counting', () => {
 
   it('reports an unknown buffer when the engine only echoes the playhead', async () => {
     const { c, spy } = await stalling();
-    c.engine.measuresBuffer = false;
-    c.engine.currentTime = 200;
-    c.state.bufferedEnd.set(200);
+    c.engine.bufferAheadS = null;
     c.trackStall(true);
     expect(spy).toHaveBeenLastCalledWith(true, expect.objectContaining({ bufferAheadS: null }));
   });
@@ -4589,23 +4584,40 @@ describe('PlayerComponent: leaving during the launch', () => {
     return { h, answers, surfaces, launching, answer: (sid: string) => answers[0](buildPi(MAIN_FILE_ID, { sessionId: sid })) };
   }
 
-  it('a load timeout goes to the recovery, never to the codec fallback or the card', async () => {
-    const { h, answer, answers, surfaces, launching } = await slowLaunch();
-    const setUp = vi.spyOn(h.component, 'completePostLoadSetup').mockResolvedValue(undefined);
+  async function timedOutLaunch(timeouts: number, playMethod: 'DirectStream' | 'DirectPlay') {
+    const launch = await slowLaunch();
+    const setUp = vi.spyOn(launch.h.component, 'completePostLoadSetup').mockResolvedValue(undefined);
     await flush();
-    answer('sid-1');
+    launch.answers[0](buildPi(MAIN_FILE_ID, { sessionId: 'sid-1', playMethod }));
     await flush();
-    Object.assign(surfaces[0].engine, { setMuteRanges: vi.fn() });
-    surfaces[0].engine.load.mockRejectedValueOnce(new LoadTimeoutError('test'));
-    surfaces[0].resolve();
-    await launching;
+    const { engine } = launch.surfaces[0];
+    Object.assign(engine, { setMuteRanges: vi.fn() });
+    for (let i = 0; i < timeouts; i++) engine.load.mockRejectedValueOnce(new LoadTimeoutError('test'));
+    launch.surfaces[0].resolve();
+    await launch.launching;
     await flush();
-    answers[1](buildPi(MAIN_FILE_ID, { sessionId: 'sid-2' }));
+    return { ...launch, setUp, engine };
+  }
+
+  it('a load timeout on the last step goes to the recovery, and the setup survives a second one', async () => {
+    const { h, answers, setUp, engine } = await timedOutLaunch(2, 'DirectStream');
+    answers[1](buildPi(MAIN_FILE_ID, { sessionId: 'sid-2', playMethod: 'DirectStream' }));
+    // The backoff before the second attempt.
+    await vi.waitFor(() => expect(answers).toHaveLength(3), { timeout: 4_000 });
+    expect(setUp).not.toHaveBeenCalled();
+    answers[2](buildPi(MAIN_FILE_ID, { sessionId: 'sid-3', playMethod: 'DirectStream' }));
     await flush();
 
-    expect(surfaces[0].engine.load).toHaveBeenCalledTimes(2);
+    expect(engine.load).toHaveBeenCalledTimes(3);
     expect(h.state.error()).toBeNull();
     expect(setUp).toHaveBeenCalledTimes(1);
+    h.component.ngOnDestroy();
+  });
+
+  it('a direct-play load timeout steps down to a remux', async () => {
+    const { h, answers } = await timedOutLaunch(1, 'DirectPlay');
+    await vi.waitFor(() => expect(answers.length).toBeGreaterThan(1));
+    expect(h.component.copyFallback.shouldForceRemux(MAIN_FILE_ID)).toBe(true);
     h.component.ngOnDestroy();
   });
 

@@ -261,6 +261,20 @@ describe('DesktopEngine audio', () => {
   });
 });
 
+describe('DesktopEngine read-ahead across loads', () => {
+  it("drops the previous stream's buffer on the next open", async () => {
+    nextId = 0;
+    const bridge = installBridge();
+    const engine = new DesktopEngine();
+    await engine.init(document.createElement('div'));
+    bridge.emit({ type: 'timeUpdate', payload: { position: 5, duration: 100, buffered: 60 } });
+    expect(engine.waitingForData).toBe(false);
+    await engine.load('https://srv/next.m3u8');
+    expect(engine.waitingForData).toBe(true);
+    delete (window as any).fliksDesktop;
+  });
+});
+
 describe('DesktopEngine open retry', () => {
   const transportError: DesktopEvent = { type: 'error', payload: { code: 2, message: 'loading failed' } };
   let bridge: Bridge;
