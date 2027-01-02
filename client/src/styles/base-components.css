@@ -888,7 +888,9 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 
 /* KeyboardReorderDirective: the held item shows it can move either way, inside its own box so a scrolling row cannot clip it. */
 .reorder-held::before,
-.reorder-held::after {
+.reorder-held::after,
+.reorder-held-y [cdkDragHandle]::before,
+.reorder-held-y [cdkDragHandle]::after {
   position: absolute;
   top: 50%;
   z-index: 1;
@@ -901,6 +903,19 @@ html.tv-host .toggle-primary[aria-checked='true'] {
 }
 .reorder-held::before { content: '\2039'; left: 0.0625rem; }
 .reorder-held::after { content: '\203A'; right: 0.0625rem; }
+.reorder-held-y {
+  position: relative;
+  z-index: 1;
+  scroll-margin-block: 5rem;
+  background-color: var(--color-base-200);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.reorder-held-y [cdkDragHandle] { position: relative; }
+.reorder-held-y [cdkDragHandle]::before,
+.reorder-held-y [cdkDragHandle]::after { left: 50%; }
+.reorder-held-y [cdkDragHandle]::before { content: '\2039'; top: 0; transform: translate(-50%, -75%) rotate(90deg); }
+.reorder-held-y [cdkDragHandle]::after { content: '\203A'; top: 100%; transform: translate(-50%, -25%) rotate(90deg); }
 .reorder-trash { border-color: color-mix(in oklab, var(--color-error) 40%, transparent); }
 .reorder-trash.armed,
 .reorder-trash.cdk-drop-list-dragging { border-style: solid; border-color: var(--color-error); background: color-mix(in oklab, var(--color-error) 15%, transparent); }

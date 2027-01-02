@@ -12,6 +12,7 @@ import { ConfirmationService } from '../../../core/services/confirmation.service
 import { TvService } from '../../../core/services/tv.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../../../shared/directives/keyboard-reorder.directive';
 import { TvSelectDirective } from '../../../shared/directives/tv-select.directive';
 import { EnabledSwitchComponent } from '../../../shared/components/enabled-switch';
 import { SsoProviderEditorComponent } from './sso-provider-editor';
@@ -34,7 +35,7 @@ function bodyOf(row: OidcProviderRow, patch: Partial<OidcProviderBody> = {}): Oi
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
-    DropListSettleDirective, LucideDynamicIcon],
+    DropListSettleDirective, KeyboardReorderDirective, LucideDynamicIcon],
   templateUrl: './sso.html',
 })
 export class SsoSettingsComponent implements OnInit {

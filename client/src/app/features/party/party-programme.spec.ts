@@ -41,7 +41,7 @@ describe('PartyProgrammeComponent', () => {
     api.programme.mockReset().mockResolvedValue({ id: 9 });
   });
 
-  async function setup(host: boolean, live = false, current: PartyItem | null = null, tv = true) {
+  async function setup(host: boolean, live = false, current: PartyItem | null = null) {
     TestBed.overrideComponent(PartyProgrammeComponent, { remove: { imports: [MediaPickerComponent, PartyMusicPickerComponent] }, add: { imports: [StubPicker, StubMusicPicker] } });
     TestBed.configureTestingModule({
       providers: [
@@ -49,7 +49,7 @@ describe('PartyProgrammeComponent', () => {
         provideTranslateService({ loader: { provide: TranslateLoader, useValue: { getTranslation: () => of({}) } } }),
         { provide: PartyApiService, useValue: api },
         { provide: MediaService, useValue: { getOne } },
-        { provide: DeviceService, useValue: { isTv: () => tv, isPhone: () => false } },
+        { provide: DeviceService, useValue: { isTv: () => true, isPhone: () => false } },
         { provide: ConfirmationService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
         { provide: SseService, useValue: { partyEvents: events } },
       ],
@@ -75,54 +75,20 @@ describe('PartyProgrammeComponent', () => {
     expect(el(f).querySelector('app-media-picker')).toBeNull();
   });
 
-  it('drags off TV, without the arrows', async () => {
-    const f = await setup(true, false, null, false);
-    expect(el(f).querySelectorAll('[cdkDragHandle]')).toHaveLength(3);
-    expect(el(f).querySelector('[data-act=up]')).toBeNull();
-  });
-
   it('has nothing to reorder with a single item', async () => {
     api.queue.mockResolvedValue([A]);
-    const offTv = await setup(true, false, null, false);
-    expect(el(offTv).querySelector('[cdkDragHandle]')).toBeNull();
-    TestBed.resetTestingModule();
-    const onTv = await setup(true);
-    expect(el(onTv).querySelector('[data-act=up]')).toBeNull();
+    const f = await setup(true);
+    expect(el(f).querySelector('[cdkDragHandle]')).toBeNull();
   });
 
-  it('moves an item down with the full list in the PUT', async () => {
+  it('moves an item with the full list in the PUT, shown at once', async () => {
     const f = await setup(true);
-    rowButtons(f, 0)[1].click();
-    await flush();
-    expect(api.programme).toHaveBeenCalledWith(9, expect.any(Array));
-    expect(ids(0)).toEqual(['2:20', '1:', '2:21']);
-  });
-
-  it('shows the move at once and disables the first up and the last down', async () => {
-    const f = await setup(true);
-    expect(rowButtons(f, 0)[0].disabled).toBe(true);
-    expect(rowButtons(f, 2)[1].disabled).toBe(true);
     api.programme.mockReturnValue(new Promise(() => {}));
-    rowButtons(f, 2)[0].click();
+    f.componentInstance['drop']({ previousIndex: 0, currentIndex: 2 });
     f.detectChanges();
+    expect(ids(0)).toEqual(['2:20', '2:21', '1:']);
     expect(el(f).querySelectorAll('li p.font-medium')[1].textContent).toContain('T2');
-    expect(f.componentInstance['items']().map((i: PartyItem) => i.episodeId)).toEqual([null, 21, 20]);
-  });
-
-  it('keeps the move buttons enabled and the focus on the moved row', async () => {
-    const f = await setup(true);
-    document.body.append(el(f));
-    api.programme.mockReturnValue(new Promise(() => {}));
-    const down = rowButtons(f, 0)[1];
-    down.focus();
-    down.click();
-    f.detectChanges();
-    await f.whenStable();
-    expect(down.disabled).toBe(false);
-    expect(document.activeElement).toBe(rowButtons(f, 1)[1]);
-    rowButtons(f, 2)[0].click();
-    expect(api.programme).toHaveBeenCalledTimes(1);
-    el(f).remove();
+    expect(el(f).querySelectorAll('[cdkDragHandle][aria-disabled=true]')).toHaveLength(3);
   });
 
   it('keeps Add enabled while a save runs, so the picker returns the focus to it', async () => {
@@ -137,7 +103,7 @@ describe('PartyProgrammeComponent', () => {
     api.queue.mockResolvedValue([A, { ...B, title: '', hidden: true }, C]);
     const f = await setup(true);
     expect(el(f).querySelectorAll('li')[1].textContent).toContain('party.proposal_hidden');
-    rowButtons(f, 0)[1].click();
+    f.componentInstance['drop']({ previousIndex: 0, currentIndex: 1 });
     await flush();
     expect(ids(0)).toEqual(['2:20', '1:', '2:21']);
   });
@@ -154,7 +120,7 @@ describe('PartyProgrammeComponent', () => {
 
   it('removes an item', async () => {
     const f = await setup(true);
-    rowButtons(f, 1)[2].click();
+    rowButtons(f, 1)[0].click();
     await flush();
     expect(ids(0)).toEqual(['1:', '2:21']);
   });
@@ -162,7 +128,7 @@ describe('PartyProgrammeComponent', () => {
   it('rolls back when the PUT fails', async () => {
     const f = await setup(true);
     api.programme.mockRejectedValue(new Error('boom'));
-    rowButtons(f, 1)[2].click();
+    rowButtons(f, 1)[0].click();
     await flush();
     f.detectChanges();
     expect(el(f).querySelectorAll('li')).toHaveLength(3);
@@ -195,7 +161,7 @@ describe('PartyProgrammeComponent', () => {
     const li = el(f).querySelectorAll('li')[1];
     expect(li.querySelector('p.font-medium')?.textContent).toContain('Song');
     expect(li.textContent).toContain('Al');
-    rowButtons(f, 0)[1].click();
+    f.componentInstance['drop']({ previousIndex: 0, currentIndex: 1 });
     await flush();
     expect(api.programme.mock.calls[0][1]).toEqual([
       { mediaId: 4, itemId: 70 },

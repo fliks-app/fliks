@@ -1,6 +1,6 @@
 import { SeekbarComponent } from '../components/seekbar/seekbar';
 import { PlaybackAccess } from '../../core/services/playback/playback-access';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import { DeviceChipComponent } from '../device-chip/device-chip';
 import { DeviceIconComponent } from '../device-chip/device-icon';
@@ -49,6 +49,7 @@ import { MarqueeComponent } from '../components/marquee';
 import { PopoverMenuComponent } from '../components/popover-menu';
 import { CachedSrcDirective } from '../directives/cached-src.directive';
 import { DropListSettleDirective } from '../directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../directives/keyboard-reorder.directive';
 import { SwipeRemoveDirective } from '../directives/swipe-remove.directive';
 import { coverTint } from '../utils/cover-tint';
 import { SwipeTrackComponent } from './swipe-track';
@@ -102,6 +103,7 @@ import { ServerVersionService } from '../../core/services/server-version.service
     CdkDragHandle,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     SwipeRemoveDirective,
     SwipeTrackComponent,
     RouterLink,
@@ -516,7 +518,7 @@ export class AudioPlayerComponent {
   /** Rendered indexes: the playing track stays put, and a track never crosses it. */
   protected readonly sortAllowed = (index: number): boolean => index > 0;
 
-  protected onQueueDrop(e: CdkDragDrop<unknown>): void {
+  protected onQueueDrop(e: ReorderEvent): void {
     const start = this.queueStart();
     if (e.previousIndex !== e.currentIndex) this.local.moveInQueue(e.previousIndex + start, e.currentIndex + start);
   }

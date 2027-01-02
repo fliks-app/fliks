@@ -19,12 +19,12 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { TranslatePluralPipe, translatePlural } from '../../../core/pipes/translate-plural.pipe';
 import {
   CdkDrag,
-  CdkDragDrop,
   CdkDragHandle,
   CdkDropList,
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../../../shared/directives/keyboard-reorder.directive';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-field/toggle-field';
@@ -90,6 +90,7 @@ type PlaylistGroupedEntry =
     NgTemplateOutlet,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     CdkDrag,
     CdkDragHandle,
     ToggleFieldComponent,
@@ -707,17 +708,9 @@ export class PlaylistDetailComponent implements HeroPage {
     this.persistOrder();
   }
 
-  dropGroup(event: CdkDragDrop<PlaylistGroupedEntry[]>): void {
+  dropGroup(event: ReorderEvent): void {
     const entries = [...this.groupedEntries()];
     moveItemInArray(entries, event.previousIndex, event.currentIndex);
-    this.applyGroupedOrder(entries);
-  }
-
-  moveGroup(index: number, delta: number): void {
-    const entries = [...this.groupedEntries()];
-    const target = index + delta;
-    if (target < 0 || target >= entries.length) return;
-    [entries[index], entries[target]] = [entries[target], entries[index]];
     this.applyGroupedOrder(entries);
   }
 

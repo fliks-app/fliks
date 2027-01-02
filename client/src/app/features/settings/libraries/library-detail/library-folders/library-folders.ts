@@ -3,11 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   CdkDrag,
-  CdkDragDrop,
   CdkDragHandle,
   CdkDropList,
 } from '@angular/cdk/drag-drop';
 import { DropListSettleDirective } from '../../../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../../../../../shared/directives/keyboard-reorder.directive';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../../shared/icons';
 import {
@@ -38,6 +38,7 @@ const isFolderInUse = (err: unknown): boolean => {
     TranslatePipe,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     CdkDrag,
     CdkDragHandle,
     ModalHeaderComponent, LucideDynamicIcon,
@@ -95,7 +96,7 @@ export class LibraryFoldersComponent {
     }
   }
 
-  drop(event: CdkDragDrop<LibraryFolder[]>) {
+  drop(event: ReorderEvent) {
     return this.reorder(event.previousIndex, event.currentIndex);
   }
 

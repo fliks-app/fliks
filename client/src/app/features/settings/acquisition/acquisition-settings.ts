@@ -17,6 +17,7 @@ import { SettingsApiService } from '../../../core/services/api/settings-api.serv
 import { ToastService } from '../../../core/services/toast.service';
 import { TvService } from '../../../core/services/tv.service';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../../../shared/directives/keyboard-reorder.directive';
 import { listOf } from '../lyrics/lyrics-settings';
 import { ranked } from '../../../shared/components/provider-order/provider-order';
 import { LoadFailedComponent } from '../../../shared/components/load-failed/load-failed';
@@ -42,6 +43,7 @@ export type UnrequestedTracks = 'import_unmonitored' | 'skip';
     FormsModule,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder, LucideDynamicIcon],

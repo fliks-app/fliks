@@ -101,55 +101,29 @@
   @if (!items().length) {
     <app-empty-state class="relative block" icon="list-music" [title]="'playlists.no_items' | translate" />
   } @else {
-    <div cdkDropList (cdkDropListDropped)="dropGroup($event)" class="relative flex flex-col gap-1">
+    <div cdkDropList appKeyboardReorder (cdkDropListDropped)="dropGroup($event)" (moved)="dropGroup($event)" class="relative flex flex-col gap-1">
       @for (
         entry of groupedEntries();
-        track entry.kind === 'movie' ? 'm' + entry.item.itemId : 's' + entry.group.seriesId;
-        let i = $index
+        track entry.kind === 'movie' ? 'm' + entry.item.itemId : 's' + entry.group.seriesId
       ) {
         <div cdkDrag class="drag-empty-slot" [cdkDragDisabled]="!canEditItems() || tv.isTv()">
           <!-- Declared inside cdkDrag: a handle finds its drag through the injector of where it is declared. -->
-          <ng-template #reorder let-i="i">
+          <ng-template #reorder>
             @if (canEditItems()) {
-              @if (!tv.isTv()) {
-                <button
-                  type="button"
-                  cdkDragHandle
-                  class="btn btn-ghost btn-xs h-12 md:h-14 min-h-0 w-5 shrink-0 cursor-grab p-0"
-                  (click)="$event.stopPropagation()"
-                  [attr.aria-label]="'playlists.drag' | translate"
-                >
-                  <svg [lucideIcon]="icons.GripVertical" class="size-4"></svg>
-                </button>
-              } @else {
-                <div class="flex shrink-0 flex-col">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs btn-square"
-                    [attr.aria-disabled]="i === 0"
-                    [class.opacity-30]="i === 0"
-                    (click)="$event.stopPropagation(); moveGroup(i, -1)"
-                    [attr.aria-label]="'playlists.move_up' | translate"
-                  >
-                    <svg [lucideIcon]="icons.ArrowUp" class="size-4"></svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-xs btn-square"
-                    [attr.aria-disabled]="i === groupedEntries().length - 1"
-                    [class.opacity-30]="i === groupedEntries().length - 1"
-                    (click)="$event.stopPropagation(); moveGroup(i, 1)"
-                    [attr.aria-label]="'playlists.move_down' | translate"
-                  >
-                    <svg [lucideIcon]="icons.ArrowDown" class="size-4"></svg>
-                  </button>
-                </div>
-              }
+              <button
+                type="button"
+                cdkDragHandle
+                class="btn btn-ghost btn-xs h-12 md:h-14 min-h-0 w-5 shrink-0 cursor-grab p-0"
+                (click)="$event.stopPropagation()"
+                [attr.aria-label]="'playlists.drag' | translate"
+              >
+                <svg [lucideIcon]="icons.GripVertical" class="size-4"></svg>
+              </button>
             }
           </ng-template>
           @if (entry.kind === 'movie') {
             <div class="flex items-center gap-1 rounded-lg hover:bg-base-200 md:px-1.5">
-              <ng-container [ngTemplateOutlet]="reorder" [ngTemplateOutletContext]="{ i: i }"></ng-container>
+              <ng-container [ngTemplateOutlet]="reorder"></ng-container>
               <ng-container
                 [ngTemplateOutlet]="itemRow"
                 [ngTemplateOutletContext]="{ $implicit: entry.item }"
@@ -161,7 +135,7 @@
                 class="flex cursor-pointer items-center gap-1 rounded-lg hover:bg-base-200 md:px-1.5"
                 (click)="toggleSeries(entry.group.seriesId)"
               >
-                <ng-container [ngTemplateOutlet]="reorder" [ngTemplateOutletContext]="{ i: i }"></ng-container>
+                <ng-container [ngTemplateOutlet]="reorder"></ng-container>
                 <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left" [attr.aria-expanded]="expandedSeries().has(entry.group.seriesId)">
                   <div class="relative aspect-video h-12 md:h-14 shrink-0 overflow-hidden rounded bg-base-300">
                     <img

@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal, viewChild } from '@angular
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { LucideDynamicIcon } from '@lucide/angular';
 import {
   Library,
@@ -15,6 +15,7 @@ import { KIND_REGISTRY, MEDIA_KINDS } from '../../../core/media-kinds';
 import { libraryColorVar, libraryIcon } from '../../../core/constants/library-appearance';
 import { TranslatePluralPipe } from '../../../core/pipes/translate-plural.pipe';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../../../shared/directives/keyboard-reorder.directive';
 import { LucideIconComponent } from '../../../shared/components/lucide-icon';
 import { icons } from '../../../shared/icons';
 import { OrphanScanModalComponent } from './library-detail/orphan-scan-modal/orphan-scan-modal';
@@ -28,6 +29,7 @@ import { OrphanScanModalComponent } from './library-detail/orphan-scan-modal/orp
     TranslatePluralPipe,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     CdkDrag,
     CdkDragHandle,
     LucideDynamicIcon,
@@ -105,7 +107,7 @@ export class LibrariesSettingsComponent implements OnInit {
     void this.scanModal()?.open(lib.id);
   }
 
-  drop(event: CdkDragDrop<Library[]>) {
+  drop(event: ReorderEvent) {
     return this.reorder(event.previousIndex, event.currentIndex);
   }
 

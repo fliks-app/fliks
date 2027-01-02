@@ -273,7 +273,7 @@ export class TvSpatialNavService {
       if (!editing) return false;
       this.stopSliderEdit();
     } else {
-      const dir = ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
+      const dir = arrowDir(e);
       if (!dir || !editing) return false;
       if (dir === 'left' || dir === 'right') return true;
     }
@@ -286,9 +286,7 @@ export class TvSpatialNavService {
     // The spot is taken before Enter activates, so a replacement lands where the press was.
     this.rememberFocus();
     if (this.sliderEditKey(e)) return;
-    // Some Android WebView builds don't report a `key` for D-pad events but
-    // still ship `keyCode` 37/38/39/40 — accept either form.
-    const dir = ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
+    const dir = arrowDir(e);
     if (!dir) return;
     const active = document.activeElement as HTMLElement | null;
     const tag = active?.tagName;
@@ -889,6 +887,11 @@ const KEYCODE_TO_DIR: Record<number, 'left' | 'right' | 'up' | 'down' | undefine
   39: 'right',
   40: 'down',
 };
+
+/** Some Android WebView builds report D-pad events by `keyCode` only. */
+export function arrowDir(e: KeyboardEvent): 'left' | 'right' | 'up' | 'down' | undefined {
+  return ARROW_TO_DIR[e.key] ?? KEYCODE_TO_DIR[e.keyCode];
+}
 
 function collectFocusables(root: ParentNode = document): HTMLElement[] {
   const nodes = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));

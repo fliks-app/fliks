@@ -11,6 +11,7 @@ import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/c
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
 import { DropListSettleDirective } from '../../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../../../../shared/directives/keyboard-reorder.directive';
 import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { FolderPickerService } from '../../../../core/services/folder-picker.service';
 import { TvService } from '../../../../core/services/tv.service';
@@ -28,7 +29,7 @@ function overlap(a: string, b: string): boolean {
   selector: 'app-library-wizard-media',
   imports: [
     FormsModule, TranslatePipe, TranslatePluralPipe, LucideDynamicIcon, OrphanScanPanelComponent,
-    CdkDropList, CdkDrag, CdkDragHandle, DropListSettleDirective,
+    CdkDropList, CdkDrag, CdkDragHandle, DropListSettleDirective, KeyboardReorderDirective,
   ],
   templateUrl: './library-wizard-media.html',
 })
