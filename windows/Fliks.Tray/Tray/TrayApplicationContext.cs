@@ -20,6 +20,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NativeMenu.Item _startAtLogin;
     private readonly NativeMenu.Item _restart;
     private readonly NativeMenu.Item _update;
+    private readonly NativeMenu.Item _quit;
+    private readonly SessionEndWindow _sessionEnd;
+    // Named so a second launch can tell this instance is on its way out.
+    private EventWaitHandle? _quitting;
     private readonly UpdateService _updates = new();
     private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 30_000 };
 
@@ -42,7 +46,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _restart = _menu.Add("Restart Server", () => _ = _app.RestartAsync());
         _menu.Add("View Logs…", _app.OpenLogsFolder);
         _menu.AddSeparator();
-        _menu.Add("Quit Fliks", () => Quit());
+        _quit = _menu.Add("Quit Fliks", Quit);
 
         _icon = new NotifyIcon
         {
@@ -55,7 +59,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _app.StateChanged += OnStateChanged;
         // Logoff / OS shutdown: stop postgres cleanly instead of letting it be killed.
-        Microsoft.Win32.SystemEvents.SessionEnded += (_, _) => Quit(sessionEnding: true);
+        _sessionEnd = new SessionEndWindow(ServerState.Stopping.DisplayText, () => _app.QuitAsync().Wait());
         Render(_app.State);
 
         _updateTimer.Tick += async (_, _) =>
@@ -127,13 +131,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _startAtLogin.Checked = StartupRegistry.IsEnabled;
     }
 
-    private void Quit(bool sessionEnding = false)
+    public const string QuittingEvent = "Fliks.Tray.Quitting";
+
+    // The icon stays, saying "Stopping", until the server and Postgres are down.
+    private void Quit()
+    {
+        _quit.Enabled = false;
+        _update.Enabled = false;
+        _quitting ??= new EventWaitHandle(false, EventResetMode.ManualReset, QuittingEvent);
+        _app.QuitAsync().ContinueWith(_ => _ui.Post(_ => Exit(), null));
+    }
+
+    private void Exit()
     {
         _icon.Visible = false;
-        // Unbounded: the server stop bounds itself, and Postgres must finish its checkpoint.
-        Task.Run(() => _app.ShutdownAsync(sessionEnding)).Wait();
         _icon.Dispose();
         _menu.Dispose();
+        _sessionEnd.DestroyHandle();
         ExitThread();
     }
 

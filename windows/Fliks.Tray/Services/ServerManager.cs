@@ -172,18 +172,18 @@ internal sealed class ServerManager
         }
     });
 
-    /// <summary>Waits for the app while the engine lives: <c>/api/system/health</c> is 503 while the server boots,
-    /// then 401 or 200.</summary>
+    /// <summary>Waits for the server while the engine lives: <c>/api/system/health</c> is 503 while it boots, or
+    /// 502 from the front door.</summary>
     private static async Task WaitForHttpReadyAsync(ushort port, Process engine, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        using var http = new HttpClient();
         var url = $"http://127.0.0.1:{port}/api/system/health";
         while (!engine.HasExited)
         {
             try
             {
                 var response = await http.GetAsync(url, ct);
-                if (response.StatusCode != System.Net.HttpStatusCode.ServiceUnavailable) return;
+                if ((int)response.StatusCode is not (502 or 503 or 504)) return;
             }
             catch when (!ct.IsCancellationRequested)
             {

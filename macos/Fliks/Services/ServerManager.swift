@@ -157,7 +157,7 @@ actor ServerManager {
         }
     }
 
-    /// Poll `/api/system/health` until the app answers: during boot it is 503, then 401 or 200.
+    /// Poll `/api/system/health` until the server answers: during boot it is 503, or 502 from the front door.
     /// Waits as long as the engine lives: a backup and a migration have no bound on a slow disk.
     private func waitForHTTPReady(port: UInt16, engine: Process) async throws {
         let url = URL(string: "http://localhost:\(port)/api/system/health")!
@@ -165,7 +165,7 @@ actor ServerManager {
         while engine.isRunning {
             do {
                 let (_, response) = try await URLSession.shared.data(from: url)
-                if let http = response as? HTTPURLResponse, http.statusCode != 503 {
+                if let http = response as? HTTPURLResponse, ![502, 503, 504].contains(http.statusCode) {
                     return
                 }
             } catch {

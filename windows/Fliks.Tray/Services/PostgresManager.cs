@@ -74,8 +74,7 @@ internal sealed class PostgresManager(ushort port = 5433)
                 "--encoding=UTF-8",
                 "--locale=C",
             },
-            PgEnv,
-            timeout: TimeSpan.FromSeconds(120));
+            PgEnv);
 
         LogResult("initdb", result);
         if (!result.Succeeded)
@@ -85,56 +84,50 @@ internal sealed class PostgresManager(ushort port = 5433)
         WriteHba();
     }
 
-    /// <summary>Start the server and wait until it accepts connections.</summary>
+    /// <summary>Start the server and wait until it accepts connections, however long recovery takes.</summary>
     public async Task StartAsync(CancellationToken ct)
     {
-        if (await IsPostmasterRunningAsync())
-            Log.Info("pg: postmaster already running");
+        if (HasStopped())
+            await StartPostmasterAsync(ct);
         else
-            await StartPostmasterAsync();
-
-        await WaitForReadyAsync(ct);
+        {
+            Log.Info("pg: postmaster already running");
+            await WaitForReadyAsync(ct);
+        }
         // A postmaster that outlived the tray may still trust connections in memory
         // while pg_hba.conf already says scram.
         await ReloadAsync();
         if (HbaTrusts()) await MigrateToScramAsync();
     }
 
-    private async Task StartPostmasterAsync()
+    private async Task StartPostmasterAsync(CancellationToken ct)
     {
-        // -W (pg_ctl waits by default) and no output capture: pg_ctl returns at once and
-        // WaitForReadyAsync covers crash recovery; capturing hangs on the inherited pipe.
+        // pg_ctl follows the postmaster it starts: it waits through recovery and fails if postgres dies.
+        // No output capture, which would hang on the pipe postgres inherits.
         var result = await ProcessRunner.RunAsync(
             Tool("pg_ctl"),
             new[]
             {
-                "-W",
+                "-w", "-t", "2147483",
                 "-D", _dataDir,
                 "-l", _logFile,
                 "-o", $"-p {port}",
                 "start",
             },
             PgEnv,
-            timeout: TimeSpan.FromSeconds(15),
             captureOutput: false,
-            job: _job);
+            job: _job,
+            ct: ct);
 
         LogResult("pg_ctl start", result);
         if (!result.Succeeded)
             throw new InvalidOperationException($"pg_ctl start failed: {result.Stderr}");
     }
 
-    private async Task<bool> IsPostmasterRunningAsync()
-    {
-        var r = await ProcessRunner.RunAsync(
-            Tool("pg_ctl"), new[] { "-D", _dataDir, "status" }, PgEnv, timeout: TimeSpan.FromSeconds(10));
-        return r.Succeeded;
-    }
-
     private async Task ReloadAsync()
     {
         var r = await ProcessRunner.RunAsync(
-            Tool("pg_ctl"), new[] { "-D", _dataDir, "reload" }, PgEnv, timeout: TimeSpan.FromSeconds(10));
+            Tool("pg_ctl"), new[] { "-D", _dataDir, "reload" }, PgEnv);
         LogResult("pg_ctl reload", r);
         if (!r.Succeeded)
             throw new InvalidOperationException($"pg_ctl reload failed: {r.Stderr}");
@@ -195,7 +188,7 @@ internal sealed class PostgresManager(ushort port = 5433)
 
     /// <summary>Runs the bundled <c>fliks-server db-role</c> so the server connects as <c>fliks_app</c>, never as the
     /// superuser. <c>.db-password</c> is replaced only by the final move of <c>.db-password.next</c>, so a crash redoes the steps.</summary>
-    private async Task ProvisionAppRoleAsync()
+    private async Task ProvisionAppRoleAsync(CancellationToken ct)
     {
         var next = AppPaths.DbPasswordNextFile;
         var current = ReadPassword(AppPaths.DbPasswordFile);
@@ -217,7 +210,7 @@ internal sealed class PostgresManager(ushort port = 5433)
                 ["DB_ADMIN_USERNAME"] = "fliks",
                 ["DB_ADMIN_PASSWORD"] = _password,
             },
-            timeout: TimeSpan.FromSeconds(90));
+            ct: ct);
         Log.Info($"fliks-server db-role: exit={r.ExitCode}" + (r.Stderr.Length > 0 ? $" stderr={r.Stderr}" : ""));
         if (!r.Succeeded)
             throw new InvalidOperationException($"database role setup failed: {r.Stderr}");
@@ -260,7 +253,6 @@ internal sealed class PostgresManager(ushort port = 5433)
                 "-v", "ON_ERROR_STOP=1",
             },
             PgEnv,
-            timeout: TimeSpan.FromSeconds(10),
             stdin: $"SET log_min_error_statement = 'panic';\nALTER ROLE fliks PASSWORD '{_password}';\n");
         if (!r.Succeeded)
             throw new InvalidOperationException($"setting the database password failed (psql exit {r.ExitCode})");
@@ -274,12 +266,11 @@ internal sealed class PostgresManager(ushort port = 5433)
     private async Task ResetPasswordSingleUserAsync()
     {
         Log.Info("pg: the database password file is missing, resetting the role password");
-        if (await IsPostmasterRunningAsync()) await StopAsync();
+        if (!HasStopped()) await StopAsync();
         var r = await ProcessRunner.RunAsync(
             Tool("postgres"),
             new[] { "--single", "-D", _dataDir, "postgres" },
             PgEnv,
-            timeout: TimeSpan.FromSeconds(30),
             stdin: $"ALTER ROLE fliks PASSWORD '{_password}'\n");
         if (r.Succeeded) return;
         // postgres.exe refuses an administrator token; pg_ctl avoids it with a restricted one.
@@ -290,7 +281,7 @@ internal sealed class PostgresManager(ushort port = 5433)
     }
 
     /// <summary>Create the <c>fliks</c> database if absent, then hand it to the <c>fliks_app</c> role.</summary>
-    public async Task CreateDatabaseIfNeededAsync()
+    public async Task CreateDatabaseIfNeededAsync(CancellationToken ct)
     {
         var check = await ProcessRunner.RunAsync(
             Tool("psql"),
@@ -300,7 +291,7 @@ internal sealed class PostgresManager(ushort port = 5433)
                 "-tAc", "SELECT 1 FROM pg_database WHERE datname = 'fliks'",
             },
             PgEnv,
-            timeout: TimeSpan.FromSeconds(10));
+            ct: ct);
 
         LogResult("psql exists-check", check);
         if (!check.Succeeded)
@@ -311,34 +302,13 @@ internal sealed class PostgresManager(ushort port = 5433)
                 Tool("createdb"),
                 new[] { "-w", "-h", "127.0.0.1", "-p", port.ToString(), "-U", "fliks", "fliks" },
                 PgEnv,
-                timeout: TimeSpan.FromSeconds(10));
+                ct: ct);
             LogResult("createdb", created);
             if (!created.Succeeded)
                 throw new InvalidOperationException($"createdb failed: {created.Stderr}");
         }
 
-        await ProvisionAppRoleAsync();
-    }
-
-    public async Task<bool> IsReadyAsync()
-    {
-        // A real psql connection to the always-present `postgres` DB, not
-        // pg_isready: it verifies the exact capability the server needs and
-        // logs why it failed. 127.0.0.1 sidesteps the Windows localhost -> ::1
-        // resolution that made the old pg_isready check time out.
-        var r = await ProcessRunner.RunAsync(
-            Tool("psql"),
-            new[]
-            {
-                "-w", "-h", "127.0.0.1", "-p", port.ToString(), "-U", "fliks",
-                "-d", "postgres", "-tAc", "SELECT 1",
-            },
-            PgEnv,
-            timeout: TimeSpan.FromSeconds(5));
-        if (!r.Succeeded)
-            Log.Info($"pg readiness: exit={r.ExitCode}" +
-                     (r.Stderr.Length > 0 ? $" stderr={r.Stderr}" : ""));
-        return r.Succeeded && r.Stdout.Trim() == "1";
+        await ProvisionAppRoleAsync(ct);
     }
 
     /// <summary>Whether the postmaster is gone. A connection probe can't tell that from a busy disk,
@@ -349,17 +319,19 @@ internal sealed class PostgresManager(ushort port = 5433)
         {
             if (ReadPostmasterPid() is not { } pid) return true;
             using var process = Process.GetProcessById(pid);
-            // Windows reuses pids quickly.
+            // Windows reuses pids quickly: another process on this one is not a postmaster.
             return !process.ProcessName.Equals("postgres", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private int? ReadPostmasterPid()
+    private int? ReadPostmasterPid() => int.TryParse(PidFileLine(0), out var pid) ? pid : null;
+
+    private string? PidFileLine(int index)
     {
         var pidFile = Path.Combine(_dataDir, "postmaster.pid");
-        return File.Exists(pidFile) && int.TryParse(File.ReadLines(pidFile).FirstOrDefault(), out var pid) ? pid : null;
+        return File.Exists(pidFile) ? File.ReadLines(pidFile).ElementAtOrDefault(index)?.Trim() : null;
     }
 
     /// <summary>Fast shutdown sent straight to the postmaster's signal pipe, as pg_ctl does:
@@ -394,17 +366,12 @@ internal sealed class PostgresManager(ushort port = 5433)
     // PostgreSQL's Windows signal emulation uses the CRT numbers; SIGINT = fast shutdown.
     private const byte SigInt = 2;
 
-    // Waits as long as the postmaster lives: crash recovery has no bound.
+    // A postmaster adopted from an earlier run may still be recovering: line 8 of its pid file says so.
     private async Task WaitForReadyAsync(CancellationToken ct)
     {
-        // `pg_ctl -W` returns before postmaster.pid exists: "stopped" counts once it has.
-        var pidFileDue = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        var seen = false;
-        while (!await IsReadyAsync())
+        while (PidFileLine(7) is not ("ready" or "standby"))
         {
-            if (!HasStopped()) seen = true;
-            else if (seen || DateTime.UtcNow > pidFileDue)
-                throw new InvalidOperationException("PostgreSQL stopped during startup, see its log");
+            if (HasStopped()) throw new InvalidOperationException("PostgreSQL stopped during startup, see its log");
             await Task.Delay(500, ct);
         }
     }

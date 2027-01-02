@@ -91,8 +91,7 @@ actor PostgresManager {
                 "--locale=C",
                 "--pgdata=\(dataDir.path)",
             ],
-            environment: env,
-            timeout: 60
+            environment: env
         )
 
         guard result.succeeded else {
@@ -105,16 +104,15 @@ actor PostgresManager {
         logger.info("PostgreSQL initialized successfully")
     }
 
-    /// Start the PostgreSQL server and wait until it accepts connections.
+    /// Start the PostgreSQL server and wait until it accepts connections, however long recovery takes.
     func start() async throws {
-        if await isPostmasterRunning() {
+        if await hasStopped() {
+            try await startPostmaster()
+        } else {
             // A force-quit app leaves its postmaster running.
             logger.info("PostgreSQL is already running")
-        } else {
-            try await startPostmaster()
+            try await waitForReady()
         }
-
-        try await waitForReady()
         // A postmaster that outlived the app may still trust connections in memory
         // while pg_hba.conf already says scram.
         try await reload()
@@ -136,8 +134,7 @@ actor PostgresManager {
                 "-d", "postgres",
                 "-tAc", "SELECT 1 FROM pg_database WHERE datname = 'fliks'",
             ],
-            environment: pgEnv,
-            timeout: 10
+            environment: pgEnv
         )
 
         guard check.succeeded else { throw PostgresError.createDBFailed(check.stderr) }
@@ -151,8 +148,7 @@ actor PostgresManager {
                     "-U", "fliks",
                     "fliks",
                 ],
-                environment: pgEnv,
-                timeout: 10
+                environment: pgEnv
             )
 
             if !result.succeeded {
@@ -170,8 +166,7 @@ actor PostgresManager {
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: ["-D", dataDir.path, "-m", "fast", "-t", "60", "stop"],
-            environment: pgEnv,
-            timeout: 65
+            environment: pgEnv
         )
 
         if !result.succeeded {
@@ -180,22 +175,19 @@ actor PostgresManager {
     }
 
     /// Whether the postmaster is gone. A connection probe can't tell that from a busy disk, which delays
-    /// every answer for seconds; `pg_ctl status` exits 3 only when the process no longer exists.
+    /// every answer for seconds; a pid another process took since is not a postmaster.
     func hasStopped() async -> Bool {
-        await postmasterStatus() == 3
+        guard let pid = pidFileLines().first.flatMap({ Int32($0) }) else { return true }
+        let ps = try? await ProcessRunner.run(
+            executable: URL(fileURLWithPath: "/bin/ps"),
+            arguments: ["-p", String(pid), "-o", "ucomm="]
+        )
+        return ps.map { $0.stdout != "postgres" } ?? false
     }
 
-    /// Check if PostgreSQL is currently accepting connections.
-    func isReady() async -> Bool {
-        guard let result = try? await ProcessRunner.run(
-            executable: binDir.appendingPathComponent("pg_isready"),
-            arguments: ["-h", "localhost", "-p", String(port), "-U", "fliks"],
-            environment: pgEnv,
-            timeout: 5
-        ) else {
-            return false
-        }
-        return result.succeeded
+    private func pidFileLines() -> [Substring] {
+        let file = dataDir.appendingPathComponent("postmaster.pid")
+        return (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n") ?? []
     }
 
     // MARK: - Private
@@ -206,16 +198,15 @@ actor PostgresManager {
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: [
-                // No wait: `waitForReady` does it, and stays cancellable through a long crash recovery.
-                "-W",
+                // pg_ctl follows the postmaster it starts: it waits through recovery and fails if postgres dies.
+                "-w", "-t", "2147483",
                 "-D", dataDir.path,
                 "-l", logFile.path,
                 // postgres word-splits -o: the path is single-quoted, and the empty unix_socket_directories turns the socket off.
                 "-o", "-p \(port) -c dynamic_library_path='\(libDir.appendingPathComponent("postgresql").path)' -c unix_socket_directories=''",
                 "start",
             ],
-            environment: pgEnv,
-            timeout: 30
+            environment: pgEnv
         )
 
         guard result.succeeded else {
@@ -223,27 +214,11 @@ actor PostgresManager {
         }
     }
 
-    private func isPostmasterRunning() async -> Bool {
-        await postmasterStatus() == 0
-    }
-
-    /// Exit code of `pg_ctl status`, nil when it could not run.
-    private func postmasterStatus() async -> Int32? {
-        let result = try? await ProcessRunner.run(
-            executable: binDir.appendingPathComponent("pg_ctl"),
-            arguments: ["-D", dataDir.path, "status"],
-            environment: pgEnv,
-            timeout: 10
-        )
-        return result?.exitCode
-    }
-
     private func reload() async throws {
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: ["-D", dataDir.path, "reload"],
-            environment: pgEnv,
-            timeout: 10
+            environment: pgEnv
         )
         guard result.succeeded else { throw PostgresError.startFailed("pg_ctl reload: \(result.stderr)") }
     }
@@ -334,8 +309,7 @@ actor PostgresManager {
                 "DB_PASSWORD": candidate,
                 "DB_ADMIN_USERNAME": "fliks",
                 "DB_ADMIN_PASSWORD": password,
-            ],
-            timeout: 90
+            ]
         )
         guard result.succeeded else { throw PostgresError.roleFailed(result.stderr) }
 
@@ -377,7 +351,6 @@ actor PostgresManager {
             arguments: ["-w", "-h", "localhost", "-p", String(port), "-U", "fliks", "-d", "postgres",
                         "-v", "ON_ERROR_STOP=1"],
             environment: pgEnv,
-            timeout: 10,
             stdin: "SET log_min_error_statement = 'panic';\nALTER ROLE fliks PASSWORD '\(password)';\n"
         )
         guard result.succeeded else {
@@ -392,12 +365,11 @@ actor PostgresManager {
     /// password in single-user mode (statement on stdin, never logged), the caller starts again.
     private func resetPasswordSingleUser() async throws {
         logger.warning("The database password file is missing: resetting the role password")
-        if await isPostmasterRunning() { try await stop() }
+        if !(await hasStopped()) { try await stop() }
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("postgres"),
             arguments: ["--single", "-D", dataDir.path, "postgres"],
             environment: pgEnv,
-            timeout: 30,
             stdin: "ALTER ROLE fliks PASSWORD '\(password)'\n"
         )
         guard result.succeeded else {
@@ -405,17 +377,10 @@ actor PostgresManager {
         }
     }
 
-    /// Poll `pg_isready` for as long as the postmaster lives: crash recovery has no bound.
+    /// A postmaster adopted from an earlier run may still be recovering: line 8 of its pid file says so.
     private func waitForReady() async throws {
-        // `pg_ctl -W` returns before `postmaster.pid` exists: "stopped" counts once it has.
-        let pidFileDue = Date().addingTimeInterval(10)
-        var seen = false
-        while !(await isReady()) {
-            if await hasStopped() {
-                if seen || Date() > pidFileDue { throw PostgresError.exited }
-            } else {
-                seen = true
-            }
+        while !["ready", "standby"].contains(pidFileLines().dropFirst(7).first?.trimmingCharacters(in: .whitespaces)) {
+            if await hasStopped() { throw PostgresError.exited }
             try await Task.sleep(for: .milliseconds(500))
         }
     }
