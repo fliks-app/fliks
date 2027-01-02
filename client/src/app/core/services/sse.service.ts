@@ -375,13 +375,33 @@ export class SseService implements OnDestroy {
     this.reconnect();
   }
 
-  /** A stalled stream sends no error: re-dial so a dead link surfaces in seconds. */
+  /** A slow answer says nothing about the link: only a failed probe re-dials and rereads. */
   private readonly doubtEffect = effect(() => {
     if (this.network.connectivityDoubt() === 0) return;
     untracked(() => {
-      if (this.connected() || this.network.server() === 'answered') this.reconnect();
+      if (this.connected() || this.network.server() === 'answered') void this.probe();
     });
   });
+
+  private probing = false;
+
+  /** Liveness reads neither disk nor database; `fetch` skips the interceptors, which raise the doubt. */
+  private async probe(): Promise<void> {
+    if (this.probing) return;
+    this.probing = true;
+    const since = Date.now();
+    const generation = this.generation;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), DIAL_TIMEOUT_MS);
+    const dead = await fetch(this.serverConfig.resolveUrl('/api/system/liveness'), { cache: 'no-store', signal: abort.signal })
+      .then((r) => r.status === 502 || r.status === 504, () => true);
+    clearTimeout(timer);
+    this.probing = false;
+    // A frame or a newer dial since the probe left knows better.
+    if (!dead || generation !== this.generation || this.lastMessageAt > since) return;
+    this.refreshOnConnect = true;
+    this.reconnect();
+  }
 
   /** Force reconnect (e.g. after app resume from background) */
   reconnect() {
