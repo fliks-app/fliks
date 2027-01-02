@@ -21,9 +21,9 @@ function setup(supports: boolean) {
 describe('MusicApiService.recentlyPlayed', () => {
   it('reads the row from a server that serves it', async () => {
     const { api, http } = setup(true);
-    const row = api.recentlyPlayed(5);
+    const row = api.recentlyPlayed();
     await Promise.resolve();
-    http.expectOne((r) => r.url === '/api/playback/recently-played' && r.params.get('limit') === '5').flush([{ id: 1 }]);
+    http.expectOne((r) => r.url === '/api/playback/recently-played' && r.params.get('limit') === '20').flush([{ id: 1 }]);
     expect(await row).toEqual([{ id: 1 }]);
   });
 

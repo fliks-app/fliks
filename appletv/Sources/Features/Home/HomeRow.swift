@@ -38,7 +38,7 @@ struct ZoneRow<Item: Identifiable, Card: View>: View {
             SkeletonRail(title: title, portrait: portrait)
         case .loaded(let items):
             if items.isEmpty {
-                EmptyView()
+                ZoneEmpty(title: title)
             } else {
                 Rail(title: title, items: items, card: card)
             }
@@ -48,12 +48,32 @@ struct ZoneRow<Item: Identifiable, Card: View>: View {
                 HStack(spacing: 20) {
                     Text(tr("home.zone_error")).foregroundStyle(.secondary)
                     if let onRetry {
-                        Button(tr("common.retry"), action: onRetry)
+                        Button(tr("common.retry"), action: onRetry).zoneFocusable()
                     }
                 }
             }
         }
     }
+}
+
+/// A zone with nothing to show: absent from Home, there to be moved while the zones are edited.
+private struct ZoneEmpty: View {
+    let title: String
+    @Environment(\.zonesEditing) private var editing
+
+    var body: some View {
+        if editing {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title2.bold())
+                Text(tr("home_settings.zone_empty")).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var zonesEditing = false
 }
 
 /// Dispatches one resolved zone to its row implementation.
@@ -77,10 +97,6 @@ struct HomeRow: View {
             EmptyView() // drawn full-bleed above the rows by HomeView
         case .watchParties:
             WatchPartiesRow(onSelect: onSelectParty)
-        case .receivedRecommendations:
-            // Parity with the web client: this social surface is hidden on
-            // every TV form factor (`!tv.isTv()` gate on the Angular card).
-            EmptyView()
         case .libraries:
             LibrariesRow(state: librariesState, onRetry: onRetryLibraries, onSelect: onSelectLibrary)
         case .continueWatching:
@@ -116,7 +132,6 @@ struct HomeRow: View {
 private struct WatchPartiesRow: View {
     var onSelect: (Int) -> Void
     @Environment(PartyService.self) private var service
-
     private enum Entry: Identifiable {
         case new
         case party(Party)
@@ -126,6 +141,8 @@ private struct WatchPartiesRow: View {
     var body: some View {
         if !service.homeParties.isEmpty {
             rail((service.canCreate ? [Entry.new] : []) + service.homeParties.map(Entry.party))
+        } else {
+            ZoneEmpty(title: tr("party.rail_title"))
         }
     }
 
@@ -140,6 +157,7 @@ private struct WatchPartiesRow: View {
                             .background(Color.white.opacity(0.12))
                     }
                     .buttonStyle(.card)
+                    .zoneFocusable()
                     Text(tr("party.new_party")).font(.callout.weight(.semibold)).lineLimit(1).frame(width: 360, alignment: .leading)
                 }
             case let .party(party):
@@ -195,6 +213,7 @@ struct LibraryTile: View {
         }
         .buttonStyle(.card)
         .focused($focused)
+        .zoneFocusable()
     }
 }
 
@@ -257,6 +276,8 @@ private struct QueueRow: View {
             }
             .onAppear { onScreen = true }
             .onDisappear { onScreen = false }
+        } else {
+            ZoneEmpty(title: tr("queue.title"))
         }
     }
 }

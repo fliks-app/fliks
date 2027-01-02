@@ -96,6 +96,7 @@ struct MediaCard: View {
             .cardActions(mediaId: mediaId, episodeId: episodeId, queueRow: queueRow,
                          queueable: !missing && (episodeId != nil || kind?.isQueueable == true))
             .focused($focused)
+            .zoneFocusable()
             .accessibilityLabel(title ?? "")
             .accessibilityValue(accessibilityValue)
 
@@ -129,6 +130,31 @@ struct MediaCard: View {
     }
 }
 
+/// Whether a card of the row has the focus.
+struct ZoneFocus: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Set on a Home row, narrowed by its rail to the first card: that card takes the focus.
+extension EnvironmentValues {
+    @Entry var zoneClaim = false
+}
+
+private struct ZoneFocusable: ViewModifier {
+    @Environment(\.zoneClaim) private var claim
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content.focused($focused).preference(key: ZoneFocus.self, value: focused)
+            .onChange(of: claim) { if $1 { focused = true } }
+    }
+}
+
+extension View {
+    func zoneFocusable() -> some View { modifier(ZoneFocusable()) }
+}
+
 /// A card with nothing to open (a cast member, a request not in the library): a focus stop without an action,
 /// which is what lets the remote scroll the rail.
 struct CastCard: View {
@@ -153,6 +179,7 @@ struct CastCard: View {
         .frame(width: 220, alignment: .leading)
         .focusable()
         .focused($focused)
+        .zoneFocusable()
         .animation(.easeOut(duration: 0.15), value: focused)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
@@ -298,6 +325,8 @@ struct Rail<Item: Identifiable, Card: View>: View {
         self.card = card
     }
 
+    @Environment(\.zoneClaim) private var claim
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let title, !title.isEmpty {
@@ -313,7 +342,7 @@ struct Rail<Item: Identifiable, Card: View>: View {
                 // Top-aligned: a card without a subtitle line (a movie next to an
                 // episode) would otherwise sit half a line lower than its neighbours.
                 LazyHStack(alignment: .top, spacing: 30) {
-                    ForEach(items) { item in card(item) }
+                    ForEach(items) { item in card(item).environment(\.zoneClaim, claim && item.id == items.first?.id) }
                 }
                 .padding(.vertical, 16)
             }

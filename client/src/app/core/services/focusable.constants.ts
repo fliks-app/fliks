@@ -131,5 +131,6 @@ export function isFocusOptedOut(el: HTMLElement): boolean {
   if (el.getAttribute('tabindex') === '-1') return true;
   // `[inert]` sections stay laid out and measure visible; `.modal-backdrop`'s full-viewport button would win every direction.
   // A closed `<dialog>` keeps its content in the DOM, where `focus()` is a no-op.
-  return !!el.closest('[inert], .modal-backdrop, dialog:not([open])');
+  // `[data-tv-inert]`: `inert` for the remote alone, without restyling everything inside.
+  return !!el.closest('[inert], [data-tv-inert], .modal-backdrop, dialog:not([open])');
 }

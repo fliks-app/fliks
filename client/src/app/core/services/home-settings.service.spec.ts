@@ -1,5 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { HomeSettingsService, type HomeSectionPref } from './home-settings.service';
+import { signal } from '@angular/core';
+import { AuthService } from './auth.service';
+import { UsersApiService } from './api/users-api.service';
+import { ServerVersionService } from './server-version.service';
 import { TvService } from './tv.service';
 
 const lib = (id: number, name: string) => ({ id, name });
@@ -10,7 +14,10 @@ const keys = (sections: { key: string }[]) => sections.map((s) => s.key);
 
 /** Built through the injector: the zone catalogue reads the form factor, so the
  *  exclusion is stated once instead of at each call site. */
-const make = (isTv = false): HomeSettingsService => {
+type Layout = HomeSectionPref[] | null;
+const make = (isTv = false, homeLayout: Layout = null, update = vi.fn(async (_id: number, _body: { homeLayout: Layout }) => ({})), refreshUser = vi.fn()): HomeSettingsService => {
+  const user = signal<{ id: number; homeLayout: Layout }>({ id: 7, homeLayout });
+  const patchUser = (p: object) => user.update((u) => ({ ...u, ...p }));
   // Reset first: a second call has to yield a fresh instance, which is what the
   // persistence tests read localStorage through.
   TestBed.resetTestingModule();
@@ -20,6 +27,9 @@ const make = (isTv = false): HomeSettingsService => {
         provide: TvService,
         useValue: { isTv: () => isTv } as unknown as TvService,
       },
+      { provide: AuthService, useValue: { user, patchUser, refreshUser } },
+      { provide: ServerVersionService, useValue: { supports: () => true } },
+      { provide: UsersApiService, useValue: { update } },
     ],
   });
   return TestBed.inject(HomeSettingsService);
@@ -294,5 +304,79 @@ describe('HomeSettingsService persistence', () => {
     ]);
     expect(svc.resolve([]).filter((s) => !s.visible).map((s) => s.key)).toEqual(['libraries', 'queue']);
     expect(svc.settings().recentlyAddedMode).toBe('both');
+  });
+});
+
+describe('HomeSettingsService sync', () => {
+  const mine: HomeSectionPref[] = [{ key: 'likes', visible: true }];
+  const shared: HomeSectionPref[] = [{ key: 'playlists', visible: true }];
+  const settle = () => new Promise((r) => setTimeout(r));
+  beforeEach(() => localStorage.clear());
+
+  it('reads the zones of the account once it has some, else those of the device', () => {
+    make().setOrder(mine);
+    expect(make().settings().order).toEqual(mine);
+    const svc = make(false, shared);
+    expect(svc.synced()).toBe(true);
+    expect(svc.settings().order).toEqual(shared);
+  });
+
+  it('gives the zones of this device to the account, then saves there only', async () => {
+    const update = vi.fn(async () => ({}));
+    const svc = make(false, null, update);
+    svc.setOrder(mine);
+    expect(update).not.toHaveBeenCalled();
+    svc.setSynced(true);
+    svc.setOrder(shared);
+    expect(svc.settings().order).toEqual(shared);
+    await settle();
+    expect(update.mock.calls).toEqual([[7, { homeLayout: mine }], [7, { homeLayout: shared }]]);
+    expect(make().settings().order).toEqual(mine);
+  });
+
+  it('keeps what is on screen when the sync goes off', async () => {
+    const update = vi.fn(async () => ({}));
+    const svc = make(false, shared, update);
+    svc.setSynced(false);
+    expect(svc.synced()).toBe(false);
+    expect(svc.settings().order).toEqual(shared);
+    await settle();
+    expect(update.mock.calls).toEqual([[7, { homeLayout: null }]]);
+  });
+
+  it('learns from the account even while this device is not synced', async () => {
+    const refreshUser = vi.fn();
+    make(false, null, undefined, refreshUser).refresh();
+    await settle();
+    expect(refreshUser).toHaveBeenCalledOnce();
+  });
+
+  it('takes the zones the server kept, but not over a newer change', async () => {
+    const kept: HomeSectionPref[] = [...mine, { key: 'library-recent:3', visible: true }];
+    const svc = make(false, shared, vi.fn(async () => ({ homeLayout: kept })));
+    svc.setOrder(mine);
+    await settle();
+    expect(svc.settings().order).toEqual(kept);
+    svc.setOrder(mine);
+    svc.setSynced(false);
+    expect(svc.synced()).toBe(false);
+  });
+
+  it('resets the library and request zones the account holds too', async () => {
+    const update = vi.fn(async () => ({}));
+    const svc = make(false, [{ key: 'library-recent:3', visible: true }, { key: 'requests-recent', visible: false }], update);
+    svc.resetLayout();
+    const reset = svc.resolve([lib(3, 'Movies')], { requests: true });
+    expect(keys(reset)).toEqual(keys(make().resolve([lib(3, 'Movies')], { requests: true })));
+    expect(reset.find((s) => s.key === 'library-recent:3')?.visible).toBe(false);
+    expect(svc.settings().order).toContainEqual({ key: 'library-recent:3', visible: false });
+  });
+
+  it('puts the zones back when the server refuses them', async () => {
+    const svc = make(false, shared, vi.fn(async () => Promise.reject(new Error('offline'))));
+    svc.setOrder(mine);
+    expect(svc.settings().order).toEqual(mine);
+    await settle();
+    expect(svc.settings().order).toEqual(shared);
   });
 });

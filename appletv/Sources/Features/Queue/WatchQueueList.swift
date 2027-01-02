@@ -25,10 +25,10 @@ struct WatchQueueList: View {
                     // Dimmed rather than disabled at the ends: the focus stays on the pressed button.
                     Button { move(row, by: -1, among: shown) } label: { Image(systemName: "chevron.up") }
                         .opacity(index == 0 ? 0.3 : 1)
-                        .accessibilityLabel(tr("playlists.move_up"))
+                        .accessibilityLabel(tr("provider_list.move_up"))
                     Button { move(row, by: 1, among: shown) } label: { Image(systemName: "chevron.down") }
                         .opacity(index == shown.count - 1 ? 0.3 : 1)
-                        .accessibilityLabel(tr("playlists.move_down"))
+                        .accessibilityLabel(tr("provider_list.move_down"))
                     Button {
                         // The focused button leaves with its row: the remote goes on from the next one.
                         removing = index + 1 < shown.count ? shown[index + 1] : index > 0 ? shown[index - 1] : nil

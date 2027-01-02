@@ -1,10 +1,19 @@
 import { Component, afterNextRender, inject, signal, computed, effect, OnInit, OnDestroy, Injector, viewChild, ElementRef } from '@angular/core';
-import { RecentlyPlayedRowComponent } from '../music/recently-played-row.component';
+import { RecentlyPlayedRowComponent, type AlbumRow } from '../music/recently-played-row.component';
+import { HomeEditorComponent, ZONE_LABELS } from './home-editor/home-editor';
+import { MusicApiService } from '../../core/services/api/music-api.service';
+import { NgTemplateOutlet } from '@angular/common';
+import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { DropListSettleDirective } from '../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../../shared/directives/keyboard-reorder.directive';
+import { icons } from '../../shared/icons';
+import { FOCUSABLE_SELECTOR, wantsFocusRestore } from '../../core/services/focusable.constants';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
 import { leavingLabel } from '../../shared/utils/cleanup.util';
-import { keepRouteFresh } from '../../core/services/keep-route-fresh';
+import { keepRouteFresh, onParked } from '../../core/services/keep-route-fresh';
 import { LocaleDatePipe } from '../../core/pipes/locale-date.pipe';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MediaService, Media, CalendarEntry } from '../../core/services/api/media.service';
@@ -39,7 +48,7 @@ import { ScrollMemoryService } from '../../core/services/scroll-memory.service';
 import { DefaultFocusDirective } from '../../shared/directives/default-focus.directive';
 import { HeroPage, NavbarService } from '../../core/services/navbar.service';
 import { DisplaySettingsService } from '../../core/services/display-settings.service';
-import { HomeSettingsService, HomeSectionType, ResolvedHomeSection } from '../../core/services/home-settings.service';
+import { HomeSettingsService, HomeSectionKey, HomeSectionType, ResolvedHomeSection } from '../../core/services/home-settings.service';
 import { LibraryPrefsService } from '../../core/services/library-prefs.service';
 import { CardAction } from '../../core/services/card-actions.service';
 import { HeroCarouselComponent } from '../../shared/components/hero-carousel/hero-carousel';
@@ -74,6 +83,14 @@ import type { MediaType } from '../../core/enums/media-type.enum';
   selector: 'app-home',
   imports: [CardAcquisitionPipe, 
     RecentlyPlayedRowComponent,
+    HomeEditorComponent,
+    NgTemplateOutlet,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    DropListSettleDirective,
+    KeyboardReorderDirective,
+    LucideDynamicIcon,
     MediaLinkPipe,
     HeroCarouselComponent,
     RouterLink, TranslatePipe, DefaultFocusDirective,
@@ -98,7 +115,7 @@ import type { MediaType } from '../../core/enums/media-type.enum';
 })
 export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   /** Holds the page's hero picture, which keeps the phone bar clear while it is under it. */
-  private readonly heroHost: Element = inject(ElementRef).nativeElement;
+  private readonly heroHost: HTMLElement = inject(ElementRef).nativeElement;
   private readonly mediaService = inject(MediaService);
   private readonly streamingApi = inject(StreamingApiService);
   private readonly serverVersion = inject(ServerVersionService);
@@ -112,6 +129,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   protected readonly watchQueue = inject(WatchQueueService);
   private readonly librariesApi = inject(LibrariesApiService);
   private readonly storageScope = inject(StorageScopeService);
+  private readonly musicApi = inject(MusicApiService);
   private readonly playlistsApi = inject(PlaylistsApiService);
   private readonly likesApi = inject(LikesApiService);
   private readonly requestsService = inject(RequestsService);
@@ -137,12 +155,16 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   private readonly routeFresh = keepRouteFresh({
     refresh: () => {
       const freshSince = Date.now();
+      this.home.refresh();
       void this.loadAllSections({ known: true });
       queueMicrotask(() => void this.loadAllSections({ force: true, freshSince }));
     },
     // On resume the sections are already rendered, so a cache-first pass would
     // repaint nothing.
-    refreshOnResume: () => void this.loadAllSections({ force: true }),
+    refreshOnResume: () => {
+      this.home.refresh();
+      void this.loadAllSections({ force: true });
+    },
     scrollKey: HomeComponent.SCROLL_KEY,
   });
   private readonly declineModal = viewChild(RequestDeclineModalComponent);
@@ -201,6 +223,8 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   readonly playlists = signal<Playlist[]>([]);
   /** The viewer's liked content, for the "likes" zone. */
   readonly likes = signal<LikedItem[]>([]);
+  /** Albums the viewer played last, for the "recently played" zone. */
+  protected readonly albums = signal<AlbumRow[]>([]);
   /** Recently-added items per library, keyed by library id (opt-in zones). */
   readonly libraryRecent = signal<Map<number, Media[]>>(new Map());
   /** Latest requests (scoped to rights by the backend) for the optional
@@ -252,6 +276,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     'continue-watching': 'landscape',
     queue: 'landscape',
     likes: 'landscape',
+    'hero-carousel': 'landscape',
   };
   private static readonly LAYOUT_KEY = 'fliks.home.layout';
   /** Last rendered layout, replayed as the next cold-start skeleton so placeholders match the real zones. */
@@ -351,12 +376,17 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   });
   /** Re-fetches recently-added on ranking-mode or zone changes; skips the first run since ngOnInit already loads. */
   private firstHomeSettingsRun = true;
+  /** What the rows load depends on: a zone that only moves refetches nothing. */
+  private readonly loadedZones = computed(() =>
+    [this.home.settings().recentlyAddedMode, ...this.visibleSections().map((s) => s.key).sort()].join(),
+  );
   private readonly homeSettingsEffect = effect(() => {
-    void this.home.settings();
+    void this.loadedZones();
     if (this.firstHomeSettingsRun) {
       this.firstHomeSettingsRun = false;
       return;
     }
+    this.loadRecentlyPlayed();
     this.loadRecentRequests();
     void this.loadFilteredSections();
   });
@@ -435,12 +465,14 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
   }
 
   /** Cards actually rendered by each zone, for the layout snapshot. */
-  private sectionCount(s: ResolvedHomeSection): number {
+  protected sectionCount(s: ResolvedHomeSection): number {
     switch (s.type) {
       case 'watch-parties': return this.parties().length;
       case 'libraries': return this.displayLibraries().length;
       case 'continue-watching': return this.continueWatching().length;
       case 'queue': return this.watchQueue.rows().length;
+      case 'recently-played': return this.albums().length;
+      case 'received-recommendations': return this.received()?.items().length ?? 0;
       case 'recommendations': return this.recommendations().length;
       case 'likes': return this.likes().length;
       case 'recently-added': return this.recentMedia().length;
@@ -450,6 +482,49 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       case 'library-recent': return this.libraryRecent().get(s.libraryId ?? -1)?.length ?? 0;
       default: return 0; // received-recommendations is a card, not a rail
     }
+  }
+
+  /** Entrance delay of each zone: the empty ones take no turn. */
+  protected readonly stagger = computed(() => {
+    let turn = 0;
+    return new Map(this.visibleSections().map((s) => [s.key, `${Math.min(this.sectionCount(s) ? turn++ : turn, 7) * 80}ms`]));
+  });
+
+  /** Whether the zones are being arranged, in place. */
+  protected readonly editing = signal(false);
+  protected readonly editor = viewChild(HomeEditorComponent);
+  private readonly received = viewChild(ReceivedRecommendationsCardComponent);
+  protected readonly zoneLabels = ZONE_LABELS;
+  protected readonly icons = icons;
+
+  /** From the row of `zone`, or from under the last one. */
+  protected edit(zone?: HomeSectionKey): void {
+    this.switchEditing(true, zone, '[cdkDragHandle]');
+  }
+
+  protected closeEditor(zone?: HomeSectionKey): void {
+    this.switchEditing(false, zone, `.zone-body :is(${FOCUSABLE_SELECTOR}), [data-home-focus='hero'] :is(${FOCUSABLE_SELECTOR})`);
+  }
+
+  /** Zones with nothing to show come and go around `zone`, or the first one on screen: it keeps its place.
+   *  When it goes too, the next zone takes its place, else the one before. */
+  private switchEditing(on: boolean, zone: HomeSectionKey | undefined, target: string): void {
+    const zones = [...this.heroHost.querySelectorAll<HTMLElement>('[data-home-zone]:not(.hidden)')];
+    const tops = zones.map((z) => z.getBoundingClientRect().top);
+    const from = Math.max(0, zones.findIndex((z) => (zone ? z.dataset['homeZone'] === zone : z.getBoundingClientRect().bottom > 0)));
+    const near = [...zones.slice(from), ...zones.slice(0, from).reverse()];
+    this.editing.set(on);
+    afterNextRender(
+      () => {
+        const at = near.find((z) => z.offsetParent);
+        if (at) window.scrollBy({ top: at.getBoundingClientRect().top - tops[from], behavior: 'instant' });
+        if (!wantsFocusRestore()) return;
+        const el = zone ? at?.querySelector<HTMLElement>(target) : null;
+        if (el) el.focus({ preventScroll: true });
+        else this.heroHost.querySelector<HTMLElement>('app-home-editor button, [data-home-focus="customize"]')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private captureLayout(): void {
@@ -482,6 +557,10 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
       shape: r.shape ?? 'portrait',
       cards: Array.from({ length: Math.max(1, Math.min(r.cards ?? 7, 8)) }, (_, i) => i),
     }));
+  }
+
+  constructor() {
+    onParked(() => this.editing.set(false));
   }
 
   async ngOnInit() {
@@ -532,6 +611,7 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
         () => undefined,
       );
       void this.likesApi.mine(undefined, opts).then((likes) => this.likes.set(likes), () => undefined);
+      this.loadRecentlyPlayed(opts);
       this.loadRecentRequests(opts);
       this.loadParties();
       globalRows = this.loadGlobalRows(opts);
@@ -555,6 +635,11 @@ export class HomeComponent implements OnInit, OnDestroy, HeroPage {
     } catch { /* ignore */ }
     // The per-library rows read which libraries are visible, so they wait for the list.
     await Promise.all([globalRows, this.loadLibraryRows(opts)]);
+  }
+
+  private loadRecentlyPlayed(opts: CacheRead = {}): void {
+    if (!this.visibleSections().some((s) => s.type === 'recently-played')) return;
+    void this.musicApi.recentlyPlayed(opts).then((a) => this.albums.set(a as AlbumRow[]), () => undefined);
   }
 
   /** Uncached: sent before any await, so a refresh's two passes overlap and share one request. */

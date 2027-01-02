@@ -21,7 +21,7 @@ use fliks_domain::{
     acl::{Action, Permissions, Subject},
     media::kind::MediaKind,
 };
-use serde::{Serialize, Serializer, ser::SerializeMap};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
 use sqlx::{PgPool, types::Json};
 use std::{collections::HashMap, net::SocketAddr};
 
@@ -46,6 +46,14 @@ impl Serialize for Quotas {
         }
         m.end()
     }
+}
+
+/// A home zone and whether it shows. Keys belong to the clients: one may not know another's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HomeZone {
+    pub key: String,
+    pub visible: bool,
 }
 
 /// A `users` row without `passwordHash`; enums are read as text and JSON columns as typed lists.
@@ -73,6 +81,8 @@ pub struct UserRow {
     pub quota_period_days: i32,
     pub library_order: Json<Vec<i32>>,
     pub hidden_library_ids: Json<Vec<i32>>,
+    /// The home of every device; `None` leaves each device its own.
+    pub home_layout: Option<Json<Vec<HomeZone>>>,
     pub profile_visibility: String,
     pub share_tastes: bool,
     pub share_recommendations: bool,
@@ -184,6 +194,7 @@ async fn load_rows(
         u."quotaPeriodDays" AS quota_period_days,
         u."libraryOrder" AS "library_order: Json<Vec<i32>>",
         u."hiddenLibraryIds" AS "hidden_library_ids: Json<Vec<i32>>",
+        u."homeLayout" AS "home_layout: Json<Vec<HomeZone>>",
         u."profileVisibility"::text AS "profile_visibility!",
         u."shareTastes" AS share_tastes, u."shareRecommendations" AS share_recommendations,
         u."shareWatchHistory" AS share_watch_history, u."shareLikes" AS share_likes,
@@ -282,6 +293,7 @@ async fn load_rows(
                 quota_period_days: r.quota_period_days,
                 library_order: r.library_order,
                 hidden_library_ids: r.hidden_library_ids,
+                home_layout: r.home_layout,
                 profile_visibility: r.profile_visibility,
                 share_tastes: r.share_tastes,
                 share_recommendations: r.share_recommendations,

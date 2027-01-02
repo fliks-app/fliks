@@ -71,7 +71,6 @@
   "playback_settings.player_use_default": "Usa la traccia audio predefinita",
   "playback_settings.player_use_default_hint": "Ignora le preferenze di lingua e usa sempre la traccia audio predefinita del file.",
   "playback_settings.sub_mode_hint": "I sottotitoli corrispondenti alla lingua preferita verranno mostrati quando l'audio è in una lingua straniera.",
-  "home_settings.sections_hint": "Scegli le sezioni da mostrare e il loro ordine. Usa le frecce per riordinare.",
   "home_settings.visible": "Visibile",
   "home_settings.hidden": "Nascosta",
   "home_settings.libraries_title": "Librerie",

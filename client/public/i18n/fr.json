@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Affichage",
-      "home": "Accueil",
       "notifications": "Notifications",
       "appliance": "Ajouter un appareil Fliks",
       "security": "Connexion et sécurité",
@@ -2394,7 +2393,8 @@
     "label_colon": "{{label}} :",
     "back": "Retour",
     "undo": "Annuler",
-    "show_password": "Afficher le mot de passe"
+    "show_password": "Afficher le mot de passe",
+    "done": "Terminé"
   },
   "connectivity": {
     "offline": "Hors ligne",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Pistes :"
   },
   "home_settings": {
-    "title": "Accueil",
-    "sections_title": "Zones de l'accueil",
-    "sections_hint": "Choisissez les zones à afficher et leur ordre. Glissez pour réordonner, ou utilisez les flèches.",
+    "options": "Options",
     "section": {
       "queue": "File d'attente",
       "hero_carousel": "Carrousel à la une",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Récemment ajouté – {{library}}",
     "drag": "Déplacer",
-    "toggle_visible": "Afficher la zone",
     "recently_added_mode": "Contenu de « Récemment ajouté »",
     "recently_added_mode_hint": "Détermine ce qui alimente toutes les zones « Récemment ajouté » : les médias récemment ajoutés à la bibliothèque, ceux dont un fichier vient d'être ajouté, ou les deux.",
     "mode_media": "Médias récemment ajoutés",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Glissez pour réordonner les bibliothèques, et masquez celles que vous ne voulez pas voir sur l'accueil et dans le menu.",
     "hide_library": "Masquer la bibliothèque",
     "show_library": "Afficher la bibliothèque",
-    "hidden_libraries": "Masquées ({{count}})"
+    "hidden_libraries": "Masquées ({{count}})",
+    "add_zone": "Ajouter une zone",
+    "hide_zone": "Masquer la zone",
+    "sync": "Synchroniser les zones sur tous les appareils",
+    "sync_hint": "Vos autres appareils prendront les zones de celui-ci.",
+    "zone_empty": "Rien à afficher pour l'instant"
   },
   "update": {
     "title": "Mise à jour disponible",

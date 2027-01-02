@@ -11,7 +11,6 @@ struct SettingsView: View {
                 .padding(.top, 48)
                 .padding(.bottom, 24)
             List {
-                NavigationLink(tr("app_settings.nav.home")) { HomeLayoutView() }
                 NavigationLink(tr("app_settings.nav.display")) { DisplaySettingsView() }
                 NavigationLink(tr("app_settings.nav.playback")) { PlayerSettingsView() }
                 NavigationLink(tr("playback_settings.tab.subtitles")) { SubtitleSettingsView() }

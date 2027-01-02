@@ -73,7 +73,6 @@
   "playback_settings.player_use_default": "Utilizar a faixa de áudio predefinida",
   "playback_settings.player_use_default_hint": "Ignorar as preferências de idioma e utilizar sempre a faixa de áudio predefinida do ficheiro.",
   "playback_settings.sub_mode_hint": "As legendas correspondentes ao idioma preferido serão apresentadas quando o áudio estiver num idioma estrangeiro.",
-  "home_settings.sections_hint": "Escolha as secções a apresentar e a sua ordem. Utilize as setas para reordenar.",
   "home_settings.visible": "Visível",
   "home_settings.hidden": "Oculta",
   "home_settings.libraries_title": "Bibliotecas",

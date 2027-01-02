@@ -14,6 +14,10 @@
 @defer (when shares.request(); prefetch on idle) {
   <app-share-modal />
 }
+<!-- At the root: the rail opens it over any page. -->
+@defer (when homeSettings.optionsOpen(); prefetch on idle) {
+  <app-home-options />
+}
 <router-outlet />
 <!-- The player whose video a receiver shows, once its page is left. -->
 <div hidden inert><ng-container #offPage /></div>

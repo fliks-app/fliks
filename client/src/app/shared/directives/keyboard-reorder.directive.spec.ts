@@ -139,6 +139,28 @@ describe('KeyboardReorderDirective', () => {
     expect(desktop.held()).toBeNull();
   });
 
+  it('slides a row from where it was on screen when the page scrolls with it', async () => {
+    const { f, press, buttons } = setup(Rows);
+    let scrolled = 0;
+    const rows = Array.from(f.nativeElement.querySelectorAll('.cdk-drag') as NodeListOf<HTMLElement>);
+    rows.forEach((row, i) => {
+      Object.defineProperties(row, { offsetTop: { value: i * 100 }, offsetHeight: { value: 100 } });
+      row.getBoundingClientRect = () => new DOMRect(0, i * 100 - scrolled + (Number.parseFloat(row.style.transform.slice(11)) || 0), 9, 100);
+    });
+    Element.prototype.scrollIntoView = vi.fn(() => (scrolled = 100));
+    buttons()[0].focus();
+    await press('Enter');
+    await press('ArrowDown');
+    const animate = vi.mocked(Element.prototype.animate);
+    expect(rows[0].style.transform).toBe('translateY(100px)');
+    expect(animate.mock.contexts).not.toContain(rows[0]);
+    expect(animate.mock.contexts).toContain(rows[1]);
+    expect(animate.mock.calls[0][0]).toEqual([
+      { transform: 'translate(0px, 200px) translateY(-100px)' },
+      { transform: 'translate(0px, 0px) translateY(-100px)' },
+    ]);
+  });
+
   it('moves along a horizontal list, and removes the item over the trash', async () => {
     const { host, press, buttons } = setup(Bar);
     buttons()[2].focus();

@@ -1,0 +1,20 @@
+@if (hidden().length) {
+  <app-dropdown-menu placement="top-start" [heading]="'home_settings.add_zone' | translate">
+    <button trigger type="button" class="btn">
+      <svg [lucideIcon]="icons.Plus" class="h-5 w-5"></svg>
+      {{ 'home_settings.add_zone' | translate }}
+    </button>
+    @for (zone of hidden(); track zone.key) {
+      <button type="button" class="dropdown-item" (click)="show(zone)">{{ label(zone) }}</button>
+    }
+  </app-dropdown-menu>
+}
+<button type="button" class="btn btn-ghost" (click)="home.optionsOpen.set(true)">
+  <svg [lucideIcon]="icons.SlidersHorizontal" class="h-5 w-5"></svg>
+  {{ 'home_settings.options' | translate }}
+</button>
+<button type="button" class="btn btn-ghost" (click)="reset()">
+  <svg [lucideIcon]="icons.RotateCcw" class="h-5 w-5"></svg>
+  {{ 'home_settings.reset' | translate }}
+</button>
+<button type="button" class="btn btn-primary" (click)="close()">{{ 'common.done' | translate }}</button>

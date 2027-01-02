@@ -34,6 +34,7 @@ export interface UserRow extends QuotaLimits {
   permissions?: string[];
   enabled: boolean;
   requirePasswordChange: boolean;
+  homeLayout?: UpdateUserBody['homeLayout'];
   createdAt: string;
   lastLogin: string | null;
   libraryIds: number[];
@@ -80,6 +81,8 @@ export interface UpdateUserBody extends QuotaLimits {
   libraryOrder?: number[];
   /** Self-editable: library ids hidden from the home page and sidebar. */
   hiddenLibraryIds?: number[];
+  /** Self-editable: home zones of every device; null turns the sync off. */
+  homeLayout?: { key: string; visible: boolean }[] | null;
   /** Self-editable: social profile discoverability. */
   profileVisibility?: ProfileVisibility;
   /** Self-editable: expose derived top-genres on the public profile. */

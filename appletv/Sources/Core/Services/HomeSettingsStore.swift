@@ -8,7 +8,7 @@ enum RecentlyAddedMode: String, Codable {
 
 /// One entry in the saved zone order: a stable key + visibility.
 /// `library-recent:<id>` keys are opt-in per-library "recently added" rows.
-struct HomeSectionPref: Codable, Equatable {
+struct HomeSectionPref: Codable, Hashable {
     var key: String
     var visible: Bool
 }
@@ -21,7 +21,6 @@ struct HomeSettings: Codable {
 enum HomeSectionType: String {
     case heroCarousel = "hero-carousel"
     case watchParties = "watch-parties"
-    case receivedRecommendations = "received-recommendations"
     case libraries
     case continueWatching = "continue-watching"
     case queue
@@ -41,19 +40,41 @@ struct ResolvedHomeSection: Identifiable {
     var libraryId: Int?
     var libraryName: String?
     var id: String { key }
+    var pref: HomeSectionPref { HomeSectionPref(key: key, visible: visible) }
+
+    var title: String {
+        switch type {
+        case .heroCarousel: tr("home_settings.section.hero_carousel")
+        case .watchParties: tr("party.rail_title")
+        case .libraries: tr("home.libraries")
+        case .continueWatching: tr("home.continue_watching")
+        case .queue: tr("queue.title")
+        case .recommendations: tr("home.recommendations")
+        case .likes: tr("home.likes")
+        case .recentlyAdded: tr("home.recent_media")
+        case .playlists: tr("home.playlists")
+        case .comingSoon: tr("home.coming_soon")
+        case .requestsRecent: tr("home.requests_recent")
+        case .libraryRecent: tr("home.recent_media_in", libraryName ?? "")
+        }
+    }
 }
 
-/// Per-account home personalization (zone visibility + order and the
-/// "recently added" ranking mode), persisted to UserDefaults under the account's
-/// scope, the tvOS counterpart of the Angular `HomeSettingsService`. No backend
-/// involvement, same as the web client.
+/// The account's synced layout, null while sync is off. Swapped out by the tests.
+struct HomeAccount {
+    var layout: () -> [HomeSectionPref]?
+    var save: @MainActor ([HomeSectionPref]?) -> Void
+}
+
+/// Per-account home layout and "recently added" ranking, kept in UserDefaults; with sync on, the
+/// account's order and visibility take over this device's.
 @Observable final class HomeSettingsStore {
     static let shared = HomeSettingsStore()
 
     private static let storageKey = "home.settings"
     private static let libraryRecentPrefix = "library-recent:"
     private static let builtinOrder = [
-        "hero-carousel", "watch-parties", "received-recommendations", "libraries", "continue-watching", "queue",
+        "hero-carousel", "watch-parties", "libraries", "continue-watching", "queue",
         "recommendations", "likes", "recently-added", "playlists", "coming-soon",
     ]
     private static let defaultSettings = HomeSettings(
@@ -67,6 +88,14 @@ struct ResolvedHomeSection: Identifiable {
     }
 
     @ObservationIgnored private var loading = false
+    @ObservationIgnored var account = HomeAccount(
+        layout: { AuthService.shared.currentUser?.homeLayout },
+        save: { AuthService.shared.setHomeLayout($0) })
+
+    var synced: Bool { account.layout() != nil }
+    /// The account's layout while synced, else this device's own.
+    var order: [HomeSectionPref] { account.layout() ?? settings.order }
+    static var defaultOrder: [HomeSectionPref] { defaultSettings.order }
 
     private init() { load() }
 
@@ -83,17 +112,40 @@ struct ResolvedHomeSection: Identifiable {
         settings = data.flatMap { try? JSONDecoder().decode(HomeSettings.self, from: $0) } ?? Self.defaultSettings
     }
 
+    @MainActor
     func setOrder(_ order: [HomeSectionPref]) {
-        settings.order = order
+        if synced { account.save(order) } else { settings.order = order }
+    }
+
+    @MainActor
+    func setSync(_ on: Bool) {
+        guard on != synced else { return }
+        if !on { settings.order = order }
+        account.save(on ? settings.order : nil)
+    }
+
+    /// `key` past its next shown neighbour; the carousel neither moves nor is passed.
+    static func moving(_ order: [HomeSectionPref], _ key: String, by delta: Int) -> [HomeSectionPref] {
+        let pinned = HomeSectionType.heroCarousel.rawValue
+        guard key != pinned, let from = order.firstIndex(where: { $0.key == key }) else { return order }
+        let side = delta < 0 ? Array((0..<from).reversed()) : Array((from + 1)..<order.count)
+        guard let to = side.first(where: { order[$0].visible }), order[to].key != pinned else { return order }
+        var next = order
+        next.insert(next.remove(at: from), at: to)
+        return next
+    }
+
+    /// A zone shown again goes last; the carousel keeps its place at the top.
+    static func showing(_ order: [HomeSectionPref], _ key: String) -> [HomeSectionPref] {
+        var next = order
+        guard let from = next.firstIndex(where: { $0.key == key }) else { return order }
+        next[from].visible = true
+        if key != HomeSectionType.heroCarousel.rawValue { next.append(next.remove(at: from)) }
+        return next
     }
 
     func setMode(_ mode: RecentlyAddedMode) {
         settings.recentlyAddedMode = mode
-    }
-
-    /// Reset zone order + visibility to defaults; leaves the ranking mode untouched.
-    func resetLayout() {
-        settings.order = Self.defaultSettings.order
     }
 
     /// Reconcile the saved order with what's actually available now: keep
@@ -102,7 +154,7 @@ struct ResolvedHomeSection: Identifiable {
     /// zone per library (default hidden — opt-in), and drop entries for
     /// libraries that no longer exist.
     func resolve(libraries: [Library], requestsAllowed: Bool, partiesSupported: Bool,
-                 queueSupported: Bool) -> [ResolvedHomeSection] {
+                 queueSupported: Bool, order: [HomeSectionPref]? = nil) -> [ResolvedHomeSection] {
         let builtins = Self.builtinOrder.filter {
             (partiesSupported || $0 != "watch-parties") && (queueSupported || $0 != "queue")
         }
@@ -113,24 +165,19 @@ struct ResolvedHomeSection: Identifiable {
 
         var seen = Set<String>()
         var merged: [HomeSectionPref] = []
-        for pref in settings.order where available.contains(pref.key) && !seen.contains(pref.key) {
+        for pref in order ?? self.order where available.contains(pref.key) && !seen.contains(pref.key) {
             merged.append(pref)
             seen.insert(pref.key)
         }
-        // Saved layouts predating these zones get them on top, not appended at the bottom; parties sit above all.
-        if !seen.contains("received-recommendations") {
-            merged.insert(HomeSectionPref(key: "received-recommendations", visible: true), at: 0)
-            seen.insert("received-recommendations")
-        }
+        // Saved layouts predating the parties get them on top, not appended at the bottom.
         if partiesSupported, !seen.contains("watch-parties") {
             merged.insert(HomeSectionPref(key: "watch-parties", visible: true), at: 0)
             seen.insert("watch-parties")
         }
         // The carousel is pinned first, saved layout or not.
-        if !seen.contains("hero-carousel") {
-            merged.insert(HomeSectionPref(key: "hero-carousel", visible: true), at: 0)
-            seen.insert("hero-carousel")
-        }
+        let carousel = merged.firstIndex { $0.key == "hero-carousel" }.map { merged.remove(at: $0) }
+        merged.insert(carousel ?? HomeSectionPref(key: "hero-carousel", visible: true), at: 0)
+        seen.insert("hero-carousel")
         // A saved layout predating the queue gets it where the default has it.
         if queueSupported, !seen.contains("queue"), let at = merged.firstIndex(where: { $0.key == "continue-watching" }) {
             merged.insert(HomeSectionPref(key: "queue", visible: false), at: at + 1)

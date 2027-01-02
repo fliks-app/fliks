@@ -886,6 +886,61 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   .cover-out { animation-duration: 1ms; }
 }
 
+/* Arranging the home: each row slides right to let its controls in from the left. */
+.zone-body,
+.hc-body,
+.hc-dots { transition: transform 260ms cubic-bezier(0.2, 0, 0, 1); }
+[data-home-zone] { --zone-tools: 6.25rem; }
+.zone-editing > .zone-body,
+.zone-editing .hc-body,
+.zone-editing .hc-dots { transform: translateX(var(--zone-tools)); }
+.zone-editing .hc-frame { overflow-x: clip; }
+/* Keeps a TV pointer off the cards. */
+.zone-editing > .zone-body::after { content: ''; position: absolute; inset: 0; z-index: 20; }
+.zone-tools {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(calc(-1 * var(--zone-tools)));
+  transition: transform 260ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms ease-out, visibility 0s 260ms;
+}
+.zone-editing > .zone-tools { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .zone-body, .hc-body, .hc-dots, .zone-tools { transition: none; }
+}
+/* The CDK resets the padding of what it drags. */
+.home-zone.cdk-drag-preview { padding-block: 0.75rem; }
+/* Where a dragged row would land: an empty box of its size. */
+.home-zone.cdk-drag-placeholder { border-radius: var(--radius-box); background-color: var(--color-base-300); outline: 2px dashed color-mix(in oklab, var(--color-base-content) 25%, transparent); outline-offset: -2px; }
+.home-zone.cdk-drag-placeholder > * { visibility: hidden; }
+/* Within reach whatever the scroll; a remote goes down to it. */
+.zones-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+body:not(.tv) .zones-bar {
+  position: sticky;
+  bottom: calc(var(--chrome-bottom-total, 0px) + 0.75rem);
+  z-index: 3;
+  padding: 0.5rem;
+  border-radius: var(--radius-box);
+  background-color: var(--color-base-200);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+/* A zone's grip, filled under the focus as on Android TV. */
+.zone-grip:focus-visible,
+html.tv-host .zone-grip:focus,
+.reorder-held-y .zone-grip {
+  background-color: var(--color-base-content);
+  color: var(--color-base-100);
+}
+.reorder-held-y .zone-grip[cdkDragHandle]::before { -webkit-mask-size: 1.5rem; mask-size: 1.5rem; }
+
 /* KeyboardReorderDirective: the held item shows it can move either way, inside its own box so a scrolling row cannot clip it. */
 .reorder-held::before,
 .reorder-held::after {
@@ -912,7 +967,10 @@ html.tv-host .toggle-primary[aria-checked='true'] {
   border-radius: var(--radius-box);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
-[appKeyboardReorder]:has(> .reorder-held-y) > [cdkDrag]:not(.reorder-held-y) { opacity: 0.5; transition: opacity 180ms ease-out; }
+.reorder-holding > [cdkDrag]:not(.reorder-held-y) { opacity: 0.5; transition: opacity 180ms ease-out; }
+/* A TV blends a veil far cheaper than whole rows of posters. */
+html.tv-host .reorder-holding > .home-zone:not(.reorder-held-y) { opacity: 1; }
+html.tv-host .reorder-holding > .home-zone:not(.reorder-held-y) > .zone-body::after { background-color: var(--color-base-100); opacity: 0.5; }
 .reorder-held-y [cdkDragHandle] { position: relative; opacity: 1; }
 .reorder-held-y [cdkDragHandle] > svg { visibility: hidden; }
 .reorder-held-y [cdkDragHandle]::before {

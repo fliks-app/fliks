@@ -1,11 +1,11 @@
 use super::{
     db::{self, PublicUser, not_found},
-    dto::{CreateUser, UpdateUser},
+    dto::{CreateUser, MAX_HOME_ZONES, UpdateUser},
 };
 use crate::{
     http::{
         AppError,
-        auth::{Authed, UserRow, load_users},
+        auth::{Authed, HomeZone, UserRow, load_users},
         validate::{PathParams, ValidJson, int_param},
     },
     images::{keys::Ring, paths::Target, upload},
@@ -423,6 +423,32 @@ fn merge_fields(t: &mut UserRow, dto: &UpdateUser) {
     if let Some(v) = dto.hidden_library_ids.clone() {
         t.hidden_library_ids = Jsonb(v);
     }
+    if let Some(v) = dto.home_layout.clone() {
+        let stored = t.home_layout.take().map(|l| l.0).unwrap_or_default();
+        t.home_layout = v.map(|sent| Jsonb(merge_home(stored, sent)));
+    }
+}
+
+/// The layout a device sent, plus the stored zones it does not know, each kept after the zone it followed.
+fn merge_home(stored: Vec<HomeZone>, sent: Vec<HomeZone>) -> Vec<HomeZone> {
+    let mut out: Vec<HomeZone> = vec![];
+    for z in sent {
+        if !out.iter().any(|o| o.key == z.key) {
+            out.push(z);
+        }
+    }
+    let mut at = 0;
+    for z in stored {
+        match out.iter().position(|o| o.key == z.key) {
+            Some(i) => at = i + 1,
+            None if out.len() < MAX_HOME_ZONES => {
+                out.insert(at, z);
+                at += 1;
+            }
+            None => {}
+        }
+    }
+    out
 }
 
 async fn save_user(
@@ -441,7 +467,7 @@ async fn save_user(
         "edlEnabled" = $20, "edlAutoSkipCommercials" = $21, "spoilerHideStills" = $22,
         "spoilerHideOverviews" = $23, "spoilerHideTitles" = $24,
         "sessionSync" = $25, "sessionKinds" = $26, "whatsNewEnabled" = $27,
-        "whatsNewSeen" = $28, "pushMuted" = $29,
+        "whatsNewSeen" = $28, "pushMuted" = $29, "homeLayout" = $30,
         "updatedAt" = now() WHERE "id" = $1"#,
         id,
         &t.username,
@@ -471,7 +497,8 @@ async fn save_user(
         t.session_kinds.as_deref(),
         t.whats_new_enabled,
         t.whats_new_seen.as_deref(),
-        &t.push_muted
+        &t.push_muted,
+        t.home_layout.as_ref() as _
     )
         .execute(&mut *tx)
         .await?;

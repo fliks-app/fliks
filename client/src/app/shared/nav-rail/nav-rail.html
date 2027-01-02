@@ -74,10 +74,10 @@
                 }
                 <li role="separator" class="rail-sep"></li>
                 <li>
-                  <a routerLink="/settings/home" (click)="plusOpen.set(false)">
+                  <button type="button" (click)="plusOpen.set(false); home.optionsOpen.set(true)">
                     <svg [lucideIcon]="icons.ArrowUpDown" class="h-5 w-5 flex-none"></svg>
                     <span class="truncate">{{ 'nav.edit_library_order' | translate }}</span>
-                  </a>
+                  </button>
                 </li>
               </ul>
             </app-popover-menu>

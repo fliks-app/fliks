@@ -1,0 +1,102 @@
+<dialog appModal boxClass="max-w-2xl" [shown]="home.optionsOpen()" (close)="home.optionsOpen.set(false)">
+  <app-modal-header [title]="'home_settings.options' | translate" />
+
+  <div class="flex flex-col gap-5 pt-4 text-sm">
+    <app-select-field
+      [value]="home.settings().recentlyAddedMode"
+      (valueChange)="setMode($event)"
+      [label]="'home_settings.recently_added_mode' | translate"
+      [hint]="'home_settings.recently_added_mode_hint' | translate"
+    >
+      <option value="media">{{ 'home_settings.mode_media' | translate }}</option>
+      <option value="file">{{ 'home_settings.mode_file' | translate }}</option>
+      <option value="both">{{ 'home_settings.mode_both' | translate }}</option>
+    </app-select-field>
+
+    <app-toggle-field
+      [value]="onlyMyRequests()"
+      (valueChange)="setOnlyMyRequests($event)"
+      [label]="'home_settings.only_my_requests' | translate"
+      [hint]="'home_settings.only_my_requests_hint' | translate"
+    />
+
+    <div class="divider my-0"></div>
+
+    <h2 class="text-base font-semibold">{{ 'app_settings.all_devices' | translate }}</h2>
+
+    @if (canSync()) {
+      <app-toggle-field
+        [value]="home.synced()"
+        (valueChange)="home.setSynced($event)"
+        [label]="'home_settings.sync' | translate"
+        [hint]="'home_settings.sync_hint' | translate"
+      />
+    }
+
+    <div>
+      <h3 class="font-medium">{{ 'home_settings.libraries_title' | translate }}</h3>
+      <p class="text-sm text-base-content/60">{{ 'home_settings.libraries_hint' | translate }}</p>
+    </div>
+
+    @if (libraryRows().length) {
+      <div class="rounded-lg border border-base-200">
+        <div cdkDropList appKeyboardReorder (cdkDropListDropped)="dropLibrary($event)" (moved)="dropLibrary($event)" class="divide-y divide-base-200">
+          @for (lib of visibleLibraries(); track lib.id) {
+            <div cdkDrag [cdkDragDisabled]="tv.isTv()" class="flex items-center gap-3 rounded-lg bg-base-100 px-3 py-2">
+              <div *cdkDragPlaceholder class="h-14 w-full bg-base-300"></div>
+              <button
+                type="button"
+                cdkDragHandle
+                class="btn btn-ghost btn-xs btn-square cursor-grab text-base-content/60"
+                [attr.aria-label]="'home_settings.drag' | translate"
+              >
+                <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+              </button>
+              <span class="h-8 w-1 flex-none rounded-full" [style.background-color]="libraryColor(lib)"></span>
+              <app-lucide-icon [name]="libraryIcon(lib)" class="h-5 w-5 flex-none" [style.color]="libraryColor(lib)" />
+              <span class="flex flex-1 min-w-0 flex-col">
+                <span class="font-medium truncate">{{ lib.name }}</span>
+                <span class="text-sm text-base-content/60 truncate">
+                  @for (kind of lib.mediaTypes; track kind; let lastKind = $last) {
+                    {{ kindRegistry[kind].libraryLabelKey | translate }}@if (!lastKind) { · }
+                  }
+                </span>
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                (click)="setLibraryHidden(lib.id, true)"
+                [attr.aria-label]="'home_settings.hide_library' | translate"
+              >
+                <svg [lucideIcon]="icons.EyeOff" class="h-4 w-4 text-base-content/60"></svg>
+              </button>
+            </div>
+          }
+        </div>
+        @if (hiddenLibraries().length) {
+          <div class="border-t border-base-200 bg-base-200/60 px-3 py-1.5 text-sm text-base-content/60">
+            {{ 'home_settings.hidden_libraries' | translate: { count: hiddenLibraries().length } }}
+          </div>
+          @for (lib of hiddenLibraries(); track lib.id) {
+            <div class="flex items-center gap-3 border-t border-base-200 px-3 py-2 opacity-60">
+              <app-lucide-icon [name]="libraryIcon(lib)" class="h-5 w-5 flex-none" />
+              <span class="flex-1 min-w-0 font-medium truncate">{{ lib.name }}</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                (click)="setLibraryHidden(lib.id, false)"
+                [attr.aria-label]="'home_settings.show_library' | translate"
+              >
+                <svg [lucideIcon]="icons.Eye" class="h-4 w-4"></svg>
+              </button>
+            </div>
+          }
+        }
+      </div>
+    } @else {
+      <p class="text-center py-8 text-base-content/60">
+        {{ 'settings.libraries.empty' | translate }}
+      </p>
+    }
+  </div>
+</dialog>

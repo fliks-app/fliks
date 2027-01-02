@@ -610,3 +610,50 @@ async fn an_existing_collision_does_not_block_other_edits(pool: PgPool) {
     let (s, _) = put(&c, &tm, a, json!({"username": "Dee", "enabled": false})).await;
     assert_eq!(s, 200);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_synced_home_keeps_the_zones_a_device_does_not_know(pool: PgPool) {
+    let c = ctx(pool).await;
+    let (a, ta) = c.user("ann", "[]", false).await;
+    let (b, _) = c.user("bea", "[]", false).await;
+    let zone = |key: &str, visible: bool| json!({"key": key, "visible": visible});
+    let layout = |v: Value| json!({ "homeLayout": v });
+
+    let (s, u) = c.call("GET", &format!("/api/users/{a}"), &ta, None).await;
+    assert_eq!((s, u.get("homeLayout")), (200, Some(&Value::Null)));
+
+    let box_home = json!([
+        zone("queue", true),
+        zone("tv-apps", false),
+        zone("likes", true)
+    ]);
+    let (s, u) = put(&c, &ta, a, layout(box_home.clone())).await;
+    assert_eq!((s, &u["homeLayout"]), (200, &box_home));
+
+    // The web does not know `tv-apps`: it stays after the zone it followed.
+    let web = json!([
+        zone("likes", false),
+        zone("queue", true),
+        zone("playlists", true)
+    ]);
+    let (_, u) = put(&c, &ta, a, layout(web)).await;
+    let merged = json!([
+        zone("likes", false),
+        zone("queue", true),
+        zone("tv-apps", false),
+        zone("playlists", true)
+    ]);
+    assert_eq!(u["homeLayout"], merged);
+    let (_, me) = c.call("GET", &format!("/api/users/{a}"), &ta, None).await;
+    assert_eq!(me["homeLayout"], merged);
+
+    let (_, u) = put(&c, &ta, a, json!({"hideSpoilers": true})).await;
+    assert_eq!(u["homeLayout"], merged, "another field leaves it alone");
+    let (s, _) = put(&c, &ta, a, layout(json!([zone("", true)]))).await;
+    assert_eq!(s, 400);
+    let (s, _) = put(&c, &ta, b, layout(json!([]))).await;
+    assert_eq!(s, 403);
+
+    let (s, u) = put(&c, &ta, a, layout(Value::Null)).await;
+    assert_eq!((s, &u["homeLayout"]), (200, &Value::Null));
+}

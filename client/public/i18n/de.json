@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Anzeige",
-      "home": "Startseite",
       "notifications": "Benachrichtigungen",
       "appliance": "Fliks Gerät hinzufügen",
       "security": "Anmeldung und Sicherheit",
@@ -2394,7 +2393,8 @@
     "label_colon": "{{label}}:",
     "back": "Zurück",
     "undo": "Rückgängig",
-    "show_password": "Passwort anzeigen"
+    "show_password": "Passwort anzeigen",
+    "done": "Fertig"
   },
   "connectivity": {
     "offline": "Offline",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Titel:"
   },
   "home_settings": {
-    "title": "Startseite",
-    "sections_title": "Bereiche der Startseite",
-    "sections_hint": "Wählen Sie die anzuzeigenden Bereiche und ihre Reihenfolge. Ziehen Sie zum Neuanordnen oder verwenden Sie die Pfeile.",
+    "options": "Optionen",
     "section": {
       "queue": "Warteschlange",
       "hero_carousel": "Empfehlungs-Karussell",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Kürzlich hinzugefügt – {{library}}",
     "drag": "Verschieben",
-    "toggle_visible": "Bereich anzeigen",
     "recently_added_mode": "Inhalt von „Kürzlich hinzugefügt“",
     "recently_added_mode_hint": "Bestimmt, was alle „Kürzlich hinzugefügt“-Bereiche füttert: die kürzlich zur Bibliothek hinzugefügten Medien, jene, denen gerade eine Datei hinzugefügt wurde, oder beides.",
     "mode_media": "Kürzlich hinzugefügte Medien",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Ziehen Sie zum Neuanordnen der Bibliotheken und blenden Sie jene aus, die Sie nicht auf der Startseite und im Menü sehen möchten.",
     "hide_library": "Bibliothek ausblenden",
     "show_library": "Bibliothek anzeigen",
-    "hidden_libraries": "Ausgeblendet ({{count}})"
+    "hidden_libraries": "Ausgeblendet ({{count}})",
+    "add_zone": "Bereich hinzufügen",
+    "hide_zone": "Bereich ausblenden",
+    "sync": "Bereiche auf allen Geräten synchronisieren",
+    "sync_hint": "Ihre anderen Geräte übernehmen die Bereiche dieses Geräts.",
+    "zone_empty": "Noch nichts anzuzeigen"
   },
   "update": {
     "title": "Update verfügbar",

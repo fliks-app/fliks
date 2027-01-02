@@ -48,7 +48,6 @@ export class AppSettingsShellComponent {
       id: 'device',
       label: 'app_settings.section_device',
       items: [
-        item('home', icons.House),
         item('display', icons.Monitor),
         item('playback', icons.Play),
         item('tv', icons.MonitorSmartphone),

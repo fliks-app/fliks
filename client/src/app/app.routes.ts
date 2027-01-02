@@ -487,10 +487,7 @@ export const routes: Routes = besideShare([
         path: 'problems',
         loadComponent: () => import('./features/problems/problems').then((m) => m.ProblemsComponent),
       },
-      {
-        path: 'home',
-        loadComponent: () => import('./features/app-settings/home-settings/home-settings').then((m) => m.HomeSettingsPageComponent),
-      },
+      { path: 'home', redirectTo: '/' },
       {
         path: 'display',
         loadComponent: () => import('./features/app-settings/display-settings/display-settings').then((m) => m.DisplaySettingsPageComponent),
@@ -529,7 +526,6 @@ export const routes: Routes = besideShare([
     connections: 'services',
   }),
   ...movedRoutes('app-settings', '/settings', {
-    home: 'home',
     display: 'display',
     player: 'playback',
     subtitles: 'playback?tab=subtitles',

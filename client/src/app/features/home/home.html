@@ -4,7 +4,12 @@
 } @else {
 <!-- Present from the first frame while the zone is on, so nothing under it moves when the picks arrive. -->
 @if (showHero()) {
-  <app-hero-carousel data-home-focus="hero" [items]="featured()" />
+  <div class="relative" [class.zone-editing]="editing()" data-home-zone="hero-carousel" [attr.data-tv-edge]="editing() ? 'right' : null" (tvedge)="closeEditor('hero-carousel')">
+    <app-hero-carousel data-home-focus="hero" [items]="featured()" [attr.inert]="editing() ? '' : null" />
+    <div appTvRow class="zone-tools" [attr.inert]="editing() ? null : ''">
+      <ng-container [ngTemplateOutlet]="hideZone" [ngTemplateOutletContext]="{ key: 'hero-carousel', label: 'home_settings.section.hero_carousel' | translate }" />
+    </div>
+  </div>
 }
 @if (auth.canAccessSettings()) {
   <app-setup-checklist [padding]="true" />
@@ -54,7 +59,9 @@
     </div>
   }
 
-<div class="flex flex-col gap-8" [class.stagger-children]="coldStart()">
+<div class="flex flex-col gap-8 -mx-4 px-4" [class.stagger-children]="coldStart()" [class.overflow-x-clip]="editing()"
+     cdkDropList cdkDropListLockAxis="y" [cdkDropListDisabled]="!editing()" appKeyboardReorder
+     (cdkDropListDropped)="editor()?.move($event)" (moved)="editor()?.move($event)">
 
   @if (!loadingFirstPass() && noLibraries()) {
     <app-empty-state icon="library" [title]="'home.empty.title' | translate"
@@ -66,289 +73,287 @@
   } @else if (!loadingFirstPass()) {
 
   @for (section of visibleSections(); track section.key) {
-    @switch (section.type) {
+    @let empty = !sectionCount(section);
+    @if (section.type !== 'hero-carousel') {
+    <div cdkDrag class="home-zone relative -my-3 py-3" [cdkDragDisabled]="!editing() || isTv()" [class.zone-editing]="editing()" [class.hidden]="empty && !editing()" [attr.data-home-zone]="section.key" [style.--stagger]="coldStart() ? stagger().get(section.key) : null"
+         [attr.data-tv-edge]="editing() ? 'right' : 'left'" (tvedge)="editing() ? closeEditor(section.key) : edit(section.key)">
+    @let label = zoneLabels[section.type] | translate: { library: section.libraryName };
+    <div appTvRow class="zone-tools" [attr.inert]="editing() ? null : ''">
+      <ng-container [ngTemplateOutlet]="hideZone" [ngTemplateOutletContext]="{ key: section.key, label }" />
+      <button type="button" cdkDragHandle [attr.autofocus]="editing() ? '' : null" class="zone-grip btn btn-circle h-12 w-12 shrink-0 cursor-grab" [attr.aria-label]="('home_settings.drag' | translate) + ' – ' + label">
+        <svg [lucideIcon]="icons.ChevronsUpDown" class="h-6 w-6"></svg>
+      </button>
+    </div>
+    @if (empty && editing()) {
+      <div class="zone-body flex min-h-16 flex-col justify-center pr-(--zone-tools)">
+        <h2 class="text-lg font-bold">{{ label }}</h2>
+        <p class="text-sm text-base-content/60">{{ 'home_settings.zone_empty' | translate }}</p>
+      </div>
+    }
+    <div class="zone-body" [attr.inert]="editing() && !isTv() ? '' : null" [attr.data-tv-inert]="editing() ? '' : null">
+    @switch (empty && section.type !== 'received-recommendations' ? null : section.type) {
 
-      <!-- Watch parties -->
-      @case ('watch-parties') {
-        @if (parties().length) {
-          <app-horizontal-scroller [title]="'party.rail_title' | translate">
-            @if (partyApi.canCreate()) {
-              <button scrollerActions type="button" class="btn btn-ghost btn-xs" (click)="newParty()">{{ 'party.new_party' | translate }}</button>
-            }
-            @for (p of parties(); track p.id) {
-              <app-media-card
-                [aspect]="'landscape'"
-                [attr.data-home-focus]="'party:' + p.id"
-                [imageUrl]="partyImage(p)"
-                [posters]="coverPosters(p.cover)"
-                [title]="p.name"
-                [subtitle]="partySubtitle(p)"
-                [topLeftBadge]="p.status === 'live' ? ('party.live' | translate) : undefined"
-                [link]="['/parties', '' + p.id]"
-                [linkState]="{ party: p }"
-                [posterName]="'party-poster-' + p.id"
-              />
-            }
-          </app-horizontal-scroller>
-        }
-      }
-
-      <!-- Member recommendations -->
       @case ('received-recommendations') {
         <app-received-recommendations-card />
       }
 
+      <!-- Watch parties -->
+      @case ('watch-parties') {
+        <app-horizontal-scroller [title]="'party.rail_title' | translate">
+          @if (partyApi.canCreate()) {
+            <button scrollerActions type="button" class="btn btn-ghost btn-xs" (click)="newParty()">{{ 'party.new_party' | translate }}</button>
+          }
+          @for (p of parties(); track p.id) {
+            <app-media-card
+              [aspect]="'landscape'"
+              [attr.data-home-focus]="'party:' + p.id"
+              [imageUrl]="partyImage(p)"
+              [posters]="coverPosters(p.cover)"
+              [title]="p.name"
+              [subtitle]="partySubtitle(p)"
+              [topLeftBadge]="p.status === 'live' ? ('party.live' | translate) : undefined"
+              [link]="['/parties', '' + p.id]"
+              [linkState]="{ party: p }"
+              [posterName]="'party-poster-' + p.id"
+            />
+          }
+        </app-horizontal-scroller>
+      }
+
       <!-- Libraries -->
       @case ('libraries') {
-        @if (displayLibraries().length) {
-          <app-horizontal-scroller [title]="'home.libraries' | translate">
-            @for (lib of displayLibraries(); track lib.id) {
-              <a [routerLink]="libraryUrl(lib)"
-                 (click)="armSlide()"
-                 [attr.data-home-focus]="'library:' + lib.id"
-                 class="library-card shrink-0 w-36 h-20 sm:w-48 sm:h-28 rounded-xl flex items-center gap-3 px-4 sm:px-5 hover:shadow-lg transition-shadow"
-                 [style.--lib-color]="libraryColor(lib)"
-              >
-                <app-lucide-icon [name]="lib.icon || 'library'" class="h-6 w-6 sm:h-8 sm:w-8 shrink-0" [style.color]="libraryColor(lib)" />
-                <span class="text-sm sm:text-base font-semibold">{{ lib.name }}</span>
-              </a>
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.libraries' | translate">
+          @for (lib of displayLibraries(); track lib.id) {
+            <a [routerLink]="libraryUrl(lib)"
+               (click)="armSlide()"
+               [attr.data-home-focus]="'library:' + lib.id"
+               class="library-card shrink-0 w-36 h-20 sm:w-48 sm:h-28 rounded-xl flex items-center gap-3 px-4 sm:px-5 hover:shadow-lg transition-shadow"
+               [style.--lib-color]="libraryColor(lib)"
+            >
+              <app-lucide-icon [name]="lib.icon || 'library'" class="h-6 w-6 sm:h-8 sm:w-8 shrink-0" [style.color]="libraryColor(lib)" />
+              <span class="text-sm sm:text-base font-semibold">{{ lib.name }}</span>
+            </a>
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Continue Watching -->
       @case ('continue-watching') {
-        @if (continueWatching().length) {
-          <app-horizontal-scroller [title]="'home.continue_watching' | translate">
-            @for (item of continueWatching(); track item.mediaId + '-' + (item.episodeId ?? '')) {
-              <app-media-card [aspect]="'landscape'"
-                [attr.data-home-focus]="'cw:' + item.mediaId + '-' + (item.episodeId ?? '')"
-                [imageUrl]="itemArtwork(item)"
-                [fanartUrl]="item.fanartUrl"
-                [title]="item.mediaTitle"
-                [subtitle]="item.episodeLabel ?? undefined"
-                [progressPercent]="item.progressPercent"
-                [kind]="item.episodeId ? null : item.mediaType"
-                [playable]="true"
-                [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
-                [playlistMediaId]="item.mediaId"
-                [playlistEpisodeId]="item.episodeId"
-                [titleLink]="item.episodeId ? (item.mediaType | mediaLink: item.mediaId) : null"
-                [titlePosterUrl]="item.posterUrl"
-                [dismissable]="true"
-                [interactiveWatched]="true"
-                [liked]="isLiked(item.mediaId, item.episodeId)"
-                (likeToggled)="toggleLike(continueWatchingLike(item), $event)"
-                [clickIntent]="'play'"
-                (clicked)="playContinueWatching(item)"
-                (dismissed)="removeContinueWatching(item)"
-                (watchedToggled)="toggleContinueWatchingWatched(item, $event)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.continue_watching' | translate">
+          @for (item of continueWatching(); track item.mediaId + '-' + (item.episodeId ?? '')) {
+            <app-media-card [aspect]="'landscape'"
+              [attr.data-home-focus]="'cw:' + item.mediaId + '-' + (item.episodeId ?? '')"
+              [imageUrl]="itemArtwork(item)"
+              [fanartUrl]="item.fanartUrl"
+              [title]="item.mediaTitle"
+              [subtitle]="item.episodeLabel ?? undefined"
+              [progressPercent]="item.progressPercent"
+              [kind]="item.episodeId ? null : item.mediaType"
+              [playable]="true"
+              [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
+              [playlistMediaId]="item.mediaId"
+              [playlistEpisodeId]="item.episodeId"
+              [titleLink]="item.episodeId ? (item.mediaType | mediaLink: item.mediaId) : null"
+              [titlePosterUrl]="item.posterUrl"
+              [dismissable]="true"
+              [interactiveWatched]="true"
+              [liked]="isLiked(item.mediaId, item.episodeId)"
+              (likeToggled)="toggleLike(continueWatchingLike(item), $event)"
+              [clickIntent]="'play'"
+              (clicked)="playContinueWatching(item)"
+              (dismissed)="removeContinueWatching(item)"
+              (watchedToggled)="toggleContinueWatchingWatched(item, $event)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       @case ('recently-played') {
-        <app-recently-played-row />
+        <app-recently-played-row [albums]="albums()" />
       }
 
       <!-- Recommendations -->
       @case ('recommendations') {
-        @if (recommendations().length) {
-          <app-horizontal-scroller [title]="'home.recommendations' | translate">
-            @for (rec of recommendations(); track rec.media.id) {
-              <app-media-card
-                class="shrink-0 w-28 sm:w-32 lg:w-40"
-                [attr.data-home-focus]="'rec:' + rec.media.id"
-                [imageUrl]="rec.media.posterUrl"
-                [fanartUrl]="rec.media.fanartUrl"
-                [title]="rec.media.title"
-                [subtitle]="'' + (rec.media.year ?? '')"
-                [mediaTypeBadge]="rec.media.type"
-                [link]="(rec.media.type | mediaLink: rec.media.id)"
-                [playlistMediaId]="rec.media.id"
-                [kind]="rec.media.type === 'movie' ? 'movie' : null"
-                [liked]="isLiked(rec.media.id)"
-                (likeToggled)="toggleLike(mediaLike(rec.media), $event)"
-                [acquisition]="rec.media | cardAcquisition: rec.media.available"
-                [playable]="rec.media.available"
-                [dismissable]="true"
-                [extraActions]="recommendationActions(rec)"
-                (played)="playRecommendation(rec)"
-                (dismissed)="dismissRecommendation(rec)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.recommendations' | translate">
+          @for (rec of recommendations(); track rec.media.id) {
+            <app-media-card
+              class="shrink-0 w-28 sm:w-32 lg:w-40"
+              [attr.data-home-focus]="'rec:' + rec.media.id"
+              [imageUrl]="rec.media.posterUrl"
+              [fanartUrl]="rec.media.fanartUrl"
+              [title]="rec.media.title"
+              [subtitle]="'' + (rec.media.year ?? '')"
+              [mediaTypeBadge]="rec.media.type"
+              [link]="(rec.media.type | mediaLink: rec.media.id)"
+              [playlistMediaId]="rec.media.id"
+              [kind]="rec.media.type === 'movie' ? 'movie' : null"
+              [liked]="isLiked(rec.media.id)"
+              (likeToggled)="toggleLike(mediaLike(rec.media), $event)"
+              [acquisition]="rec.media | cardAcquisition: rec.media.available"
+              [playable]="rec.media.available"
+              [dismissable]="true"
+              [extraActions]="recommendationActions(rec)"
+              (played)="playRecommendation(rec)"
+              (dismissed)="dismissRecommendation(rec)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Likes -->
       @case ('likes') {
-        @if (likes().length) {
-          <app-horizontal-scroller [title]="'likes.home_row' | translate">
-            @for (item of likes(); track item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')) {
-              <app-media-card
-                [aspect]="'landscape'"
-                [attr.data-home-focus]="'like:' + item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')"
-                [imageUrl]="itemArtwork(item)"
-                [fanartUrl]="item.fanartUrl"
-                [title]="item.title"
-                [subtitle]="item.label ?? undefined"
-                [mediaTypeBadge]="item.mediaType"
-                [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
-                [playlistMediaId]="item.mediaId"
-                [playlistEpisodeId]="item.episodeId"
-                [kind]="item.mediaType === 'movie' ? 'movie' : null"
-                [playable]="item.mediaType === 'movie' && !!item.available"
-                (played)="playLiked(item)"
-                [liked]="true"
-                (likeToggled)="toggleLike(item, $event)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'likes.home_row' | translate">
+          @for (item of likes(); track item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')) {
+            <app-media-card
+              [aspect]="'landscape'"
+              [attr.data-home-focus]="'like:' + item.mediaId + '-' + (item.seasonId ?? '') + '-' + (item.episodeId ?? '')"
+              [imageUrl]="itemArtwork(item)"
+              [fanartUrl]="item.fanartUrl"
+              [title]="item.title"
+              [subtitle]="item.label ?? undefined"
+              [mediaTypeBadge]="item.mediaType"
+              [link]="item.mediaType | mediaLink: item.mediaId : item.episodeId"
+              [playlistMediaId]="item.mediaId"
+              [playlistEpisodeId]="item.episodeId"
+              [kind]="item.mediaType === 'movie' ? 'movie' : null"
+              [playable]="item.mediaType === 'movie' && !!item.available"
+              (played)="playLiked(item)"
+              [liked]="true"
+              (likeToggled)="toggleLike(item, $event)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Recently Added -->
       @case ('recently-added') {
-        @if (recentMedia().length) {
-          <app-horizontal-scroller [title]="'home.recent_media' | translate">
-            @for (m of recentMedia(); track m.id) {
-              <app-media-card
-                class="shrink-0 w-28 sm:w-32 lg:w-40"
-                [attr.data-home-focus]="'recent:' + m.id"
-                [media]="m"
-                [mediaTypeBadge]="m.type"
-                [hideStatusBar]="true"
-                [interactiveWatched]="canMarkMediaWatched(m)"
-                (watchedToggled)="toggleRecentMediaWatched(m, $event)"
-                [liked]="isLiked(m.id)"
-                (likeToggled)="toggleLike(mediaLike(m), $event)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.recent_media' | translate">
+          @for (m of recentMedia(); track m.id) {
+            <app-media-card
+              class="shrink-0 w-28 sm:w-32 lg:w-40"
+              [attr.data-home-focus]="'recent:' + m.id"
+              [media]="m"
+              [mediaTypeBadge]="m.type"
+              [hideStatusBar]="true"
+              [interactiveWatched]="canMarkMediaWatched(m)"
+              (watchedToggled)="toggleRecentMediaWatched(m, $event)"
+              [liked]="isLiked(m.id)"
+              (likeToggled)="toggleLike(mediaLike(m), $event)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       @case ('queue') {
-        @if (watchQueue.rows().length) {
-          <app-horizontal-scroller [title]="'queue.title' | translate" [items]="watchQueue.rows()" [trackBy]="queueKey">
-            <ng-template let-row>
-              <app-media-card [aspect]="'landscape'"
-                [attr.data-home-focus]="'queue:' + row.itemId"
-                [imageUrl]="row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl"
-                [fanartUrl]="row.media.fanartUrl"
-                [title]="row.media.title"
-                [subtitle]="episodeLine(row)"
-                [progressPercent]="row.progressPercent"
-                [playable]="true"
-                [link]="row.media.type | mediaLink: row.media.id : row.episode?.id"
-                [playlistMediaId]="row.media.id"
-                [playlistEpisodeId]="row.episode?.id ?? null"
-                [titleLink]="row.episode ? (row.media.type | mediaLink: row.media.id) : null"
-                [titlePosterUrl]="row.media.posterUrl"
-                [clickIntent]="'play'"
-                (clicked)="playQueueRow(row)"
-              />
-            </ng-template>
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'queue.title' | translate" [items]="watchQueue.rows()" [trackBy]="queueKey">
+          <ng-template let-row>
+            <app-media-card [aspect]="'landscape'"
+              [attr.data-home-focus]="'queue:' + row.itemId"
+              [imageUrl]="row.episode?.stillUrl ?? row.media.fanartUrl ?? row.media.posterUrl"
+              [fanartUrl]="row.media.fanartUrl"
+              [title]="row.media.title"
+              [subtitle]="episodeLine(row)"
+              [progressPercent]="row.progressPercent"
+              [playable]="true"
+              [link]="row.media.type | mediaLink: row.media.id : row.episode?.id"
+              [playlistMediaId]="row.media.id"
+              [playlistEpisodeId]="row.episode?.id ?? null"
+              [titleLink]="row.episode ? (row.media.type | mediaLink: row.media.id) : null"
+              [titlePosterUrl]="row.media.posterUrl"
+              [clickIntent]="'play'"
+              (clicked)="playQueueRow(row)"
+            />
+          </ng-template>
+        </app-horizontal-scroller>
       }
 
       <!-- Recently modified playlists -->
       @case ('playlists') {
-        @if (playlists().length) {
-          <app-horizontal-scroller [title]="'home.playlists' | translate">
-            @for (p of playlists(); track p.id) {
-              <div class="shrink-0 w-28 sm:w-32 lg:w-40">
-                <app-mosaic-card
-                  [attr.data-home-focus]="'playlist:' + p.id"
-                  [posters]="p.posters"
-                  [label]="p.name"
-                  [subtitle]="(p.itemCount <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: p.itemCount }"
-                  [posterName]="'playlist-poster-' + p.id"
-                  (clicked)="openPlaylist(p.id)"
-                />
-              </div>
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.playlists' | translate">
+          @for (p of playlists(); track p.id) {
+            <div class="shrink-0 w-28 sm:w-32 lg:w-40">
+              <app-mosaic-card
+                [attr.data-home-focus]="'playlist:' + p.id"
+                [posters]="p.posters"
+                [label]="p.name"
+                [subtitle]="(p.itemCount <= 1 ? 'common.item_count_one' : 'common.item_count_other') | translate: { count: p.itemCount }"
+                [posterName]="'playlist-poster-' + p.id"
+                (clicked)="openPlaylist(p.id)"
+              />
+            </div>
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Coming Soon -->
       @case ('coming-soon') {
-        @if (comingSoon().length) {
-          <app-horizontal-scroller [title]="'home.coming_soon' | translate">
-            @for (entry of comingSoon(); track entry.id) {
-              <app-media-card
-                class="shrink-0 w-28 sm:w-32 lg:w-40"
-                [attr.data-home-focus]="'soon:' + entry.id"
-                [imageUrl]="entry.posterUrl"
-                [fanartUrl]="entry.fanartUrl"
-                [title]="entry.title"
-                [subtitle]="entry.date | localeDate"
-                [mediaTypeBadge]="entry.type"
-                [link]="(entry.type | mediaLink: entry.mediaId)"
-                [playlistMediaId]="entry.mediaId"
-                [liked]="isLiked(entry.mediaId)"
-                (likeToggled)="toggleLike(calendarLike(entry), $event)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.coming_soon' | translate">
+          @for (entry of comingSoon(); track entry.id) {
+            <app-media-card
+              class="shrink-0 w-28 sm:w-32 lg:w-40"
+              [attr.data-home-focus]="'soon:' + entry.id"
+              [imageUrl]="entry.posterUrl"
+              [fanartUrl]="entry.fanartUrl"
+              [title]="entry.title"
+              [subtitle]="entry.date | localeDate"
+              [mediaTypeBadge]="entry.type"
+              [link]="(entry.type | mediaLink: entry.mediaId)"
+              [playlistMediaId]="entry.mediaId"
+              [liked]="isLiked(entry.mediaId)"
+              (likeToggled)="toggleLike(calendarLike(entry), $event)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Recent requests (permission-gated) -->
       @case ('requests-recent') {
-        @if (recentRequests().length) {
-          <app-horizontal-scroller [title]="'home.requests_recent' | translate">
-            @for (req of recentRequests(); track req.id) {
-              <app-request-card
-                [attr.data-home-focus]="'request:' + req.id"
-                [request]="req"
-                [canManage]="canManageRequests"
-                [qualityProfileName]="qualityProfileDisplay(req.qualityProfileId)"
-                [languageProfileName]="languageProfileDisplay(req.languageProfileId)"
-                [busy]="requestActionBusyId() === req.id"
-                (approve)="approveRequest($event)"
-                (approveAlbum)="approveRequest($event, true)"
-                (decline)="decline.open($event)"
-                (badgeClick)="onBadgeClick(req)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.requests_recent' | translate">
+          @for (req of recentRequests(); track req.id) {
+            <app-request-card
+              [attr.data-home-focus]="'request:' + req.id"
+              [request]="req"
+              [canManage]="canManageRequests"
+              [qualityProfileName]="qualityProfileDisplay(req.qualityProfileId)"
+              [languageProfileName]="languageProfileDisplay(req.languageProfileId)"
+              [busy]="requestActionBusyId() === req.id"
+              (approve)="approveRequest($event)"
+              (approveAlbum)="approveRequest($event, true)"
+              (decline)="decline.open($event)"
+              (badgeClick)="onBadgeClick(req)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
       <!-- Recently Added — per library (opt-in) -->
       @case ('library-recent') {
-        @if (libraryRecent().get(section.libraryId!)?.length) {
-          <app-horizontal-scroller [title]="'home.recent_media_in' | translate: { library: section.libraryName }">
-            @for (m of libraryRecent().get(section.libraryId!) ?? []; track m.id) {
-              <app-media-card
-                class="shrink-0 w-28 sm:w-32 lg:w-40"
-                [attr.data-home-focus]="'libRecent:' + section.libraryId + ':' + m.id"
-                [media]="m"
-                [mediaTypeBadge]="isMixedLibrary(section.libraryId!) ? m.type : null"
-                [hideStatusBar]="true"
-                [interactiveWatched]="canMarkMediaWatched(m)"
-                (watchedToggled)="toggleLibraryRecentWatched(section.libraryId!, m, $event)"
-                [liked]="isLiked(m.id)"
-                (likeToggled)="toggleLike(mediaLike(m), $event)"
-              />
-            }
-          </app-horizontal-scroller>
-        }
+        <app-horizontal-scroller [title]="'home.recent_media_in' | translate: { library: section.libraryName }">
+          @for (m of libraryRecent().get(section.libraryId!) ?? []; track m.id) {
+            <app-media-card
+              class="shrink-0 w-28 sm:w-32 lg:w-40"
+              [attr.data-home-focus]="'libRecent:' + section.libraryId + ':' + m.id"
+              [media]="m"
+              [mediaTypeBadge]="isMixedLibrary(section.libraryId!) ? m.type : null"
+              [hideStatusBar]="true"
+              [interactiveWatched]="canMarkMediaWatched(m)"
+              (watchedToggled)="toggleLibraryRecentWatched(section.libraryId!, m, $event)"
+              [liked]="isLiked(m.id)"
+              (likeToggled)="toggleLike(mediaLike(m), $event)"
+            />
+          }
+        </app-horizontal-scroller>
       }
 
+    }
+    </div>
+    </div>
     }
   }
   }
 
   @if (leavingSoon().length) {
-    <app-horizontal-scroller [title]="'home.leaving_soon' | translate">
+    <app-horizontal-scroller [title]="'home.leaving_soon' | translate" [attr.inert]="editing() ? '' : null">
       @for (m of leavingSoon(); track m.id) {
         <app-media-card
           class="shrink-0 w-28 sm:w-32 lg:w-40"
@@ -363,6 +368,9 @@
 
   <!-- Compact boxes (icon beside text) up through tablet portrait; stacked boxes side by side
        only on desktop / tablet landscape (lg+). -->
+  @if (editing()) {
+    <app-home-editor [zones]="sections()" (closed)="closeEditor($event)" />
+  } @else {
   <section appTvRow class="flex flex-col lg:flex-row gap-3">
     @if (showPartyEmpty()) {
       <button type="button" data-home-focus="new-party" (click)="newParty()"
@@ -374,19 +382,26 @@
         </div>
       </button>
     }
-    <a routerLink="/settings/home"
+    <button type="button" (click)="edit()"
        data-home-focus="customize"
-       class="flex items-center gap-3 lg:block w-full lg:max-w-md rounded-2xl bg-base-content/5 hover:bg-base-content/10 focus-visible:bg-base-content/10 p-4 lg:p-6 transition-colors">
+       class="flex items-center gap-3 lg:block w-full lg:max-w-md text-left rounded-2xl bg-base-content/5 hover:bg-base-content/10 focus-visible:bg-base-content/10 p-4 lg:p-6 transition-colors">
       <app-lucide-icon name="layout-grid" class="h-6 w-6 lg:h-7 lg:w-7 shrink-0 text-base-content/70" />
       <div class="min-w-0">
         <h2 class="lg:mt-4 text-base lg:text-lg font-semibold">{{ 'home.customize' | translate }}</h2>
         <p class="mt-0.5 lg:mt-1 text-sm text-base-content/60">{{ 'home.customize_hint' | translate }}</p>
       </div>
-    </a>
+    </button>
   </section>
+  }
 
 </div>
 </div>
+
+<ng-template #hideZone let-key="key" let-label="label">
+  <button type="button" class="zone-hide btn btn-circle btn-ghost btn-sm shrink-0 text-base-content/60" (click)="editor()?.hide(key)" [attr.aria-label]="('home_settings.hide_zone' | translate) + ' – ' + label">
+    <svg [lucideIcon]="icons.CircleMinus" class="h-5 w-5"></svg>
+  </button>
+</ng-template>
 
 <app-request-decline-modal
   [requestId]="decline.forId()"

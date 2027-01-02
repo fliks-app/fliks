@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
+import { CacheRead, cacheHeaders } from '../../interceptors/cache.interceptor';
 import { abortable } from '../../utils/abortable';
 import type { Media } from './media.service';
 import type { ArtistHit, RecordingHit, SearchHit } from './metadata.service';
@@ -92,9 +93,9 @@ export class MusicApiService {
     return firstValueFrom(this.http.get<WorkRecording[]>(`/api/works/${workId}/recordings`));
   }
 
-  async recentlyPlayed(limit = 20): Promise<Media[]> {
+  async recentlyPlayed(opts: CacheRead = {}): Promise<Media[]> {
     if (!(await this.serverVersion.supportsWhenKnown(SERVER_SINCE.recentlyPlayed))) return [];
-    return firstValueFrom(this.http.get<Media[]>('/api/playback/recently-played', { params: { limit } }));
+    return firstValueFrom(this.http.get<Media[]>('/api/playback/recently-played', { params: { limit: 20 }, headers: cacheHeaders(opts) }));
   }
 
   /** The add preview of an album: its hit, artists and the tracklist of the release it names (a group's main release). */

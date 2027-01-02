@@ -84,6 +84,25 @@ describe('TvSpatialNavService tree', () => {
     expect(nav.findNeighborInTree(second, 'left')).toBe(first);
   });
 
+  it('hands a press out of a marked edge to its element, a held key aside', () => {
+    const nav = TestBed.inject(TvSpatialNavService) as unknown as Nav;
+    const { page, first, second } = railAndPage(nav);
+    const edge = vi.fn();
+    page.dataset['tvEdge'] = 'left';
+    page.addEventListener('tvedge', edge);
+    second.focus();
+    nav.performMove('left', true);
+    expect(document.activeElement).toBe(first);
+    nav.performMove('left', false);
+    expect(edge).not.toHaveBeenCalled();
+    nav.performMove('left', true);
+    expect(edge).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(first);
+    vi.spyOn(nav as unknown as { topModal(): HTMLElement | null }, 'topModal').mockReturnValue(document.createElement('div'));
+    nav.performMove('left', true);
+    expect(edge).toHaveBeenCalledTimes(1);
+  });
+
   it('digs into the page with Right from the rail', () => {
     const nav = TestBed.inject(TvSpatialNavService) as unknown as Nav;
     const { home, first } = railAndPage(nav);
