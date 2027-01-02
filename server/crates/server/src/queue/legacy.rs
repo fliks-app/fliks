@@ -21,7 +21,7 @@ fn active() -> String {
              CASE WHEN t.state = 'running' AND t.phase = 'leased' THEN w."runsOn" END AS runs_on, t.error,
              w."inPath", w."inSize", w."outSize", t.payload, t.result, w.diff, false AS restorable,
              t."createdAt", t."updatedAt", t."startedAt", w."encodedAt", t."endedAt" AS "finishedAt"
-           FROM {FROM} WHERE t.state IN ('queued', 'running', 'cancelled')"#
+           FROM {FROM} WHERE t.kind <> 'analysis' AND t.state IN ('queued', 'running', 'cancelled')"#
     )
 }
 
@@ -388,7 +388,7 @@ pub async fn encode_job_id(
 pub async fn counts(db: &PgPool) -> Result<BTreeMap<String, i64>, AppError> {
     let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         r#"SELECT state, count(*) AS n FROM (
-             SELECT {LEGACY_STATE} AS state FROM {FROM} WHERE t.state IN ('queued', 'running', 'cancelled')
+             SELECT {LEGACY_STATE} AS state FROM {FROM} WHERE t.kind <> 'analysis' AND t.state IN ('queued', 'running', 'cancelled')
              UNION ALL SELECT outcome FROM optimize_encodes UNION ALL SELECT outcome FROM karaoke_steps) s
            GROUP BY state"#
     )))

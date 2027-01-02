@@ -4654,7 +4654,7 @@
         "role_label_jobs": "Background jobs",
         "role_label_playback": "Video playback",
         "role_label_both": "Both",
-        "role_jobs": "Optimizes library files, verifies them and separates karaoke tracks, apart from any playback.",
+        "role_jobs": "Optimizes library files, verifies them, separates karaoke tracks and prepares previews, intros and subtitles, apart from any playback.",
         "role_playback": "Transcodes or remuxes the videos streamed to viewers, in place of the server. No background jobs.",
         "role_both": "Background jobs and video playback on the same machine.",
         "playback_url": "Node URL",

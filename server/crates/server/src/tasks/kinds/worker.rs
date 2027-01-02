@@ -1,20 +1,25 @@
-//! The worker family: leased optimize and karaoke jobs, and the batch root that enqueues them.
-use super::{Dup, Duplicates, Executor, Kind, Limit, Restart, replace};
-use crate::tasks::model::band;
+//! The worker family: leased optimize, karaoke and analysis jobs, and the batch root that enqueues them.
+use super::{Dup, Duplicates, Executor, Exemption, Kind, Limit, Restart, replace};
+use crate::{queue::offload::KIND, tasks::model::band};
 use futures_util::FutureExt;
 use serde_json::Value;
 
 fn lane(kind: &str, _: &Value) -> String {
     match kind {
         "optimize" | "verify" => "optimize",
+        KIND => KIND,
         _ => "karaoke",
     }
     .to_owned()
 }
 
-/// One active worker job per file across the five kinds.
+/// One active worker job per file across the optimize and karaoke kinds.
 fn file_key(payload: &Value) -> Option<String> {
     Some(format!("file:{}", payload.get("mediaFileId")?.as_i64()?))
+}
+
+fn analysis_key(payload: &Value) -> Option<String> {
+    Some(format!("{KIND}:{}", payload["key"].as_str()?))
 }
 
 /// A library's batch, or the one review and the one scheduled verification.
@@ -56,6 +61,13 @@ fn job(name: &'static str, priority: i32) -> Kind {
 }
 
 pub fn kinds() -> Vec<Kind> {
+    // Under a pause its task already runs, and waits for it.
+    let analysis = Kind {
+        dedupe: analysis_key,
+        internal: true,
+        exemption: Exemption::Always,
+        ..job(KIND, band::NORMAL)
+    };
     let batch = Kind {
         body: Some(|ctx| crate::queue::enqueue::batch(ctx).boxed()),
         lane: batch_lane,
@@ -73,6 +85,7 @@ pub fn kinds() -> Vec<Kind> {
         job("separate", band::BACKGROUND),
         job("align", band::BACKGROUND),
         job("melody", band::BACKGROUND),
+        analysis,
     ]
 }
 

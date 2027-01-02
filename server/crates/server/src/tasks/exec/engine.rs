@@ -1,6 +1,10 @@
-//! The engine executor: one engine job per task, reattached after a restart (D5, D12).
+//! The engine executor: one engine job per task, on the main engine or a remote worker, reattached
+//! after a restart (D5, D12).
 use super::{Executor, TaskCtx};
-use crate::tasks::{TaskError, kinds, progress, store};
+use crate::{
+    queue::offload,
+    tasks::{TaskError, kinds, progress, store},
+};
 use serde_json::Value;
 
 pub struct Engine;
@@ -17,9 +21,17 @@ impl Executor for Engine {
         };
         let req = request(&ctx.row).map_err(TaskError::Failed)?;
         let engine = &ctx.st.engine;
+        let progress = progress::engine_progress(&ctx.st, ctx.row.id);
         let id = match open_job(&ctx, &req).await {
             Some(id) => id,
             None => {
+                let made = tokio::select! {
+                    r = offload::on_worker(&ctx.st, &req, Some(progress.clone()), Some(ctx.row.id)) => r,
+                    () = ctx.cancel.cancelled() => return Err(TaskError::Cancelled),
+                };
+                if let Some(made) = made {
+                    return done(ctx, made).await;
+                }
                 let id = crate::tasks::within(ctx.row.id, engine.submit_job(&req))
                     .await
                     .map_err(|e| TaskError::Failed(e.to_string()))?;
@@ -27,7 +39,6 @@ impl Executor for Engine {
                 id
             }
         };
-        let progress = progress::engine_progress(&ctx.st, ctx.row.id);
         let result = tokio::select! {
             r = engine.wait_job(id, &req, Some(progress)) => {
                 r.map_err(|e| TaskError::Failed(e.to_string()))?

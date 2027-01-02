@@ -9,7 +9,7 @@ use fliks_engine_core::api::{
     JobRequest, JobSnapshot, LivePipe, LiveSnapshot, MediaFamily, MediaInfo, MediaRef, ModelInfo,
     ModelsResponse, NodeStatus, OpenLiveRequest, OpenLiveResponse, OpenSessionRequest,
     OpenSessionResponse, ProbeRequest, ProbeResult, QualityEstimate, RecordingSnapshot,
-    SessionSnapshot, StartRecordingRequest, UpdateRecordingRequest,
+    SessionSnapshot, SpriteImport, SpriteMeta, StartRecordingRequest, UpdateRecordingRequest,
 };
 use reqwest::Method;
 use serde::Serialize;
@@ -518,6 +518,38 @@ impl Engine {
             _ if reply.ok() => Ok(true),
             _ => Err(EngineError::http("POST job priority", &reply)),
         }
+    }
+
+    /// `GET /v1/sprites/{id}`: whether the engine holds a current sheet of the file.
+    pub async fn has_sprite(&self, file: u32) -> Result<bool, EngineError> {
+        let path = format!("/v1/sprites/{file}");
+        let reply = self.need()?.get(&path, &[]).await?;
+        match reply.status.as_u16() {
+            404 => Ok(false),
+            _ if reply.ok() => Ok(true),
+            _ => Err(EngineError::http("GET sprite", &reply)),
+        }
+    }
+
+    /// `PUT /v1/sprites/{id}`: the engine copies a sheet made by another engine into its cache.
+    pub async fn import_sprite(
+        &self,
+        file: u32,
+        sheet: &std::path::Path,
+        sprite: &SpriteMeta,
+    ) -> Result<(), EngineError> {
+        let body = SpriteImport {
+            path: sheet.to_string_lossy().into_owned(),
+            sprite: sprite.clone(),
+        };
+        let reply = self
+            .need()?
+            .send(Method::PUT, &format!("/v1/sprites/{file}"), &body)
+            .await?;
+        if reply.ok() {
+            return Ok(());
+        }
+        Err(EngineError::http("PUT sprite", &reply))
     }
 
     /// `GET /v1/models`: the manifest with each model's state and what this engine can run.

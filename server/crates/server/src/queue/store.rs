@@ -210,6 +210,8 @@ pub struct Want<'a> {
     pub local: bool,
     /// The worker may run a karaoke `Separate` (`karaoke::remote::eligible`).
     pub karaoke: bool,
+    /// The analysis job types it may run (`offload::types_of`).
+    pub analysis: &'a [String],
 }
 
 pub struct Taken {
@@ -284,8 +286,9 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
         r#"SELECT t.id AS task, w."jobId" AS id, t.kind, t.priority, w."inPath" AS in_path, w."inSize" AS in_size,
                   t."mediaFileId" AS media_file_id
            FROM {FROM}
-           WHERE t.state = 'queued' AND t."notBefore" <= now() AND t.kind IN ('optimize', 'verify', 'separate')
+           WHERE t.state = 'queued' AND t."notBefore" <= now() AND t.kind IN ('optimize', 'verify', 'separate', 'analysis')
              AND (t.kind <> 'verify' OR $4) AND (t.kind <> 'separate' OR $6)
+             AND (t.kind <> 'analysis' OR (t.attempt = 0 AND t.payload #>> '{{job,type}}' = ANY($10)))
              AND ($4 OR (t.payload #>> '{{plan,level}}' IS DISTINCT FROM 'metadata'
                   AND CASE WHEN jsonb_typeof(t.payload #> '{{plan,extraSubtitles}}') = 'array'
                        THEN jsonb_array_length(t.payload #> '{{plan,extraSubtitles}}') ELSE 0 END = 0))
@@ -308,6 +311,7 @@ pub async fn take(pool: &PgPool, w: &Want<'_>) -> sqlx::Result<Option<Taken>> {
     .bind(w.path_fallback)
     .bind(w.encodes)
     .bind(paused)
+    .bind(w.analysis)
     .fetch_all(&mut *tx)
     .await?;
     let floor = i64::from(super::settings::load(pool).await?.trash_min_free_gb) * GIB;
@@ -574,6 +578,7 @@ pub async fn hello(pool: &PgPool, key: &str, held: &[(i64, i32)]) -> sqlx::Resul
 pub struct Beat {
     pub lease_until: DateTime<Utc>,
     pub cancel: bool,
+    pub kind: String,
 }
 
 /// `None` is the 409: `attempt` or `workerId` no longer match, or the job left the lease.
@@ -593,7 +598,7 @@ pub async fn heartbeat(
            FROM tasks t
            WHERE t.id = w."taskId" AND w."jobId" = $1 AND w."workerId" = $2 AND t.attempt = $3
              AND ((t.state = 'running' AND t.phase = 'leased') OR t.state = 'cancelled')
-           RETURNING t.state AS state, COALESCE(w."leaseUntil", now()) AS lease"#,
+           RETURNING t.state AS state, t.kind, COALESCE(w."leaseUntil", now()) AS lease"#,
     )
     .bind(id)
     .bind(key)
@@ -607,6 +612,7 @@ pub async fn heartbeat(
     Ok(row.map(|r| Beat {
         lease_until: r.get("lease"),
         cancel: r.get::<String, _>("state") == "cancelled",
+        kind: r.get("kind"),
     }))
 }
 

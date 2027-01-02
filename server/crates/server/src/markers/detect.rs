@@ -78,7 +78,7 @@ async fn fingerprint(
         priority: Some(priority),
         force: false,
     };
-    match st.engine.run_job(&req, None).await {
+    match crate::queue::offload::run_job(st, &req, None, None).await {
         Ok(JobResult::Fingerprint { fingerprint }) => Ok(fingerprint),
         Ok(_) => Err("unexpected job result".into()),
         Err(e) => Err(e.to_string()),

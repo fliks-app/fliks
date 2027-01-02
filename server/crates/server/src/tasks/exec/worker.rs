@@ -268,6 +268,10 @@ async fn write_fact(
     state: TaskState,
     fin: &Finish,
 ) -> sqlx::Result<()> {
+    // The task that waits for an analysis keeps what it made.
+    if row.kind == crate::queue::offload::KIND {
+        return Ok(());
+    }
     if matches!(row.kind.as_str(), "optimize" | "verify") {
         if state == TaskState::Cancelled {
             return Ok(());

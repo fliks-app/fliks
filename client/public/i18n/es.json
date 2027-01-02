@@ -4654,7 +4654,7 @@
         "role_label_jobs": "Tareas en segundo plano",
         "role_label_playback": "Reproducción de vídeo",
         "role_label_both": "Ambos",
-        "role_jobs": "Optimiza los archivos de la biblioteca, los verifica y separa las pistas de karaoke, al margen de la reproducción.",
+        "role_jobs": "Optimiza y verifica los archivos de la biblioteca, separa las pistas de karaoke y prepara vistas previas, intros y subtítulos, al margen de la reproducción.",
         "role_playback": "Transcodifica o remuxea los vídeos que se ven en streaming, en lugar del servidor. Sin tareas en segundo plano.",
         "role_both": "Tareas en segundo plano y reproducción de vídeo en la misma máquina.",
         "playback_url": "URL del nodo",

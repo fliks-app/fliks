@@ -392,7 +392,9 @@ async fn try_run(
         }),
         force: false,
     };
-    let srt = match st.engine.run_job(&req, Some(engine_progress(ctx))).await? {
+    let made =
+        crate::queue::offload::run_job(st, &req, Some(engine_progress(ctx)), Some(ctx.row.id));
+    let srt = match made.await? {
         JobResult::SubtitleOcr { srt } => srt,
         _ => return Err(refused("engine job answered another kind")),
     };

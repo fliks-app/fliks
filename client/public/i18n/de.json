@@ -4654,7 +4654,7 @@
         "role_label_jobs": "Hintergrundaufträge",
         "role_label_playback": "Videowiedergabe",
         "role_label_both": "Beides",
-        "role_jobs": "Optimiert Bibliotheksdateien, prüft sie und trennt Karaoke-Spuren, unabhängig von jeder Wiedergabe.",
+        "role_jobs": "Optimiert und prüft Bibliotheksdateien, trennt Karaoke-Spuren und bereitet Vorschauen, Intros und Untertitel vor, unabhängig von jeder Wiedergabe.",
         "role_playback": "Transkodiert oder remuxt die gestreamten Videos anstelle des Servers. Keine Hintergrundaufträge.",
         "role_both": "Hintergrundaufträge und Videowiedergabe auf demselben Rechner.",
         "playback_url": "Knoten-URL",

@@ -113,7 +113,7 @@ pub async fn analyze(
                AND mf."streamInfo"->>'error' IS NULL
                AND jsonb_array_length(COALESCE(mf."streamInfo"->'video', '[]'::jsonb)) > 0))
              AND ($2::int[] IS NOT NULL OR NOT EXISTS (SELECT 1 FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
-                                                      WHERE t."mediaFileId" = mf.id AND t.state IN ('queued', 'running')))
+                                                      WHERE t."mediaFileId" = mf.id AND t.kind <> 'analysis' AND t.state IN ('queued', 'running')))
              AND NOT EXISTS (SELECT 1 FROM optimize_encodes j WHERE j."mediaFileId" = mf.id AND j.outcome = 'failed'
                                AND j.error->>'class' IN ('corrupt', 'damaged', 'unsupported')
                                AND j."inSize" = mf.size AND j."inMtimeMs" IS NOT DISTINCT FROM mf."mtimeMs")

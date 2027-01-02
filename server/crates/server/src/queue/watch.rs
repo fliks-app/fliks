@@ -63,6 +63,7 @@ async fn sweep(
                   COALESCE(m.title, regexp_replace(COALESCE(j."inPath", ''), '^.*/', '')) AS title
            FROM (SELECT w."jobId" AS id, t.kind, {LEGACY_STATE} AS state, t.error, t."mediaFileId" AS file,
                         w."inSize", w."outSize", w."inPath", t."updatedAt" FROM {FROM}
+                 WHERE t.kind <> 'analysis'
                  UNION ALL
                  SELECT "jobId", kind, outcome, error, "mediaFileId", "inSize", "outSize", "inPath", "updatedAt"
                  FROM optimize_encodes

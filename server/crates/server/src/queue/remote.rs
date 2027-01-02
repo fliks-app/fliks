@@ -10,8 +10,8 @@ use axum::{
 };
 use fliks_engine_core::api::{
     HEADER_ATTEMPT, HEADER_UPLOAD_COMPLETE, HEADER_UPLOAD_OFFSET, HEADER_WORKER_ID, JobError,
-    JobErrorClass, ResolveMediaId, ResolvePurpose, ResolveRequest, ResolveResponse, STEM_NAMES,
-    UploadAck,
+    JobErrorClass, ResolveMediaId, ResolvePurpose, ResolveRequest, ResolveResponse, SPRITE_NAME,
+    STEM_NAMES, UploadAck,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
@@ -239,14 +239,15 @@ pub struct OutputQuery {
     name: Option<String>,
 }
 
-/// Where a leased `Separate` stages one stem, beside the stems (same filesystem, the commit renames it).
+/// Where a leased `Separate` stages one stem, beside the stems (same filesystem, the commit renames it),
+/// and a leased sprite its sheet.
 pub fn upload_path(id: i64, attempt: i32, name: &str) -> PathBuf {
     crate::karaoke::store::dir()
         .join(".uploads")
         .join(format!("{id}-{attempt}-{name}.part"))
 }
 
-/// `PUT /engine/jobs/{id}/output[?name=<stem>]`: one chunk at `Upload-Offset`, which must equal the length held.
+/// `PUT /engine/jobs/{id}/output[?name=<stem|sprite>]`: one chunk at `Upload-Offset`, which must equal the length held.
 #[utoipa::path(put, path = "/engine/jobs/{id}/output", responses((status = 200), (status = 400), (status = 409)))]
 pub async fn put_output(
     State(st): State<AppState>,
@@ -264,8 +265,8 @@ pub async fn put_output(
     let complete = header(&headers, HEADER_UPLOAD_COMPLETE) == Some("?1");
     let conflict = || AppError::bare(StatusCode::CONFLICT);
     let name = q.name.as_deref().unwrap_or("");
-    if !name.is_empty() && !STEM_NAMES.contains(&name) {
-        return Err(bad("unknown stem name"));
+    if !name.is_empty() && !STEM_NAMES.contains(&name) && name != SPRITE_NAME {
+        return Err(bad("unknown output name"));
     }
     let key = who.owner_key(worker);
     st.queue.touch(&key);
@@ -280,10 +281,10 @@ pub async fn put_output(
     .bind(&key)
     .bind(attempt)
     .bind(f64::from(store::LEASE_S))
-    .bind(if name.is_empty() {
-        "optimize"
-    } else {
-        "separate"
+    .bind(match name {
+        "" => "optimize",
+        SPRITE_NAME => super::offload::KIND,
+        _ => "separate",
     })
     .fetch_optional(&st.db)
     .await?
@@ -296,8 +297,9 @@ pub async fn put_output(
             .into_owned()
     };
     let path = Path::new(&staged);
-    // An output is about the size of its source; far above that is not an encode.
-    let cap = in_size.unwrap_or(0).max(0) as u64 * 2 + MAX_EXTRA;
+    // An output is about the size of its source, far above that is not an encode; a sheet is a picture.
+    let source = in_size.filter(|_| name != SPRITE_NAME).unwrap_or(0);
+    let cap = source.max(0) as u64 * 2 + MAX_EXTRA;
     if offset.saturating_add(body.len() as u64) > cap {
         return Err(AppError::bare(StatusCode::PAYLOAD_TOO_LARGE));
     }

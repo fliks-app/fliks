@@ -4654,7 +4654,7 @@
         "role_label_jobs": "Attività in background",
         "role_label_playback": "Riproduzione video",
         "role_label_both": "Entrambi",
-        "role_jobs": "Ottimizza i file della libreria, li verifica e separa le tracce karaoke, al di fuori di ogni riproduzione.",
+        "role_jobs": "Ottimizza e verifica i file della libreria, separa le tracce karaoke e prepara anteprime, sigle e sottotitoli, al di fuori di ogni riproduzione.",
         "role_playback": "Transcodifica o remuxa i video guardati in streaming, al posto del server. Nessuna attività in background.",
         "role_both": "Attività in background e riproduzione video sulla stessa macchina.",
         "playback_url": "URL del nodo",
