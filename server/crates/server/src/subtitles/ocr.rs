@@ -433,8 +433,7 @@ pub(super) async fn attach(st: &AppState, a: &Attach<'_>, srt: &str) -> Result<(
     }
     let hi = a.hearing_impaired && !opts.remove_hi_tags;
     let suffix = sidecar_lang_suffix(a.language, a.forced, hi);
-    let _moves = st.folder_moves.read().await;
-    let (dirs, file) = files::fresh_dirs(&st.db, a.file, "no root")
+    let (_placing, dirs, file) = files::fresh_dirs(st, a.file, "no root")
         .await
         .map_err(|e| e.text())?;
     // An extracted track is an ordinary sidecar: no generator tag in its name.

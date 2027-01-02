@@ -365,7 +365,7 @@ pub async fn update(
         dto.watch_settle_seconds,
     )?;
     let _moves = match dto.path {
-        Some(_) => Some(st.folder_moves.write().await),
+        Some(_) => Some(super::folders::unless_busy(st.folder_moves.write()).await?),
         None => None,
     };
     let mut tx = st.db.begin().await?;

@@ -466,7 +466,7 @@ async fn sidecar_writes_wait_for_a_move_in_flight(pool: PgPool) {
             None,
         ),
     );
-    let moving = c.st.folder_moves.write().await;
+    let moving = c.st.ingest.beside.lock(c.media).await;
     let up = crate::subtitles::service::upload(
         &c.st,
         c.media,

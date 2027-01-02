@@ -210,13 +210,12 @@ pub(crate) async fn scan_done(
     Ok(())
 }
 
-/// Scans bytes with no row yet as a High-priority job, waiting at most `wait` (then cancelled);
-/// `None` when it fails or is late. Also returns the version of the bytes read.
+/// Scans bytes with no row yet as a High-priority job, whose time limit is the engine's; `None`
+/// when it fails. Also returns the version of the bytes read.
 pub async fn scan_now(
     st: &AppState,
     path: &Path,
     info: &MediaInfo,
-    wait: Duration,
 ) -> Option<(SourceScan, String)> {
     let before = Stat::of(path).await.ok()?.version();
     let req = JobRequest {
@@ -229,9 +228,13 @@ pub async fn scan_now(
         force: false,
     };
     let id = st.engine.submit_job(&req).await.ok()?;
-    let done = tokio::time::timeout(wait, st.engine.wait_job(id.clone(), &req, None)).await;
-    let Ok(Ok(JobResult::Scan { scan })) = done else {
-        let _ = st.engine.cancel_job(&id).await;
+    let stop = crate::ingest::post_import::stop_token().unwrap_or_default();
+    let done = tokio::select! {
+        // Dropping the wait cancels the job.
+        () = stop.cancelled() => return None,
+        r = st.engine.wait_job(id, &req, None) => r,
+    };
+    let Ok(JobResult::Scan { scan }) = done else {
         return None;
     };
     (Stat::of(path).await.ok()?.version() == before).then_some((scan, before))

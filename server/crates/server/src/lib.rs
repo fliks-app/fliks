@@ -201,17 +201,11 @@ async fn boot(
     cfg: Config,
     upgrading: &boot::Upgrading,
 ) -> Result<(AppState, axum::Router), BoxError> {
-    // One direct attempt: the pool would retry a refused connection for its whole acquire timeout.
-    let probe =
-        tokio::time::timeout(Duration::from_secs(10), PgConnection::connect_with(&cfg.db)).await;
-    match probe {
-        Ok(Ok(mut c)) => {
-            system::instance::claim_waiting(&mut c, INSTANCE_WAIT).await?;
-            system::instance::keep(cfg.db.clone(), c, INSTANCE_CHECK);
-        }
-        Ok(Err(e)) => return Err(format!("cannot reach the database: {e}").into()),
-        Err(_) => return Err("cannot reach the database: no answer within 10 s".into()),
-    }
+    let mut c = db::role::connect_waiting(&cfg.db)
+        .await
+        .map_err(|e| format!("cannot reach the database: {e}"))?;
+    system::instance::claim_waiting(&mut c, INSTANCE_WAIT).await?;
+    system::instance::keep(cfg.db.clone(), c, INSTANCE_CHECK);
     let pool = connect(&cfg).await?;
     match db::role::status(&pool).await {
         Ok(s) => db::role::log(&s),
@@ -263,7 +257,9 @@ async fn boot(
     remote::init(&state);
     push::init(&state);
     account_session::spawn(&state).await;
-    media::service::recover(&state).await;
+    // Detached: comparing the copies of an interrupted move reads them in full.
+    let moved = state.clone();
+    tokio::spawn(async move { media::service::recover(&moved).await });
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
     tokio::spawn(jobs::fill_missing_images(state.clone()));
     tokio::spawn(jobs::ratings_backfill(state.clone()));

@@ -134,13 +134,18 @@ fn walk(
         if !known && super::disk::is_hidden(&n, false) {
             continue;
         }
-        let regular = match kind {
-            MediaKind::Book | MediaKind::Comic | MediaKind::Album | MediaKind::Podcast => {
-                file_type.is_file()
-            }
-            _ => fs::metadata(&path).is_ok_and(|m| m.is_file()),
+        if !crate::ingest::owns(kind, &n) {
+            continue;
+        }
+        let regular = if file_type.is_symlink() && kind.is_video() {
+            fs::metadata(&path)
+                .map(|m| m.is_file())
+                // A link whose target cannot be read is a lost mount, not a deleted file.
+                .unwrap_or(known)
+        } else {
+            file_type.is_file()
         };
-        if !crate::ingest::owns(kind, &n) || !regular {
+        if !regular {
             continue;
         }
         if known || !(in_bonus || is_sample_file(&n)) {
@@ -498,6 +503,12 @@ fn norm(r: &str) -> String {
     r.replace('\\', "/")
 }
 
+async fn is_gone(p: &Path) -> bool {
+    tokio::fs::symlink_metadata(p)
+        .await
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
 async fn walk_media(
     media: &MediaRow,
     dir: &Path,
@@ -526,8 +537,12 @@ async fn walk_media(
         for r in rows {
             if let Some(rel) = fsx::safe_rel(&r.rel) {
                 let p = base.join(rel);
-                if tokio::fs::metadata(&p).await.is_ok_and(|m| m.is_file()) {
-                    w.files.push(p);
+                match tokio::fs::metadata(&p).await {
+                    Ok(m) if m.is_file() => w.files.push(p),
+                    Ok(_) => {}
+                    // Only a name that is no longer there is a deleted file.
+                    Err(_) if !is_gone(&p).await => w.files.push(p),
+                    Err(_) => {}
                 }
             }
         }

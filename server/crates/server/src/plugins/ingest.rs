@@ -387,7 +387,11 @@ pub async fn run(
     let mut files = vec![];
     let mut sources: Vec<(PathBuf, String)> = vec![];
     for (i, p) in r.paths.iter().enumerate() {
-        let path = match contained(p, &roots) {
+        let (raw, within) = (p.clone(), roots.clone());
+        let found = tokio::task::spawn_blocking(move || contained(&raw, &within))
+            .await
+            .map_err(|e| host_err("ERR", e.to_string()))?;
+        let path = match found {
             Ok(path) => path,
             Err(_) if p.starts_with("/data/") => {
                 let (raw, data, dest) = (p.clone(), data.clone(), scratch.0.join(i.to_string()));

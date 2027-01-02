@@ -4975,6 +4975,7 @@
     "no_video_stream": "This file has no video track.",
     "subtitle_unavailable": "This subtitle is no longer available.",
     "folder_overlap": "This folder is the same as, contains or sits inside another library folder. Folders must be separate, across all libraries.",
+    "folder_busy": "Files are being written to this folder: try again later.",
     "folder_in_use": "This folder still holds media: move them or remove them from Fliks first.",
     "folder_reserved": "This folder cannot be used: it is the system root or holds the Fliks data or cache.",
     "folder_relocation_mismatch": "The media of this folder were not found at the new path. Check that it points to the same content.",

@@ -23,13 +23,25 @@ use sqlx::{PgConnection, PgPool};
 use std::{
     collections::{HashMap, HashSet},
     path::{Component, Path},
+    time::Duration,
 };
 
 const RESERVED: &str = "errors.folder_reserved";
 const OVERLAP: &str = "errors.folder_overlap";
 const IN_USE: &str = "errors.folder_in_use";
 const MISMATCH: &str = "errors.folder_relocation_mismatch";
+const BUSY: &str = "errors.folder_busy";
 const NOT_IN_LIBRARY: &str = "errors.folder_not_in_library";
+
+/// Longest wait for the files being written to a folder before its change is refused.
+const WRITERS_WAIT: Duration = Duration::from_secs(5);
+
+/// The locks a folder change needs, or a 409: an import on a slow disk holds them for hours.
+pub async fn unless_busy<T>(locks: impl Future<Output = T>) -> Result<T, AppError> {
+    tokio::time::timeout(WRITERS_WAIT, locks)
+        .await
+        .map_err(|_| AppError::conflict(BUSY))
+}
 
 /// The last segment of a folder path, the whole path for a drive root (rule 49).
 pub fn name_of(path: &str) -> String {
@@ -47,8 +59,13 @@ pub async fn lock(c: &mut PgConnection) -> sqlx::Result<()> {
 }
 
 /// The filesystem root, or a path overlapping the data, cache or transcode directory (rule 50.1).
-pub fn reserved(path: &str) -> bool {
-    reserved_beside(path, crate::paths::transcode_dir().as_deref())
+pub async fn reserved(path: &str) -> bool {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        reserved_beside(&path, crate::paths::transcode_dir().as_deref())
+    })
+    .await
+    .unwrap_or(true)
 }
 
 fn reserved_beside(path: &str, transcode: Option<&Path>) -> bool {
@@ -76,10 +93,14 @@ pub async fn overlapping(
     )
     .fetch_all(c)
     .await?;
-    Ok(rows
-        .into_iter()
-        .find(|r| fsx::dirs_overlap(Path::new(&r.path), Path::new(path)))
-        .map(|r| (r.library_id, r.path)))
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        rows.into_iter()
+            .find(|r| fsx::dirs_overlap(Path::new(&r.path), Path::new(&path)))
+            .map(|r| (r.library_id, r.path))
+    })
+    .await
+    .map_err(|e| sqlx::Error::Io(std::io::Error::other(e)))
 }
 
 /// Rule 50 up to the overlap check: the normalised path, or the reason it is refused.
@@ -96,7 +117,7 @@ async fn checked(
         return Err(AppError::bad_request(vec!["path must be an absolute path"]));
     }
     let path = normalize(&clean);
-    if reserved(&path) {
+    if reserved(&path).await {
         return Err(AppError::bad_request(RESERVED));
     }
     if let Some((library, other)) = overlapping(c, &path, except_folder, None).await? {
@@ -298,7 +319,7 @@ pub async fn patch(
         ]));
     }
     let _moves = match dto.path {
-        Some(_) => Some(st.folder_moves.write().await),
+        Some(_) => Some(unless_busy(st.folder_moves.write()).await?),
         None => None,
     };
     let mut tx = st.db.begin().await?;
@@ -383,10 +404,13 @@ pub async fn remove(
             return Err(AppError::conflict(IN_USE));
         }
         let mut guards = Vec::with_capacity(media.len());
-        for m in &media {
-            guards.push(st.ingest.media.lock(*m).await);
-        }
-        let moves = st.folder_moves.write().await;
+        let moves = unless_busy(async {
+            for m in &media {
+                guards.push(st.ingest.media.lock(*m).await);
+            }
+            st.folder_moves.write().await
+        })
+        .await?;
         if media_in(&st.db, folder).await? == media {
             break (guards, moves, media);
         }
@@ -438,16 +462,23 @@ pub async fn remove(
 mod tests {
     use super::*;
 
+    #[tokio::test(start_paused = true)]
+    async fn a_folder_change_gives_up_on_long_writers() {
+        assert_eq!(unless_busy(async { 1 }).await.unwrap(), 1);
+        let e = unless_busy(std::future::pending::<()>()).await.unwrap_err();
+        assert_eq!(e.status(), StatusCode::CONFLICT);
+    }
+
     #[test]
     fn name_is_the_last_segment() {
         assert_eq!(name_of("/data/Films"), "Films");
         assert_eq!(name_of("/data/Films/"), "Films");
     }
 
-    #[test]
-    fn the_filesystem_root_is_reserved() {
-        assert!(reserved("/"));
-        assert!(!reserved("/srv/media-test"));
+    #[tokio::test]
+    async fn the_filesystem_root_is_reserved() {
+        assert!(reserved("/").await);
+        assert!(!reserved("/srv/media-test").await);
         let work = Path::new("/srv/fliks-work");
         assert!(reserved_beside("/srv/fliks-work/cache", Some(work)));
         assert!(!reserved_beside("/srv/media-test", Some(work)));

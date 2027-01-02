@@ -1153,7 +1153,7 @@ async fn a_rerun_recognises_its_own_copy_and_resumes(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn changing_library_moves_the_files_and_the_move_waits_for_ingest(pool: PgPool) {
+async fn changing_library_moves_the_files_and_the_move_waits_for_a_folder_change(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     let (f1, _) = folder_pair(&c).await;
     let id = media_with_files(&pool, "Mv", &[f1]).await;
@@ -1166,7 +1166,7 @@ async fn changing_library_moves_the_files_and_the_move_waits_for_ingest(pool: Pg
         json!({"name": "B", "path": dir(&c, "lib-b")}),
     )
     .await;
-    let reading = c.st.folder_moves.read().await;
+    let changing = c.st.folder_moves.write().await;
     let uri = format!("/api/media/{id}/library");
     assert_eq!(
         call(&c, "PATCH", &uri, &c.admin, json!({"libraryId": 2}))
@@ -1177,7 +1177,7 @@ async fn changing_library_moves_the_files_and_the_move_waits_for_ingest(pool: Pg
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(
         c.tmp.join("f1/Mv/0.mkv").is_file(),
-        "a move ran under an ingest"
+        "a move ran under a folder change"
     );
     assert_eq!(
         call(
@@ -1192,7 +1192,7 @@ async fn changing_library_moves_the_files_and_the_move_waits_for_ingest(pool: Pg
         409,
         "one move at a time"
     );
-    drop(reading);
+    drop(changing);
     settled(&c).await;
     assert!(c.tmp.join("lib-b/Mv/0.mkv").is_file());
     let lib: Option<i32> = sqlx::query_scalar(r#"SELECT "libraryId" FROM media WHERE id = $1"#)
@@ -1208,6 +1208,18 @@ async fn move_to(c: &Ctx, id: i32, folder: i32) -> u16 {
     call(c, "POST", &uri, &c.admin, json!({"folderId": folder}))
         .await
         .0
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_move_runs_beside_the_import_of_another_title(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    let (f1, f2) = folder_pair(&c).await;
+    let id = media_with_files(&pool, "Mv", &[f1]).await;
+    put(&c, "f1/Mv/0.mkv", b"zero");
+    let _importing = c.st.folder_moves.read().await;
+    assert_eq!(move_to(&c, id, f2).await, 202);
+    settled(&c).await;
+    assert!(c.tmp.join("f2/Mv/0.mkv").is_file());
 }
 
 #[sqlx::test(migrations = false)]
@@ -1296,7 +1308,7 @@ async fn the_destination_is_read_again_under_the_lock(pool: PgPool) {
     let (f1, f2) = folder_pair(&c).await;
     let id = media_with_files(&pool, "Mv", &[f1]).await;
     put(&c, "f1/Mv/0.mkv", b"zero");
-    let reading = c.st.folder_moves.read().await;
+    let changing = c.st.folder_moves.write().await;
     assert_eq!(move_to(&c, id, f2).await, 202);
     let moved = dir(&c, "f2-moved");
     sqlx::query("UPDATE library_folders SET path = $2 WHERE id = $1")
@@ -1305,7 +1317,7 @@ async fn the_destination_is_read_again_under_the_lock(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    drop(reading);
+    drop(changing);
     settled(&c).await;
     assert!(c.tmp.join("f2-moved/Mv/0.mkv").is_file());
     assert!(!c.tmp.join("f2/Mv").exists());
@@ -1381,7 +1393,8 @@ async fn a_source_left_after_the_commit_is_unlinked_by_the_next_run(pool: PgPool
 async fn journal_for(c: &Ctx, pool: &PgPool, id: i32, committed: bool, created: bool) {
     let (f1, f2) = (dir(c, "f1"), dir(c, "f2"));
     let plan = json!([{"folder": f1, "rel": "Mv/0.mkv", "from": format!("{f1}/Mv/0.mkv"),
-        "to": format!("{f2}/Mv/0.mkv"), "keep": false, "dest_folder": f2, "created": created}]);
+        "to": format!("{f2}/Mv/0.mkv"), "keep": false, "dest_folder": f2, "created": created,
+        "staged": format!("{f2}/Mv/.fliks-tmp-x")}]);
     sqlx::query(r#"INSERT INTO media_moves ("mediaId", plan, committed) VALUES ($1, $2, $3)"#)
         .bind(id)
         .bind(plan)
@@ -1418,10 +1431,12 @@ async fn the_boot_sweep_removes_the_copies_of_an_uncommitted_move(pool: PgPool) 
     put(&c, "f1/Mv/0.mkv", b"zero");
     put(&c, "f2/Mv/.keep", b"");
     std::fs::hard_link(c.tmp.join("f1/Mv/0.mkv"), c.tmp.join("f2/Mv/0.mkv")).unwrap();
+    put(&c, "f2/Mv/.fliks-tmp-x", b"ze");
     journal_for(&c, &pool, id, false, true).await;
     fliks_server::media::service::recover(&c.st).await;
     assert!(c.tmp.join("f1/Mv/0.mkv").is_file());
     assert!(!c.tmp.join("f2/Mv/0.mkv").exists());
+    assert!(!c.tmp.join("f2/Mv/.fliks-tmp-x").exists());
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM media_moves")
         .fetch_one(&pool)
         .await

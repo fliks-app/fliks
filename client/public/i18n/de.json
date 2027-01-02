@@ -4975,6 +4975,7 @@
     "no_video_stream": "Diese Datei hat keine Videospur.",
     "subtitle_unavailable": "Dieser Untertitel ist nicht mehr verfügbar.",
     "folder_overlap": "Dieser Ordner stimmt mit einem anderen Bibliotheksordner überein, enthält ihn oder liegt darin. Ordner müssen über alle Bibliotheken hinweg getrennt sein.",
+    "folder_busy": "In diesen Ordner werden gerade Dateien geschrieben: Versuchen Sie es später erneut.",
     "folder_in_use": "Dieser Ordner enthält noch Medien: Verschieben Sie sie oder entfernen Sie sie zuerst aus Fliks.",
     "folder_reserved": "Dieser Ordner kann nicht verwendet werden: Er ist das Systemstammverzeichnis oder enthält die Daten oder den Cache von Fliks.",
     "folder_relocation_mismatch": "Die Medien dieses Ordners wurden unter dem neuen Pfad nicht gefunden. Prüfen Sie, ob er auf denselben Inhalt zeigt.",
