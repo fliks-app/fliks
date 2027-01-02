@@ -1,8 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/services/toast.service';
-import { Look, LOOKS, tile } from './particles';
-import { SeasonId } from './seasons';
+import { Look, LookId, LOOKS, tile } from './particles';
 
 const BEAN_KEY = 'seasonal.bean';
 
@@ -16,7 +15,7 @@ const BEAN_KEY = 'seasonal.bean';
 export class SeasonalOverlayComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  readonly season = input.required<SeasonId>();
+  readonly season = input.required<LookId>();
   readonly home = input(false);
 
   protected readonly layers = computed(() => {
