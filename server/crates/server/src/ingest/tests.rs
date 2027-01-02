@@ -5411,11 +5411,8 @@ pub(super) mod scene_import {
         let c = ctx(pool).await;
         let m = mapped(&c, 375921).await;
         let slow = json!({"ok": false, "error": "timed out", "transient": true});
-        c.fake.script(
-            "POST",
-            "/v1/probe",
-            vec![ok(probe_ok()), ok(slow), ok(probe_ok())],
-        );
+        c.fake
+            .script_media("POST", "/v1/probe", "Show.S01E02.720p.mkv", ok(slow));
         let files = [1, 2, 3].map(|n| {
             let path = c.dir.join(format!("dl/Show.S01E0{n}.720p.mkv"));
             touch(&path, b"ep");
