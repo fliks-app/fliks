@@ -7,10 +7,13 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../../shared/icons';
+import { DropListSettleDirective } from '../../../../shared/directives/drop-list-settle.directive';
 import { TranslatePluralPipe } from '../../../../core/pipes/translate-plural.pipe';
 import { FolderPickerService } from '../../../../core/services/folder-picker.service';
+import { TvService } from '../../../../core/services/tv.service';
 import { MediaType } from '../../../../core/enums/media-type.enum';
 import { LibraryDetailState } from '../library-detail/library-detail.state';
 import { OrphanScanPanelComponent } from '../library-detail/orphan-scan-panel/orphan-scan-panel';
@@ -23,36 +26,37 @@ function overlap(a: string, b: string): boolean {
 
 @Component({
   selector: 'app-library-wizard-media',
-  imports: [FormsModule, TranslatePipe, TranslatePluralPipe, LucideDynamicIcon, OrphanScanPanelComponent],
+  imports: [
+    FormsModule, TranslatePipe, TranslatePluralPipe, LucideDynamicIcon, OrphanScanPanelComponent,
+    CdkDropList, CdkDrag, CdkDragHandle, DropListSettleDirective,
+  ],
   templateUrl: './library-wizard-media.html',
 })
 export class LibraryWizardMediaComponent {
   protected readonly icons = icons;
   private readonly folderPicker = inject(FolderPickerService);
   readonly state = inject(LibraryDetailState);
+  readonly tv = inject(TvService);
 
   readonly scanPanel = viewChild<OrphanScanPanelComponent>('panel');
 
   private readonly scannedPaths = signal<string[]>([]);
 
-  /** A scan only counts for the folders it ran on: editing one invalidates it. */
+  /** A scan only counts for the folders it ran on, in any order: editing one invalidates it. */
   readonly scanned = computed(() => {
     const paths = this.state.paths();
-    return paths.length > 0 && paths.join('\n') === this.scannedPaths().join('\n');
+    return paths.length > 0 && [...paths].sort().join('\n') === [...this.scannedPaths()].sort().join('\n');
   });
 
   /** One row per folder: what the user must know about it before creating the library. */
   readonly rows = computed(() => {
     const paths = this.state.formPaths().map((p) => p.trim());
-    const first = paths.findIndex(Boolean);
-    const errors = this.scanPanel()?.scanErrors() ?? [];
+    const panel = this.scanned() ? this.scanPanel() : undefined;
     return paths.map((path, i) => ({
-      isDefault: i === Math.max(first, 0) && paths.length > 1,
       overlaps: !!path && paths.some((p, j) => j < i && !!p && overlap(p, path)),
-      files:
-        this.scanned() && path && !errors.some((e) => e.root === path)
-          ? (this.scanPanel()?.filesIn(path) ?? 0)
-          : null,
+      error: panel?.scanErrors().find((e) => e.root === path)?.message,
+      incomplete: !!panel?.incompleteRoots().includes(path),
+      files: panel && path ? panel.filesIn(path) : null,
     }));
   });
 
@@ -73,6 +77,14 @@ export class LibraryWizardMediaComponent {
 
   remove(index: number) {
     this.state.formPaths.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  move(from: number, to: number) {
+    this.state.formPaths.update((list) => {
+      const next = [...list];
+      moveItemInArray(next, from, to);
+      return next;
+    });
   }
 
   async browse(index: number) {

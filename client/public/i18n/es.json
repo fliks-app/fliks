@@ -3441,6 +3441,7 @@
       "media_type": "Tipo",
       "scan_folder": "Analizar la carpeta",
       "scan_folders": "Analizar las carpetas",
+      "scan_incomplete": "No se pudieron leer algunos archivos",
       "scan_required": "Analiza las carpetas antes de crear la biblioteca.",
       "scan_queued": "Importación de {{count}} medios iniciada en segundo plano.",
       "scan_title": "Análisis de la carpeta",

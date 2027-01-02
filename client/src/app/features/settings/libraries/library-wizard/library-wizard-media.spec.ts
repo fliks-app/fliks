@@ -48,6 +48,9 @@ describe('LibraryWizardMediaComponent', () => {
 
     step.add();
     expect(step.scanned()).toBe(true);
+    step.move(2, 0);
+    expect(state.paths()).toEqual(['/more', '/medias/movies']);
+    expect(step.scanned()).toBe(true);
     step.set(3, '/third');
     expect(step.scanned()).toBe(false);
   });

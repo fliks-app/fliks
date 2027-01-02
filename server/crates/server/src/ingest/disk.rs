@@ -397,6 +397,8 @@ impl Progress<'_> {
 pub struct Scanned {
     groups: Vec<Group>,
     skipped: Vec<Skipped>,
+    /// Every entry was read: without it, files may be missing from the groups.
+    complete: bool,
     scanned_files: usize,
     orphan_count: usize,
 }
@@ -459,8 +461,8 @@ pub(crate) struct Only {
     pub waiting: Vec<PathBuf>,
 }
 
-/// How long the stat of a burst's files may take: a hung mount fails the root instead of blocking it.
-const BURST_STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the stats of a burst, or of a previewed root, may take: a hung mount fails the root instead of blocking it.
+const STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The scan of a watched folder's burst (rule 72b), with no walk; `None` when the stats outlast the limit.
 #[allow(clippy::too_many_arguments)]
@@ -519,7 +521,7 @@ async fn scan_under(
     let st = &ctx.st;
     let r = PathBuf::from(root);
     let kinds = types.to_vec();
-    let (all, unsupported): (Vec<PathBuf>, _) = match only {
+    let (all, unsupported, complete): (Vec<PathBuf>, _, bool) = match only {
         Some(o) => {
             let burst: Vec<PathBuf> = o.ready.iter().chain(&o.waiting).cloned().collect();
             let present = tokio::task::spawn_blocking(move || {
@@ -528,7 +530,7 @@ async fn scan_under(
                     .filter(|p| p.is_file())
                     .collect::<Vec<_>>()
             });
-            let present = tokio::time::timeout(BURST_STAT_LIMIT, present)
+            let present = tokio::time::timeout(STAT_LIMIT, present)
                 .await
                 .ok()?
                 .unwrap_or_default();
@@ -540,13 +542,14 @@ async fn scan_under(
                 .map(|p| (p.clone(), p.clone()))
                 .collect();
             all.extend(present.into_iter().map(|p| (fsx::nfc_path(&p), p)));
-            (all.into_values().collect(), vec![])
+            (all.into_values().collect(), vec![], true)
         }
         None => {
             let walk = tokio::task::spawn_blocking(move || {
                 let mut out = vec![];
                 let listing = collect_checked(&r, 0, &kinds, &mut out);
-                (out, listing.skipped)
+                let complete = listing.complete && listing.dangling.is_empty();
+                (out, listing.skipped, complete)
             });
             walk.await.unwrap_or_default()
         }
@@ -753,6 +756,7 @@ async fn scan_under(
     Some(Scanned {
         groups,
         skipped,
+        complete,
         scanned_files: all.len(),
         orphan_count,
     })
@@ -1142,6 +1146,9 @@ fn scanned_json(
         "orphanCount": orphan_count,
         "skipped": s.iter().flat_map(|f| &f.skipped).collect::<Vec<_>>(),
     });
+    if s.iter().any(|f| !f.complete) {
+        v["incomplete"] = json!(true);
+    }
     if let (Some(f), Some(o)) = (folders, v.as_object_mut()) {
         o.insert(
             "folders".into(),
@@ -1275,12 +1282,21 @@ pub async fn preview(
         return Err(AppError::bad_request("Path must be absolute"));
     }
     let root = resolve(&clean, "/");
-    match tokio::fs::metadata(&root).await {
-        Err(_) => return Err(AppError::bad_request(format!("Path not found: {root}"))),
-        Ok(m) if !m.is_dir() => {
-            return Err(AppError::bad_request(format!("Not a directory: {root}")));
+    let readable = async {
+        let dir = tokio::fs::metadata(&root).await?.is_dir();
+        if dir {
+            drop(tokio::fs::read_dir(&root).await?);
         }
-        Ok(_) => {}
+        Ok::<_, std::io::Error>(dir)
+    };
+    let why = match tokio::time::timeout(STAT_LIMIT, readable).await {
+        Ok(Ok(true)) => None,
+        Ok(Ok(false)) => Some("Not a directory"),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Some("Path not found"),
+        _ => Some("Path not readable"),
+    };
+    if let Some(why) = why {
+        return Err(AppError::bad_request(format!("{why}: {root}")));
     }
     let payload = match (order, preferred) {
         (Some(o), _) => json!({"path": root, "types": types, "providerOrder": o}),

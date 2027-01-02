@@ -4941,6 +4941,24 @@ mod comic_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_preview_says_when_a_file_could_not_be_read(pool: PgPool) {
+        let c = ctx(pool).await;
+        let d = c.dir.join("preview");
+        touch(&d.join("Alpha (2001)/Alpha.mkv"), b"x");
+        let preview = || {
+            let body = json!({"path": d.to_str().unwrap(), "mediaTypes": ["movie"]});
+            call(&c, "POST", "/api/imports/orphans/preview", &c.admin, body)
+        };
+        let (s, b) = preview().await;
+        assert_eq!(s, 201, "{b}");
+        assert_eq!(b.get("incomplete"), None);
+        symlink(c.dir.join("gone.mkv"), d.join("Alpha (2001)/Beta.mkv")).unwrap();
+        let (_, b) = preview().await;
+        assert_eq!(b["incomplete"], true);
+        assert_eq!(b["orphanCount"], 1);
+    }
+
+    #[sqlx::test]
     async fn the_orphan_scan_reports_the_comic_files_it_skips(pool: PgPool) {
         let c = ctx(pool).await;
         let l = library(&c, "C", &c.dir.join("comics"), r#"["comic"]"#).await;

@@ -3441,6 +3441,7 @@
       "media_type": "Typ",
       "scan_folder": "Ordner scannen",
       "scan_folders": "Ordner scannen",
+      "scan_incomplete": "Einige Dateien konnten nicht gelesen werden",
       "scan_required": "Scannen Sie die Ordner, bevor Sie die Bibliothek erstellen.",
       "scan_queued": "Import von {{count}} Medien im Hintergrund gestartet.",
       "scan_title": "Ordner-Scan",

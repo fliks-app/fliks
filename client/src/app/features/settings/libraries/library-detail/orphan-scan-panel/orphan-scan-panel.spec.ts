@@ -231,13 +231,14 @@ describe('OrphanScanPanelComponent with several folders', () => {
   it('keeps the groups of the folders it could read and reports the other', async () => {
     const { panel, fixture } = several({
       '/medias': () => Promise.reject(new Error('gone')),
-      '/more': async () => series('/more'),
+      '/more': async () => ({ ...series('/more'), incomplete: true }),
     });
     await panel.scanPaths(['/medias', '/more'], ['series'], undefined);
     fixture.detectChanges();
+    expect(panel.incompleteRoots()).toEqual(['/more']);
     expect(panel.groups()).toHaveLength(1);
     expect(panel.scanErrors().map((e) => e.root)).toEqual(['/medias']);
-    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toContain('/medias');
+    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toContain('gone');
   });
 
   it('leaves out the groups of a folder the library refused', async () => {

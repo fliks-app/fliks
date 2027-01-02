@@ -3441,6 +3441,7 @@
       "media_type": "Type",
       "scan_folder": "Analyser le dossier",
       "scan_folders": "Analyser les dossiers",
+      "scan_incomplete": "Certains fichiers n'ont pas pu être lus",
       "scan_required": "Analysez les dossiers avant de créer la bibliothèque.",
       "scan_queued": "Import de {{count}} médias lancé en arrière-plan.",
       "scan_title": "Analyse du dossier",

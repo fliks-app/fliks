@@ -156,8 +156,10 @@ export class OrphanScanPanelComponent {
     podcast: 'kinds.podcast',
   };
   readonly scanning = signal(false);
-  /** One per folder that could not be scanned; the others still list their groups. */
+  /** One per folder that could not be scanned; the others still list their groups. With `deferLink`, the host shows them. */
   readonly scanErrors = signal<{ root: string; message: string }[]>([]);
+  /** The folders read only in part. */
+  readonly incompleteRoots = signal<string[]>([]);
   /** The folder being walked, when several are scanned. */
   readonly scanningRoot = signal('');
   readonly scannedFiles = signal(0);
@@ -244,6 +246,7 @@ export class OrphanScanPanelComponent {
     this.started.set(true);
     this.anyLinked.set(false);
     this.scanErrors.set([]);
+    this.incompleteRoots.set([]);
     this.groups.set([]);
     this.scannedFiles.set(0);
     this.orphanCount.set(0);
@@ -260,6 +263,7 @@ export class OrphanScanPanelComponent {
         if (generation !== this.scanGeneration) return;
         this.scannedFiles.update((n) => n + res.scannedFiles);
         this.orphanCount.update((n) => n + res.orphanCount);
+        if (res.incomplete) this.incompleteRoots.update((list) => [...list, root ?? '']);
         this.skipped.update((list) => [...list, ...(res.skipped ?? [])]);
         this.groups.update((list) => [...list, ...res.groups.map((group) => this.groupVm(group, root))]);
       } catch (err: unknown) {

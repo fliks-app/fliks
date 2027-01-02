@@ -56,13 +56,13 @@
         }
       </div>
     } @else {
-    @for (e of scanErrors(); track e.root) {
-      <div role="alert" class="alert alert-error mb-3">
-        <span class="break-all">
-          @if (e.root) { <span class="font-mono">{{ e.root }}</span> }
-          {{ e.message }}
-        </span>
-      </div>
+    @if (!deferLink()) {
+      @for (e of scanErrors(); track e.root) {
+        <div role="alert" class="alert alert-error mb-3">{{ e.message }}</div>
+      }
+      @if (incompleteRoots().length) {
+        <p class="text-sm text-warning mb-3">{{ 'settings.libraries.scan_incomplete' | translate }}</p>
+      }
     }
     @if (groups().length === 0) {
       @if (!scanErrors().length) {
