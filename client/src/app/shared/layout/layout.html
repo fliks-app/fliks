@@ -126,6 +126,11 @@
         }
       }
     }
+    @if (isSearchRoute() && seasonal.popcorn()) {
+      @defer (on immediate) {
+        <app-seasonal-overlay season="popcorn" />
+      }
+    }
     <!-- Native bottom navigation bar — phones only.
          Tablets and TV use the drawer/sidebar instead. -->
     @if (dockShown()) {

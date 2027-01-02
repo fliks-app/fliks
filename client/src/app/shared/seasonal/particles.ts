@@ -1,3 +1,4 @@
+import { POPCORN_SPRITES } from './popcorn-sprites';
 import type { SeasonId } from './seasons';
 
 /** One-colour shapes, filled, drawn in a -1..1 box. */
@@ -100,6 +101,11 @@ const DRAWN = {
   flower:
     '<g fill="{c}"><circle cy="-.5" r=".42"/><circle cx=".48" cy="-.15" r=".42"/><circle cx=".29" cy=".4" r=".42"/><circle cx="-.29" cy=".4" r=".42"/><circle cx="-.48" cy="-.15" r=".42"/></g>' +
     '<circle r=".28" fill="#ffeb3b"/>',
+  popcorn0: '<use href="#popcorn0"/>',
+  popcorn1: '<use href="#popcorn1"/>',
+  popcorn2: '<use href="#popcorn2"/>',
+  popcorn3: '<use href="#popcorn3"/>',
+  popcorn4: '<use href="#popcorn4"/>',
 };
 
 type Shape = keyof typeof FILLED | keyof typeof STROKED | keyof typeof DRAWN;
@@ -127,6 +133,11 @@ const UPRIGHT = new Set<Shape>([
   'apple',
   'acorn',
   'crescent',
+  'popcorn0',
+  'popcorn1',
+  'popcorn2',
+  'popcorn3',
+  'popcorn4',
 ]);
 
 /** How a layer moves; `twinkle` stays put and pulses. */
@@ -141,11 +152,30 @@ export interface Look {
   motion: Motion;
   /** Particle count, relative to the default. */
   density?: number;
+  /** Particle opacity range; 0.45 to 0.8 by default. */
+  opacity?: [number, number];
+  /** SVG definitions its shapes refer to. */
+  defs?: string;
   /** Particles drawn in layers of their own, to move another way. */
   with?: Look;
 }
 
-export const LOOKS: Record<SeasonId, Look> = {
+/** A holiday, or the popcorn hidden in the search. */
+export type LookId = SeasonId | 'popcorn';
+
+export const LOOKS: Record<LookId, Look> = {
+  popcorn: {
+    colors: [],
+    shapes: ['popcorn0', 'popcorn1', 'popcorn2', 'popcorn3', 'popcorn4'],
+    size: [11, 18],
+    motion: 'fall',
+    density: 0.8,
+    opacity: [0.85, 1],
+    defs: POPCORN_SPRITES.map(
+      (webp, i) =>
+        `<image id="popcorn${i}" x="-1" y="-1" width="2" height="2" href="data:image/webp;base64,${webp}"/>`,
+    ).join(''),
+  },
   winter: {
     colors: ['#ffffff'],
     shapes: ['flake', 'flake', 'hexFlake'],
@@ -347,6 +377,7 @@ export function tile(
   scale: number,
 ): string {
   const rnd = Math.random;
+  const [faint, solid] = look.opacity ?? [0.45, 0.8];
   const pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
   let body = '';
   for (let i = 0; i < count; i++) {
@@ -361,9 +392,9 @@ export function tile(
       at,
       pick(look.colors) ?? '',
       pick(ACCENTS),
-      (0.45 + rnd() * 0.35).toFixed(2),
+      (faint + rnd() * (solid - faint)).toFixed(2),
     );
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs>${look.defs ?? ''}</defs>${body}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }

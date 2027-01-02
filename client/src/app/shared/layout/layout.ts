@@ -327,6 +327,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   protected readonly librarySheetSettled = signal(false);
   readonly isLibraryRoute = signal(this.router.url.startsWith('/libraries/'));
   readonly isHomeRoute = signal(this.router.url.split('?')[0] === '/');
+  readonly isSearchRoute = signal(this.router.url.split('?')[0] === '/search');
   protected readonly seasonal = inject(SeasonalService);
   /** The dock's Library cell opens the library itself when there is only one, else a sheet. */
   readonly soleLibrary = computed(() => (this.displayLibraries().length === 1 ? this.displayLibraries()[0] : null));
@@ -447,6 +448,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.bottomMenuOpen.set(false);
           this.isLibraryRoute.set(e.urlAfterRedirects.startsWith('/libraries/'));
           this.isHomeRoute.set(e.urlAfterRedirects.split('?')[0] === '/');
+          this.isSearchRoute.set(e.urlAfterRedirects.split('?')[0] === '/search');
           this.librarySheetOpen.set(false);
           this.syncNavbarTitleFromRoute();
         }
