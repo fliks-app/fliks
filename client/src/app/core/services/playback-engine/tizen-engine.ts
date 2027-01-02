@@ -273,6 +273,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
     this.settlePending?.();
     this._lastLoadedUrl = url;
     this._preparing = true;
+    this.buffering = false;
     this.resetFirstFrame();
     this._currentTime = 0;
     this.holdStart(startTime);
