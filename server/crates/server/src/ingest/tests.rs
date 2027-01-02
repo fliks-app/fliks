@@ -3052,6 +3052,7 @@ mod book_ingest {
                 captured: false,
                 force: false,
                 uniquify_on_collision: false,
+                folder_id: None,
                 replace_existing: false,
                 language: None,
             },
@@ -3084,6 +3085,7 @@ mod book_ingest {
             captured: false,
             force: false,
             uniquify_on_collision: false,
+            folder_id: None,
             replace_existing: false,
             language: language.map(str::to_owned),
         };
@@ -3316,6 +3318,48 @@ mod book_ingest {
         )
         .await;
         assert_eq!(s, 201, "{b}");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_title_in_two_library_folders_is_renamed_inside_each(pool: PgPool) {
+        let c = ctx_with(
+            pool,
+            video_provider(fliks_domain::external_id::Namespace::TMDB),
+        )
+        .await;
+        let (first, second) = (c.dir.join("films"), c.dir.join("films-b"));
+        let l = library(&c, "F", &first, r#"["movie"]"#).await;
+        let folder = second_folder(&c, l, &second).await;
+        let name = "Placeholder Film (2001)";
+        let id = media(&c, l, name, "movie").await;
+        sqlx::query(
+            r#"INSERT INTO media_external_ids ("mediaId", kind, provider, value)
+               VALUES ($1, 'movie', 'tmdb', '77')"#,
+        )
+        .bind(id)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+        let file = second.join(name).join("placeholder.2001.1080p.mkv");
+        touch(&file, b"x");
+        let (s, b) = call(
+            &c,
+            "POST",
+            "/api/imports/library/orphans/relink",
+            &c.admin,
+            json!({"libraryId": l, "folderId": folder, "externalId": "77", "type": "movie",
+                   "folderName": name, "reorganize": true, "files": [{"filePath": file}]}),
+        )
+        .await;
+        assert_eq!((s, b["linked"].clone()), (201, json!(1)), "{b}");
+        let (rel, at): (String, i32) =
+            sqlx::query_as(r#"SELECT "relativePath", "folderId" FROM media_files"#)
+                .fetch_one(&c.st.db)
+                .await
+                .unwrap();
+        assert_eq!(at, folder);
+        assert!(second.join(&rel).exists(), "{rel}");
+        assert!(!first.join(name).exists());
     }
 
     #[sqlx::test(migrations = false)]
@@ -3740,6 +3784,7 @@ mod book_ingest {
                 captured: false,
                 force: false,
                 uniquify_on_collision: true,
+                folder_id: None,
                 replace_existing: false,
                 language: None,
             },
@@ -4941,6 +4986,24 @@ mod comic_ingest {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_preview_says_when_a_file_could_not_be_read(pool: PgPool) {
+        let c = ctx(pool).await;
+        let d = c.dir.join("preview");
+        touch(&d.join("Alpha (2001)/Alpha.mkv"), b"x");
+        let preview = || {
+            let body = json!({"path": d.to_str().unwrap(), "mediaTypes": ["movie"]});
+            call(&c, "POST", "/api/imports/orphans/preview", &c.admin, body)
+        };
+        let (s, b) = preview().await;
+        assert_eq!(s, 201, "{b}");
+        assert_eq!(b.get("incomplete"), None);
+        symlink(c.dir.join("gone.mkv"), d.join("Alpha (2001)/Beta.mkv")).unwrap();
+        let (_, b) = preview().await;
+        assert_eq!(b["incomplete"], true);
+        assert_eq!(b["orphanCount"], 1);
+    }
+
+    #[sqlx::test]
     async fn the_orphan_scan_reports_the_comic_files_it_skips(pool: PgPool) {
         let c = ctx(pool).await;
         let l = library(&c, "C", &c.dir.join("comics"), r#"["comic"]"#).await;
@@ -5117,6 +5180,7 @@ pub(super) mod scene_import {
             captured: false,
             force: false,
             uniquify_on_collision: false,
+            folder_id: None,
             replace_existing: false,
             language: None,
         };
@@ -5239,6 +5303,7 @@ pub(super) mod scene_import {
                 captured: false,
                 force: false,
                 uniquify_on_collision: false,
+                folder_id: None,
                 replace_existing: true,
                 language: None,
             };
@@ -5312,6 +5377,7 @@ pub(super) mod scene_import {
                 captured: false,
                 force: false,
                 uniquify_on_collision: false,
+                folder_id: None,
                 replace_existing: true,
                 language: None,
             },
@@ -5710,6 +5776,7 @@ mod music_ingest {
                 captured: false,
                 force: false,
                 uniquify_on_collision: false,
+                folder_id: None,
                 replace_existing: false,
                 language: None,
             },

@@ -1,7 +1,8 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { MediaType } from '../../enums/media-type.enum';
+import { SKIP_ERROR_TOAST } from '../../interceptors/error.interceptor';
 import { DeviceService } from '../device.service';
 import { SERVER_SINCE, ServerVersionService } from '../server-version.service';
 import type { ProviderOrder } from './libraries-api.service';
@@ -68,6 +69,8 @@ export interface OrphanScanResult {
   scannedFiles: number;
   orphanCount: number;
   skipped?: OrphanSkipped[];
+  /** Something could not be read: files may be missing from `groups`. */
+  incomplete?: boolean;
 }
 
 export interface PreviewOrphansBody {
@@ -143,10 +146,12 @@ export class ImportsApiService {
     );
   }
 
-  /** Scan a bare folder, for a library that does not exist yet. */
+  /** Scan a bare folder, for a library that does not exist yet. The caller reports the failure. */
   previewOrphans(body: PreviewOrphansBody) {
     return firstValueFrom(
-      this.http.post<OrphanScanResult>('/api/imports/orphans/preview', body),
+      this.http.post<OrphanScanResult>('/api/imports/orphans/preview', body, {
+        context: new HttpContext().set(SKIP_ERROR_TOAST, true),
+      }),
     );
   }
 

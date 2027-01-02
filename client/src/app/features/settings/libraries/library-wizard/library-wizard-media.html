@@ -1,55 +1,88 @@
 <div class="card bg-panel border border-panel-edge">
   <div class="card-body gap-5">
-    <h2 class="card-title text-lg">{{ 'settings.libraries.section_storage' | translate }}</h2>
-
-    <div class="flex flex-wrap items-end gap-3">
-      <label class="form-control flex-1 min-w-64">
-        <div class="label">
-          <span class="label-text text-base">{{ 'settings.libraries.path' | translate }}</span>
-        </div>
-        <input type="text" class="input input-bordered w-full font-mono"
-          [ngModel]="state.formPath()" (ngModelChange)="state.formPath.set($event)"
-          placeholder="/medias/movies" (keydown.enter)="scan()" />
-        <div class="label">
-          <span class="label-text-alt text-sm text-base-content/60">{{ 'settings.libraries.path_hint' | translate }}</span>
-        </div>
-      </label>
-      <button type="button" class="btn btn-outline mb-6" (click)="browsePath()">
-        {{ 'common.browse' | translate }}
-      </button>
-      <button type="button" class="btn btn-primary mb-6"
-        (click)="scan()" [disabled]="!state.formPath().trim() || scanPanel()?.scanning()">
-        @if (scanPanel()?.scanning()) { <span class="loading loading-spinner loading-sm"></span> }
-        {{ 'settings.libraries.scan_folder' | translate }}
-      </button>
+    <div>
+      <h2 class="card-title text-lg">{{ 'settings.libraries.wizard_folders' | translate }}</h2>
+      @if (state.formPaths().length > 1) {
+        <p class="text-sm text-base-content/60 mt-1">{{ 'settings.libraries.wizard_folders_hint' | translate }}</p>
+      }
     </div>
 
-    <div class="flex flex-col gap-2">
-      <span class="label-text text-base">{{ 'settings.libraries.extra_folders' | translate }}</span>
-      @for (path of state.formExtraPaths(); track $index) {
-        <div class="flex flex-wrap items-center gap-3">
-          <input type="text" class="input input-bordered flex-1 min-w-64 font-mono"
-            [ngModel]="path" (ngModelChange)="setExtra($index, $event)"
-            placeholder="/medias/more" [attr.aria-label]="'settings.libraries.path' | translate" />
-          <button type="button" class="btn btn-outline" (click)="browseExtra($index)">
-            {{ 'common.browse' | translate }}
-          </button>
-          <button type="button" class="btn btn-ghost" (click)="removeExtra($index)">
-            {{ 'settings.libraries.folder_remove' | translate }}
-          </button>
+    <div cdkDropList (cdkDropListDropped)="move($event.previousIndex, $event.currentIndex)" class="flex flex-col gap-2">
+      @for (path of state.formPaths(); track $index; let i = $index, last = $last, count = $count) {
+        @let row = rows()[i];
+        <div cdkDrag [cdkDragDisabled]="tv.isTv() || count === 1"
+          class="flex flex-col gap-1 rounded-lg border border-base-200 bg-base-200/40 px-3 py-2">
+          <div class="flex items-center gap-2">
+            @if (count > 1 && !tv.isTv()) {
+              <button type="button" cdkDragHandle class="cursor-grab text-base-content/60 hover:text-base-content/70"
+                [attr.aria-label]="'settings.libraries.folder_drag' | translate">
+                <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+              </button>
+            }
+            <input type="text" class="input input-bordered flex-1 min-w-0 font-mono"
+              [class.input-error]="row.overlaps || row.error"
+              [ngModel]="path" (ngModelChange)="set(i, $event)"
+              placeholder="/medias/movies" (keydown.enter)="scan()"
+              [attr.aria-label]="'settings.libraries.path' | translate"
+              [attr.aria-invalid]="row.overlaps || !!row.error"
+              [attr.aria-describedby]="'folder-status-' + i" />
+            <button type="button" class="btn btn-outline max-sm:btn-square" (click)="browse(i)"
+              [attr.aria-label]="'common.browse' | translate">
+              <svg [lucideIcon]="icons.FolderOpen" class="h-4 w-4"></svg>
+              <span class="max-sm:hidden">{{ 'common.browse' | translate }}</span>
+            </button>
+            @if (count > 1) {
+              @if (tv.isTv()) {
+                <button type="button" class="btn btn-ghost btn-square" [disabled]="i === 0" (click)="move(i, i - 1)"
+                  [attr.aria-label]="'settings.libraries.folder_move_up' | translate">
+                  <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
+                </button>
+                <button type="button" class="btn btn-ghost btn-square" [disabled]="last" (click)="move(i, i + 1)"
+                  [attr.aria-label]="'settings.libraries.folder_move_down' | translate">
+                  <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
+                </button>
+              }
+              <button type="button" class="btn btn-ghost btn-square text-error" (click)="remove(i)"
+                [attr.aria-label]="'settings.libraries.folder_remove' | translate">
+                <svg [lucideIcon]="icons.Trash2" class="h-4 w-4"></svg>
+              </button>
+            }
+          </div>
+          <div [id]="'folder-status-' + i" role="status" class="flex flex-wrap gap-x-2 text-sm text-base-content/60">
+            @if (row.overlaps) {
+              <span class="text-error">{{ 'settings.libraries.wizard_folder_overlap' | translate }}</span>
+            } @else if (row.error) {
+              <span class="text-error break-all">{{ row.error }}</span>
+            } @else if (row.files !== null) {
+              <span [class.text-warning]="row.files === 0">{{ 'settings.libraries.scan_found_count' | translatePlural: row.files }}</span>
+              @if (row.incomplete) {
+                <span class="text-warning">{{ 'settings.libraries.scan_incomplete' | translate }}</span>
+              }
+            }
+          </div>
         </div>
       }
-      <div>
-        <button type="button" class="btn btn-outline btn-sm" (click)="addExtra()">
-          {{ 'settings.libraries.folder_add' | translate }}
-        </button>
-      </div>
-      <span class="text-sm text-base-content/60">{{ 'settings.libraries.extra_folders_hint' | translate }}</span>
     </div>
 
-    @if (!scanned()) {
-      <p class="text-sm text-base-content/60">{{ 'settings.libraries.scan_required' | translate }}</p>
-    }
+    <button type="button" class="btn btn-ghost self-start" (click)="add()">
+      <svg [lucideIcon]="icons.Plus" class="h-4 w-4"></svg>
+      {{ 'settings.libraries.folder_add' | translate }}
+    </button>
+
+    <div class="divider my-0"></div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="card-title text-lg">{{ 'settings.libraries.step_media' | translate }}</h2>
+        @if (!scanned() && !scanPanel()?.scanning()) {
+          <p class="text-sm text-base-content/60 mt-1">{{ 'settings.libraries.scan_required' | translate }}</p>
+        }
+      </div>
+      <button type="button" class="btn btn-primary max-sm:w-full" (click)="scan()" [disabled]="!canScan()">
+        @if (scanPanel()?.scanning()) { <span class="loading loading-spinner loading-sm"></span> }
+        {{ (state.paths().length > 1 ? 'settings.libraries.scan_folders' : 'settings.libraries.scan_folder') | translate }}
+      </button>
+    </div>
 
     <app-orphan-scan-panel #panel [deferLink]="true" />
   </div>

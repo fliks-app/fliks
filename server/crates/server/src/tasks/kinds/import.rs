@@ -26,16 +26,19 @@ fn import_merge(old: &Value, new: &Value) -> Value {
     let mut out = old.clone();
     union_watch(&mut out, new);
     let more = new.pointer("/item/files").and_then(Value::as_array);
-    if let Some(files) = out.pointer_mut("/item/files").and_then(Value::as_array_mut) {
-        match more {
-            Some(more) if !files.is_empty() && !more.is_empty() => {
+    if let Some(item) = out["item"].as_object_mut() {
+        match (item.get_mut("files").and_then(Value::as_array_mut), more) {
+            (Some(files), Some(more)) => {
                 for f in more {
                     if !files.iter().any(|o| o["filePath"] == f["filePath"]) {
                         files.push(f.clone());
                     }
                 }
             }
-            _ => files.clear(),
+            // An empty list is refused: only an absent one walks the folder.
+            _ => {
+                item.remove("files");
+            }
         }
     }
     out
@@ -301,7 +304,14 @@ mod tests {
             (m["item"]["externalId"].as_str(), paths(&m)),
             (Some("1"), vec!["/a".into(), "/b".into(), "/c".into()])
         );
-        assert!(paths(&import_merge(&item("1", &["/a"]), &item("2", &[]))).is_empty());
+        let mut whole = item("2", &[]);
+        whole["item"].as_object_mut().unwrap().remove("files");
+        for m in [
+            import_merge(&item("1", &["/a"]), &whole),
+            import_merge(&whole, &item("1", &["/a"])),
+        ] {
+            assert_eq!(m["item"].get("files"), None);
+        }
         let plugin = json!({"source": "plugin", "n": 2});
         assert_eq!(
             import_merge(&json!({"source": "plugin", "n": 1}), &plugin),

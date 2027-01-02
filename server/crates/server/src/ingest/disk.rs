@@ -94,8 +94,13 @@ struct Lib {
 impl Lib {
     /// The path of library folder `id`, or the first folder's when it is absent or unknown.
     fn root_of(&self, id: Option<i32>) -> &str {
+        self.folder_of(id).map_or(&self.path, |f| &f.path)
+    }
+
+    /// Library folder `id`, or the first one when it is absent or unknown.
+    fn folder_of(&self, id: Option<i32>) -> Option<&crate::libraries::Folder> {
         id.and_then(|i| self.folders.iter().find(|f| f.id == i))
-            .map_or(&self.path, |f| &f.path)
+            .or_else(|| self.folders.first())
     }
 }
 
@@ -397,6 +402,8 @@ impl Progress<'_> {
 pub struct Scanned {
     groups: Vec<Group>,
     skipped: Vec<Skipped>,
+    /// Every entry was read: without it, files may be missing from the groups.
+    complete: bool,
     scanned_files: usize,
     orphan_count: usize,
 }
@@ -459,8 +466,8 @@ pub(crate) struct Only {
     pub waiting: Vec<PathBuf>,
 }
 
-/// How long the stat of a burst's files may take: a hung mount fails the root instead of blocking it.
-const BURST_STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the stats of a burst, or of a previewed root, may take: a hung mount fails the root instead of blocking it.
+const STAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The scan of a watched folder's burst (rule 72b), with no walk; `None` when the stats outlast the limit.
 #[allow(clippy::too_many_arguments)]
@@ -519,7 +526,7 @@ async fn scan_under(
     let st = &ctx.st;
     let r = PathBuf::from(root);
     let kinds = types.to_vec();
-    let (all, unsupported): (Vec<PathBuf>, _) = match only {
+    let (all, unsupported, complete): (Vec<PathBuf>, _, bool) = match only {
         Some(o) => {
             let burst: Vec<PathBuf> = o.ready.iter().chain(&o.waiting).cloned().collect();
             let present = tokio::task::spawn_blocking(move || {
@@ -528,7 +535,7 @@ async fn scan_under(
                     .filter(|p| p.is_file())
                     .collect::<Vec<_>>()
             });
-            let present = tokio::time::timeout(BURST_STAT_LIMIT, present)
+            let present = tokio::time::timeout(STAT_LIMIT, present)
                 .await
                 .ok()?
                 .unwrap_or_default();
@@ -540,13 +547,14 @@ async fn scan_under(
                 .map(|p| (p.clone(), p.clone()))
                 .collect();
             all.extend(present.into_iter().map(|p| (fsx::nfc_path(&p), p)));
-            (all.into_values().collect(), vec![])
+            (all.into_values().collect(), vec![], true)
         }
         None => {
             let walk = tokio::task::spawn_blocking(move || {
                 let mut out = vec![];
                 let listing = collect_checked(&r, 0, &kinds, &mut out);
-                (out, listing.skipped)
+                let complete = listing.complete && listing.dangling.is_empty();
+                (out, listing.skipped, complete)
             });
             walk.await.unwrap_or_default()
         }
@@ -753,6 +761,7 @@ async fn scan_under(
     Some(Scanned {
         groups,
         skipped,
+        complete,
         scanned_files: all.len(),
         orphan_count,
     })
@@ -1142,6 +1151,9 @@ fn scanned_json(
         "orphanCount": orphan_count,
         "skipped": s.iter().flat_map(|f| &f.skipped).collect::<Vec<_>>(),
     });
+    if s.iter().any(|f| !f.complete) {
+        v["incomplete"] = json!(true);
+    }
     if let (Some(f), Some(o)) = (folders, v.as_object_mut()) {
         o.insert(
             "folders".into(),
@@ -1275,12 +1287,21 @@ pub async fn preview(
         return Err(AppError::bad_request("Path must be absolute"));
     }
     let root = resolve(&clean, "/");
-    match tokio::fs::metadata(&root).await {
-        Err(_) => return Err(AppError::bad_request(format!("Path not found: {root}"))),
-        Ok(m) if !m.is_dir() => {
-            return Err(AppError::bad_request(format!("Not a directory: {root}")));
+    let readable = async {
+        let dir = tokio::fs::metadata(&root).await?.is_dir();
+        if dir {
+            drop(tokio::fs::read_dir(&root).await?);
         }
-        Ok(_) => {}
+        Ok::<_, std::io::Error>(dir)
+    };
+    let why = match tokio::time::timeout(STAT_LIMIT, readable).await {
+        Ok(Ok(true)) => None,
+        Ok(Ok(false)) => Some("Not a directory"),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Some("Path not found"),
+        _ => Some("Path not readable"),
+    };
+    if let Some(why) = why {
+        return Err(AppError::bad_request(format!("{why}: {root}")));
     }
     let payload = match (order, preferred) {
         (Some(o), _) => json!({"path": root, "types": types, "providerOrder": o}),
@@ -1486,7 +1507,7 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(counts))
 }
 
-/// One key per orphan group (rule 64): a title with a folder by its folder, a movie or a loose file by its first file.
+/// One key per orphan group (rule 64): a title with a folder by its root and folder, a movie or a loose file by its first file.
 pub(crate) fn import_key(item: &Value) -> String {
     let (lib, kind) = (
         &item["libraryId"],
@@ -1497,7 +1518,15 @@ pub(crate) fn import_key(item: &Value) -> String {
         Some(path) if kind == "movie" || (folder.is_empty() && kind != "series") => {
             format!("import:{lib}:{kind}:{path}")
         }
-        _ => format!("import:{lib}:{kind}:{folder}"),
+        // Two library folders can each hold a folder of that name.
+        _ => {
+            let root = item["folderId"]
+                .as_i64()
+                .map(|id| id.to_string())
+                .or_else(|| item["scanRoot"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            format!("import:{lib}:{kind}:{root}:{folder}")
+        }
     }
 }
 
@@ -1599,6 +1628,11 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
             {
                 d.media_id = None;
             }
+            // A manual import that names no file joined this one.
+            if d.files.is_empty() {
+                let lib = require_path(st, d.library_id).await?;
+                d.files = folder_files(st, &lib, &d).await?;
+            }
             (unfinished, held) = hold_unfinished(st, &mut d).await;
             if d.files.is_empty() {
                 return Ok((!held.is_empty()).then(|| json!({"linked": 0, "alreadyPresent": 0})));
@@ -1669,6 +1703,33 @@ pub async fn import_item_task(ctx: &TaskCtx) -> Result<Option<Value>, TaskError>
 /// A watch import that found nothing finished yet: the watcher offers the files again later.
 pub const INCOMPLETE: &str = "tasks.skipped.incomplete";
 const PROVIDER_DOWN: &str = "tasks.skipped.provider_down";
+
+/// The episode files of a series relinked without a list (rule 72a).
+async fn folder_files(
+    st: &AppState,
+    lib: &Lib,
+    d: &RelinkDto,
+) -> Result<Vec<RelinkFile>, AppError> {
+    let folder = validate_folder_name(&d.folder_name)
+        .map_err(|_| AppError::bad_request(format!("Invalid folder name \"{}\"", d.folder_name)))?;
+    let (root, linked) = match d.scan_root.as_deref() {
+        Some(r) => (
+            resolve(&crate::libraries::sanitize_path(r), "/"),
+            HashMap::new(),
+        ),
+        None => (
+            resolve(lib.root_of(d.folder_id), "/"),
+            linked_owners(st, lib.id).await?,
+        ),
+    };
+    let files = series_files(PathBuf::from(root), folder, &linked).await;
+    if files.is_empty() {
+        return Err(AppError::bad_request(format!(
+            "No episode file in \"{folder}\""
+        )));
+    }
+    Ok(files)
+}
 
 /// `library-watch.md` rule 21 on the files of a watch import: the whole ones stay and the others are returned,
 /// except that an album or a book held whole keeps none while one of its files is unfinished (second list).
@@ -1902,25 +1963,7 @@ async fn relink_core(
         )));
     }
     if d.files.is_empty() {
-        let folder = validate_folder_name(&d.folder_name).map_err(|_| {
-            AppError::bad_request(format!("Invalid folder name \"{}\"", d.folder_name))
-        })?;
-        let (root, linked) = match d.scan_root.as_deref() {
-            Some(r) => (
-                resolve(&crate::libraries::sanitize_path(r), "/"),
-                HashMap::new(),
-            ),
-            None => (
-                resolve(lib.root_of(d.folder_id), "/"),
-                linked_owners(st, lib.id).await?,
-            ),
-        };
-        d.files = series_files(PathBuf::from(root), folder, &linked).await;
-        if d.files.is_empty() {
-            return Err(AppError::bad_request(format!(
-                "No episode file in \"{folder}\""
-            )));
-        }
+        d.files = folder_files(st, &lib, &d).await?;
     }
     let in_place_reorganize = d.reorganize && d.transfer.is_none();
     if d.external_id.is_none() && in_place_reorganize {
@@ -2018,6 +2061,22 @@ mod tests {
         assert_eq!(
             import_key(&item("series", "Show", "/l/Show/S01E01.mkv")),
             import_key(&json!({"libraryId": 3, "type": "series", "folderName": "Show"}))
+        );
+        let show = |more: serde_json::Value| {
+            let mut item = json!({"libraryId": 3, "type": "series", "folderName": "Show"});
+            item.as_object_mut()
+                .expect("an object")
+                .extend(more.as_object().cloned().unwrap_or_default());
+            import_key(&item)
+        };
+        assert_ne!(show(json!({"folderId": 1})), show(json!({"folderId": 2})));
+        assert_ne!(
+            show(json!({"scanRoot": "/a"})),
+            show(json!({"scanRoot": "/b"}))
+        );
+        assert_eq!(
+            show(json!({"folderId": 1, "scanRoot": "/a"})),
+            show(json!({"folderId": 1}))
         );
     }
 

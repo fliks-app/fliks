@@ -135,6 +135,8 @@ const withSearchByKind = (m: KindSearch) => {
   } as unknown as MetadataService;
 };
 
+const FOLDER_IDS = new Map([['/medias', 10], ['/more', 20]]);
+
 describe('OrphanScanPanelComponent skipped files', () => {
   it('lists the files the scan skipped under a collapsed summary', async () => {
     const skipped: OrphanSkipped[] = [
@@ -142,7 +144,7 @@ describe('OrphanScanPanelComponent skipped files', () => {
       { filePath: '/c/b.epub', filename: 'b.epub', reason: 'text_epub' },
     ];
     const { panel, fixture } = setup(['F'], {}, [], 'comic', skipped);
-    await panel.scanPath('/c', ['comic'], undefined);
+    await panel.scanPaths(['/c'], ['comic'], undefined);
     fixture.detectChanges();
     const details = fixture.nativeElement.querySelector('details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
@@ -155,7 +157,7 @@ describe('OrphanScanPanelComponent skipped files', () => {
 
   it('shows nothing when no file was skipped', async () => {
     const { panel, fixture } = setup(['F']);
-    await panel.scanPath('/c', ['movie'], undefined);
+    await panel.scanPaths(['/c'], ['movie'], undefined);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('details')).toBeNull();
   });
@@ -172,7 +174,7 @@ describe('OrphanScanPanelComponent joined groups', () => {
   it('links a group that adds to a title into it, with no search and no match', async () => {
     const { panel, linked } = setup(['F'], {}, [], 'album');
     vi.spyOn(TestBed.inject(ImportsApiService), 'previewOrphans').mockResolvedValue(joinedScan());
-    await panel.scanPath('/c', ['album'], undefined);
+    await panel.scanPaths(['/c'], ['album'], undefined);
     await panel.link(0);
     expect(linked[0].mediaId).toBe(7);
     expect(linked[0].externalId).toBeUndefined();
@@ -182,11 +184,83 @@ describe('OrphanScanPanelComponent joined groups', () => {
   it('shows what the group is added to in place of the match picker', async () => {
     const { panel, fixture } = setup(['F'], {}, [], 'album');
     vi.spyOn(TestBed.inject(ImportsApiService), 'previewOrphans').mockResolvedValue(joinedScan());
-    await panel.scanPath('/c', ['album'], undefined);
+    await panel.scanPaths(['/c'], ['album'], undefined);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('settings.libraries.scan_added_to');
     expect(el.querySelector('input[type="text"]')).toBeNull();
+  });
+});
+
+describe('OrphanScanPanelComponent with several folders', () => {
+  const series = (root: string) => {
+    const res = scanResult(['Show'], [], 'series');
+    res.groups[0].files[0].filePath = `${root}/Show/a.mkv`;
+    return res;
+  };
+
+  function several(answers: Record<string, () => Promise<OrphanScanResult>>) {
+    const ctx = setup([]);
+    const asked: string[] = [];
+    Object.assign(TestBed.inject(ImportsApiService), {
+      previewOrphans: ({ path }: { path: string }) => {
+        asked.push(path);
+        return answers[path]();
+      },
+    });
+    return { ...ctx, asked };
+  }
+
+  it('lists every folder and imports each group into the one it was found in', async () => {
+    const { panel, relinked, asked } = several({
+      '/medias': async () => series('/medias'),
+      '/more': async () => series('/more'),
+    });
+    await panel.scanPaths(['/medias', '/more'], ['series'], undefined);
+    expect(asked).toEqual(['/medias', '/more']);
+    expect(panel.orphanCount()).toBe(2);
+    expect(panel.filesIn('/more')).toBe(1);
+
+    expect(await panel.importAll(7, FOLDER_IDS)).toBe(2);
+    expect(relinked.map((r) => [r.folderName, r.scanRoot, r.folderId])).toEqual([
+      ['Show', '/medias', 10],
+      ['Show', '/more', 20],
+    ]);
+  });
+
+  it('asks for no other folder once the page is left', async () => {
+    const { panel, fixture, asked } = several({
+      '/medias': async () => {
+        fixture.destroy();
+        return series('/medias');
+      },
+      '/more': async () => series('/more'),
+    });
+    expect(await panel.scanPaths(['/medias', '/more'], ['series'], undefined)).toBe(false);
+    expect(asked).toEqual(['/medias']);
+  });
+
+  it('keeps the groups of the folders it could read and reports the other', async () => {
+    const { panel, fixture } = several({
+      '/medias': () => Promise.reject(new Error('gone')),
+      '/more': async () => ({ ...series('/more'), incomplete: true }),
+    });
+    await panel.scanPaths(['/medias', '/more'], ['series'], undefined);
+    fixture.detectChanges();
+    expect(panel.incompleteRoots()).toEqual(['/more']);
+    expect(panel.groups()).toHaveLength(1);
+    expect(panel.scanErrors().map((e) => e.root)).toEqual(['/medias']);
+    expect(fixture.nativeElement.querySelector('[role=alert]')?.textContent).toContain('gone');
+  });
+
+  it('leaves out the groups of a folder the library refused', async () => {
+    const { panel, relinked } = several({
+      '/medias': async () => series('/medias'),
+      '/more': async () => series('/more'),
+    });
+    await panel.scanPaths(['/medias', '/more'], ['series'], undefined);
+    expect(await panel.importAll(7, new Map([['/medias', 10]]))).toBe(1);
+    expect(relinked.map((r) => r.scanRoot)).toEqual(['/medias']);
   });
 });
 
@@ -195,10 +269,10 @@ describe('OrphanScanPanelComponent.importAll', () => {
     const searchMovie = vi.fn(() => Promise.resolve([result(11, 'First')]));
     const folders = Array.from({ length: 21 }, (_, i) => `F${i}`);
     const { panel, relinked } = setup(folders, { searchMovie });
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     const searched = searchMovie.mock.calls.length;
 
-    expect(await panel.importAll(7)).toBe(21);
+    expect(await panel.importAll(7, FOLDER_IDS)).toBe(21);
     expect(searchMovie).toHaveBeenCalledTimes(searched);
     expect(relinked[20]).toMatchObject({ folderName: 'F20', auto: true, provider: 'tmdb', libraryId: 7 });
     expect(relinked[20].externalId).toBeUndefined();
@@ -206,10 +280,10 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('adds a group whose default pick was deselected as unmatched, without dropping it', async () => {
     const { panel, relinked } = setup(['Alpha', 'Beta']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.pick(0, panel.groups()[0].pick!); // clicking the selected row clears it
 
-    expect(await panel.importAll(7)).toBe(2);
+    expect(await panel.importAll(7, FOLDER_IDS)).toBe(2);
     const alpha = relinked.find((b) => b.folderName === 'Alpha')!;
     expect(alpha.externalId).toBeUndefined();
     expect(alpha.auto).toBeUndefined();
@@ -222,7 +296,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('selects the first result as soon as a group is searched', async () => {
     const { panel } = setup(['Alpha']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     expect(panel.groups()[0].pick?.title).toBe('First');
     expect(panel.groups()[0].fromFile).toBe(false);
@@ -230,7 +304,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('picks the result a file id names and marks it as from the file', async () => {
     const { panel } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '22' }]);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     expect(panel.groups()[0].pick?.title).toBe('Second');
     expect(panel.groups()[0].fromFile).toBe(true);
@@ -243,11 +317,11 @@ describe('OrphanScanPanelComponent.importAll', () => {
       [{ provider: 'isbn', externalId: '9780000000002' }],
       'book',
     );
-    await panel.scanPath('/medias', ['book'], undefined);
+    await panel.scanPaths(['/medias'], ['book'], undefined);
 
     expect(panel.groups()[0].pick).toBeNull();
     expect(panel.groups()[0].fromFile).toBe(true);
-    await panel.importAll(7);
+    await panel.importAll(7, FOLDER_IDS);
     expect(relinked[0].externalId).toBeUndefined();
     expect(relinked[0].title).toBe('Alpha');
   });
@@ -255,7 +329,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
   it('leaves a book with no file id to the file identification, searching with its author', async () => {
     const searchMovie = vi.fn(() => Promise.resolve([result(11, 'First')]));
     const { panel, relinked } = setup(['Alpha'], { searchMovie }, [], 'book');
-    await panel.scanPath('/medias', ['book'], undefined);
+    await panel.scanPaths(['/medias'], ['book'], undefined);
 
     expect(searchMovie).toHaveBeenCalledWith('Alpha', 2001, 'tmdb', 'Author One');
     expect(panel.groups()[0].pick).toBeNull();
@@ -268,7 +342,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
   it('identifies an album from its files, searching with its artist and picking no hit', async () => {
     const searchMovie = vi.fn(() => Promise.resolve([result(11, 'First')]));
     const { panel } = setup(['Alpha'], { searchMovie }, [], 'album');
-    await panel.scanPath('/medias', ['album'], undefined);
+    await panel.scanPaths(['/medias'], ['album'], undefined);
 
     expect(searchMovie).toHaveBeenCalledWith('Alpha', 2001, 'tmdb', 'Author One');
     expect(panel.groups()[0].pick).toBeNull();
@@ -277,7 +351,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('keeps the file-id choice on autoImportAll and on re-clicking the identify option', async () => {
     const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'isbn', externalId: '9780000000002' }], 'book');
-    await panel.scanPath('/medias', ['book'], undefined);
+    await panel.scanPaths(['/medias'], ['book'], undefined);
     panel.pickUnmatched(0);
     expect(panel.groups()[0].fromFile).toBe(true);
     await panel.autoImportAll();
@@ -286,7 +360,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('keeps an nfo auto-pick on autoImportAll', async () => {
     const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '22' }]);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     await panel.autoImportAll();
     expect(relinked[0].externalId).toBe('22');
     expect(relinked[0].auto).toBeUndefined();
@@ -294,7 +368,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('shows a movie its nfo named as the file card and imports it with the nfo id', async () => {
     const { panel, relinked } = setup(['Alpha'], {}, [{ provider: 'tmdb', externalId: '99' }]);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     const vm = panel.groups()[0];
 
     expect(vm.fromFile).toBe(true);
@@ -307,7 +381,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('links a movie its nfo named by that id, not by its first hit', async () => {
     const { panel, linked } = setup(['Alpha'], {}, [{ provider: 'imdb', externalId: 'tt0000099' }]);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     await panel.link(0);
     expect(linked[0]).toMatchObject({ provider: 'imdb', externalId: 'tt0000099' });
   });
@@ -324,7 +398,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('keeps a movie with no nfo id a plain search, imported by its title with auto', async () => {
     const { panel, relinked } = setup(['Alpha'], { searchMovie: () => Promise.resolve([]) });
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     expect(panel.groups()[0].fromFile).toBe(false);
     expect(groupFileId(panel.groups()[0].group)).toBeUndefined();
@@ -334,10 +408,10 @@ describe('OrphanScanPanelComponent.importAll', () => {
 
   it('keeps an explicit pick over the first result', async () => {
     const { panel, relinked } = setup(['Alpha']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.pick(0, result(22, 'Second'));
 
-    await panel.importAll(7);
+    await panel.importAll(7, FOLDER_IDS);
     expect(relinked[0].externalId).toBe('22');
   });
 });
@@ -345,7 +419,7 @@ describe('OrphanScanPanelComponent.importAll', () => {
 describe('OrphanScanPanelComponent.autoImportAll', () => {
   it('hands every group to one server batch, keeping the rows shown selected, and reports it queued', async () => {
     const { panel, relinked, linked } = setup(['Alpha', 'Beta']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.edit(1, { query: 'Renamed' });
     let queued = false;
     panel.queued.subscribe(() => (queued = true));
@@ -365,7 +439,7 @@ describe('OrphanScanPanelComponent.autoImportAll', () => {
 describe('OrphanScanPanelComponent: series sent by folder', () => {
   it('sends a series group without its files', async () => {
     const { panel, relinked } = setup(['Show'], {}, [], 'series');
-    await panel.scanPath('/medias', ['series'], undefined);
+    await panel.scanPaths(['/medias'], ['series'], undefined);
     await panel.autoImportAll();
     expect(relinked[0]).toMatchObject({ folderName: 'Show', type: 'series', scanRoot: '/medias' });
     expect(relinked[0].files).toBeUndefined();
@@ -373,7 +447,7 @@ describe('OrphanScanPanelComponent: series sent by folder', () => {
 
   it('sends a movie group with its files', async () => {
     const { panel, relinked } = setup(['Film']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     await panel.autoImportAll();
     expect(relinked[0].files).toEqual([{ filePath: '/medias/Film/a.mkv' }]);
   });
@@ -418,7 +492,7 @@ describe('OrphanScanPanelComponent.link: files already present', () => {
       ],
     });
     const panel = TestBed.createComponent(OrphanScanPanelComponent).componentInstance;
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     await panel.link(0);
 
@@ -438,13 +512,13 @@ describe('OrphanScanPanelComponent: scan generation', () => {
           ? new Promise<MetadataSearchResult[]>((r) => (release = r))
           : Promise.resolve([result(11, 'First')]),
     });
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     // Page 2 (index 20): load() itself only auto-searches page 1.
     const stalePending = panel.search(20);
     await vi.waitFor(() => expect(release).toBeDefined());
 
     // A second scan (the library changed) replaces the groups before that search resolves.
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     expect(panel.groups()).toHaveLength(21);
     expect(panel.groups()[20].searched).toBe(false);
 
@@ -480,13 +554,13 @@ describe('OrphanScanPanelComponent: scan generation', () => {
       ],
     });
     const panel = TestBed.createComponent(OrphanScanPanelComponent).componentInstance;
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     const pendingLink = panel.link(0);
     await vi.waitFor(() => expect(release).toBeDefined());
 
     // A second scan (the library changed) replaces the groups before the link resolves.
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     release({ mediaId: 1, created: true, linked: 1, alreadyPresent: 0, errors: [] });
     await pendingLink;
@@ -501,7 +575,7 @@ describe('OrphanScanPanelComponent.linkAll', () => {
   it('searches a not-yet-searched group before linking it, rather than adding it unmatched blind', async () => {
     const folders = Array.from({ length: 25 }, (_, i) => `F${i}`);
     const { panel, linked } = setup(folders);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     // Page 2 was never opened, so its groups never went through search().
     expect(panel.groups()[24].searched).toBe(false);
 
@@ -542,11 +616,11 @@ describe('OrphanScanPanelComponent.linkAll', () => {
       ],
     });
     const panel = TestBed.createComponent(OrphanScanPanelComponent).componentInstance;
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     const all = panel.linkAll();
     await vi.waitFor(() => expect(releases.length).toBe(1));
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     releases[0]({ mediaId: 1, created: true, linked: 1, alreadyPresent: 0, errors: [] });
     await all;
 
@@ -567,9 +641,9 @@ describe('OrphanScanPanelComponent: a group whose search errored', () => {
   it('is queued by importAll for the server to search again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { panel, relinked } = withOneFailing(['Alpha', 'Beta'], 'Beta');
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
-    expect(await panel.importAll(7)).toBe(2);
+    expect(await panel.importAll(7, FOLDER_IDS)).toBe(2);
     expect(relinked.map((b) => [b.folderName, b.externalId, b.auto])).toEqual([
       ['Alpha', '11', undefined],
       ['Beta', undefined, true],
@@ -579,7 +653,7 @@ describe('OrphanScanPanelComponent: a group whose search errored', () => {
   it('shows no error and leaves the search to the server on autoImportAll', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { panel, relinked } = withOneFailing(['Alpha', 'Beta'], 'Beta');
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     expect(panel.groups()[1]).toMatchObject({ searchFailed: true, error: '', results: [] });
 
     await panel.autoImportAll();
@@ -596,9 +670,9 @@ describe('OrphanScanPanelComponent: a group whose search errored', () => {
 describe('OrphanScanPanelComponent — picking among TVDB-only results', () => {
   it('links a TVDB pick by the hit externalId', async () => {
     const { panel, relinked } = setup(['Alpha']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.pick(0, result(0, 'First', { provider: 'tvdb', tvdbId: 101, externalId: '101' }));
-    await panel.importAll(7);
+    await panel.importAll(7, FOLDER_IDS);
     expect(relinked[0]).toMatchObject({ provider: 'tvdb', externalId: '101' });
   });
 
@@ -606,7 +680,7 @@ describe('OrphanScanPanelComponent — picking among TVDB-only results', () => {
 
   it('VERDICT: switches the pick between two results that share tmdbId 0', async () => {
     const { panel } = setup(['Alpha']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     const first = tvdb(101, 'First');
     const second = tvdb(202, 'Second');
 
@@ -618,7 +692,7 @@ describe('OrphanScanPanelComponent — picking among TVDB-only results', () => {
 
   it('still deselects when the same result is clicked twice', async () => {
     const { panel } = setup(['Alpha']);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     const first = tvdb(101, 'First');
 
     panel.pick(0, first);
@@ -703,7 +777,7 @@ describe('OrphanScanPanelComponent - a movie file directly at the library root',
 
   it('shows the file name in the collapsed header instead of the empty folder name', async () => {
     const { panel, fixture } = setupRoot('sample.movie.2001.mkv');
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     fixture.detectChanges();
 
     const header = fixture.nativeElement.querySelector('.collapse-title .font-mono');
@@ -712,10 +786,10 @@ describe('OrphanScanPanelComponent - a movie file directly at the library root',
 
   it('forwards folderName \'\' untouched and forces reorganize off', async () => {
     const { panel, relinked } = setupRoot('sample.movie.2001.mkv');
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     expect(panel.groups()[0].pick?.title).toBe('Sample Movie');
 
-    await panel.importAll(7);
+    await panel.importAll(7, FOLDER_IDS);
 
     expect(relinked).toHaveLength(1);
     expect(relinked[0].folderName).toBe('');
@@ -725,7 +799,7 @@ describe('OrphanScanPanelComponent - a movie file directly at the library root',
 
   it('explains why reorganize is skipped for a root-level movie', async () => {
     const { panel } = setupRoot('sample.movie.2001.mkv');
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     expect(panel.reorganizeTooltip(panel.groups()[0])).toBe(
       'settings.libraries.scan_reorganize_needs_folder',
@@ -737,7 +811,7 @@ describe('OrphanScanPanelComponent pagination', () => {
   it('pages the groups and only searches the visible ones', async () => {
     const folders = Array.from({ length: 25 }, (_, i) => `F${i}`);
     const { panel } = setup(folders);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
 
     expect(panel.pageCount()).toBe(2);
     expect(panel.pagedGroups().length).toBe(20);
@@ -753,7 +827,7 @@ describe('OrphanScanPanelComponent in transfer mode', () => {
   it('links into the scanned library with the chosen transfer method', async () => {
     const { panel, fixture, linked } = setup(['Alpha']);
     fixture.componentRef.setInput('transfer', 'copy');
-    await panel.scanPath('/downloads', ['movie'], undefined, 7);
+    await panel.scanPaths(['/downloads'], ['movie'], undefined, 7);
     await panel.link(0);
 
     expect(linked.map((b) => [b.libraryId, b.externalId, b.transfer])).toEqual([[7, '11', 'copy']]);
@@ -768,11 +842,11 @@ describe('OrphanScanPanelComponent.edit', () => {
 
   it('sends the renamed title for the server to search instead of the old name match', async () => {
     const { panel, relinked } = setup(['Alpha', 'Beta'], byQuery);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.edit(1, { query: 'Renamed' });
 
     expect(panel.groups()[1].pick).toBeNull();
-    await panel.importAll(7);
+    await panel.importAll(7, FOLDER_IDS);
     expect(relinked.map((b) => [b.folderName, b.externalId, b.title, b.auto])).toEqual([
       ['Alpha', '11', undefined, undefined],
       ['Beta', undefined, 'Renamed', true],
@@ -781,7 +855,7 @@ describe('OrphanScanPanelComponent.edit', () => {
 
   it('saves the edited name on the group it was typed in when added unmatched', async () => {
     const { panel, linked } = setup(['Alpha', 'Beta'], byQuery);
-    await panel.scanPath('/medias', ['movie'], undefined);
+    await panel.scanPaths(['/medias'], ['movie'], undefined);
     panel.edit(1, { query: 'Renamed' });
     await panel.search(1);
     panel.pickUnmatched(1);
@@ -801,7 +875,7 @@ describe('OrphanScanPanelComponent.edit', () => {
           ? new Promise((r) => (release = () => r([result(11, 'First')])))
           : Promise.resolve([result(33, 'Renamed')]),
     });
-    const scanned = panel.scanPath('/medias', ['movie'], undefined);
+    const scanned = panel.scanPaths(['/medias'], ['movie'], undefined);
     await vi.waitFor(() => expect(release).toBeDefined());
     panel.edit(0, { query: 'Renamed' });
     await panel.search(0);

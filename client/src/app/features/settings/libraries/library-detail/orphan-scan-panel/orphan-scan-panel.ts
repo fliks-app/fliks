@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   output,
@@ -83,6 +84,8 @@ function unsearchable(vm: GroupVM): boolean {
 
 interface GroupVM {
   group: OrphanGroup;
+  /** The bare folder it was scanned from: caps how far the server's series-folder lookup climbs. */
+  scanRoot?: string;
   query: string;
   /** Books and albums: narrows the search (the artist, for an album). */
   author: string;
@@ -126,6 +129,7 @@ export class OrphanScanPanelComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly sse = inject(SseService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Collect picks without linking — the library does not exist yet. */
   readonly deferLink = input(false);
@@ -135,8 +139,6 @@ export class OrphanScanPanelComponent {
   readonly queued = output<void>();
 
   private libraryId = 0;
-  /** Set only by `scanPath`: caps how far the server's series-folder lookup climbs. */
-  private scanRoot: string | undefined;
   private searchSeq = 0;
   /** Latest search per group, so a slower earlier one can't overwrite it. */
   private readonly latestSearch = new Map<number, number>();
@@ -156,7 +158,12 @@ export class OrphanScanPanelComponent {
     podcast: 'kinds.podcast',
   };
   readonly scanning = signal(false);
-  readonly scanError = signal('');
+  /** One per folder that could not be scanned; the others still list their groups. With `deferLink`, the host shows them. */
+  readonly scanErrors = signal<{ root: string; message: string }[]>([]);
+  /** The folders read only in part. */
+  readonly incompleteRoots = signal<string[]>([]);
+  /** The folder being walked, when several are scanned. */
+  readonly scanningRoot = signal('');
   readonly scannedFiles = signal(0);
   readonly orphanCount = signal(0);
   readonly skipped = signal<OrphanSkipped[]>([]);
@@ -210,30 +217,39 @@ export class OrphanScanPanelComponent {
 
   async scanLibrary(libraryId: number) {
     this.libraryId = libraryId;
-    this.scanRoot = undefined;
-    await this.load(() => this.importsApi.scanOrphans(libraryId));
+    await this.load([{ run: () => this.importsApi.scanOrphans(libraryId) }]);
   }
 
-  /** Scan a bare folder, for a library not created yet (0) or one it imports into. */
-  async scanPath(
-    path: string,
+  /** Scan bare folders, for a library not created yet (0) or one it imports into. */
+  async scanPaths(
+    paths: string[],
     mediaTypes: MediaType[],
     providerOrder: ProviderOrder | undefined,
     libraryId = 0,
-  ) {
+  ): Promise<boolean> {
     this.libraryId = libraryId;
-    this.scanRoot = path;
-    await this.load(() =>
-      this.importsApi.previewOrphans({ path, mediaTypes, ...(providerOrder ? { providerOrder } : {}) }),
+    return this.load(
+      paths.map((path) => ({
+        root: path,
+        run: () =>
+          this.importsApi.previewOrphans({ path, mediaTypes, ...(providerOrder ? { providerOrder } : {}) }),
+      })),
     );
   }
 
-  private async load(scan: () => Promise<OrphanScanResult>) {
+  /** The files found in one of the folders of the last `scanPaths`. */
+  filesIn(root: string): number {
+    return this.groups().reduce((n, vm) => (vm.scanRoot === root ? n + vm.group.files.length : n), 0);
+  }
+
+  /** False when a newer scan replaced this one. */
+  private async load(scans: { root?: string; run: () => Promise<OrphanScanResult> }[]): Promise<boolean> {
     const generation = ++this.scanGeneration;
     this.latestSearch.clear();
     this.started.set(true);
     this.anyLinked.set(false);
-    this.scanError.set('');
+    this.scanErrors.set([]);
+    this.incompleteRoots.set([]);
     this.groups.set([]);
     this.scannedFiles.set(0);
     this.orphanCount.set(0);
@@ -242,39 +258,49 @@ export class OrphanScanPanelComponent {
     this.page.set(1);
 
     this.scanning.set(true);
-    try {
-      const res = await scan();
-      if (generation !== this.scanGeneration) return;
-      this.scannedFiles.set(res.scannedFiles);
-      this.orphanCount.set(res.orphanCount);
-      this.skipped.set(res.skipped ?? []);
-      this.groups.set(
-        res.groups.map((group) => ({
-          group,
-          query: group.guessTitle ?? group.folderName,
-          author: group.guessAuthors?.[0] ?? '',
-          year: group.guessYear,
-          results: [],
-          searching: false,
-          searched: false,
-          pick: null,
-          fromFile: identifiesFromFile(group),
-          linking: false,
-          done: false,
-          chosen: false,
-          searchFailed: false,
-          degraded: false,
-          error: '',
-          collapsed: false,
-        })),
-      );
-    } catch (err: unknown) {
-      if (generation !== this.scanGeneration) return;
-      this.scanError.set(this.failure('scan', err));
-    } finally {
-      if (generation === this.scanGeneration) this.scanning.set(false);
+    // One at a time: the folders may share a disk.
+    for (const { root, run } of scans) {
+      if (this.destroyRef.destroyed) return false;
+      this.scanningRoot.set(scans.length > 1 ? (root ?? '') : '');
+      try {
+        const res = await run();
+        if (generation !== this.scanGeneration) return false;
+        this.scannedFiles.update((n) => n + res.scannedFiles);
+        this.orphanCount.update((n) => n + res.orphanCount);
+        if (res.incomplete) this.incompleteRoots.update((list) => [...list, root ?? '']);
+        this.skipped.update((list) => [...list, ...(res.skipped ?? [])]);
+        this.groups.update((list) => [...list, ...res.groups.map((group) => this.groupVm(group, root))]);
+      } catch (err: unknown) {
+        if (generation !== this.scanGeneration) return false;
+        const message = this.failure('scan', err);
+        this.scanErrors.update((list) => [...list, { root: root ?? '', message }]);
+      }
     }
-    if (generation === this.scanGeneration) await this.searchPage();
+    this.scanning.set(false);
+    await this.searchPage();
+    return generation === this.scanGeneration;
+  }
+
+  private groupVm(group: OrphanGroup, scanRoot?: string): GroupVM {
+    return {
+      group,
+      scanRoot,
+      query: group.guessTitle ?? group.folderName,
+      author: group.guessAuthors?.[0] ?? '',
+      year: group.guessYear,
+      results: [],
+      searching: false,
+      searched: false,
+      pick: null,
+      fromFile: identifiesFromFile(group),
+      linking: false,
+      done: false,
+      chosen: false,
+      searchFailed: false,
+      degraded: false,
+      error: '',
+      collapsed: false,
+    };
   }
 
   async goToPage(page: number) {
@@ -304,8 +330,15 @@ export class OrphanScanPanelComponent {
     }
   }
 
-  /** Hands every remaining group to the server batch without searching here; returns how many. */
-  importAll(libraryId: number): Promise<number> {
+  /** Hands every group to the server batch without searching here, each in the library folder its path
+   *  became; the groups of a refused folder are left out. Returns how many were queued. */
+  importAll(libraryId: number, folderIds: ReadonlyMap<string, number>): Promise<number> {
+    this.groups.update((list) =>
+      list.flatMap((vm) => {
+        const folderId = folderIds.get(vm.scanRoot ?? '');
+        return folderId === undefined ? [] : [{ ...vm, group: { ...vm.group, folderId } }];
+      }),
+    );
     return this.queueAll(libraryId);
   }
 
@@ -341,7 +374,7 @@ export class OrphanScanPanelComponent {
       // A root-level movie has no folder to move into; the server refuses it anyway.
       reorganize: !joined && pick && group.folderName !== '' ? this.reorganize() : false,
       transfer: this.transfer() ?? undefined,
-      scanRoot: this.scanRoot,
+      scanRoot: vm.scanRoot,
       folderId: group.folderId,
       files: kindOf(group.mediaType).hasSeasons ? undefined : group.files.map((f) => ({
         filePath: f.filePath,

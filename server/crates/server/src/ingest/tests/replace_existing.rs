@@ -23,6 +23,7 @@ async fn bring(c: &Ctx, m: i32, src: &Path) -> library::Outcome {
             captured: false,
             force: false,
             uniquify_on_collision: false,
+            folder_id: None,
             replace_existing: true,
             language: None,
         },
