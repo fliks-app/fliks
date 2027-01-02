@@ -105,6 +105,7 @@
   "media_picker.back": "Retour",
   "sidebar.now_playing": "En lecture",
   "library.type.album": "Albums",
+  "library.type.book": "Livres audio",
   "music.nothing_playing": "Aucune lecture en cours",
   "music.tab_albums": "Albums",
   "karaoke.unavailable": "Le karaoké n'est pas disponible sur ce serveur.",

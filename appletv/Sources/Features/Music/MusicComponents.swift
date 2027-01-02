@@ -103,6 +103,8 @@ struct TrackLine: View {
     var favourite = false
     var playing = false
     var disabled = false
+    /// 0-100 of a started episode.
+    var progress: Double?
     var actions: TrackActions?
     /// Adds a remove entry to the long-press menu (the queue).
     var onRemove: (() -> Void)?
@@ -110,7 +112,7 @@ struct TrackLine: View {
 
     var body: some View {
         let row = Button(action: onPlay) { Content(number: number, imagePath: imagePath, title: title, subtitle: subtitle,
-                                                   duration: duration, explicit: explicit, favourite: favourite, playing: playing) }
+                                                   duration: duration, explicit: explicit, favourite: favourite, playing: playing, progress: progress) }
             .buttonStyle(TrackLineStyle())
             .disabled(disabled)
             .opacity(disabled ? 0.45 : 1)
@@ -146,6 +148,7 @@ struct TrackLine: View {
         let explicit: Bool
         let favourite: Bool
         let playing: Bool
+        let progress: Double?
         @Environment(\.isFocused) private var focused
 
         var body: some View {
@@ -163,6 +166,7 @@ struct TrackLine: View {
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle).font(.callout).lineLimit(1).opacity(0.7)
                     }
+                    if let progress { ProgressBar(percent: progress, fill: focused ? .fliks(nil) : .white).frame(maxWidth: 320) }
                 }
                 Spacer(minLength: 20)
                 if favourite { Image(systemName: "heart.fill").foregroundStyle(.pink) }

@@ -139,12 +139,13 @@ struct RemoteAck: Encodable, Equatable {
     }
 
     private static let commandLife: Duration = .seconds(10)
-    private static let audioKinds: Set<String> = ["album", "book"]
+    private static let audioKinds: Set<String> = ["album", "book", "podcast"]
 
-    /// Audio `load`s start in the music player; a book has no tvOS player and is ignored.
+    /// Audio `load`s start in the music player.
     @MainActor
     private func loadAudio(_ cmd: RemoteCommand, kind: String) {
-        guard kind == "album", let mediaId = cmd.mediaId else {
+        if kind != "album" { return loadSpoken(cmd) }
+        guard let mediaId = cmd.mediaId else {
             refuse(cmd, "unsupported_load")
             return
         }
@@ -162,6 +163,18 @@ struct RemoteAck: Encodable, Equatable {
                 Log.remote.error("audio load failed: \(String(describing: error), privacy: .public)")
                 refuse(cmd, "load_failed")
             }
+        }
+    }
+
+    @MainActor
+    private func loadSpoken(_ cmd: RemoteCommand) {
+        guard let mediaId = cmd.mediaId, let itemId = cmd.itemId else { return refuse(cmd, "unsupported_load") }
+        Task { @MainActor in
+            guard let media = try? await SpokenLoader.media(mediaId),
+                  let track = SpokenLoader.track(media, itemId: itemId) else { return refuse(cmd, "load_failed") }
+            settle(cmd.cmdId)
+            onOpenMusic?()
+            MusicPlayer.shared.playSpoken(track, startAt: cmd.positionSeconds, autoplay: !(cmd.paused ?? false))
         }
     }
 

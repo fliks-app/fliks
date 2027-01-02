@@ -315,7 +315,7 @@ private struct RecommendationsRow: View {
             // The server default is 15: the carousel's 4 on top keep the row's length.
             let items: [RecommendationItem] = try await APIClient.shared.list("/api/playback/recommendations",
                                                                                query: ["limit": "19"])
-            return items.filter(\.media.type.isPlayable)
+            return items.filter { $0.media.type.isPlayable && $0.media.type != .book }
         }
     }
 }

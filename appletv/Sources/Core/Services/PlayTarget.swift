@@ -11,7 +11,7 @@ struct PlayTarget: Hashable {
     /// Movie: its file. Series: the resume episode, else the first unwatched episode with a file,
     /// else the first with a file; specials are skipped.
     static func of(_ media: Media, resume: MediaResumeInfo?, watchedEpisodes: Set<Int>) -> PlayTarget? {
-        guard media.type.isPlayable else { return nil }
+        guard media.type.isQueueable else { return nil }
         if !media.type.hasChildren {
             guard let fileId = resume?.mediaFileId ?? media.files?.first(where: { $0.episodeId == nil })?.id else {
                 return nil

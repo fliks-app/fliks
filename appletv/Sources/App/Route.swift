@@ -13,6 +13,8 @@ enum Route: Hashable {
     case episodeDetail(mediaId: Int, episodeId: Int)
     case album(id: Int)
     case artist(id: Int)
+    case podcast(id: Int)
+    case audiobook(id: Int)
     case nowPlaying
     case search
     case playlists
@@ -28,8 +30,13 @@ enum Route: Hashable {
 }
 
 extension Route {
-    /// The page of a media: an album opens its own.
+    /// The page of a media: albums, podcasts and books open their own.
     static func forMedia(_ id: Int, _ kind: MediaKind) -> Route {
-        kind == .album ? .album(id: id) : .mediaDetail(id: id)
+        switch kind {
+        case .album: .album(id: id)
+        case .podcast: .podcast(id: id)
+        case .book: .audiobook(id: id)
+        default: .mediaDetail(id: id)
+        }
     }
 }

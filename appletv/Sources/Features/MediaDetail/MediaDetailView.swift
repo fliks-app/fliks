@@ -9,8 +9,8 @@ struct MediaDetailView: View {
     var onPlay: (_ mediaFileId: Int, _ episodeId: Int?, _ startAt: Double?) -> Void
     var onSelectEpisode: (_ episodeId: Int) -> Void
     var onSelectMedia: (_ mediaId: Int) -> Void
-    /// The media is an album: its own page replaces this one.
-    var onAlbum: (() -> Void)?
+    /// The media is an album, a podcast or a book: its own page replaces this one.
+    var onOwnPage: ((MediaKind) -> Void)?
 
     private enum LoadState {
         case loading
@@ -219,7 +219,7 @@ struct MediaDetailView: View {
         let media: Media
         do {
             media = try await APIClient.shared.get("/api/media/\(mediaId)")
-            if media.type == .album, let onAlbum { return onAlbum() }
+            if media.type == .album || media.type.isSpoken, let onOwnPage { return onOwnPage(media.type) }
             state = .loaded(media)
         } catch {
             state = .failed

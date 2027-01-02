@@ -47,7 +47,10 @@ struct MediaCard: View {
     @Environment(Backdrop.self) private var backdrop
     @Environment(WatchedStore.self) private var watched
 
-    private var size: CGSize { portrait ? CGSize(width: 220, height: 330) : CGSize(width: 360, height: 202) }
+    private var size: CGSize {
+        guard portrait else { return CGSize(width: 360, height: 202) }
+        return CGSize(width: 220, height: kind == .podcast ? 220 : 330)
+    }
 
     private var isWatched: Bool {
         guard let mediaId else { return false }
@@ -93,7 +96,8 @@ struct MediaCard: View {
                 }
             }
             .buttonStyle(.card)
-            .cardActions(mediaId: mediaId, episodeId: episodeId, queueRow: queueRow,
+            // A book or a show has no watched state of its own to toggle.
+            .cardActions(mediaId: kind?.isSpoken == true ? nil : mediaId, episodeId: episodeId, queueRow: queueRow,
                          queueable: !missing && (episodeId != nil || kind?.isQueueable == true))
             .focused($focused)
             .zoneFocusable()
@@ -192,12 +196,13 @@ struct CastCard: View {
 struct ProgressBar: View {
     /// 0-100.
     let percent: Double
+    var fill: Color = .white
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(.black.opacity(0.55))
-                Capsule().fill(.white)
+                Capsule().fill(fill)
                     .frame(width: geo.size.width * min(max(percent, 0), 100) / 100)
             }
         }

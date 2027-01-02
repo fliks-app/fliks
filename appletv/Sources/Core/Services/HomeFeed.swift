@@ -8,6 +8,6 @@ enum HomeFeed {
         var query = ["mode": mode.rawValue, "limit": "20", "excludeWatched": "true"]
         if let libraryId { query["libraryId"] = String(libraryId) }
         let items: [Media] = try await APIClient.shared.list("/api/media/recently-added", query: query)
-        return items.filter(\.type.isPlayable)
+        return items.filter(\.isPlayable)
     }
 }

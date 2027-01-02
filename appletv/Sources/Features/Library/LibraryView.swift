@@ -157,10 +157,12 @@ struct LibraryView: View {
                 "limit": String(pageSize),
             ]
             if let type { query["type"] = type.rawValue }
+            // A book library pages its audiobooks only, not its whole shelf.
+            if library?.mediaTypes == [.book] { query["type"] = "book"; query["format"] = "audio" }
             do {
                 let res: Paginated<Media> = try await APIClient.shared.get("/api/media", query: query)
                 guard gen == generation else { return }
-                let data = res.data.filter(\.type.isPlayable)
+                let data = res.data.filter(\.isPlayable)
                 items += data
                 total = res.total
                 fetched += res.received
