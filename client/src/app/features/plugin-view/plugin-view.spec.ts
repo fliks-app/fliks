@@ -365,6 +365,10 @@ describe('PluginViewComponent', () => {
     expect(req.request.body).toEqual({ implementation: 'demo', settings: {} });
     req.flush({ ok: true, messageKey: 'ok' });
     expect(await resultPromise).toEqual({ ok: true, message: 'All good' });
+
+    const warned = run!({ implementation: 'demo', settings: {} });
+    http.expectOne('/api/plugins/fliks.a/test-connection').flush({ ok: true, warning: true, messageKey: 'ok' });
+    expect(await warned).toEqual({ ok: true, warning: true, message: 'All good' });
     http.verify();
   });
 
