@@ -1,4 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { fromEvent } from 'rxjs';
 import { NetworkService, type Reach } from '../../core/services/network.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 
@@ -32,12 +34,21 @@ export class ConnectionSignalService {
   readonly synced = computed(() => this.sync.sentCount() > this.sentBefore());
 
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly hidden = signal(document.visibilityState === 'hidden');
 
   constructor() {
+    fromEvent(document, 'visibilitychange').pipe(takeUntilDestroyed()).subscribe(() => {
+      const hidden = document.visibilityState === 'hidden';
+      // Before the effect reads it: a loss counted in the background is not one yet.
+      if (!hidden) this.network.restartGrace();
+      this.hidden.set(hidden);
+    });
     effect(() => {
       const reach = this.network.reach();
       // A grace reads online before the server has answered: not a return yet.
       if (reach === 'online' && this.network.server() === 'silent') return;
+      // The OS cuts a background app's network: that says nothing about the server.
+      if (reach !== 'online' && this.hidden()) return;
       untracked(() => this.announce(reach === 'online' ? null : reach));
     });
   }

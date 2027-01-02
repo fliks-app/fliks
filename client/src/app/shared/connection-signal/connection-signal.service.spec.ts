@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { NetworkService, type Reach, type ServerLink } from '../../core/services/network.service';
+import { NetworkService, REACH_GRACE_MS, type Reach, type ServerLink } from '../../core/services/network.service';
 import { OfflinePlaybackSyncService } from '../../core/services/offline-playback-sync.service';
 import { ConnectionSignalService, STRIP_MS } from './connection-signal.service';
 
@@ -70,5 +70,66 @@ describe('ConnectionSignalService', () => {
     go('online', 'answered');
     expect(connection.strip()).toBe(true);
     expect(connection.copy()).toBeNull();
+  });
+});
+
+describe('ConnectionSignalService in the background', () => {
+  let visibility: DocumentVisibilityState;
+  const show = (next: DocumentVisibilityState) => {
+    visibility = next;
+    document.dispatchEvent(new Event('visibilitychange'));
+    TestBed.tick();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** Live, then hidden until the stream has been dead for longer than the grace. */
+  function reopened() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: OfflinePlaybackSyncService, useValue: { sentCount: signal(0) } },
+      ],
+    });
+    const network = TestBed.inject(NetworkService);
+    const connection = TestBed.inject(ConnectionSignalService);
+    const serve = (link: ServerLink) => {
+      network.server.set(link);
+      TestBed.tick();
+    };
+    serve('live');
+    show('hidden');
+    serve('silent');
+    vi.advanceTimersByTime(REACH_GRACE_MS);
+    TestBed.tick();
+    expect(network.reach()).toBe('server_down');
+    show('visible');
+    return { connection, serve };
+  }
+
+  it('says nothing on reopening when the server answers within the grace', () => {
+    const { connection, serve } = reopened();
+    expect(connection.copy()).toBeNull();
+    vi.advanceTimersByTime(REACH_GRACE_MS - 1);
+    serve('live');
+    expect(connection.strip()).toBe(false);
+    expect(connection.chip()).toBe(false);
+  });
+
+  it('tells a server still gone once the grace is over', () => {
+    const { connection } = reopened();
+    vi.advanceTimersByTime(REACH_GRACE_MS);
+    TestBed.tick();
+    expect(connection.strip()).toBe(true);
+    expect(connection.copy()?.title).toBe('connectivity.server_unreachable');
   });
 });
