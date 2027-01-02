@@ -164,7 +164,7 @@ async fn rust_serves_the_spa_and_the_emoji(pool: PgPool) {
     std::fs::remove_dir_all(root).ok();
 }
 
-/// No database at boot: the server exits non-zero before it listens or loads a plugin.
+/// No database once the wait is over: the server exits non-zero before it listens or loads a plugin.
 #[test]
 fn without_a_database_the_server_exits() {
     let dir = std::env::var("CARGO_TARGET_DIR")
@@ -181,5 +181,6 @@ fn without_a_database_the_server_exits() {
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("cannot reach the database"), "{stderr}");
     assert!(!stderr.contains("plugin"), "{stderr}");
-    assert!(started.elapsed() < Duration::from_secs(20));
+    // It waits 60 s for a database that is still starting.
+    assert!(started.elapsed() < Duration::from_secs(90));
 }
