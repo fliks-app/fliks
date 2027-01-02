@@ -71,7 +71,9 @@ export class NeedsAttentionComponent implements OnInit {
     };
   }
 
-  textKey(code: string): string {
-    return KNOWN_CODES.has(code) ? `system.checks.${code}` : 'system.checks.unknown';
+  /** A plugin words its own issue: `textKey` names an entry of its i18n. */
+  textKey(c: SystemCheck): string {
+    if (c.code === 'plugin_issue') return String(c.params['textKey']);
+    return KNOWN_CODES.has(c.code) ? `system.checks.${c.code}` : 'system.checks.unknown';
   }
 }

@@ -56,7 +56,7 @@ A `process` manifest additionally requires these seven keys — reference `fk-pl
   | `acquisition:candidates` | `acquisition.candidates`, `releases.match`, `acquisition.sourcesSet`, `acquisition.inFlight`, `acquisition.request`, `queue.set` |
   | `releases:score` | `releases.score` |
   | `ingest:write` | `library.ingest` |
-  | `events:emit` | `events.publish`, `notifications.dispatch`, `events.emitOwn`, `counts.set` |
+  | `events:emit` | `events.publish`, `notifications.dispatch`, `events.emitOwn`, `counts.set`, `health.issuesSet` |
   | `events:receive` | none: core delivers every domain event to a plugin that declares it, as `event(name, payload)` |
   | `config:rw` | `config.get`, `config.set` |
 
@@ -234,6 +234,15 @@ user ids or to the requesters or viewers of a media, never to everyone. Texts ar
 manifest `i18n`, shown in each device's language with English as the fallback, and each user can mute
 the plugin's category. A plugin sends at most 10 per hour, then gets `ERR_RATE_LIMITED`. The import
 is new in a release: a plugin that uses it states that release as the lower bound of its `fliks` range.
+
+### Reporting a problem
+
+A plugin that finds something broken only an admin can fix (a service it depends on is down) states it
+with `fliks_plugin_sdk::health::issues_set`, under the scope `events:emit`. Each call gives every open
+issue. The core's health checks, run every 5 minutes, list them under Needs attention and tell the admins
+once when one opens and once when it closes, by push and on the notification channels. Debounce in the
+plugin: an issue still stated when the checks run is announced. The import is new in a release: a plugin
+that uses it states that release as the lower bound of its `fliks` range.
 
 ### Syncing watched state
 

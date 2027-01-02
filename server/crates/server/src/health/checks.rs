@@ -1,6 +1,6 @@
 //! The checks of the health job: each is a pure function of what the job read, so it is testable alone.
 use crate::{plugins::runtime::State, qoe::Struggling};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 const GIB: i64 = 1 << 30;
 const BACKUP_STALE_DAYS: i64 = 7;
@@ -65,6 +65,33 @@ pub fn plugin(
         json!({ "plugin": name }),
         &format!("/admin/settings/plugins/{id}"),
     ))
+}
+
+/// What a plugin stated as broken; its own `params` never replace ours.
+pub fn plugin_issue(
+    id: &str,
+    name: &str,
+    key: &str,
+    text_key: &str,
+    text: String,
+    mut params: Map<String, Value>,
+    link: Option<String>,
+) -> Check {
+    params.insert("plugin".into(), name.into());
+    params.insert("textKey".into(), text_key.into());
+    params.insert("text".into(), text.into());
+    let link = link.unwrap_or_else(|| format!("/admin/settings/plugins/{id}"));
+    check(
+        format!("{}{key}", plugin_issue_prefix(id)),
+        Level::Error,
+        "plugin_issue",
+        Value::Object(params),
+        &link,
+    )
+}
+
+pub fn plugin_issue_prefix(id: &str) -> String {
+    format!("issue:{id}:")
 }
 
 /// A folder that cannot be read, or is empty while it holds files, is an unmounted share (error);
@@ -228,6 +255,7 @@ pub fn text(code: &str, p: &Value) -> String {
     match code {
         "plugin_failed" => format!("Plugin {} failed", s("plugin")),
         "plugin_degraded" => format!("Plugin {} is not responding", s("plugin")),
+        "plugin_issue" => s("text"),
         "library_unmounted" => format!("Library {}: a folder is not reachable", s("library")),
         "library_read_only" => format!("Library {}: a folder is read-only", s("library")),
         "space_low" => format!(

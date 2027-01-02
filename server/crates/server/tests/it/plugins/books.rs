@@ -47,6 +47,7 @@ async fn a_book_call_needs_the_grant_of_its_method() {
         ("ingest", "ingest:write"),
         ("grabbed", "events:emit"),
         ("notify", "notify:users"),
+        ("issues", "events:emit"),
     ] {
         let r = call(&h, route, &[("family", "text")]).await;
         assert_eq!(r["error"], "ERR_DENIED", "{route}: {r}");
@@ -255,6 +256,37 @@ async fn notify_checks_its_texts_and_limits_a_plugin_to_ten_an_hour() {
     }
     let r = call(&h, "notify", &[]).await;
     assert_eq!(r["error"], "ERR_RATE_LIMITED", "{r}");
+    h.finish().await;
+    s.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_issue_a_plugin_states_is_a_health_check_until_it_drops_it() {
+    let Some((h, s)) = install("plugin_issues", json!(["config:rw", "events:emit"])).await else {
+        return;
+    };
+    let open = async || -> Vec<String> {
+        fliks_server::health::run(&h.st).await.unwrap();
+        sqlx::query_scalar(
+            r#"SELECT "key" FROM health_checks WHERE "code" = 'plugin_issue' ORDER BY "key""#,
+        )
+        .fetch_all(&s.pool)
+        .await
+        .unwrap()
+    };
+    let r = call(&h, "issues", &[("keys", "a,b")]).await;
+    assert!(r.get("error").is_none(), "{r}");
+    assert_eq!(
+        open().await,
+        ["issue:fliks.fixture:a", "issue:fliks.fixture:b"]
+    );
+    call(&h, "issues", &[("keys", "b")]).await;
+    assert_eq!(open().await, ["issue:fliks.fixture:b"]);
+    // A restarted plugin has stated nothing yet: what it stated before stands until it does.
+    h.st.plugins.issues.forget("fliks.fixture");
+    assert_eq!(open().await, ["issue:fliks.fixture:b"]);
+    call(&h, "issues", &[]).await;
+    assert!(open().await.is_empty());
     h.finish().await;
     s.finish().await;
 }

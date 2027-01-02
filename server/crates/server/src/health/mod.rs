@@ -1,6 +1,6 @@
 //! The health checks job (`docs/spec/system.md` section F): one evaluation at boot and every 5 minutes,
 //! the only producer of `health.issue`; the open checks live in `health_checks`.
-mod checks;
+pub(crate) mod checks;
 mod db;
 mod routes;
 
@@ -62,6 +62,10 @@ async fn gather(st: &AppState, slow: &mut Slow) -> sqlx::Result<(Vec<Check>, Vec
             status == "failed",
             st.plugins.state_of(&id),
         ));
+        match st.plugins.issues.get(&id) {
+            Some(issues) => out.extend(issues),
+            None => keep.extend(db::keys(&st.db, &checks::plugin_issue_prefix(&id)).await?),
+        }
     }
 
     let floor = queue::settings::load(&st.db).await?.trash_min_free_gb;

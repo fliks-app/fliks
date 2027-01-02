@@ -467,6 +467,25 @@ interface watchlist {
   watchlist-request: func(user-id: u32, title: watch-title) -> result<request-outcome, host-error>;
 }
 
+/// Optional import (the manifest `fliks` names the release): what the plugin finds broken. The core's health checks show
+/// it to the admins and announce it once when it opens and once when it closes.
+interface health {
+  use types.{host-error};
+
+  /// `key` tells the issue apart from one call to the next; `text-key` names an entry of the manifest `i18n`, whose
+  /// `{{name}}` slots `params` fill; `link` is an in-app path.
+  record issue {
+    key: string,
+    text-key: string,
+    params: list<tuple<string, string>>,
+    link: option<string>,
+  }
+
+  /// Replaces the plugin's open issues: one missing from `issues` is fixed; needs `events:emit`.
+  /// Since fliks 7.10.0.
+  issues-set: func(issues: list<issue>) -> result<_, host-error>;
+}
+
 interface guest {
   use types.{manifest-check, health-report, http-request, http-response, json};
 
@@ -642,6 +661,7 @@ world plugin {
   import watched;
   import ratings;
   import watchlist;
+  import health;
   export guest;
 }
 
