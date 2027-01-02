@@ -314,7 +314,8 @@
           <div
             role="alert"
             class="alert text-sm py-2"
-            [class.alert-success]="tr.ok"
+            [class.alert-success]="tr.ok && !tr.warning"
+            [class.alert-warning]="tr.ok && tr.warning"
             [class.alert-error]="!tr.ok"
           >
             {{ tr.message }}

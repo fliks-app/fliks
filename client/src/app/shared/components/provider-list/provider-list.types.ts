@@ -21,6 +21,8 @@ export interface ProviderImplementation {
 
 export interface ProviderTestResult {
   ok: boolean;
+  /** It works, but the message is something to fix. */
+  warning?: boolean;
   message: string;
 }
 

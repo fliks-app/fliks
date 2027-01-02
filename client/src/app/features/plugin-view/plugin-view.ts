@@ -60,6 +60,7 @@ type UnavailableReason = 'unknown_plugin' | 'unknown_view';
  *  `i18n` dict, `detail` the dynamic half (an HTTP status, its own error text). */
 interface PluginTestConnectionResponse {
   ok: boolean;
+  warning?: boolean;
   messageKey: string;
   detail?: string;
 }
@@ -379,7 +380,7 @@ export class PluginViewComponent {
         const res = await firstValueFrom(
           this.http.post<PluginTestConnectionResponse>(this.resourceUrl(test.route), draft),
         );
-        return { ok: res.ok, message: this.resolvePluginMessage(res.messageKey, res.detail) };
+        return { ok: res.ok, warning: res.warning, message: this.resolvePluginMessage(res.messageKey, res.detail) };
       } catch {
         return { ok: false, message: this.translate.instant('provider_list.test_network_error') };
       }
