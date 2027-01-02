@@ -125,7 +125,7 @@
             </button>
           </div>
           @if (testResult(); as r) {
-            <div class="alert" [class.alert-success]="r.ok" [class.alert-error]="!r.ok">{{ r.message }}</div>
+            <div class="alert" [class.alert-success]="r.ok" [class.alert-error]="!r.ok">{{ r.ok ? ('settings.email.test_sent' | translate) : r.message }}</div>
           }
         </div>
       </div>

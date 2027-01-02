@@ -4171,6 +4171,7 @@
       "test_title": "Testnachricht senden",
       "test_hint": "Sendet eine kurze Nachricht an die Adresse unten.",
       "test_to": "Empfänger",
+      "test_sent": "Testnachricht gesendet",
       "test_send": "Test senden",
       "google_title": "Gmail",
       "google_hint": "Über dein Gmail-Konto senden, ohne Mailserver.",
