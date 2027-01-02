@@ -31,7 +31,7 @@ use tokio_util::sync::CancellationToken;
 
 /// A notification-mode folder is walked in full at least this often.
 const SAFETY_WALK: Duration = Duration::from_secs(6 * 3600);
-/// A walk that outlasts this finds the share unavailable.
+/// A walk that outlasts this shows the share as unavailable until it ends.
 const WALK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events of one burst of writes make one walk.
 // ponytail: an event re-walks the whole folder (floored at 10x the last walk); a dirty-directory re-stat
@@ -639,6 +639,15 @@ fn new_tracker(cfg: Config, held: &[(String, u64, i64)]) -> Tracker {
     t
 }
 
+/// What the walk found, however long it takes; `late` is told once when it outlasts `WALK_TIMEOUT`.
+async fn walked<T>(mut job: JoinHandle<T>, late: impl FnOnce()) -> Option<T> {
+    if let Ok(r) = tokio::time::timeout(WALK_TIMEOUT, &mut job).await {
+        return r.ok();
+    }
+    late();
+    job.await.ok()
+}
+
 async fn run(
     st: AppState,
     lib: Arc<Lib>,
@@ -676,8 +685,6 @@ async fn run(
     // Bursts the tracker handed out and the queue has not taken yet: none is dropped before it is.
     let mut bursts: Vec<Burst> = vec![];
     let mut offer: Option<Payload> = None;
-    // The walk still running on a blocking thread after its time ran out: no other one starts before it ends.
-    let mut inflight: Option<JoinHandle<Walked>> = None;
     // Nested mount points seen so far: one that is no longer a mount freezes the rows below it.
     let mut known_mounts: BTreeSet<PathBuf> = BTreeSet::new();
     let (mut boot, mut took, mut last_end) = (true, Duration::ZERO, Instant::now());
@@ -686,28 +693,17 @@ async fn run(
         if !gap.is_zero() && sleep_or_stop(&cancel, gap).await {
             return;
         }
-        let walked = match inflight.take() {
-            Some(h) if !h.is_finished() => {
-                inflight = Some(h);
-                None
-            }
-            _ => {
-                let (r, ty, tx2) = (PathBuf::from(&root), lib.types.clone(), tx.clone());
-                let known = det.as_ref().map(|d| d.mounts.clone());
-                let mut job =
-                    tokio::task::spawn_blocking(move || walk_job(&r, &ty, mode, known, &tx2));
-                tokio::select! {
-                    () = cancel.cancelled() => return,
-                    r = tokio::time::timeout(WALK_TIMEOUT, &mut job) => match r {
-                        Ok(Ok(w)) => Some(w),
-                        Ok(Err(_)) => None,
-                        Err(_) => {
-                            inflight = Some(job);
-                            None
-                        }
-                    },
-                }
-            }
+        let (r, ty, tx2) = (PathBuf::from(&root), lib.types.clone(), tx.clone());
+        let known = det.as_ref().map(|d| d.mounts.clone());
+        let job = tokio::task::spawn_blocking(move || walk_job(&r, &ty, mode, known, &tx2));
+        let late = || {
+            let late = Verdict::Unavailable(Unavailable::Timeout);
+            let shown = status_of(det.as_ref(), &late, &tracker, None, None, vec![]);
+            *status.lock_clean() = shown;
+        };
+        let walked = tokio::select! {
+            () = cancel.cancelled() => return,
+            w = walked(job, late) => w,
         };
         let now = t0.elapsed();
         let actor = store::actor(&st, &lib).await.ok().and_then(Result::err);
@@ -872,5 +868,23 @@ async fn sleep_or_stop(cancel: &CancellationToken, d: Duration) -> bool {
     tokio::select! {
         () = cancel.cancelled() => true,
         () = tokio::time::sleep(d) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_walk_is_told_and_still_used() {
+        for (secs, told) in [(5, false), (90, true)] {
+            let job = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(secs)).await;
+                7
+            });
+            let mut late = false;
+            assert_eq!(walked(job, || late = true).await, Some(7));
+            assert_eq!(late, told, "{secs} s");
+        }
     }
 }

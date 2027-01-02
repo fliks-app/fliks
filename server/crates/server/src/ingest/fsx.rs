@@ -1,5 +1,5 @@
 //! Contained filesystem writes under a library root (`ingest.md` rules 1-15, W1-W16).
-use crate::engine::resolve::lexical_resolve;
+use crate::{engine::resolve::lexical_resolve, sync::MutexExt};
 use fliks_domain::{
     media::kind::MediaKind,
     naming::{validate_folder_name, validate_folder_path},
@@ -7,6 +7,7 @@ use fliks_domain::{
 use std::{
     fs, io,
     path::{Component, Path, PathBuf},
+    sync::{Condvar, Mutex},
     time::{Duration, SystemTime},
 };
 
@@ -345,6 +346,58 @@ fn stopped() -> bool {
     STOP.with(|s| s.borrow().as_ref().is_some_and(|t| t.is_cancelled()))
 }
 
+/// From this size a copy waits for its turn on both disks.
+const BIG_COPY: u64 = 256 << 20;
+
+static BUSY_DISKS: (Mutex<Vec<u64>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+
+/// The disks of one big copy: two at once make a hard disk seek more than it copies.
+// ponytail: keyed by filesystem, so two partitions of one disk still copy together.
+struct DiskTurn([u64; 2]);
+
+impl DiskTurn {
+    fn take(from: &fs::File, to: &fs::File) -> io::Result<Option<Self>> {
+        let (src, dest) = (from.metadata()?, to.metadata()?);
+        match (disk_of(&src), disk_of(&dest)) {
+            (Some(a), Some(b)) if src.len() >= BIG_COPY => Self::wait([a, b]).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    fn wait(disks: [u64; 2]) -> io::Result<Self> {
+        let mut busy = BUSY_DISKS.0.lock_clean();
+        while busy.iter().any(|d| disks.contains(d)) {
+            if stopped() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let tick = Duration::from_millis(500);
+            busy = match BUSY_DISKS.1.wait_timeout(busy, tick) {
+                Ok((b, _)) => b,
+                Err(e) => e.into_inner().0,
+            };
+        }
+        busy.extend(disks);
+        Ok(Self(disks))
+    }
+}
+
+impl Drop for DiskTurn {
+    fn drop(&mut self) {
+        BUSY_DISKS.0.lock_clean().retain(|d| !self.0.contains(d));
+        BUSY_DISKS.1.notify_all();
+    }
+}
+
+#[cfg(unix)]
+fn disk_of(m: &fs::Metadata) -> Option<u64> {
+    Some(std::os::unix::fs::MetadataExt::dev(m))
+}
+
+#[cfg(not(unix))]
+fn disk_of(_: &fs::Metadata) -> Option<u64> {
+    None
+}
+
 /// `io::copy` in chunks, checking the stop between them.
 fn copy_chunks(from: &mut fs::File, to: &mut fs::File) -> io::Result<()> {
     use io::{Read, Write};
@@ -367,8 +420,10 @@ fn copy_to_tmp(src: &Path, dest: &Path) -> io::Result<PathBuf> {
     let dir = dest.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let tmp = dir.join(tmp_name());
     let r = (|| {
+        let mut from = fs::File::open(src)?;
         let mut to = fs::File::create_new(&tmp)?;
-        copy_chunks(&mut fs::File::open(src)?, &mut to)?;
+        let _turn = DiskTurn::take(&from, &to)?;
+        copy_chunks(&mut from, &mut to)?;
         to.sync_all()
     })();
     match r {
@@ -774,6 +829,18 @@ mod tests {
         f.read_exact(&mut first).unwrap();
         assert_eq!(first, [7], "read from the start after the check");
         let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn big_copies_of_one_disk_take_turns() {
+        let (a, b, c) = (u64::MAX, u64::MAX - 1, u64::MAX - 2);
+        let first = DiskTurn::wait([a, b]).unwrap();
+        drop(DiskTurn::wait([c, c]).unwrap());
+        let second = std::thread::spawn(move || drop(DiskTurn::wait([b, c]).unwrap()));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!second.is_finished(), "two copies read one disk");
+        drop(first);
+        second.join().unwrap();
     }
 
     #[test]

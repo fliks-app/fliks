@@ -255,7 +255,7 @@ pub async fn assign(c: &mut PgConnection, id: i32, raw: &str) -> Result<(), AppE
     if current.as_deref().map(normalize).as_deref() == Some(&path) {
         return Ok(());
     }
-    if super::folders::reserved(&path) {
+    if super::folders::reserved(&path).await {
         return Err(AppError::bad_request(format!(
             "Path \"{path}\" is reserved"
         )));

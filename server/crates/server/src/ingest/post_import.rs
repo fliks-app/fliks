@@ -278,11 +278,15 @@ pub async fn file_path(
     else {
         return Ok(None);
     };
-    let resolved = (|| {
-        let root = fsx::Root::open(&r.folder).ok()?;
-        let p = root.path().join(fsx::safe_rel(&r.rel)?);
+    let (folder, rel) = (r.folder, r.rel);
+    let resolved = tokio::task::spawn_blocking(move || {
+        let root = fsx::Root::open(&folder).ok()?;
+        let p = root.path().join(fsx::safe_rel(&rel)?);
         root.contains(&p, false).then_some(p)
-    })();
+    })
+    .await
+    .ok()
+    .flatten();
     let info = r.info.and_then(|v| serde_json::from_value(v).ok());
     Ok(resolved.map(|p| (p, info)))
 }

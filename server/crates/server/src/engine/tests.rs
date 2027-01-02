@@ -445,6 +445,18 @@ mod probe {
     }
 
     #[tokio::test]
+    async fn a_read_that_failed_is_an_error_and_a_bad_file_an_answer() {
+        let f = Fake::start().await;
+        let bad = json!({"ok": false, "error": "moov atom not found"});
+        let slow = json!({"ok": false, "error": "timed out", "transient": true});
+        f.script("POST", "/v1/probe", vec![ok(bad), ok(slow)]);
+        let e = boot(&f).await;
+        assert!(!e.probe("/m/a.mkv", false, false, false).await.unwrap().ok);
+        let err = e.probe("/m/a.mkv", false, false, false).await.unwrap_err();
+        assert!(matches!(err, EngineError::Unread(_)), "{err}");
+    }
+
+    #[tokio::test]
     async fn throws_on_a_non_200() {
         let f = Fake::start().await;
         f.script("POST", "/v1/probe", vec![status(400)]);

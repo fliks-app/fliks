@@ -127,6 +127,9 @@ impl<K: Eq + Hash> KeyedLocks<K> {
 #[derive(Default)]
 pub struct Shared {
     pub media: KeyedLocks<i32>,
+    /// The files beside a title's videos: its move between folders against its subtitle writers.
+    /// Taken after `folder_moves`.
+    pub beside: KeyedLocks<i32>,
     pub unmatched: KeyedLocks<String>,
     pub covers: KeyedLocks<i32>,
     /// One want of an album release at a time, so a second want finds the tracks of the first.
@@ -256,8 +259,8 @@ pub async fn setting_on(db: &PgPool, key: &str) -> Result<bool, sqlx::Error> {
     Ok(v.is_none_or(|v| v == "true"))
 }
 
-/// `detectMediaFileInfo` through the engine probe: a bad file is an `error` blob, an unreachable
-/// engine an `Err` (`ingest.md` rule 21).
+/// `detectMediaFileInfo` through the engine probe: a bad file is an `error` blob, a read that failed
+/// or an unreachable engine an `Err` (`ingest.md` rule 21).
 pub async fn probe(st: &AppState, path: &Path, crop: bool) -> Result<Probed, String> {
     probe_with(st, path, crop, false).await
 }

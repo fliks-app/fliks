@@ -203,7 +203,8 @@ async fn lock_move(
 /// The caller holds the media's lock; returns the files moved and the sources left behind.
 async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> {
     let st = &ctx.st;
-    let _moves = st.folder_moves.write().await;
+    let _moves = st.folder_moves.read().await;
+    let _beside = st.ingest.beside.lock(id).await;
     let db = |e: sqlx::Error| e.to_string();
     let _lock = lock_move(st, id)
         .await
@@ -317,7 +318,8 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
             Err(_) => return Err(db(e)),
         }
     }
-    let left = unlink_sources(id, journal.moves.into_iter().filter(|m| !m.keep).collect());
+    let sources = journal.moves.into_iter().filter(|m| !m.keep).collect();
+    let left = unlink_sources(st, id, sources).await;
     let leftover = left.len() as i64;
     settle_journal(st, id, left).await;
     Ok((total as i64, leftover))
@@ -351,21 +353,46 @@ fn sync_dirs(root: &Path, dests: &[PathBuf]) -> io::Result<()> {
     Ok(())
 }
 
-/// Unlinks the moved sources, pruning the directories they empty; returns those that stay.
-fn unlink_sources(id: i32, moves: Vec<Move>) -> Vec<Move> {
-    moves
-        .into_iter()
-        .filter(|m| {
-            let gone =
-                fsx::Root::open(&m.folder).and_then(|root| fsx::unlink_contained(&root, &m.from));
-            if let Err(e) = &gone {
+/// Whether a file row sits at `folder`/`rel`.
+async fn held(st: &AppState, folder: &str, rel: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        r#"SELECT EXISTS (SELECT 1 FROM media_files f JOIN library_folders lf ON lf.id = f."folderId"
+           WHERE lf.path = $1 AND f."relativePath" = $2)"#,
+    )
+    .bind(folder)
+    .bind(rel)
+    .fetch_one(&st.db)
+    .await
+}
+
+/// Unlinks the moved sources no row points at again, pruning the directories they empty; returns
+/// those that could not be unlinked.
+async fn unlink_sources(st: &AppState, id: i32, moves: Vec<Move>) -> Vec<Move> {
+    let mut left = Vec::new();
+    for m in moves {
+        match held(st, &m.folder, &m.rel).await {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(e) => {
                 tracing::warn!("Moved media #{id}, source kept: {}: {e}", m.from.display());
-            } else if let Some(dir) = m.from.parent() {
-                fsx::prune_empty(Path::new(&m.folder), dir);
+                left.push(m);
+                continue;
             }
-            gone.is_err()
-        })
-        .collect()
+        }
+        let (folder, from) = (m.folder.clone(), m.from.clone());
+        let gone = blocking(&m.from, move || {
+            fsx::unlink_contained(&fsx::Root::open(&folder)?, &from)?;
+            if let Some(dir) = from.parent() {
+                fsx::prune_empty(Path::new(&folder), dir);
+            }
+            Ok(())
+        });
+        if let Err(e) = gone.await {
+            tracing::warn!("Moved media #{id}, source kept: {e}");
+            left.push(m);
+        }
+    }
+    left
 }
 
 /// A committed move whose sources could not all be unlinked (a crash, a busy file) finishes here
@@ -384,18 +411,6 @@ async fn finish_pending(st: &AppState, id: i32) -> Vec<Move> {
     };
     let mut todo = Vec::new();
     for m in moves.into_iter().filter(|m| !m.keep) {
-        let held = sqlx::query_scalar::<_, bool>(
-            r#"SELECT EXISTS (SELECT 1 FROM media_files f JOIN library_folders lf ON lf.id = f."folderId"
-               WHERE lf.path = $1 AND f."relativePath" = $2)"#,
-        )
-        .bind(&m.folder)
-        .bind(&m.rel)
-        .fetch_one(&st.db)
-        .await
-        .unwrap_or(true);
-        if held {
-            continue;
-        }
         if same_copy(m.from.clone(), m.to.clone()).await {
             todo.push(m);
         } else {
@@ -405,7 +420,7 @@ async fn finish_pending(st: &AppState, id: i32) -> Vec<Move> {
             );
         }
     }
-    let left = unlink_sources(id, todo);
+    let left = unlink_sources(st, id, todo).await;
     settle_journal(st, id, left.clone()).await;
     left
 }
@@ -422,7 +437,8 @@ pub async fn recover(st: &AppState) {
         });
     for id in ids {
         let _guard = st.ingest.media.lock(id).await;
-        let _moves = st.folder_moves.write().await;
+        let _moves = st.folder_moves.read().await;
+        let _beside = st.ingest.beside.lock(id).await;
         match lock_move(st, id).await {
             Ok(Some(_lock)) => {
                 finish_pending(st, id).await;
@@ -445,16 +461,9 @@ async fn discard_uncommitted(st: &AppState, id: i32) {
         return;
     };
     for m in moves.0.iter().filter(|m| m.created) {
-        let held = sqlx::query_scalar::<_, bool>(
-            r#"SELECT EXISTS (SELECT 1 FROM media_files f JOIN library_folders lf ON lf.id = f."folderId"
-               WHERE lf.path = $1 AND f."relativePath" = $2)"#,
-        )
-        .bind(&m.dest_folder)
-        .bind(&m.rel)
-        .fetch_one(&st.db)
-        .await
-        .unwrap_or(true);
-        if held || !same_copy(m.from.clone(), m.to.clone()).await {
+        if held(st, &m.dest_folder, &m.rel).await.unwrap_or(true)
+            || !same_copy(m.from.clone(), m.to.clone()).await
+        {
             continue;
         }
         let gone =

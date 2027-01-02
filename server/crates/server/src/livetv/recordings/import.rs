@@ -280,19 +280,19 @@ async fn groups(st: &AppState, dir: &Path, give_up: bool) -> Result<Groups, Task
             continue;
         }
         let path = path.to_string_lossy().into_owned();
-        let probe = st
-            .engine
-            .probe(&path, false, false, false)
-            .await
-            .map_err(|e| TaskError::Failed(e.to_string()))?;
+        let probe = match st.engine.probe(&path, false, false, false).await {
+            Ok(p) => Some(p).filter(|p| p.ok),
+            Err(EngineError::Unread(_)) => None,
+            Err(e) => return Err(TaskError::Failed(e.to_string())),
+        };
         // The probe could not tell: the part is kept for another try.
-        if !probe.ok {
+        let Some(probe) = probe else {
             if !give_up {
                 return Err(TaskError::Failed(format!("{name}: not probed")));
             }
             out.unread = true;
             continue;
-        }
+        };
         // A stub cut short by a restart names a picture without a size, which no mkv takes.
         let Some(info) = probe.info.filter(|i| {
             let sized = |n: Option<u32>| n.is_some_and(|n| n > 0);

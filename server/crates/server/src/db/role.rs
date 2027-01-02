@@ -9,8 +9,8 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 /// Default name of the application role in the shipped files.
 pub const DEFAULT_APP_ROLE: &str = "fliks_app";
 
-/// Longest wait for the admin connection: a fresh Postgres refuses connections while it initialises.
-const ADMIN_CONNECT_WAIT: Duration = Duration::from_secs(60);
+/// Longest wait for a first connection: Postgres refuses them while it initialises or replays its log.
+const CONNECT_WAIT: Duration = Duration::from_secs(60);
 
 /// Predicate: the owner `o` of an object in schema `n` is neither the role (`@APP@`) nor a plugin's.
 const OWES: &str = r"(o.rolname::text <> @APP@ AND NOT (n.nspname LIKE 'plugin\_%'
@@ -317,18 +317,25 @@ pub async fn transfer(conn: &mut PgConnection, app: &str, password: &str) -> Res
     Ok(())
 }
 
-async fn connect_admin(opts: &PgConnectOptions) -> Result<PgConnection, BoxError> {
+/// The first connection of a process, waiting for a Postgres that is still starting.
+pub async fn connect_waiting(opts: &PgConnectOptions) -> Result<PgConnection, sqlx::Error> {
     let start = Instant::now();
     loop {
-        match opts.connect().await {
-            Ok(c) => return Ok(c),
-            // A fresh Postgres refuses connections, or answers "starting up", for a while.
-            Err(e) if retriable(&e) && start.elapsed() < ADMIN_CONNECT_WAIT => {
+        let left = CONNECT_WAIT.saturating_sub(start.elapsed());
+        let tried = tokio::time::timeout(left, opts.connect()).await;
+        match tried.unwrap_or(Err(sqlx::Error::PoolTimedOut)) {
+            Err(e) if retriable(&e) && start.elapsed() < CONNECT_WAIT => {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
-            Err(e) => return Err(format!("cannot connect as the database admin: {e}").into()),
+            r => return r,
         }
     }
+}
+
+async fn connect_admin(opts: PgConnectOptions) -> Result<PgConnection, BoxError> {
+    connect_waiting(&opts)
+        .await
+        .map_err(|e| format!("cannot connect as the database admin: {e}").into())
 }
 
 fn retriable(e: &sqlx::Error) -> bool {
@@ -375,7 +382,7 @@ pub async fn create_database(
 ) -> Result<(), BoxError> {
     let name = db.get_database().unwrap_or_default();
     let opts = db.clone().username(admin).password(admin_password);
-    let mut c = connect_admin(&opts.database("postgres")).await?;
+    let mut c = connect_admin(opts.database("postgres")).await?;
     let exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)")
             .bind(name)
@@ -407,7 +414,7 @@ pub async fn ensure(
             return Ok(());
         }
     }
-    let mut c = connect_admin(&db.clone().username(admin).password(admin_password)).await?;
+    let mut c = connect_admin(db.clone().username(admin).password(admin_password)).await?;
     let superuser: bool =
         sqlx::query_scalar("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
             .fetch_one(&mut c)

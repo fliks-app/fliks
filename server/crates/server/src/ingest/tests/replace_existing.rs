@@ -52,6 +52,7 @@ async fn a_retry_finds_the_row_of_the_first_import(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_same_size_file_with_no_row_is_replaced_not_counted_present(pool: PgPool) {
     let c = ctx(pool).await;
+    script_scan(&c, 2.0);
     let m = movie(&c).await;
     let src = c.dir.join("dl/movie.mkv");
     touch(&src, b"movie");

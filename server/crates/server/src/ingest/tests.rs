@@ -1081,12 +1081,8 @@ async fn relink_transfer_copy_then_move(pool: PgPool) {
     );
 }
 
-/// A 4800 s file whose scan ends at `end`, imported by a relink copy.
-async fn relink_scanned(pool: PgPool, end: f64) -> (Ctx, Value, PathBuf) {
-    let c = ctx(pool).await;
-    let mut p = probe_ok();
-    p["info"]["durationSeconds"] = json!(4800.0);
-    c.fake.script("POST", "/v1/probe", vec![ok(p)]);
+/// Every scan asked of the engine finds data up to `end` seconds.
+fn script_scan(c: &Ctx, end: f64) {
     let scan =
         json!({"type": "Scan", "scan": {"keyframes": [], "end": end, "audioConfigChanges": {}}});
     c.fake
@@ -1099,6 +1095,15 @@ async fn relink_scanned(pool: PgPool, end: f64) -> (Ctx, Value, PathBuf) {
             "pct": 100, "createdMs": 1, "result": scan,
         }))],
     );
+}
+
+/// A 4800 s file whose scan ends at `end`, imported by a relink copy.
+async fn relink_scanned(pool: PgPool, end: f64) -> (Ctx, Value, PathBuf) {
+    let c = ctx(pool).await;
+    let mut p = probe_ok();
+    p["info"]["durationSeconds"] = json!(4800.0);
+    c.fake.script("POST", "/v1/probe", vec![ok(p)]);
+    script_scan(&c, end);
     let l = library(&c, "M", &c.dir.join("movies"), r#"["movie"]"#).await;
     let src = c.dir.join("dl/Some.Movie.2010.1080p.mkv");
     touch(&src, b"movie");
@@ -1142,7 +1147,8 @@ async fn a_complete_file_is_imported(pool: PgPool) {
         (json!(1), json!([])),
         "{b}"
     );
-    assert_eq!(count(&c, "SELECT count(*) FROM media_files").await, 1);
+    let stamped = r#"SELECT count(*) FROM media_files WHERE "probeVersion" IS NOT NULL AND "mtimeMs" IS NOT NULL"#;
+    assert_eq!(count(&c, stamped).await, 1, "no rescan probes it again");
     let bare = count(
         &c,
         r#"SELECT count(*) FROM media m WHERE NOT EXISTS (SELECT 1 FROM editions e WHERE e."mediaId" = m.id)
@@ -1464,6 +1470,32 @@ async fn rescan_keeps_root_level_rows_when_the_root_is_empty(pool: PgPool) {
     assert_eq!(r.removed, 0);
     touch(&root.join("Other.mkv"), b"o");
     assert_eq!(rescan(&c, m).await.unwrap().removed, 1);
+}
+
+#[cfg(unix)]
+#[sqlx::test(migrations = false)]
+async fn rescan_keeps_the_row_of_a_link_whose_target_is_unreadable(pool: PgPool) {
+    let c = ctx(pool).await;
+    let root = c.dir.join("movies");
+    let l = library(&c, "M", &root, r#"["movie"]"#).await;
+    let (a, bare) = (
+        media(&c, l, "A", "movie").await,
+        media(&c, l, "B", "movie").await,
+    );
+    sqlx::query(r#"UPDATE media SET "folderName" = '' WHERE id = $1"#)
+        .bind(bare)
+        .execute(&c.st.db)
+        .await
+        .unwrap();
+    let away = c.dir.join("mount/gone.mkv");
+    for (m, rel, at) in [(a, "A.mkv", "A/A.mkv"), (bare, "B.mkv", "B.mkv")] {
+        file_row(&c, m, rel).await;
+        touch(&root.join("A/other.txt"), b"x");
+        std::os::unix::fs::symlink(&away, root.join(at)).unwrap();
+        assert_eq!(rescan(&c, m).await.unwrap().removed, 0, "{rel}");
+        fs::remove_file(root.join(at)).unwrap();
+        assert_eq!(rescan(&c, m).await.unwrap().removed, 1, "{rel}");
+    }
 }
 
 mod book_ingest {
@@ -5343,6 +5375,52 @@ pub(super) mod scene_import {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn an_upgrade_nobody_could_check_keeps_the_old_file(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = mapped(&c, 375921).await;
+        let first = import(&c, m, "Show.S01E01.720p.mkv", None).await;
+        assert_eq!(first.imported.len(), 1, "{:?}", first.errors);
+        let mut p = probe_ok();
+        p["info"]["durationSeconds"] = json!(4800.0);
+        c.fake.script("POST", "/v1/probe", vec![ok(p)]);
+        c.fake
+            .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+        c.fake.script(
+            "GET",
+            "/v1/jobs/j1",
+            vec![ok(json!({
+                "jobId": "j1", "kind": "Scan", "mediaFileId": 0, "priority": "high",
+                "state": "failed", "pct": 0, "createdMs": 1, "error": "read timed out",
+            }))],
+        );
+        let path = c.dir.join("dl").join("Show.S01E01.1080p.mp4");
+        touch(&path, b"better");
+        let guard = c.st.ingest.media.lock(m).await;
+        let req = Request {
+            media_id: m,
+            files: vec![File {
+                path,
+                episode_id: None,
+            }],
+            transfer: Method::Copy,
+            fallback_quality: None,
+            release_name: None,
+            captured: false,
+            force: false,
+            uniquify_on_collision: false,
+            replace_existing: true,
+            language: None,
+        };
+        let out = library::ingest(&c.st, &guard, req).await.unwrap();
+        assert_eq!(out.imported.len(), 1, "{:?}", out.errors);
+        assert_eq!(
+            count(&c, "SELECT count(*) FROM media_files").await,
+            2,
+            "the old cut stays beside the new one"
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn a_superseding_file_rearms_the_markers_of_its_episode(pool: PgPool) {
         let c = ctx(pool).await;
         let m = mapped(&c, 375921).await;
@@ -5359,6 +5437,7 @@ pub(super) mod scene_import {
             .execute(&c.st.db)
             .await
             .unwrap();
+        script_scan(&c, 2.0);
         let path = c.dir.join("dl").join("Show.S01E01.1080p.mp4");
         touch(&path, b"better");
         let guard = c.st.ingest.media.lock(m).await;

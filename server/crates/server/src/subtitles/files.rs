@@ -2,6 +2,7 @@
 use crate::{
     http::AppError,
     ingest::fsx::{self, Unlinked},
+    state::AppState,
 };
 use fliks_domain::media::kind::MediaKind;
 use fliks_domain::subtitle_path::{
@@ -120,19 +121,37 @@ pub async fn file_by_id(db: impl PgExecutor<'_>, id: i32) -> sqlx::Result<Option
     .await
 }
 
-/// The file and its media's directories, read afresh: call it under `folder_moves.read()`, so a
-/// move cannot land between the sidecar write and its row.
-pub async fn fresh_dirs(
-    db: &sqlx::PgPool,
+/// Held from the read of a title's folder to the row of the sidecar written there, so neither a
+/// move of the title nor a new path of its folder lands in between.
+pub struct Placing<'a> {
+    _folders: tokio::sync::RwLockReadGuard<'a, ()>,
+    _beside: tokio::sync::OwnedMutexGuard<()>,
+}
+
+pub async fn placing(st: &AppState, media_id: i32) -> Placing<'_> {
+    Placing {
+        _folders: st.folder_moves.read().await,
+        _beside: st.ingest.beside.lock(media_id).await,
+    }
+}
+
+/// The file and its media's directories, read afresh under the guard returned with them.
+pub async fn fresh_dirs<'a>(
+    st: &'a AppState,
     file_id: i32,
     no_root: &str,
-) -> Result<(Dirs, FileRow), AppError> {
+) -> Result<(Placing<'a>, Dirs, FileRow), AppError> {
     let gone = || AppError::not_found(format!("MediaFile #{file_id} not found"));
-    let file = file_by_id(db, file_id).await?.ok_or_else(gone)?;
-    let media = load_media_of(db, file.media_id, Some(file_id))
+    let owner = file_by_id(&st.db, file_id).await?.ok_or_else(gone)?;
+    let guard = placing(st, owner.media_id).await;
+    let file = file_by_id(&st.db, file_id)
+        .await?
+        .filter(|f| f.media_id == owner.media_id)
+        .ok_or_else(gone)?;
+    let media = load_media_of(&st.db, file.media_id, Some(file_id))
         .await?
         .ok_or_else(gone)?;
-    Ok((media.dirs(no_root)?, file))
+    Ok((guard, media.dirs(no_root)?, file))
 }
 
 pub async fn files_of_media(db: impl PgExecutor<'_>, media: i32) -> sqlx::Result<Vec<FileRow>> {

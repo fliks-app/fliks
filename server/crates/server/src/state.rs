@@ -22,7 +22,7 @@ pub struct AppState {
     pub debounce: Arc<Debounce>,
     pub stream: Arc<stream::Shared>,
     pub ingest: Arc<crate::ingest::Shared>,
-    /// Read by ingest, relink and link; written by a folder path change or delete (libraries rule 59).
+    /// Read: what places or moves files under the library folders; write: what changes a folder's path.
     pub folder_moves: Arc<tokio::sync::RwLock<()>>,
     pub metadata: Arc<Metadata>,
     pub xem: Arc<crate::scene::Xem>,

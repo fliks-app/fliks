@@ -39,6 +39,8 @@ pub enum EngineError {
     },
     /// The engine did not answer.
     Transport(String),
+    /// The engine could not read the file (too slow, an I/O error): it says nothing about its content.
+    Unread(String),
     /// A background job ended `failed` or `cancelled`.
     Job {
         state: String,
@@ -71,7 +73,7 @@ impl fmt::Display for EngineError {
         match self {
             Self::NotRunning => f.write_str("The streaming engine is not running"),
             Self::Http { what, status, .. } => write!(f, "{what} -> {status}"),
-            Self::Transport(e) | Self::Other(e) => f.write_str(e),
+            Self::Transport(e) | Self::Unread(e) | Self::Other(e) => f.write_str(e),
             Self::Job { state, what } => write!(f, "engine job {state}: {what}"),
         }
     }
@@ -257,7 +259,12 @@ impl Engine {
             .need()?
             .send_within(Method::POST, "/v1/probe", &body, PROBE_TIMEOUT)
             .await?;
-        expect("POST /v1/probe", &reply)
+        let r: ProbeResult = expect("POST /v1/probe", &reply)?;
+        if r.transient {
+            let why = r.error.unwrap_or_else(|| "file not read".to_owned());
+            return Err(EngineError::Unread(why));
+        }
+        Ok(r)
     }
 
     /// Download size per quality rung of a probed file; `info` absent sends an empty object.

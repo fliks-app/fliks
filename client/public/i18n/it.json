@@ -4975,6 +4975,7 @@
     "no_video_stream": "Questo file non ha una traccia video.",
     "subtitle_unavailable": "Questo sottotitolo non è più disponibile.",
     "folder_overlap": "Questa cartella coincide con un'altra cartella di libreria, la contiene o si trova al suo interno. Le cartelle devono essere distinte in tutte le librerie.",
+    "folder_busy": "Sono in corso scritture di file in questa cartella: riprova più tardi.",
     "folder_in_use": "Questa cartella contiene ancora file multimediali: spostali o rimuovili prima da Fliks.",
     "folder_reserved": "Questa cartella non può essere usata: è la radice del sistema oppure contiene i dati o la cache di Fliks.",
     "folder_relocation_mismatch": "I file multimediali di questa cartella non sono stati trovati nel nuovo percorso. Controlla che punti allo stesso contenuto.",

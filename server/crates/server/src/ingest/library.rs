@@ -26,7 +26,6 @@ use serde_json::Value;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    time::Duration,
 };
 use tokio::sync::OwnedMutexGuard;
 
@@ -62,6 +61,8 @@ pub struct Imported {
     pub episode_number: Option<i32>,
     pub episode_end: Option<i32>,
     pub source_path: PathBuf,
+    /// It reads to its end: only such a file removes the ones it replaces.
+    pub proven: bool,
 }
 
 #[derive(Debug, Default)]
@@ -151,6 +152,11 @@ pub async fn ingest(
     } else {
         Default::default()
     };
+    let roots = if req.transfer == Method::Move {
+        library_roots(&st.db).await?
+    } else {
+        vec![]
+    };
     let mut family = Family::Video;
     let hold = book.then(|| st.ingest.settle.hold(media.id));
     for f in chosen {
@@ -187,7 +193,7 @@ pub async fn ingest(
         };
         if req.transfer == Method::Move
             && let Ok((src, _)) = fsx::regular_source(&f.path)
-            && let Some(o) = linked_to_other(&st.db, media.id, &src).await?
+            && let Some(o) = linked_to_other(&st.db, &roots, media.id, &src).await?
         {
             out.errors.push(Turned::new(
                 &f.path,
@@ -238,6 +244,7 @@ pub async fn ingest(
                             episode_number: None,
                             episode_end: None,
                             source_path: f.path.clone(),
+                            proven: true,
                         });
                     }
                 }
@@ -270,6 +277,12 @@ pub async fn ingest(
         st.ingest.settle.schedule(st, media.id).await;
     }
     let (carried, replaced) = if req.replace_existing && !book {
+        for i in out.imported.iter().filter(|i| !i.proven) {
+            tracing::warn!(
+                "\"{}\" was not checked: the file it replaces stays",
+                i.relative_path
+            );
+        }
         remove_superseded(st, &media, &out.imported).await
     } else {
         (vec![], HashSet::new())
@@ -332,40 +345,18 @@ async fn select(media: &MediaRow, files: Vec<File>) -> Vec<File> {
     best.map(|(_, f)| f).into_iter().collect()
 }
 
-/// How long an import waits for the scan that tells a truncated file from a complete one.
-const TRUNCATION_SCAN_WAIT: Duration = Duration::from_secs(5 * 60);
-
-/// The source's scan when the probe has a video stream and a declared duration to compare it with.
+/// The source's scan, waited for as long as the engine reads: its own limit follows the file's size.
+/// `None` when the scan failed or the file changed under it.
 async fn scan_source(st: &AppState, src: &Path, info: &MediaInfo) -> Option<(SourceScan, String)> {
-    if info.video.is_empty() {
-        return None;
-    }
-    scan_source_within(st, src, info, TRUNCATION_SCAN_WAIT).await
-}
-
-async fn scan_source_within(
-    st: &AppState,
-    src: &Path,
-    info: &MediaInfo,
-    wait: Duration,
-) -> Option<(SourceScan, String)> {
-    if info.duration_seconds.is_none_or(|d| d <= 0.0) {
-        return None;
-    }
-    let scanned = crate::stream::scan_now(st, src, info, wait).await;
+    let scanned = crate::stream::scan_now(st, src, info).await;
     if scanned.is_none() {
-        tracing::warn!(
-            "Truncation check skipped for \"{}\": the scan failed or took over {} s",
-            src.display(),
-            wait.as_secs()
-        );
+        tracing::warn!("\"{}\" could not be scanned to its end", src.display());
     }
     scanned
 }
 
-/// The wait of a watch's scan: five minutes plus one per GiB, so a large remux on a slow share can finish.
-fn scan_wait_for(bytes: u64) -> Duration {
-    (TRUNCATION_SCAN_WAIT + Duration::from_secs(60 * (bytes >> 30))).min(Duration::from_secs(3600))
+fn has_duration(info: &MediaInfo) -> bool {
+    info.duration_seconds.is_some_and(|d| d > 0.0)
 }
 
 /// `(readable end, declared duration)` when the data ends short of the declared duration by more
@@ -502,12 +493,10 @@ pub(crate) async fn unfinished(st: &AppState, path: &Path) -> Option<String> {
     if format != Format::Video && probed.info.duration_estimated {
         return None;
     }
-    if probed.info.duration_seconds.is_none_or(|d| d <= 0.0) {
+    if !has_duration(&probed.info) {
         return Some("no declared duration".to_owned());
     }
-    let size = tokio::fs::metadata(path).await.map_or(0, |m| m.len());
-    let Some((scan, _)) = scan_source_within(st, path, &probed.info, scan_wait_for(size)).await
-    else {
+    let Some((scan, _)) = scan_source(st, path, &probed.info).await else {
         return Some("scan failed".to_owned());
     };
     truncated_with(&probed.info, &scan, |_| 5.0)
@@ -584,23 +573,38 @@ fn component(base: &str, ext: &str) -> Result<String, String> {
     Ok(format!("{base}{ext}"))
 }
 
-/// The other media whose file row sits at `src`, so that moving it would unlink that row's file.
-async fn linked_to_other(db: &sqlx::PgPool, media: i32, src: &Path) -> Result<Option<i32>, String> {
+/// Every library folder with its realpath; one that cannot be resolved holds no reachable source.
+async fn library_roots(db: &sqlx::PgPool) -> Result<Vec<(i32, PathBuf)>, String> {
     let folders = sqlx::query!(r#"SELECT id, path FROM library_folders"#)
         .fetch_all(db)
         .await
         .map_err(|e| e.to_string())?;
-    for f in folders {
-        let Some(rel) = dunce::canonicalize(&f.path)
-            .ok()
-            .and_then(|root| fsx::rel_under(&root, src))
-        else {
+    tokio::task::spawn_blocking(move || {
+        let real = |f: String| dunce::canonicalize(f).ok();
+        folders
+            .into_iter()
+            .filter_map(|f| Some((f.id, real(f.path)?)))
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// The other media whose file row sits at `src`, so that moving it would unlink that row's file.
+async fn linked_to_other(
+    db: &sqlx::PgPool,
+    roots: &[(i32, PathBuf)],
+    media: i32,
+    src: &Path,
+) -> Result<Option<i32>, String> {
+    for (folder, root) in roots {
+        let Some(rel) = fsx::rel_under(root, src) else {
             continue;
         };
         let owner = sqlx::query_scalar!(
             r#"SELECT "mediaId" FROM media_files
                WHERE "folderId" = $1 AND replace("relativePath", '\', '/') = $2 AND "mediaId" <> $3"#,
-            f.id,
+            folder,
             rel,
             media
         )
@@ -841,6 +845,7 @@ impl Ctx<'_> {
         }
         let src_size = tokio::fs::metadata(&src).await.map_or(0, |m| m.len());
         let mut unchanged_scan = None;
+        let mut proven = !probed.info.video.is_empty();
         if !at_dest {
             // A same-size file is a finished import only when a row of this media tracks it.
             let at = dir.join(&file);
@@ -850,7 +855,7 @@ impl Ctx<'_> {
                     .await
                     .is_ok_and(|m| m.len() == src_size)
                 && self.owner(&at).await? == Some(self.media.id);
-            let overwrite = self.req.force || (self.req.replace_existing && !same_size);
+            let mut overwrite = self.req.force || (self.req.replace_existing && !same_size);
             if !overwrite && self.collides(&dir, &file).await? {
                 if !self.req.uniquify_on_collision {
                     return Ok(Placed::Present);
@@ -860,7 +865,7 @@ impl Ctx<'_> {
                     None => return Ok(Placed::Error("no free name up to (99)".to_owned())),
                 }
             }
-            let dest = dir.join(&file);
+            let mut dest = dir.join(&file);
             if !self.root.contains(&dir, false) || !dir.starts_with(self.mdir) {
                 return Ok(Placed::Error(
                     "destination outside the library root".to_owned(),
@@ -871,7 +876,11 @@ impl Ctx<'_> {
                     "destination belongs to media #{other}"
                 )));
             }
-            let scanned = scan_source(self.st, &src, &probed.info).await;
+            let mut scanned = None;
+            if proven && has_duration(&probed.info) {
+                scanned = scan_source(self.st, &src, &probed.info).await;
+                proven = scanned.is_some();
+            }
             if let Some((scan, _)) = &scanned
                 && let Some((end, declared)) = truncated(&probed.info, scan)
             {
@@ -892,6 +901,14 @@ impl Ctx<'_> {
                 }
                 _ => None,
             };
+            // A file nobody could check never takes the place of one that plays.
+            if overwrite && !proven && !self.req.force && self.collides(&dir, &file).await? {
+                match self.free_name(&dir, &base, &ext).await? {
+                    Some(n) => file = n,
+                    None => return Ok(Placed::Error("no free name up to (99)".to_owned())),
+                }
+                (dest, overwrite) = (dir.join(&file), false);
+            }
             if let Err(e) = tokio::fs::create_dir_all(&dir).await {
                 return Err(format!("{name}: {e}"));
             }
@@ -929,10 +946,12 @@ impl Ctx<'_> {
         let dest = dir.join(&file);
         let rel =
             fsx::rel_under(self.root.path(), &dest).ok_or("computed dest outside media folder")?;
-        let size = tokio::fs::metadata(&dest)
-            .await
-            .map_or(src_size, |m| m.len()) as i64;
-        let file_id = self.row(&rel, ep.as_ref(), size, &quality, &probed).await?;
+        let placed = tokio::fs::metadata(&dest).await.ok();
+        let size = placed.as_ref().map_or(src_size, |m| m.len()) as i64;
+        let mtime = placed.as_ref().and_then(super::rescan::mtime_ms);
+        let file_id = self
+            .row(&rel, ep.as_ref(), (size, mtime), &quality, &probed)
+            .await?;
         if let Some(scan) = unchanged_scan
             && size as u64 == src_size
             && let Some(version) = crate::stream::version_of(&dest).await
@@ -949,6 +968,7 @@ impl Ctx<'_> {
             episode_number: ep.as_ref().map(|e| e.0.episode_number),
             episode_end: ep.as_ref().and_then(|e| e.1),
             source_path: f.path.clone(),
+            proven: proven || self.req.force,
         }))
     }
 
@@ -1131,10 +1151,16 @@ impl Ctx<'_> {
         &self,
         rel: &str,
         ep: Option<&(Ep, Option<i32>)>,
-        size: i64,
+        (size, mtime): (i64, Option<i64>),
         quality: &str,
         probed: &Probed,
     ) -> Result<i32, String> {
+        // A file nobody could read is left for the next rescan to probe again.
+        let read = probed.info.error.is_none();
+        let (mtime, version) = (
+            mtime.filter(|_| read),
+            read.then_some(super::rescan::PROBE_VERSION),
+        );
         let info = serde_json::to_value(&probed.info).map_err(|e| e.to_string())?;
         let link = |file| Link {
             file,
@@ -1156,10 +1182,11 @@ impl Ctx<'_> {
         .await
         .map_err(|e| e.to_string())?;
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo")
-               VALUES ($1, $2, $3, $4, $5, $6)
+            r#"INSERT INTO media_files ("mediaId", "folderId", "relativePath", size, quality, "streamInfo", "mtimeMs", "probeVersion")
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                ON CONFLICT ("folderId", "relativePath") DO UPDATE
-               SET size = EXCLUDED.size, quality = EXCLUDED.quality, "streamInfo" = EXCLUDED."streamInfo"
+               SET size = EXCLUDED.size, quality = EXCLUDED.quality, "streamInfo" = EXCLUDED."streamInfo",
+                   "mtimeMs" = EXCLUDED."mtimeMs", "probeVersion" = EXCLUDED."probeVersion"
                WHERE media_files."mediaId" = EXCLUDED."mediaId"
                RETURNING id"#,
             self.media.id,
@@ -1167,7 +1194,9 @@ impl Ctx<'_> {
             rel,
             size,
             quality,
-            info
+            info,
+            mtime,
+            version
         )
         .fetch_one(&mut *tx)
         .await
@@ -1301,6 +1330,10 @@ async fn remove_superseded(
     let mut carried = vec![];
     let mut replaced = HashSet::new();
     let new_ids: Vec<i32> = imported.iter().map(|i| i.file_id).collect();
+    let imported: Vec<&Imported> = imported.iter().filter(|i| i.proven).collect();
+    if imported.is_empty() {
+        return (carried, replaced);
+    }
     let olds = sqlx::query_as!(
         Old,
         r#"SELECT mf.id, mf."relativePath" AS relative_path, fi."episodeId" AS episode_id,
@@ -1344,7 +1377,8 @@ async fn remove_superseded(
                 | MediaKind::Comic
                 | MediaKind::Album
                 | MediaKind::Podcast => imported.first(),
-            };
+            }
+            .copied();
             if media.media_type == MediaKind::Series {
                 let (Some(s), Some(e)) = (old.season_number, old.episode_number) else {
                     return Ok(());
