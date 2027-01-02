@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Visualização",
-      "home": "Início",
       "notifications": "Notificações",
       "appliance": "Adicionar um dispositivo Fliks",
       "security": "Acesso e segurança",
@@ -2394,7 +2393,8 @@
     "label_colon": "{{label}}:",
     "back": "Voltar",
     "undo": "Anular",
-    "show_password": "Mostrar palavra-passe"
+    "show_password": "Mostrar palavra-passe",
+    "done": "Concluído"
   },
   "connectivity": {
     "offline": "Sem ligação",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Faixas:"
   },
   "home_settings": {
-    "title": "Início",
-    "sections_title": "Zonas do início",
-    "sections_hint": "Escolha as zonas a apresentar e a sua ordem. Arraste para reordenar, ou utilize as setas.",
+    "options": "Opções",
     "section": {
       "queue": "Fila",
       "hero_carousel": "Carrossel em destaque",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Adicionado recentemente – {{library}}",
     "drag": "Mover",
-    "toggle_visible": "Mostrar a zona",
     "recently_added_mode": "Conteúdo de «Adicionado recentemente»",
     "recently_added_mode_hint": "Determina o que alimenta todas as zonas «Adicionado recentemente»: os medias adicionados recentemente à biblioteca, aqueles cujo ficheiro acabou de ser adicionado, ou ambos.",
     "mode_media": "Medias adicionados recentemente",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Arraste para reordenar as bibliotecas, e oculte as que não quer ver no início e no menu.",
     "hide_library": "Ocultar a biblioteca",
     "show_library": "Mostrar a biblioteca",
-    "hidden_libraries": "Ocultas ({{count}})"
+    "hidden_libraries": "Ocultas ({{count}})",
+    "add_zone": "Adicionar uma zona",
+    "hide_zone": "Ocultar a zona",
+    "sync": "Sincronizar as zonas em todos os dispositivos",
+    "sync_hint": "Os seus outros dispositivos usarão as zonas deste.",
+    "zone_empty": "Nada para mostrar por enquanto"
   },
   "update": {
     "title": "Atualização disponível",

@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Pantalla",
-      "home": "Inicio",
       "notifications": "Notificaciones",
       "appliance": "Añadir un dispositivo Fliks",
       "security": "Acceso y seguridad",
@@ -2394,7 +2393,8 @@
     "label_colon": "{{label}}:",
     "back": "Atrás",
     "undo": "Deshacer",
-    "show_password": "Mostrar contraseña"
+    "show_password": "Mostrar contraseña",
+    "done": "Listo"
   },
   "connectivity": {
     "offline": "Sin conexión",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Pistas:"
   },
   "home_settings": {
-    "title": "Inicio",
-    "sections_title": "Zonas del inicio",
-    "sections_hint": "Elija las zonas a mostrar y su orden. Arrastre para reordenar, o use las flechas.",
+    "options": "Opciones",
     "section": {
       "queue": "Cola",
       "hero_carousel": "Carrusel destacado",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Añadido recientemente – {{library}}",
     "drag": "Mover",
-    "toggle_visible": "Mostrar la zona",
     "recently_added_mode": "Contenido de «Añadido recientemente»",
     "recently_added_mode_hint": "Determina qué alimenta todas las zonas «Añadido recientemente»: los medios añadidos recientemente a la biblioteca, aquellos cuyo archivo se acaba de añadir, o ambos.",
     "mode_media": "Medios añadidos recientemente",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Arrastre para reordenar las bibliotecas, y oculte las que no quiera ver en el inicio y en el menú.",
     "hide_library": "Ocultar la biblioteca",
     "show_library": "Mostrar la biblioteca",
-    "hidden_libraries": "Ocultas ({{count}})"
+    "hidden_libraries": "Ocultas ({{count}})",
+    "add_zone": "Añadir una zona",
+    "hide_zone": "Ocultar la zona",
+    "sync": "Sincronizar las zonas en todos los dispositivos",
+    "sync_hint": "Sus otros dispositivos tomarán las zonas de este.",
+    "zone_empty": "Nada que mostrar por ahora"
   },
   "update": {
     "title": "Actualización disponible",

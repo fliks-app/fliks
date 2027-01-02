@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Display",
-      "home": "Home",
       "notifications": "Notifications",
       "appliance": "Add a Fliks device",
       "security": "Sign-in and security",
@@ -2394,7 +2393,8 @@
     "secret_required": "Key required.",
     "back": "Back",
     "undo": "Undo",
-    "show_password": "Show password"
+    "show_password": "Show password",
+    "done": "Done"
   },
   "connectivity": {
     "offline": "Offline",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Tracks:"
   },
   "home_settings": {
-    "title": "Home",
-    "sections_title": "Home sections",
-    "sections_hint": "Choose which sections to show and their order. Drag to reorder, or use the arrows.",
+    "options": "Options",
     "section": {
       "queue": "Queue",
       "hero_carousel": "Featured carousel",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Recently added – {{library}}",
     "drag": "Move",
-    "toggle_visible": "Show the section",
     "recently_added_mode": "Content of \"Recently added\"",
     "recently_added_mode_hint": "Determines what feeds all \"Recently added\" sections: media recently added to the library, media whose file was just added, or both.",
     "mode_media": "Recently added media",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Drag to reorder the libraries, and hide the ones you don't want to see on the home page and in the menu.",
     "hide_library": "Hide library",
     "show_library": "Show library",
-    "hidden_libraries": "Hidden ({{count}})"
+    "hidden_libraries": "Hidden ({{count}})",
+    "add_zone": "Add a section",
+    "hide_zone": "Hide the section",
+    "sync": "Sync the sections on all devices",
+    "sync_hint": "Your other devices will take the sections of this one.",
+    "zone_empty": "Nothing to show yet"
   },
   "update": {
     "title": "Update available",

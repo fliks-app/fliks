@@ -63,6 +63,8 @@ export interface User {
   libraryOrder: number[];
   /** Per-user libraries hidden from the home page and sidebar. */
   hiddenLibraryIds: number[];
+  /** Home zones of every device; null keeps each device its own, absent from an older server. */
+  homeLayout?: { key: string; visible: boolean }[] | null;
   /** Social profile discoverability. */
   profileVisibility: ProfileVisibility;
   /** Expose derived top-genres on the public profile. */

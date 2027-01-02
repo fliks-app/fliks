@@ -19,6 +19,9 @@ import { fitsAtPageTop, rowSnapPending } from '../utils/focus-snap.util';
 /** Set on a native slider while its arrows change the value (TV edit mode). */
 const SLIDER_EDITING = 'data-tv-editing';
 
+/** `data-tv-edge="left"`: a press that way out of the element fires `tvedge` on it instead of moving the focus. */
+const EDGE = 'data-tv-edge';
+
 /** Spatial navigation for D-pad and keyboard arrows: container tree (`[appTvSection]`/`[appTvRow]`) first,
  *  rect fallback outside any container. Keys are caught in capture phase to pre-empt native consumers. */
 
@@ -342,6 +345,12 @@ export class TvSpatialNavService {
   private performMove(dir: 'left' | 'right' | 'up' | 'down', crossZones: boolean) {
     const active = document.activeElement as HTMLElement | null;
     const next = this.findNeighbor(dir);
+    const edge = active?.closest(`[${EDGE}="${dir}"]`);
+    const top = edge && this.topModal();
+    if (edge && !(next && edge.contains(next)) && (!top || top.contains(edge))) {
+      if (crossZones) edge.dispatchEvent(new CustomEvent('tvedge'));
+      return;
+    }
     if (next) {
       // A held key stays in the current zone (row/grid) so leaning on the D-pad can't overshoot out of it.
       if (!crossZones && this.exitsZone(active, next)) return;

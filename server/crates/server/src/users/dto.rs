@@ -1,8 +1,13 @@
 //! Request bodies. `null` on a non-nullable field is a 400.
 use crate::http::json::present;
-use crate::{access::LimitsPatch, http::AppError};
+use crate::{
+    access::LimitsPatch,
+    http::{AppError, auth::HomeZone},
+};
 use fliks_domain::media::kind::MediaKind;
 use serde::{Deserialize, Deserializer};
+
+pub const MAX_HOME_ZONES: usize = 500;
 
 /// Absent and `null` are both `None`.
 fn nullable_flat<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
@@ -69,6 +74,9 @@ pub struct UpdateUser {
     pub library_order: Option<Vec<i32>>,
     #[serde(default, deserialize_with = "present")]
     pub hidden_library_ids: Option<Vec<i32>>,
+    /// `null` turns the synchronised home off.
+    #[serde(default, deserialize_with = "present")]
+    pub home_layout: Option<Option<Vec<HomeZone>>>,
     #[serde(default, deserialize_with = "present")]
     pub profile_visibility: Option<String>,
     #[serde(default, deserialize_with = "present")]
@@ -219,6 +227,12 @@ impl UpdateUser {
                     .as_deref()
                     .is_none_or(|v| v == "public" || v == "private"),
                 "profileVisibility must be one of the following values: public, private",
+            ),
+            (
+                self.home_layout.iter().flatten().all(|v| {
+                    v.len() <= MAX_HOME_ZONES && v.iter().all(|z| (1..=64).contains(&z.key.len()))
+                }),
+                "homeLayout must hold at most 500 zones with a key of 1 to 64 characters",
             ),
             (
                 self.push_muted.as_ref().is_none_or(|v| {

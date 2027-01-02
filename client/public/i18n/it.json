@@ -462,7 +462,6 @@
     "nav": {
       "cast": "Chromecast",
       "display": "Visualizzazione",
-      "home": "Home",
       "notifications": "Notifiche",
       "appliance": "Aggiungi un dispositivo Fliks",
       "security": "Accesso e sicurezza",
@@ -2394,7 +2393,8 @@
     "label_colon": "{{label}}:",
     "back": "Indietro",
     "undo": "Annulla",
-    "show_password": "Mostra password"
+    "show_password": "Mostra password",
+    "done": "Fine"
   },
   "connectivity": {
     "offline": "Offline",
@@ -5174,9 +5174,7 @@
     "album_tracks": "Tracce:"
   },
   "home_settings": {
-    "title": "Home",
-    "sections_title": "Sezioni della home",
-    "sections_hint": "Scegli le sezioni da mostrare e il loro ordine. Trascina per riordinare, oppure usa le frecce.",
+    "options": "Opzioni",
     "section": {
       "queue": "Coda",
       "hero_carousel": "Carosello in evidenza",
@@ -5194,7 +5192,6 @@
     },
     "section_library_recent": "Aggiunto di recente – {{library}}",
     "drag": "Sposta",
-    "toggle_visible": "Mostra la sezione",
     "recently_added_mode": "Contenuto di « Aggiunto di recente »",
     "recently_added_mode_hint": "Determina cosa alimenta tutte le sezioni « Aggiunto di recente »: i file multimediali aggiunti di recente alla libreria, quelli a cui è appena stato aggiunto un file, o entrambi.",
     "mode_media": "File multimediali aggiunti di recente",
@@ -5209,7 +5206,12 @@
     "libraries_hint": "Trascina per riordinare le librerie, e nascondi quelle che non vuoi vedere nella home e nel menu.",
     "hide_library": "Nascondi la libreria",
     "show_library": "Mostra la libreria",
-    "hidden_libraries": "Nascoste ({{count}})"
+    "hidden_libraries": "Nascoste ({{count}})",
+    "add_zone": "Aggiungi una sezione",
+    "hide_zone": "Nascondi la sezione",
+    "sync": "Sincronizza le sezioni su tutti i dispositivi",
+    "sync_hint": "Gli altri dispositivi prenderanno le sezioni di questo.",
+    "zone_empty": "Niente da mostrare per ora"
   },
   "update": {
     "title": "Aggiornamento disponibile",

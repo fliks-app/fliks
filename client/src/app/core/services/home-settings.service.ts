@@ -1,5 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { mergeOrdered } from '../plugin-ui/merge-ordered';
+import { UsersApiService } from './api/users-api.service';
+import { AuthService } from './auth.service';
+import { SERVER_SINCE, ServerVersionService } from './server-version.service';
 import { TvService } from './tv.service';
 
 /** Stable identity of a home zone. Built-ins are fixed; per-library
@@ -84,17 +87,35 @@ const DEFAULTS: HomeSettings = {
   recentlyAddedMode: 'file',
 };
 
-/** Per-user, per-device home personalization (zone visibility/order, "recently added" mode), persisted to localStorage; no backend. */
 /** Zones the 10-foot UI does not show. Recent requests is an admin surface
  *  (approve, decline, profile names) the TV layout was never designed for. */
 const HIDDEN_ON_TV: ReadonlySet<HomeSectionKey> = new Set<HomeSectionKey>([
   'requests-recent',
+  'received-recommendations',
 ]);
 
+/** Home personalization: the zones come from the account once synced, else from this device; the "recently added" mode stays on the device. */
 @Injectable({ providedIn: 'root' })
 export class HomeSettingsService {
   private readonly tv = inject(TvService);
-  readonly settings = signal<HomeSettings>(this.load());
+  private readonly auth = inject(AuthService);
+  private readonly usersApi = inject(UsersApiService);
+  private readonly serverVersion = inject(ServerVersionService);
+
+  private readonly local = signal<HomeSettings>(this.load());
+  private readonly account = computed(() => this.auth.user()?.homeLayout ?? null);
+  /** One layout for every device of the account. */
+  readonly synced = computed(() => this.account() !== null);
+  readonly settings = computed<HomeSettings>(() => {
+    const local = this.local();
+    return { ...local, order: (this.account() as HomeSectionPref[] | null) ?? local.order };
+  });
+  /** The options dialog, at the app's root. */
+  readonly optionsOpen = signal(false);
+  /** One save at a time, so the last one sent is the one kept. */
+  private saving: Promise<void> = Promise.resolve();
+  /** The layout of the last save: an older answer is not shown over it. */
+  private latest: HomeSectionPref[] | null = null;
 
   private load(): HomeSettings {
     try {
@@ -113,7 +134,7 @@ export class HomeSettingsService {
   }
 
   private persist(next: HomeSettings): void {
-    this.settings.set(next);
+    this.local.set(next);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -121,22 +142,57 @@ export class HomeSettingsService {
     }
   }
 
-  /** Persist the full ordered list of prefs (the settings page rebuilds it
-   *  from the rendered rows on every reorder/toggle). */
+  /** Persist the full ordered list of prefs. */
   setOrder(order: HomeSectionPref[]): void {
-    this.persist({ ...this.settings(), order });
+    if (this.synced()) this.saveAccount(order);
+    else this.persist({ ...this.local(), order });
+  }
+
+  /** On, this device's zones become those of every device; off, each device keeps its own. */
+  setSynced(on: boolean): void {
+    if (on === this.synced()) return;
+    const { order } = this.settings();
+    if (!on) this.persist({ ...this.local(), order });
+    this.saveAccount(on ? order : null);
+  }
+
+  /** Reads what another device changed, the sync itself included. */
+  refresh(): void {
+    if (this.serverVersion.supports(SERVER_SINCE.homeLayout)) void this.saving.then(() => this.auth.refreshUser());
+  }
+
+  private saveAccount(homeLayout: HomeSectionPref[] | null): void {
+    const user = this.auth.user();
+    if (!user) return;
+    const before = user.homeLayout;
+    this.latest = homeLayout;
+    this.auth.patchUser({ homeLayout });
+    this.saving = this.saving.then(async () => {
+      try {
+        // The server adds the zones this device does not know.
+        const saved = await this.usersApi.update(user.id, { homeLayout });
+        if (this.latest === homeLayout && saved.homeLayout !== undefined) this.auth.patchUser({ homeLayout: saved.homeLayout });
+      } catch {
+        // The global interceptor shows the error; a newer change is not undone.
+        if (this.latest === homeLayout) this.auth.patchUser({ homeLayout: before });
+      }
+    });
   }
 
   setMode(recentlyAddedMode: RecentlyAddedMode): void {
-    this.persist({ ...this.settings(), recentlyAddedMode });
+    this.persist({ ...this.local(), recentlyAddedMode });
   }
 
-  /** Reset zone order + visibility to defaults (gated and per-library zones use {@link resolve}); leaves the recently-added mode. */
+  /** Reset zone order + visibility to defaults; leaves the recently-added mode. The saved gated and per-library zones are
+   *  sent too: the server keeps the ones a save leaves out. */
   resetLayout(): void {
-    this.persist({
-      ...this.settings(),
-      order: DEFAULTS.order.map((p) => ({ ...p })),
-    });
+    const saved = this.settings().order.map((p) => p.key);
+    const order = DEFAULTS.order.map((p) => ({ ...p }));
+    if (saved.includes('requests-recent')) {
+      order.splice(order.findIndex((p) => p.key === 'recently-added'), 0, { key: 'requests-recent', visible: true });
+    }
+    const libraries = saved.filter((key) => key.startsWith(LIBRARY_RECENT_PREFIX));
+    this.setOrder([...order, ...libraries.map((key) => ({ key, visible: false }))]);
   }
 
   /** Reconcile the saved order with what exists now: keep saved zones, append missing built-ins (visible) and one hidden zone per library, drop gone libraries. */
@@ -147,7 +203,7 @@ export class HomeSettingsService {
     const libName = new Map(libraries.map((l) => [l.id, l.name]));
     const available = new Set<HomeSectionKey>(BUILTIN_ORDER);
     if (opts.requests) available.add('requests-recent');
-    // The one answer to "which zones exist here", form factor included: home renders it and settings lists it.
+    // The one answer to "which zones exist here", form factor included: home renders it and its editor lists it.
     if (this.tv.isTv()) for (const key of HIDDEN_ON_TV) available.delete(key);
     for (const lib of libraries) {
       available.add(`${LIBRARY_RECENT_PREFIX}${lib.id}` as HomeSectionKey);
@@ -163,7 +219,7 @@ export class HomeSettingsService {
         p.key !== 'queue',
     );
     let merged = mergeOrdered(this.settings().order, otherBuiltins, available, (p) => p.key);
-    if (!merged.some((p) => p.key === 'received-recommendations')) {
+    if (available.has('received-recommendations') && !merged.some((p) => p.key === 'received-recommendations')) {
       merged = [{ key: 'received-recommendations', visible: true }, ...merged];
     }
     // Same for watch parties, which sit above everything.

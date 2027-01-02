@@ -6,7 +6,7 @@ import { arrowDir } from '../../core/services/tv-spatial-nav.service';
 
 const ITEM = '[cdkDrag]';
 const HANDLE = '[cdkDragHandle], [data-reorder-handle]';
-const SLIDE_MS = 180;
+const SLIDE_MS = 220;
 const REPEAT_MIN_INTERVAL_MS = 100;
 
 /** What a keyboard move shares with a pointer drop, so one handler takes both. */
@@ -86,6 +86,7 @@ export class KeyboardReorderDirective {
     this.held.set(item);
     this.over = item;
     item.classList.add(this.vertical() ? 'reorder-held-y' : 'reorder-held');
+    this.host.classList.toggle('reorder-holding', this.vertical());
     // The spatial nav leaves arrows alone on these, so they reach this directive.
     handle.setAttribute('data-tv-skip-spatial', '');
     handle.setAttribute('data-tv-own-vertical', '');
@@ -140,6 +141,7 @@ export class KeyboardReorderDirective {
     this.overTrash.set(false);
     this.over = null;
     item?.classList.remove('reorder-held', 'reorder-held-y');
+    this.host.classList.remove('reorder-holding');
     for (const el of item?.querySelectorAll(HANDLE) ?? []) {
       el.removeAttribute('data-tv-skip-spatial');
       el.removeAttribute('data-tv-own-vertical');
@@ -151,26 +153,44 @@ export class KeyboardReorderDirective {
     const start = (el: HTMLElement) => (this.vertical() ? el.offsetTop : el.offsetLeft);
     const end = (el: HTMLElement) => start(el) + (this.vertical() ? el.offsetHeight : el.offsetWidth);
     const held = items[from];
-    this.stopSlides();
     if (!held) {
+      this.stopSlides();
       for (const el of items) el.style.transform = '';
       return;
     }
     const down = to > from;
     const travel = down ? end(items[to]) - end(held) : start(items[to]) - start(held);
     const gap = to === from ? 0 : down ? start(held) - start(items[from + 1]) : end(held) - end(items[from - 1]);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The scroll jumps and every slide starts from where its element was on screen: two animations would pull the row both ways.
+    const all = [...items, ...this.around(items)];
+    const rects = () => all.map((el) => el.getBoundingClientRect());
+    const before = rects();
+    this.stopSlides();
     items.forEach((el, i) => {
       const by = i === from ? travel : i >= Math.min(from, to) && i <= Math.max(from, to) ? gap : 0;
-      const before = el.style.transform;
-      const after = by ? `translate${this.vertical() ? 'Y' : 'X'}(${by}px)` : '';
-      if (before === after) return;
-      el.style.transform = after;
-      // Before the slide starts, while the item already measures at its new place.
-      if (i === from) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: still ? 'auto' : 'smooth' });
-      if (still) return;
-      this.slides.push(el.animate([{ transform: before || 'none' }, { transform: after || 'none' }], { duration: SLIDE_MS, easing: 'ease-out' }));
+      el.style.transform = by ? `translate${this.vertical() ? 'Y' : 'X'}(${by}px)` : '';
     });
+    held.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const after = rects();
+    const onScreen = (r: DOMRect) => r.bottom > 0 && r.top < innerHeight;
+    all.forEach((el, i) => {
+      const x = before[i].left - after[i].left;
+      const y = before[i].top - after[i].top;
+      if ((Math.abs(x) < 1 && Math.abs(y) < 1) || !(onScreen(before[i]) || onScreen(after[i]))) return;
+      const end = el.style.transform;
+      const frames = [{ transform: `translate(${x}px, ${y}px) ${end}` }, { transform: `translate(0px, 0px) ${end}` }];
+      this.slides.push(el.animate(frames, { duration: SLIDE_MS, easing: 'ease-out' }));
+    });
+  }
+
+  /** What a scroll moves along with the items: the elements beside the list and beside each of its ancestors. */
+  private around(items: HTMLElement[]): HTMLElement[] {
+    const out = Array.from(this.host.children).filter((el) => !items.some((item) => el.contains(item)));
+    for (let el = this.host; el.parentElement && el !== document.body; el = el.parentElement) {
+      for (const sibling of Array.from(el.parentElement.children)) if (sibling !== el) out.push(sibling);
+    }
+    return out.filter((el) => el instanceof HTMLElement);
   }
 
   private stopSlides(): void {

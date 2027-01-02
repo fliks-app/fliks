@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n        u.\"id\", u.\"createdAt\" AS created_at, u.\"updatedAt\" AS updated_at,\n        u.\"username\" AS username, u.\"email\" AS email, u.\"roleId\" AS role_id,\n        u.\"mediaServerType\"::text AS \"media_server_type!\",\n        u.\"mediaServerId\" AS media_server_id, u.\"avatar\" AS avatar,\n        u.\"lastLogin\" AS last_login, u.\"isAdmin\" AS is_admin, u.\"enabled\" AS enabled,\n        u.\"requirePasswordChange\" AS require_password_change,\n        COALESCE((SELECT jsonb_object_agg(q.\"kind\", q.\"limit\") FROM user_quotas q\n            WHERE q.\"userId\" = u.\"id\"), '{}'::jsonb) AS \"quotas!: Json<HashMap<MediaKind, i32>>\",\n        u.\"quotaPeriodDays\" AS quota_period_days,\n        u.\"libraryOrder\" AS \"library_order: Json<Vec<i32>>\",\n        u.\"hiddenLibraryIds\" AS \"hidden_library_ids: Json<Vec<i32>>\",\n        u.\"profileVisibility\"::text AS \"profile_visibility!\",\n        u.\"shareTastes\" AS share_tastes, u.\"shareRecommendations\" AS share_recommendations,\n        u.\"shareWatchHistory\" AS share_watch_history, u.\"shareLikes\" AS share_likes,\n        u.\"shareStats\" AS share_stats, u.\"shareDisabled\" AS share_disabled,\n        u.\"hideSpoilers\" AS hide_spoilers, u.\"edlEnabled\" AS edl_enabled,\n        u.\"edlAutoSkipCommercials\" AS edl_auto_skip_commercials,\n        u.\"spoilerHideStills\" AS spoiler_hide_stills,\n        u.\"spoilerHideOverviews\" AS spoiler_hide_overviews,\n        u.\"spoilerHideTitles\" AS spoiler_hide_titles,\n        u.\"sessionSync\" AS session_sync, u.\"sessionKinds\" AS session_kinds,\n        u.\"pushMuted\" AS \"push_muted!\",\n        u.\"whatsNewEnabled\" AS whats_new_enabled, u.\"whatsNewSeen\" AS whats_new_seen,\n        u.\"maxStreams\" AS u_max_streams,\n        u.\"maxTranscodes\" AS u_max_transcodes,\n        u.\"maxBitrateKbps\" AS u_max_bitrate_kbps,\n        u.\"maxHeight\" AS u_max_height,\n        u.\"maxAge\" AS u_max_age,\n        u.\"downloadsConcurrent\" AS u_downloads_concurrent,\n        u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n        u.\"downloadPeriodDays\" AS u_download_period_days,\n        u.\"downloadRateKbps\" AS u_download_rate_kbps,\n        u.\"unratedVisible\" AS u_unrated_visible,\n        u.\"downloadsAllowed\" AS u_downloads_allowed,\n        u.\"shareMembers\" AS u_share_members,\n        u.\"sharePublic\" AS u_share_public,\n        r.\"maxStreams\" AS \"r_max_streams?\",\n        r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n        r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\",\n        r.\"maxHeight\" AS \"r_max_height?\",\n        r.\"maxAge\" AS \"r_max_age?\",\n        r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\",\n        r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n        r.\"downloadPeriodDays\" AS \"r_download_period_days?\",\n        r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n        r.\"unratedVisible\" AS \"r_unrated_visible?\",\n        r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n        r.\"shareMembers\" AS \"r_share_members?\",\n        r.\"sharePublic\" AS \"r_share_public?\",\n        r.\"id\" AS \"role_row_id?\", r.\"createdAt\" AS \"role_created_at?\", r.\"updatedAt\" AS \"role_updated_at?\",\n        r.\"name\" AS \"role_name?\", r.\"permissions\" AS \"role_permissions?: Json<Vec<String>>\", r.\"isDefault\" AS \"role_is_default?\",\n        EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.\"id\" = $4 AND t.\"sessionId\" = $3\n            AND t.\"lastUsedAt\" IS NULL AND t.\"revokedAt\" IS NULL) AS \"unreceived!\"\n    FROM users u LEFT JOIN roles r ON r.\"id\" = u.\"roleId\"\n    WHERE ($1::int IS NULL OR u.\"id\" = $1) AND (NOT $2 OR u.\"enabled\")\n        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM sessions s\n            WHERE s.\"id\" = $3 AND s.\"userId\" = u.\"id\" AND s.\"revokedAt\" IS NULL))\n    ORDER BY u.\"username\" ASC",
+  "query": "SELECT\n        u.\"id\", u.\"createdAt\" AS created_at, u.\"updatedAt\" AS updated_at,\n        u.\"username\" AS username, u.\"email\" AS email, u.\"roleId\" AS role_id,\n        u.\"mediaServerType\"::text AS \"media_server_type!\",\n        u.\"mediaServerId\" AS media_server_id, u.\"avatar\" AS avatar,\n        u.\"lastLogin\" AS last_login, u.\"isAdmin\" AS is_admin, u.\"enabled\" AS enabled,\n        u.\"requirePasswordChange\" AS require_password_change,\n        COALESCE((SELECT jsonb_object_agg(q.\"kind\", q.\"limit\") FROM user_quotas q\n            WHERE q.\"userId\" = u.\"id\"), '{}'::jsonb) AS \"quotas!: Json<HashMap<MediaKind, i32>>\",\n        u.\"quotaPeriodDays\" AS quota_period_days,\n        u.\"libraryOrder\" AS \"library_order: Json<Vec<i32>>\",\n        u.\"hiddenLibraryIds\" AS \"hidden_library_ids: Json<Vec<i32>>\",\n        u.\"homeLayout\" AS \"home_layout: Json<Vec<HomeZone>>\",\n        u.\"profileVisibility\"::text AS \"profile_visibility!\",\n        u.\"shareTastes\" AS share_tastes, u.\"shareRecommendations\" AS share_recommendations,\n        u.\"shareWatchHistory\" AS share_watch_history, u.\"shareLikes\" AS share_likes,\n        u.\"shareStats\" AS share_stats, u.\"shareDisabled\" AS share_disabled,\n        u.\"hideSpoilers\" AS hide_spoilers, u.\"edlEnabled\" AS edl_enabled,\n        u.\"edlAutoSkipCommercials\" AS edl_auto_skip_commercials,\n        u.\"spoilerHideStills\" AS spoiler_hide_stills,\n        u.\"spoilerHideOverviews\" AS spoiler_hide_overviews,\n        u.\"spoilerHideTitles\" AS spoiler_hide_titles,\n        u.\"sessionSync\" AS session_sync, u.\"sessionKinds\" AS session_kinds,\n        u.\"pushMuted\" AS \"push_muted!\",\n        u.\"whatsNewEnabled\" AS whats_new_enabled, u.\"whatsNewSeen\" AS whats_new_seen,\n        u.\"maxStreams\" AS u_max_streams,\n        u.\"maxTranscodes\" AS u_max_transcodes,\n        u.\"maxBitrateKbps\" AS u_max_bitrate_kbps,\n        u.\"maxHeight\" AS u_max_height,\n        u.\"maxAge\" AS u_max_age,\n        u.\"downloadsConcurrent\" AS u_downloads_concurrent,\n        u.\"downloadsPerPeriod\" AS u_downloads_per_period,\n        u.\"downloadPeriodDays\" AS u_download_period_days,\n        u.\"downloadRateKbps\" AS u_download_rate_kbps,\n        u.\"unratedVisible\" AS u_unrated_visible,\n        u.\"downloadsAllowed\" AS u_downloads_allowed,\n        u.\"shareMembers\" AS u_share_members,\n        u.\"sharePublic\" AS u_share_public,\n        r.\"maxStreams\" AS \"r_max_streams?\",\n        r.\"maxTranscodes\" AS \"r_max_transcodes?\",\n        r.\"maxBitrateKbps\" AS \"r_max_bitrate_kbps?\",\n        r.\"maxHeight\" AS \"r_max_height?\",\n        r.\"maxAge\" AS \"r_max_age?\",\n        r.\"downloadsConcurrent\" AS \"r_downloads_concurrent?\",\n        r.\"downloadsPerPeriod\" AS \"r_downloads_per_period?\",\n        r.\"downloadPeriodDays\" AS \"r_download_period_days?\",\n        r.\"downloadRateKbps\" AS \"r_download_rate_kbps?\",\n        r.\"unratedVisible\" AS \"r_unrated_visible?\",\n        r.\"downloadsAllowed\" AS \"r_downloads_allowed?\",\n        r.\"shareMembers\" AS \"r_share_members?\",\n        r.\"sharePublic\" AS \"r_share_public?\",\n        r.\"id\" AS \"role_row_id?\", r.\"createdAt\" AS \"role_created_at?\", r.\"updatedAt\" AS \"role_updated_at?\",\n        r.\"name\" AS \"role_name?\", r.\"permissions\" AS \"role_permissions?: Json<Vec<String>>\", r.\"isDefault\" AS \"role_is_default?\",\n        EXISTS (SELECT 1 FROM refresh_tokens t WHERE t.\"id\" = $4 AND t.\"sessionId\" = $3\n            AND t.\"lastUsedAt\" IS NULL AND t.\"revokedAt\" IS NULL) AS \"unreceived!\"\n    FROM users u LEFT JOIN roles r ON r.\"id\" = u.\"roleId\"\n    WHERE ($1::int IS NULL OR u.\"id\" = $1) AND (NOT $2 OR u.\"enabled\")\n        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM sessions s\n            WHERE s.\"id\" = $3 AND s.\"userId\" = u.\"id\" AND s.\"revokedAt\" IS NULL))\n    ORDER BY u.\"username\" ASC",
   "describe": {
     "columns": [
       {
@@ -182,12 +182,23 @@
       },
       {
         "ordinal": 17,
+        "name": "home_layout: Json<Vec<HomeZone>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "homeLayout"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "profile_visibility!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "share_tastes",
         "type_info": "Bool",
         "origin": {
@@ -198,7 +209,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "share_recommendations",
         "type_info": "Bool",
         "origin": {
@@ -209,7 +220,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "share_watch_history",
         "type_info": "Bool",
         "origin": {
@@ -220,7 +231,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "share_likes",
         "type_info": "Bool",
         "origin": {
@@ -231,7 +242,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "share_stats",
         "type_info": "Bool",
         "origin": {
@@ -242,7 +253,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "share_disabled",
         "type_info": "Bool",
         "origin": {
@@ -253,7 +264,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "hide_spoilers",
         "type_info": "Bool",
         "origin": {
@@ -264,7 +275,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "edl_enabled",
         "type_info": "Bool",
         "origin": {
@@ -275,7 +286,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "edl_auto_skip_commercials",
         "type_info": "Bool",
         "origin": {
@@ -286,7 +297,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "spoiler_hide_stills",
         "type_info": "Bool",
         "origin": {
@@ -297,7 +308,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "spoiler_hide_overviews",
         "type_info": "Bool",
         "origin": {
@@ -308,7 +319,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "spoiler_hide_titles",
         "type_info": "Bool",
         "origin": {
@@ -319,7 +330,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "session_sync",
         "type_info": "Bool",
         "origin": {
@@ -330,7 +341,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "session_kinds",
         "type_info": "TextArray",
         "origin": {
@@ -341,7 +352,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "push_muted!",
         "type_info": "TextArray",
         "origin": {
@@ -352,7 +363,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "whats_new_enabled",
         "type_info": "Bool",
         "origin": {
@@ -363,7 +374,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "whats_new_seen",
         "type_info": "Text",
         "origin": {
@@ -374,7 +385,7 @@
         }
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "u_max_streams",
         "type_info": "Int4",
         "origin": {
@@ -385,7 +396,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 37,
         "name": "u_max_transcodes",
         "type_info": "Int4",
         "origin": {
@@ -396,7 +407,7 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 38,
         "name": "u_max_bitrate_kbps",
         "type_info": "Int4",
         "origin": {
@@ -407,7 +418,7 @@
         }
       },
       {
-        "ordinal": 38,
+        "ordinal": 39,
         "name": "u_max_height",
         "type_info": "Int4",
         "origin": {
@@ -418,7 +429,7 @@
         }
       },
       {
-        "ordinal": 39,
+        "ordinal": 40,
         "name": "u_max_age",
         "type_info": "Int2",
         "origin": {
@@ -429,7 +440,7 @@
         }
       },
       {
-        "ordinal": 40,
+        "ordinal": 41,
         "name": "u_downloads_concurrent",
         "type_info": "Int4",
         "origin": {
@@ -440,7 +451,7 @@
         }
       },
       {
-        "ordinal": 41,
+        "ordinal": 42,
         "name": "u_downloads_per_period",
         "type_info": "Int4",
         "origin": {
@@ -451,7 +462,7 @@
         }
       },
       {
-        "ordinal": 42,
+        "ordinal": 43,
         "name": "u_download_period_days",
         "type_info": "Int4",
         "origin": {
@@ -462,7 +473,7 @@
         }
       },
       {
-        "ordinal": 43,
+        "ordinal": 44,
         "name": "u_download_rate_kbps",
         "type_info": "Int4",
         "origin": {
@@ -473,7 +484,7 @@
         }
       },
       {
-        "ordinal": 44,
+        "ordinal": 45,
         "name": "u_unrated_visible",
         "type_info": "Bool",
         "origin": {
@@ -484,7 +495,7 @@
         }
       },
       {
-        "ordinal": 45,
+        "ordinal": 46,
         "name": "u_downloads_allowed",
         "type_info": "Bool",
         "origin": {
@@ -495,7 +506,7 @@
         }
       },
       {
-        "ordinal": 46,
+        "ordinal": 47,
         "name": "u_share_members",
         "type_info": "Bool",
         "origin": {
@@ -506,7 +517,7 @@
         }
       },
       {
-        "ordinal": 47,
+        "ordinal": 48,
         "name": "u_share_public",
         "type_info": "Bool",
         "origin": {
@@ -517,7 +528,7 @@
         }
       },
       {
-        "ordinal": 48,
+        "ordinal": 49,
         "name": "r_max_streams?",
         "type_info": "Int4",
         "origin": {
@@ -528,7 +539,7 @@
         }
       },
       {
-        "ordinal": 49,
+        "ordinal": 50,
         "name": "r_max_transcodes?",
         "type_info": "Int4",
         "origin": {
@@ -539,7 +550,7 @@
         }
       },
       {
-        "ordinal": 50,
+        "ordinal": 51,
         "name": "r_max_bitrate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -550,7 +561,7 @@
         }
       },
       {
-        "ordinal": 51,
+        "ordinal": 52,
         "name": "r_max_height?",
         "type_info": "Int4",
         "origin": {
@@ -561,7 +572,7 @@
         }
       },
       {
-        "ordinal": 52,
+        "ordinal": 53,
         "name": "r_max_age?",
         "type_info": "Int2",
         "origin": {
@@ -572,7 +583,7 @@
         }
       },
       {
-        "ordinal": 53,
+        "ordinal": 54,
         "name": "r_downloads_concurrent?",
         "type_info": "Int4",
         "origin": {
@@ -583,7 +594,7 @@
         }
       },
       {
-        "ordinal": 54,
+        "ordinal": 55,
         "name": "r_downloads_per_period?",
         "type_info": "Int4",
         "origin": {
@@ -594,7 +605,7 @@
         }
       },
       {
-        "ordinal": 55,
+        "ordinal": 56,
         "name": "r_download_period_days?",
         "type_info": "Int4",
         "origin": {
@@ -605,7 +616,7 @@
         }
       },
       {
-        "ordinal": 56,
+        "ordinal": 57,
         "name": "r_download_rate_kbps?",
         "type_info": "Int4",
         "origin": {
@@ -616,7 +627,7 @@
         }
       },
       {
-        "ordinal": 57,
+        "ordinal": 58,
         "name": "r_unrated_visible?",
         "type_info": "Bool",
         "origin": {
@@ -627,7 +638,7 @@
         }
       },
       {
-        "ordinal": 58,
+        "ordinal": 59,
         "name": "r_downloads_allowed?",
         "type_info": "Bool",
         "origin": {
@@ -638,7 +649,7 @@
         }
       },
       {
-        "ordinal": 59,
+        "ordinal": 60,
         "name": "r_share_members?",
         "type_info": "Bool",
         "origin": {
@@ -649,7 +660,7 @@
         }
       },
       {
-        "ordinal": 60,
+        "ordinal": 61,
         "name": "r_share_public?",
         "type_info": "Bool",
         "origin": {
@@ -660,7 +671,7 @@
         }
       },
       {
-        "ordinal": 61,
+        "ordinal": 62,
         "name": "role_row_id?",
         "type_info": "Int4",
         "origin": {
@@ -671,7 +682,7 @@
         }
       },
       {
-        "ordinal": 62,
+        "ordinal": 63,
         "name": "role_created_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -682,7 +693,7 @@
         }
       },
       {
-        "ordinal": 63,
+        "ordinal": 64,
         "name": "role_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -693,7 +704,7 @@
         }
       },
       {
-        "ordinal": 64,
+        "ordinal": 65,
         "name": "role_name?",
         "type_info": "Varchar",
         "origin": {
@@ -704,7 +715,7 @@
         }
       },
       {
-        "ordinal": 65,
+        "ordinal": 66,
         "name": "role_permissions?: Json<Vec<String>>",
         "type_info": "Jsonb",
         "origin": {
@@ -715,7 +726,7 @@
         }
       },
       {
-        "ordinal": 66,
+        "ordinal": 67,
         "name": "role_is_default?",
         "type_info": "Bool",
         "origin": {
@@ -726,7 +737,7 @@
         }
       },
       {
-        "ordinal": 67,
+        "ordinal": 68,
         "name": "unreceived!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -758,6 +769,7 @@
       false,
       false,
       false,
+      true,
       null,
       false,
       false,
@@ -811,5 +823,5 @@
       null
     ]
   },
-  "hash": "00ab4e3a470648076d108d3df1b168c8b079c83f454b7c8cb1b1827db3dfff94"
+  "hash": "9b9eab8d63a5c464d3ba2950bd4ff002b123f4050a31c160b4a096f005adb313"
 }
