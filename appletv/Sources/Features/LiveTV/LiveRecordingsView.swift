@@ -32,7 +32,7 @@ struct LiveRecordingsView: View {
                 ForEach(groups.filter { ["in_progress", "upcoming"].contains($0.id) }) { section($0) }
                 if !store.rules.isEmpty {
                     heading(tr("liveTv.recordings.series"))
-                    ForEach(store.rules) { ruleRow($0) }
+                    ForEach(store.rules, id: \.rowId) { ruleRow($0) }
                 }
                 ForEach(groups.filter { ["finished", "failed"].contains($0.id) }) { section($0) }
             }
@@ -195,4 +195,9 @@ struct LiveRecordingsView: View {
         }
         Button(tr("common.close"), role: .cancel) {}
     }
+}
+
+private extension RecordingRule {
+    /// Rule and recording ids overlap, and a lazy stack draws one row per id.
+    var rowId: String { "rule-\(id)" }
 }
