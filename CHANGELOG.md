@@ -1,5 +1,48 @@
 # Changelog
 
+## [7.10.0](https://github.com/fliks-app/fliks/compare/v7.9.0...v7.10.0) (2027-01-02)
+
+
+### Features
+
+* **appletv:** add live tv with guide and recordings ([#3894](https://github.com/fliks-app/fliks/issues/3894)) ([f36ab33](https://github.com/fliks-app/fliks/commit/f36ab333f430781c588610548a9a70b67034a421))
+* **appletv:** listen to podcasts and audiobooks ([#3893](https://github.com/fliks-app/fliks/issues/3893)) ([b31c547](https://github.com/fliks-app/fliks/commit/b31c54716c7bc9c737ead0d02b705e49a8027bb4))
+* **auth:** reset a forgotten password by e-mail ([#3852](https://github.com/fliks-app/fliks/issues/3852)) ([3e42105](https://github.com/fliks-app/fliks/commit/3e42105fbcfd4e7bc363c5e9e5fc7bf76e18f514))
+* **email:** choose between Gmail and a mail server ([#3877](https://github.com/fliks-app/fliks/issues/3877)) ([0fdbb2c](https://github.com/fliks-app/fliks/commit/0fdbb2c9a1632df12faed314110002d268547a97))
+* **email:** send mail from a connected Gmail account ([#3865](https://github.com/fliks-app/fliks/issues/3865)) ([5af93c7](https://github.com/fliks-app/fliks/commit/5af93c7dcb57f92689e514884ca182c27ac43129))
+* **home:** arrange the home zones on the home itself ([#3890](https://github.com/fliks-app/fliks/issues/3890)) ([6f9a245](https://github.com/fliks-app/fliks/commit/6f9a2458653ffb01e1127ee4eacbcf2619c5485c))
+* **libraries:** offer to delete the folders with the library ([#3881](https://github.com/fliks-app/fliks/issues/3881)) ([7041237](https://github.com/fliks-app/fliks/commit/7041237b97ef0ba911c37b1c6b1da121d864c981))
+* **libraries:** scan every folder when creating a library ([#3882](https://github.com/fliks-app/fliks/issues/3882)) ([d907ab4](https://github.com/fliks-app/fliks/commit/d907ab4cc4d3ffe19e5de76b23fabb6dc3ac97d5))
+* **plugins:** let a plugin report a problem to the health checks ([#3874](https://github.com/fliks-app/fliks/issues/3874)) ([38f8c16](https://github.com/fliks-app/fliks/commit/38f8c16710c47f9b6185eb020041670fea7f3e4f))
+* **search:** rain popcorn when searching for popcorn ([#3889](https://github.com/fliks-app/fliks/issues/3889)) ([9ce101f](https://github.com/fliks-app/fliks/commit/9ce101fcff126d6fe471e91c3f4d13c2d2add8cf))
+* **server:** let a share guest read books, comics and lyrics ([#3860](https://github.com/fliks-app/fliks/issues/3860)) ([17fb41b](https://github.com/fliks-app/fliks/commit/17fb41b504b204d38fd8ace8bd4f830e9b77b48f))
+* **server:** manage shares, and receive and open them as a member ([#3864](https://github.com/fliks-app/fliks/issues/3864)) ([1f2ac1e](https://github.com/fliks-app/fliks/commit/1f2ac1e2329a2c7f0c8846dcd71a80a215fa4a26))
+* **server:** share playback, viewer limits and guest stop ([#3859](https://github.com/fliks-app/fliks/issues/3859)) ([875fa50](https://github.com/fliks-app/fliks/commit/875fa50ae794f855636e5c0cc01633ed57eb8e7b))
+* **server:** share tokens, rights and the open and content routes ([#3856](https://github.com/fliks-app/fliks/issues/3856)) ([0870301](https://github.com/fliks-app/fliks/commit/087030123f9bb949462a2c7f362c5f38e11b466c))
+* **settings:** one settings area and phone navigation ([#3849](https://github.com/fliks-app/fliks/issues/3849)) ([7c69385](https://github.com/fliks-app/fliks/commit/7c69385c9423e1fcef70c13ac1a0a6220440254b))
+* **settings:** show a connection test that passed with a warning ([#3876](https://github.com/fliks-app/fliks/issues/3876)) ([898ed10](https://github.com/fliks-app/fliks/commit/898ed10723b2d73c4b2a8f5559f64b48a63b83e6))
+* **share:** add the share pages and the share side of playback ([#3861](https://github.com/fliks-app/fliks/issues/3861)) ([d9ff194](https://github.com/fliks-app/fliks/commit/d9ff19440f8264a7492cc5ffcdfd764815e68ed0))
+* **share:** replace recommend with a share dialog, lists and limits ([#3857](https://github.com/fliks-app/fliks/issues/3857)) ([f4eb05d](https://github.com/fliks-app/fliks/commit/f4eb05dcfc60249e66d3e50ce69fbf8f0d4fa8f0))
+* **tasks:** retry OCR, sync and intro detection, chain sprites ([#3885](https://github.com/fliks-app/fliks/issues/3885)) ([06e1a0a](https://github.com/fliks-app/fliks/commit/06e1a0ada3f6dff7c208df81283957bcc2fb4ccd)), refs [#2462](https://github.com/fliks-app/fliks/issues/2462)
+* **tv:** hold a row and move it with the remote to reorder ([#3887](https://github.com/fliks-app/fliks/issues/3887)) ([be906ca](https://github.com/fliks-app/fliks/commit/be906cac9bce2991e48ea6a8a947ef15306fdcb3))
+* **workers:** run sprites, fingerprints and subtitle ocr on remote workers ([#3892](https://github.com/fliks-app/fliks/issues/3892)) ([eabba58](https://github.com/fliks-app/fliks/commit/eabba58ac5c7cbf7c4d0e9375f9c8ff98b83ffda))
+
+
+### Bug Fixes
+
+* **acquisition:** say when unavailable providers can be asked again ([#3871](https://github.com/fliks-app/fliks/issues/3871)) ([5640564](https://github.com/fliks-app/fliks/commit/5640564b80bdabc902f86aa791b8f06b2740d0ae))
+* **card-actions:** remove the global key listeners on destroy ([#3891](https://github.com/fliks-app/fliks/issues/3891)) ([27e7f29](https://github.com/fliks-app/fliks/commit/27e7f29801cb7fa88d99d56e3391a4126ca33499))
+* **client:** dialogs on old WebViews and accurate privacy texts ([#3850](https://github.com/fliks-app/fliks/issues/3850)) ([b524799](https://github.com/fliks-app/fliks/commit/b52479957b18ce7dbbdf8c4362b1061fba00d96e))
+* **client:** keep the offline signal quiet when the app is reopened ([#3878](https://github.com/fliks-app/fliks/issues/3878)) ([ed33efe](https://github.com/fliks-app/fliks/commit/ed33efea528bf4e90f5cb9b89daa2ecdb186cc6e))
+* **client:** let a lone connected account card fill the row ([#3845](https://github.com/fliks-app/fliks/issues/3845)) ([8465f70](https://github.com/fliks-app/fliks/commit/8465f70ab1e37a0c379be8b29c1e47cc3f39be30))
+* **client:** show one error, not two, when the passkey password is wrong ([#3843](https://github.com/fliks-app/fliks/issues/3843)) ([66b258a](https://github.com/fliks-app/fliks/commit/66b258af32983c4e10a0306f654db0e3030049c5))
+* **email:** translate the answer of a sent test message ([#3880](https://github.com/fliks-app/fliks/issues/3880)) ([91df43e](https://github.com/fliks-app/fliks/commit/91df43eef3f237ec8a35cab78368d704cc3817d4))
+* **ingest:** keep imports, rescans and moves right on a slow disk ([#3886](https://github.com/fliks-app/fliks/issues/3886)) ([ffcf219](https://github.com/fliks-app/fliks/commit/ffcf219b3881cc7050df24db5db6e52125f6989e))
+* **livetv:** warn when a recording has no free tuner ([#3883](https://github.com/fliks-app/fliks/issues/3883)) ([e268ac9](https://github.com/fliks-app/fliks/commit/e268ac93c3f1c150f1aa9d119922d5f34b1f5c43)), refs [#3607](https://github.com/fliks-app/fliks/issues/3607)
+* **requests:** show whether an approval follows new seasons ([#3846](https://github.com/fliks-app/fliks/issues/3846)) ([b70ab3e](https://github.com/fliks-app/fliks/commit/b70ab3e5a06646c3589068ad96db8e454410e7ce))
+* **server-app:** restart only when postgres has really stopped ([#3872](https://github.com/fliks-app/fliks/issues/3872)) ([3bf12ed](https://github.com/fliks-app/fliks/commit/3bf12edccf6d1305abb4a7a5fd829cb00289666b))
+* stop clients and server apps giving up on a slow disk ([#3884](https://github.com/fliks-app/fliks/issues/3884)) ([07a555d](https://github.com/fliks-app/fliks/commit/07a555d7847b60ab67d3fdfe49f52141c4c9f44b))
+
 ## [7.9.0](https://github.com/fliks-app/fliks/compare/v7.8.0...v7.9.0) (2026-12-30)
 
 
