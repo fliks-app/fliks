@@ -2015,7 +2015,7 @@
         "tags": [
           "media"
         ],
-        "summary": "`DELETE /api/libraries/:id` (rules 75-76): every media row, never a file; not transactional.",
+        "summary": "`DELETE /api/libraries/:id` (rules 75-76): every media row; only the string `true` in\n`deleteFolders` takes the folders off disk, once the rows are gone. Not transactional.",
         "operationId": "remove_library",
         "responses": {
           "200": {}

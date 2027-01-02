@@ -78,6 +78,7 @@ export const SERVER_SINCE = {
   // First release whose queue removal searches again by itself (`search=true`).
   removalSearches: '7.9.0',
   mailAccount: '7.10.0',
+  libraryDeleteFolders: '7.10.0',
 } as const;
 
 /** A failed version read is retried this many times, each after twice the previous delay. */

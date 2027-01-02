@@ -3,7 +3,8 @@ use super::gate;
 use crate::{
     events::SseEvent,
     http::{AppError, auth::Authed, validate::PathParams},
-    ingest::{MediaRow, load_media},
+    ingest::{MediaRow, fsx, load_media},
+    libraries::folders,
     media::service::{delete_media_file, media_dirs_to_remove, remove_media},
     state::AppState,
 };
@@ -15,6 +16,45 @@ use axum::{
 use fliks_domain::acl::{Action, Subject};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+
+/// Takes the folders of a deleted library off disk, except one that is reserved or that another library covers.
+async fn remove_library_folders(st: &AppState, user: i32, paths: Vec<String>) {
+    for path in paths {
+        match remove_library_folder(st, &path).await {
+            Ok(()) => tracing::info!("Deleted library folder on disk: {path}"),
+            Err(why) => {
+                tracing::error!("Library folder \"{path}\" not deleted: {why}");
+                // No media to name: clients only show the title.
+                st.hub.emit_to_user(
+                    user,
+                    SseEvent::MediaFilesDeleteFailed {
+                        media_id: 0,
+                        title: path,
+                    },
+                );
+            }
+        }
+    }
+}
+
+async fn remove_library_folder(st: &AppState, path: &str) -> Result<(), String> {
+    if folders::reserved(path).await {
+        return Err("reserved folder".into());
+    }
+    let mut c = st.db.acquire().await.map_err(|e| e.to_string())?;
+    let other = folders::overlapping(&mut c, path, None, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    drop(c);
+    if let Some((id, other)) = other {
+        return Err(format!("overlaps \"{other}\" of library #{id}"));
+    }
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || fsx::remove_library_dir(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
 
 fn delete_failed(st: &AppState, user: i32, m: &MediaRow) {
     st.hub.emit_to_user(
@@ -98,14 +138,20 @@ pub async fn remove_file(
     Ok(StatusCode::OK)
 }
 
-/// `DELETE /api/libraries/:id` (rules 75-76): every media row, never a file; not transactional.
+/// `DELETE /api/libraries/:id` (rules 75-76): every media row; only the string `true` in
+/// `deleteFolders` takes the folders off disk, once the rows are gone. Not transactional.
 #[utoipa::path(delete, path = "/api/libraries/{id}", responses((status = 200)))]
 pub async fn remove_library(
     State(st): State<AppState>,
     a: Authed,
     id: Result<PathParams<i32>, AppError>,
+    Query(q): Query<HashMap<String, String>>,
 ) -> Result<StatusCode, AppError> {
     a.require(Action::Manage, Subject::Settings)?;
+    let delete_folders = q.get("deleteFolders").is_some_and(|v| v == "true");
+    if delete_folders {
+        a.require(Action::Delete, Subject::Media)?;
+    }
     let PathParams(id) = id?;
     sqlx::query_scalar!("SELECT id FROM libraries WHERE id = $1", id)
         .fetch_optional(&st.db)
@@ -133,10 +179,31 @@ pub async fn remove_library(
         remove_media(&st, &guard, m).await?;
         n += 1;
     }
+    let paths = if delete_folders {
+        sqlx::query_scalar::<_, String>(
+            r#"SELECT path FROM library_folders WHERE "libraryId" = $1 ORDER BY position, id"#,
+        )
+        .bind(id)
+        .fetch_all(&st.db)
+        .await?
+    } else {
+        vec![]
+    };
     sqlx::query!("DELETE FROM libraries WHERE id = $1", id)
         .execute(&st.db)
         .await?;
     st.hub.invalidate_scopes();
-    tracing::info!("Library #{id} deleted — {n} media row(s) removed, files kept");
+    tracing::info!(
+        "Library #{id} deleted: {n} media row(s) removed, {}",
+        if delete_folders {
+            "folders to delete"
+        } else {
+            "files kept"
+        }
+    );
+    if delete_folders {
+        let user = a.user.id;
+        tokio::spawn(async move { remove_library_folders(&st, user, paths).await });
+    }
     Ok(StatusCode::OK)
 }

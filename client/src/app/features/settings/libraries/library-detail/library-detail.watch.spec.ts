@@ -5,6 +5,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { LibraryDetailComponent } from './library-detail';
 import { LibraryDetailState } from './library-detail.state';
 import { SERVER_SINCE, ServerVersionService } from '../../../../core/services/server-version.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ConfirmationService } from '../../../../core/services/confirmation.service';
 import { LibrariesApiService, Library } from '../../../../core/services/api/libraries-api.service';
 import { UsersApiService } from '../../../../core/services/api/users-api.service';
@@ -21,6 +22,7 @@ function tab(supported: boolean, mediaTypes: string[], allKinds = supported) {
       { provide: UsersApiService, useValue: {} },
       { provide: ProfilesService, useValue: {} },
       { provide: ConfirmationService, useValue: {} },
+      { provide: AuthService, useValue: {} },
       {
         provide: ServerVersionService,
         useValue: { supports: (v: string) => (v === SERVER_SINCE.libraryWatchAllKinds ? allKinds : supported) },

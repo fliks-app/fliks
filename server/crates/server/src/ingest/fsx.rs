@@ -751,6 +751,27 @@ pub fn remove_media_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// Removes everything in the library folder `path` (links are unlinked, never followed), then the
+/// folder itself, which stays, empty, when it is a mount point. A missing folder is success.
+pub fn remove_library_dir(path: &str) -> io::Result<()> {
+    let root = match Root::open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        r => r?,
+    };
+    let mut done = Ok(());
+    for e in fs::read_dir(root.path())? {
+        if let Err(e) = e.and_then(|e| remove_media_dir(&e.path())) {
+            done = Err(e);
+        }
+    }
+    if done.is_ok()
+        && let Err(e) = fs::remove_dir(root.path())
+    {
+        tracing::info!("Empty library folder \"{path}\" kept: {e}");
+    }
+    done
+}
+
 /// What a media delete takes off disk under `dir`: all of it, or for a book only the files it owns.
 #[derive(Debug)]
 pub struct Removal {
