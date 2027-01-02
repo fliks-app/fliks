@@ -196,12 +196,13 @@ struct CastCard: View {
 struct ProgressBar: View {
     /// 0-100.
     let percent: Double
+    var fill: Color = .white
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(.black.opacity(0.55))
-                Capsule().fill(.white)
+                Capsule().fill(fill)
                     .frame(width: geo.size.width * min(max(percent, 0), 100) / 100)
             }
         }

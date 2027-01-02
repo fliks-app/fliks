@@ -166,7 +166,7 @@ struct TrackLine: View {
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle).font(.callout).lineLimit(1).opacity(0.7)
                     }
-                    if let progress { ProgressBar(percent: progress).frame(maxWidth: 320) }
+                    if let progress { ProgressBar(percent: progress, fill: focused ? .fliks(nil) : .white).frame(maxWidth: 320) }
                 }
                 Spacer(minLength: 20)
                 if favourite { Image(systemName: "heart.fill").foregroundStyle(.pink) }
