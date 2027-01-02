@@ -46,6 +46,13 @@ import XCTest
         XCTAssertEqual(t.previousChapterStart(at: 1), 0)
     }
 
+    func testNoBeatOverwritesTheSavedPlaceOnceTheItemIsGone() {
+        XCTAssertNil(MusicPlayer.beatPosition(nil, current: 0, spoken: true, loaded: false))
+        XCTAssertEqual(MusicPlayer.beatPosition(300, current: 0, spoken: true, loaded: false), 300)
+        XCTAssertEqual(MusicPlayer.beatPosition(nil, current: 42, spoken: true, loaded: true), 42)
+        XCTAssertEqual(MusicPlayer.beatPosition(nil, current: 0, spoken: false, loaded: false), 0)
+    }
+
     func testOnlyTheLastFileReportsTheEnd() {
         let t = timeline()
         XCTAssertNil(t.endPosition(stream: 0))
