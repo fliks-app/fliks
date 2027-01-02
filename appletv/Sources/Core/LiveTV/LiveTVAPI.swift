@@ -86,7 +86,8 @@ enum LiveTvAPI {
     }
 
     static func record(_ channelId: Int, startsAt: Date, options: RecordingOptions) async throws -> Recording {
-        try await api.post("/api/livetv/recordings", body: Airing(channelId: channelId, startsAt: startsAt, options: options))
+        try await api.post("/api/livetv/recordings",
+                           body: Airing(channelId: channelId, startsAt: startsAt, options: options.oneOff))
     }
 
     static func createRule(_ channelId: Int, startsAt: Date, options: RecordingOptions) async throws -> RecordingRule {

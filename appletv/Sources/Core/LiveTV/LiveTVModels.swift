@@ -153,6 +153,9 @@ struct RecordingOptions: Encodable, Equatable {
     var deleteWatched: Bool?
     var enabled: Bool?
 
+    /// What one airing takes: series options belong to a rule, and the route refuses them.
+    var oneOff: RecordingOptions { RecordingOptions(mediaType: mediaType, padBefore: padBefore, padAfter: padAfter) }
+
     private enum Key: String, CodingKey {
         case mediaType, padBefore, padAfter, anyChannel, newOnly, keepLast, deleteWatched, enabled
     }

@@ -14,6 +14,10 @@ struct LiveProgramSheet: View {
 
     private var recording: Recording? { store.recording(channel: channel.id, startsAt: program.startsAt) }
     private var rule: RecordingRule? { store.rule(channel: channel.id, title: program.title) }
+    /// The caller's planned recording of this airing: the server takes no new padding once it runs.
+    private var editable: Recording? {
+        recording.flatMap { $0.mine && $0.state == "scheduled" && $0.can.edit ? $0 : nil }
+    }
 
     var body: some View {
         LiveSheetFrame(title: program.title) {
@@ -38,9 +42,9 @@ struct LiveProgramSheet: View {
             if showingOptions {
                 RecordingOptionsForm(options: $options, editingOnly: recording != nil,
                                      newFlag: store.recordingStatus?.newFlag ?? false)
-                if let recording, recording.can.edit {
+                if let editable {
                     Button(tr("common.save")) {
-                        act { await store.change { try await LiveTvAPI.updateRecording(recording.id, options) } }
+                        act { await store.change { try await LiveTvAPI.updateRecording(editable.id, options) } }
                     }
                 }
             }
@@ -55,7 +59,7 @@ struct LiveProgramSheet: View {
         let offer = store.offer(channel, startsAt: program.startsAt)
         Button(tr(offer.labelKey)) {
             if case .cancel(let recording) = offer {
-                act { await store.change { try await LiveTvAPI.delete(recording.id) } }
+                remove { await store.cancel(recording) }
             } else {
                 act { await store.record(channel.id, startsAt: program.startsAt, options: options) }
             }
@@ -63,7 +67,7 @@ struct LiveProgramSheet: View {
         .disabled(!offer.enabled)
         if let rule {
             Button(tr("liveTv.recordings.cancel_series")) {
-                act { await store.change { try await LiveTvAPI.deleteRule(rule.id) } }
+                remove { await store.deleteRule(rule) }
             }
         } else {
             Button(tr("liveTv.recordings.record_series")) {
@@ -71,8 +75,18 @@ struct LiveProgramSheet: View {
             }
             .disabled(store.libraryState(channel) != "ok")
         }
-        if offer == .record || recording?.can.edit == true {
+        if offer == .record || editable != nil {
             Button(tr("liveTv.recordings.options")) { showingOptions.toggle() }
+        }
+    }
+
+    /// The sheet stays when the user backs out.
+    private func remove(_ change: @escaping () async -> Bool) {
+        busy = true
+        Task {
+            let removed = await change()
+            busy = false
+            if removed { dismiss() }
         }
     }
 

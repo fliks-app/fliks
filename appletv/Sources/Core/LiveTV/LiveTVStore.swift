@@ -79,8 +79,14 @@ final class LiveTvStore {
             loaded = false
         }
         guard user != nil else { return }
-        let fresh = try? await LiveTvAPI.status()
-        if user == userId { status = fresh }
+        do {
+            let fresh = try await LiveTvAPI.status()
+            if user == userId { status = fresh }
+        } catch APIError.transport {
+            // Out of reach for a moment: the entry stays.
+        } catch {
+            if user == userId { status = nil }
+        }
     }
 
     func loadRecordings() async {
@@ -168,6 +174,34 @@ final class LiveTvStore {
         case "livetv_recording_no_access": return "liveTv.recordings.error_no_access"
         default: return "liveTv.recordings.error_record"
         }
+    }
+
+    /// What was recorded of a running or failed one goes with it, so those ask first.
+    nonisolated static func asksFirst(_ recording: Recording) -> Bool {
+        recording.state == "recording" && recording.can.stop || recording.state == "failed"
+    }
+
+    /// Deleting a rule cancels what it is recording right now.
+    nonisolated static func asksFirst(_ rule: RecordingRule) -> Bool {
+        rule.upcoming.contains { $0.state == "recording" }
+    }
+
+    /// Cancels or removes. False when the user backed out.
+    @discardableResult
+    func cancel(_ recording: Recording) async -> Bool {
+        // A button may still hold the recording as it was before it started.
+        let now = recordings.first { $0.id == recording.id } ?? recording
+        if Self.asksFirst(now), !(await LiveConfirm.delete(now.title)) { return false }
+        await change { try await LiveTvAPI.delete(now.id) }
+        return true
+    }
+
+    @discardableResult
+    func deleteRule(_ rule: RecordingRule) async -> Bool {
+        let now = rules.first { $0.id == rule.id } ?? rule
+        if Self.asksFirst(now), !(await LiveConfirm.delete(now.title)) { return false }
+        await change { try await LiveTvAPI.deleteRule(now.id) }
+        return true
     }
 
     /// Runs one change, then reads the lists again whatever it answered.

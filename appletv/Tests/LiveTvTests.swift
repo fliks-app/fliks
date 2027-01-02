@@ -9,11 +9,12 @@ private func program(_ id: Int, _ from: Double, _ to: Double) -> LiveProgram {
                 seasonNumber: nil, episodeNumber: nil)
 }
 
-private func recording(_ id: Int, state: String, start: Double = 0, mine: Bool = true, plan: String? = nil) -> Recording {
+private func recording(_ id: Int, state: String, start: Double = 0, mine: Bool = true, plan: String? = nil,
+                       stop: Bool = false) -> Recording {
     Recording(id: id, channelId: 1, channelName: "One", title: "T", subtitle: nil, seasonNumber: nil,
               episodeNumber: nil, startsAt: at(start), padBefore: 0, padAfter: 0, state: state, reason: nil,
               mediaId: nil, mediaFileId: nil, plan: plan.map { Recording.Plan(status: $0, with: []) }, mine: mine,
-              ruleId: nil, can: Recording.Can(edit: true, stop: false, delete: true, retry: false))
+              ruleId: nil, can: Recording.Can(edit: true, stop: stop, delete: true, retry: false))
 }
 
 final class LiveTvGuideTests: XCTestCase {
@@ -79,6 +80,20 @@ final class LiveTvRecordingTests: XCTestCase {
         XCTAssertEqual(groups.map { $0.items.map(\.id) }, [[2, 1], [4, 3]])
     }
 
+    func testOnlyARunningOrFailedRecordingAsksBeforeGoing() {
+        XCTAssertTrue(LiveTvStore.asksFirst(recording(1, state: "recording", stop: true)))
+        XCTAssertTrue(LiveTvStore.asksFirst(recording(1, state: "failed")))
+        XCTAssertFalse(LiveTvStore.asksFirst(recording(1, state: "recording")))
+        XCTAssertFalse(LiveTvStore.asksFirst(recording(1, state: "scheduled")))
+        XCTAssertFalse(LiveTvStore.asksFirst(recording(1, state: "done")))
+    }
+
+    func testOneAiringTakesNoSeriesOption() {
+        let options = RecordingOptions(mediaType: "movie", padAfter: 5, anyChannel: true, newOnly: true, keepLast: 3,
+                                       deleteWatched: true)
+        XCTAssertEqual(options.oneOff, RecordingOptions(mediaType: "movie", padAfter: 5))
+    }
+
     func testRecordOffer() {
         XCTAssertEqual(RecordOffer.of(nil, libraryOk: true), .record)
         XCTAssertEqual(RecordOffer.of(nil, libraryOk: false), .unavailable)
@@ -109,6 +124,15 @@ final class LiveTvSessionTests: XCTestCase {
         for name in ["playerViewController:skipToNextChannel:", "playerViewController:skipToPreviousChannel:"] {
             XCTAssertTrue(LiveZapper().responds(to: NSSelectorFromString(name)), name)
         }
+    }
+
+    @MainActor
+    func testATuneThatOpensForgetsTheLostTuner() async {
+        let zapper = LiveZapper()
+        zapper.taken = true
+        let opened = await zapper.tune(1)
+        XCTAssertTrue(opened)
+        XCTAssertFalse(zapper.taken)
     }
 
     func testZappingWraps() {

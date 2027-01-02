@@ -9,8 +9,6 @@ struct LivePlayerView: View {
     @State private var coordinator = PlayerCoordinator()
     @State private var zapper = LiveZapper()
     @State private var errorText: String?
-    /// A lost tuner is not retaken by itself.
-    @State private var taken = false
     @State private var backgrounded = false
     @Environment(\.scenePhase) private var scenePhase
     private let store = LiveTvStore.shared
@@ -60,17 +58,18 @@ struct LivePlayerView: View {
             zapper.attach(coordinator) { errorText = $0 }
             store.onSessionTaken = { sid in
                 guard sid == coordinator.playback.sessionId else { return }
-                taken = true
+                zapper.taken = true
                 coordinator.releaseLive()
                 errorText = tr("liveTv.recordings.taken")
             }
             await zapper.start()
         }
-        // The programme on air changes under the same channel.
+        // The programme on air changes under the same channel; ask again while the guide has none current.
         .task(id: zapper.program?.endsAt) {
-            guard let end = zapper.program?.endsAt else { return }
-            try? await Task.sleep(for: .seconds(max(30, end.timeIntervalSinceNow)))
-            if !Task.isCancelled { await zapper.loadProgram() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(max(30, zapper.program?.endsAt.timeIntervalSinceNow ?? 0)))
+                if !Task.isCancelled { await zapper.loadProgram() }
+            }
         }
         .onChange(of: store.recordings) { _, _ in zapper.refreshActions() }
         .onChange(of: scenePhase) { _, phase in
@@ -80,7 +79,7 @@ struct LivePlayerView: View {
                 coordinator.releaseLive()
             } else if phase == .active, backgrounded {
                 backgrounded = false
-                if !taken { Task { await zapper.tune(zapper.channelId) } }
+                if !zapper.taken { Task { await zapper.tune(zapper.channelId) } }
             }
         }
         .onDisappear {
@@ -96,6 +95,8 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
     var channelId = 0
     private(set) var channels: [LiveChannel] = []
     private(set) var program: LiveProgram?
+    /// A lost tuner is not retaken by itself.
+    @ObservationIgnored var taken = false
 
     @ObservationIgnored private weak var coordinator: PlayerCoordinator?
     @ObservationIgnored private var report: (String?) -> Void = { _ in }
@@ -135,6 +136,7 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
             return false
         }
         guard mine == turn else { return false }
+        taken = false
         Task { await loadProgram() }
         return true
     }
@@ -183,7 +185,7 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
                      attributes: offer.enabled ? [] : .disabled) { _ in
                 Task { @MainActor in
                     if case .cancel(let recording) = offer {
-                        await store.change { try await LiveTvAPI.delete(recording.id) }
+                        _ = await store.cancel(recording)
                     } else {
                         await store.record(channel.id, startsAt: program.startsAt)
                     }
@@ -196,7 +198,7 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
             actions.append(UIAction(title: tr(key), image: UIImage(systemName: "repeat.circle")) { _ in
                 Task { @MainActor in
                     if let rule {
-                        await store.change { try await LiveTvAPI.deleteRule(rule.id) }
+                        _ = await store.deleteRule(rule)
                     } else {
                         await store.recordSeries(channel.id, startsAt: program.startsAt)
                     }

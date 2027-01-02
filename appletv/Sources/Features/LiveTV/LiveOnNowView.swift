@@ -116,7 +116,7 @@ struct LiveOnNowView: View {
                     Button {
                         Task {
                             if case .cancel(let recording) = offer {
-                                await store.change { try await LiveTvAPI.delete(recording.id) }
+                                _ = await store.cancel(recording)
                             } else {
                                 await store.record(entry.channel.id, startsAt: now.startsAt)
                             }

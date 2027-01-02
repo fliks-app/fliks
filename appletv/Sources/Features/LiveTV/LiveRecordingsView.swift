@@ -8,13 +8,7 @@ struct LiveRecordingsView: View {
 
     @State private var acting: Recording?
     @State private var actingRule: RecordingRule?
-    @State private var confirming: Confirm?
     private let store = LiveTvStore.shared
-
-    private enum Confirm {
-        case delete(Recording)
-        case deleteRule(RecordingRule)
-    }
 
     private var groups: [RecordingGroup] { RecordingGroup.of(store.recordings) }
 
@@ -43,18 +37,6 @@ struct LiveRecordingsView: View {
                             presenting: acting) { actions($0) }
         .confirmationDialog(actingRule?.title ?? "", isPresented: shown($actingRule), titleVisibility: .visible,
                             presenting: actingRule) { ruleActions($0) }
-        .confirmationDialog(tr("liveTv.recordings.delete_title"), isPresented: shown($confirming),
-                            titleVisibility: .visible, presenting: confirming) { confirm in
-            Button(tr("common.delete"), role: .destructive) {
-                Task {
-                    switch confirm {
-                    case .delete(let recording): await store.change { try await LiveTvAPI.delete(recording.id) }
-                    case .deleteRule(let rule): await store.change { try await LiveTvAPI.deleteRule(rule.id) }
-                    }
-                }
-            }
-            Button(tr("common.cancel"), role: .cancel) {}
-        }
     }
 
     private func shown<T>(_ value: Binding<T?>) -> Binding<Bool> {
@@ -117,7 +99,7 @@ struct LiveRecordingsView: View {
                 let options = RecordingOptions(padAfter: min(240, recording.padAfter + 15))
                 Task { await store.change { try await LiveTvAPI.updateRecording(recording.id, options) } }
             }
-        } else if recording.can.edit {
+        } else if recording.state == "scheduled", recording.can.edit {
             Button(tr("liveTv.recordings.options")) { onEdit(.recording(recording)) }
         }
         if recording.can.stop {
@@ -129,14 +111,7 @@ struct LiveRecordingsView: View {
             Button(tr("common.retry")) { Task { await store.change { try await LiveTvAPI.retry(recording.id) } } }
         }
         if recording.can.delete {
-            Button(tr(removeLabel(recording)), role: .destructive) {
-                // A finished one keeps its file; the others ask first.
-                if recording.state == "done" {
-                    Task { await store.change { try await LiveTvAPI.delete(recording.id) } }
-                } else {
-                    confirming = .delete(recording)
-                }
-            }
+            Button(tr(removeLabel(recording)), role: .destructive) { Task { await store.cancel(recording) } }
         }
         Button(tr("common.close"), role: .cancel) {}
     }
@@ -186,13 +161,7 @@ struct LiveRecordingsView: View {
             }
         }
         Button(tr("liveTv.recordings.options")) { onEdit(.rule(rule)) }
-        Button(tr("common.delete"), role: .destructive) {
-            if !rule.upcoming.isEmpty {
-                confirming = .deleteRule(rule)
-            } else {
-                Task { await store.change { try await LiveTvAPI.deleteRule(rule.id) } }
-            }
-        }
+        Button(tr("common.delete"), role: .destructive) { Task { await store.deleteRule(rule) } }
         Button(tr("common.close"), role: .cancel) {}
     }
 }
