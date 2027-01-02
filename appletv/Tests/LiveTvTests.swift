@@ -103,6 +103,14 @@ final class LiveTvSessionTests: XCTestCase {
         XCTAssertNil(LiveTvRefusal(body: Data(#"{"code":"stream_user_at_capacity"}"#.utf8)))
     }
 
+    /// AVKit finds the channel methods by selector: a signature that drifts would end zapping silently.
+    @MainActor
+    func testPlayerFindsTheChannelMethods() {
+        for name in ["playerViewController:skipToNextChannel:", "playerViewController:skipToPreviousChannel:"] {
+            XCTAssertTrue(LiveZapper().responds(to: NSSelectorFromString(name)), name)
+        }
+    }
+
     func testZappingWraps() {
         XCTAssertEqual(LiveZapper.wrap(-1, 3), 2)
         XCTAssertEqual(LiveZapper.wrap(3, 3), 0)

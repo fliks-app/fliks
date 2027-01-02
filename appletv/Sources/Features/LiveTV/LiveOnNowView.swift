@@ -84,8 +84,8 @@ struct LiveOnNowView: View {
     private func card(_ entry: OnNowEntry) -> some View {
         Button { onWatch(entry.channel.id) } label: {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 16) {
-                    LiveLogo(channel: entry.channel).frame(width: 96, height: 54)
+                HStack(spacing: 12) {
+                    LiveLogo(channel: entry.channel).frame(width: 72, height: 42)
                     Text([entry.channel.number.map(String.init), entry.channel.name].compactMap { $0 }.joined(separator: " "))
                         .font(.callout.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)

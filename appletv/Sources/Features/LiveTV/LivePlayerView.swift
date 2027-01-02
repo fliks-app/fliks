@@ -112,6 +112,7 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
         async let lineup = LiveTvAPI.channels()
         await tune(channelId)
         channels = (try? await lineup) ?? []
+        refreshActions()
         await LiveTvStore.shared.loadRecordings()
         await loadProgram()
     }
@@ -157,13 +158,25 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
         refreshActions()
     }
 
-    /// Record and series entries of the transport bar, for the programme on air.
+    /// The transport bar's channel buttons, and the record ones for the programme on air.
     func refreshActions() {
+        coordinator?.liveActions = channelActions + recordActions
+    }
+
+    /// For the remotes whose gestures the system never turns into a channel skip.
+    private var channelActions: [UIMenuElement] {
+        guard channels.count > 1 else { return [] }
+        return [(-1, "liveTv.player.channel_down", "chevron.down"), (1, "liveTv.player.channel_up", "chevron.up")]
+            .map { offset, key, symbol in
+                UIAction(title: tr(key), image: UIImage(systemName: symbol)) { [weak self] _ in
+                    Task { @MainActor in await self?.step(offset) }
+                }
+            }
+    }
+
+    private var recordActions: [UIMenuElement] {
         let store = LiveTvStore.shared
-        guard store.canRecord, let channel, let program else {
-            coordinator?.liveActions = []
-            return
-        }
+        guard store.canRecord, let channel, let program else { return [] }
         let offer = store.offer(channel, startsAt: program.startsAt)
         var actions: [UIMenuElement] = [
             UIAction(title: tr(offer.labelKey), image: UIImage(systemName: offer == .record ? "record.circle" : "record.circle.fill"),
@@ -190,7 +203,7 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
                 }
             })
         }
-        coordinator?.liveActions = actions
+        return actions
     }
 
     func showChannels(in vc: AVPlayerViewController) {
@@ -213,29 +226,31 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
 
 private struct LiveChannelPanel: View {
     let zapper: LiveZapper
+    /// The lineup from the channel on air when the panel opened: a scroll from code drags the system panel with it.
+    @State private var listed: [LiveChannel] = []
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(zapper.channels) { channel in
-                        Button {
-                            Task { await zapper.tune(channel.id) }
-                        } label: {
-                            HStack(spacing: 20) {
-                                LiveLogo(channel: channel).frame(width: 90, height: 50)
-                                Text([channel.number.map(String.init), channel.name].compactMap { $0 }.joined(separator: " "))
-                                Spacer()
-                                if channel.id == zapper.channelId { Image(systemName: "checkmark") }
-                            }
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(listed) { channel in
+                    Button {
+                        Task { await zapper.tune(channel.id) }
+                    } label: {
+                        HStack(spacing: 20) {
+                            LiveLogo(channel: channel).frame(width: 90, height: 50)
+                            Text([channel.number.map(String.init), channel.name].compactMap { $0 }.joined(separator: " "))
+                            Spacer()
+                            if channel.id == zapper.channelId { Image(systemName: "checkmark") }
                         }
-                        .id(channel.id)
                     }
                 }
-                .padding(.horizontal, 80)
-                .padding(.vertical, 20)
             }
-            .onAppear { proxy.scrollTo(zapper.channelId, anchor: .center) }
+            .padding(.horizontal, 80)
+            .padding(.vertical, 20)
+        }
+        .onAppear {
+            let start = zapper.channels.firstIndex { $0.id == zapper.channelId } ?? 0
+            listed = Array(zapper.channels[start...] + zapper.channels[..<start])
         }
     }
 }
