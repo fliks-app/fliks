@@ -104,9 +104,18 @@ describe('LiveTvRecordingsService', () => {
   ])('warns about a recording without a free tuner: %s', async (status, times) => {
     const service = setup();
     toast.warning.mockClear();
-    record.mockResolvedValueOnce({ plan: { status } });
+    record.mockResolvedValueOnce({ id: 1, plan: { status, with: [] } });
     await service.record(1, '2026-01-01T10:00:00Z');
     expect(toast.warning).toHaveBeenCalledTimes(times);
+  });
+
+  it('warns when the new recording takes the tuner of a later one', async () => {
+    const service = setup();
+    toast.warning.mockClear();
+    record.mockResolvedValueOnce({ id: 1, plan: { status: 'ok', with: [] } });
+    listRecordings.mockResolvedValueOnce({ items: [{ id: 2, plan: { status: 'conflict', with: [{ id: 1 }] } }] } as never);
+    await service.record(1, '2026-01-01T10:00:00Z');
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -116,7 +125,9 @@ describe('LiveTvRecordingsService', () => {
     const service = setup();
     toast.warning.mockClear();
     toast.success.mockClear();
-    createRecordingRule.mockResolvedValueOnce({ upcoming: [{ plan: { status } }, { plan: { status } }] });
+    createRecordingRule.mockResolvedValueOnce({
+      upcoming: [1, 2].map((id) => ({ id, plan: { status, with: [] } })),
+    });
     await service.recordSeries(1, '2026-01-01T10:00:00Z');
     expect(toast.warning).toHaveBeenCalledTimes(times);
     expect(toast.success).toHaveBeenCalledTimes(1 - times);

@@ -120,20 +120,23 @@ export class LiveTvRecordingsService {
   }
 
   async record(channelId: number, startsAt: string, options: RecordingOptions = {}): Promise<void> {
-    await this.refusable(async () => this.warnConflict([await this.api.record(channelId, startsAt, options)]));
+    await this.plan(async () => [await this.api.record(channelId, startsAt, options)]);
   }
 
   async recordSeries(channelId: number, startsAt: string, options: RecordingOptions = {}): Promise<void> {
-    await this.refusable(async () => {
-      const rule = await this.api.createRecordingRule(channelId, startsAt, options);
-      if (!this.warnConflict(rule.upcoming)) this.toast.success(this.translate.instant('liveTv.recordings.series_set'));
-    });
+    const planned = await this.plan(async () => (await this.api.createRecordingRule(channelId, startsAt, options)).upcoming);
+    if (planned) this.toast.success(this.translate.instant('liveTv.recordings.series_set'));
   }
 
-  private warnConflict(recordings: Recording[]): boolean {
-    const conflict = recordings.some((r) => r.plan?.status === 'conflict');
+  /** True when every recording has a tuner; a new one can also take it from a later one already planned. */
+  private async plan(call: () => Promise<Recording[]>): Promise<boolean> {
+    let added: Recording[] = [];
+    if (!(await this.refusable(async () => (added = await call())))) return false;
+    const conflict = [...added, ...this.items()].some(
+      ({ id, plan }) => plan?.status === 'conflict' && [id, ...plan.with.map((w) => w.id)].some((x) => added.some((a) => a.id === x)),
+    );
     if (conflict) this.toast.warning(this.translate.instant('liveTv.recordings.conflict'));
-    return conflict;
+    return !conflict;
   }
 
   /** Leaving a running one deletes what was recorded when nobody else asked for it. */
