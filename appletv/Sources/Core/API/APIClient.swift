@@ -14,6 +14,8 @@ enum APIError: Error, CustomStringConvertible {
     case capacity(PlaybackCapacity)
     /// A refusal retrying cannot help with; `code` names its `errors.` text.
     case refused(String)
+    /// A live TV refusal, with the source and limit its message names.
+    case liveTv(LiveTvRefusal)
     case transport(String)
     case decoding(String)
 
@@ -23,6 +25,7 @@ enum APIError: Error, CustomStringConvertible {
         case .badStatus(let code, _): return "HTTP \(code)"
         case .capacity(let c): return "capacity \(c.kind) \(c.limit)"
         case .refused(let code): return "refused \(code)"
+        case .liveTv(let refusal): return "refused \(refusal.code)"
         case .transport(let msg): return msg
         case .decoding(let msg): return "decode: \(msg)"
         }
@@ -166,6 +169,11 @@ final class APIClient {
         try await requestVoid(path, method: "DELETE", body: nil, headers: headers)
     }
 
+    /// A file only an authenticated caller reads.
+    func data(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        try await raw(path, method: "GET", query: query, body: nil, isRetry: false).0
+    }
+
     /// The session's bearer as it is now, for a request that is sent after the session ended.
     @MainActor
     static var bearerHeader: [String: String] {
@@ -266,6 +274,7 @@ final class APIClient {
             let rawMessage = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"]
             let message = (rawMessage as? String) ?? (rawMessage as? [String])?.joined(separator: "; ")
             Log.api.error("\(method, privacy: .public) \(Self.loggable(path), privacy: .public) answered \(http.statusCode, privacy: .public)")
+            if let refusal = LiveTvRefusal(body: data) { throw APIError.liveTv(refusal) }
             if http.statusCode == 409, let capacity = PlaybackCapacity(body: data) { throw APIError.capacity(capacity) }
             if let code = PlaybackCapacity.finalRefusal(data) { throw APIError.refused(code) }
             throw APIError.badStatus(http.statusCode, message: message)

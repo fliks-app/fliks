@@ -30,7 +30,11 @@ final class NotificationToastService {
     init() {
         stream.onStreamReload = { [weak self] sid in self?.onStreamReload?(sid) }
         stream.onEvent = { [weak self] data in
-            if let event = Self.decode(data) { self?.show(event) } else { WatchQueueStore.shared.handle(data) }
+            if let event = Self.decode(data) { self?.show(event) }
+            else {
+                WatchQueueStore.shared.handle(data)
+                LiveTvStore.shared.handle(data)
+            }
         }
         // Events sent while the stream was down are lost: read again.
         stream.onConnectionChange = { connected in

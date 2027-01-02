@@ -152,9 +152,10 @@ struct PlayerView: View {
 }
 
 /// Bridges the coordinator's `AVPlayer` into a native `AVPlayerViewController`.
-private struct PlayerContainer: UIViewControllerRepresentable {
+struct PlayerContainer: UIViewControllerRepresentable {
     let player: AVPlayer
     let coordinator: PlayerCoordinator
+    var configure: ((AVPlayerViewController) -> Void)?
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
@@ -163,6 +164,7 @@ private struct PlayerContainer: UIViewControllerRepresentable {
         vc.view.addGestureRecognizer(coordinator.placingPlayPause)
         coordinator.playerViewController = vc
         coordinator.applyTransportMenus()
+        configure?(vc)
         return vc
     }
 

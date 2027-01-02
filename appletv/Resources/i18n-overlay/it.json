@@ -111,5 +111,8 @@
   "music.tab_albums": "Album",
   "karaoke.unavailable": "Il karaoke non è disponibile su questo server.",
   "music_player.replay_gain_mode_track_hint": "Ogni brano allo stesso volume percepito",
-  "music_player.replay_gain_mode_album_hint": "Mantiene le differenze di volume all’interno di un album"
+  "music_player.replay_gain_mode_album_hint": "Mantiene le differenze di volume all’interno di un album",
+  "liveTv.program_info": "Scheda del programma",
+  "liveTv.recordings.enable": "Attiva serie",
+  "liveTv.recordings.disable": "Sospendi serie"
 }

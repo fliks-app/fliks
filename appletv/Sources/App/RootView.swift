@@ -210,7 +210,7 @@ struct RootView: View {
     /// The player, the music screen and the search (whose system header lays out for the full screen) take the whole screen.
     private var railShown: Bool {
         switch path.last {
-        case .player, .nowPlaying, .search: false
+        case .player, .livePlayer, .nowPlaying, .search: false
         default: true
         }
     }
@@ -340,6 +340,18 @@ struct RootView: View {
                             PartyDetailView(partyId: id)
                         case .settings:
                             SettingsView()
+                        case .liveTv:
+                            LiveTvView(
+                                onWatch: { path.append(Route.livePlayer(channelId: $0)) },
+                                onPlay: { mediaFileId, mediaId, episodeId in
+                                    path.append(Route.player(mediaFileId: mediaFileId, mediaId: mediaId,
+                                                              episodeId: episodeId, startAt: nil))
+                                },
+                                onOpen: { path.append(Route.mediaDetail(id: $0)) }
+                            )
+                        case let .livePlayer(channelId):
+                            LivePlayerView(channelId: channelId, onExit: { if !path.isEmpty { path.removeLast() } })
+                                .onAppear { MusicPlayer.shared.stop() }
                         default:
                             EmptyView() // onboarding routes never belong in the signed-in stack
                         }

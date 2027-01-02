@@ -109,5 +109,8 @@
   "music.tab_albums": "Alben",
   "karaoke.unavailable": "Karaoke ist auf diesem Server nicht verfügbar.",
   "music_player.replay_gain_mode_track_hint": "Jeder Titel in gleicher Lautstärke",
-  "music_player.replay_gain_mode_album_hint": "Behält die Lautstärkeunterschiede innerhalb eines Albums"
+  "music_player.replay_gain_mode_album_hint": "Behält die Lautstärkeunterschiede innerhalb eines Albums",
+  "liveTv.program_info": "Sendungsinfo",
+  "liveTv.recordings.enable": "Serie aktivieren",
+  "liveTv.recordings.disable": "Serie pausieren"
 }

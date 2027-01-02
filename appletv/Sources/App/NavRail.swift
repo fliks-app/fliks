@@ -33,6 +33,7 @@ struct NavRail: View {
         case let .library(id): libraries.contains { $0.id == id } ? "lib:\(id)" : "more"
         case .libraries: "more"
         case .playlists: "playlists"
+        case .liveTv: "liveTv"
         case .settings: "settings"
         case .nowPlaying: "nowPlaying"
         default: "home"
@@ -56,6 +57,9 @@ struct NavRail: View {
                     }
                 }
                 row("playlists", tr("sidebar.playlists"), "list.and.film") { go([.playlists]) }
+                if LiveTvStore.shared.available {
+                    row("liveTv", tr("liveTv.title"), "antenna.radiowaves.left.and.right") { go([.liveTv]) }
+                }
                 // Last of the top group: the spacer takes its height, so nothing moves when it comes and goes.
                 if !WatchQueueStore.shared.rows.isEmpty {
                     row("queue", tr("queue.title"), QueueButton.symbol, action: onQueue)
@@ -96,6 +100,7 @@ struct NavRail: View {
             Button(tr("common.cancel"), role: .cancel) {}
         }
         .task { await libraryStore.load() }
+        .task { await LiveTvStore.shared.refresh() }
     }
 
     private func go(_ stack: [Route]) {

@@ -15,6 +15,10 @@ import UIKit
     var fatalError = false
     /// The data plane refused the stream for the account's limits: the code of its 403 body.
     var limitCode: String?
+    /// Why a live channel stopped for good.
+    var liveRefusal: String?
+    /// The record and channel actions of a live channel.
+    var liveActions: [UIMenuElement] = [] { didSet { applyTransportMenus() } }
     weak var playerViewController: AVPlayerViewController?
     /// Called for a remote `stop` command: mirrors the user backing out of the player.
     var onStopRequested: (() -> Void)?
@@ -116,6 +120,9 @@ import UIKit
         playback.onLimitRefused = { [weak self] code in
             Task { @MainActor in self?.limitCode = code }
         }
+        playback.onLiveRefused = { [weak self] message in
+            Task { @MainActor in self?.liveRefusal = message }
+        }
         playback.onFatalError = { [weak self] in
             Task { @MainActor in self?.fatalError = true }
         }
@@ -180,6 +187,68 @@ import UIKit
         RemoteControlService.shared.activeCoordinator = self
     }
 
+    /// Opens a live channel, or changes channel in the same player.
+    func tune(channelId: Int) async throws {
+        AppAudioSession.acquire(.video, by: self)
+        fatalError = false
+        liveRefusal = nil
+        stallStart = nil
+        playedOnce = false
+        // The channel left stays on screen until the next one answers; its session is already gone.
+        player?.pause()
+        let url = try await playback.startLive(channelId: channelId)
+        let item = Self.makeItem(url: url)
+        playback.qoeItem = item
+        if let player {
+            player.replaceCurrentItem(with: item)
+            attachItemObservers(item)
+            player.play()
+        } else {
+            let p = AVPlayer(playerItem: item)
+            player = p
+            attachObservers(to: p, item: item, initialSeek: nil, exact: false)
+            p.play()
+        }
+    }
+
+    /// Releases the channel's session and empties the player, for a background or a lost tuner.
+    func releaseLive() {
+        playback.stop()
+        player?.replaceCurrentItem(with: nil)
+    }
+
+    /// Title, channel and overview of the programme on air, for the transport bar.
+    func applyLiveMetadata(title: String, channel: String, overview: String?) {
+        var items = [Self.metadataItem(.commonIdentifierTitle, title as NSString),
+                     Self.metadataItem(.iTunesMetadataTrackSubTitle, channel as NSString)]
+        if let overview, !overview.isEmpty {
+            items.append(Self.metadataItem(.commonIdentifierDescription, overview as NSString))
+        }
+        player?.currentItem?.externalMetadata = items
+    }
+
+    /// The live point of the DVR window.
+    private var liveEdge: Double? {
+        player?.currentItem?.seekableTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds }
+    }
+
+    private func updateBackToLive(time: Double) {
+        // A live player sits a few segments behind the edge by itself.
+        let behind = liveEdge.map { $0 - time > 30 } ?? false
+        let key = behind ? "liveTv.player.back_to_live" : ""
+        guard key != contextualKey else { return }
+        contextualKey = key
+        playerViewController?.contextualActions = key.isEmpty ? [] : [
+            UIAction(title: tr(key)) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, let edge = self.liveEdge else { return }
+                    _ = await self.player?.seek(to: CMTime(seconds: edge, preferredTimescale: 600))
+                    self.player?.play()
+                }
+            }
+        ]
+    }
+
     /// The server re-placed the session (`stream.reload`): reopen it at the playhead.
     func reloadStream(sessionId: String) {
         let position = player?.currentTime().seconds ?? 0
@@ -194,13 +263,19 @@ import UIKit
         playback.qoeItem = item
         playedOnce = false
         stallStart = nil
-        applyMetadata(to: item)
-        player.replaceCurrentItem(with: item)
-        let target = edlStart(position, duration: edlDuration(item))
-        place(item, at: target, exact: target != position)
-        attachItemObservers(item)
-        armEdl()
-        applyPreferredSubtitle(to: item, player: player)
+        if playback.isLive {
+            // A re-opened channel starts at its live point.
+            player.replaceCurrentItem(with: item)
+            attachItemObservers(item)
+        } else {
+            applyMetadata(to: item)
+            player.replaceCurrentItem(with: item)
+            let target = edlStart(position, duration: edlDuration(item))
+            place(item, at: target, exact: target != position)
+            attachItemObservers(item)
+            armEdl()
+            applyPreferredSubtitle(to: item, player: player)
+        }
         if !wasPaused, !holdPaused { player.play() }
     }
 
@@ -435,7 +510,8 @@ import UIKit
     // MARK: - What plays next
 
     private var upNext: NextItem? {
-        NextItem.after(mediaId: mediaId, episodeId: episodeId,
+        guard !playback.isLive else { return nil }
+        return NextItem.after(mediaId: mediaId, episodeId: episodeId,
                        queue: WatchQueueStore.shared.entries.filter { !spentRows.contains($0.itemId) },
                        series: series, partyDriven: partyDriven)
     }
@@ -589,8 +665,8 @@ import UIKit
 
     // MARK: - Observers
 
-    private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double, exact: Bool) {
-        place(item, at: initialSeek, exact: exact)
+    private func attachObservers(to player: AVPlayer, item: AVPlayerItem, initialSeek: Double?, exact: Bool) {
+        if let initialSeek { place(item, at: initialSeek, exact: exact) }
         // A periodic time observer stops while the picture is frozen; the watchdog and heartbeat must not.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -707,9 +783,13 @@ import UIKit
 
         if playedOnce { applyIntro(time: time, seeked: seeked) }
         updateSkipCommercial(at: time, seeked: seeked)
-        updateContextualActions(time: time, duration: duration)
-        updateQualityMenu()
-        updateQueuePanel()
+        if playback.isLive {
+            updateBackToLive(time: time)
+        } else {
+            updateContextualActions(time: time, duration: duration)
+            updateQualityMenu()
+            updateQueuePanel()
+        }
     }
 
     /// Only once the item has played: until then the clock can read 0, inside an intro the resume is past.
@@ -974,9 +1054,9 @@ import UIKit
     private var qualityMenu: UIMenu?
 
     func applyTransportMenus() {
-        var menus: [UIMenu] = []
+        var menus: [UIMenuElement] = []
         if let qualityMenu { menus.append(qualityMenu) }
-        playerViewController?.transportBarCustomMenuItems = menus + partyMenus
+        playerViewController?.transportBarCustomMenuItems = menus + partyMenus + liveActions
     }
 
     private func selectQuality(_ id: String) {
