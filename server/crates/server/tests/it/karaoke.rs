@@ -950,6 +950,7 @@ fn uploaded(job: i64, sha_vocals: Option<&str>) -> JobResultRequest {
         savings_pct: None,
         ssim: None,
         nothing_to_do: false,
+        analysis: None,
         separate: Some(SeparateOutput {
             model: "m".into(),
             model_version: "1".into(),

@@ -23,6 +23,7 @@ fn want<'a>(key: &'a str, codecs: &'a [String]) -> Want<'a> {
         encodes: true,
         local: false,
         karaoke: false,
+        analysis: &[],
     }
 }
 
@@ -665,6 +666,7 @@ fn want_karaoke() -> Want<'static> {
         encodes: true,
         local: true,
         karaoke: false,
+        analysis: &[],
     }
 }
 

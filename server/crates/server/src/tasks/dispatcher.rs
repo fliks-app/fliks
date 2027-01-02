@@ -207,9 +207,11 @@ pub(super) fn signal_all(st: &AppState, ids: impl IntoIterator<Item = i64>) {
 }
 
 /// Ends the task if its work is over, then each ancestor that was only waiting for it.
+/// Returns once the end hook ran, even when another caller ended the task.
 pub(super) async fn complete_chain(st: &AppState, id: i64) {
     let mut next = Some(id);
     while let Some(id) = next.take() {
+        let _ending = st.tasks.0.ending.lock(id).await;
         match store::try_complete(&st.db, id).await {
             Ok(Some(ended)) => {
                 next = ended.row.parent_id;

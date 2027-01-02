@@ -1,6 +1,7 @@
 //! `staged` cleanup: a staging file is deleted by its exact name, never by a pattern (plan, "Cleanup and space").
 use super::store::is_staged_of;
 use crate::tasks::exec::worker::{self, Finish};
+use fliks_engine_core::api::{SPRITE_NAME, STEM_NAMES};
 use serde_json::json;
 use sqlx::{PgPool, Row};
 use std::path::PathBuf;
@@ -32,18 +33,16 @@ pub async fn staged(pool: &PgPool) {
     }
 }
 
-/// `(job, attempt)` of a `<job>-<attempt>-<stem>.part` upload file, parsed strictly.
+/// `(job, attempt)` of a `<job>-<attempt>-<stem|sprite>.part` upload file, parsed strictly.
 fn upload_of(name: &str) -> Option<(i64, i32)> {
     let rest = name.strip_suffix(".part")?;
     let (id, rest) = rest.split_once('-')?;
     let (attempt, stem) = rest.split_once('-')?;
-    fliks_engine_core::api::STEM_NAMES
-        .contains(&stem)
-        .then_some(())?;
+    (STEM_NAMES.contains(&stem) || stem == SPRITE_NAME).then_some(())?;
     Some((id.parse().ok()?, attempt.parse().ok()?))
 }
 
-/// Karaoke stem uploads of attempts that no longer hold a lease.
+/// Stem and sprite uploads of attempts that no longer hold a lease.
 async fn uploads(pool: &PgPool) -> sqlx::Result<()> {
     let Ok(mut dir) = tokio::fs::read_dir(crate::karaoke::store::dir().join(".uploads")).await
     else {
@@ -70,6 +69,12 @@ async fn uploads(pool: &PgPool) -> sqlx::Result<()> {
 
 async fn run(pool: &PgPool) -> sqlx::Result<()> {
     uploads(pool).await?;
+    // Nobody waits for an analysis still queued by now: its task runs it on the main engine.
+    sqlx::query(
+        r#"DELETE FROM tasks WHERE kind = 'analysis' AND state = 'queued' AND "updatedAt" < now() - interval '1 minute'"#,
+    )
+    .execute(pool)
+    .await?;
     let stale = sqlx::query_scalar::<_, i64>(
         r#"SELECT w."jobId" FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
            WHERE t.state = 'running' AND t.phase = 'staged' AND t."updatedAt" < now() - make_interval(days => $1)"#,
@@ -118,9 +123,10 @@ mod tests {
     use super::upload_of;
 
     #[test]
-    fn only_stem_uploads_parse() {
+    fn only_known_uploads_parse() {
         assert_eq!(upload_of("7-2-vocals.part"), Some((7, 2)));
         assert_eq!(upload_of("7-2-guide.part"), Some((7, 2)));
+        assert_eq!(upload_of("7-2-sprite.part"), Some((7, 2)));
         assert_eq!(upload_of("7-2-other.part"), None);
         assert_eq!(upload_of("7-x-vocals.part"), None);
         assert_eq!(upload_of("7-2-vocals.opus"), None);

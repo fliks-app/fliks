@@ -1,6 +1,6 @@
 //! The task system (`docs/spec/tasks.md`, plan `unified-activity`): one durable queue for background work.
 //! Enqueue through `enqueue`; a kind is declared once in `kinds/<family>.rs`.
-use crate::{events::Hub, plugins::Claims, state::AppState, sync::MutexExt};
+use crate::{events::Hub, ingest::KeyedLocks, plugins::Claims, state::AppState, sync::MutexExt};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{
@@ -128,6 +128,8 @@ struct Inner {
     generation: AtomicU64,
     ended: broadcast::Sender<Arc<Ended>>,
     recent: Mutex<VecDeque<Arc<Ended>>>,
+    /// Held from the end of a row to the end of its hook.
+    ending: KeyedLocks<i64>,
     timer: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -149,6 +151,7 @@ impl Tasks {
             generation: AtomicU64::new(0),
             ended: broadcast::channel(64).0,
             recent: Mutex::default(),
+            ending: KeyedLocks::default(),
             timer: Mutex::default(),
         }))
     }
@@ -218,6 +221,22 @@ impl Tasks {
         }
     }
 
+    /// Frees the lane slot of a live task while a remote worker does its work; dropping takes it back.
+    pub fn away(&self, id: i64) -> Away {
+        let lane = self
+            .0
+            .live
+            .lock_clean()
+            .get_mut(&id)
+            .map(|l| std::mem::take(&mut l.lane));
+        self.wake();
+        Away {
+            tasks: self.clone(),
+            id,
+            lane,
+        }
+    }
+
     /// The `(lane, priority)` of every live task.
     fn live_rows(&self) -> Vec<(String, i32)> {
         let live = self.0.live.lock_clean();
@@ -251,6 +270,22 @@ impl Tasks {
     pub(crate) fn cancel_timer(&self) {
         if let Some(old) = self.0.timer.lock_clean().take() {
             old.abort();
+        }
+    }
+}
+
+/// See [`Tasks::away`].
+pub struct Away {
+    tasks: Tasks,
+    id: i64,
+    lane: Option<String>,
+}
+
+impl Drop for Away {
+    fn drop(&mut self) {
+        let mut live = self.tasks.0.live.lock_clean();
+        if let (Some(lane), Some(l)) = (self.lane.take(), live.get_mut(&self.id)) {
+            l.lane = lane;
         }
     }
 }

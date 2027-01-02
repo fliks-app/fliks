@@ -97,6 +97,7 @@ pub struct Seen {
 struct S {
     hello: Option<Value>,
     answers: HashMap<String, VecDeque<Answer>>,
+    for_media: Vec<(String, String, Answer)>,
     seen: HashMap<String, Vec<Seen>>,
     conns: VecDeque<Conn>,
     connected_at: Vec<Instant>,
@@ -165,6 +166,14 @@ impl Fake {
             .lock_clean()
             .answers
             .insert(format!("{method} {path}"), answers.into());
+    }
+
+    /// The answer to every `method path` request on a media path ending with `file`, before the scripted ones.
+    pub fn script_media(&self, method: &str, path: &str, file: &str, answer: Answer) {
+        self.s
+            .lock_clean()
+            .for_media
+            .push((format!("{method} {path}"), file.to_owned(), answer));
     }
 
     /// Holds the next `method path` request before it is answered; later ones pass.
@@ -300,6 +309,15 @@ fn respond(s: &mut S, key: &str, req: &[u8]) -> (Response, u64) {
             None => json_response(&status(503)),
         };
         return (res, 0);
+    }
+    let body: Value = serde_json::from_slice(req).unwrap_or_default();
+    if let Some((.., a)) = s.for_media.iter().find(|(k, file, _)| {
+        k == key
+            && body["media"]["path"]
+                .as_str()
+                .is_some_and(|p| p.ends_with(file.as_str()))
+    }) {
+        return (json_response(a), a.delay_ms);
     }
     if let Some(q) = s.answers.get_mut(key) {
         let a = if q.len() > 1 {

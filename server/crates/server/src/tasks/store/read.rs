@@ -105,8 +105,9 @@ const ACTIVE: &str = "('queued', 'running', 'paused')";
 const KIND_IN: &str = "(KIND = ANY($1) OR ($2::bool AND KIND <> ALL($7)))";
 
 /// The rows a view lists before the filters; `shown` is the placeholder of the scheduled-successes flag.
+/// An analysis lease shows as the progress of the task that waits for it, never as its own row.
 fn view_set(view: View, shown: &str) -> String {
-    match view {
+    let set = match view {
         View::Live => format!(r#"t."parentId" IS NULL AND t.state IN {ACTIVE}"#),
         View::Flat => format!(
             r#"(t.state IN {ACTIVE} OR (t.state = 'failed' AND EXISTS
@@ -117,7 +118,8 @@ fn view_set(view: View, shown: &str) -> String {
              AND ({shown}::bool OR NOT (t."originKind" = 'scheduled' AND t.state = 'done'
                                         AND COALESCE((t.result #>> '{{counts,failed}}')::int, 0) = 0))"#
         ),
-    }
+    };
+    format!("({set}) AND t.kind <> 'analysis'")
 }
 
 fn filters(view: View) -> String {
@@ -245,10 +247,10 @@ pub async fn last_roots(db: &PgPool, kinds: &[String]) -> sqlx::Result<HashMap<S
     Ok(rows.into_iter().map(|r| (r.kind.clone(), r)).collect())
 }
 
-/// The rows running now, or only those of `kinds`.
+/// The rows running now, or only those of `kinds`; an analysis lease runs under the task that waits for it.
 pub async fn running_of(db: &PgPool, kinds: Option<&[String]>) -> sqlx::Result<Vec<TaskRow>> {
     sqlx::query_as(
-        "SELECT * FROM tasks WHERE state = 'running' AND ($1::text[] IS NULL OR kind = ANY($1)) ORDER BY id",
+        "SELECT * FROM tasks WHERE state = 'running' AND kind <> 'analysis' AND ($1::text[] IS NULL OR kind = ANY($1)) ORDER BY id",
     )
         .bind(kinds)
         .fetch_all(db)

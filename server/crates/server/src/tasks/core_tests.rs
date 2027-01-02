@@ -479,6 +479,46 @@ async fn a_title_joined_while_running_is_rerun_with_the_merged_files_when_it_end
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_task_another_caller_is_ending_is_over_only_after_its_hook(pool: PgPool) {
+    use super::dispatcher::complete_chain;
+    let st = state(&pool).await;
+    let task =
+        NewTask::new("SubtitleOcr").payload(json!({"fileId": 1, "stream": 2, "placeholder": 1}));
+    let id = super::enqueue(&st, task).await.unwrap().id;
+    sqlx::query(
+        r#"UPDATE tasks SET state = 'running', phase = 'children', error = '{"key": "k"}' WHERE id = $1"#,
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The hook writes this table, so it waits here.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE subtitle_files")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let end = || {
+        let st = st.clone();
+        tokio::spawn(async move { complete_chain(&st, id).await })
+    };
+    let first = end();
+    while super::store::get(&pool, id)
+        .await
+        .unwrap()
+        .is_some_and(|r| r.state.is_active())
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let mut second = end();
+    let early = tokio::time::timeout(std::time::Duration::from_millis(300), &mut second).await;
+    assert!(early.is_err(), "the second caller returned before the hook");
+    held.rollback().await.unwrap();
+    first.await.unwrap();
+    second.await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_queued_worker_job_waits_on_the_global_pause_and_on_a_full_disk(pool: PgPool) {
     let st = state(&pool).await;
     st.queue.register(

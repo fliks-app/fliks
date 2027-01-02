@@ -24,6 +24,19 @@ A heartbeat's `deviceId` (the device a leased job runs on when it is not the lea
 
 A worker's `hello.features` (the engine's, e.g. `karaoke-separate`, `onnx-cuda`) is kept with the instance. A queued `separate` job (`karaoke.md` rule 16) is leased to an eligible token worker, on its `cpu` device (it counts against that device's `maxJobs`), as `{"type": "Separate", ...}` with `modelVersion`, `inputPath` or `inputUrl` and `inputToken`; there is no `stagedPath`. A worker that cannot get the model at that version fails it with the `model` class: the job goes back to the queue after 60 s without counting a failure, and that worker gets no more `separate` job until its next hello.
 
+## Analysis jobs
+
+The three analysis jobs of the engine, a sprite (`GenerateSprite`), a fingerprint (`IntroDetection`) and a subtitle OCR (`SubtitleOcr`), run on a remote worker when one has a free slot, else on the main engine. The task that needs one waits for it either way; `queue/offload.rs` is the only place that chooses.
+
+1. A worker counts when it is live, runs under a token, announces the feature of the job in its hello (`sprite`, `fingerprint`, `subtitle-ocr`), may be leased a job now (not `blocked`, no `needsUpdate`, queue not paused, window open) and its `cpu` device is ready. Its free slots are its `maxJobs` (the declared ones when capped at 0) minus the jobs running there. A job is queued only while the free slots outnumber the analysis jobs already queued, checked one at a time. A busy worker takes none: the jobs run on the main engine as before.
+2. The job is an `analysis` worker task (`tasks.md` rule 9b) with `payload.job`, the engine's own job, leased on the `cpu` device to a worker that announces its feature. Two identical requests on an unchanged file share one job, so a task resumed after a server restart finds the one still leased.
+3. A sprite the main engine already holds (`GET /v1/sprites/{id}`) is not offered unless it is forced.
+4. The task takes its job back, and runs it on the main engine, when no worker leased it within 10 s, when its worker held it that long for a playback, when its worker is lost, or when it failed there. A stopped task takes its job back too: the worker hears `409` at its next heartbeat. An analysis is leased once, never retried on a worker, and no failure is kept in the history.
+5. A worker that failed an analysis is offered none for 10 minutes, or until its next hello. It keeps its other jobs. A `busy` or `stale` failure does not count, nor one on the server's side.
+6. `result` carries `analysis`, the engine's job result. It is refused when its type is another one or when the file's size or mtime changed since the job was queued (`stale`). A sprite sheet is uploaded with `?name=sprite` ("Stem upload", `shared` workers included) and checked against `outSize` and `outSha256`, then handed to the main engine (`PUT /v1/sprites/{id}`), which serves it.
+7. While a worker holds the lease of a `GenerateSprite` or `SubtitleOcr` task, the task leaves its lane slot to the next one.
+8. Analysis jobs appear nowhere as jobs: not on the optimization page (only in the load of their worker), its counts or its events, and not in the task views, where the waiting task shows their progress. The global pause does not hold them: their task already runs.
+
 ## Reaching the library
 
 The admin sets, per token, how the worker reaches files (the worker never declares it):
@@ -49,9 +62,9 @@ The lease mints an `fkj_<job>.<attempt>.<file>.<mac>` credential, signed with a 
 - One lock per (job, attempt); SHA-256 is computed during reception. After a server restart the first chunk folds the existing file back into the hash.
 - `result` compares `outSize` and `outSha256` with what was received; a mismatch is a `network` failure (retried).
 
-## Stem upload (`PUT /engine/jobs/{id}/output?name=<vocals|instrumental|guide>`)
+## Stem upload (`PUT /engine/jobs/{id}/output?name=<vocals|instrumental|guide|sprite>`)
 
-- Same headers, chunking, offset, `409` and ack rules as above, one independent upload per name; an unknown name is `400`. The fence adds `kind = 'separate'` when `name` is present and `kind = 'optimize'` when absent, so a mismatch is `409`. The cap per stem is twice the source size plus 64 MiB.
+- Same headers, chunking, offset, `409` and ack rules as above, one independent upload per name; an unknown name is `400`. The fence adds `kind = 'analysis'` for `sprite`, `kind = 'separate'` for the stems and `kind = 'optimize'` when `name` is absent, so a mismatch is `409`. The cap per stem is twice the source size plus 64 MiB, 64 MiB for a sprite.
 - Staged at `<cache>/karaoke/.uploads/<job>-<attempt>-<name>.part`; the queue cleanup removes the files whose attempt no longer holds a lease.
 - `result` carries `separate` (`model`, `modelVersion`, `provider`, `durationSeconds`, `stems[]` of `{name, size, sha256}`) with `outSize` 0; each stem is checked against its upload, a missing or mismatched one is a `network` failure (retried). A good result is committed by the server under the lease's fence and ends the job `done` (`karaoke.md` rules 13, 16).
 

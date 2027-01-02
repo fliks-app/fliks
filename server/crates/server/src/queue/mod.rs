@@ -11,6 +11,7 @@ mod estimate;
 pub(crate) mod legacy;
 pub(crate) mod node;
 pub mod ocr;
+pub(crate) mod offload;
 pub mod priority;
 pub mod recover;
 pub(crate) mod remote;
@@ -71,6 +72,10 @@ pub struct Shared {
     karaoke_blocked: Mutex<HashSet<String>>,
     /// Remote instances that could not open a file, leased nothing until their next hello or a token change.
     blocked: Mutex<HashSet<String>>,
+    /// Instances that failed an analysis job, and when: offered none for `ANALYSIS_REST`.
+    analysis_resting: Mutex<HashMap<String, Instant>>,
+    /// Held while a free worker slot is looked for and its job queued.
+    pub offload_turn: tokio::sync::Mutex<()>,
     /// Why a device with room by its own limit took no lease, by `(instance, device)`, and since when.
     not_ready: Mutex<HashMap<(String, String), NotReady>>,
     /// Woken when the optimize settings are saved, so the workers' settings long-polls answer.
@@ -129,6 +134,8 @@ fn not_ready_fresh() -> Duration {
 /// A `download` resolve younger than this may be a client still reading the file.
 const DOWNLOAD_HOLD: Duration = Duration::from_secs(600);
 
+const ANALYSIS_REST: Duration = Duration::from_secs(600);
+
 /// An instance that has not said hello, leased or beaten for this long is offline.
 pub const LIVE: Duration = Duration::from_secs(180);
 
@@ -185,6 +192,7 @@ impl Shared {
     pub fn register(&self, key: String, w: Worker) {
         self.not_ready.lock_clean().retain(|(k, _), _| *k != key);
         self.karaoke_blocked.lock_clean().remove(&key);
+        self.analysis_resting.lock_clean().remove(&key);
         self.blocked.lock_clean().remove(&key);
         self.seen.lock_clean().insert(key.clone(), Instant::now());
         self.workers.lock_clean().insert(key, w);
@@ -266,6 +274,19 @@ impl Shared {
 
     pub fn karaoke_blocked(&self, key: &str) -> bool {
         self.karaoke_blocked.lock_clean().contains(key)
+    }
+
+    pub fn rest_analysis(&self, key: &str) {
+        let mut g = self.analysis_resting.lock_clean();
+        g.retain(|_, at| at.elapsed() < ANALYSIS_REST);
+        g.insert(key.to_owned(), Instant::now());
+    }
+
+    pub fn analysis_resting(&self, key: &str) -> bool {
+        self.analysis_resting
+            .lock_clean()
+            .get(key)
+            .is_some_and(|at| at.elapsed() < ANALYSIS_REST)
     }
 
     /// The local instances seen recently: the main engine's own devices.

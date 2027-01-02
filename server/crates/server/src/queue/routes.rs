@@ -277,6 +277,7 @@ fn leased(t: store::Taken, reach: &Reach, token: Option<String>) -> Result<Lease
             }
             other => other,
         },
+        super::offload::KIND => payload["job"].take(),
         "verify" => json!({ "type": "Verify", "payload": payload }),
         _ => json!({ "type": "Optimize", "payload": payload }),
     };
@@ -347,6 +348,7 @@ pub async fn lease(
             let (fallback, path_fallback) = (without(&anywhere), without(&by_path));
             let cap = conf.max_jobs(who, device);
             let karaoke = crate::karaoke::remote::eligible(&st, &key, &worker).await;
+            let analysis = super::offload::types_of(&st, &key, &worker, &device.id);
             let want = store::Want {
                 key: &key,
                 device: &device.id,
@@ -359,6 +361,7 @@ pub async fn lease(
                 encodes: cap > 0,
                 local,
                 karaoke,
+                analysis: &analysis,
             };
             if let Some(t) = store::take(&st.db, &want).await.map_err(db)? {
                 if let Some(old) = t.old_staged.clone() {
@@ -451,7 +454,7 @@ async fn hardware_codecs(
 }
 
 /// Read on every poll, so a revoke or a mapping change reaches a long-poll in flight.
-async fn reach_of(st: &AppState, who: Principal) -> Result<Reach, AppError> {
+pub(super) async fn reach_of(st: &AppState, who: Principal) -> Result<Reach, AppError> {
     let Principal::Token(id) = who else {
         return Ok(Reach::Path(vec![]));
     };
@@ -530,7 +533,9 @@ pub async fn heartbeat(
             .and_then(|v| v.as_str().map(str::to_owned)),
         uploaded: req.uploaded,
     };
-    super::beat_events(&st, id, req.progress, info).await;
+    if beat.kind != super::offload::KIND {
+        super::beat_events(&st, id, req.progress, info).await;
+    }
     Ok(Json(JobHeartbeatResponse {
         lease_until: beat.lease_until.timestamp_millis() as f64,
         cancel: beat.cancel,
@@ -551,6 +556,9 @@ pub async fn result(
     let kind: Option<String> = kind_of(&st.db, id).await.map_err(db)?;
     if kind.as_deref() == Some("separate") {
         return crate::karaoke::remote::result(&st, &key, id, req).await;
+    }
+    if kind.as_deref() == Some(super::offload::KIND) {
+        return super::offload::result(&st, &key, id, req).await;
     }
     let meta = result_meta(&req);
     if req.ok && req.nothing_to_do {

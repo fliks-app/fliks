@@ -4654,7 +4654,7 @@
         "role_label_jobs": "Tâches en arrière-plan",
         "role_label_playback": "Lecture vidéo",
         "role_label_both": "Les deux",
-        "role_jobs": "Optimisation des fichiers de la bibliothèque, vérifications et karaoké, hors de toute lecture.",
+        "role_jobs": "Optimisation des fichiers de la bibliothèque, vérifications, karaoké, aperçus, génériques et sous-titres, hors de toute lecture.",
         "role_playback": "Transcode ou remuxe les vidéos regardées en streaming, à la place du serveur. Aucune tâche en arrière-plan.",
         "role_both": "Tâches en arrière-plan et lecture vidéo sur la même machine.",
         "playback_url": "URL du nœud",

@@ -52,7 +52,7 @@ async fn due(st: &AppState, days: u32, limit: u32) -> sqlx::Result<Vec<i32>> {
            WHERE f."streamInfo" IS NOT NULL AND f."streamInfo"->>'error' IS NULL
              AND jsonb_array_length(COALESCE(f."streamInfo"->'video', '[]'::jsonb)) > 0
              AND NOT EXISTS (SELECT 1 FROM tasks t JOIN worker_jobs w ON w."taskId" = t.id
-                              WHERE t."mediaFileId" = f.id AND t.state IN ('queued', 'running'))
+                              WHERE t."mediaFileId" = f.id AND t.kind <> 'analysis' AND t.state IN ('queued', 'running'))
              AND NOT EXISTS (SELECT 1 FROM optimize_encodes e WHERE e."mediaFileId" = f.id AND e.outcome = 'failed'
                                AND e.error->>'class' IN ('corrupt', 'damaged', 'unsupported')
                                AND e."inSize" = f.size AND e."inMtimeMs" IS NOT DISTINCT FROM f."mtimeMs")
