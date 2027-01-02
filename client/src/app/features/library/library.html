@@ -78,7 +78,7 @@
           [attr.aria-expanded]="sortOpen()"
           (click)="sortOpen.set(!sortOpen())"
         >
-          <svg [lucideIcon]="icons.ArrowUpDown" class="h-4 w-4"></svg><span class="max-md:hidden">{{ sortLabelKey() | translate }}</span>
+          <svg [lucideIcon]="icons.ArrowUpDown" class="h-5 w-5"></svg><span class="max-md:hidden">{{ sortLabelKey() | translate }}</span>
         </button>
         <app-popover-menu [open]="sortOpen()" [anchor]="sortButton" placement="bottom-end" [heading]="'playlists.sort_by' | translate" (closed)="sortOpen.set(false)">
           @for (o of sortOptions(); track o.value) {
@@ -124,7 +124,7 @@
             (mousedown)="$event.preventDefault()"
             (click)="openSearch()"
           >
-            <svg [lucideIcon]="icons.Search" class="h-4 w-4"></svg>
+            <svg [lucideIcon]="icons.Search" class="h-5 w-5"></svg>
           </button>
         </form>
         <button
@@ -135,7 +135,7 @@
           [attr.aria-expanded]="filtersShown()"
           (click)="toggleFilters()"
         >
-          <svg [lucideIcon]="icons.Filter" class="h-4 w-4"></svg>
+          <svg [lucideIcon]="icons.Filter" class="h-5 w-5"></svg>
           @if (hasActiveFilters()) {
             <span class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary" animate.enter="animate-fade-enter" animate.leave="animate-fade-leave"></span>
           }
