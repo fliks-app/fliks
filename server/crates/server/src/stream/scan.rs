@@ -228,7 +228,13 @@ pub async fn scan_now(
         force: false,
     };
     let id = st.engine.submit_job(&req).await.ok()?;
-    let Ok(JobResult::Scan { scan }) = st.engine.wait_job(id, &req, None).await else {
+    let stop = crate::ingest::post_import::stop_token().unwrap_or_default();
+    let done = tokio::select! {
+        // Dropping the wait cancels the job.
+        () = stop.cancelled() => return None,
+        r = st.engine.wait_job(id, &req, None) => r,
+    };
+    let Ok(JobResult::Scan { scan }) = done else {
         return None;
     };
     (Stat::of(path).await.ok()?.version() == before).then_some((scan, before))

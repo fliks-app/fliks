@@ -61,8 +61,6 @@ pub struct Imported {
     pub episode_number: Option<i32>,
     pub episode_end: Option<i32>,
     pub source_path: PathBuf,
-    /// It reads to its end: only such a file removes the ones it replaces.
-    pub proven: bool,
 }
 
 #[derive(Debug, Default)]
@@ -244,7 +242,6 @@ pub async fn ingest(
                             episode_number: None,
                             episode_end: None,
                             source_path: f.path.clone(),
-                            proven: true,
                         });
                     }
                 }
@@ -277,12 +274,6 @@ pub async fn ingest(
         st.ingest.settle.schedule(st, media.id).await;
     }
     let (carried, replaced) = if req.replace_existing && !book {
-        for i in out.imported.iter().filter(|i| !i.proven) {
-            tracing::warn!(
-                "\"{}\" was not checked: the file it replaces stays",
-                i.relative_path
-            );
-        }
         remove_superseded(st, &media, &out.imported).await
     } else {
         (vec![], HashSet::new())
@@ -810,7 +801,10 @@ impl Ctx<'_> {
         } else {
             None
         };
-        let probed = probe(self.st, &src, false).await?;
+        let probed = match probe(self.st, &src, false).await {
+            Ok(p) => p,
+            Err(e) => return Ok(Placed::Retry(e)),
+        };
         let release = self.req.release_name.as_deref();
         let quality = probed
             .quality(release.unwrap_or(&name))
@@ -845,7 +839,8 @@ impl Ctx<'_> {
         }
         let src_size = tokio::fs::metadata(&src).await.map_or(0, |m| m.len());
         let mut unchanged_scan = None;
-        let mut proven = !probed.info.video.is_empty();
+        let readable = !probed.info.video.is_empty();
+        let mut proven = readable;
         if !at_dest {
             // A same-size file is a finished import only when a row of this media tracks it.
             let at = dir.join(&file);
@@ -855,7 +850,7 @@ impl Ctx<'_> {
                     .await
                     .is_ok_and(|m| m.len() == src_size)
                 && self.owner(&at).await? == Some(self.media.id);
-            let mut overwrite = self.req.force || (self.req.replace_existing && !same_size);
+            let overwrite = self.req.force || (self.req.replace_existing && !same_size);
             if !overwrite && self.collides(&dir, &file).await? {
                 if !self.req.uniquify_on_collision {
                     return Ok(Placed::Present);
@@ -865,7 +860,7 @@ impl Ctx<'_> {
                     None => return Ok(Placed::Error("no free name up to (99)".to_owned())),
                 }
             }
-            let mut dest = dir.join(&file);
+            let dest = dir.join(&file);
             if !self.root.contains(&dir, false) || !dir.starts_with(self.mdir) {
                 return Ok(Placed::Error(
                     "destination outside the library root".to_owned(),
@@ -902,12 +897,15 @@ impl Ctx<'_> {
                 _ => None,
             };
             // A file nobody could check never takes the place of one that plays.
-            if overwrite && !proven && !self.req.force && self.collides(&dir, &file).await? {
-                match self.free_name(&dir, &base, &ext).await? {
-                    Some(n) => file = n,
-                    None => return Ok(Placed::Error("no free name up to (99)".to_owned())),
-                }
-                (dest, overwrite) = (dir.join(&file), false);
+            let replacing = self.req.replace_existing && !self.req.force;
+            if replacing
+                && !proven
+                && (self.collides(&dir, &file).await? || self.replaces(ep.as_ref()).await?)
+            {
+                return Ok(match readable {
+                    true => Placed::Retry("could not be read to its end".to_owned()),
+                    false => Placed::Refused("no readable video".to_owned()),
+                });
             }
             if let Err(e) = tokio::fs::create_dir_all(&dir).await {
                 return Err(format!("{name}: {e}"));
@@ -968,7 +966,6 @@ impl Ctx<'_> {
             episode_number: ep.as_ref().map(|e| e.0.episode_number),
             episode_end: ep.as_ref().and_then(|e| e.1),
             source_path: f.path.clone(),
-            proven: proven || self.req.force,
         }))
     }
 
@@ -1028,6 +1025,28 @@ impl Ctx<'_> {
     }
 
     /// The media whose file row sits at `dest`, if any.
+    /// Whether the media already has a file the import of `ep` would supersede (rule 30).
+    async fn replaces(&self, ep: Option<&(Ep, Option<i32>)>) -> Result<bool, String> {
+        if ep.is_none() && self.media.has_seasons() {
+            return Ok(false);
+        }
+        sqlx::query_scalar(
+            r#"SELECT EXISTS (SELECT 1 FROM media_files f
+                 LEFT JOIN media_file_items fi ON fi."mediaFileId" = f.id
+                 LEFT JOIN items e ON e.id = fi."episodeId"
+                 LEFT JOIN item_groups s ON s.id = e."groupId"
+               WHERE f."mediaId" = $1 AND ($2::int IS NULL OR (s."number" = $2
+                 AND e."number" <= $4 AND COALESCE(e."endNumber", e."number") >= $3)))"#,
+        )
+        .bind(self.media.id)
+        .bind(ep.map(|e| e.0.season_number))
+        .bind(ep.map(|e| e.0.episode_number))
+        .bind(ep.map(|e| e.1.unwrap_or(e.0.episode_number)))
+        .fetch_one(&self.st.db)
+        .await
+        .map_err(|e| e.to_string())
+    }
+
     async fn owner(&self, dest: &Path) -> Result<Option<i32>, String> {
         let Some(rel) = fsx::rel_under(self.root.path(), dest) else {
             return Ok(None);
@@ -1155,12 +1174,6 @@ impl Ctx<'_> {
         quality: &str,
         probed: &Probed,
     ) -> Result<i32, String> {
-        // A file nobody could read is left for the next rescan to probe again.
-        let read = probed.info.error.is_none();
-        let (mtime, version) = (
-            mtime.filter(|_| read),
-            read.then_some(super::rescan::PROBE_VERSION),
-        );
         let info = serde_json::to_value(&probed.info).map_err(|e| e.to_string())?;
         let link = |file| Link {
             file,
@@ -1196,7 +1209,7 @@ impl Ctx<'_> {
             quality,
             info,
             mtime,
-            version
+            super::rescan::PROBE_VERSION
         )
         .fetch_one(&mut *tx)
         .await
@@ -1330,10 +1343,6 @@ async fn remove_superseded(
     let mut carried = vec![];
     let mut replaced = HashSet::new();
     let new_ids: Vec<i32> = imported.iter().map(|i| i.file_id).collect();
-    let imported: Vec<&Imported> = imported.iter().filter(|i| i.proven).collect();
-    if imported.is_empty() {
-        return (carried, replaced);
-    }
     let olds = sqlx::query_as!(
         Old,
         r#"SELECT mf.id, mf."relativePath" AS relative_path, fi."episodeId" AS episode_id,
@@ -1377,8 +1386,7 @@ async fn remove_superseded(
                 | MediaKind::Comic
                 | MediaKind::Album
                 | MediaKind::Podcast => imported.first(),
-            }
-            .copied();
+            };
             if media.media_type == MediaKind::Series {
                 let (Some(s), Some(e)) = (old.season_number, old.episode_number) else {
                     return Ok(());

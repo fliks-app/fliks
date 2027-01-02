@@ -46,6 +46,8 @@ struct Item {
     dest: PathBuf,
     size: u64,
     present: bool,
+    /// Where its copy waits for its name.
+    staged: PathBuf,
     /// Another media's row lists the same file: the source stays.
     keep: bool,
 }
@@ -63,6 +65,8 @@ struct Move {
     dest_folder: String,
     #[serde(default)]
     created: bool,
+    #[serde(default)]
+    staged: Option<PathBuf>,
 }
 
 struct Journal {
@@ -216,6 +220,7 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
         .ok_or_else(|| format!("Folder #{folder} no longer exists"))?;
     let dest = &dest;
     let carried = finish_pending(st, id).await;
+    discard_uncommitted(st, id).await;
     let droot =
         fsx::Root::open(&dest.path).map_err(|e| format!("Folder \"{}\": {e}", dest.path))?;
     let items = plan(st, id, dest, &droot).await?;
@@ -229,6 +234,7 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
             keep: i.keep,
             dest_folder: dest.path.clone(),
             created: !i.present,
+            staged: Some(i.staged.clone()),
         })
         .collect();
     let listing: Vec<String> = moves
@@ -243,61 +249,16 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
     save_journal(&st.db, id, &journal).await.map_err(db)?;
     let total = items.len();
     let mut done = items.iter().filter(|i| i.present).count();
-    let progress = |n: usize| ctx.report(n as u64, Some(total as u64));
-    let mut created: Vec<&Path> = Vec::new();
-    let mut copies: Vec<&Item> = Vec::new();
-    for it in items.iter().filter(|i| !i.present) {
-        progress(done);
-        let (real, to) = (it.real.clone(), it.dest.clone());
-        match blocking(&it.dest, move || fsx::link_new(&real, &to)).await {
-            Ok(Some(true)) => {
-                created.push(&it.dest);
-                done += 1;
-            }
-            Ok(Some(false)) => {
-                abort(st, id, &droot, &dest.path, &created, &carried).await;
-                return Err(format!("{} appeared during the move", it.dest.display()));
-            }
-            Ok(None) => copies.push(it),
-            Err(e) => {
-                abort(st, id, &droot, &dest.path, &created, &carried).await;
-                return Err(e);
-            }
-        }
-    }
-    let need: u64 = copies.iter().map(|i| i.size).sum();
-    if need > 0 {
-        let d = crate::libraries::disk(&dest.path).await;
-        if d.accessible && u64::try_from(d.free_space).is_ok_and(|f| f < need) {
-            abort(st, id, &droot, &dest.path, &created, &carried).await;
-            return Err(format!(
-                "Not enough free space in \"{}\": {need} bytes needed",
-                dest.path
-            ));
-        }
-    }
-    for it in copies {
-        progress(done);
-        let (real, to) = (it.real.clone(), it.dest.clone());
-        match blocking(&it.dest, move || fsx::copy_new(&real, &to)).await {
-            Ok(true) => {
-                created.push(&it.dest);
-                done += 1;
-            }
-            Ok(false) => {
-                abort(st, id, &droot, &dest.path, &created, &carried).await;
-                return Err(format!("{} appeared during the move", it.dest.display()));
-            }
-            Err(e) => {
-                abort(st, id, &droot, &dest.path, &created, &carried).await;
-                return Err(e);
-            }
-        }
+    let mut created: Vec<&Item> = Vec::new();
+    let placed = place(ctx, dest, &items, &mut created, &mut done).await;
+    if let Err(e) = placed {
+        abort(st, id, &droot, &dest.path, &items, &created, &carried).await;
+        return Err(e);
     }
     let dests: Vec<PathBuf> = items.iter().map(|i| i.dest.clone()).collect();
     let root = PathBuf::from(&dest.path);
     if let Err(e) = blocking(&root.clone(), move || sync_dirs(&root, &dests)).await {
-        abort(st, id, &droot, &dest.path, &created, &carried).await;
+        abort(st, id, &droot, &dest.path, &items, &created, &carried).await;
         return Err(e);
     }
     journal.committed = true;
@@ -312,7 +273,7 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
         match committed {
             Ok(Some(true)) => {}
             Ok(_) => {
-                abort(st, id, &droot, &dest.path, &created, &carried).await;
+                abort(st, id, &droot, &dest.path, &items, &created, &carried).await;
                 return Err(db(e));
             }
             Err(_) => return Err(db(e)),
@@ -323,6 +284,55 @@ async fn run(ctx: &TaskCtx, id: i32, folder: i32) -> Result<(i64, i64), String> 
     let leftover = left.len() as i64;
     settle_journal(st, id, left).await;
     Ok((total as i64, leftover))
+}
+
+/// Gives every missing item its bytes, then its name: the copies wait under temporary names, so for
+/// the hours they take nobody finds a file without a row.
+async fn place<'a>(
+    ctx: &TaskCtx,
+    dest: &Dest,
+    items: &'a [Item],
+    created: &mut Vec<&'a Item>,
+    done: &mut usize,
+) -> Result<(), String> {
+    let total = items.len() as u64;
+    let missing: Vec<&Item> = items.iter().filter(|i| !i.present).collect();
+    let mut copies: Vec<&Item> = Vec::new();
+    for &it in &missing {
+        let (real, to) = (it.real.clone(), it.dest.clone());
+        if !blocking(&it.dest, move || fsx::can_link(&real, &to)).await? {
+            copies.push(it);
+        }
+    }
+    let need: u64 = copies.iter().map(|i| i.size).sum();
+    if need > 0 {
+        let d = crate::libraries::disk(&dest.path).await;
+        if d.accessible && u64::try_from(d.free_space).is_ok_and(|f| f < need) {
+            return Err(format!(
+                "Not enough free space in \"{}\": {need} bytes needed",
+                dest.path
+            ));
+        }
+    }
+    *done += missing.len() - copies.len();
+    for it in &copies {
+        ctx.report(*done as u64, Some(total));
+        let (real, tmp) = (it.real.clone(), it.staged.clone());
+        blocking(&it.dest, move || fsx::copy_into(&real, &tmp)).await?;
+        *done += 1;
+    }
+    for it in missing {
+        let (real, tmp, to) = (it.real.clone(), it.staged.clone(), it.dest.clone());
+        let named = blocking(&it.dest, move || match tmp.exists() {
+            true => fsx::place_copy(&real, &tmp, &to),
+            false => Ok(fsx::link_new(&real, &to)?.unwrap_or(false)),
+        });
+        if !named.await? {
+            return Err(format!("{} appeared during the move", it.dest.display()));
+        }
+        created.push(it);
+    }
+    Ok(())
 }
 
 /// Makes the new directory entries durable: every directory from each destination up to `root`.
@@ -365,6 +375,20 @@ async fn held(st: &AppState, folder: &str, rel: &str) -> sqlx::Result<bool> {
     .await
 }
 
+/// Whether the destination is a file of the source's size.
+async fn landed(m: &Move) -> bool {
+    let (from, to) = (
+        tokio::fs::metadata(&m.from).await,
+        tokio::fs::metadata(&m.to).await,
+    );
+    match (from, to) {
+        (Ok(a), Ok(b)) => b.is_file() && a.len() == b.len(),
+        // A source already gone has nothing to lose.
+        (Err(e), _) => e.kind() == io::ErrorKind::NotFound,
+        _ => false,
+    }
+}
+
 /// Unlinks the moved sources no row points at again, pruning the directories they empty; returns
 /// those that could not be unlinked.
 async fn unlink_sources(st: &AppState, id: i32, moves: Vec<Move>) -> Vec<Move> {
@@ -372,6 +396,13 @@ async fn unlink_sources(st: &AppState, id: i32, moves: Vec<Move>) -> Vec<Move> {
     for m in moves {
         match held(st, &m.folder, &m.rel).await {
             Ok(true) => continue,
+            Ok(false) if !landed(&m).await => {
+                tracing::warn!(
+                    "Move of media #{id}: source kept, no copy at {}",
+                    m.to.display()
+                );
+                continue;
+            }
             Ok(false) => {}
             Err(e) => {
                 tracing::warn!("Moved media #{id}, source kept: {}: {e}", m.from.display());
@@ -411,6 +442,10 @@ async fn finish_pending(st: &AppState, id: i32) -> Vec<Move> {
     };
     let mut todo = Vec::new();
     for m in moves.into_iter().filter(|m| !m.keep) {
+        // Before the comparison, which reads both files in full.
+        if held(st, &m.folder, &m.rel).await.unwrap_or(false) {
+            continue;
+        }
         if same_copy(m.from.clone(), m.to.clone()).await {
             todo.push(m);
         } else {
@@ -461,6 +496,9 @@ async fn discard_uncommitted(st: &AppState, id: i32) {
         return;
     };
     for m in moves.0.iter().filter(|m| m.created) {
+        if let (Some(tmp), Ok(root)) = (&m.staged, fsx::Root::open(&m.dest_folder)) {
+            let _ = fsx::unlink_contained(&root, tmp);
+        }
         if held(st, &m.dest_folder, &m.rel).await.unwrap_or(true)
             || !same_copy(m.from.clone(), m.to.clone()).await
         {
@@ -503,10 +541,27 @@ async fn settle_journal(st: &AppState, id: i32, left: Vec<Move>) {
     }
 }
 
-/// Removes the copies this run made, then the directories it left empty; whether every one went.
-fn undo(droot: &fsx::Root, folder: &str, created: &[&Path]) -> bool {
+/// Removes what this run made, then drops the journal (but the sources still owed) when nothing was
+/// left, so a boot sweep only sees crashes.
+async fn abort(
+    st: &AppState,
+    id: i32,
+    droot: &fsx::Root,
+    folder: &str,
+    items: &[Item],
+    created: &[&Item],
+    carried: &[Move],
+) {
+    let mut made: Vec<&Path> = items.iter().map(|i| i.staged.as_path()).collect();
     let mut clean = true;
-    for p in created {
+    for i in created {
+        match held(st, folder, &i.rel).await {
+            Ok(false) => made.push(&i.dest),
+            Ok(true) => {}
+            Err(_) => clean = false,
+        }
+    }
+    for p in made {
         if let Err(e) = fsx::unlink_contained(droot, p) {
             tracing::warn!("Move rolled back, copy kept: {}: {e}", p.display());
             clean = false;
@@ -514,19 +569,7 @@ fn undo(droot: &fsx::Root, folder: &str, created: &[&Path]) -> bool {
             fsx::prune_empty(Path::new(folder), dir);
         }
     }
-    clean
-}
-
-/// `undo`, then drops the journal (but the sources still owed) when nothing was left, so a boot sweep only sees crashes.
-async fn abort(
-    st: &AppState,
-    id: i32,
-    droot: &fsx::Root,
-    folder: &str,
-    created: &[&Path],
-    carried: &[Move],
-) {
-    if undo(droot, folder, created) {
+    if clean {
         settle_journal(st, id, carried.to_vec()).await;
     }
 }
@@ -552,7 +595,9 @@ async fn item(
         Err(e) if e.kind() == io::ErrorKind::NotFound => false,
         Err(e) => return Err(format!("{}: {e}", to.display())),
     };
+    let staged = fsx::tmp_beside(&to).ok_or_else(outside)?;
     Ok(Item {
+        staged,
         row,
         rel,
         src,

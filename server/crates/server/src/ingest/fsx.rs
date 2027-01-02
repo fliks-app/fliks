@@ -356,9 +356,8 @@ static BUSY_DISKS: (Mutex<Vec<u64>>, Condvar) = (Mutex::new(Vec::new()), Condvar
 struct DiskTurn([u64; 2]);
 
 impl DiskTurn {
-    fn take(from: &fs::File, to: &fs::File) -> io::Result<Option<Self>> {
-        let (src, dest) = (from.metadata()?, to.metadata()?);
-        match (disk_of(&src), disk_of(&dest)) {
+    fn take(src: &fs::Metadata, dir: &fs::Metadata) -> io::Result<Option<Self>> {
+        match (disk_of(src), disk_of(dir)) {
             (Some(a), Some(b)) if src.len() >= BIG_COPY => Self::wait([a, b]).map(Some),
             _ => Ok(None),
         }
@@ -417,22 +416,25 @@ fn copy_chunks(from: &mut fs::File, to: &mut fs::File) -> io::Result<()> {
 /// Copies `src` into a new file next to `dest` under a temp name and `fsync`s it (W2 first half); the
 /// new file gets the process's default mode, not the source's.
 fn copy_to_tmp(src: &Path, dest: &Path) -> io::Result<PathBuf> {
-    let dir = dest.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let tmp = dir.join(tmp_name());
-    let r = (|| {
-        let mut from = fs::File::open(src)?;
-        let mut to = fs::File::create_new(&tmp)?;
-        let _turn = DiskTurn::take(&from, &to)?;
-        copy_chunks(&mut from, &mut to)?;
-        to.sync_all()
-    })();
-    match r {
-        Ok(()) => Ok(tmp),
-        Err(e) => {
-            let _ = fs::remove_file(&tmp);
-            Err(e)
-        }
+    let tmp = tmp_beside(dest).ok_or(io::ErrorKind::InvalidInput)?;
+    copy_into(src, &tmp).map(|()| tmp)
+}
+
+pub fn tmp_beside(dest: &Path) -> Option<PathBuf> {
+    Some(dest.parent()?.join(tmp_name()))
+}
+
+/// The first half of a copy: `tmp`, a name of `tmp_beside`, is complete and durable or absent.
+pub fn copy_into(src: &Path, tmp: &Path) -> io::Result<()> {
+    let dir = tmp.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut from = fs::File::open(src)?;
+    let _turn = DiskTurn::take(&from.metadata()?, &fs::metadata(dir)?)?;
+    let mut to = fs::File::create_new(tmp)?;
+    let r = copy_chunks(&mut from, &mut to).and_then(|()| to.sync_all());
+    if r.is_err() {
+        let _ = fs::remove_file(tmp);
     }
+    r
 }
 
 /// W2 with a no-replace final rename: `Ok(false)` when `dest` already exists (bytes untouched).
@@ -538,6 +540,17 @@ pub fn move_file(src: &Path, dest: &Path, replace: bool) -> io::Result<bool> {
     }
 }
 
+/// Whether `src` can be hard linked next to `dest`, whose directory is created.
+pub fn can_link(src: &Path, dest: &Path) -> io::Result<bool> {
+    let probe = tmp_beside(dest).ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(probe.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let linked = fs::hard_link(src, &probe).is_ok();
+    if linked {
+        fs::remove_file(&probe)?;
+    }
+    Ok(linked)
+}
+
 /// A hard link of `src` at `dest`: `Some(false)` when `dest` exists, `None` when the filesystem refuses
 /// to link (another device, no permission) and a copy is needed.
 pub fn link_new(src: &Path, dest: &Path) -> io::Result<Option<bool>> {
@@ -572,20 +585,15 @@ pub fn link_file(src: &Path, dest: &Path, replace: bool) -> io::Result<bool> {
     r.map(|()| true)
 }
 
-/// A copy of `src` at `dest` that leaves `src` alone and never replaces: W2 carrying the mtime.
-/// `Ok(false)` when `dest` exists.
-pub fn copy_new(src: &Path, dest: &Path) -> io::Result<bool> {
+/// The second half of a copy of `src`: `tmp` takes its mtime and the name `dest`, which it never
+/// replaces. `Ok(false)` when `dest` exists.
+pub fn place_copy(src: &Path, tmp: &Path, dest: &Path) -> io::Result<bool> {
     let mtime = fs::metadata(src)?.modified()?;
-    let tmp = copy_to_tmp(src, dest)?;
     let r = fs::File::options()
         .write(true)
-        .open(&tmp)
+        .open(tmp)
         .and_then(|f| f.set_modified(mtime))
-        .and_then(|()| rename_noreplace(&tmp, dest));
-    if r.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    reap_later(dest);
+        .and_then(|()| rename_noreplace(tmp, dest));
     match r {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
@@ -828,6 +836,25 @@ mod tests {
         let mut first = [0; 1];
         f.read_exact(&mut first).unwrap();
         assert_eq!(first, [7], "read from the start after the check");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_staged_copy_keeps_the_mtime_and_replaces_nothing() {
+        let d = std::env::temp_dir().join(tmp_name());
+        fs::create_dir_all(&d).unwrap();
+        let (src, dest) = (d.join("src"), d.join("dest"));
+        fs::write(&src, b"film").unwrap();
+        let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let f = fs::File::options().write(true).open(&src).unwrap();
+        f.set_modified(old).unwrap();
+        let tmp = tmp_beside(&dest).unwrap();
+        for first in [true, false] {
+            copy_into(&src, &tmp).unwrap();
+            assert_eq!(dest.exists(), !first, "no name before it is placed");
+            assert_eq!(place_copy(&src, &tmp, &dest).unwrap(), first);
+        }
+        assert_eq!(fs::metadata(&dest).unwrap().modified().unwrap(), old);
         let _ = fs::remove_dir_all(d);
     }
 

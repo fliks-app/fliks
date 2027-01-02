@@ -140,11 +140,8 @@ fn walk(
         let regular = if file_type.is_symlink() && kind.is_video() {
             fs::metadata(&path)
                 .map(|m| m.is_file())
-                .unwrap_or_else(|_| {
-                    // A link whose target cannot be read is a lost mount, not a deleted file.
-                    out.complete &= !known;
-                    false
-                })
+                // A link whose target cannot be read is a lost mount, not a deleted file.
+                .unwrap_or(known)
         } else {
             file_type.is_file()
         };
@@ -544,12 +541,13 @@ async fn walk_media(
                     Ok(m) if m.is_file() => w.files.push(p),
                     Ok(_) => {}
                     // Only a name that is no longer there is a deleted file.
-                    Err(_) => w.complete &= is_gone(&p).await,
+                    Err(_) if !is_gone(&p).await => w.files.push(p),
+                    Err(_) => {}
                 }
             }
         }
         // An empty or unlistable root may be an unmounted share: trust the walk only when it lists an entry.
-        if w.complete && !rows.is_empty() && w.files.is_empty() {
+        if !rows.is_empty() && w.files.is_empty() {
             w.complete = match tokio::fs::read_dir(dir).await {
                 Ok(mut e) => matches!(e.next_entry().await, Ok(Some(_))),
                 Err(_) => false,

@@ -319,16 +319,15 @@ pub async fn transfer(conn: &mut PgConnection, app: &str, password: &str) -> Res
 
 /// The first connection of a process, waiting for a Postgres that is still starting.
 pub async fn connect_waiting(opts: &PgConnectOptions) -> Result<PgConnection, sqlx::Error> {
-    let start = Instant::now();
+    let end = Instant::now() + CONNECT_WAIT;
+    let mut last = sqlx::Error::PoolTimedOut;
     loop {
-        let left = CONNECT_WAIT.saturating_sub(start.elapsed());
-        let tried = tokio::time::timeout(left, opts.connect()).await;
-        match tried.unwrap_or(Err(sqlx::Error::PoolTimedOut)) {
-            Err(e) if retriable(&e) && start.elapsed() < CONNECT_WAIT => {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            }
-            r => return r,
+        match tokio::time::timeout_at(end.into(), opts.connect()).await {
+            Err(_) => return Err(last),
+            Ok(Err(e)) if retriable(&e) && Instant::now() < end => last = e,
+            Ok(r) => return r,
         }
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
 

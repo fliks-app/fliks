@@ -41,6 +41,7 @@ const DEBOUNCE: Duration = Duration::from_secs(2);
 const REOFFER: Duration = Duration::from_secs(5);
 /// The walk of a slow share is spaced by this many times its duration.
 const WALK_FLOOR: u32 = 10;
+const WALK_GAP_MAX: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -689,7 +690,7 @@ async fn run(
     let mut known_mounts: BTreeSet<PathBuf> = BTreeSet::new();
     let (mut boot, mut took, mut last_end) = (true, Duration::ZERO, Instant::now());
     loop {
-        let gap = sc(took * WALK_FLOOR).saturating_sub(last_end.elapsed());
+        let gap = sc((took * WALK_FLOOR).min(WALK_GAP_MAX)).saturating_sub(last_end.elapsed());
         if !gap.is_zero() && sleep_or_stop(&cancel, gap).await {
             return;
         }
@@ -710,7 +711,7 @@ async fn run(
         let mut remounted = false;
         let mut snap = None;
         let (verdict, took_now) = match walked {
-            None => (Verdict::Unavailable(Unavailable::Timeout), None),
+            None => (Verdict::Unavailable(Unavailable::Unreadable), None),
             Some(w) => {
                 let Walked {
                     snap: mut s,

@@ -1122,6 +1122,38 @@ async fn relink_scanned(pool: PgPool, end: f64) -> (Ctx, Value, PathBuf) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_stopped_task_does_not_wait_for_its_scan(pool: PgPool) {
+    let c = ctx(pool).await;
+    c.fake
+        .script("POST", "/v1/jobs", vec![ok(json!({"jobId": "j1"}))]);
+    c.fake.script(
+        "GET",
+        "/v1/jobs/j1",
+        vec![ok(json!({
+            "jobId": "j1", "kind": "Scan", "mediaFileId": 0, "priority": "high",
+            "state": "running", "pct": 1, "createdMs": 1,
+        }))],
+    );
+    let src = c.dir.join("dl/a.mkv");
+    touch(&src, b"movie");
+    let info = serde_json::from_value(probe_ok()["info"].clone()).unwrap();
+    let stop = tokio_util::sync::CancellationToken::new();
+    let scan = crate::ingest::post_import::stoppable(
+        stop.clone(),
+        crate::stream::scan_now(&c.st, &src, &info),
+    );
+    let stopper = async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        stop.cancel();
+    };
+    let limit = std::time::Duration::from_secs(10);
+    let (found, ()) = tokio::time::timeout(limit, async { tokio::join!(scan, stopper) })
+        .await
+        .expect("a stop ends the wait");
+    assert!(found.is_none());
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_truncated_file_is_refused_and_kept(pool: PgPool) {
     let (c, b, src) = relink_scanned(pool, 1764.0).await;
     assert_eq!(b["linked"], json!(0), "{b}");
@@ -5375,6 +5407,41 @@ pub(super) mod scene_import {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn a_file_not_read_in_time_does_not_stop_the_others(pool: PgPool) {
+        let c = ctx(pool).await;
+        let m = mapped(&c, 375921).await;
+        let slow = json!({"ok": false, "error": "timed out", "transient": true});
+        c.fake.script(
+            "POST",
+            "/v1/probe",
+            vec![ok(probe_ok()), ok(slow), ok(probe_ok())],
+        );
+        let files = [1, 2, 3].map(|n| {
+            let path = c.dir.join(format!("dl/Show.S01E0{n}.720p.mkv"));
+            touch(&path, b"ep");
+            File {
+                path,
+                episode_id: None,
+            }
+        });
+        let guard = c.st.ingest.media.lock(m).await;
+        let req = Request {
+            media_id: m,
+            files: files.into(),
+            transfer: Method::Copy,
+            fallback_quality: None,
+            release_name: None,
+            captured: false,
+            force: false,
+            uniquify_on_collision: false,
+            replace_existing: true,
+            language: None,
+        };
+        let out = library::ingest(&c.st, &guard, req).await.unwrap();
+        assert_eq!((out.imported.len(), out.retry.len()), (2, 1));
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn an_upgrade_nobody_could_check_keeps_the_old_file(pool: PgPool) {
         let c = ctx(pool).await;
         let m = mapped(&c, 375921).await;
@@ -5412,11 +5479,14 @@ pub(super) mod scene_import {
             language: None,
         };
         let out = library::ingest(&c.st, &guard, req).await.unwrap();
-        assert_eq!(out.imported.len(), 1, "{:?}", out.errors);
+        assert_eq!((out.imported.len(), out.retry.len()), (0, 1));
         assert_eq!(
-            count(&c, "SELECT count(*) FROM media_files").await,
-            2,
-            "the old cut stays beside the new one"
+            sqlx::query_scalar::<_, i32>("SELECT id FROM media_files")
+                .fetch_all(&c.st.db)
+                .await
+                .unwrap(),
+            [first.imported[0].file_id],
+            "the old cut stays alone"
         );
     }
 

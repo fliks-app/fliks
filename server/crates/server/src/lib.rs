@@ -257,7 +257,9 @@ async fn boot(
     remote::init(&state);
     push::init(&state);
     account_session::spawn(&state).await;
-    media::service::recover(&state).await;
+    // Detached: comparing the copies of an interrupted move reads them in full.
+    let moved = state.clone();
+    tokio::spawn(async move { media::service::recover(&moved).await });
     tokio::spawn(jobs::rescan_stale_probes(state.clone()));
     tokio::spawn(jobs::fill_missing_images(state.clone()));
     tokio::spawn(jobs::ratings_backfill(state.clone()));

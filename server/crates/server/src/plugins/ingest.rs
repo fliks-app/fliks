@@ -1309,7 +1309,6 @@ mod tests {
             episode_number: None,
             episode_end: None,
             source_path: p(n),
-            proven: true,
         };
         let sources: Vec<_> = ["a", "b", "c"].map(|n| (p(n), format!("{n}.epub"))).into();
         let out = library::Outcome {

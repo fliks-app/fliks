@@ -29,7 +29,7 @@ Rules marked "proposed" are open decisions with a working answer that applies un
 ### B. Detectors
 
 9. Snapshot. Per folder the watcher keeps in memory a map `relative path -> (size, mtime, dev, ino)` of the files of the library's kinds, built by the walk of rules 11 and 12. The path is the identity: the same path with the same size and mtime is the same file whatever its inode. Nothing of it is persisted; the database rows and a fresh walk rebuild it (rule 40).
-10. Polling detector: it walks the whole folder, then waits `watchPollSeconds` counted from the end of the walk, and at least 10 times the duration of the last walk (slow SMB or rclone listings do not queue walks).
+10. Polling detector: it walks the whole folder, then waits `watchPollSeconds` counted from the end of the walk, and at least 10 times the duration of the last walk, at most an hour (slow SMB or rclone listings do not queue walks).
 11. Notification detector: it watches every directory the walk read, a folder that holds no such file yet included (a file finished by a rename in a new folder is seen), one non-recursive watch per directory, and a change of any entry triggers a walk of the whole folder after a 2 second pause for further events, spaced by rule 10. A dropped watch or a watch that cannot be set makes the folder poll, with the reason. A new directory is watched once a walk has listed it, so a file created before its watch exists is still seen. It also runs the full walk every 6 hours (the safety net for the races and drops of the platform APIs; the poll interval does not apply to it). Paths reported by the platform are mapped against the canonicalised folder root.
 12. Walk rules, for both detectors. Each directory is listed, then every file of the library's kinds is stat-ed by path (`stat` on the path, never the metadata of the directory entry, which is stale on Windows while the file is open). Entries are the ones the orphan listing collects (`ingest.md` rule 62: depth, bonus folders, samples, hidden entries). The walk marks itself incomplete on any directory or entry error and never treats an error as "no file". A video entry (a book, comic or audio file is never read through a link) that is a symlink with a missing target is reported as dangling and is not a file of the snapshot. The walk runs off the async runtime. After 30 s the folder shows as `unavailable` (rule 34) until the walk ends; its result is then used like any other.
 13. The root of a folder is stat-ed every poll interval, and every 6 hours in notification mode. When its `st_dev` or its filesystem type changed (late mount, automount), the folder's detector is chosen again (rule 15) and the snapshot rebuilt without producing removals.
@@ -138,7 +138,7 @@ none: the options are columns of `libraries`.
 
 | What | Value | Rule |
 |---|---|---|
-| polling interval | `watchPollSeconds`, at least 60, at least 10 times the last walk | 2, 10 |
+| polling interval | `watchPollSeconds`, at least 60, at least 10 times the last walk (at most 1 h) | 2, 10 |
 | settle delay | `watchSettleSeconds`, 10 to 3600 | 20 |
 | burst cap | 10 min after the first pending item, proposed | 24 |
 | removal grace | 5 min, proposed | 33 |
