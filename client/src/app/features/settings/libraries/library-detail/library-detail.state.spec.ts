@@ -17,7 +17,7 @@ function setup() {
   const api = {
     addFolder: (_id: number, path: string) => {
       folders.push(path);
-      return path === '/refused' ? Promise.reject(new Error('folder_overlap')) : Promise.resolve({});
+      return path === '/refused' ? Promise.reject(new Error('folder_overlap')) : Promise.resolve({ id: 20 });
     },
     update: (_id: number, body: unknown) => {
       updated.push(body);
@@ -39,6 +39,7 @@ function setup() {
         defaultQualityProfileId: body.defaultQualityProfileId ?? null,
         defaultLanguageProfileId: body.defaultLanguageProfileId ?? null,
         path: body.path ?? null,
+        folders: body.path ? [{ id: 10, path: body.path }] : [],
         userIds: body.userIds ?? [],
       } as unknown as Library);
     },
@@ -89,7 +90,7 @@ describe('LibraryDetailState.create', () => {
     state.toggleKind('series', false);
     state.formMetadataLanguage.set('fr');
     state.formMetadataRegion.set('FR');
-    state.formPath.set('/medias/movies');
+    state.formPaths.set(['/medias/movies']);
     state.toggleUser(3);
     state.toggleUser(5);
 
@@ -111,11 +112,11 @@ describe('LibraryDetailState.create', () => {
   it('adds the further folders once the library exists, keeping it when one is refused', async () => {
     const { state, folders } = setup();
     state.formName.set('Books');
-    state.formPath.set('/medias/books');
-    state.formExtraPaths.set(['/refused', ' /medias/audio ', '']);
+    state.formPaths.set([' /medias/books', '/refused', ' /medias/audio ', '']);
 
     expect(await state.create()).toBe(7);
     expect(folders).toEqual(['/refused', '/medias/audio']);
+    expect([...state.folderIds]).toEqual([['/medias/books', 10], ['/medias/audio', 20]]);
   });
 });
 
@@ -124,7 +125,7 @@ describe('LibraryDetailState.save', () => {
     const { state, updated } = setup();
     state.libraryId.set(7);
     state.formName.set('Films');
-    state.formPath.set('/medias/movies');
+    state.formPaths.set(['/medias/movies']);
 
     expect(await state.save()).toBe(true);
     expect(updated).toEqual([expect.not.objectContaining({ path: expect.anything() })]);
@@ -136,7 +137,7 @@ describe('LibraryDetailState.save', () => {
     state.formKinds.set(new Set());
     state.toggleKind('comic', true);
     state.toggleKind('book', true);
-    state.formPath.set('/medias/mixed');
+    state.formPaths.set(['/medias/mixed']);
 
     await state.create();
     expect(created).toEqual([expect.objectContaining({ mediaTypes: ['book', 'comic'] })]);

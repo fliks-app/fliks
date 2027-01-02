@@ -1486,7 +1486,7 @@ pub async fn scan_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     Ok(Some(counts))
 }
 
-/// One key per orphan group (rule 64): a title with a folder by its folder, a movie or a loose file by its first file.
+/// One key per orphan group (rule 64): a title with a folder by its root and folder, a movie or a loose file by its first file.
 pub(crate) fn import_key(item: &Value) -> String {
     let (lib, kind) = (
         &item["libraryId"],
@@ -1497,7 +1497,15 @@ pub(crate) fn import_key(item: &Value) -> String {
         Some(path) if kind == "movie" || (folder.is_empty() && kind != "series") => {
             format!("import:{lib}:{kind}:{path}")
         }
-        _ => format!("import:{lib}:{kind}:{folder}"),
+        // Two library folders can each hold a folder of that name.
+        _ => {
+            let root = item["folderId"]
+                .as_i64()
+                .map(|id| id.to_string())
+                .or_else(|| item["scanRoot"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            format!("import:{lib}:{kind}:{root}:{folder}")
+        }
     }
 }
 
@@ -2018,6 +2026,22 @@ mod tests {
         assert_eq!(
             import_key(&item("series", "Show", "/l/Show/S01E01.mkv")),
             import_key(&json!({"libraryId": 3, "type": "series", "folderName": "Show"}))
+        );
+        let show = |more: serde_json::Value| {
+            let mut item = json!({"libraryId": 3, "type": "series", "folderName": "Show"});
+            item.as_object_mut()
+                .expect("an object")
+                .extend(more.as_object().cloned().unwrap_or_default());
+            import_key(&item)
+        };
+        assert_ne!(show(json!({"folderId": 1})), show(json!({"folderId": 2})));
+        assert_ne!(
+            show(json!({"scanRoot": "/a"})),
+            show(json!({"scanRoot": "/b"}))
+        );
+        assert_eq!(
+            show(json!({"folderId": 1, "scanRoot": "/a"})),
+            show(json!({"folderId": 1}))
         );
     }
 

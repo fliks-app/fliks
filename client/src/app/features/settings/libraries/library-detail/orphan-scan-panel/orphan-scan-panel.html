@@ -20,7 +20,7 @@
 </div>
 
 @if (started()) {
-  @if (!scanning() && !scanError()) {
+  @if (!scanning() && (!scanErrors().length || groups().length)) {
     <p class="text-sm text-base-content/60">
       {{ (deferLink() || transfer() ? 'settings.libraries.scan_found_count' : 'settings.libraries.scan_orphan_count')
         | translatePlural: orphanCount() }}
@@ -45,6 +45,9 @@
       <div class="flex flex-col items-center gap-3 py-12">
         <span class="loading loading-spinner loading-lg"></span>
         <p class="text-sm text-base-content/60">{{ 'settings.libraries.scan_scanning' | translate }}</p>
+        @if (scanningRoot()) {
+          <p class="font-mono text-sm text-base-content/60 break-all">{{ scanningRoot() }}</p>
+        }
         @if (scanProgress(); as p) {
           <progress class="progress progress-primary w-64" [value]="p.current" [max]="p.total"></progress>
           <p class="text-sm text-base-content/60">
@@ -52,15 +55,24 @@
           </p>
         }
       </div>
-    } @else if (scanError()) {
-      <div role="alert" class="alert alert-error">{{ scanError() }}</div>
-    } @else if (groups().length === 0) {
+    } @else {
+    @for (e of scanErrors(); track e.root) {
+      <div role="alert" class="alert alert-error mb-3">
+        <span class="break-all">
+          @if (e.root) { <span class="font-mono">{{ e.root }}</span> }
+          {{ e.message }}
+        </span>
+      </div>
+    }
+    @if (groups().length === 0) {
+      @if (!scanErrors().length) {
       <p class="text-center py-10 text-base-content/60">
         {{ (deferLink() || transfer() ? 'settings.libraries.scan_no_files' : 'settings.libraries.scan_no_orphans') | translate }}
       </p>
+      }
     } @else {
       <div class="flex flex-col gap-3">
-        @for (item of pagedGroups(); track item.vm.group.groupKey) {
+        @for (item of pagedGroups(); track item.i) {
         @let vm = item.vm;
         @let i = item.i;
           <div class="collapse collapse-arrow bg-base-200 border border-base-300"
@@ -242,9 +254,10 @@
     }
 
     }
+    }
   </div>
 
-  @if (!scanning() && !scanError() && hasLinkable() && !deferLink()) {
+  @if (!scanning() && hasLinkable() && !deferLink()) {
     <div class="flex justify-end gap-2 pt-2">
       <button type="button" class="btn btn-secondary btn-sm" (click)="autoImportAll()" [disabled]="autoImporting()">
         {{ 'settings.libraries.scan_auto_import' | translate }}

@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   DEFAULT_METADATA_PROFILE,
   Library,
@@ -48,10 +48,11 @@ export class LibraryDetailState {
   readonly formMergeM4bReplace = signal(false);
   /** A library of albums only: which release groups and releases it wants. */
   readonly formMetadataProfile = signal<MetadataProfile>(DEFAULT_METADATA_PROFILE);
-  /** First folder: only the creation wizard edits it, a saved library's folders have their own routes. */
-  readonly formPath = signal('');
-  /** Further folders of a library being created, added once it exists. */
-  readonly formExtraPaths = signal<string[]>([]);
+  /** Folders of a library being created, the default one first; a saved library's have their own routes. */
+  readonly formPaths = signal<string[]>(['']);
+  readonly paths = computed(() => this.formPaths().map((p) => p.trim()).filter(Boolean));
+  /** The folder each path became once the library was created; a refused one is absent. */
+  readonly folderIds = new Map<string, number>();
   readonly formUserIds = signal<ReadonlySet<number>>(new Set());
 
   /** Populate every form signal from a freshly loaded library. */
@@ -117,15 +118,19 @@ export class LibraryDetailState {
     if (!this.validate()) return null;
 
     this.saving.set(true);
+    const [first = '', ...others] = this.paths();
     try {
       const lib = await this.api.create({
         ...this.payload(),
         name: this.formName().trim(),
-        path: this.formPath().trim(),
+        path: first,
         userIds: [...this.formUserIds()],
       });
       this.libraryId.set(lib.id);
-      await this.addExtraFolders(lib.id);
+      this.folderIds.clear();
+      const main = lib.folders[0];
+      if (main) this.folderIds.set(first, main.id);
+      await this.addFolders(lib.id, others);
       this.hydrate(lib);
       this.toast.success(this.translate.instant('settings.libraries.saved'));
       return lib.id;
@@ -157,10 +162,10 @@ export class LibraryDetailState {
   }
 
   /** One by one: the server checks each against the folders already saved. A refused one is toasted globally and the library is kept. */
-  private async addExtraFolders(libraryId: number) {
-    for (const path of this.formExtraPaths().map((p) => p.trim()).filter(Boolean)) {
+  private async addFolders(libraryId: number, paths: string[]) {
+    for (const path of paths) {
       try {
-        await this.api.addFolder(libraryId, path);
+        this.folderIds.set(path, (await this.api.addFolder(libraryId, path)).id);
       } catch {
         /* reported by the global interceptor */
       }

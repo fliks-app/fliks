@@ -52,8 +52,8 @@ export class ImportDiskComponent implements OnInit {
     const folder = this.folderPath().trim();
     const lib = this.library();
     if (!folder || !lib) return;
-    await this.scanPanel()?.scanPath(
-      folder,
+    await this.scanPanel()?.scanPaths(
+      [folder],
       lib.mediaTypes as MediaType[],
       lib.providerOrder,
       lib.id,
