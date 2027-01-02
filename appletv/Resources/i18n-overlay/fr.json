@@ -70,7 +70,6 @@
   "playback_settings.player_use_default": "Utiliser la piste audio par défaut",
   "playback_settings.player_use_default_hint": "Ignorer les préférences de langue et toujours utiliser la piste audio par défaut du fichier.",
   "playback_settings.sub_mode_hint": "Les sous-titres correspondant à la langue préférée seront affichés lorsque l'audio sera dans une langue étrangère.",
-  "home_settings.sections_hint": "Choisissez les sections à afficher et leur ordre. Utilisez les flèches pour réordonner.",
   "home_settings.visible": "Affichée",
   "home_settings.hidden": "Masquée",
   "home_settings.libraries_title": "Bibliothèques",

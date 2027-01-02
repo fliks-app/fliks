@@ -77,7 +77,7 @@ import os
     /// dead; a network error keeps the stored profile so a flaky boot doesn't
     /// drop the user back to the picker.
     @MainActor
-    private func validateActiveSession() async {
+    func validateActiveSession() async {
         let epoch = sessionEpoch
         do {
             let user = try await fetchMe()
@@ -164,6 +164,37 @@ import os
                 guard sessionEpoch == epoch, currentUser?.libraryOrder == order,
                       currentUser?.hiddenLibraryIds == hidden else { return }
                 patchCurrentUser { $0.libraryOrder = previous.0; $0.hiddenLibraryIds = previous.1 }
+            }
+        }
+    }
+
+    /// The synced home layout, nil turning sync off; saved like the library prefs.
+    @MainActor
+    func setHomeLayout(_ layout: [HomeSectionPref]?) {
+        guard let user = currentUser else { return }
+        let previous = user.homeLayout
+        let epoch = sessionEpoch
+        patchCurrentUser { $0.homeLayout = layout }
+        Task { @MainActor in
+            struct Body: Encodable {
+                let homeLayout: [HomeSectionPref]?
+                enum CodingKeys: CodingKey { case homeLayout }
+                // Turning sync off needs an explicit null, which the synthesized encoding leaves out.
+                func encode(to encoder: Encoder) throws {
+                    var c = encoder.container(keyedBy: CodingKeys.self)
+                    try c.encode(homeLayout, forKey: .homeLayout)
+                }
+            }
+            struct Saved: Decodable { let homeLayout: [HomeSectionPref]? }
+            do {
+                // The server merges back the zones this device does not know.
+                let saved: Saved = try await api.put("/api/users/\(user.id)", body: Body(homeLayout: layout))
+                guard sessionEpoch == epoch, currentUser?.homeLayout == layout else { return }
+                patchCurrentUser { $0.homeLayout = saved.homeLayout }
+            } catch {
+                Log.library.error("saving the home layout failed: \(String(describing: error), privacy: .public)")
+                guard sessionEpoch == epoch, currentUser?.homeLayout == layout else { return }
+                patchCurrentUser { $0.homeLayout = previous }
             }
         }
     }

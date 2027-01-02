@@ -69,7 +69,6 @@
   "playback_settings.player_use_default": "Standard-Audiospur verwenden",
   "playback_settings.player_use_default_hint": "Spracheinstellungen ignorieren und immer die Standard-Audiospur der Datei verwenden.",
   "playback_settings.sub_mode_hint": "Untertitel in der bevorzugten Sprache werden angezeigt, wenn das Audio in einer Fremdsprache ist.",
-  "home_settings.sections_hint": "Wählen Sie die anzuzeigenden Bereiche und ihre Reihenfolge. Verwenden Sie die Pfeile zum Neuanordnen.",
   "home_settings.visible": "Sichtbar",
   "home_settings.hidden": "Ausgeblendet",
   "home_settings.libraries_title": "Bibliotheken",

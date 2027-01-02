@@ -11,6 +11,7 @@ struct StoredProfile: Codable, Hashable {
     let permissions: [String]
     let libraryOrder: [Int]
     let hiddenLibraryIds: [Int]
+    let homeLayout: [HomeSectionPref]?
     /// Kept so `hasServerFeature` and the commercials policy hold until `/auth/me` answers.
     let features: [String]?
     let edlAutoSkipCommercials: Bool?
@@ -23,6 +24,7 @@ struct StoredProfile: Codable, Hashable {
         permissions = user.permissions
         libraryOrder = user.libraryOrder
         hiddenLibraryIds = user.hiddenLibraryIds
+        homeLayout = user.homeLayout
         features = user.features
         edlAutoSkipCommercials = user.edlAutoSkipCommercials
     }
@@ -36,6 +38,7 @@ struct StoredProfile: Codable, Hashable {
         permissions = try c.decodeIfPresent([String].self, forKey: .permissions) ?? []
         libraryOrder = try c.decodeIfPresent([Int].self, forKey: .libraryOrder) ?? []
         hiddenLibraryIds = try c.decodeIfPresent([Int].self, forKey: .hiddenLibraryIds) ?? []
+        homeLayout = try c.decodeIfPresent([HomeSectionPref].self, forKey: .homeLayout)
         features = try c.decodeIfPresent([String].self, forKey: .features)
         edlAutoSkipCommercials = try c.decodeIfPresent(Bool.self, forKey: .edlAutoSkipCommercials)
     }

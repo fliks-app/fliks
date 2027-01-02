@@ -74,7 +74,6 @@
   "playback_settings.player_use_default": "Usar la pista de audio predeterminada",
   "playback_settings.player_use_default_hint": "Ignorar las preferencias de idioma y usar siempre la pista de audio predeterminada del archivo.",
   "playback_settings.sub_mode_hint": "Los subtítulos que coincidan con el idioma preferido se mostrarán cuando el audio esté en un idioma extranjero.",
-  "home_settings.sections_hint": "Elija las secciones a mostrar y su orden. Use las flechas para reordenar.",
   "home_settings.visible": "Visible",
   "home_settings.hidden": "Oculta",
   "home_settings.libraries_title": "Bibliotecas",

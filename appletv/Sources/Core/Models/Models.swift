@@ -110,6 +110,8 @@ struct User: Codable, Identifiable, Hashable {
     let requirePasswordChange: Bool
     var libraryOrder: [Int]
     var hiddenLibraryIds: [Int]
+    /// The layout every device shares; nil while sync is off.
+    var homeLayout: [HomeSectionPref]? = nil
     /// "public" | "private" — ProfileVisibility enum, kept as raw string.
     let profileVisibility: String
     let shareTastes: Bool
@@ -138,6 +140,7 @@ extension User {
                   shareTastes: false, shareRecommendations: false, shareWatchHistory: false, shareLikes: false,
                   shareStats: false, shareDisabled: false, edlAutoSkipCommercials: profile.edlAutoSkipCommercials,
                   libraryIds: nil, features: profile.features)
+        homeLayout = profile.homeLayout
     }
 }
 
