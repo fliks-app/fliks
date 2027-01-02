@@ -12,10 +12,10 @@ import {
   CdkDrag,
   CdkDragHandle,
   CdkDragPlaceholder,
-  CdkDragDrop,
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { DropListSettleDirective } from '../../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../../../shared/directives/keyboard-reorder.directive';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../../shared/icons';
 import {
@@ -45,6 +45,7 @@ import { ToggleFieldComponent } from '../../../shared/components/forms/toggle-fi
     FormsModule,
     CdkDropList,
     DropListSettleDirective,
+    KeyboardReorderDirective,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
@@ -141,19 +142,9 @@ export class HomeSettingsPageComponent implements OnInit {
     this.home.setOrder(this.rows().map((r) => ({ key: r.key, visible: r.visible })));
   }
 
-  drop(event: CdkDragDrop<ResolvedHomeSection[]>) {
+  drop(event: ReorderEvent) {
     const next = [...this.rows()];
     moveItemInArray(next, event.previousIndex, event.currentIndex);
-    this.rows.set(next);
-    this.persist();
-  }
-
-  /** Reorder via the arrow buttons (TV remote / keyboard path). */
-  move(index: number, delta: number) {
-    const next = [...this.rows()];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
     this.rows.set(next);
     this.persist();
   }
@@ -166,17 +157,10 @@ export class HomeSettingsPageComponent implements OnInit {
   }
 
   /** Reorders the visible libraries; hidden ones keep their place after them. */
-  dropLibrary(event: CdkDragDrop<unknown[]>) {
+  dropLibrary(event: ReorderEvent) {
     const visible = [...this.visibleLibraries()];
     moveItemInArray(visible, event.previousIndex, event.currentIndex);
     this.saveLibraries([...visible, ...this.hiddenLibraries()]);
-  }
-
-  /** Reorder via arrows (TV remote / keyboard path). */
-  moveLibrary(index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= this.visibleLibraries().length) return;
-    this.dropLibrary({ previousIndex: index, currentIndex: target } as CdkDragDrop<unknown[]>);
   }
 
   setLibraryHidden(id: number, hidden: boolean) {

@@ -34,6 +34,14 @@ const press = async (f: ComponentFixture<unknown>, label: string, index: number)
   await f.whenStable();
 };
 
+const keys = async (f: ComponentFixture<unknown>, index: number, ...names: string[]) => {
+  (f.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[cdkDragHandle]')[index].focus();
+  for (const key of names) {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await f.whenStable();
+  }
+};
+
 describe('WatchQueueListComponent', () => {
   it('removes a row at once and leaves the focus on the next one', async () => {
     const { fixture, queue } = await setup();
@@ -54,21 +62,23 @@ describe('WatchQueueListComponent', () => {
 
   it('sends the whole order, a row not shown keeping its place', async () => {
     const { fixture, queue } = await setup([1, 3]);
+    document.body.appendChild(fixture.nativeElement);
     expect(titles(fixture)).toEqual(['A', 'C']);
-    await press(fixture, 'playlists.move_down', 0);
+    await keys(fixture, 0, 'Enter', 'ArrowDown', 'Enter');
     expect(queue.reorder).toHaveBeenCalledWith([3, 2, 1]);
     expect(titles(fixture)).toEqual(['C', 'A']);
   });
 
-  it('opens on the first title, not on its disabled arrow', async () => {
+  it('opens on the first title, not on its handle', async () => {
     const { fixture } = await setup();
     expect(initialOverlayFocus(fixture.nativeElement)?.textContent).toContain('A');
   });
 
   it('ignores a move past either end', async () => {
     const { fixture, queue } = await setup();
-    await press(fixture, 'playlists.move_up', 0);
-    await press(fixture, 'playlists.move_down', 2);
+    document.body.appendChild(fixture.nativeElement);
+    await keys(fixture, 0, 'Enter', 'ArrowUp', 'Enter');
+    await keys(fixture, 2, 'Enter', 'ArrowDown', 'Enter');
     expect(queue.reorder).not.toHaveBeenCalled();
   });
 });

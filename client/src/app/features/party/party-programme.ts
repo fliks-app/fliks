@@ -1,8 +1,9 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { DropListSettleDirective } from '../../shared/directives/drop-list-settle.directive';
+import { KeyboardReorderDirective, type ReorderEvent } from '../../shared/directives/keyboard-reorder.directive';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../shared/icons';
 import { PartyApiService, type PartyDto, type PartyItem } from '../../core/services/api/party-api.service';
@@ -37,7 +38,7 @@ const rowKey = (i: ItemRef) => `${i.mediaId}:${i.episodeId ?? ''}:${i.itemId ?? 
 /** The party's ordered programme: everyone sees it, the host reorders, removes and appends. */
 @Component({
   selector: 'app-party-programme',
-  imports: [TranslatePipe, ResolveUrlPipe, TvRowDirective, MediaPickerComponent, PartyMusicPickerComponent, CdkDropList, DropListSettleDirective, CdkDrag, CdkDragHandle, CdkDragPlaceholder, LucideDynamicIcon],
+  imports: [TranslatePipe, ResolveUrlPipe, TvRowDirective, MediaPickerComponent, PartyMusicPickerComponent, CdkDropList, DropListSettleDirective, KeyboardReorderDirective, CdkDrag, CdkDragHandle, CdkDragPlaceholder, LucideDynamicIcon],
   templateUrl: './party-programme.html',
 })
 export class PartyProgrammeComponent {
@@ -89,8 +90,7 @@ export class PartyProgrammeComponent {
     }),
   );
 
-  /** A TV host reorders with the arrows instead. */
-  protected readonly draggable = computed(() => this.isHost() && !this.device.isTv() && this.rows().length > 1);
+  protected readonly draggable = computed(() => this.isHost() && this.rows().length > 1);
 
   constructor() {
     effect(() => {
@@ -132,20 +132,11 @@ export class PartyProgrammeComponent {
     if (!optimistic) await this.load();
   }
 
-  protected drop(e: CdkDragDrop<unknown>): void {
+  protected drop(e: ReorderEvent): void {
     if (e.previousIndex === e.currentIndex) return;
     const next = [...this.items()];
     moveItemInArray(next, e.previousIndex, e.currentIndex);
     void this.save(next, true);
-  }
-
-  protected move(index: number, by: -1 | 1): void {
-    const next = [...this.items()];
-    const to = index + by;
-    if (this.busy() || to < 0 || to >= next.length) return;
-    [next[index], next[to]] = [next[to], next[index]];
-    void this.save(next, true);
-    this.focusRow(to, by < 0 ? 'up' : 'down');
   }
 
   protected isProposed(item: PartyItem): boolean {
@@ -157,7 +148,7 @@ export class PartyProgrammeComponent {
     if (this.busy()) return;
     const next = this.items().filter((_, i) => i !== index);
     void this.save(next, true);
-    this.focusRow(Math.min(index, next.length - 1), 'remove');
+    this.focusRow(Math.min(index, next.length - 1));
   }
 
   protected async remove(index: number): Promise<void> {
@@ -173,14 +164,14 @@ export class PartyProgrammeComponent {
     if (!ok || this.busy()) return;
     const next = this.items().filter((_, i) => i !== index);
     void this.save(next, true);
-    this.focusRow(Math.min(index, next.length - 1), 'remove');
+    this.focusRow(Math.min(index, next.length - 1));
   }
 
-  /** The row's button, else any of its buttons, else Add: a re-render must not leave the host on the page body. */
-  private focusRow(row: number, act: 'up' | 'down' | 'remove'): void {
+  /** The row's remove button, else any of its buttons, else Add: a re-render must not leave the host on the page body. */
+  private focusRow(row: number): void {
     keepFocus(this.injector, () => {
       const li = this.host.nativeElement.querySelectorAll('li')[row];
-      return li?.querySelector<HTMLElement>(`[data-act=${act}]:not(:disabled)`) ?? li?.querySelector<HTMLElement>('button:not(:disabled)') ?? this.host.nativeElement.querySelector<HTMLElement>('[data-act=add]');
+      return li?.querySelector<HTMLElement>('[data-act=remove]:not(:disabled)') ?? li?.querySelector<HTMLElement>('button:not(:disabled)') ?? this.host.nativeElement.querySelector<HTMLElement>('[data-act=add]');
     });
   }
 

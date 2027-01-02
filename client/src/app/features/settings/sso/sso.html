@@ -27,7 +27,9 @@
         }
         <div
           cdkDropList
+          appKeyboardReorder
           (cdkDropListDropped)="reorder($event.previousIndex, $event.currentIndex)"
+          (moved)="reorder($event.previousIndex, $event.currentIndex)"
           class="flex flex-col gap-2"
         >
           @for (p of providers(); track p.id; let i = $index) {
@@ -38,16 +40,15 @@
               data-testid="sso-provider"
             >
               <div *cdkDragPlaceholder class="h-[3.25rem] w-full rounded-lg bg-base-300"></div>
-              @if (!tv.isTv()) {
-                <button
-                  type="button"
-                  cdkDragHandle
-                  class="cursor-grab text-base-content/60 hover:text-base-content/70"
-                  [attr.aria-label]="'settings.sso.drag' | translate"
-                >
-                  <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
-                </button>
-              }
+              <button
+                type="button"
+                cdkDragHandle
+                class="btn btn-ghost btn-xs btn-square cursor-grab text-base-content/60"
+                [attr.aria-disabled]="reordering()"
+                [attr.aria-label]="'settings.sso.drag' | translate"
+              >
+                <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+              </button>
               <span class="flex flex-1 min-w-0 flex-col">
                 <span class="font-medium truncate">{{ p.name }}</span>
                 <span class="text-sm text-base-content/60 truncate">{{ p.issuer }}</span>

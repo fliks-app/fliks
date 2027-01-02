@@ -18,49 +18,27 @@
             <span class="text-sm">{{ 'settings.acquisition.provider_order' | translate }}</span>
             <p class="text-sm text-base-content/60">{{ 'settings.acquisition.provider_order_hint' | translate }}</p>
           </div>
-            <div cdkDropList (cdkDropListDropped)="reorder($event.previousIndex, $event.currentIndex)" class="flex flex-col gap-2">
-              @for (r of rows(); track r.id; let i = $index; let last = $last) {
+            <div cdkDropList appKeyboardReorder (cdkDropListDropped)="reorder($event.previousIndex, $event.currentIndex)" (moved)="reorder($event.previousIndex, $event.currentIndex)" class="flex flex-col gap-2">
+              @for (r of rows(); track r.id; let i = $index) {
                 <div
                   cdkDrag
                   [cdkDragDisabled]="tv.isTv()"
                   class="flex items-center gap-2 rounded-lg border border-base-200 bg-base-200/40 px-3 py-2"
                 >
                   <div *cdkDragPlaceholder class="h-[2.625rem] w-full rounded-lg bg-base-300"></div>
-                  @if (!tv.isTv()) {
-                    <button
-                      type="button"
-                      cdkDragHandle
-                      class="cursor-grab text-base-content/60 hover:text-base-content/70"
-                      [attr.aria-label]="'settings.acquisition.drag' | translate"
-                    >
-                      <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
-                    </button>
-                  }
+                  <button
+                    type="button"
+                    cdkDragHandle
+                    class="btn btn-ghost btn-xs btn-square cursor-grab text-base-content/60"
+                    [attr.aria-label]="'settings.acquisition.drag' | translate"
+                  >
+                    <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
+                  </button>
                   <span class="w-5 text-sm text-base-content/60">{{ i + 1 }}</span>
                   <span class="flex flex-1 min-w-0 items-baseline gap-2">
                     <span class="font-medium truncate">{{ r.name }}</span>
                     <span class="font-mono text-sm text-base-content/60">{{ r.id }}</span>
                   </span>
-                  @if (tv.isTv()) {
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-square"
-                      [disabled]="i === 0"
-                      (click)="reorder(i, i - 1)"
-                      [attr.aria-label]="'settings.acquisition.move_up' | translate"
-                    >
-                      <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-square"
-                      [disabled]="last"
-                      (click)="reorder(i, i + 1)"
-                      [attr.aria-label]="'settings.acquisition.move_down' | translate"
-                    >
-                      <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
-                    </button>
-                  }
                 </div>
               } @empty {
                 <p class="text-sm text-base-content/60">

@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, output, viewChildren } from '@angular/core';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LucideDynamicIcon } from '@lucide/angular';
 import type { PlaylistItem } from '../../core/services/api/playlists-api.service';
@@ -8,13 +8,14 @@ import { WatchQueueService } from '../../core/services/watch-queue.service';
 import { ResolveUrlPipe } from '../../core/pipes/resolve-url.pipe';
 import { CachedSrcDirective } from '../directives/cached-src.directive';
 import { DropListSettleDirective } from '../directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../directives/keyboard-reorder.directive';
 import { icons } from '../icons';
 import { playlistEpisodeLabel } from '../utils/media-play.util';
 
 /** The account queue's rows, to play, reorder or remove, without a surface: the top bar and the player each wrap it. */
 @Component({
   selector: 'app-watch-queue-list',
-  imports: [CdkDrag, CdkDragHandle, CdkDropList, DropListSettleDirective, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective],
+  imports: [CdkDrag, CdkDragHandle, CdkDropList, DropListSettleDirective, KeyboardReorderDirective, TranslatePipe, LucideDynamicIcon, ResolveUrlPipe, CachedSrcDirective],
   templateUrl: './watch-queue-list.html',
   host: { class: 'block' },
 })
@@ -37,10 +38,6 @@ export class WatchQueueListComponent {
   private readonly removeButtons = viewChildren<ElementRef<HTMLElement>>('removeButton');
 
   protected readonly subtitle = playlistEpisodeLabel;
-
-  protected drop(e: CdkDragDrop<unknown>): void {
-    this.move(e.previousIndex, e.currentIndex);
-  }
 
   protected move(from: number, to: number): void {
     if (from === to || to < 0 || to >= this.rows().length) return;

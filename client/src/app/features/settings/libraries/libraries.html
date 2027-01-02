@@ -48,18 +48,19 @@
         <span>{{ 'settings.libraries.col_access' | translate }}</span>
         <span></span>
       </div>
-      <div cdkDropList (cdkDropListDropped)="drop($event)">
-        @for (lib of shown(); track lib.id; let i = $index; let last = $last) {
+      <div cdkDropList appKeyboardReorder (cdkDropListDropped)="drop($event)" (moved)="drop($event)">
+        @for (lib of shown(); track lib.id) {
           <div
             cdkDrag
             [cdkDragDisabled]="tv.isTv() || busy() || !!query()"
             class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_9rem_10rem] items-center gap-3 px-4 py-3 border-t border-panel-edge bg-panel last:rounded-b-box text-sm"
           >
-            @if (!tv.isTv() && !query()) {
+            @if (!query()) {
               <button
                 type="button"
                 cdkDragHandle
-                class="cursor-grab text-base-content/60 hover:text-base-content/70"
+                class="btn btn-ghost btn-xs btn-square cursor-grab text-base-content/60"
+                [attr.aria-disabled]="busy()"
                 [attr.aria-label]="'settings.libraries.drag' | translate"
               >
                 <svg [lucideIcon]="icons.GripVertical" class="h-4 w-4"></svg>
@@ -112,26 +113,6 @@
             </span>
 
             <div class="flex items-center justify-end gap-1">
-              @if (tv.isTv()) {
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs btn-square"
-                  [disabled]="busy() || !!query() || i === 0"
-                  (click)="reorder(i, i - 1)"
-                  [attr.aria-label]="'settings.libraries.move_up' | translate"
-                >
-                  <svg [lucideIcon]="icons.ArrowUp" class="h-4 w-4"></svg>
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs btn-square"
-                  [disabled]="busy() || !!query() || last"
-                  (click)="reorder(i, i + 1)"
-                  [attr.aria-label]="'settings.libraries.move_down' | translate"
-                >
-                  <svg [lucideIcon]="icons.ArrowDown" class="h-4 w-4"></svg>
-                </button>
-              }
               @if (lib.folders.length) {
                 <button
                   type="button"

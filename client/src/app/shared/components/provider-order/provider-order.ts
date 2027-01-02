@@ -1,10 +1,11 @@
-import { Component, Injector, afterNextRender, inject, input, output } from '@angular/core';
+import { Component, inject, input, output } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { icons } from '../../icons';
 import { TvService } from '../../../core/services/tv.service';
 import { DropListSettleDirective } from '../../directives/drop-list-settle.directive';
+import { KeyboardReorderDirective } from '../../directives/keyboard-reorder.directive';
 
 export interface ProviderRow {
   namespace: string;
@@ -30,28 +31,19 @@ export function moveInOrder(stored: string[], shown: string[], from: number, to:
   return base.map((n) => (set.has(n) ? names.shift()! : n));
 }
 
-/** Draggable provider list (up/down buttons on TV); an on/off toggle when `disabled` is given. */
+/** Draggable provider list; an on/off toggle when `disabled` is given. */
 @Component({
   selector: 'app-provider-order',
-  imports: [TranslatePipe, CdkDropList, DropListSettleDirective, CdkDrag, CdkDragHandle, CdkDragPlaceholder, LucideDynamicIcon],
+  imports: [TranslatePipe, CdkDropList, DropListSettleDirective, KeyboardReorderDirective, CdkDrag, CdkDragHandle, CdkDragPlaceholder, LucideDynamicIcon],
   templateUrl: './provider-order.html',
 })
 export class ProviderOrderComponent {
   protected readonly icons = icons;
   protected readonly tv = inject(TvService);
-  private readonly injector = inject(Injector);
 
   readonly rows = input.required<ProviderRow[]>();
   readonly disabled = input<ReadonlySet<string> | null>(null);
   readonly emptyText = input('');
   readonly move = output<{ from: number; to: number }>();
   readonly toggle = output<{ namespace: string; on: boolean }>();
-
-  /** The edge buttons stay focusable so the D-pad keeps its place; the re-render moves the row, so focus is put back. */
-  protected step(e: Event, from: number, to: number): void {
-    if (to < 0 || to >= this.rows().length) return;
-    const button = e.currentTarget as HTMLElement;
-    this.move.emit({ from, to });
-    afterNextRender(() => button.focus(), { injector: this.injector });
-  }
 }
