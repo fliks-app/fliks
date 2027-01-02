@@ -87,13 +87,13 @@ internal sealed class PostgresManager(ushort port = 5433)
     /// <summary>Start the server and wait until it accepts connections, however long recovery takes.</summary>
     public async Task StartAsync(CancellationToken ct)
     {
+        // A postmaster that outlived the tray may still be recovering, or on its way out.
+        while (!HasStopped() && ReadPidFile()?.ElementAtOrDefault(7) is not ("ready" or "standby"))
+            await Task.Delay(500, ct);
         if (HasStopped())
             await StartPostmasterAsync(ct);
         else
-        {
             Log.Info("pg: postmaster already running");
-            await WaitForReadyAsync(ct);
-        }
         // A postmaster that outlived the tray may still trust connections in memory
         // while pg_hba.conf already says scram.
         await ReloadAsync();
@@ -104,7 +104,8 @@ internal sealed class PostgresManager(ushort port = 5433)
     {
         // pg_ctl follows the postmaster it starts: it waits through recovery and fails if postgres dies.
         // No output capture, which would hang on the pipe postgres inherits.
-        var result = await ProcessRunner.RunAsync(
+        // Not cancellable: killing pg_ctl would orphan the postmaster it is launching.
+        var launch = ProcessRunner.RunAsync(
             Tool("pg_ctl"),
             new[]
             {
@@ -116,9 +117,16 @@ internal sealed class PostgresManager(ushort port = 5433)
             },
             PgEnv,
             captureOutput: false,
-            job: _job,
-            ct: ct);
+            job: _job);
 
+        while (!launch.IsCompleted)
+        {
+            // pg_ctl ends by itself once the postmaster its pid file names is stopped.
+            if (ct.IsCancellationRequested && !HasStopped()) await StopAsync();
+            await Task.WhenAny(launch, Task.Delay(200));
+        }
+        var result = await launch;
+        ct.ThrowIfCancellationRequested();
         LogResult("pg_ctl start", result);
         if (!result.Succeeded)
             throw new InvalidOperationException($"pg_ctl start failed: {result.Stderr}");
@@ -315,30 +323,44 @@ internal sealed class PostgresManager(ushort port = 5433)
     /// which delays every answer for seconds.</summary>
     public bool HasStopped()
     {
+        if (ReadPidFile() is not { } lines) return false;
+        if (PostmasterPid(lines) is not { } pid || !long.TryParse(lines.ElementAtOrDefault(2), out var startedAt)) return true;
         try
         {
-            if (ReadPostmasterPid() is not { } pid) return true;
             using var process = Process.GetProcessById(pid);
-            // Windows reuses pids quickly: another process on this one is not a postmaster.
-            return !process.ProcessName.Equals("postgres", StringComparison.OrdinalIgnoreCase);
+            // Windows reuses pids quickly: a process started after the file's postmaster did is not it.
+            var processStartedAt = new DateTimeOffset(process.StartTime.ToUniversalTime()).ToUnixTimeSeconds();
+            return !process.ProcessName.Equals("postgres", StringComparison.OrdinalIgnoreCase)
+                || processStartedAt > startedAt + 2;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        // Win32Exception: another account's process, so not ours.
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return true; }
     }
 
-    private int? ReadPostmasterPid() => int.TryParse(PidFileLine(0), out var pid) ? pid : null;
+    private static int? PostmasterPid(string[] lines) => int.TryParse(lines.FirstOrDefault(), out var pid) ? pid : null;
 
-    private string? PidFileLine(int index)
+    /// <summary>The lines of <c>postmaster.pid</c>, trimmed: empty when there is none, null when it cannot be
+    /// read right now, as during a Postgres write.</summary>
+    private string[]? ReadPidFile()
     {
-        var pidFile = Path.Combine(_dataDir, "postmaster.pid");
-        return File.Exists(pidFile) ? File.ReadLines(pidFile).ElementAtOrDefault(index)?.Trim() : null;
+        try
+        {
+            using var stream = new FileStream(Path.Combine(_dataDir, "postmaster.pid"), FileMode.Open,
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Split('\n').Select(line => line.Trim()).ToArray();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Fast shutdown sent straight to the postmaster's signal pipe, as pg_ctl does:
     /// Windows refuses to start pg_ctl.exe once the session is logging off.</summary>
     public async Task StopAsync()
     {
-        if (ReadPostmasterPid() is not { } pid) return;
+        string[]? lines;
+        while ((lines = ReadPidFile()) is null) await Task.Delay(100);
+        if (PostmasterPid(lines) is not { } pid) return;
 
         try
         {
@@ -365,16 +387,6 @@ internal sealed class PostgresManager(ushort port = 5433)
 
     // PostgreSQL's Windows signal emulation uses the CRT numbers; SIGINT = fast shutdown.
     private const byte SigInt = 2;
-
-    // A postmaster adopted from an earlier run may still be recovering: line 8 of its pid file says so.
-    private async Task WaitForReadyAsync(CancellationToken ct)
-    {
-        while (PidFileLine(7) is not ("ready" or "standby"))
-        {
-            if (HasStopped()) throw new InvalidOperationException("PostgreSQL stopped during startup, see its log");
-            await Task.Delay(500, ct);
-        }
-    }
 
     private void TweakConfig()
     {

@@ -46,7 +46,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _restart = _menu.Add("Restart Server", () => _ = _app.RestartAsync());
         _menu.Add("View Logs…", _app.OpenLogsFolder);
         _menu.AddSeparator();
-        _quit = _menu.Add("Quit Fliks", Quit);
+        _quit = _menu.Add("Quit Fliks", () => _ = Quit());
 
         _icon = new NotifyIcon
         {
@@ -59,7 +59,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _app.StateChanged += OnStateChanged;
         // Logoff / OS shutdown: stop postgres cleanly instead of letting it be killed.
-        _sessionEnd = new SessionEndWindow(ServerState.Stopping.DisplayText, () => _app.QuitAsync().Wait());
+        _sessionEnd = new SessionEndWindow(ServerState.Stopping.DisplayText, () => Quit().Wait());
         Render(_app.State);
 
         _updateTimer.Tick += async (_, _) =>
@@ -134,12 +134,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public const string QuittingEvent = "Fliks.Tray.Quitting";
 
     // The icon stays, saying "Stopping", until the server and Postgres are down.
-    private void Quit()
+    // Menu and session end alike: the app exits once stopped, even if the logoff is then cancelled.
+    private Task Quit()
     {
+        var stopped = _app.QuitAsync();
+        if (_quitting is not null) return stopped;
         _quit.Enabled = false;
         _update.Enabled = false;
-        _quitting ??= new EventWaitHandle(false, EventResetMode.ManualReset, QuittingEvent);
-        _app.QuitAsync().ContinueWith(_ => _ui.Post(_ => Exit(), null));
+        _quitting = new EventWaitHandle(false, EventResetMode.ManualReset, QuittingEvent);
+        stopped.ContinueWith(_ => _ui.Post(_ => Exit(), null));
+        return stopped;
     }
 
     private void Exit()

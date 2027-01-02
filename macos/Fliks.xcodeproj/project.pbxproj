@@ -12,6 +12,7 @@
 		20E73B390732CBE1AFBB97B2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7F7DEBE793CEBCD07C904545 /* Assets.xcassets */; };
 		3685F8FE18738266C476C9C6 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7422312B1F5D7671E9744038 /* MenuBarView.swift */; };
 		3BA40AEEC5D78AF15B1FEF18 /* PostgresManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EFDD9703C108943A23BE27 /* PostgresManager.swift */; };
+		A1C4E7F20B9D4C6E8F1A2B3C /* PidFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C4E7F20B9D4C6E8F1A2B3D /* PidFile.swift */; };
 		98A9A12AB18BD5FC9B012A00 /* ServerState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D571CEB9FF05926A3DD18E2 /* ServerState.swift */; };
 		A60EC33352704F96FE6929C7 /* ProcessRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567B1538157A619F556157A7 /* ProcessRunner.swift */; };
 		B81065FF67224F21CE062F02 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B64ACCDF1778C8B2C04AEE /* AppState.swift */; };
@@ -31,6 +32,7 @@
 		9636D1AEAE72470DD3F15BCD /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		A40C10B954E0EB9D66C53747 /* ConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigStore.swift; sourceTree = "<group>"; };
 		B6EFDD9703C108943A23BE27 /* PostgresManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostgresManager.swift; sourceTree = "<group>"; };
+		A1C4E7F20B9D4C6E8F1A2B3D /* PidFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PidFile.swift; sourceTree = "<group>"; };
 		E3B64ACCDF1778C8B2C04AEE /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		EE372A3138A37BDCE39B1584 /* Fliks.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fliks.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -58,6 +60,7 @@
 			children = (
 				A40C10B954E0EB9D66C53747 /* ConfigStore.swift */,
 				B6EFDD9703C108943A23BE27 /* PostgresManager.swift */,
+				A1C4E7F20B9D4C6E8F1A2B3D /* PidFile.swift */,
 				56CD20EE1EC96C1A4B892D90 /* ServerManager.swift */,
 			);
 			path = Services;
@@ -196,6 +199,7 @@
 				04AEE0B9D61C9D615F2FC4B2 /* ServerManager.swift in Sources */,
 				E7CDA4573E9535F526647CC2 /* Paths.swift in Sources */,
 				3BA40AEEC5D78AF15B1FEF18 /* PostgresManager.swift in Sources */,
+				A1C4E7F20B9D4C6E8F1A2B3C /* PidFile.swift in Sources */,
 				A60EC33352704F96FE6929C7 /* ProcessRunner.swift in Sources */,
 				98A9A12AB18BD5FC9B012A00 /* ServerState.swift in Sources */,
 			);

@@ -95,7 +95,12 @@ internal sealed class ServerManager
         PumpToLog(proc.StandardError.BaseStream);
         _process = proc;
 
-        await WaitForHttpReadyAsync(config.Port, proc, ct);
+        try { await WaitForHttpReadyAsync(config.Port, proc, ct); }
+        catch (InvalidOperationException) when (!proc.HasExited)
+        {
+            await StopAsync();
+            throw;
+        }
     }
 
     public async Task StopAsync()
@@ -180,14 +185,20 @@ internal sealed class ServerManager
         var url = $"http://127.0.0.1:{port}/api/system/health";
         while (!engine.HasExited)
         {
-            try
-            {
-                var response = await http.GetAsync(url, ct);
-                if ((int)response.StatusCode is not (502 or 503 or 504)) return;
-            }
+            HttpResponseMessage? response = null;
+            try { response = await http.GetAsync(url, ct); }
             catch when (!ct.IsCancellationRequested)
             {
                 // Connection refused — not up yet.
+            }
+            if (response is not null)
+            {
+                var status = (int)response.StatusCode;
+                if (status is not (502 or 503 or 504)) return;
+                // The front door counts the server's exits on its 502: a count, so a slow disk never trips it.
+                if (status == 502 && response.Headers.TryGetValues("X-Fliks-Host-Exits", out var values)
+                    && int.TryParse(values.First(), out var exits) && exits >= 3)
+                    break;
             }
             await Task.Delay(1000, ct);
         }

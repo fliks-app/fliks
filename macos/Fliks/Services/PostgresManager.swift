@@ -21,6 +21,7 @@ actor PostgresManager {
     /// Password of the `fliks` superuser, kept in the tray-private `Paths.dbAdminPasswordFile`.
     private var password = ""
     private var passwordUnsaved = false
+    private var launching = false
     /// Password of the `fliks_app` role the server connects with (`Paths.dbPasswordFile`), set by `provisionAppRole`.
     private(set) var dbPassword = ""
 
@@ -106,12 +107,14 @@ actor PostgresManager {
 
     /// Start the PostgreSQL server and wait until it accepts connections, however long recovery takes.
     func start() async throws {
-        if await hasStopped() {
+        // A force-quit app leaves its postmaster running: it may still be recovering, or on its way out.
+        while !hasStopped() && !["ready", "standby"].contains(pidFile()?.status) {
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        if hasStopped() {
             try await startPostmaster()
         } else {
-            // A force-quit app leaves its postmaster running.
             logger.info("PostgreSQL is already running")
-            try await waitForReady()
         }
         // A postmaster that outlived the app may still trust connections in memory
         // while pg_hba.conf already says scram.
@@ -176,18 +179,20 @@ actor PostgresManager {
 
     /// Whether the postmaster is gone. A connection probe can't tell that from a busy disk, which delays
     /// every answer for seconds; a pid another process took since is not a postmaster.
-    func hasStopped() async -> Bool {
-        guard let pid = pidFileLines().first.flatMap({ Int32($0) }) else { return true }
-        let ps = try? await ProcessRunner.run(
-            executable: URL(fileURLWithPath: "/bin/ps"),
-            arguments: ["-p", String(pid), "-o", "ucomm="]
-        )
-        return ps.map { $0.stdout != "postgres" } ?? false
+    func hasStopped() -> Bool {
+        guard let file = pidFile(), let pid = file.pid else { return true }
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return false }
+        guard size > 0 else { return true }
+        let name = withUnsafeBytes(of: info.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return name != "postgres" || !file.names(processStartedAt: info.kp_proc.p_un.__p_starttime.tv_sec)
     }
 
-    private func pidFileLines() -> [Substring] {
+    private func pidFile() -> PidFile? {
         let file = dataDir.appendingPathComponent("postmaster.pid")
-        return (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n") ?? []
+        return (try? String(contentsOf: file, encoding: .utf8)).map(PidFile.init)
     }
 
     // MARK: - Private
@@ -195,7 +200,10 @@ actor PostgresManager {
     private func startPostmaster() async throws {
         logger.info("Starting PostgreSQL on port \(self.port)...")
 
-        let result = try await ProcessRunner.run(
+        launching = true
+        defer { launching = false }
+        // Its own task: a cancelled start must not kill pg_ctl and orphan the postmaster it is launching.
+        let launch = Task { try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("pg_ctl"),
             arguments: [
                 // pg_ctl follows the postmaster it starts: it waits through recovery and fails if postgres dies.
@@ -207,10 +215,24 @@ actor PostgresManager {
                 "start",
             ],
             environment: pgEnv
-        )
+        ) }
+        let result = try await withTaskCancellationHandler {
+            try await launch.value
+        } onCancel: {
+            Task { await self.stopLaunch() }
+        }
 
         guard result.succeeded else {
             throw PostgresError.startFailed(result.stderr)
+        }
+        try Task.checkCancellation()
+    }
+
+    /// Stops the postmaster being launched as soon as its pid file names it; `pg_ctl` then ends by itself.
+    private func stopLaunch() async {
+        while launching {
+            if !hasStopped() { try? await stop() }
+            try? await Task.sleep(for: .milliseconds(200))
         }
     }
 
@@ -365,7 +387,7 @@ actor PostgresManager {
     /// password in single-user mode (statement on stdin, never logged), the caller starts again.
     private func resetPasswordSingleUser() async throws {
         logger.warning("The database password file is missing: resetting the role password")
-        if !(await hasStopped()) { try await stop() }
+        if !hasStopped() { try await stop() }
         let result = try await ProcessRunner.run(
             executable: binDir.appendingPathComponent("postgres"),
             arguments: ["--single", "-D", dataDir.path, "postgres"],
@@ -374,14 +396,6 @@ actor PostgresManager {
         )
         guard result.succeeded else {
             throw PostgresError.authFailed("postgres --single exited \(result.exitCode)")
-        }
-    }
-
-    /// A postmaster adopted from an earlier run may still be recovering: line 8 of its pid file says so.
-    private func waitForReady() async throws {
-        while !["ready", "standby"].contains(pidFileLines().dropFirst(7).first?.trimmingCharacters(in: .whitespaces)) {
-            if await hasStopped() { throw PostgresError.exited }
-            try await Task.sleep(for: .milliseconds(500))
         }
     }
 
@@ -408,7 +422,6 @@ enum PostgresError: LocalizedError {
     case createDBFailed(String)
     case authFailed(String)
     case roleFailed(String)
-    case exited
 
     var errorDescription: String? {
         switch self {
@@ -417,7 +430,6 @@ enum PostgresError: LocalizedError {
         case .createDBFailed(let msg): return "Database creation failed: \(msg)"
         case .authFailed(let msg):    return "PostgreSQL password reset failed: \(msg)"
         case .roleFailed(let msg):    return "Database role setup failed: \(msg)"
-        case .exited:                 return "PostgreSQL stopped during startup, see its log"
         }
     }
 }

@@ -163,13 +163,16 @@ actor ServerManager {
         let url = URL(string: "http://localhost:\(port)/api/system/health")!
 
         while engine.isRunning {
-            do {
-                let (_, response) = try await URLSession.shared.data(from: url)
-                if let http = response as? HTTPURLResponse, ![502, 503, 504].contains(http.statusCode) {
-                    return
+            // A refused connection is no answer yet.
+            let response = try? await URLSession.shared.data(from: url).1 as? HTTPURLResponse
+            if let response {
+                if ![502, 503, 504].contains(response.statusCode) { return }
+                // The front door counts the server's exits on its 502: a count, so a slow disk never trips it.
+                let exits = response.value(forHTTPHeaderField: "X-Fliks-Host-Exits").flatMap { Int($0) }
+                if response.statusCode == 502, (exits ?? 0) >= 3 {
+                    await stop()
+                    break
                 }
-            } catch {
-                // Connection refused — server not ready yet.
             }
             try await Task.sleep(for: .seconds(1))
         }

@@ -18,7 +18,7 @@ internal static class ProcessRunner
     /// redirected pipe handles, so with capture on, WaitForExit blocks on the
     /// stream EOF until the timeout and the process-tree kill takes postgres
     /// down with it. Without redirection, pg_ctl detaches postgres and returns
-    /// immediately. A cancelled call then kills the tool alone, not what it started.</param>
+    /// immediately.</param>
     /// <param name="stdin">Written to the child's standard input, then closed (keeps secrets out of argv).</param>
     public static async Task<ProcessResult> RunAsync(
         string executable,
@@ -78,7 +78,7 @@ internal static class ProcessRunner
         }
         catch (OperationCanceledException)
         {
-            try { process.Kill(entireProcessTree: captureOutput); } catch { /* already gone */ }
+            try { process.Kill(entireProcessTree: true); } catch { /* already gone */ }
             throw;
         }
 

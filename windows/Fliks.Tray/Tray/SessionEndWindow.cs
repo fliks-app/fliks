@@ -28,8 +28,14 @@ internal sealed class SessionEndWindow : NativeWindow
                 return;
             case WmEndSession:
                 // False when another app cancelled the shutdown.
-                if (m.WParam != 0) _stop();
-                ShutdownBlockReasonDestroy(Handle);
+                try
+                {
+                    if (m.WParam != 0) _stop();
+                }
+                finally
+                {
+                    ShutdownBlockReasonDestroy(Handle);
+                }
                 m.Result = 0;
                 return;
         }
