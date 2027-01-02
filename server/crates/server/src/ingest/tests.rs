@@ -5427,6 +5427,7 @@ pub(super) mod scene_import {
         let guard = c.st.ingest.media.lock(m).await;
         let req = Request {
             media_id: m,
+            folder_id: None,
             files: files.into(),
             transfer: Method::Copy,
             fallback_quality: None,
@@ -5465,6 +5466,7 @@ pub(super) mod scene_import {
         let guard = c.st.ingest.media.lock(m).await;
         let req = Request {
             media_id: m,
+            folder_id: None,
             files: vec![File {
                 path,
                 episode_id: None,

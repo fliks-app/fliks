@@ -349,21 +349,19 @@ fn stopped() -> bool {
 /// From this size a copy waits for its turn on both disks.
 const BIG_COPY: u64 = 256 << 20;
 
-static BUSY_DISKS: (Mutex<Vec<u64>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+static BUSY_DISKS: (Mutex<Vec<String>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
 
-/// The disks of one big copy: two at once make a hard disk seek more than it copies.
-// ponytail: keyed by filesystem, so two partitions of one disk still copy together.
-struct DiskTurn([u64; 2]);
+/// The hard disks of one big copy: two at once make a head seek more than it copies.
+struct DiskTurn(Vec<String>);
 
 impl DiskTurn {
-    fn take(src: &fs::Metadata, dir: &fs::Metadata) -> io::Result<Option<Self>> {
-        match (disk_of(src), disk_of(dir)) {
-            (Some(a), Some(b)) if src.len() >= BIG_COPY => Self::wait([a, b]).map(Some),
-            _ => Ok(None),
-        }
+    fn take(src: &fs::Metadata, dir: &fs::Metadata) -> io::Result<Self> {
+        let big = src.len() >= BIG_COPY;
+        let disks = [src, dir].into_iter().filter(|_| big);
+        Self::wait(disks.filter_map(hard_disk).collect())
     }
 
-    fn wait(disks: [u64; 2]) -> io::Result<Self> {
+    fn wait(disks: Vec<String>) -> io::Result<Self> {
         let mut busy = BUSY_DISKS.0.lock_clean();
         while busy.iter().any(|d| disks.contains(d)) {
             if stopped() {
@@ -375,7 +373,7 @@ impl DiskTurn {
                 Err(e) => e.into_inner().0,
             };
         }
-        busy.extend(disks);
+        busy.extend(disks.iter().cloned());
         Ok(Self(disks))
     }
 }
@@ -388,12 +386,12 @@ impl Drop for DiskTurn {
 }
 
 #[cfg(unix)]
-fn disk_of(m: &fs::Metadata) -> Option<u64> {
-    Some(std::os::unix::fs::MetadataExt::dev(m))
+fn hard_disk(m: &fs::Metadata) -> Option<String> {
+    fliks_engine_core::disk::rotational_disk(std::os::unix::fs::MetadataExt::dev(m))
 }
 
 #[cfg(not(unix))]
-fn disk_of(_: &fs::Metadata) -> Option<u64> {
+fn hard_disk(_: &fs::Metadata) -> Option<String> {
     None
 }
 
@@ -860,10 +858,12 @@ mod tests {
 
     #[test]
     fn big_copies_of_one_disk_take_turns() {
-        let (a, b, c) = (u64::MAX, u64::MAX - 1, u64::MAX - 2);
-        let first = DiskTurn::wait([a, b]).unwrap();
-        drop(DiskTurn::wait([c, c]).unwrap());
-        let second = std::thread::spawn(move || drop(DiskTurn::wait([b, c]).unwrap()));
+        let on = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let (ab, bc) = (on(&["a", "b"]), on(&["b", "c"]));
+        let first = DiskTurn::wait(ab).unwrap();
+        drop(DiskTurn::wait(on(&["c", "c"])).unwrap());
+        drop(DiskTurn::wait(vec![]).unwrap());
+        let second = std::thread::spawn(move || drop(DiskTurn::wait(bc).unwrap()));
         std::thread::sleep(Duration::from_millis(100));
         assert!(!second.is_finished(), "two copies read one disk");
         drop(first);
