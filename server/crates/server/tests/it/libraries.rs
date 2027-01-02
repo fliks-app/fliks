@@ -906,6 +906,7 @@ async fn folder_relocation_and_ingest_exclude_each_other(pool: PgPool) {
             captured: false,
             force: false,
             uniquify_on_collision: false,
+            folder_id: None,
             replace_existing: false,
             language: None,
         };

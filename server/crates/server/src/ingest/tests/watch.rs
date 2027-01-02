@@ -1356,6 +1356,7 @@ async fn slow_two_part_transfer(
                 captured: false,
                 force: false,
                 uniquify_on_collision: false,
+                folder_id: None,
                 replace_existing: false,
                 language: None,
             },

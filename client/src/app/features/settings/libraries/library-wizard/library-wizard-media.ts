@@ -96,12 +96,12 @@ export class LibraryWizardMediaComponent {
     if (!this.canScan()) return;
     const paths = this.state.paths();
     this.scannedPaths.set([]);
-    await this.scanPanel()?.scanPaths(
+    const current = await this.scanPanel()?.scanPaths(
       paths,
       this.state.mediaTypes() as MediaType[],
       this.state.formProviderOrder(),
     );
-    this.scannedPaths.set(paths);
+    if (current) this.scannedPaths.set(paths);
   }
 
   /** Import every detected media into the library once it exists. */

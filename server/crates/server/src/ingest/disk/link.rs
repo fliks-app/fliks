@@ -134,6 +134,11 @@ async fn relink_moved(
             entries,
             d.transfer.unwrap_or(Method::Move),
             d.transfer.is_none() || d.uniquify,
+            // A rename in place never moves a file to another folder of the library.
+            d.transfer
+                .is_none()
+                .then(|| lib.folder_of(d.folder_id).map(|f| f.id))
+                .flatten(),
             d.release_name.as_deref(),
             d.captured,
         )
@@ -330,6 +335,7 @@ pub(super) async fn confirm_import(
     entries: Vec<(String, Option<i32>, &'static str)>,
     method: Method,
     uniquify: bool,
+    folder_id: Option<i32>,
     release_name: Option<&str>,
     captured: bool,
 ) -> Result<(Vec<i32>, i64, Vec<String>), AppError> {
@@ -403,6 +409,7 @@ pub(super) async fn confirm_import(
             method,
             quality,
             uniquify,
+            folder_id,
             release_name,
             captured,
         )
@@ -411,7 +418,7 @@ pub(super) async fn confirm_import(
     }
     if !book_files.is_empty() {
         let r = ingest_files(
-            st, guard, media_id, book_files, method, "", uniquify, None, false,
+            st, guard, media_id, book_files, method, "", uniquify, folder_id, None, false,
         )
         .await;
         tally(st, "files", r, &mut imported, &mut present, &mut errors);
@@ -428,6 +435,7 @@ async fn ingest_files(
     method: Method,
     quality: &str,
     uniquify: bool,
+    folder_id: Option<i32>,
     release_name: Option<&str>,
     captured: bool,
 ) -> Result<library::Outcome, String> {
@@ -443,6 +451,7 @@ async fn ingest_files(
             release_name: release_name.map(str::to_owned),
             force: false,
             uniquify_on_collision: uniquify,
+            folder_id,
             replace_existing: false,
             language: None,
         },

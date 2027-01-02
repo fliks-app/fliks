@@ -410,6 +410,7 @@ async fn a_file_a_download_overwrote_is_no_longer_the_recordings(pool: PgPool) {
             captured: false,
             force: true,
             uniquify_on_collision: false,
+            folder_id: None,
             replace_existing: true,
             language: None,
         },

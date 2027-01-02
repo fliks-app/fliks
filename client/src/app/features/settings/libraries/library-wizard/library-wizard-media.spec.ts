@@ -11,6 +11,7 @@ import { ToastService } from '../../../../core/services/toast.service';
 
 async function setup() {
   const asked: string[] = [];
+  const gates: Promise<void>[] = [];
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -24,6 +25,7 @@ async function setup() {
         useValue: {
           previewOrphans: async ({ path }: { path: string }) => {
             asked.push(path);
+            await gates.shift();
             return { libraryPath: path, groups: [], scannedFiles: 0, orphanCount: 0 };
           },
         },
@@ -35,7 +37,7 @@ async function setup() {
   });
   const fixture = TestBed.createComponent(LibraryWizardMediaComponent);
   await fixture.whenStable();
-  return { step: fixture.componentInstance, state: TestBed.inject(LibraryDetailState), asked };
+  return { step: fixture.componentInstance, state: TestBed.inject(LibraryDetailState), asked, gates };
 }
 
 describe('LibraryWizardMediaComponent', () => {
@@ -53,6 +55,21 @@ describe('LibraryWizardMediaComponent', () => {
     expect(step.scanned()).toBe(true);
     step.set(3, '/third');
     expect(step.scanned()).toBe(false);
+  });
+
+  it('counts only the latest scan as done', async () => {
+    const { step, state, gates } = await setup();
+    state.formPaths.set(['/medias/movies']);
+    let release = () => {};
+    gates.push(Promise.resolve(), new Promise((r) => (release = r)));
+    const first = step.scan();
+    while (step.scanPanel()!.scanning()) await Promise.resolve();
+    const second = step.scan();
+    await first;
+    expect(step.scanned()).toBe(false);
+    release();
+    await second;
+    expect(step.scanned()).toBe(true);
   });
 
   it.each([

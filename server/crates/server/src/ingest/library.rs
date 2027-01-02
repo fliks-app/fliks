@@ -45,6 +45,8 @@ pub struct Request {
     pub captured: bool,
     pub force: bool,
     pub uniquify_on_collision: bool,
+    /// The library folder the files go to instead of the media's own.
+    pub folder_id: Option<i32>,
     pub replace_existing: bool,
     /// A book file's language: the new files join the edition of that language (`book-ingest.md` rule 7).
     pub language: Option<String>,
@@ -113,9 +115,11 @@ pub async fn ingest(
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("Media #{} not found", req.media_id))?;
-    let folder = media
-        .folder
-        .clone()
+    let own = match req.folder_id {
+        Some(id) => folder_by_id(st, id).await.map_err(|e| e.to_string())?,
+        None => media.folder.clone(),
+    };
+    let folder = own
         .filter(|f| !f.path.is_empty())
         .ok_or_else(|| format!("Media #{} is not anchored to a library folder", media.id))?;
     if !media.has_folder() {
@@ -154,7 +158,7 @@ pub async fn ingest(
             break;
         }
         // A book's files go to the folder of their family (`book-ingest.md` rule 8).
-        let target = if book {
+        let target = if book && req.folder_id.is_none() {
             let family = if media.media_type == MediaKind::Comic {
                 Some(Family::Image)
             } else {
@@ -298,6 +302,19 @@ pub async fn ingest(
     });
     super::post_import::follow_up(st, carried).await;
     Ok(out)
+}
+
+async fn folder_by_id(st: &AppState, id: i32) -> sqlx::Result<Option<crate::libraries::Folder>> {
+    let row = sqlx::query!(
+        r#"SELECT id, path FROM library_folders WHERE id = ANY($1) ORDER BY id"#,
+        &[id]
+    )
+    .fetch_optional(&st.db)
+    .await?;
+    Ok(row.map(|f| crate::libraries::Folder {
+        id: f.id,
+        path: f.path,
+    }))
 }
 
 /// Rule 19 (largest file by its real size; on a tie the later one) unless a series season pack.

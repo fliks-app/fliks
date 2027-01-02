@@ -228,6 +228,18 @@ describe('OrphanScanPanelComponent with several folders', () => {
     ]);
   });
 
+  it('asks for no other folder once the page is left', async () => {
+    const { panel, fixture, asked } = several({
+      '/medias': async () => {
+        fixture.destroy();
+        return series('/medias');
+      },
+      '/more': async () => series('/more'),
+    });
+    expect(await panel.scanPaths(['/medias', '/more'], ['series'], undefined)).toBe(false);
+    expect(asked).toEqual(['/medias']);
+  });
+
   it('keeps the groups of the folders it could read and reports the other', async () => {
     const { panel, fixture } = several({
       '/medias': () => Promise.reject(new Error('gone')),

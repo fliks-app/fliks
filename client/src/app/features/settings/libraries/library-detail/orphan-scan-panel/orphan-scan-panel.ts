@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   output,
@@ -128,6 +129,7 @@ export class OrphanScanPanelComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly sse = inject(SseService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Collect picks without linking — the library does not exist yet. */
   readonly deferLink = input(false);
@@ -224,9 +226,9 @@ export class OrphanScanPanelComponent {
     mediaTypes: MediaType[],
     providerOrder: ProviderOrder | undefined,
     libraryId = 0,
-  ) {
+  ): Promise<boolean> {
     this.libraryId = libraryId;
-    await this.load(
+    return this.load(
       paths.map((path) => ({
         root: path,
         run: () =>
@@ -240,7 +242,8 @@ export class OrphanScanPanelComponent {
     return this.groups().reduce((n, vm) => (vm.scanRoot === root ? n + vm.group.files.length : n), 0);
   }
 
-  private async load(scans: { root?: string; run: () => Promise<OrphanScanResult> }[]) {
+  /** False when a newer scan replaced this one. */
+  private async load(scans: { root?: string; run: () => Promise<OrphanScanResult> }[]): Promise<boolean> {
     const generation = ++this.scanGeneration;
     this.latestSearch.clear();
     this.started.set(true);
@@ -257,23 +260,25 @@ export class OrphanScanPanelComponent {
     this.scanning.set(true);
     // One at a time: the folders may share a disk.
     for (const { root, run } of scans) {
+      if (this.destroyRef.destroyed) return false;
       this.scanningRoot.set(scans.length > 1 ? (root ?? '') : '');
       try {
         const res = await run();
-        if (generation !== this.scanGeneration) return;
+        if (generation !== this.scanGeneration) return false;
         this.scannedFiles.update((n) => n + res.scannedFiles);
         this.orphanCount.update((n) => n + res.orphanCount);
         if (res.incomplete) this.incompleteRoots.update((list) => [...list, root ?? '']);
         this.skipped.update((list) => [...list, ...(res.skipped ?? [])]);
         this.groups.update((list) => [...list, ...res.groups.map((group) => this.groupVm(group, root))]);
       } catch (err: unknown) {
-        if (generation !== this.scanGeneration) return;
+        if (generation !== this.scanGeneration) return false;
         const message = this.failure('scan', err);
         this.scanErrors.update((list) => [...list, { root: root ?? '', message }]);
       }
     }
     this.scanning.set(false);
     await this.searchPage();
+    return generation === this.scanGeneration;
   }
 
   private groupVm(group: OrphanGroup, scanRoot?: string): GroupVM {

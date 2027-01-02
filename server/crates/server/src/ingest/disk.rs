@@ -94,8 +94,13 @@ struct Lib {
 impl Lib {
     /// The path of library folder `id`, or the first folder's when it is absent or unknown.
     fn root_of(&self, id: Option<i32>) -> &str {
+        self.folder_of(id).map_or(&self.path, |f| &f.path)
+    }
+
+    /// Library folder `id`, or the first one when it is absent or unknown.
+    fn folder_of(&self, id: Option<i32>) -> Option<&crate::libraries::Folder> {
         id.and_then(|i| self.folders.iter().find(|f| f.id == i))
-            .map_or(&self.path, |f| &f.path)
+            .or_else(|| self.folders.first())
     }
 }
 
