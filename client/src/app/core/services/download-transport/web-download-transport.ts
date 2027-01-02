@@ -5,6 +5,7 @@ import { AuthService } from '../auth.service';
 import { BrowserDeviceProfileService } from '../browser-device-profile.service';
 import { DownloadCacheService, type DownloadTask } from '../download-cache.service';
 import { DOWNLOAD_CAPACITY_TRIES, DOWNLOAD_CAPACITY_WAIT_MS, DOWNLOAD_RESTART_TRIES, retryAfterMs } from '../../utils/retry-after';
+import { SHAKA_SERVER_TIMEOUTS } from '../playback-engine/server-wait';
 import { openDownloadSession, scopedKey, sharesFile, type Held, type LocalCopy, type SidecarStore, type TransportEvent, type VideoTransport } from './download-transport';
 import { failureOfError, failureOfStatus, heldFailure } from './failure';
 import { URL_RENEW_MS, renewUrl } from './held-url';
@@ -163,8 +164,8 @@ export class WebDownloadTransport implements VideoTransport {
     await player.attach(video);
 
     // A promise-returning filter delays the request: pausing holds the next segment instead of aborting the store.
-    // A 429 (server at download capacity) is a retryable failure for Shaka: the default timeout stays, the delay is a flat wait.
-    const retryParameters = { maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: DOWNLOAD_CAPACITY_WAIT_MS, backoffFactor: 1, fuzzFactor: 0 };
+    // A 429 (server at download capacity) is a retryable failure for Shaka, and the delay is a flat wait.
+    const retryParameters = { ...SHAKA_SERVER_TIMEOUTS, maxAttempts: DOWNLOAD_CAPACITY_TRIES, baseDelay: DOWNLOAD_CAPACITY_WAIT_MS, backoffFactor: 1, fuzzFactor: 0 };
     player.configure({ manifest: { retryParameters }, streaming: { retryParameters } });
     // A relocating pinned session answers 503 + Retry-After (waited out) or 409 download_restart (restart the store on the same URL).
     const extraWaitMs = new Map<string, number>();
