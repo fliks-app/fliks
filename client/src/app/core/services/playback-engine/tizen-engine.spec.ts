@@ -405,6 +405,15 @@ describe('TizenEngine seeks and pauses across loads', () => {
     expect(av.play).not.toHaveBeenCalled();
   });
 
+  it('waits for data while its own seek is in flight', async () => {
+    const { engine } = await loaded();
+    expect(engine.waitingForData).toBe(false);
+    void engine.seek(50);
+    expect(engine.waitingForData).toBe(true);
+    await engine.unload();
+    expect(engine.waitingForData).toBe(false);
+  });
+
   it('drops the seek in flight and the queued one when another item loads', async () => {
     const { av, engine } = await loaded();
     const seeks = Promise.all([engine.seek(50), engine.seek(60)]);

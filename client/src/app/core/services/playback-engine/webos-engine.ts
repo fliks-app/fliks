@@ -414,6 +414,8 @@ export class WebOsEngine extends AbstractPlaybackEngine implements PlaybackEngin
   get duration(): number { return this._duration || this.video?.duration || 0; }
   get paused(): boolean { return this.video?.paused ?? true; }
   override get waitingForData(): boolean {
+    // Its own load or seek is data asked for and not yet played.
+    if (this.loadingPhase || this.reloadInFlight || this.seekIntent != null) return true;
     return super.waitingForData && !(this.video && stuckBeforeData(this.video));
   }
 

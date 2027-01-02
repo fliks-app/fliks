@@ -286,4 +286,15 @@ describe('WebOsEngine waiting for data', () => {
     Object.defineProperty(engine, 'video', { value: { currentTime: 10, buffered } });
     expect(engine.waitingForData).toBe(waiting);
   });
+
+  it('waits for data while its own out-of-buffer seek is in flight', async () => {
+    const engine = new WebOsEngine();
+    const video = { currentTime: 10, buffered: { length: 0 } };
+    Object.defineProperty(engine, 'video', { value: video });
+    expect(engine.waitingForData).toBe(false);
+    void engine.seek(500);
+    expect(engine.waitingForData).toBe(true);
+    await engine.unload();
+    expect(engine.waitingForData).toBe(false);
+  });
 });

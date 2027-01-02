@@ -648,7 +648,7 @@ export class TizenEngine extends AbstractPlaybackEngine implements PlaybackEngin
   /** AVPlay measures no read-ahead but says when it buffers. */
   private buffering = false;
   override get waitingForData(): boolean {
-    return this.buffering;
+    return this.buffering || this._preparing || this._seekInFlight;
   }
   readonly seeksToKeyframe = true;
 
