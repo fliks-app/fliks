@@ -116,5 +116,8 @@
   "music.tab_albums": "Albums",
   "karaoke.unavailable": "Karaoke is not available on this server.",
   "music_player.replay_gain_mode_track_hint": "Every track at the same loudness",
-  "music_player.replay_gain_mode_album_hint": "Keeps the loudness differences within an album"
+  "music_player.replay_gain_mode_album_hint": "Keeps the loudness differences within an album",
+  "liveTv.program_info": "Programme information",
+  "liveTv.recordings.enable": "Resume series",
+  "liveTv.recordings.disable": "Pause series"
 }

@@ -38,6 +38,12 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
     private var mediaId = 0
     private var episodeId: Int?
     private(set) var sessionId: String?
+    /// Set while the session is a live TV channel: it is minted, beaten and released on the live TV routes.
+    private(set) var liveChannelId: Int?
+    var isLive: Bool { liveChannelId != nil }
+    /// A re-open of a live channel was refused: terminal.
+    var onLiveRefused: ((String) -> Void)?
+    private var liveOpening: Task<URL, Error>?
     private var destroyed = false
     /// Bumped by `start` and `stop`: a request that answers under an older one belongs to a playback that is gone.
     private var generation = 0
@@ -126,14 +132,8 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
         self.mediaFileId = mediaFileId
         self.mediaId = mediaId
         self.episodeId = episodeId
-        generation += 1
-        destroyed = false
-        failed = false
-        recoverAttempts = 0
-        recoveringGuard = false
-        recovering = false
-        playbackId = UUID().uuidString
-        stallCount = 0; stallMs = 0; recoveryReloads = 0; pendingEvents = []
+        liveChannelId = nil
+        reset()
         let settings = AppSettingsStore.shared
         qualityId = settings.playerQualityId
         let audio = streamInfo?.audio ?? []
@@ -165,6 +165,57 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
         return started
     }
 
+    /// Opens a channel, or changes channel: a source capped at one connection needs the old one released first.
+    func startLive(channelId: Int) async throws -> URL {
+        let previous = isLive ? sessionId : nil
+        sessionId = nil
+        mediaFileId = 0; mediaId = 0; episodeId = nil; info = nil
+        liveChannelId = channelId
+        reset()
+        let gen = generation
+        // One open at a time, so a quick channel flip never holds two tuners.
+        let earlier = liveOpening
+        let opening = Task {
+            _ = await earlier?.result
+            if let previous { await LiveTvAPI.release(previous) }
+            guard gen == generation else { throw CancellationError() }
+            return try await requestLiveSession(generation: gen)
+        }
+        liveOpening = opening
+        let url = try await opening.value
+        lastProgressAt = Date()
+        return url
+    }
+
+    private func reset() {
+        generation += 1
+        destroyed = false
+        failed = false
+        recoverAttempts = 0
+        recoveringGuard = false
+        recovering = false
+        playbackId = UUID().uuidString
+        stallCount = 0; stallMs = 0; recoveryReloads = 0; pendingEvents = []
+    }
+
+    private func requestLiveSession(generation gen: Int) async throws -> URL {
+        guard let liveChannelId else { throw CancellationError() }
+        let session = try await LiveTvAPI.play(liveChannelId)
+        guard gen == generation else {
+            await LiveTvAPI.release(session.sessionId)
+            throw CancellationError()
+        }
+        sessionId = session.sessionId
+        guard let url = URL(string: ServerStore.shared.resolveUrl(session.url)) else { throw APIError.badURL }
+        return url
+    }
+
+    private func release(_ sid: String, events: [QoeEvent]) async {
+        if isLive { return await LiveTvAPI.release(sid) }
+        await postEvents(events, sid: sid)
+        try? await api.delete("/api/stream/sessions/\(sid)")
+    }
+
     /// Release the live session server-side. Idempotent — safe even when no
     /// session was ever minted (matches the backend's 204-on-unknown-sid).
     /// `pending` is a final heartbeat the release must follow, so the DELETE cannot overtake it.
@@ -176,8 +227,7 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
         let events = takeEvents()
         Task {
             await pending?.value
-            await postEvents(events, sid: sid)
-            try? await api.delete("/api/stream/sessions/\(sid)")
+            await release(sid, events: events)
         }
     }
 
@@ -323,6 +373,7 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
                                subtitleId: String? = nil) -> Task<Void, Never>? {
         guard let sid = sessionId else { return nil }
         lastHeartbeatAt = Date()
+        if isLive { return sendLiveHeartbeat(sid: sid, paused: paused) }
         /// Encodes nil as JSON null: synthesized Encodable omits it, which the backend reads as "unchanged".
         struct Nullable: Encodable {
             let value: String?
@@ -382,6 +433,20 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
             if res.superseded == true { await RemoteControlService.shared.sessionSuperseded(sessionId: sid) }
             // A late answer about a session already left says nothing about the one playing now.
             else if res.sessionLost == true, sid == sessionId { await recover(position: position, reason: "session_lost") }
+        }
+    }
+
+    /// A live heartbeat carries the QoE sample only; a 404 is a session the server forgot.
+    private func sendLiveHeartbeat(sid: String, paused: Bool) -> Task<Void, Never> {
+        struct Body: Encodable { let state: String; let qoe: Qoe }
+        struct Response: Decodable {}
+        let body = Body(state: paused ? "paused" : "playing", qoe: qoeSample())
+        return Task {
+            do {
+                let _: Response = try await api.put("/api/livetv/sessions/\(sid)/state", body: body)
+            } catch APIError.badStatus(404, _) {
+                if sid == sessionId { await recover(position: 0, reason: "session_lost") }
+            } catch {}
         }
     }
 
@@ -502,6 +567,7 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
     }
 
     private func postEvents(_ events: [QoeEvent], sid: String) async {
+        guard !isLive else { return }
         // sentAt lets the server correct this device's clock offset.
         struct Body: Encodable { let playbackId: String; let events: [QoeEvent]; let sentAt: Int }
         guard !events.isEmpty else { return }
@@ -597,13 +663,11 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
         recoveringGuard = true
         recovering = true
         recoverAttempts += 1
-        if let sid = sessionId {
-            await postEvents(takeEvents(), sid: sid)
-            try? await api.delete("/api/stream/sessions/\(sid)")
-        }
+        if let sid = sessionId { await release(sid, events: takeEvents()) }
         guard gen == generation else { return }
         do {
-            let url = try await requestPlaybackInfo(startAt: position, generation: gen).url
+            let url = isLive ? try await requestLiveSession(generation: gen)
+                : try await requestPlaybackInfo(startAt: position, generation: gen).url
             lastProgressPos = position
             lastProgressAt = Date()
             recovering = false
@@ -626,6 +690,10 @@ func stallTimeout(bufferAhead: Double?) -> TimeInterval { (bufferAhead ?? 0) > 5
                 recovering = false
                 failed = true
                 onLimitRefused?(code)
+            } else if case APIError.liveTv = error {
+                recovering = false
+                failed = true
+                onLiveRefused?(LiveTvRefusal.playMessage(error))
             } else if recoverAttempts >= maxRecoverAttempts {
                 giveUp(position: position)
             } else {

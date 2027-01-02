@@ -21,6 +21,8 @@ enum Route: Hashable {
     case playlistDetail(id: Int)
     case partyLobby
     case partyDetail(id: Int)
+    case liveTv
+    case livePlayer(channelId: Int)
     case settings
 
     // `episodeId` is nil for a movie; `startAt` is an explicit start in seconds
