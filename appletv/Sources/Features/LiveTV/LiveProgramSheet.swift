@@ -187,7 +187,11 @@ private struct RecordingOptionsForm: View {
 
     private func picker<Value: Hashable, Rows: View>(_ key: String, _ value: Binding<Value>,
                                                      @ViewBuilder rows: () -> Rows) -> some View {
-        Picker(tr(key), selection: value, content: rows).pickerStyle(.menu)
+        // A tvOS menu picker shows its value only.
+        HStack(spacing: 24) {
+            Text(tr(key)).frame(width: 420, alignment: .leading)
+            Picker(tr(key), selection: value, content: rows).pickerStyle(.menu)
+        }
     }
 
     private func padding(_ key: String, _ value: Binding<Int?>) -> some View {
