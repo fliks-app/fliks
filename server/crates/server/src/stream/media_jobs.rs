@@ -73,6 +73,7 @@ pub(crate) async fn enqueue_sprite(
         return Ok(None);
     };
     let new = new.priority(band).origin(origin);
+    let waits = matches!(link, Link::After(_));
     let new = match link {
         Link::Alone => new,
         Link::Child(p) => new.parent(p),
@@ -81,6 +82,14 @@ pub(crate) async fn enqueue_sprite(
     let queued = tasks::enqueue(st, new.clone())
         .await
         .map_err(|e| AppError::internal(e.to_string()))?;
+    // Asked for now: the sprite it joined no longer waits for an optimize job no worker may ever take.
+    if queued.joined && !waits {
+        sqlx::query(r#"DELETE FROM task_deps WHERE "taskId" = $1 AND edge = 'after'"#)
+            .bind(queued.id)
+            .execute(&st.db)
+            .await?;
+        st.tasks.wake();
+    }
     Ok(Some((new, queued)))
 }
 

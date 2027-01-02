@@ -158,7 +158,6 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         .to_owned();
     let automatic = ctx.row.payload["automatic"].as_bool().unwrap_or(false);
     let (media_id, file_id) = (ctx.row.media_id.unwrap_or_default(), ctx.row.media_file_id);
-    let guard = Placeholder::new(st, placeholder, media_id);
     adopt(st, placeholder).await?;
     let media = files::load_media_of(&st.db, media_id, file_id)
         .await
@@ -176,7 +175,6 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         && ctx.will_retry(e)
     {
         tracing::warn!("ocr of sub #{placeholder} failed, retrying: {e}");
-        guard.settled();
         return result.map(|()| None);
     }
     let title = media.map(|m| m.title).unwrap_or_default();
@@ -193,11 +191,10 @@ pub async fn body(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
         result.as_ref().copied().map_err(ToString::to_string),
     )
     .await;
-    guard.settled();
     result.map(|()| None)
 }
 
-/// A run stopped while it waited has no body to settle its placeholder; the file's optimize job waits for the end.
+/// Settles the placeholder of a run that ended without `finish` (stopped, even before it ran, or panicked).
 pub async fn ended(st: AppState, ended: tasks::Ended) {
     let row = &ended.row;
     if ended.state != tasks::TaskState::Done
@@ -276,6 +273,7 @@ pub(super) async fn settle_failed(st: &AppState, id: i32, media_id: i32, message
     .execute(&st.db)
     .await;
     match marked {
+        Ok(r) if r.rows_affected() == 0 => {}
         Ok(_) => events::list_changed(st, media_id).await,
         Err(e) => tracing::warn!("Failure of subtitle #{id} not stored: {e}"),
     }

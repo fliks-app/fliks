@@ -125,6 +125,8 @@ pub struct Kind {
     /// A joined task's `notBefore` moves to the later of the two.
     pub rearms: bool,
     pub merge: fn(&Value, &Value) -> Value,
+    /// Whether a request joining a running task (old payload, new payload) needs the run done again.
+    pub outdates: fn(&Value, &Value) -> bool,
     /// Waits before each automatic retry of a failed body; empty fails at once.
     pub retry_delays: &'static [u64],
     pub on_restart: Restart,
@@ -200,6 +202,7 @@ impl Kind {
             },
             rearms: false,
             merge: replace,
+            outdates: |_, _| false,
             retry_delays: &[],
             on_restart: Restart::Resume,
             resumes: |_| true,

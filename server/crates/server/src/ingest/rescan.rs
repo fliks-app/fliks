@@ -1497,13 +1497,13 @@ pub async fn analyze(ctx: &TaskCtx, media_id: i32, o: Analyze) -> Result<u64, Ta
             let queued = ctx.enqueue_child(child("SubtitleExtract", payload)).await?;
             children += u64::from(!queued.joined);
         }
-        if o.sprites
-            && let Some(info) = &info
-        {
-            let payload =
-                serde_json::json!({"fileId": id, "path": path, "info": info, "force": true});
-            let queued = ctx.enqueue_child(child("GenerateSprite", payload)).await?;
-            children += u64::from(!queued.joined);
+        if o.sprites {
+            let link = crate::stream::Link::Child(ctx.row.id);
+            let origin = ctx.row.origin();
+            match crate::stream::enqueue_sprite(st, id, true, band::USER, origin, link).await {
+                Ok(queued) => children += u64::from(queued.is_some_and(|(_, q)| !q.joined)),
+                Err(e) => tracing::warn!("Sprite not queued for file #{id}: {e:?}"),
+            }
         }
     }
     Ok(children)

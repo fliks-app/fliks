@@ -154,6 +154,36 @@ async fn a_new_file_without_minimum_age_starts_at_once(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(waits, [job]);
+
+    // A request for the sprites now does not wait for a worker.
+    let ask = async || {
+        let origin = crate::tasks::Origin::manual(None);
+        let link = crate::stream::Link::Alone;
+        crate::stream::enqueue_sprite(&w.st, w.file, true, crate::tasks::band::USER, origin, link)
+            .await
+            .unwrap();
+        sqlx::query_as::<_, (i64, bool)>(
+            r#"SELECT (SELECT count(*) FROM task_deps d WHERE d."taskId" = t.id), "rerunRequested"
+               FROM tasks t WHERE kind = 'GenerateSprite'"#,
+        )
+        .fetch_one(&w.st.db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(ask().await, (0, false));
+    // One that runs on these bytes is joined; one that runs on the bytes before a commit runs again.
+    sqlx::query("UPDATE tasks SET state = 'running' WHERE kind = 'GenerateSprite'")
+        .execute(&w.st.db)
+        .await
+        .unwrap();
+    assert_eq!(ask().await, (0, false));
+    sqlx::query(
+        r#"UPDATE tasks SET payload = jsonb_set(payload, '{path}', '"/old.avi"') WHERE kind = 'GenerateSprite'"#,
+    )
+    .execute(&w.st.db)
+    .await
+    .unwrap();
+    assert_eq!(ask().await, (0, true));
     let changes: Option<i32> = sqlx::query_scalar(
         r#"SELECT jsonb_array_length(w.diff -> 'changes') FROM worker_jobs w JOIN tasks t ON t.id = w."taskId"
            WHERE t."mediaFileId" = $1"#,

@@ -793,7 +793,7 @@ pub async fn auto_sync_task(ctx: TaskCtx) -> Result<Option<Value>, TaskError> {
     let id = ctx.row.payload["subtitleId"]
         .as_i64()
         .and_then(|n| i32::try_from(n).ok())
-        .ok_or_else(|| TaskError::Failed("sync without a subtitle".into()))?;
+        .ok_or_else(|| TaskError::Final("sync without a subtitle".into()))?;
     let o = crate::subtitles::sync::Options {
         automatic: true,
         ..Default::default()

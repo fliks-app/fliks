@@ -525,6 +525,7 @@ async fn a_run_ticks_every_fingerprint_of_both_passes(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn an_engine_without_the_feature_fails_the_command_and_releases(pool: PgPool) {
     let c = ctx(pool, false).await;
+    crate::tasks::core_tests::hurry_retries(&c.st);
     let uri = format!("/api/markers/season/{}/detect", c.season);
     let (s, body) = call(&c, "POST", &uri, &c.admin, None).await;
     assert_eq!(s, 201);
@@ -555,6 +556,7 @@ async fn a_second_manual_detect_joins_the_season_task(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn detect_all_skips_specials_and_404s_an_unknown_media(pool: PgPool) {
     let c = ctx(pool, true).await;
+    crate::tasks::core_tests::hurry_retries(&c.st);
     sqlx::query(r#"INSERT INTO item_groups ("number", "mediaId") VALUES (0, $1)"#)
         .bind(c.series)
         .execute(&c.pool)
