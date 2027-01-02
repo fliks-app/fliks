@@ -14,6 +14,8 @@ struct LiveOnNowView: View {
     @State private var failed = false
     @State private var loadingMore = false
     @State private var generation = 0
+    /// The group the entries were read for; coming back from the player keeps them, and the focus with them.
+    @State private var shown: String??
     private let store = LiveTvStore.shared
 
     private struct Section: Identifiable {
@@ -64,8 +66,13 @@ struct LiveOnNowView: View {
         .padding(.horizontal, -20)
         .task(id: group) {
             if groups.isEmpty { groups = (try? await LiveTvAPI.groups()) ?? [] }
-            pages = 1
-            await reload()
+            if shown != .some(group) {
+                shown = .some(group)
+                pages = 1
+                await reload()
+            } else {
+                await reload(quietly: true)
+            }
             // A programme that ended hands its card to the next one.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))

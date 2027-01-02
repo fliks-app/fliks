@@ -104,7 +104,7 @@ struct LiveLogo: View {
     @State private var image: UIImage?
 
     private var key: NSURL? {
-        channel.logoPath == nil ? nil : NSURL(string: "livelogo:\(ServerStore.shared.resolveUrl(""))\(channel.id)")
+        channel.logoPath.flatMap { NSURL(string: ServerStore.shared.resolveUrl($0)) }
     }
 
     var body: some View {

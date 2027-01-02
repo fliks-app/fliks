@@ -15,10 +15,16 @@ struct LivePlayerView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let store = LiveTvStore.shared
 
+    private var failure: String? {
+        errorText ?? coordinator.liveRefusal ?? coordinator.limitCode.map { tr("errors.\($0)") }
+            ?? (coordinator.fatalError ? tr("liveTv.error_play_failed") : nil)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let player = coordinator.player {
+            // The system player keeps the focus: it leaves the screen for the error's buttons to take it.
+            if let player = coordinator.player, failure == nil {
                 PlayerContainer(player: player, coordinator: coordinator) { vc in
                     vc.delegate = zapper
                     zapper.showChannels(in: vc)
@@ -33,8 +39,7 @@ struct LivePlayerView: View {
                     .padding(.top, 60)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
-            if let text = errorText ?? coordinator.liveRefusal ?? coordinator.limitCode.map({ tr("errors.\($0)") })
-                ?? (coordinator.fatalError ? tr("liveTv.error_play_failed") : nil) {
+            if let text = failure {
                 VStack(spacing: 24) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64))
                     Text(text).font(.title2).multilineTextAlignment(.center)
@@ -46,8 +51,6 @@ struct LivePlayerView: View {
                     }
                 }
                 .padding(60)
-                .background(.black.opacity(0.85))
-                .foregroundStyle(.white)
             } else if coordinator.player == nil {
                 ProgressView().controlSize(.large).tint(.white)
             }
@@ -96,7 +99,6 @@ final class LiveZapper: NSObject, @preconcurrency AVPlayerViewControllerDelegate
 
     @ObservationIgnored private weak var coordinator: PlayerCoordinator?
     @ObservationIgnored private var report: (String?) -> Void = { _ in }
-    @ObservationIgnored private var panel: UIViewController?
     @ObservationIgnored private var turn = 0
 
     var channel: LiveChannel? { channels.first { $0.id == channelId } }
