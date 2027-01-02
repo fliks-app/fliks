@@ -16,6 +16,9 @@ describe('LiveTvRecordingsService', () => {
   const deleteRecordingRule = vi.fn().mockResolvedValue(undefined);
 
   const listRecordings = vi.fn(async () => ({ items: [] }));
+  const record = vi.fn();
+  const createRecordingRule = vi.fn();
+  const toast = { warning: vi.fn(), success: vi.fn() };
 
   function setup() {
     TestBed.configureTestingModule({
@@ -26,6 +29,8 @@ describe('LiveTvRecordingsService', () => {
           useValue: {
             deleteRecordingRule,
             listRecordings,
+            record,
+            createRecordingRule,
             deleteRecording: async () => {},
             listRecordingRules: async () => ({ items: [] }),
           },
@@ -38,7 +43,7 @@ describe('LiveTvRecordingsService', () => {
         },
         { provide: ServerVersionService, useValue: { supports: () => true } },
         { provide: SseService, useValue: { on: () => of() } },
-        { provide: ToastService, useValue: {} },
+        { provide: ToastService, useValue: toast },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
       ],
     });
@@ -91,6 +96,30 @@ describe('LiveTvRecordingsService', () => {
     expect(service.failed()).toBe(true);
     await service.load();
     expect(service.failed()).toBe(false);
+  });
+
+  it.each([
+    ['conflict', 1],
+    ['ok', 0],
+  ])('warns about a recording without a free tuner: %s', async (status, times) => {
+    const service = setup();
+    toast.warning.mockClear();
+    record.mockResolvedValueOnce({ plan: { status } });
+    await service.record(1, '2026-01-01T10:00:00Z');
+    expect(toast.warning).toHaveBeenCalledTimes(times);
+  });
+
+  it.each([
+    ['conflict', 1],
+    ['ok', 0],
+  ])('warns once for a series, in place of the success: %s', async (status, times) => {
+    const service = setup();
+    toast.warning.mockClear();
+    toast.success.mockClear();
+    createRecordingRule.mockResolvedValueOnce({ upcoming: [{ plan: { status } }, { plan: { status } }] });
+    await service.recordSeries(1, '2026-01-01T10:00:00Z');
+    expect(toast.warning).toHaveBeenCalledTimes(times);
+    expect(toast.success).toHaveBeenCalledTimes(1 - times);
   });
 
   it('asks before deleting a rule that is recording', async () => {

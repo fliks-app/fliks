@@ -120,13 +120,20 @@ export class LiveTvRecordingsService {
   }
 
   async record(channelId: number, startsAt: string, options: RecordingOptions = {}): Promise<void> {
-    await this.refusable(() => this.api.record(channelId, startsAt, options));
+    await this.refusable(async () => this.warnConflict([await this.api.record(channelId, startsAt, options)]));
   }
 
   async recordSeries(channelId: number, startsAt: string, options: RecordingOptions = {}): Promise<void> {
-    if (await this.refusable(() => this.api.createRecordingRule(channelId, startsAt, options))) {
-      this.toast.success(this.translate.instant('liveTv.recordings.series_set'));
-    }
+    await this.refusable(async () => {
+      const rule = await this.api.createRecordingRule(channelId, startsAt, options);
+      if (!this.warnConflict(rule.upcoming)) this.toast.success(this.translate.instant('liveTv.recordings.series_set'));
+    });
+  }
+
+  private warnConflict(recordings: Recording[]): boolean {
+    const conflict = recordings.some((r) => r.plan?.status === 'conflict');
+    if (conflict) this.toast.warning(this.translate.instant('liveTv.recordings.conflict'));
+    return conflict;
   }
 
   /** Leaving a running one deletes what was recorded when nobody else asked for it. */
