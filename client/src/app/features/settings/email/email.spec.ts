@@ -24,6 +24,7 @@ describe('EmailSettingsComponent', () => {
     connectAccount: vi.fn(),
     finishAccount: vi.fn(),
     disconnectAccount: vi.fn(),
+    test: vi.fn(),
   };
   const settings = { getAll: vi.fn(), setBulk: vi.fn() };
 
@@ -125,6 +126,19 @@ describe('EmailSettingsComponent', () => {
     button('account_links.disconnect')!.click();
     await settle(fixture);
     expect(button('settings.email.save')).toBeDefined();
+  });
+
+  it('words a sent test itself and shows a failure as the server gave it', async () => {
+    const { fixture, el, button } = await open(CONNECTED);
+    fixture.componentInstance.testTo.set('me@example.com');
+    api.test.mockResolvedValue({ ok: true, message: 'Test message sent' });
+    await fixture.componentInstance.test();
+    await settle(fixture);
+    expect(el.querySelector('.alert-success')!.textContent).toContain('settings.email.test_sent');
+    api.test.mockResolvedValue({ ok: false, message: '535 refused' });
+    button('settings.email.test_send')!.click();
+    await settle(fixture);
+    expect(el.querySelector('.alert-error')!.textContent).toContain('535 refused');
   });
 
   it('offers to reconnect a refused account, and no sign-in without a Google app or on a TV', async () => {

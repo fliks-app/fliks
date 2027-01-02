@@ -4173,6 +4173,7 @@
       "test_title": "Envoyer un message de test",
       "test_hint": "Envoie un court message à l'adresse ci-dessous.",
       "test_to": "Destinataire",
+      "test_sent": "Message de test envoyé",
       "test_send": "Envoyer le test",
       "google_title": "Gmail",
       "google_hint": "Envoyer depuis votre compte Gmail, sans serveur d'e-mails.",
