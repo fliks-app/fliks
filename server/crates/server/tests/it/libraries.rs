@@ -1324,6 +1324,66 @@ async fn the_destination_is_read_again_under_the_lock(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_library_delete_takes_the_folders_only_when_asked(pool: PgPool) {
+    let c = ctx(pool.clone()).await;
+    let tree = || {
+        put(&c, "f1/Mv/0.mkv", b"zero");
+        put(&c, "f2/stray.txt", b"stray");
+    };
+    put(&c, "other/keep.mkv", b"keep");
+    let (f1, _) = folder_pair(&c).await;
+    media_with_files(&pool, "Mv", &[f1]).await;
+    tree();
+    let forbidden = call(
+        &c,
+        "DELETE",
+        "/api/libraries/1?deleteFolders=true",
+        &c.user,
+        json!(null),
+    )
+    .await;
+    assert_eq!(forbidden.0, 403, "needs media.delete");
+    let (s, _) = call(&c, "DELETE", "/api/libraries/1", &c.admin, json!(null)).await;
+    assert_eq!(s, 200);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(c.tmp.join("f1/Mv/0.mkv").is_file());
+    assert!(c.tmp.join("f2/stray.txt").is_file());
+
+    let b = json!({"name": "B", "path": dir(&c, "f1")});
+    let (_, lib) = call(&c, "POST", "/api/libraries", &c.admin, b).await;
+    let id = lib["id"].as_i64().unwrap();
+    // A folder another library covers is kept.
+    sqlx::query(r#"INSERT INTO library_folders ("libraryId", path, position) VALUES ($1, $2, 1)"#)
+        .bind(id as i32)
+        .bind(dir(&c, "other/nested"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let o = json!({"name": "O"});
+    let (_, o) = call(&c, "POST", "/api/libraries", &c.admin, o).await;
+    sqlx::query(r#"INSERT INTO library_folders ("libraryId", path, position) VALUES ($1, $2, 0)"#)
+        .bind(o["id"].as_i64().unwrap() as i32)
+        .bind(dir(&c, "other"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(c.tmp.join("other"), c.tmp.join("f1/link")).unwrap();
+    let url = format!("/api/libraries/{id}?deleteFolders=true");
+    assert_eq!(call(&c, "DELETE", &url, &c.admin, json!(null)).await.0, 200);
+    for _ in 0..100 {
+        if !c.tmp.join("f1").exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!c.tmp.join("f1").exists());
+    assert!(c.tmp.join("other/nested").is_dir());
+    assert!(c.tmp.join("other/keep.mkv").is_file());
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_library_delete_keeps_a_media_that_moved_out(pool: PgPool) {
     let c = ctx(pool.clone()).await;
     folder_pair(&c).await;

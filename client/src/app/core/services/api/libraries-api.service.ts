@@ -219,8 +219,13 @@ export class LibrariesApiService {
     return firstValueFrom(this.http.patch<Library>(`/api/libraries/${id}`, body));
   }
 
-  remove(id: number) {
-    return firstValueFrom(this.http.delete<void>(`/api/libraries/${id}`));
+  /** `deleteFolders` also erases the library's folders from disk, with everything in them. */
+  remove(id: number, deleteFolders = false) {
+    return firstValueFrom(
+      this.http.delete<void>(`/api/libraries/${id}`, {
+        params: deleteFolders ? { deleteFolders: true } : {},
+      }),
+    );
   }
 
   addFolder(libraryId: number, path: string) {

@@ -66,8 +66,8 @@ No route emits an SSE or domain event (Events: none).
 
 Rules 18-20 are implemented in `media/write/delete.rs` (`media-write.md` rules 75-76).
 
-18. `DELETE /libraries/:id`: library missing → 404 `Library #<id> not found`; list the library's media ids (`SELECT id FROM media WHERE "libraryId" = $1 ORDER BY id`); for each, sequentially, remove the media (rule 20); stop the library's watcher; then delete the library row (cascade removes its `library_user_access` rows); log `Library #<id> deleted - <n> media row(s) removed, files kept`; 200 empty body.
-19. Not transactional: a failure on the k-th media leaves the first k-1 removed and the library in place. Files and folders are kept.
+18. `DELETE /libraries/:id`: library missing → 404 `Library #<id> not found`; list the library's media ids (`SELECT id FROM media WHERE "libraryId" = $1 ORDER BY id`); for each, sequentially, remove the media (rule 20); stop the library's watcher; then delete the library row (cascade removes its `library_user_access` rows); log `Library #<id> deleted: <n> media row(s) removed, files kept`; 200 empty body. With `?deleteFolders=true` (only that string; also needs `Delete Media`, else 403) the library's folders are deleted from disk after the response, with everything in them (`media-write.md` rule 75).
+19. Not transactional: a failure on the k-th media leaves the first k-1 removed and the library in place. Files and folders are kept, unless the delete went through with `deleteFolders=true`.
 20. Removing a media (`media-write.md`): loads the media with files, runs the request-lifecycle `onMediaRemoved` hook, `DELETE FROM media` (FK cascades), fire-and-forget thumbnail deletion per file, domain event `media.removed {mediaId, externalIds, mediaType}`, fire-and-forget `mediaServers.dispatch('media.deleted', {title, path})`.
 
 ### D. Access assignment

@@ -17,6 +17,7 @@ import {
   QualityProfile,
   LanguageProfile,
 } from '../../../../core/services/api/profiles.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ConfirmationService } from '../../../../core/services/confirmation.service';
 import { isVideoKind } from '../../../../core/media-kinds';
 import { LibraryDetailState } from './library-detail.state';
@@ -44,6 +45,7 @@ export class LibraryDetailComponent implements OnInit {
   private readonly profilesApi = inject(ProfilesService);
   private readonly translate = inject(TranslateService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly auth = inject(AuthService);
   readonly state = inject(LibraryDetailState);
   private readonly versions = inject(ServerVersionService);
   readonly optimize = computed(() => this.versions.supports(SERVER_SINCE.optimize));
@@ -87,16 +89,32 @@ export class LibraryDetailComponent implements OnInit {
   async remove() {
     const lib = this.state.library();
     if (!lib) return;
-    if (
-      !(await this.confirmation.confirm({
-        title: this.translate.instant('common.confirm'),
-        message: this.translate.instant('settings.libraries.confirm_delete', { name: lib.name }),
-        variant: 'danger',
-      }))
-    )
-      return;
+    const canDeleteFolders =
+      lib.folders?.length > 0 &&
+      this.auth.hasPermission('media.delete') &&
+      this.versions.supports(SERVER_SINCE.libraryDeleteFolders);
+    const title = this.translate.instant('common.confirm');
+    const { ok, toggle: deleteFolders } = canDeleteFolders
+      ? await this.confirmation.confirmWithToggle({
+          title,
+          message: this.translate.instant('settings.libraries.confirm_delete_choice', { name: lib.name }),
+          variant: 'danger',
+          toggleLabel: this.translate.instant('settings.libraries.delete_folders'),
+          toggleHint: this.translate.instant('settings.libraries.delete_folders_hint', {
+            paths: lib.folders.map((f) => f.path).join(', '),
+          }),
+        })
+      : {
+          ok: await this.confirmation.confirm({
+            title,
+            message: this.translate.instant('settings.libraries.confirm_delete', { name: lib.name }),
+            variant: 'danger',
+          }),
+          toggle: false,
+        };
+    if (!ok) return;
     try {
-      await this.api.remove(lib.id);
+      await this.api.remove(lib.id, deleteFolders);
       void this.router.navigate(['/admin/settings/libraries']);
     } catch (err: unknown) {
       const httpErr = err as { error?: { message?: string } };
